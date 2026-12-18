@@ -33,6 +33,7 @@
       const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]) };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
+      /** The head's line of actions kept on one line (ui/menu overflow, G8). */ let headFit = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null;
       /**
@@ -97,6 +98,7 @@
       function destroy() {
         seq++;
         clearTimeout(searchTimer); clearTimeout(meterTimer); meterEl = null;
+        if (headFit) { headFit.disconnect(); headFit = null; }
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
@@ -212,29 +214,40 @@
         } });
         // The view bar under the 3D view and under a DXF drawing; the drawing keeps its own keys (the bar then answers none of them).
         barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: (handle ? handle.marked().length : (s.selected ? 1 : 0)) + (s.boxMode ? 1 : 0) }) });
-        // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar.
+        // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar. The head
+        // keeps the model's actions on one line, the most used first, and what does not fit goes under Fler alternativ; the filters
+        // and the view's own controls are a row of their own under it (G8, B-141: the view keeps its room).
+        const more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': true, variant: 'ghost', title: t('common.more'), 'data-model-more': '', hidden: true }));
+        const actionsRow = h('div', { class: 'dm-toolbar dm-view-actions dm-view-actions-fit', 'data-model-actions-row': '' },
+          ...[isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: () => toggleModelTools() }),
+            isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
+            isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
+            isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
+            isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
+            isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
+            classify, useBtn, isDxf() ? null : sheetMenu(),
+            ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
+            options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
+            options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable }),
+            more].filter(Boolean));
+        const controlsRow = h('div', { class: 'dm-toolbar dm-model-controls', role: 'group', 'aria-label': t('model.controls'), 'data-model-controls': '' },
+          ...[selects, search, isDxf() ? null : ghostBtn,
+            // Both views fit from their view bar.
+            ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
+            isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
+            isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
+            isDxf() ? null : (siteBtn = ui.button({ label: t('model.site'), icon: 'map', 'icon-only': true, title: t('model.site.hint'), 'data-model-site-toggle': '', onClick: toggleSite })),
+            isDxf() ? null : (navEl = navSelect()),
+            isDxf() ? null : viewSelect(),
+            isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } }))].flat().filter(Boolean));
+        if (headFit) headFit.disconnect();
+        headFit = D.require('ui/menu').overflow(actionsRow, more);
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
           head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
-            actions: [classify, useBtn, isDxf() ? null : sheetMenu(),
-              isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
-              isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
-              isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: toggleModelTools }),
-              isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
-              isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
-              isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
-              selects, search, isDxf() ? null : ghostBtn,
-              // Both views fit from their view bar.
-              ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
-              isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
-              isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
-              isDxf() ? null : (siteBtn = ui.button({ label: t('model.site'), icon: 'map', 'icon-only': true, title: t('model.site.hint'), 'data-model-site-toggle': '', onClick: toggleSite })),
-              isDxf() ? null : (navEl = navSelect()),
-              isDxf() ? null : viewSelect(),
-              isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
-              ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
-              options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
-              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable })] }),
+            actions: actionsRow }),
+          between: [controlsRow],
           body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl)) }));
+        mountTools();
         renderInspector();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
       }
@@ -395,10 +408,13 @@
       }
       /**
        * Modellera: the modelling tools over the card Ändringar, whose change set takes the steps made with the mouse, without the AI
-       * (F191 a); an AI that shows turns to Ändra. Closing the tools leaves the card and its steps.
+       * (F191 a); an AI that shows turns to Ändra. Closing the tools leaves the card and its steps. With `then` the tools stay open,
+       * or open, and are given to it (the command palette, G9).
+       * @param {(tools: any) => void} [then]
        */
-      function toggleModelTools() {
-        if (modelTools) { closeModelTools(); dropSession(); renderInspector(); return; }
+      function toggleModelTools(then) {
+        if (modelTools && !then) { closeModelTools(); dropSession(); renderInspector(); return; }
+        if (modelTools) { then(modelTools); return; }
         D.ensure(['ai'], () => {
           if (modelTools || !slots || !ds) return;
           if (ai && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
@@ -406,12 +422,52 @@
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned(facts().storeys || [], ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
-            datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta') });
+            datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta'),
+            overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
+            planOf: (name) => ((s.planRead && s.planRead.storeys) || []).find((x) => x.name === name) || null });
           if (s.plan) modelTools.setStorey(s.plan);
+          mountTools();
           modelTools.attach();
+          readPlanForSnapping();
           loadModelTypes();
           renderInspector();
+          if (then) then(modelTools);
         }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /**
+       * The modelling tools in the command palette (Ctrl+K, G9): one command per tool, grouped as in the strip, which opens the tools
+       * when they are closed and chooses the tool; none for a drawing (DXF) or with nothing shown.
+       * @returns {Array<{id: string, label: string, hint: string, group: string, icon: string, keywords: string[], run: () => void}>}
+       */
+      function commands() {
+        if (!ds || isDxf() || !slots) return [];
+        const mt = D.require('ui/bearbeta/model-tools');
+        return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({
+          id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), hint: t('model.edit.tool.' + name + '.tip'),
+          group: t('palette.group.model'), icon: mt.ICONS[name], keywords: [t('model.edit.group.' + group), t('model.edit.tools')],
+          run: () => toggleModelTools((tools) => tools.use(name)),
+        })));
+      }
+      /** The tools' strip and options over the view and their prompt under it, in the view's pane (B-139). */
+      function mountTools() {
+        const pane = slots ? slots.center.querySelector('[data-model-pane]') : null;
+        if (modelTools && pane && !isDxf() && modelTools.strip.parentElement !== pane) modelTools.mount(/** @type {HTMLElement} */ (pane));
+      }
+      /**
+       * The storeys' plans read for snapping in 3D (B-139), once, when the tools open in 3D and no storey has been shown in plan; the
+       * tools read the storey's segments the first time they snap.
+       */
+      function readPlanForSnapping() {
+        if (s.planRead || !ds || isDxf()) return;
+        const id = ds.id;
+        quietly((async () => {
+          const bytes = s.preview && s.preview.bytes ? s.preview.bytes : ((await model.original(id)) || {}).bytes;
+          if (!bytes || !ds || ds.id !== id || s.planRead) return;
+          const read = await ifcStep.plan(bytes);
+          if (!ds || ds.id !== id || s.planRead) return;
+          s.planRead = read;
+          if (modelTools) modelTools.replanned();
+        })());
       }
       /**
        * Ändra of the chosen element (phase 3 a): its fields under it in the inspector, read by Python, and its steps into Ändringar,
@@ -558,6 +614,7 @@
         const read = await ifcStep.plan(bytes);
         if (stale()) return;
         s.planRead = read;
+        if (modelTools) modelTools.replanned();
         const storey = (read.storeys || []).find((x) => x.name === s.plan) || null;
         const unread = storey ? Object.values(storey.unread || {}).reduce((a, n) => a + Number(n || 0), 0) : 0;
         if (!storey || !((storey.axes || []).length || (storey.outlines || []).length)) {
@@ -982,6 +1039,8 @@
         const progress = h('dm-progress', { indeterminate: true, label: t('model.loading') });
         const note = h('p', { class: 'dm-help dm-small', text: t('model.loading.hint') });
         replace(host, h('div', { class: 'dm-stack-sm dm-model-loading' }, progress, note));
+        // The plans read for snapping in 3D were of the version drawn before (a preview, an approved change): read again on demand.
+        if (!s.plan) { s.planRead = null; if (modelTools) { modelTools.replanned(); readPlanForSnapping(); } }
         try {
           const where = whereSql();
           let visible = null;
@@ -1528,7 +1587,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, state: s, get handle() { return handle; } };
+      return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, commands, state: s, get handle() { return handle; } };
     }
     return { create };
   });

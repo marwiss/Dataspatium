@@ -1447,8 +1447,15 @@ hamnar AI:ns steg i samma ändringsset, så att det kan blandas av steg gjorda m
 verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem. Ordet är
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
+Verktygen ligger i en rad ovanför vyn, i grupperna **Bygg** (Vägg, Bjälklag, Dörr, Fönster, Grundsula), **Ändra** (Flytta, Kopiera,
+Vrid, Spegla, Ändpunkter, Dela, Slå ihop, Vänd, Justera, Förläng, Ta bort) och **Mät**, med *Ångra steg*, *Klar* och *Våning* sist.
+När ett verktyg är valt visar raden under dem vad det gör och hur: typ, tjocklek, höjd och underkant för en vägg, mått för en dörr,
+rutnätet, *Exakt inmatning* och *Fästning*. Under vyn står vad du ska klicka på härnäst och vad punkten fäster mot. I inspektören
+står det verktyget skapar (*Ny vägg*, *Nytt bjälklag* …) med dess IFC-klass, *Egenskaper*, *Klassificering*, *Ny typ*, *Typer* och
+*Egenskapsmallar*.
+
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar
-  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen. *Underkant* ställer väggen över
+  kedjan. Tjocklek och höjd anges i raden ovanför vyn, och väggen hamnar på den valda våningen. *Underkant* ställer väggen över
   våningen, eller under den med ett negativt tal, som en källarvägg som står på bjälklagets undersida (`create_wall` med `base`,
   högst 20 m åt något håll).
 - **Bjälklag**: klicka hörnen i tur och ordning och sist på det första igen. Då blir bjälklaget ett steg med konturen och tjockleken
@@ -1533,8 +1540,13 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
 - **Ångra steg** (eller Ctrl+Z i vyn) tar bort det senaste steget i ändringssetet, också ett som AI:n lagt dit. Var det en vägg i
   kedjan som ritas går kedjan tillbaka till väggens början, så att nästa klick ritar den på nytt.
 
-Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet under pekaren inom 25 cm, annars mot rutnätet (5 cm, 1 dm,
-5 dm eller 1 m). Med Skift låses linjen till en multipel av 45° från förra punkten. Punkterna ligger i våningens plan, med våningens
+**Fästning.** Ett klick fäster mot det som ligger inom tio bildpunkter från pekaren, hur nära eller långt bort vyn än är inzoomad, i
+den här ordningen: en **ändpunkt** (en väggs ände, ett hörn i ett elements kontur, alltså hörnet mellan väggens ytor, och punkter du
+redan satt ut), en **skärning** mellan två linjer, en **mittpunkt**, **vinkelrätt** från förra punkten och sist närmaste punkt **på
+linje**. Det gäller både i planen och i 3D-vyn, där våningens axlar och konturer läses ur modellen när verktygen öppnas. Annars fäster
+punkten mot **rutnätet** (5 cm, 1 dm, 5 dm eller 1 m). Vid pekaren visas ett tecken där punkten hamnar och dess namn, till exempel en
+fyrkant och *Ändpunkt* eller en triangel och *Mittpunkt*. Knapparna under *Fästning* slår av och på varje slag, och *Fästning* (eller
+F3 i vyn) slår av all fästning; då tas punkten där pekaren är, på millimetern. Valen sparas till nästa gång. Med Skift låses linjen till en multipel av 45° från förra punkten. Punkterna ligger i våningens plan, med våningens
 läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
@@ -1745,7 +1757,7 @@ Väggar och bjälklag i ändringssetet som ännu inte förhandsvisats ritas stre
 fäster som modellens. Ett klick väljer elementet
 som i 3D, och tabellen och inspektören följer med. Verktygen under *Modellera* arbetar då i planen på den våning som visas: ett klick
 är en punkt i våningens plan, och väljs en annan våning bland verktygen följer planen med. I planen fäster ett klick också mot
-axlarna, konturerna och stomlinjerna inom 25 cm, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
+axlarna, konturerna och stomlinjerna inom tio bildpunkter, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
 foten av en vinkelrät linje från förra punkten och sist närmaste punkt på en linje. Med Skift gäller bara de tre första, annars låses
 vinkeln. Raden under verktygen säger vad punkten fäste mot. *Rörelse*, *Snitt*, *Visa bara markerade* och den ortografiska vyn gäller
 3D-vyn och är avstängda i planen.

@@ -24,6 +24,38 @@
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'rotate', 'mirror'];
+    /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
+    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'footing']], ['modify', ['move', 'copy', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'delete']], ['measure', ['measure']]];
+    /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
+    const LINES = ['centre', 'left', 'right'];
+    /**
+     * The axis of a chain of walls drawn along a face: each segment moved `d` metres to its right (negative: its left), and each inner
+     * point where the moved lines of its two segments cross (the point moved along its segment's normal when they run straight on);
+     * a closed chain's first and last point where its last and first segments' lines cross. @param {number[][]} pts @param {number} d
+     * @param {boolean} closed @returns {number[][]}
+     */
+    function axisOfFace(pts, d, closed) {
+      const n = pts.length;
+      const seg = (i) => { const a = pts[i]; const b = pts[i + 1]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; const r = [u[1], -u[0]]; return { a: [a[0] + r[0] * d, a[1] + r[1] * d], u }; };
+      const meet = (p, q) => {
+        const den = p.u[0] * q.u[1] - p.u[1] * q.u[0];
+        if (Math.abs(den) < 1e-9) return null;
+        const k = ((q.a[0] - p.a[0]) * q.u[1] - (q.a[1] - p.a[1]) * q.u[0]) / den;
+        return [p.a[0] + k * p.u[0], p.a[1] + k * p.u[1]];
+      };
+      const segs = []; for (let i = 0; i + 1 < n; i++) segs.push(seg(i));
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const before = i > 0 ? segs[i - 1] : closed ? segs[segs.length - 1] : null;
+        const after = i < segs.length ? segs[i] : closed ? segs[0] : null;
+        let p = before && after ? meet(before, after) : null;
+        if (!p) { const sg = after || before; p = [pts[i][0] + sg.u[1] * d, pts[i][1] - sg.u[0] * d]; }
+        out.push([tidy(p[0]), tidy(p[1])]);
+      }
+      return out;
+    }
+    /** The icons of the groups' menus. */
+    const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
     const POINTED = ['wall', 'slab', 'measure', 'move', 'copy', 'rotate', 'mirror', 'ends', 'split'];
     /** Each tool's icon, from the app's icon bundle. */
@@ -34,8 +66,25 @@
     const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow' };
     /** The statuses of renovation in IFC's common sets (Pset_*Common.Status): the catalogue's, through the write tools. */
     const statuses = () => (D.has('ai/write-tools') ? D.require('ai/write-tools').STATUSES : []);
-    /** How near (metres) a point must be to snap to a point drawn or a corner of an element. */
+    /** How near (metres) a point must be to snap when the view cannot say how much a pixel is. */
     const REACH = 0.25;
+    /** How near (CSS pixels) the pointer must be to snap, as in the CAD programs (B-139): the reach in metres follows the zoom. */
+    const REACH_PX = 10;
+    /** The kinds of snapping a person can turn on and off (Fästning), in the order of their buttons; `point` (drawn) follows `end`. */
+    const SNAP_KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'grid'];
+    /** Where the choices of Fästning are kept between sessions (a preference of the interface, as the theme). */
+    const SNAP_KEY = 'dataspatium.snap';
+    /** Fästning as it was left: on or off (F3) and the kinds that count; all on the first time. */
+    function snapPrefs() {
+      const out = { on: true, kinds: Object.fromEntries(SNAP_KINDS.map((k) => [k, true])) };
+      try {
+        const v = JSON.parse(globalThis.localStorage ? localStorage.getItem(SNAP_KEY) || 'null' : 'null');
+        if (v && typeof v === 'object') { out.on = v.on !== false; for (const k of SNAP_KINDS) if (v.kinds && v.kinds[k] === false) out.kinds[k] = false; }
+      } catch (_e) { /* a preference that cannot be read is the default */ }
+      return out;
+    }
+    /** @param {{on: boolean, kinds: Record<string, boolean>}} prefs */
+    function keepSnapPrefs(prefs) { try { if (globalThis.localStorage) localStorage.setItem(SNAP_KEY, JSON.stringify(prefs)); } catch (_e) { /* not kept: private mode */ } }
     /** The grid steps to choose from, in metres. */
     const GRIDS = [0.05, 0.1, 0.5, 1];
 
@@ -86,42 +135,87 @@
     /**
      * Where a point of a storey's plane snaps: to a point near it (drawn, or a corner of an element), else to a target the plan
      * gives (an end, a crossing, a middle, the foot of a perpendicular, a point on a line; with Shift only the first three), else,
-     * with `from` and `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid.
-     * @param {number[]} q @param {{grid: number, points?: number[][], targets?: Array<{at: number[], kind: string}>, from?: number[]|null, ortho?: boolean}} o
-     * @returns {{at: number[], kind: string}}
+     * with `from` and `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid. `reach` is how near
+     * (metres; REACH when not given). With `off` (Fästning off, F3) only Shift's angle counts, and the point is kept to the
+     * millimetre; with the grid turned off (`kinds.grid` false) a point that snaps to nothing is free, to the millimetre.
+     * @param {number[]} q @param {{grid: number, points?: number[][], targets?: Array<{at: number[], kind: string}>, from?: number[]|null, ortho?: boolean, reach?: number, off?: boolean, kinds?: Record<string, boolean>}} o
+     * @returns {{at: number[], kind: string, from?: string}} `from`: what a target lies on ('outline', 'grid' …), when it says
      */
     function snap(q, o) {
-      let best = REACH * REACH; let near = null;
-      for (const p of o.points || []) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d <= best) { best = d; near = p; } }
+      const reach = o.reach > 0 ? o.reach : REACH;
+      const free = () => ({ at: [tidy(round(q[0], 0.001)), tidy(round(q[1], 0.001))], kind: 'free' });
+      const wants = (k) => !o.kinds || o.kinds[k] !== false;
+      let best = reach * reach; let near = null;
+      if (!o.off && wants('end')) for (const p of o.points || []) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d <= best) { best = d; near = p; } }
       if (near) return { at: [tidy(near[0]), tidy(near[1])], kind: 'point' };
       const dist = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-      const targets = (o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && dist(x.at) <= REACH && (!(o.from && o.ortho) || FIRM.has(x.kind)))
+      const targets = (o.off ? [] : o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && wants(x.kind) && dist(x.at) <= reach && (!(o.from && o.ortho) || FIRM.has(x.kind)))
         .sort((a, b) => RANK[a.kind] - RANK[b.kind] || dist(a.at) - dist(b.at));
-      if (targets.length) return { at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind };
-      const grid = o.grid > 0 ? o.grid : 0.1;
+      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {});
+      const onGrid = !o.off && wants('grid');
+      const grid = onGrid ? (o.grid > 0 ? o.grid : 0.1) : 0.001;
       if (o.from && o.ortho) {
         const dx = q[0] - o.from[0]; const dy = q[1] - o.from[1];
         const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
         const length = round(Math.hypot(dx, dy), grid);
         return { at: [tidy(o.from[0] + length * Math.cos(angle)), tidy(o.from[1] + length * Math.sin(angle))], kind: 'angle' };
       }
+      if (!onGrid) return free();
       return { at: [tidy(round(q[0], grid)), tidy(round(q[1], grid))], kind: 'grid' };
     }
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
-     *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
+     *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
+     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
+      /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
+      const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
+      const optionsEl = h('div', { class: 'dm-model-tooloptions dm-stack-sm', 'data-model-tools-options': '' });
+      const promptEl = h('div', { class: 'dm-model-toolprompt', 'data-model-tools-prompt': '' });
+      /** Over the view: the strip and the options in the flow, the prompt floating just under them over the view, so it takes no room. */
+      const head = h('div', { class: 'dm-model-toolhead', 'data-model-tools-head': '' }, strip, optionsEl, promptEl);
+      /** Whether the strip, the options and the prompt are over the view (mount) or in `el` with the rest. */
+      let mounted = false;
+      /** The first element of the tools that matches, wherever it is drawn. @param {string} sel @returns {any} */
+      const find = (sel) => el.querySelector(sel) || (mounted ? strip.querySelector(sel) || optionsEl.querySelector(sel) || promptEl.querySelector(sel) : null);
+      /** Fästning: on or off (F3) and the kinds that count, kept between sessions. */
+      const snapping = snapPrefs();
+      /**
+       * The snap's mark over the view (B-139): a sign of the kind at the point snapped to and its name beside it, as the CAD programs
+       * show it, so that a person sees what the click will take before clicking.
+       */
+      const mark = h('div', { class: 'dm-snap-mark', 'data-model-snap-mark': '', hidden: true, 'aria-hidden': 'true' }, h('span', { class: 'dm-snap-mark-sign' }), h('span', { class: 'dm-snap-mark-name' }), h('span', { class: 'dm-snap-mark-dim', hidden: true }));
+      /** The segments of the storey's plan for snapping in 3D, read once per storey. @type {{storey: string, segments: number[][][]}|null} */
+      let planSegments = null;
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
       const frame = () => frameOf(storey());
 
+      /**
+       * How near, in metres on the storey's plane, REACH_PX pixels are at a point of the canvas: the reach follows the zoom, as in the
+       * CAD programs; REACH when the view cannot say.
+       */
+      function reachAt(view, x, y, z) {
+        const a = onPlane(view.rayIfc(x, y), z); const b = onPlane(view.rayIfc(x + REACH_PX, y), z);
+        const d = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : NaN;
+        return Number.isFinite(d) && d > 0 ? Math.min(5, Math.max(0.002, d)) : REACH;
+      }
+      /** The storey's segments for snapping in 3D (options.planOf: the plan data/ifc-step reads), in the storey's plane. */
+      function segmentsNow() {
+        const name = storey() ? storey().name : '';
+        if (planSegments && planSegments.storey === name) return planSegments.segments;
+        const plan = options.planOf ? options.planOf(name) : null;
+        if (!plan || !D.has('viz/plan-snap')) return [];
+        planSegments = { storey: name, segments: D.require('viz/plan-snap').segmentsOf(plan) };
+        return planSegments.segments;
+      }
       /** The point of the storey's plane under a point of the canvas, snapped; null when the plane is not under it. */
       function pointAt(x, y, ev) {
         const view = options.handle();
@@ -129,31 +223,124 @@
         const f = frame();
         const hit = onPlane(view.rayIfc(x, y), f.origin[2]);
         if (!hit) return null;
+        const reach = reachAt(view, x, y, f.origin[2]);
         const points = s.drawn.concat(s.chain, s.measure, s.outline);
         const from = lastPoint();
         const targets = [];
-        if (view.snapNear) {
+        const kinds = snapping.kinds;
+        // Tab (G3) goes on to the next candidate while the pointer stays; a move of more than a few pixels starts from the first again.
+        if (s.pick && s.pointer && Math.hypot(x - s.pointer.x, y - s.pointer.y) > 3) s.pick = 0;
+        s.pointer = { x, y, ev };
+        let count = 0;
+        if (snapping.on && view.snapNear) {
           // In plan: the ends, crossings and middles of the axes and outlines near the pointer, a foot from the last point, a line.
-          const near = view.snapNear(hit, REACH, from ? fromStorey(f, from) : null);
-          if (near) targets.push({ at: toStorey(f, near.at), kind: near.kind });
-        } else {
-          // In 3D: the corner of the element under the pointer counts as a point to snap to.
+          const near = view.snapNear(hit, reach, from ? fromStorey(f, from) : null, kinds, s.pick);
+          if (near) { count = near.count || 1; targets.push(Object.assign({ at: toStorey(f, near.at), kind: near.kind }, near.from ? { from: near.from } : {})); }
+        } else if (snapping.on) {
+          // In 3D: the same targets from the storey's plan (its axes and the outlines of its elements), and the corner of the element
+          // under the pointer.
+          const segs = segmentsNow();
+          const near = segs.length ? D.require('viz/plan-snap').near(segs, toStorey(f, hit), reach, from, kinds, s.pick) : null;
+          if (near) { count = near.count || 1; targets.push(near); }
           const id = view.pickAt ? view.pickAt(x, y) : null;
-          const corner = id && view.cornerNear ? view.cornerNear(id, hit, REACH) : null;
+          const corner = id && view.cornerNear && kinds.end && !s.pick ? view.cornerNear(id, hit, reach) : null;
           if (corner) points.push(toStorey(f, corner));
         }
-        const out = snap(toStorey(f, hit), { grid: s.grid, points, targets, from, ortho: !!(ev && ev.shiftKey) });
+        // A candidate Tab chose wins over the points drawn, which only the first look takes.
+        const out = /** @type {any} */ (snap(toStorey(f, hit), { grid: s.grid, points: s.pick && targets.length ? [] : points, targets, from, ortho: !!(ev && ev.shiftKey), reach, off: !snapping.on, kinds }));
+        if (s.pick && count > 1 && out.kind !== 'point' && targets.length && out.at[0] === tidy(targets[0].at[0]) && out.at[1] === tidy(targets[0].at[1])) out.of = { i: s.pick % count + 1, n: count };
         showSnap(out.kind);
+        showMark(view, out, x, y, ev);
         return out.at;
       }
       /** What the last point snapped to, under the tools while one is chosen. @param {string} kind */
       function showSnap(kind) {
         s.snapped = kind || '';
-        const line = el.querySelector('[data-model-tools-snap]');
+        const line = find('[data-model-tools-snap]');
         if (!line) return;
         line.setAttribute('data-model-tools-snap', s.snapped);
         line.textContent = s.snapped ? t('model.edit.snap.' + s.snapped) : '';
       }
+      /**
+       * The mark at the point snapped to, over the view: its sign and name by the kind, placed where the point is on the canvas
+       * (`screenOf`), else at the pointer. Hidden with no tool, no overlay, or the point free.
+       * With more candidates than one (Tab, G3) the name says which of them it is.
+       * @param {any} view @param {{at: number[], kind: string, from?: string, of?: {i: number, n: number}}|null} out @param {number} x @param {number} y @param {any} [ev]
+       */
+      function showMark(view, out, x, y, ev) {
+        const host = options.overlay ? options.overlay() : null;
+        if (!host || !out || !s.tool) { mark.hidden = true; return; }
+        if (mark.parentElement !== host) host.appendChild(mark);
+        const target = ev && ev.target && ev.target.getBoundingClientRect ? ev.target : null;
+        const box = host.getBoundingClientRect();
+        const at = target ? target.getBoundingClientRect() : box;
+        const px = view && view.screenOf ? view.screenOf(fromStorey(frame(), out.at)) : null;
+        const sx = px && Number.isFinite(px[0]) ? px[0] : x; const sy = px && Number.isFinite(px[1]) ? px[1] : y;
+        mark.style.left = `${Math.round(at.left - box.left + sx)}px`;
+        mark.style.top = `${Math.round(at.top - box.top + sy)}px`;
+        mark.setAttribute('data-model-snap-mark', out.kind);
+        mark.setAttribute('data-model-snap-on', out.from || '');
+        /** @type {HTMLElement} */ (mark.querySelector('.dm-snap-mark-name')).textContent = out.of ? t('model.edit.snap.cycle', { name: snapName(out), i: out.of.i, n: out.of.n }) : snapName(out);
+        showDim(out.at);
+        mark.hidden = false;
+      }
+      /**
+       * The name of what a point snapped to, as at the pointer of the CAD programs (B-139): a corner or a face of an element's outline
+       * (a wall's faces), a grid line, else the kind. @param {{kind: string, from?: string}} out
+       */
+      function snapName(out) {
+        if (out.from === 'outline' && out.kind === 'end') return t('model.edit.snap.kind.corner');
+        if (out.from === 'outline' && out.kind === 'on') return t('model.edit.snap.kind.face');
+        if (out.from === 'grid' && out.kind === 'on') return t('model.edit.snap.kind.gridline');
+        return t('model.edit.snap.kind.' + out.kind);
+      }
+      /**
+       * The length and the angle from the last point to the point at the pointer, beside the mark (the temporary dimension of the CAD
+       * programs, G5), or the length being typed; nothing without a last point. @param {number[]|null} at
+       */
+      function showDim(at) {
+        const dim = /** @type {HTMLElement} */ (mark.querySelector('.dm-snap-mark-dim'));
+        const from = dimFrom();
+        if (!from || !at) { dim.textContent = ''; dim.hidden = true; return; }
+        const length = Math.hypot(at[0] - from[0], at[1] - from[1]);
+        let angle = Math.atan2(at[1] - from[1], at[0] - from[0]) * 180 / Math.PI;
+        if (angle < 0) angle += 360;
+        dim.textContent = s.typed !== '' ? t('model.edit.typed', { length: s.typed }) : t('model.edit.dim', { length: i18n.formatNumber(Math.round(length * 1000) / 1000), angle: i18n.formatNumber(Math.round(angle * 10) / 10) });
+        dim.setAttribute('data-model-snap-typed', s.typed !== '' ? 'true' : 'false');
+        dim.hidden = false;
+      }
+      /**
+       * A length typed while a tool has a last point (G5): the digits and a decimal comma or point gather, Backspace takes one back,
+       * Enter places the next point that far along the line to the pointer, Esc lets go of them. True when the key was the length's.
+       * @param {KeyboardEvent} ev
+       */
+      function typeLength(ev) {
+        if (!POINTED.includes(s.tool) || !lastPoint() || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+        const k = ev.key;
+        if (/^[0-9]$/.test(k) || ((k === ',' || k === '.') && !/[.,]/.test(s.typed))) s.typed += k;
+        else if (k === 'Backspace' && s.typed !== '') s.typed = s.typed.slice(0, -1);
+        else if (k === 'Escape' && s.typed !== '') s.typed = '';
+        else if (k === 'Enter' && s.typed !== '') {
+          const length = numberOf(s.typed);
+          s.typed = '';
+          if (!(length > 0)) { s.error = t('model.edit.exact.err.number'); render(); return true; }
+          const from = /** @type {number[]} */ (dimFrom());
+          const to = s.hover && (s.hover[0] !== from[0] || s.hover[1] !== from[1]) ? s.hover : [from[0] + 1, from[1]];
+          const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+          place([tidy(from[0] + (to[0] - from[0]) / l * length), tidy(from[1] + (to[1] - from[1]) / l * length)]);
+        } else return false;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        showDim(s.hover);
+        const line = find('[data-model-tools-typed]');
+        if (line) line.textContent = s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '';
+        return true;
+      }
+      const hideMark = () => { mark.hidden = true; };
+      /** Fästning on or off (F3), kept for the next session. */
+      function toggleSnapping() { snapping.on = !snapping.on; keepSnapPrefs(snapping); render(); }
+      /** One kind of Fästning on or off. @param {string} kind */
+      function toggleKind(kind) { snapping.kinds[kind] = !snapping.kinds[kind]; keepSnapPrefs(snapping); render(); }
       /** The sketch over the model: the chain of walls, the line to the pointer and the handles. */
       function drawSketch() {
         const view = options.handle();
@@ -204,7 +391,7 @@
       const mm = (v) => i18n.formatNumber(Math.round(v * 1000) / 1000);
       /** The measurement under the tools, without drawing the bar anew. */
       function showMeasure() {
-        const line = el.querySelector('[data-model-tools-measure]');
+        const line = find('[data-model-tools-measure]');
         if (!line) return;
         const m = measured();
         // The last point's distance to the nearest grid line (stomlinje), where the plan has a grid.
@@ -298,13 +485,24 @@
           if (s.tool === 'door' || s.tool === 'window') { opening(view, x, y); render(); return; }
           const q = pointAt(x, y, ev);
           if (!q) return;
+          s.pick = 0;
           place(q);
         },
         /** @param {number} x @param {number} y @param {MouseEvent} ev */
         move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
         /** Esc ends the chain of walls or lets go of the element to move; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
         key(ev) {
+          if (typeLength(ev)) return;
+          if (ev.key === 'Tab' && !ev.shiftKey && s.tool && s.pointer && s.hover) {
+            // Tab (G3): the next candidate within reach of the pointer, as in Revit and Archicad.
+            ev.preventDefault();
+            s.pick += 1;
+            s.hover = pointAt(s.pointer.x, s.pointer.y, s.pointer.ev);
+            drawSketch();
+            return;
+          }
           if (ev.key === 'Escape') { ev.preventDefault(); if (s.tool === 'measure') s.measure = []; finish(); }
+          else if (ev.key === 'F3') { ev.preventDefault(); toggleSnapping(); }
           else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
         },
       };
@@ -314,7 +512,13 @@
        */
       function place(q) {
         const view = options.handle();
-        if (s.tool === 'wall') {
+        if (s.tool === 'wall' && s.line !== 'centre') {
+          // Along a face (G4): the points are the face's; the walls go in when the chain ends, their axes found from all of them.
+          const last = s.chain[s.chain.length - 1];
+          const first = s.chain[0];
+          if (first && s.chain.length >= 3 && first[0] === q[0] && first[1] === q[1]) { faceWalls(true); s.chain = []; }
+          else if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+        } else if (s.tool === 'wall') {
           const last = s.chain[s.chain.length - 1];
           if (last && (last[0] !== q[0] || last[1] !== q[1])) {
             const type = s.types.wall;
@@ -424,6 +628,14 @@
         if (view && view.select) view.select([]);
       }
       /** The last point given: the end of the chain of walls, or the point to move, copy, turn or mirror from. */
+      /**
+       * Where the temporary dimension and a typed length count from (G5, G7): the end that stays while Ändpunkter drags the other, so
+       * that the dimension is the wall's new length, as Revit shows it; else the last point.
+       */
+      function dimFrom() {
+        if (s.tool === 'ends' && s.end && s.axis) return s.end === 'start' ? s.axis[s.axis.length - 1] : s.axis[0];
+        return lastPoint();
+      }
       function lastPoint() { return s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
@@ -487,10 +699,32 @@
         add('create_opening', Object.assign({ wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, fill: s.tool }, typed ? { type: typed.ref, width: null, height: null } : { width: o.width, height: o.height }));
       }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
+      /**
+       * The walls of a chain drawn along a face (G4, Placeringslinje as in Revit, Archicad and CadCraft): each wall's axis is its face
+       * moved half its thickness to the other side, and where two faces meet the axes meet where their moved lines cross, so that the
+       * core joins them (join_walls); a closed chain meets itself at the first point. The steps are create_wall's, on the axis.
+       * @param {boolean} closed
+       */
+      function faceWalls(closed) {
+        const pts = closed ? s.chain.concat([s.chain[0]]) : s.chain.slice();
+        if (pts.length < 2) return;
+        const typed = typesOf('wall').find((x) => x.ref === s.types.wall) || null;
+        const t = typed && typed.width > 0 ? typed.width : s.thickness;
+        // The line drawn is the wall's left face: the axis lies half the thickness to its right; the right face: to its left.
+        const axes = axisOfFace(pts, (s.line === 'left' ? 1 : -1) * t / 2, closed);
+        const type = s.types.wall;
+        for (let i = 0; i + 1 < axes.length; i++) {
+          const args = Object.assign({ storey: storey() ? storey().name : null, start: axes[i], end: axes[i + 1], thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
+          if (!add('create_wall', args)) break;
+        }
+        s.drawn.push(...pts);
+      }
       function finish() {
+        if (s.tool === 'wall' && s.line !== 'centre' && s.chain.length >= 2) faceWalls(false);
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
-        s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = [];
+        s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = []; s.typed = '';
+        hideMark();
         const view = options.handle();
         if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
         render();
@@ -512,6 +746,7 @@
         finish();
         if (next !== 'measure') s.kept = [];
         s.tool = next; s.error = '';
+        if (!next) hideMark();
         const view = options.handle();
         if (view && view.setTool) view.setTool(next ? tool : null);
         render();
@@ -549,7 +784,7 @@
       const clsField = (key) => {
         const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.class.' + key), value: s.cls[key], inline: '', 'data-model-tools-class': key }));
         // Only the line naming the class changes, so the focus stays in the fields.
-        input.addEventListener('change', () => { s.cls[key] = String(input.value || ''); const line = el.querySelector('[data-model-tools-creates]'); if (line) line.textContent = createsText(); });
+        input.addEventListener('change', () => { s.cls[key] = String(input.value || ''); const line = find('[data-model-tools-creates]'); if (line) line.textContent = createsText(); });
         return input;
       };
       /** What the tool creates: its IFC class and, when given, the class it gets. */
@@ -622,6 +857,20 @@
       const named = /** @type {Record<string, string>} */ ({});
       /** The footing types whose rectangle gives the footings their width and depth (or a library's, which the wheel checks). */
       const footingTypes = () => typesOf('footing').filter((x) => x.profile === 'rectangle' || x.profile === undefined);
+      /**
+       * Fästning (B-139): on or off (F3), and the kinds that count, as the snap switches of the CAD programs; the reach is REACH_PX
+       * pixels whatever the zoom.
+       */
+      function snapRow() {
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off' }));
+        btn.items = snapItems;
+        return btn;
+      }
+      /** The items of Fästning: all on or off (F3), then each kind, ticked when it counts. */
+      function snapItems() {
+        return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snap.off' : 'model.edit.snap.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
+          .concat(SNAP_KINDS.map((k) => ({ id: k, label: t('model.edit.snap.kind.' + k), icon: snapping.kinds[k] ? 'check' : 'minus', hint: t('model.edit.snap.kind.' + k + '.tip'), disabled: !snapping.on, onSelect: () => toggleKind(k) })));
+      }
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = list[0].name;
@@ -635,52 +884,92 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
-        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
-        replace(el,
-          h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
-            TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
-            POINTED.includes(s.tool) ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
-            s.tool === 'wall' || s.tool === 'slab' ? basic.button({ label: t('model.edit.props'), icon: 'list', size: 'sm', variant: 'ghost', pressed: String(s.propsOpen), title: t('model.edit.props.tip'), 'data-model-tools-props-toggle': '', onClick: () => { s.propsOpen = !s.propsOpen; render(); } }) : null,
-            options.types ? basic.button({ label: t('model.typemaker.open'), icon: 'layers', size: 'sm', variant: 'ghost', pressed: String(s.makerOpen), title: t('model.typemaker.open.tip'), 'data-model-tools-maker-toggle': '', onClick: () => { s.makerOpen = !s.makerOpen; render(); } }) : null,
-            options.datasetId ? basic.button({ label: t('model.types.open'), icon: 'package', size: 'sm', variant: 'ghost', pressed: String(s.typesOpen), title: t('model.types.open.tip'), 'data-model-tools-types-toggle': '', onClick: () => { s.typesOpen = !s.typesOpen; render(); } }) : null,
-            basic.button({ label: t('model.psettemplate.open'), icon: 'list-checks', size: 'sm', variant: 'ghost', pressed: String(s.templatesOpen), title: t('model.psettemplate.open.tip'), 'data-model-tools-templates-toggle': '',
-              onClick: () => { s.templatesOpen = !s.templatesOpen; if (s.templatesOpen && templates) void templates.load(); render(); } }),
-            CLASSES[s.tool] ? basic.button({ label: t('model.edit.class'), icon: 'tag', size: 'sm', variant: 'ghost', pressed: String(s.clsOpen), title: t('model.edit.class.tip'), 'data-model-tools-class-toggle': '', onClick: () => { s.clsOpen = !s.clsOpen; render(); } }) : null,
+        const hint = s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
+        const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
+        // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
+        // storey, in one short row so that the view keeps its room, also on a tablet.
+        const groupButton = (group, names) => {
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), icon: GROUP_ICONS[group], size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          btn.items = () => names.map((name) => ({ id: name, label: t('model.edit.tool.' + name), icon: s.tool === name ? 'check' : ICONS[name], hint: t('model.edit.tool.' + name + '.tip'), onSelect: () => use(name) }));
+          return btn;
+        };
+        replace(strip,
+          h('div', { class: 'dm-model-toolgroup', role: 'group', 'aria-label': t('model.edit.tools') },
+            ...GROUPS.map(([group, names]) => (names.length > 1 ? groupButton(group, names) : toolButton(names[0]))),
+            s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, onClick: () => use(s.tool) }) : null),
+          h('div', { class: 'dm-model-toolgroup' },
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
-          list.length ? h('div', { class: 'dm-row-wrap' },
+          list.length ? h('div', { class: 'dm-model-toolgroup' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
-            basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }),
-            basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
-            CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
-            s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
-            s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
-            ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
-            s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
-            s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
-            s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
-            s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: typeLabel(x) }))), s.types.footing, (v) => { s.types.footing = v; delete lost.footing; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
-            ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('div', { class: 'dm-row-wrap' }, h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
-            basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })),
+            basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
+            : h('div', { class: 'dm-model-toolgroup' }, h('span', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+              basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })));
+        // The options of the tool chosen, in a row under the strip (the options bar of the CAD programs): what it makes and how.
+        optionsEl.hidden = !s.tool;
+        replace(optionsEl, s.tool ? h('div', { class: 'dm-row-wrap', 'data-model-tools-fields': s.tool },
+          h('strong', { class: 'dm-model-tooloptions-name', text: t('model.edit.tool.' + s.tool) }),
+          CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+          s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
+          s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
+          ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
+          s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
+          s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
+          s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
+          s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
+          s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: typeLabel(x) }))), s.types.footing, (v) => { s.types.footing = v; delete lost.footing; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+          ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : []),
+          list.length ? basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }) : null,
+          POINTED.includes(s.tool) ? snapRow() : null,
+          POINTED.includes(s.tool) ? toggle('exact', 'model.edit.exact', 'ruler', 'model.edit.exact.tip', 'data-model-tools-exact-toggle') : null) : null,
+          s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null) ? exactRow() : null);
+        // The prompt under the view (the status line of the CAD programs): what to click next, what the point snapped to, the measure.
+        replace(promptEl,
+          h('span', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
+          POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
+          POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '' }) : null,
+          s.tool === 'measure' ? h('span', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
+          s.error ? h('span', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
+        // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
+        const panels = [
+          h('h4', { 'data-model-tools-heading': s.tool || '', text: t(s.tool && CLASSES[s.tool] ? 'model.edit.new.' + s.tool : 'model.edit.tools') }),
+          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': CLASSES[s.tool], text: createsText() }) : null,
+          h('div', { class: 'dm-row-wrap' },
+            s.tool === 'wall' || s.tool === 'slab' ? toggle('propsOpen', 'model.edit.props', 'list', 'model.edit.props.tip', 'data-model-tools-props-toggle') : null,
+            CLASSES[s.tool] ? toggle('clsOpen', 'model.edit.class', 'tag', 'model.edit.class.tip', 'data-model-tools-class-toggle') : null,
+            options.types ? toggle('makerOpen', 'model.typemaker.open', 'layers', 'model.typemaker.open.tip', 'data-model-tools-maker-toggle') : null,
+            options.datasetId ? toggle('typesOpen', 'model.types.open', 'package', 'model.types.open.tip', 'data-model-tools-types-toggle') : null,
+            toggle('templatesOpen', 'model.psettemplate.open', 'list-checks', 'model.psettemplate.open.tip', 'data-model-tools-templates-toggle', () => { s.templatesOpen = !s.templatesOpen; if (s.templatesOpen && templates) void templates.load(); render(); })),
           s.storeyOpen ? storeyRow() : null,
           s.makerOpen ? makerPanel() : null,
           (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
           CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.typesOpen ? typesPanel() : null,
-          s.templatesOpen ? templatesPanel() : null,
-          s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null) ? exactRow() : null,
-          h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
-          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': CLASSES[s.tool], text: createsText() }) : null,
-          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
-          s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
-          s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
+          s.templatesOpen ? templatesPanel() : null];
+        // Over the view when mounted there; else all in one (a test, a page without the view's pane).
+        if (mounted) replace(el, ...panels);
+        else replace(el, strip, optionsEl, promptEl, ...panels);
         showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
       function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
-      function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
+      /** The storey's plan was read anew (another version, a preview): its segments are read again for snapping in 3D. */
+      function replanned() { planSegments = null; }
+      /**
+       * Puts the strip and the options at the top of the view's pane, the prompt floating under them over the view; the inspector
+       * keeps the rest. @param {HTMLElement} pane
+       */
+      function mount(pane) {
+        if (!pane) return;
+        mounted = true;
+        head.append(strip, optionsEl, promptEl);
+        pane.prepend(head);
+        render();
+      }
+      function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) head.remove(); }
       render();
-      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo, measureLines };
+      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
     }
     /**
      * The model's storeys and then the change set's own (create_storeys_and_grid steps), marked planned, so that the tools model on
@@ -696,6 +985,6 @@
       return out;
     }
 
-    return { create, withPlanned, snap, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, RANK, CLASSES };
+    return { create, withPlanned, snap, axisOfFace, LINES, GROUPS, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
   });
 })();

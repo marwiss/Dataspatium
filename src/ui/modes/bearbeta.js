@@ -153,6 +153,8 @@
             }
           }
           cmds.push({ id: 'rules', label: t('bearbeta.rules'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-alert', run: async () => { shell.activate('bearbeta'); const cols = await services.datasets.columns(ds.id); await dialogs.rulesDialog(dialogCtx(ds, cols)); } });
+          // The view's own commands, as the modelling tools of a model's view (G9).
+          if (kindView && kindView.commands && !showTable) for (const c of kindView.commands()) cmds.push(Object.assign({}, c, { run: () => { shell.activate('bearbeta'); c.run(); } }));
           cmds.push({ id: 'profile', label: t('bearbeta.profile'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-check', run: async () => { shell.activate('bearbeta'); const cols = await services.datasets.columns(ds.id); await dialogs.profileDialog(dialogCtx(ds, cols)); } });
           return cmds;
         });

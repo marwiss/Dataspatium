@@ -230,9 +230,16 @@
       assert.ok(lacks.textContent.includes('Väggar har brandklass: Pset_WallCommon.FireRating – Egenskapen saknas') && lacks.textContent.includes('krav.ids'), lacks.textContent);
       // Modellera works in the plan: two clicks are a wall on Plan 1, in the storey's plane on the grid.
       root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
-      const wallTool = await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 30000, 'the modelling tools');
+      const build = await waitFor(() => root.querySelector('[data-model-pane] [data-model-tools-group="build"]'), 30000, 'the modelling tools over the view');
       assert.equal(/** @type {any} */ (root.querySelector('[data-model-tools-storey]')).value, 'Plan 1', 'the tools model on the storey shown');
-      wallTool.querySelector('button').click();
+      assert.ok(/** @type {any} */ (build).items().some((x) => x.id === 'wall'), 'Vägg under Bygg');
+      // Closed again, the command palette (Ctrl+K, G9) opens them with Vägg chosen.
+      root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
+      await waitFor(() => !root.querySelector('[data-model-pane] [data-model-tools-group="build"]'), 5000, 'the tools closed');
+      const cmds = await shell.palette.collect();
+      assert.deepEqual(cmds.filter((c) => String(c.id).startsWith('model-tool:')).length, D.require('ui/bearbeta/model-tools').GROUPS.reduce((n, g) => n + g[1].length, 0), 'a command per tool');
+      cmds.find((c) => c.id === 'model-tool:wall').run();
+      const wallTool = await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 30000, 'Vägg chosen from the palette');
       const tool = await waitFor(() => view.tool(), 3000, 'the plan gives its clicks to the tool');
       tool.click(...view.pixelOf([0.02, 3.01]), {});
       tool.click(...view.pixelOf([4.01, 2.98]), {});
@@ -251,7 +258,7 @@
       assert.ok(!root.querySelector('[data-ai-panel] [data-ai-changeset]'), 'the change set is not drawn in the AI panel');
       root.querySelector('[data-model-ai-toggle]').querySelector('button').click();
       await waitFor(() => !root.querySelector('[data-ai-panel]'), 5000, 'the AI closed');
-      assert.ok(root.querySelector('[data-model-tool="wall"]'), 'the tools stay');
+      assert.ok(root.querySelector('[data-model-tool="wall"]') && root.querySelector('[data-model-tools-group="build"]'), 'the tools stay');
       assert.equal(root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length, 1, 'and the step with them');
       // Ändra in the inspector (phase 3 a): the wall chosen again, and its new name a step in the same card (Python stubbed).
       wallTool.querySelector('button').click();

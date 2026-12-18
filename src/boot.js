@@ -668,6 +668,7 @@
       'src/ui/bearbeta/graph-view.js',
       'src/ui/bearbeta/model-compare.js',
       'src/ui/kinds/control-plan.js',
+      'src/viz/plan-snap.js',
       'src/viz/ol-storey.js',
       'src/data/model-status.js',
       'src/data/model-sheet.js',

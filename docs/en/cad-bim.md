@@ -1495,6 +1495,12 @@ open *Ask AI* as well, the AI's steps go into the same change set, so that it ca
 the AI. Closing the AI or the tools leaves the steps in *Changes* until you approve or reject them. The word is
 *model*, not draw, since a building model is information as much as geometry.
 
+The tools sit in a row above the view, in the groups **Build** (Wall, Slab, Door, Window, Footing), **Modify** (Move, Copy, Rotate,
+Mirror, Endpoints, Split, Merge, Flip, Align, Extend, Delete) and **Measure**, with *Undo step*, *Done* and *Storey* last. With a tool
+chosen, the row under them shows what it does and how: type, thickness, height and bottom for a wall, sizes for a door, the grid,
+*Exact input* and *Snapping*. Under the view stands what to click next and what the point snaps to. The inspector shows what the tool
+creates (*New wall*, *New slab* …) with its IFC class, *Properties*, *Classification*, *New type*, *Types* and *Property templates*.
+
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
   chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. *Base* stands the wall above the
   storey, or below it with a negative number, like a basement wall standing on the slab's underside (`create_wall` with `base`, at
@@ -1584,8 +1590,14 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
 - **Undo step** (or Ctrl+Z in the view) removes the last step of the change set, also one the AI put there. When it was a wall of the
   chain being drawn, the chain goes back to the wall's start, so the next click draws it anew.
 
-A click snaps to points already placed and to corners of the element under the pointer within 25 cm, otherwise to the grid (5 cm,
-1 dm, 5 dm or 1 m). With Shift the line keeps to a multiple of 45° from the last point. The points lie in the storey's plane, with the
+**Snapping.** A click snaps to what lies within ten pixels of the pointer, however far the view is zoomed in or out, in this order: an
+**endpoint** (the end of a wall, a corner of an element's outline, that is the corner between a wall's faces, and points you have
+already placed), an **intersection** of two lines, a **midpoint**, **perpendicular** from the last point and last the **nearest**
+point on a line. This holds both in plan and in the 3D view, where the storey's axes and outlines are read from the model when the
+tools open. Otherwise the point snaps to the **grid** (5 cm, 1 dm, 5 dm or 1 m). At the pointer a sign shows where the point lands and
+its name, such as a square and *Endpoint* or a triangle and *Midpoint*. The buttons under *Snapping* turn each kind on and off, and
+*Snapping* (or F3 in the view) turns all snapping off; the point is then taken where the pointer is, to the millimetre. The choices are
+kept for next time. With Shift the line keeps to a multiple of 45° from the last point. The points lie in the storey's plane, with the
 storey's place and rotation from the model; a model imported before this version gets its points at the storey's height without an offset
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
@@ -1804,7 +1816,7 @@ model. Walls and slabs of the change set not yet previewed are drawn dashed in t
 lines snap as the model's do. A click chooses the
 element as in 3D, and the table and the inspector follow. The tools under *Model* then work in the plan on the storey shown: a click
 is a point in the storey's plane, and choosing another storey among the tools takes the plan along. In the plan a click also snaps to
-the axes, outlines and grid lines within 25 cm, in this order: an end or a corner, a crossing of two lines, a middle, the foot of a perpendicular
+the axes, outlines and grid lines within ten pixels, in this order: an end or a corner, a crossing of two lines, a middle, the foot of a perpendicular
 from the last point and last the nearest point on a line. With Shift only the first three count, otherwise the angle is kept. The
 line under the tools says what the point snapped to. *Movement*, *Section*, *Show only marked* and the orthographic view belong to
 the 3D view and are turned off in the plan.

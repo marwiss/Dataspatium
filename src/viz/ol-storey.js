@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol-storey', ['viz/ol', 'viz/theme'], (olMod, theme) => {
+  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap'], (olMod, theme, planSnap) => {
     /** How far around the plan the view may move, in metres. */
     const EXTENT = 100000;
     /** How near (pixels) the pointer must be to an element to pick it. */
@@ -151,71 +151,48 @@
       /**
        * Where a point snaps to the axes and outlines near it (phase 2 c): an end of an axis or a corner of an outline, where two of
        * their lines cross, the middle of a line, the foot of the perpendicular from `from` and, last, the nearest point on a line;
-       * the first of these kinds within reach, the nearest of that kind. Points in the model's own coordinates.
-       * @param {number[]} p @param {number} reach metres @param {number[]|null} [from]
-       * @returns {{at: number[], kind: 'end'|'cross'|'mid'|'perp'|'on'}|null}
+       * the first of these kinds within reach, the nearest of that kind (viz/plan-snap); only the kinds asked for count. Points in the
+       * model's own coordinates. With `pick` the pick-th candidate instead, and how many there are (Tab, G3).
+       * @param {number[]} p @param {number} reach metres @param {number[]|null} [from] @param {Record<string, boolean>|null} [kinds] @param {number} [pick]
+       * @returns {{at: number[], kind: 'end'|'cross'|'mid'|'perp'|'on', from?: string, count?: number}|null}
        */
-      function snapNear(p, reach, from) {
+      function snapNear(p, reach, from, kinds, pick) {
         const q = toPlan(frame, p);
         const f = from ? toPlan(frame, from) : null;
         const box = [q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach];
         /** The lines near the point: every segment of an axis or an outline's ring. */
         const lines = [];
-        for (const src of [axes, outlines, draft, grids, underlay]) {
+        for (const [src, origin] of [[axes, 'axis'], [outlines, 'outline'], [draft, 'draft'], [grids, 'grid'], [underlay, 'underlay']]) {
           for (const ft of src.getFeaturesInExtent(box)) {
             const g = ft.getGeometry();
             const parts = g.getType() === 'Polygon' || g.getType() === 'MultiLineString' ? g.getCoordinates() : [g.getCoordinates()];
-            for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1]]);
+            const what = origin === 'outline' && ft.get('dmKind') === 'space' ? 'space' : origin;
+            for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1], what]);
           }
         }
-        const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
-        let best = null;
-        const offer = (at, kind) => {
-          const d = Math.hypot(at[0] - q[0], at[1] - q[1]);
-          if (d > reach) return;
-          if (!best || RANK[kind] < RANK[best.kind] || (RANK[kind] === RANK[best.kind] && d < best.d)) best = { at, kind, d };
-        };
-        /** The parameter along a→b of the point nearest c, not clamped. */
-        const along = (a, b, c) => { const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l2 = dx * dx + dy * dy; return l2 ? ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2 : 0; };
-        const at = (a, b, k) => [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])];
-        const near = lines.filter(([a, b]) => { const k = Math.min(1, Math.max(0, along(a, b, q))); const c = at(a, b, k); return Math.hypot(c[0] - q[0], c[1] - q[1]) <= reach; });
-        for (const [a, b] of near) {
-          offer(a, 'end'); offer(b, 'end');
-          offer(at(a, b, 0.5), 'mid');
-          if (f) { const k = along(a, b, f); if (k >= 0 && k <= 1) offer(at(a, b, k), 'perp'); }
-          offer(at(a, b, Math.min(1, Math.max(0, along(a, b, q)))), 'on');
-        }
-        for (let i = 0; i < near.length; i++) {
-          for (let j = i + 1; j < near.length; j++) {
-            const [a, b] = near[i]; const [c, d] = near[j];
-            const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
-            if (Math.abs(den) < 1e-12) continue;
-            const k = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
-            const m = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
-            if (k >= -1e-9 && k <= 1 + 1e-9 && m >= -1e-9 && m <= 1 + 1e-9) offer(at(a, b, k), 'cross');
-          }
-        }
-        return best ? { at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind } : null;
+        const best = planSnap.near(lines, q, reach, f, kinds, pick);
+        return best ? Object.assign({ at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind }, best.from ? { from: best.from } : {}, best.count ? { count: best.count } : {}) : null;
       }
       /**
        * The walls and slabs of the change set not yet previewed (phase 2 b and e), in the storey's plane: a wall's axis and, when it
-       * has a width, the band of that width along it; a slab's outline. Their lines snap as the model's do, and a click on a wall's
+       * has a width, the band of that width along it, joined at its corners to the next wall's as the change set will join them
+       * (viz/plan-snap `bands`, G6); a slab's outline. Their lines snap as the model's do, and a click on a wall's
        * axis or band finds it by its step's ref (draftAt).
        * @param {Array<{pts?: number[][], width?: number, outline?: number[][], ref?: string|null}>} items
        */
       function setDraft(items) {
         draft.clear();
         const add = (geometry, item, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); if (wall) ft.set('dmAxis', wall); draft.addFeature(ft); };
+        const walls = (items || []).filter((item) => !(Array.isArray(item.outline) && item.outline.length >= 3));
+        // The bands with their corners joined as the walls' join will make them (G6).
+        const rings = planSnap.bands(walls.map((item) => ({ pts: item.pts || [], width: Number(item.width) || 0 })));
         for (const item of items || []) {
           if (Array.isArray(item.outline) && item.outline.length >= 3) { add(new ol.geom.Polygon([item.outline.concat([item.outline[0]])]), item, null); continue; }
           const [a, b] = item.pts || [];
           if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
           add(new ol.geom.LineString([a, b]), item, [a, b]);
-          const w = Number(item.width) / 2;
-          if (!(w > 0)) continue;
-          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          const n = [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w];
-          add(new ol.geom.Polygon([[[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]]]]), item, [a, b]);
+          const ring = rings[walls.indexOf(item)];
+          if (ring) add(new ol.geom.Polygon([ring]), item, [a, b]);
         }
       }
       /**
@@ -284,10 +261,12 @@
       function select(ids) { chosen.clear(); for (const id of ids || []) chosen.add(id); outlines.changed(); axes.changed(); }
       /** Where a point of the storey's plane is on the element, in pixels (tests, exact input). @param {number[]} q */
       const pixelOf = (q) => { map.renderSync(); return map.getPixelFromCoordinate(q); };
+      /** Where a point in the model's own coordinates is on the map, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
+      const screenOf = (p) => map.getPixelFromCoordinate(toPlan(frame, p));
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

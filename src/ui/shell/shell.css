@@ -513,7 +513,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-document-canvas { display: block; margin: 0 auto; max-width: 100%; box-shadow: var(--dm-shadow); background: white; }
 .dm-document-kwic { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dm-document-kwic mark { background: var(--dm-warn-soft); color: var(--dm-text); border-radius: 2px; }
-.dm-document-page-marker { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-5) 0 var(--dm-s-3); color: var(--dm-text-faint); font-size: var(--dm-text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.dm-document-page-marker { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-5) 0 var(--dm-s-3); color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
 .dm-document-page-marker::before, .dm-document-page-marker::after { content: ''; flex: 1 1 auto; border-top: 1px solid var(--dm-border); }
 .dm-document-whole { padding-bottom: var(--dm-s-8); }
 
@@ -603,6 +603,44 @@ body.dm-presenting { overflow: hidden; }
 /* The model's view with the view bar under it (dm-view-bar, F146), bordered together. */
 .dm-model-pane { flex: 2 1 0; min-height: 280px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
 .dm-model-pane > .dm-model-host { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
+/* The modelling tools over the model view (ui/bearbeta/model-tools, B-139): one short row of themed menus and the tool chosen, the
+   options of the tool in one row that scrolls sideways rather than wrapping, and the prompt floating over the view, so the view keeps its room. */
+.dm-model-toolhead { flex: none; position: relative; z-index: 4; }
+.dm-model-toolstrip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface-2); }
+.dm-model-toolgroup { display: flex; align-items: center; gap: var(--dm-s-1); }
+.dm-model-toolgroup + .dm-model-toolgroup { padding-left: var(--dm-s-3); border-left: 1px solid var(--dm-border); }
+.dm-model-tooloptions { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-model-tooloptions[hidden] { display: none; }
+.dm-model-tooloptions > .dm-row-wrap { flex-wrap: nowrap; overflow-x: auto; }
+.dm-model-tooloptions-name { font-size: var(--dm-text-sm); white-space: nowrap; }
+.dm-model-toolhead > .dm-model-toolprompt { position: absolute; top: 100%; left: var(--dm-s-2); right: var(--dm-s-2); margin-top: var(--dm-s-2); pointer-events: none; }
+.dm-model-toolprompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); }
+.dm-model-toolprompt > * { padding: 0 var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface); box-shadow: var(--dm-shadow); }
+.dm-model-toolprompt > :empty { display: none; }
+/* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
+.dm-model-pane { position: relative; }
+.dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
+.dm-snap-mark[hidden] { display: none; }
+.dm-snap-mark-sign { display: block; position: relative; width: 12px; height: 12px; box-sizing: border-box; color: var(--dm-accent); }
+.dm-snap-mark-name { position: absolute; left: calc(100% + var(--dm-s-2)); top: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-regular) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-sans); box-shadow: var(--dm-shadow); }
+.dm-snap-mark-dim { position: absolute; left: calc(100% + var(--dm-s-2)); bottom: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); box-shadow: var(--dm-shadow); }
+.dm-snap-mark-dim[hidden] { display: none; }
+.dm-snap-mark-dim[data-model-snap-typed='true'] { border-color: var(--dm-accent); color: var(--dm-accent); }
+.dm-snap-mark[data-model-snap-mark='end'] .dm-snap-mark-sign, .dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border-radius: 50%; }
+.dm-snap-mark[data-model-snap-mark='mid'] .dm-snap-mark-sign { background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%, 50% 0, 50% 30%, 22% 82%, 78% 82%, 50% 30%); }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::before, .dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::after,
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::before, .dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 50%; top: -2px; width: 2px; height: 16px; margin-left: -1px; background: currentColor; }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::before { transform: rotate(45deg); }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::after { transform: rotate(-45deg); }
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign { color: var(--dm-text-muted); }
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::after { transform: rotate(90deg); }
+.dm-snap-mark[data-model-snap-mark='perp'] .dm-snap-mark-sign { border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='perp'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 2px; bottom: 2px; width: 4px; height: 4px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='on'] .dm-snap-mark-sign { border: 2px solid currentColor; transform: rotate(45deg) scale(0.8); }
+.dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign { border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 0; bottom: 0; width: 14px; height: 2px; background: currentColor; transform-origin: 0 50%; transform: rotate(-45deg); }
+.dm-snap-mark[data-model-snap-mark='free'] .dm-snap-mark-sign { width: 6px; height: 6px; border-radius: 50%; background: var(--dm-text-muted); }
 /* A storey in plan (viz/ol-storey) instead of the 3D view, with a note under it of what it could not draw */
 .dm-model-plan { display: flex; flex-direction: column; }
 .dm-model-plan-map { flex: 1 1 auto; min-height: 0; }
@@ -717,6 +755,10 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-head, .dm-view-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
+/* A head's actions kept on one line beside the title (G8): what does not fit goes under Fler alternativ (ui/menu overflow). */
+.dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+/* The model view's filters and controls, a row of their own between the head and the view. */
+.dm-model-controls { flex: 0 0 auto; flex-wrap: wrap; padding: var(--dm-s-1) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-view-switch:empty { display: none; }
 .dm-plan-view-switch { gap: var(--dm-s-1); }
 /* The plan in 3D (viz/plan-3d, F148 a): the canvas fills the map's place; a note on the flat ground at the bottom left, the
@@ -777,7 +819,8 @@ body.dm-presenting { overflow: hidden; }
 @media (max-width: 1099px) {
   .dm-ol .ol-control button { width: 44px; height: 44px; }
   .dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + 88px + 1px); }
-  .dm-plan-head, .dm-view-head { padding: var(--dm-s-2) var(--dm-s-3); }
+  .dm-plan-head, .dm-view-head, .dm-model-controls { padding-left: var(--dm-s-3); padding-right: var(--dm-s-3); }
+  .dm-plan-head, .dm-view-head { padding-top: var(--dm-s-2); padding-bottom: var(--dm-s-2); }
 }
 /* IDS files in Bearbeta (ui/bearbeta/ids-view): a facet per line, the specification asked for from Söka marked. */
 .dm-ids-facets { margin: 0; padding-left: var(--dm-s-5); }

@@ -848,6 +848,12 @@
         const n = Math.hypot(dir[0], dir[1], dir[2]) || 1;
         return { origin: a, direction: [dir[0] / n, dir[1] / n, dir[2] / n] };
       }
+      /** Where a point in the model's own coordinates is on the canvas, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
+      function screenOf(p) {
+        camera.updateMatrixWorld();
+        const v = new THREE.Vector3(...fromIfc(meshes.coordination, [p[0], p[1], p[2] || 0])).project(camera);
+        return [(v.x + 1) / 2 * width(), (1 - v.y) / 2 * height()];
+      }
       /** The corner of an element nearest a point in the model's own coordinates, within reach metres; null when none is. */
       function cornerNear(id, p, reach) {
         const list = meshes.byElement.get(id);
@@ -1191,7 +1197,7 @@
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, elementsAt, elementsIn, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
-        rayIfc, cornerNear, setSketch, setLines, setSite,
+        rayIfc, screenOf, cornerNear, setSketch, setLines, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */

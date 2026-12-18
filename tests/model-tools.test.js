@@ -42,6 +42,146 @@
     assert.equal(angled.kind, 'angle'); assert.deepEqual(angled.at, [3, 0], 'Shift keeps the line along X at a length on the grid');
   });
 
+  test('model tools: Fästning (B-139) reaches ten pixels at any zoom, snaps in 3D to the storey\'s plan, shows its mark and turns off with F3 or by kind', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    const planSnap = D.require('viz/plan-snap');
+    // The pure parts: a reach given, off, and kinds turned off.
+    assert.deepEqual(tools.snap([1.3, 0], { grid: 0.1, points: [[1, 0]], reach: 0.5 }).kind, 'point', 'within a reach given');
+    assert.deepEqual(tools.snap([1.3, 0], { grid: 0.1, points: [[1, 0]], reach: 0.2 }).kind, 'grid', 'not beyond it');
+    assert.deepEqual(tools.snap([1.0034, 2.9611], { grid: 0.1, points: [[1, 3]], off: true }), { at: [1.003, 2.961], kind: 'free' }, 'off: free, to the millimetre');
+    assert.equal(tools.snap([1.03, 0], { grid: 0.1, off: true, from: [0, 0], ortho: true }).kind, 'angle', 'Shift keeps its angle with snapping off');
+    assert.deepEqual(tools.snap([1.0034, 2.9611], { grid: 0.1, kinds: { grid: false } }), { at: [1.003, 2.961], kind: 'free' }, 'the grid off: free');
+    assert.equal(tools.snap([1.04, 0], { grid: 0.1, targets: [{ at: [1, 0], kind: 'mid' }], kinds: { mid: false } }).kind, 'grid', 'a kind turned off does not count');
+    const segs = planSnap.segmentsOf({ axes: [{ pts: [[0, 0], [4, 0]] }], outlines: [{ rings: [[[0, -0.1], [4, -0.1], [4, 0.1], [0, 0.1], [0, -0.1]]] }] });
+    assert.equal(segs.length, 5, 'an axis and an outline\'s four sides');
+    assert.deepEqual(planSnap.near(segs, [3.95, 0.12], 0.2, null, null), { at: [4, 0.1], kind: 'end', from: 'outline' }, 'the corner of the wall\'s face');
+    assert.deepEqual(planSnap.near(segs, [2.02, 0.02], 0.2, null, { end: true, mid: true }), { at: [2, 0], kind: 'mid', from: 'axis' }, 'the axis\'s middle');
+    assert.deepEqual(planSnap.near(segs, [1.3, 0.13], 0.05, null, null), { at: [1.3, 0.1], kind: 'on', from: 'outline' }, 'on the wall\'s face');
+    assert.equal(planSnap.near(segs, [2.02, 0.02], 0.2, null, { mid: false, on: false, cross: false }), null, 'nothing with those kinds off');
+
+    const key = tools.SNAP_KEY;
+    const before = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    // A 3D view without WebGL, from straight above: `scale` metres a pixel, so the reach in metres follows the zoom.
+    const view = { scale: 0.1, tool: null, sketches: [],
+      rayIfc(x, y) { return { origin: [x * this.scale, y * this.scale, 100], direction: [0, 0, -1] }; },
+      screenOf(p) { return [p[0] / this.scale, p[1] / this.scale]; },
+      pickAt: () => null, cornerNear: () => null, select() {}, setSketch(sk) { this.sketches.push(sk); }, setTool(tl) { this.tool = tl; } };
+    const plan = { axes: [{ pts: [[0, 0], [4, 0]] }], outlines: [] };
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position: relative; width: 600px; height: 400px';
+    document.body.appendChild(overlay);
+    const ops = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [{ name: 'Plan 1', elevation: 0 }], add: (name, args) => { ops.push({ name, args }); return { description: name }; },
+      overlay: () => overlay, planOf: (name) => (name === 'Plan 1' ? plan : null) });
+    document.body.appendChild(bar.el);
+    try {
+      bar.use('wall');
+      const snapItems = () => bar.el.querySelector('[data-model-tools-snapping]').items();
+      assert.ok(bar.el.querySelector('[data-model-tools-snapping="on"]'), 'Fästning shows with Vägg, on');
+      assert.deepEqual(snapItems().filter((x) => tools.SNAP_KINDS.includes(x.id)).map((x) => x.id), tools.SNAP_KINDS, 'an item per kind');
+      // 2.06 m from the axis's middle is 0.6 pixels at a decimetre a pixel: it snaps to the middle, in 3D, from the storey's plan.
+      bar.tool.move(20.6, 0.3, {});
+      assert.deepEqual(bar.state.hover, [2, 0], 'the middle of the axis in 3D: ' + JSON.stringify(bar.state.hover));
+      const mark = overlay.querySelector('[data-model-snap-mark]');
+      assert.ok(mark && !mark.hidden, 'the mark shows over the view');
+      assert.equal(mark.getAttribute('data-model-snap-mark'), 'mid', 'as a middle');
+      assert.equal(mark.textContent, D.require('ui/base').t('model.edit.snap.kind.mid'), 'named');
+      assert.equal(mark.style.left, '20px', 'at the point snapped to, not at the pointer');
+      // Tab (G3) goes on to the next candidate within reach, here the point on the axis, and round again; a move starts anew.
+      const tab = () => bar.tool.key({ key: 'Tab', preventDefault() {} });
+      tab();
+      assert.deepEqual([bar.state.hover, bar.state.snapped], [[2.06, 0], 'on'], 'Tab: the next candidate: ' + JSON.stringify(bar.state.hover));
+      assert.ok(/2/.test(mark.textContent) && mark.textContent !== D.require('ui/base').t('model.edit.snap.kind.on'), 'the mark says which of them: ' + mark.textContent);
+      tab();
+      assert.deepEqual(bar.state.hover, [2, 0], 'Tab again: round to the first');
+      tab();
+      bar.tool.move(20.7, 0.3, {});
+      assert.deepEqual([bar.state.hover, bar.state.snapped], [[2.07, 0], 'on'], 'a pixel\'s move keeps the kind chosen');
+      bar.tool.move(26, 0.3, {});
+      assert.equal(bar.state.pick, 0, 'a longer move starts from the first again');
+      // The draft's bands join at a corner where two walls meet (G6): the inner corner and the outer, as the change set joins them.
+      const round3 = (ring) => ring.map((p) => p.map((v) => Math.round(v * 1000) / 1000 + 0));
+      const [ba, bb] = planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[4, 0], [4, 3]], width: 0.2 }]).map(round3);
+      assert.deepEqual(ba, [[0, 0.1], [3.9, 0.1], [4.1, -0.1], [0, -0.1], [0, 0.1]], 'the first wall\'s band ends in the corner: ' + JSON.stringify(ba));
+      assert.deepEqual(bb.slice(0, 4), [[3.9, 0.1], [3.9, 3], [4.1, 3], [4.1, -0.1]], 'and the second\'s meets it: ' + JSON.stringify(bb));
+      assert.deepEqual(round3(planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[4, 0], [8, 0]], width: 0.2 }])[0]), [[0, 0.1], [4, 0.1], [4, -0.1], [0, -0.1], [0, 0.1]], 'a straight run stays square');
+      assert.deepEqual(planSnap.candidates(segs, [2.02, 0.02], 0.2, null, null).map((c) => c.kind), ['mid', 'mid', 'mid', 'on', 'on', 'on'], 'the candidates in the order they win, one per place');
+      // Zoomed out ten times, a metre a pixel: 1.5 m off the axis's end is within ten pixels and snaps to it.
+      view.scale = 1;
+      bar.tool.move(5.4, 0.3, {});
+      assert.deepEqual(bar.state.hover, [4, 0], 'the reach follows the zoom: ' + JSON.stringify(bar.state.hover));
+      view.scale = 0.001;
+      bar.tool.move(3000, 1000, {});
+      assert.equal(bar.state.snapped, 'grid', 'zoomed in, nothing is within ten pixels: the grid');
+      view.scale = 0.1;
+      bar.tool.key({ key: 'F3', preventDefault() {} });
+      assert.equal(bar.snapping.on, false, 'F3 turns snapping off');
+      assert.equal(JSON.parse(localStorage.getItem(key)).on, false, 'and it is kept');
+      bar.tool.move(20.63, 0.31, {});
+      assert.deepEqual([bar.state.hover, bar.state.snapped], [[2.063, 0.031], 'free'], 'off: the point under the pointer');
+      assert.equal(overlay.querySelector('[data-model-snap-mark]').getAttribute('data-model-snap-mark'), 'free');
+      assert.ok(bar.el.querySelector('[data-model-tools-snapping="off"]'), 'the menu shows it off');
+      snapItems().find((x) => x.id === 'toggle').onSelect();
+      assert.equal(bar.snapping.on, true, 'its first item turns it on again');
+      snapItems().find((x) => x.id === 'mid').onSelect();
+      assert.equal(snapItems().find((x) => x.id === 'mid').icon, 'minus', 'Mittpunkt shows off');
+      bar.tool.move(20.6, 0.3, {});
+      assert.equal(bar.state.snapped, 'on', 'Mittpunkt off: the point on the line: ' + bar.state.snapped);
+      assert.equal(JSON.parse(localStorage.getItem(key)).kinds.mid, false, 'the kinds are kept');
+      // The faces are named (G3), and from a first point the length and the angle show at the pointer and can be typed (G5).
+      plan.outlines = [{ rings: [[[0, -0.1], [4, -0.1], [4, 0.1], [0, 0.1], [0, -0.1]]] }];
+      bar.replanned();
+      bar.tool.move(13, 1.2, {});
+      assert.equal(overlay.querySelector('.dm-snap-mark-name').textContent, D.require('ui/base').t('model.edit.snap.kind.face'), 'a point on the outline is the face: ' + JSON.stringify(bar.state.hover));
+      bar.tool.click(0, 0, {});
+      bar.tool.move(30, 30, {});
+      const dim = overlay.querySelector('.dm-snap-mark-dim');
+      assert.ok(!dim.hidden && dim.textContent.includes('45'), 'the length and the angle from the first point: ' + dim.textContent);
+      let stopped = 0;
+      const press = (key) => bar.tool.key({ key, preventDefault() {}, stopImmediatePropagation() { stopped++; } });
+      ['3', ',', '5'].forEach(press);
+      assert.equal(bar.state.typed, '3,5', 'the digits gather');
+      assert.equal(stopped, 3, 'and do not reach the view (its keys 1–7 choose standard views)');
+      assert.equal(dim.getAttribute('data-model-snap-typed'), 'true');
+      press('Backspace'); press('0'); press('Enter');
+      const wall = ops.filter((o) => o.name === 'create_wall').pop();
+      const r = (v) => Math.round(v * 1000) / 1000;
+      assert.deepEqual(wall && [wall.args.start, wall.args.end.map(r)], [[0, 0], [r(3 * Math.SQRT1_2), r(3 * Math.SQRT1_2)]], 'a wall 3,0 m long towards the pointer: ' + JSON.stringify(wall && wall.args));
+      assert.equal(bar.state.typed, '', 'the length is used');
+      press('Escape');
+      // Placeringslinje (G4): along a face the walls go in when the chain closes, their axes half the thickness inside.
+      assert.deepEqual(tools.axisOfFace([[0, 0], [4, 0], [4, 3]], 0.1, false), [[0, -0.1], [4.1, -0.1], [4.1, 3]], 'an open chain\'s axis to the right of its face');
+      assert.ok(bar.el.querySelector('[data-model-tools-line]'), 'Placeringslinje with Vägg');
+      bar.finish(); bar.state.line = 'right'; bar.render();
+      view.scale = 0.001;
+      const before = ops.filter((o) => o.name === 'create_wall').length;
+      for (const [x, y] of [[10000, 10000], [14000, 10000], [14000, 13000], [10000, 13000]]) bar.tool.click(x, y, {});
+      assert.equal(ops.filter((o) => o.name === 'create_wall').length, before, 'no wall before the chain ends');
+      bar.tool.click(10000, 10000, {});
+      const faced = ops.filter((o) => o.name === 'create_wall').slice(before).map((o) => [o.args.start, o.args.end]);
+      assert.deepEqual(faced, [[[10.1, 10.1], [13.9, 10.1]], [[13.9, 10.1], [13.9, 12.9]], [[13.9, 12.9], [10.1, 12.9]], [[10.1, 12.9], [10.1, 10.1]]], 'four walls whose axes meet inside the face drawn: ' + JSON.stringify(faced));
+      bar.state.line = 'centre'; view.scale = 0.1;
+      // Ändpunkter (G7): the dimension at the pointer is the wall's new length, from the end that stays, and a length typed sets it.
+      view.pickAt = () => 7; view.axisOf = () => [[0, 0], [4, 0]];
+      bar.use('ends');
+      bar.tool.click(20, 0, {});
+      bar.tool.click(39, 0.5, {});
+      assert.equal(bar.state.end, 'end', 'the end nearer the click');
+      bar.tool.move(60, 0, {});
+      assert.ok(/^6\b/.test(dim.textContent), 'the wall\'s length from the end that stays: ' + dim.textContent);
+      press('7'); press('Enter');
+      const moved = ops.filter((o) => o.name === 'edit_element').pop();
+      assert.deepEqual(moved && moved.args, { id: 7, end: [7, 0] }, 'a wall 7 m long: ' + JSON.stringify(moved && moved.args));
+      view.pickAt = () => null; delete view.axisOf;
+      bar.use('ends');
+      assert.ok(overlay.querySelector('[data-model-snap-mark]').hidden, 'no tool: no mark');
+    } finally {
+      bar.destroy(); bar.el.remove(); overlay.remove();
+      if (before !== null) localStorage.setItem(key, before); else localStorage.removeItem(key);
+    }
+  });
+
   test('model tools: Vägg, Flytta and Ta bort make the write tools\' steps, and they go into the AI panel\'s change set', async (assert) => {
     const tools = D.require('ui/bearbeta/model-tools');
     ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
@@ -164,7 +304,13 @@
     const last = (tool) => panel.state.changeset.ops.filter((op) => op.tool === tool).pop();
     const hint = () => bar.el.querySelector('[data-model-tools-hint]').textContent;
     try {
-      for (const name of ['split', 'merge', 'flip', 'align', 'extend', 'footing']) assert.ok(bar.el.querySelector(`[data-model-tool="${name}"]`) && t(`model.edit.tool.${name}.tip`) !== `model.edit.tool.${name}.tip`, name + ' has a button with a tip');
+      // The tools sit in the themed menus Bygg and Ändra (B-139), each item with its tip.
+      const items = ['build', 'modify'].flatMap((g) => bar.el.querySelector(`[data-model-tools-group="${g}"]`).items());
+      for (const name of ['split', 'merge', 'flip', 'align', 'extend', 'footing']) assert.ok(items.some((x) => x.id === name && x.hint === t(`model.edit.tool.${name}.tip`)) && t(`model.edit.tool.${name}.tip`) !== `model.edit.tool.${name}.tip`, name + ' is in a menu with a tip');
+      items.find((x) => x.id === 'footing').onSelect();
+      assert.equal(bar.state.tool, 'footing', 'a menu item chooses its tool');
+      assert.ok(bar.el.querySelector('[data-model-tool="footing"]'), 'and the tool chosen shows beside the menus');
+      bar.use('footing');
       bar.use('split');
       assert.equal(hint(), t('model.edit.split.pick'));
       bar.tool.click(500, 500, {});
