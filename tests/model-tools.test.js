@@ -59,6 +59,13 @@
     const onFace = planSnap.near(segs, [1.3, 0.13], 0.05, null, null);
     assert.deepEqual(onFace && [onFace.at.map((v) => Math.round(v * 1000) / 1000), onFace.kind, onFace.from], [[1.3, 0.1], 'on', 'outline'], 'on the wall\'s face');
     assert.equal(planSnap.near(segs, [2.02, 0.02], 0.2, null, { mid: false, on: false, cross: false }), null, 'nothing with those kinds off');
+    // The extension beyond an end (G3): the nearest point on the axis's line past its end, with that end as the guide's base.
+    const ext = planSnap.near(segs, [5, 0.02], 0.2, null, null);
+    assert.deepEqual(ext && [ext.at.map((v) => Math.round(v * 1000) / 1000), ext.kind, ext.from, ext.base], [[5, 0], 'ext', 'axis', [4, 0]], 'on the axis\'s extension: ' + JSON.stringify(ext));
+    assert.equal(planSnap.near(segs, [4 + planSnap.EXT_MAX + 1, 0.02], 0.2, null, null), null, 'not past EXT_MAX');
+    assert.equal(planSnap.near(segs, [5, 0.02], 0.2, null, { ext: false }), null, 'nor with the kind off');
+    const extSnap = tools.snap([5, 0.02], { grid: 0.1, targets: [{ at: [5, 0], kind: 'ext', base: [4, 0] }], reach: 0.2 });
+    assert.deepEqual([extSnap.kind, extSnap.base], ['ext', [4, 0]], 'the extension wins over the grid and keeps its base');
 
     const key = tools.SNAP_KEY;
     const before = localStorage.getItem(key);
@@ -107,6 +114,10 @@
       assert.deepEqual(ba, [[0, 0.1], [3.9, 0.1], [4.1, -0.1], [0, -0.1], [0, 0.1]], 'the first wall\'s band ends in the corner: ' + JSON.stringify(ba));
       assert.deepEqual(bb.slice(0, 4), [[3.9, 0.1], [3.9, 3], [4.1, 3], [4.1, -0.1]], 'and the second\'s meets it: ' + JSON.stringify(bb));
       assert.deepEqual(round3(planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[4, 0], [8, 0]], width: 0.2 }])[0]), [[0, 0.1], [4, 0.1], [4, -0.1], [0, -0.1], [0, 0.1]], 'a straight run stays square');
+      // A T (G6): the wall that ends inside the other's axis stops at its face; the other runs through square.
+      const [through, stem] = planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[2, 0], [2, 3]], width: 0.2 }]).map(round3);
+      assert.deepEqual(through, [[0, 0.1], [4, 0.1], [4, -0.1], [0, -0.1], [0, 0.1]], 'the through wall square');
+      assert.deepEqual(stem, [[1.9, 0.1], [1.9, 3], [2.1, 3], [2.1, 0.1], [1.9, 0.1]], 'the stem from the through wall\'s face');
       assert.deepEqual(planSnap.candidates(segs, [2.02, 0.02], 0.2, null, null).map((c) => c.kind), ['mid', 'mid', 'mid', 'on', 'on', 'on'], 'the candidates in the order they win, one per place');
       // Zoomed out ten times, a metre a pixel: 1.5 m off the axis's end is within ten pixels and snaps to it.
       view.scale = 1;
@@ -657,6 +668,79 @@
       assert.deepEqual([bar.state.outline, last().tool], [[], 'create_slab'], 'Esc discards an outline not closed');
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
+
+  test('model tools: Urtag cuts a recess, Upprepa makes a row and Sammansättning makes and dissolves a whole (K3, core 1.31.0)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('e');
+    // A plan seen from above, a pixel a decimetre: the model's wall 42 along y = 0 from x 0 to 6, and the stud 43 at x = 20.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? 42 : Math.abs(x - 200) < 2 && Math.abs(y - 10) < 2 ? 43 : null),
+      axisOf: (id) => (id === 42 ? [[0, 0], [6, 0]] : null), snapNear: () => null, cornerNear: () => null,
+      select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    let marked = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), marked: () => marked });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const all = (sel) => Array.from(bar.el.querySelectorAll(sel));
+    const last = () => cs.ops[cs.ops.length - 1];
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    try {
+      assert.ok(tools.GROUPS[0][1].includes('recess') && tools.GROUPS[1][1].includes('array') && tools.GROUPS[1][1].includes('assembly'), 'Urtag under Bygg, Upprepa and Sammansättning under Ändra');
+      // Urtag: like Dörr, but empty and of a depth from a side.
+      bar.use('recess');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.opening.pick'));
+      assert.deepEqual(all('[data-model-tools-opening]').map((x) => x.getAttribute('data-model-tools-opening')), ['width', 'height', 'sill'], 'the recess\'s size and sill');
+      set(q('[data-model-tools-recess-depth]'), '0.05');
+      set(q('[data-model-tools-recess-side]'), 'right');
+      bar.tool.click(32.3, 1, {});
+      assert.deepEqual([last().tool, last().wall_id, last().fill, last().offset, last().width, last().height, last().sill, last().depth, last().side], ['create_opening', 42, null, 2.7, 1, 1, 0.5, 0.05, 'right'],
+        'a recess 5 cm deep from the right, centred on the click: ' + JSON.stringify(last()));
+      // Upprepa: the element, then two points that give the step; the count from the options.
+      bar.use('array');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.pick'));
+      set(q('[data-model-tools-array-count]'), '1');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-array-count]')).value, '3', 'fewer than two is refused, the count stays');
+      set(q('[data-model-tools-array-count]'), '5');
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [43], 'the stud picked');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.from'));
+      bar.tool.click(200, 10, {});
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.to'));
+      const n = cs.ops.length;
+      bar.tool.click(200, 10, {});
+      assert.equal(cs.ops.length, n, 'no step for a step of nothing');
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.array.zero'));
+      bar.tool.click(206, 10, {});
+      assert.deepEqual([last().tool, last().ids, last().count, last().dx, last().dy, last().dz, last().assembly], ['array_elements', [43], 5, 0.6, 0, 0, null], 'a row of five, 0.6 m apart: ' + JSON.stringify(last()));
+      assert.equal(last().refs.length, 4, 'a ref per copy');
+      // Sammansättning: starts from the marked, a click takes an element in or out, and the options make or dissolve the whole.
+      marked = [42];
+      bar.use('assembly');
+      assert.deepEqual(view.picked, [42], 'the marked to start from');
+      assert.equal(q('[data-model-tools-assembly-parts]').textContent, t('model.edit.assembly.parts', { n: 1 }));
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [42, 43], 'a click takes the stud in');
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [42], 'and a second click out again');
+      bar.tool.click(200, 10, {});
+      set(q('[data-model-tools-assembly-name]'), 'Ram 1', 'input');
+      set(q('[data-model-tools-assembly-type]'), 'USERDEFINED');
+      assert.ok(q('[data-model-tools-assembly-object-type]'), 'Eget slag asks for its name');
+      set(q('[data-model-tools-assembly-object-type]'), 'Väggram', 'input');
+      set(q('[data-model-tools-assembly-type-name]'), 'RAM-01', 'input');
+      /** @type {any} */ (q('[data-model-tools-assembly-make]')).click();
+      assert.deepEqual([last().tool, last().ids, last().name, last().predefined_type, last().object_type, last().type_name], ['create_assembly', [42, 43], 'Ram 1', 'USERDEFINED', 'Väggram', 'RAM-01'], 'the whole: ' + JSON.stringify(last()));
+      assert.deepEqual(view.picked, [], 'let go after the whole is made');
+      assert.ok(/** @type {any} */ (q('[data-model-tools-assembly-make]')).hasAttribute('disabled'), 'nothing chosen: nothing to make');
+      bar.tool.click(200, 10, {});
+      /** @type {any} */ (q('[data-model-tools-assembly-remove]')).click();
+      assert.deepEqual([last().tool, last().ids], ['remove_assembly', [43]], 'Lös upp');
+    } finally { bar.destroy(); bar.el.remove(); }
+  });
 
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));

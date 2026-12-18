@@ -12,7 +12,8 @@
 New texts are written in Swedish and English only (F49 a): those two must have every key, and a key another language lacks
 takes the English text there, as the app shows it (ui/i18n).
 
-Run from the repo root; --check fails when a file on disk differs from what the i18n files give (CI, tests and every release)."""
+Run from the repo root; --check fails when a file on disk differs from what the i18n files give (CI, tests and every release).
+Both fail when a dictionary has a key twice (LD-197)."""
 from __future__ import annotations
 
 import io
@@ -121,7 +122,23 @@ def build_missing() -> tuple[str, int]:
     return '\n'.join(lines), len(keys)
 
 
+def duplicates() -> list[str]:
+    """Keys written twice in one dictionary: in a JS object the last wins, so the first text is silently lost (LD-197)."""
+    out = []
+    for lang in LANGS:
+        seen = set()
+        for m in LINE.finditer(io.open(f'src/ui/i18n/{lang}.js', encoding='utf-8').read()):
+            if m.group(1) in seen:
+                out.append(f'{lang}:{m.group(1)}')
+            seen.add(m.group(1))
+    return out
+
+
 def main(argv: list[str]) -> int:
+    twice = duplicates()
+    if twice:
+        print('keys written twice: ' + ', '.join(twice[:20]))
+        return 1
     data = build()
     missing, missing_keys = build_missing()
     outputs = [

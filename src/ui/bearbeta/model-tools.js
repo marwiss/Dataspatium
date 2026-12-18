@@ -19,13 +19,13 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'move', 'copy', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'delete', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'assembly', 'delete', 'measure'];
     /** The wall tools (K1, PLAN.md item 15 b): they take walls by clicks, and Dela then a point on the wall. */
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
-    const TRANSFORMS = ['move', 'copy', 'rotate', 'mirror'];
+    const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
     /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'footing']], ['modify', ['move', 'copy', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'delete']], ['measure', ['measure']]];
+    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'footing']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'delete']], ['measure', ['measure']]];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -57,11 +57,16 @@
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'measure', 'move', 'copy', 'rotate', 'mirror', 'ends', 'split'];
+    const POINTED = ['wall', 'slab', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', move: 'arrow-right-left', copy: 'copy', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', delete: 'trash-2', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', delete: 'trash-2', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
-    const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 } };
+    const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
+    /**
+     * The values of IFC's IfcElementAssemblyTypeEnum offered for an assembly in a building (Sammansättning, K3); USERDEFINED takes the
+     * name typed as its ObjectType.
+     */
+    const ASSEMBLY_TYPES = ['BEAM_GRID', 'BRACED_FRAME', 'GIRDER', 'REINFORCEMENT_UNIT', 'RIGID_FRAME', 'SLAB_FIELD', 'TRUSS', 'USERDEFINED'];
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
     const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow' };
     /** The statuses of renovation in IFC's common sets (Pset_*Common.Status): the catalogue's, through the write tools. */
@@ -71,7 +76,7 @@
     /** How near (CSS pixels) the pointer must be to snap, as in the CAD programs (B-139): the reach in metres follows the zoom. */
     const REACH_PX = 10;
     /** The kinds of snapping a person can turn on and off (Fästning), in the order of their buttons; `point` (drawn) follows `end`. */
-    const SNAP_KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'grid'];
+    const SNAP_KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'ext', 'grid'];
     /** Where the choices of Fästning are kept between sessions (a preference of the interface, as the theme). */
     const SNAP_KEY = 'dataspatium.snap';
     /** Fästning as it was left: on or off (F3) and the kinds that count; all on the first time. */
@@ -129,7 +134,7 @@
       return Math.round(d * 100) / 100;
     }
     /** The order the targets of the plan view win in (viz/ol-storey `snapNear`): an end, a crossing, a middle, a foot, on a line. */
-    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
+    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4, ext: 5 };
     /** The targets that win over the 45° Shift keeps: the points themselves, not the points found along a line. */
     const FIRM = new Set(['end', 'cross', 'mid']);
     /**
@@ -151,7 +156,7 @@
       const dist = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]);
       const targets = (o.off ? [] : o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && wants(x.kind) && dist(x.at) <= reach && (!(o.from && o.ortho) || FIRM.has(x.kind)))
         .sort((a, b) => RANK[a.kind] - RANK[b.kind] || dist(a.at) - dist(b.at));
-      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {});
+      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {}, targets[0].base ? { base: targets[0].base } : {});
       const onGrid = !o.off && wants('grid');
       const grid = onGrid ? (o.grid > 0 ? o.grid : 0.1) : 0.001;
       if (o.from && o.ortho) {
@@ -173,7 +178,7 @@
      *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -235,7 +240,7 @@
         if (snapping.on && view.snapNear) {
           // In plan: the ends, crossings and middles of the axes and outlines near the pointer, a foot from the last point, a line.
           const near = view.snapNear(hit, reach, from ? fromStorey(f, from) : null, kinds, s.pick);
-          if (near) { count = near.count || 1; targets.push(Object.assign({ at: toStorey(f, near.at), kind: near.kind }, near.from ? { from: near.from } : {})); }
+          if (near) { count = near.count || 1; targets.push(Object.assign({ at: toStorey(f, near.at), kind: near.kind }, near.from ? { from: near.from } : {}, near.base ? { base: toStorey(f, near.base) } : {})); }
         } else if (snapping.on) {
           // In 3D: the same targets from the storey's plan (its axes and the outlines of its elements), and the corner of the element
           // under the pointer.
@@ -249,6 +254,8 @@
         // A candidate Tab chose wins over the points drawn, which only the first look takes.
         const out = /** @type {any} */ (snap(toStorey(f, hit), { grid: s.grid, points: s.pick && targets.length ? [] : points, targets, from, ortho: !!(ev && ev.shiftKey), reach, off: !snapping.on, kinds }));
         if (s.pick && count > 1 && out.kind !== 'point' && targets.length && out.at[0] === tidy(targets[0].at[0]) && out.at[1] === tidy(targets[0].at[1])) out.of = { i: s.pick % count + 1, n: count };
+        // An extension's dashed line from the end it runs from (G3), drawn with the sketch.
+        s.guide = out.kind === 'ext' && out.base ? [out.base, out.at] : null;
         showSnap(out.kind);
         showMark(view, out, x, y, ev);
         return out.at;
@@ -373,7 +380,7 @@
           for (const q of s.measure) handles.push(w(q));
         }
         if (s.hover) handles.push(w(s.hover));
-        view.setSketch({ lines, handles });
+        view.setSketch({ lines, handles, guides: s.hover && s.guide ? [[w(s.guide[0]), w(s.guide[1])]] : [] });
         showMeasure();
       }
       /**
@@ -459,6 +466,14 @@
             render();
             return;
           }
+          if (s.tool === 'assembly') {
+            // Sammansättning (K3): each click takes an element into the parts or out of them; the options row makes the whole.
+            const id = view && view.pickAt ? view.pickAt(x, y) : null;
+            if (id) s.group = s.group.some((m) => String(m) === String(id)) ? s.group.filter((m) => String(m) !== String(id)) : s.group.concat([id]);
+            if (view && view.select) view.select(s.group);
+            render();
+            return;
+          }
           if (TRANSFORMS.includes(s.tool) && s.picked === null) {
             const id = view && view.pickAt ? view.pickAt(x, y) : null;
             if (id) {
@@ -482,7 +497,7 @@
             return;
           }
           if (WALLS.includes(s.tool) && !(s.tool === 'split' && s.picked !== null)) { wallClick(view, x, y); drawSketch(); render(); return; }
-          if (s.tool === 'door' || s.tool === 'window') { opening(view, x, y); render(); return; }
+          if (s.tool === 'door' || s.tool === 'window' || s.tool === 'recess') { opening(view, x, y); render(); return; }
           const q = pointAt(x, y, ev);
           if (!q) return;
           s.pick = 0;
@@ -549,6 +564,12 @@
             if (s.tool === 'move' || s.tool === 'copy') {
               const d = [q[0] - s.base[0], q[1] - s.base[1]];
               if (d[0] || d[1] || s.tool === 'copy') add(s.tool === 'move' ? 'transform_elements' : 'copy_elements', { ids, dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
+            } else if (s.tool === 'array') {
+              // Upprepa (K3): the two points give the step between the copies, the options the number in the row, the original included.
+              const d = [q[0] - s.base[0], q[1] - s.base[1]];
+              // A step of nothing keeps the element and the first point, so that the second can be given again.
+              if (!d[0] && !d[1]) { s.error = t('model.edit.array.zero'); render(); return; }
+              add('array_elements', { ids, count: s.array.count, dx: tidy(d[0]), dy: tidy(d[1]), dz: 0, assembly: null });
             } else if (s.tool === 'rotate') {
               const angle = turnOf(s.base, /** @type {number[]} */ (s.ref), q);
               if (angle) add('rotate_elements', { ids, angle, about: s.base });
@@ -696,6 +717,8 @@
         if (!(length >= width)) { s.error = t('model.edit.opening.narrow'); return; }
         const k = ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / length;
         const offset = Math.min(length - width, Math.max(0, round(k - width / 2, s.grid > 0 ? s.grid : 0.1)));
+        // Urtag (K3): a recess of the depth given into the wall from the side given, left empty (IfcOpeningElement RECESS).
+        if (s.tool === 'recess') { add('create_opening', { wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, width: o.width, height: o.height, fill: null, depth: s.recess.depth, side: s.recess.side }); return; }
         add('create_opening', Object.assign({ wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, fill: s.tool }, typed ? { type: typed.ref, width: null, height: null } : { width: o.width, height: o.height }));
       }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
@@ -747,12 +770,70 @@
         if (next !== 'measure') s.kept = [];
         s.tool = next; s.error = '';
         if (!next) hideMark();
+        // Sammansättning starts from the elements marked, as the other tools that take several do.
+        if (next === 'assembly') s.group = (options.marked ? options.marked() || [] : []).slice();
         const view = options.handle();
         if (view && view.setTool) view.setTool(next ? tool : null);
+        if (next === 'assembly' && view && view.select) view.select(s.group);
         render();
+      }
+      /**
+       * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
+       * snapped, typed or clicked, is the end's new place, as in Revit's and CadCraft's handles.
+       * @param {number} id @param {number[][]|null} axis the wall's axis in the storey's plane @param {string} end 'start' or 'end'
+       * @returns {boolean}
+       */
+      function grab(id, axis, end) {
+        if (!axis || axis.length < 2 || (end !== 'start' && end !== 'end')) return false;
+        finish();
+        s.tool = 'ends'; s.kept = []; s.error = '';
+        s.picked = id; s.axis = axis.map((q) => q.slice(0, 2)); s.end = end;
+        s.base = end === 'start' ? s.axis[0] : s.axis[s.axis.length - 1];
+        const view = options.handle();
+        if (view && view.setTool) view.setTool(tool);
+        if (view && view.select) view.select([id]);
+        drawSketch();
+        render();
+        return true;
       }
       /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter). */
       function attach() { const view = options.handle(); if (view && view.setTool) view.setTool(s.tool ? tool : null); drawSketch(); }
+      /** Upprepa's number of elements in the row, the original included: a whole number from 2 to 200 (the core's max_array). */
+      function countField() {
+        const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.array.count'), type: 'number', step: '1', min: '2', max: '200', value: String(s.array.count), inline: '', title: t('model.edit.array.count.tip'), 'data-model-tools-array-count': '' }));
+        input.addEventListener('change', () => { const v = Number(input.value); if (Number.isInteger(v) && v >= 2 && v <= 200) s.array.count = v; else input.value = String(s.array.count); });
+        return input;
+      }
+      /**
+       * Sammansättning's fields (K3): the whole's name, its kind from IFC's IfcElementAssemblyTypeEnum (USERDEFINED with a name of its
+       * own), the name of its type, and Skapa and Lös upp for the elements taken (create_assembly, remove_assembly).
+       * @returns {HTMLElement[]}
+       */
+      function assemblyFields() {
+        const a = s.assembly;
+        const text = (key, attr) => {
+          const input = /** @type {any} */ (h('dm-input', Object.assign({ label: t('model.edit.assembly.' + key), value: a[key], inline: '' }, attr)));
+          input.addEventListener('input', () => { a[key] = String(input.value || ''); });
+          return input;
+        };
+        const n = s.group.length;
+        return [
+          h('span', { class: 'dm-help dm-xs', 'data-model-tools-assembly-parts': String(n), text: t('model.edit.assembly.parts', { n }) }),
+          text('name', { 'data-model-tools-assembly-name': '' }),
+          basic.select(t('model.edit.assembly.type'), [{ value: '', label: t('model.edit.assembly.type.none') }].concat(ASSEMBLY_TYPES.map((v) => ({ value: v, label: t('model.edit.assembly.type.' + v) }))), a.type, (v) => { a.type = v; render(); }, { inline: '', title: t('model.edit.assembly.type.tip'), 'data-model-tools-assembly-type': '' }),
+          a.type === 'USERDEFINED' ? text('object_type', { 'data-model-tools-assembly-object-type': '' }) : null,
+          text('type_name', { title: t('model.edit.assembly.type_name.tip'), 'data-model-tools-assembly-type-name': '' }),
+          basic.button({ label: t('model.edit.assembly.make'), icon: 'grid-2x2', size: 'sm', disabled: n ? null : '', title: t('model.edit.assembly.make.tip'), 'data-model-tools-assembly-make': '', onClick: () => {
+            const ids = s.group.slice();
+            if (add('create_assembly', { ids, name: a.name.trim() || null, predefined_type: a.type || null, object_type: a.type === 'USERDEFINED' ? a.object_type.trim() || null : null, type_name: a.type_name.trim() || null })) { const view = options.handle(); letGo(view); }
+            render();
+          } }),
+          basic.button({ label: t('model.edit.assembly.remove'), icon: 'x', size: 'sm', variant: 'ghost', disabled: n ? null : '', title: t('model.edit.assembly.remove.tip'), 'data-model-tools-assembly-remove': '', onClick: () => {
+            if (add('remove_assembly', { ids: s.group.slice() })) { const view = options.handle(); letGo(view); }
+            render();
+          } }),
+        ].filter(Boolean);
+      }
       /** A number field in metres: above zero, from zero with zero true, or of either sign with zero 'signed' (a wall's base). */
       const num = (label, value, attr, onSet, zero = /** @type {boolean|string} */ (false)) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', value: String(value), inline: '' }, zero === 'signed' ? {} : { min: zero ? '0' : '0.01' }, attr)));
@@ -868,7 +949,7 @@
       }
       /** The items of Fästning: all on or off (F3), then each kind, ticked when it counts. */
       function snapItems() {
-        return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snap.off' : 'model.edit.snap.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
+        return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snapping.off' : 'model.edit.snapping.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
           .concat(SNAP_KINDS.map((k) => ({ id: k, label: t('model.edit.snap.kind.' + k), icon: snapping.kinds[k] ? 'check' : 'minus', hint: t('model.edit.snap.kind.' + k + '.tip'), disabled: !snapping.on, onSelect: () => toggleKind(k) })));
       }
       function render() {
@@ -884,7 +965,7 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
-        const hint = s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
+        const hint = s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : 'model.edit.none';
         const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
         // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
@@ -913,7 +994,11 @@
           CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
           s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
           s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
-          ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
+          ...(s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
+          s.tool === 'recess' ? num(t('model.edit.recess.depth'), s.recess.depth, { 'data-model-tools-recess-depth': '', title: t('model.edit.recess.depth.tip') }, (v) => { s.recess.depth = v; }) : null,
+          s.tool === 'recess' ? basic.select(t('model.edit.recess.side'), ['left', 'right'].map((v) => ({ value: v, label: t('model.edit.recess.side.' + v) })), s.recess.side, (v) => { s.recess.side = v; }, { inline: '', title: t('model.edit.recess.side.tip'), 'data-model-tools-recess-side': '' }) : null,
+          s.tool === 'array' ? countField() : null,
+          ...(s.tool === 'assembly' ? assemblyFields() : []),
           s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
           s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
           s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
@@ -969,7 +1054,7 @@
       }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) head.remove(); }
       render();
-      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
+      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
     }
     /**
      * The model's storeys and then the change set's own (create_storeys_and_grid steps), marked planned, so that the tools model on
