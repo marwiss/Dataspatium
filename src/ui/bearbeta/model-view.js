@@ -628,7 +628,9 @@
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
           replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
-          const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan') });
+          // A handle at an end of the wall chosen opens the tools with Ändpunkter on that end (G7).
+          const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan'),
+            onHandle: (id, end) => toggleModelTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }) });
           if (stale() || s.plan !== storey.name) { view.destroy(); return; }
           plan = view;
           if (s.selected) plan.select([s.selected]);

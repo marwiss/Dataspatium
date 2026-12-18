@@ -101,6 +101,40 @@
     return 'ok';
   }, 30000);
 
+  test('storey plan: the one wall chosen has a handle at each end, and a click on one hands that end to Ändpunkter (G7)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    const plan = await step.plan(new TextEncoder().encode(PLAN));
+    const storey = plan.storeys[0];
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const grabbed = [];
+    const view = await olStorey.create(el, storey, { onHandle: (id, end) => grabbed.push([id, end]) });
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return {}; } });
+    try {
+      view.select([30]);
+      const shown = view.handlesShown();
+      assert.deepEqual(shown.map((x) => [x.id, x.end]), [[30, 'start'], [30, 'end']], 'a handle at each end of the wall chosen');
+      const end = shown[1].pixel;
+      view.map.dispatchEvent({ type: 'click', pixel: [end[0] + 4, end[1] - 3], originalEvent: {} });
+      assert.deepEqual(grabbed, [[30, 'end']], 'a click within ten pixels of a handle grabs it, not the selection');
+      view.select([]);
+      assert.equal(view.handlesShown().length, 0, 'nothing chosen, no handles');
+      assert.ok(bar.grab(30, view.axisOf(30), 'end'), 'the tools take the end');
+      assert.equal(bar.state.tool, 'ends');
+      assert.ok(view.tool(), 'the plan gives its clicks to Ändpunkter');
+      bar.tool.click(...view.pixelOf([6, 0]), {});
+      const [name, args] = steps[steps.length - 1] || [];
+      assert.equal(name, 'edit_element');
+      assert.equal(args.id, 30);
+      assert.ok(Array.isArray(args.end) && Math.abs(args.end[0] - 6) < 0.11, 'the end moved where the point was given: ' + JSON.stringify(args));
+      assert.ok(!bar.grab(30, null, 'end') && !bar.grab(30, view.axisOf(30), 'middle'), 'no axis or no end: nothing grabbed');
+    } finally { bar.destroy(); view.destroy(); el.remove(); }
+  }, 30000);
+
   test('storey plan: the modelling tools make walls in the plan through the 3D view\'s handle, snapping to the end of an axis', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const olStorey = D.require('viz/ol-storey');

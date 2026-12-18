@@ -42,7 +42,8 @@
      * Draws one storey's plan into an element and gives the view's handle.
      * @param {HTMLElement} el an element with a size
      * @param {{name: string, elevation: number|null, frame: any, axes: any[], outlines: any[]}} storey one storey of data/ifc-step's `plan`
-     * @param {{onSelect?: (id: number|null) => void}} [options]
+     * @param {{onSelect?: (id: number|null) => void, onHandle?: (id: number, end: string) => void}} [options] onHandle: a click on
+     *   a handle at an end of the one element chosen (G7), which the tools take to move that end
      */
     async function create(el, storey, options = {}) {
       const ol = await olMod.ensure();
@@ -61,6 +62,8 @@
         sketch: new ol.style.Style({ stroke: stroke(tk.accent, 2), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: tk.accent }) }) }),
         draft: new ol.style.Style({ stroke: stroke(tk.accent, 1.5, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.12) }) }),
         grid: new ol.style.Style({ stroke: stroke(tk.faint, 1, [10, 4, 2, 4]) }),
+        // The handles at the ends of the element chosen (G7): small squares, as the CAD programs draw them.
+        handle: new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 7, angle: Math.PI / 4, fill: new ol.style.Fill({ color: tk.background }), stroke: stroke(tk.accent, 2) }) }),
       };
       /** The plan under the storey, by kind (data/plan-underlay.KINDS). */
       const under = {
@@ -85,11 +88,14 @@
       /** The plan at the place, under everything (P1 b). */
       const underlay = new ol.source.Vector();
       const chosen = new Set();
+      /** The handles at the chosen element's ends (G7). */
+      const handles = new ol.source.Vector();
       const styleOf = (ft) => (chosen.has(ft.get('dmId')) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
       const layers = [new ol.layer.Vector({ source: outlines, style: styleOf, zIndex: 1 }), new ol.layer.Vector({ source: axes, style: styleOf, zIndex: 2 }),
         new ol.layer.Vector({ source: draft, style: styles.draft, zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 }),
         new ol.layer.Vector({ source: grids, style: styles.grid, zIndex: 0 }),
-        new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 })];
+        new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 }),
+        new ol.layer.Vector({ source: handles, style: styles.handle, zIndex: 5 })];
 
       const view = new ol.View({ projection, center: [0, 0], resolution: 0.05, constrainResolution: false, enableRotation: false });
       const map = new ol.Map({ target: el, view, layers, controls: [], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) });
@@ -112,6 +118,8 @@
       /** @type {{click: Function, move?: Function, key?: Function}|null} */ let tool = null;
       map.on('click', (e) => {
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
+        const grabbed = handleAt(e.pixel[0], e.pixel[1]);
+        if (grabbed && options.onHandle) { options.onHandle(grabbed.id, grabbed.end); return; }
         const id = pickAt(e.pixel[0], e.pixel[1]);
         select(id ? [id] : []);
         if (options.onSelect) options.onSelect(id);
@@ -258,7 +266,30 @@
       /** The tool that takes the clicks instead of the selection, or null. */
       function setTool(t) { tool = t || null; el.style.cursor = tool ? 'crosshair' : ''; }
       /** Marks the chosen elements. @param {Array<number>} ids */
-      function select(ids) { chosen.clear(); for (const id of ids || []) chosen.add(id); outlines.changed(); axes.changed(); }
+      function select(ids) {
+        chosen.clear(); for (const id of ids || []) chosen.add(id); outlines.changed(); axes.changed();
+        // One element with an axis chosen: a handle at each end (G7), when the view's holder takes them.
+        handles.clear();
+        const one = chosen.size === 1 ? [...chosen][0] : null;
+        const axis = one !== null && options.onHandle ? axisOf(one) : null;
+        if (axis && axis.length >= 2) {
+          for (const [end, q] of [['start', axis[0]], ['end', axis[axis.length - 1]]]) {
+            const ft = new ol.Feature(new ol.geom.Point(q)); ft.set('dmId', one); ft.set('dmEnd', end); handles.addFeature(ft);
+          }
+        }
+      }
+      /** The handle under a pixel, within ten pixels: the element and its end, or null. @param {number} x @param {number} y */
+      function handleAt(x, y) {
+        let best = null; let dist = 10;
+        for (const ft of handles.getFeatures()) {
+          const px = map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates());
+          const d = px ? Math.hypot(px[0] - x, px[1] - y) : Infinity;
+          if (d <= dist) { dist = d; best = { id: ft.get('dmId'), end: ft.get('dmEnd') }; }
+        }
+        return best;
+      }
+      /** The handles shown, with their pixels (tests). */
+      const handlesShown = () => { map.renderSync(); return handles.getFeatures().map((ft) => ({ id: ft.get('dmId'), end: ft.get('dmEnd'), pixel: map.getPixelFromCoordinate(/** @type {any} */ (ft.getGeometry()).getCoordinates()) })); };
       /** Where a point of the storey's plane is on the element, in pixels (tests, exact input). @param {number[]} q */
       const pixelOf = (q) => { map.renderSync(); return map.getPixelFromCoordinate(q); };
       /** Where a point in the model's own coordinates is on the map, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
@@ -266,7 +297,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

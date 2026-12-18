@@ -775,6 +775,25 @@
         if (next === 'assembly' && view && view.select) view.select(s.group);
         render();
       }
+      /**
+       * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
+       * snapped, typed or clicked, is the end's new place, as in Revit's and CadCraft's handles.
+       * @param {number} id @param {number[][]|null} axis the wall's axis in the storey's plane @param {string} end 'start' or 'end'
+       * @returns {boolean}
+       */
+      function grab(id, axis, end) {
+        if (!axis || axis.length < 2 || (end !== 'start' && end !== 'end')) return false;
+        finish();
+        s.tool = 'ends'; s.kept = []; s.error = '';
+        s.picked = id; s.axis = axis.map((q) => q.slice(0, 2)); s.end = end;
+        s.base = end === 'start' ? s.axis[0] : s.axis[s.axis.length - 1];
+        const view = options.handle();
+        if (view && view.setTool) view.setTool(tool);
+        if (view && view.select) view.select([id]);
+        drawSketch();
+        render();
+        return true;
+      }
       /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter). */
       function attach() { const view = options.handle(); if (view && view.setTool) view.setTool(s.tool ? tool : null); drawSketch(); }
       /** Upprepa's number of elements in the row, the original included: a whole number from 2 to 200 (the core's max_array). */
@@ -1033,7 +1052,7 @@
       }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) head.remove(); }
       render();
-      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
+      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
     }
     /**
      * The model's storeys and then the change set's own (create_storeys_and_grid steps), marked planned, so that the tools model on
