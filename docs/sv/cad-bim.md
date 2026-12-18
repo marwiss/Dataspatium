@@ -1614,19 +1614,23 @@ lämnar som det är ändras inte.
 - **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen som *Lossa* lägger över vyn (sök på
   typen vid behov) och öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
   material, eftersom de själva är den rumsliga strukturen. Detsamma gäller rummen.
+- **Klass**: raden visar elementets IFC-klass med fördefinierad typ och objekttyp. **Sök IFC-klass** söker med engelska IFC-ord,
+  till exempel *beam* eller *handrail*, i modellens schema, och **Byt klass** visar de byggdelsklasser som passar. **Fördefinierad
+  typ** visar den valda klassens värden, och för USERDEFINED anges **Objekttyp**, namnet på den egna typen. Har elementet en typ
+  visas **Ta bort från typen**: är elementet typens enda byter typen klass med det, men har typen fler element vägras steget i
+  förhandsvisningen om elementet inte tas bort från typen. Klassbytet (`change_class`) läggs sist bland stegen och nämner elementet
+  med dess GlobalId. Elementet behåller GlobalId och id i filen, placering, form, våning, material, klasser och alla andra
+  relationer. Egenskaper i IFC:s standarduppsättningar som inte gäller den nya klassen flyttas till den nya klassens uppsättning med
+  en egenskap av samma namn, och resten lämnas med en anteckning som nämner värdena; egna uppsättningar står kvar. Den nya klassens
+  uppsättningar visas när ändringarna är godkända och du öppnar *Ändra* igen.
 
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.
 
-Tre ändringar har ännu inga fält i rutan men finns för AI-panelen och `dm_changeset` (ifc-model-ops 1.30.0, se
-[Modelleringens operationer](modelloperationer.md)):
+Två ändringar har ännu inga fält i rutan men finns för AI-panelen och `dm_changeset` (ifc-model-ops 1.30.0, se
+[Modelleringens operationer](modelloperationer.md)). Där kan också **Byt klass** ta många element i ett steg, till exempel alla
+IfcBuildingElementProxy som är dörrar, och en typ vars alla element ingår i steget byter klass med dem.
 
-- **Byt klass** (`change_class`) ger byggdelar en annan klass av IfcElement på plats, till exempel en IfcBuildingElementProxy som
-  blir en IfcDoor (med `object_type` som namn på en egen typ, USERDEFINED). Elementen behåller GlobalId och id i filen, placering,
-  form, våning, material, klasser och alla andra relationer. En typ vars alla element ingår i steget byter klass med dem; har typen
-  andra element vägras steget, om inte `detach` tar elementen från typen. Egenskaper i IFC:s standarduppsättningar som inte gäller den
-  nya klassen flyttas till den nya klassens uppsättning med en egenskap av samma namn, och resten lämnas med en anteckning som nämner
-  värdena; egna uppsättningar står kvar.
 - **Egen egenskapsmall** (`define_pset_template`) definierar en egen egenskapsuppsättning för projektet, till exempel
   `SE-ACME-42_Cleaning`, som en IfcPropertySetTemplate i modellens projektbibliotek (IfcProjectLibrary), med egenskapernas mått och
   tillåtna värden och de klasser den gäller för. `set_properties` prövar sedan en uppsättning med samma namn mot mallen och kopplar

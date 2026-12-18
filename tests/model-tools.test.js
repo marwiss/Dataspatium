@@ -698,6 +698,87 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: Byt klass finds element classes, offers the new class\'s predefined types, ObjectType for USERDEFINED and Ta bort från typen only with a type; change_class goes last, by GlobalId', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    const GUID = '1hQw0y1Bz0bA9Jk3m6yX7Q';
+    // Python is stubbed: the wall's own PredefinedType, and the class search (types, features and the spatial structure among its hits).
+    const realInfo = ifcOps.editInfoOf; const realSearch = ifcOps.classSearch; const searched = [];
+    let typed = null;
+    ifcOps.editInfoOf = async (datasetId, id) => ({ parameters: { id, kind: 'wall', name: 'Vägg 1.1', thickness: 0.2, height: 2.7, type: null }, types: [], templates: [], storeys: [], storey: null, material: null,
+      classes: [], systems: [], typed, predefined: 'NOTDEFINED', objectType: null });
+    ifcOps.classSearch = async (datasetId, query) => {
+      searched.push(query);
+      if (query === 'IfcMember') return [{ class: 'IfcMember', predefined_types: [{ name: 'BRACE' }, { name: 'OLDPOST', deprecated: true }, { name: 'POST' }, { name: 'USERDEFINED' }, { name: 'NOTDEFINED' }] }, { class: 'IfcMemberType', occurrence_class: 'IfcMember', predefined_types: [] }];
+      return [{ class: 'IfcMember', predefined_types: [{ name: 'BRACE' }] }, { class: 'IfcMemberType', occurrence_class: 'IfcMember', predefined_types: [] }, { class: 'IfcSpace', predefined_types: [] },
+        { class: 'IfcOpeningElement', predefined_types: [] }, { class: 'IfcRailing', predefined_types: [] }];
+    };
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1', guid: GUID }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    const until = async (fn, label) => { const t0 = performance.now(); for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > 5000) throw new Error('timeout: ' + label); await new Promise((r) => setTimeout(r, 20)); } };
+    const choose = (el, value) => { el.value = value; el.dispatchEvent(new Event('change')); };
+    const last = () => panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+    try {
+      const a = await open();
+      const now = a.el.querySelector('[data-element-edit-ifcclass-now]');
+      assert.ok(now && now.textContent.includes('IfcWall') && !now.textContent.includes('NOTDEFINED'), 'the class now, NOTDEFINED not named: ' + (now && now.textContent));
+      assert.ok(!a.el.querySelector('[data-element-edit-predefined]') && !a.el.querySelector('[data-element-edit-objecttype]') && !a.el.querySelector('[data-element-edit-detach]'), 'nothing more before a class is chosen');
+      const query = /** @type {any} */ (a.el.querySelector('[data-element-edit-ifcclass-search]'));
+      query.value = 'member'; query.dispatchEvent(new Event('input'));
+      const to = /** @type {any} */ (a.el.querySelector('[data-element-edit-ifcclass-to]'));
+      await until(() => to.options.length > 1, 'the hits');
+      assert.deepEqual(searched, ['member'], 'Python searched once, after the typing');
+      assert.deepEqual(to.options.map((o) => o.value), ['', 'IfcMember', 'IfcRailing'], 'element classes only: no type, feature or space');
+      choose(to, 'IfcMember');
+      const pre = /** @type {any} */ (await until(() => a.el.querySelector('[data-element-edit-predefined]'), 'the predefined types'));
+      assert.equal(searched[1], 'IfcMember', 'the class\'s own name gives all its values');
+      assert.deepEqual(pre.options.map((o) => o.value), ['', 'BRACE', 'POST', 'USERDEFINED', 'NOTDEFINED'], 'its values, the deprecated left out');
+      assert.ok(!a.el.querySelector('[data-element-edit-detach]') && !a.el.querySelector('[data-element-edit-ifcclass-typed]'), 'no Ta bort från typen without a type');
+      assert.ok(a.el.querySelector('[data-element-edit-ifcclass-after]'), 'the new class\'s sets come when Ändra opens again');
+      assert.ok(!a.el.querySelector('[data-element-edit-objecttype]'), 'no ObjectType before USERDEFINED');
+      choose(pre, 'USERDEFINED');
+      assert.ok(a.el.querySelector('[data-element-edit-objecttype]'), 'ObjectType for USERDEFINED');
+      a.state.values.name = 'Stag 1';
+      assert.equal(await a.apply(), 0, 'USERDEFINED without its name is refused');
+      assert.equal(a.state.error, t('element.edit.ifcclass.err.objecttype'));
+      assert.equal(panel.state.changeset.ops.length, 0, 'nothing added');
+      a.state.reclass.objectType = ' Stag ';
+      assert.equal(await a.apply(), 2, 'the rename and the class');
+      assert.deepEqual(panel.state.changeset.ops.map((op) => op.tool), ['edit_element', 'change_class'], 'the class last');
+      assert.equal(JSON.stringify(last()), JSON.stringify({ tool: 'change_class', ids: [GUID], ifc_class: 'IfcMember', predefined_type: 'USERDEFINED', object_type: 'Stag' }), 'by GlobalId, without detach');
+      // A typed element: Ta bort från typen, and the step with detach when chosen.
+      typed = { id: 501, name: 'YV1', ifc_class: 'IfcWallType' };
+      const b = await open();
+      const q2 = /** @type {any} */ (b.el.querySelector('[data-element-edit-ifcclass-search]'));
+      q2.value = 'member'; q2.dispatchEvent(new Event('input'));
+      const to2 = /** @type {any} */ (b.el.querySelector('[data-element-edit-ifcclass-to]'));
+      await until(() => to2.options.length > 1, 'the hits');
+      choose(to2, 'IfcMember');
+      assert.equal(b.state.reclass.to, 'IfcMember');
+      const off = /** @type {any} */ (b.el.querySelector('[data-element-edit-detach]'));
+      assert.ok(off && b.el.querySelector('[data-element-edit-ifcclass-typed]'), 'Ta bort från typen and what happens to the type');
+      off.checked = true; off.dispatchEvent(new Event('change'));
+      await until(() => b.state.reclass.values, 'the values');
+      assert.equal(await b.apply(), 1);
+      assert.equal(JSON.stringify(last()), JSON.stringify({ tool: 'change_class', ids: [GUID], ifc_class: 'IfcMember', predefined_type: null, detach: true }), 'detach, no predefined type');
+      // The class and the predefined type it has already: no step.
+      const c = await open();
+      c.state.reclass.to = 'IfcWall'; c.state.reclass.predefined = 'NOTDEFINED';
+      assert.equal(await c.apply(), 0);
+      assert.equal(c.state.error, t('element.edit.err.none'), 'nothing to change');
+      // A space is no building element: no row.
+      const d = await settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcSpace', namn: 'Rum' }, add: () => ({}), onDone: () => {} }));
+      assert.ok(!d.el.querySelector('[data-element-edit-ifcclass-search]'), 'no Klass for a space');
+    } finally { ifcOps.editInfoOf = realInfo; ifcOps.classSearch = realSearch; panel.destroy(); }
+  }, 30000);
+
   test('Ändra in the inspector: Farligt ämne writes Pset_Risk\'s RiskType and NatureOfRisk on the element or its type, where the templates offer the set (F197 b)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;

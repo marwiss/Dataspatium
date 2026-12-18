@@ -421,7 +421,7 @@
         D.ensure(['ai'], () => {
           if (!slots || !ds || s.selected !== Number(e.id)) return;
           closeEditor();
-          editor = D.require('ui/bearbeta/element-edit').create({ datasetId: ds.id, element: { id: Number(e.id), typ: e.typ, namn: e.namn || null },
+          editor = D.require('ui/bearbeta/element-edit').create({ datasetId: ds.id, element: { id: Number(e.id), typ: e.typ, namn: e.namn || null, guid: e.guid || null },
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closeEditor(); renderInspector(); } });
           renderInspector();

@@ -1668,19 +1668,24 @@ leave as it is does not change.
 - **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table that *Detach* lays over the
   view (search for the type if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
   Praxi wants, but neither a storey nor a material, since they are the spatial structure themselves. The same holds for the rooms.
+- **Class**: the line shows the element's IFC class with its predefined type and object type. **Find an IFC class** searches in
+  English IFC words, such as *beam* or *handrail*, in the model's schema, and **Change class** shows the building element classes
+  that fit. **Predefined type** shows the chosen class's values, and for USERDEFINED you give the **Object type**, the name of the
+  type of your own. When the element has a type, **Take off the type** shows: if the element is the type's only one, the type changes
+  its class with it, but if the type has more elements the preview refuses the step unless the element is taken off the type. The
+  change of class (`change_class`) goes last among the steps and names the element by its GlobalId. The element keeps its GlobalId
+  and id in the file, placement, shape, storey, material, classes and every other relationship. Properties in IFC's standard sets
+  that do not apply to the new class go to the new class's set with a property of the same name, and the rest are left out with a
+  note naming their values; sets of your own stay. The new class's sets show when the changes are approved and you open *Change*
+  again.
 
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.
 
-Three changes have no fields in the box yet but are there for the AI panel and `dm_changeset` (ifc-model-ops 1.30.0, see
-[The modelling operations](modelloperationer.md)):
+Two changes have no fields in the box yet but are there for the AI panel and `dm_changeset` (ifc-model-ops 1.30.0, see
+[The modelling operations](modelloperationer.md)). There **Change class** can also take many elements in one step, such as every
+IfcBuildingElementProxy that is a door, and a type whose every element the step names changes its class with them.
 
-- **Change the class** (`change_class`) gives building elements another class of IfcElement in place, such as an
-  IfcBuildingElementProxy made an IfcDoor (with `object_type` naming a type of its own, USERDEFINED). The elements keep their GlobalIds
-  and ids in the file, placement, shape, storey, material, classes and every other relationship. A type whose every element the step
-  names changes its class with them; when the type has other elements the step is refused, unless `detach` takes the elements off
-  it. Properties in IFC's standard sets that do not apply to the new class go to the new class's set with a property of the same
-  name, and the rest are left out with a note naming their values; sets of your own stay.
 - **A property set template of your own** (`define_pset_template`) defines a property set of the project's own, such as
   `SE-ACME-42_Cleaning`, as an IfcPropertySetTemplate in the model's project library (IfcProjectLibrary), with the properties'
   measures and allowed values and the classes it applies to. `set_properties` then checks a set of the same name against the template

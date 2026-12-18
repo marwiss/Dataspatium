@@ -2894,6 +2894,8 @@ def _ifc_edit_file(in_file, ref, out_file):
                        "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
                        "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
                        "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
+                       # Byt klass (change_class): the element's own PredefinedType and ObjectType, not its type's.
+                       "predefined": _ifc_text(getattr(e, "PredefinedType", None)), "object_type": _ifc_text(getattr(e, "ObjectType", None)),
                        "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
                        "profile_classes": _ifc_profile_classes_brief(e) if model.schema != "IFC2X3" else {"profiles": [], "classes": []},
                        "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
