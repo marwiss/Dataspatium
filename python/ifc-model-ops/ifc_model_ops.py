@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.27.0"
+__version__ = "1.29.0"
 
 
 class ModelOpsError(Exception):
@@ -379,6 +379,29 @@ def _cs_in_or_near(poly, p, tol):
         if math.dist(p, (a[0] + t * dx, a[1] + t * dy)) <= tol:
             return True
     return inside
+
+
+def _cs_clip_chain(item):
+    """The swept solid under a body clipped as extend_walls clips a wall under a roof (IfcBooleanClippingResult DIFFERENCE with an
+    unbounded IfcHalfSpaceSolid on an IfcPlane whose normal points up and away from the wall, AgreementFlag false) and the planes as
+    (point, normal) in the body's coordinates, innermost first; (item, []) for an item that is not clipped, (None, None) for a
+    clipping of another form."""
+    planes = []
+    while item.is_a("IfcBooleanClippingResult"):
+        h = item.SecondOperand
+        if item.Operator != "DIFFERENCE" or h.is_a() != "IfcHalfSpaceSolid" or not h.BaseSurface.is_a("IfcPlane") or h.AgreementFlag:
+            return None, None
+        m = _cs_axes(h.BaseSurface.Position)
+        if m[2][2] < 0.05:
+            return None, None
+        planes.append((m[3], m[2]))
+        item = item.FirstOperand
+    return item, planes[::-1]
+
+
+def _cs_plane_z(q, n, x, y):
+    """The height of the plane through q with the normal n (not vertical) over (x, y)."""
+    return q[2] - (n[0] * (x - q[0]) + n[1] * (y - q[1])) / n[2]
 
 
 def _cs_turn(m, v):
@@ -948,6 +971,7 @@ class _ChangeSet:
     MAX_DEPTH = 200.0
     MAX_LAYERS_THICKNESS = 5.0
     MIN_WALL = 0.01
+    MAX_WALL_BASE = 20.0
     GUID_CHARS = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$")  # IFC's base 64
 
     MAX_CHANGESET_ID = 200
@@ -1466,9 +1490,12 @@ class _ChangeSet:
             raise DataspatiumError("start and end must be at least %g m apart" % self.MIN_WALL)
         thickness = _cs_num(op, "thickness", 0.2, positive=True)
         height = _cs_num(op, "height", 3.0, positive=True)
+        base = _cs_num(op, "base", 0.0)  # catalogue 1.25.0: the underside above (or below) the storey, as a basement wall on the slab's underside
+        if abs(base) > self.MAX_WALL_BASE:
+            raise DataspatiumError("base must be at most %g m above or below the storey, not %g" % (self.MAX_WALL_BASE, base))
         wall = self.root("IfcWall", op.get("name") or "Wall")
         wall.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(x1), self.u(y1), 0, (x2 - x1) / length, (y2 - y1) / length)
-        wall.Representation = self.box(self.u(length), self.u(thickness), self.u(height), 0, -self.u(thickness) / 2.0, 0)
+        wall.Representation = self.box(self.u(length), self.u(thickness), self.u(height), 0, -self.u(thickness) / 2.0, self.u(base))
         # The centreline as the wall's 'Axis' (Curve2D), after the body, so that the topology reads it without the geometry kernel.
         axis = self.m.createIfcPolyline([self.point(0, 0), self.point(self.u(length), 0)])
         wall.Representation.Representations = list(wall.Representation.Representations) + [self.m.createIfcShapeRepresentation(self.axis_context(), "Axis", "Curve2D", [axis])]
@@ -3723,16 +3750,20 @@ class _ChangeSet:
                 "start": (a[0] * s, a[1] * s), "end": (b[0] * s, b[1] * s), "z": a[2], "off": float(p.Position.Location.Coordinates[1]) - line[0][1],
                 "thickness": float(p.YDim) * s, "height": float(box.Depth) * s, "base": _cs_axes(box.Position)[3][2]}
 
-    def edit_wall(self, wall, op, mirror=False):
+    def edit_wall(self, wall, op, mirror=False, fitted=False):
         """edit_element on a wall (wall_frame). start and end place it at the new start along the new axis and draw its Axis and body
         anew from start to end; thickness and height size its body. Its openings keep their place along it when its direction stays the
         same, else their offset from its start, get its new thickness and must stay within it. A new type types it with the layers
         centred as create_wall lays them; a typed wall takes its thickness from its layers. Its joins are undone and made anew at the
         end (unjoin, join_walls), its openings are checked against its body once it is joined (check_openings), and the spaces along
         it are fitted to the rooms the walls now enclose or noted (fit_spaces). With mirror (mirror_elements, whose start and end are
-        the mirror images of the wall's end and start) its openings go where their mirror images lie along it."""
+        the mirror images of the wall's end and start) its openings go where their mirror images lie along it. A wall that extend_walls
+        fitted under a roof (wall_clips) is fitted under it again when it moves, and loses the roof's cut and its connection to the
+        roof when it is given a height; fitted is extend_walls' own height, which keeps the connection."""
         s = self.scale
         f = self.wall_frame(wall)
+        clips, explicit = self.wall_clips(wall), op.get("height") is not None
+        roof = self.reached_roof(wall) if clips else None
         start = _cs_xy(op["start"], "start") if op.get("start") is not None else f["start"]
         end = _cs_xy(op["end"], "end") if op.get("end") is not None else f["end"]
         length = math.dist(start, end)
@@ -3775,6 +3806,9 @@ class _ChangeSet:
                 raise DataspatiumError("%s would reach beyond wall #%d (%.3g to %.3g m along a wall of %.3g m, its top %.3g m up in a wall %.3g m high); first move or resize it with edit_element (offset, width, height, sill), or ask the person whether to delete it"
                                        % (label, wall.id(), (x0 - lo) * s, (x1 - lo) * s, (hi - lo) * s, (box[3] - f["base"]) * s, height))
             plan.append((o, item, (nx, ny, oz), _cs_placement(opl), self.loose_fillings(o) if moving else []))
+        refit = bool(clips) and (moving or explicit)
+        if refit:
+            self.unclip(wall)
         if moving or resizing:
             self.moving_wall(wall)
             self.unjoin(wall)
@@ -3800,6 +3834,15 @@ class _ChangeSet:
             self.untype(wall)
             self.give_type(wall, typ, "AXIS2", "POSITIVE", f["off"] * s - thickness / 2.0)
         self.touch(wall)
+        if refit and roof is not None and explicit and not fitted:
+            self.connect_to(wall, None)
+            self.notes.append("wall #%d got a height of its own, so it no longer follows roof #%d; extend it to the roof again with extend_walls" % (wall.id(), roof.id()))
+        elif refit and roof is not None and not explicit:
+            try:
+                self.fit_to_roof(wall, roof)
+            except DataspatiumError as e:
+                self.connect_to(wall, None)
+                self.notes.append("wall #%d no longer fits under roof #%d (%s), so it keeps the height of its highest point without the roof's cut" % (wall.id(), roof.id(), e))
 
     def place_wall(self, wall, f, start, u):
         """Set a wall's placement at start (metres in its storey's plane, at the height its axis had) with its x along u, relative to the
@@ -4207,6 +4250,7 @@ class _ChangeSet:
                 continue
             raise DataspatiumError("%s reaches across %.4g m along wall #%d, where it would be split: split it elsewhere, or move the opening first with edit_element (offset)"
                                    % (label, at, wall.id()))
+        roof = self.reached_roof(wall) if self.wall_clips(wall) else None
         new = self.copy_product(wall, {})
         for rel in list(getattr(new, "HasOpenings", None) or ()):  # the copy's openings: the wall's own move over instead
             o = rel.RelatedOpeningElement
@@ -4217,6 +4261,11 @@ class _ChangeSet:
             self.rehost(o, wall, new)
         self.edit_wall(wall, {"end": point})
         self.edit_wall(new, {"start": point})
+        if roof is not None:  # the copy has no connection of its own, so it is fitted under the wall's roof here
+            try:
+                self.fit_to_roof(new, roof)
+            except DataspatiumError as e:
+                self.notes.append("the new wall #%d does not fit under roof #%d (%s), so it keeps the height of its highest point" % (new.id(), roof.id(), e))
         self.register(new, self.container(new))
 
     def op_merge_walls(self, op):
@@ -4243,7 +4292,8 @@ class _ChangeSet:
         what = "walls #%d and #%d" % (a.id(), b.id())
         if fa["storey"] is not fb["storey"] and fa["storey"].id() != fb["storey"].id():
             raise DataspatiumError("%s are on different storeys" % what)
-        same = [("thickness", abs(fa["thickness"] - fb["thickness"]) <= 1e-6), ("height", abs(fa["height"] - fb["height"]) <= 1e-6),
+        roofed = self.wall_clips(a) and self.wall_clips(b) and self.reached_roof(a) is not None and self.reached_roof(a) == self.reached_roof(b)
+        same = [("thickness", abs(fa["thickness"] - fb["thickness"]) <= 1e-6), ("height", roofed or abs(fa["height"] - fb["height"]) <= 1e-6),
                 ("base", abs(fa["base"] - fb["base"]) * self.scale <= 1e-6 and abs(fa["z"] - fb["z"]) * self.scale <= 1e-6),
                 ("type", self.type_of(a) == self.type_of(b)), ("layers' side", abs(fa["off"] - fb["off"]) * self.scale <= 1e-6)]
         differ = [k for k, ok in same if not ok]
@@ -4326,15 +4376,28 @@ class _ChangeSet:
             self.edit_wall(w, {"start": [f["start"][0] + d[0], f["start"][1] + d[1]], "end": [f["end"][0] + d[0], f["end"][1] + d[1]]})
 
     def op_extend_walls(self, op):
-        """Extend walls up to the underside of a slab above them (Bonsai's extend to slab, PLAN 15 b): each wall of ids, of
-        create_wall's form and standing under the slab `to`, gets the height that takes its top to the slab's underside, its openings
-        staying where they are and within it (edit_wall), and an IfcRelConnectsElements from the wall to the slab, which replaces one
-        the wall had to another slab or roof. A roof, whose faces slope, is refused for now."""
-        import ifcopenshell.guid
+        """Extend walls up to the underside of a slab or a roof above them (Bonsai's extend to slab or roof, PLAN 15 b): each wall of
+        ids, of create_wall's form and standing under the slab or roof `to`, gets the height that takes its top to the slab's underside,
+        or to the highest point of the roof's underside over it, its openings staying where they are and within it (edit_wall), and an
+        IfcRelConnectsElements from the wall to the slab or roof, which replaces one the wall had to another slab or roof. Under a roof
+        (an IfcRoof of create_roof's form, or one of its roof slabs, which stands for the roof) the wall's body is clipped along the
+        underside of each face that comes below its top, as IFC clips a body: an IfcBooleanClippingResult with an IfcHalfSpaceSolid
+        (fit_to_roof)."""
         slab = self.entity(op.get("to"))
         kind = self.edit_kind(slab)
         if kind in ("roof", "roof slab"):
-            raise DataspatiumError("%s #%d is a roof, whose faces slope: extend the walls to a slab, or change their height with edit_element" % (slab.is_a(), slab.id()))
+            roof = slab if kind == "roof" else self.roof_of(slab)
+            faces = self.roof_faces(roof)
+            walls = self.elements(op)
+            if len({w.id() for w in walls}) != len(walls):
+                raise DataspatiumError("ids must not name a wall twice")
+            for w in walls:
+                if self.edit_kind(w) != "wall":
+                    raise DataspatiumError("%s #%d %r is not a wall: extend_walls extends walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
+                self.roof_fit(w, roof, faces)  # every wall is checked before any changes
+            for w in walls:
+                self.fit_to_roof(w, roof, faces)
+            return
         if kind != "slab":
             raise DataspatiumError("%s #%d %r is not a slab: extend_walls extends walls to a slab" % (slab.is_a(), slab.id(), _ifc_text(getattr(slab, "Name", None)) or ""))
         g = self.slab_frame(slab)
@@ -4359,36 +4422,239 @@ class _ChangeSet:
                 raise DataspatiumError("slab #%d does not lie above wall #%d: its underside is %.4g m above the wall's base" % (slab.id(), w.id(), height))
             plan.append((w, height))
         for w, height in plan:
-            self.edit_wall(w, {"height": height})
-            for r in list(getattr(w, "ConnectedTo", None) or ()):
-                if r.is_a() == "IfcRelConnectsElements" and r.RelatedElement is not None and (r.RelatedElement.is_a("IfcSlab") or r.RelatedElement.is_a("IfcRoof")):
-                    self.m.remove(r)
-            self.m.create_entity("IfcRelConnectsElements", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingElement=w, RelatedElement=slab)
-            self.touch(w)
+            self.edit_wall(w, {"height": height}, fitted=True)
+            self.connect_to(w, slab)
+
+    def connect_to(self, wall, target):
+        """Connect a wall to the slab or roof it reaches (extend_walls) with an IfcRelConnectsElements from the wall, in place of one it
+        had to another slab or roof; with target None only the old one goes."""
+        import ifcopenshell.guid
+        for r in list(getattr(wall, "ConnectedTo", None) or ()):
+            if r.is_a() == "IfcRelConnectsElements" and r.RelatedElement is not None and (r.RelatedElement.is_a("IfcSlab") or r.RelatedElement.is_a("IfcRoof")):
+                self.m.remove(r)
+        if target is not None:
+            self.m.create_entity("IfcRelConnectsElements", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingElement=wall, RelatedElement=target)
+        self.touch(wall)
+
+    def reached_roof(self, wall):
+        """The roof a wall is connected to by extend_walls (connect_to), or None."""
+        return next((r.RelatedElement for r in (getattr(wall, "ConnectedTo", None) or ())
+                     if r.is_a() == "IfcRelConnectsElements" and r.RelatedElement is not None and r.RelatedElement.is_a("IfcRoof")), None)
+
+    @staticmethod
+    def body_item(element):
+        """An element's Body representation and its one item, or (None, None)."""
+        rep = getattr(element, "Representation", None)
+        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
+        return (bodies[0], items[0]) if len(items) == 1 else (None, None)
+
+    def wall_clips(self, wall):
+        """The planes along which extend_walls clipped a wall under a roof, as (point, normal) in the wall's own coordinates (file
+        units, _cs_clip_chain); [] for a wall that is not clipped so."""
+        rep, item = self.body_item(wall)
+        return (_cs_clip_chain(item)[1] or []) if item is not None and item.is_a("IfcBooleanClippingResult") else []
+
+    def unclip(self, wall):
+        """Take the roof's clipping off a wall (wall_clips): its body is its box again, as create_wall draws it."""
+        rep, item = self.body_item(wall)
+        inner, planes = _cs_clip_chain(item) if item is not None else (None, None)
+        if planes:
+            self.replace_item(rep, item, inner)
+            rep.RepresentationType = "SweptSolid"
+
+    def roof_faces(self, roof):
+        """The faces of a roof of create_roof's form, its own roof slabs (not a dormer's): for each the matrix of its underside's plane
+        (its body's position, absolute, file units; the Axis is the normal and points up) and its outline in plan, absolute (x, y);
+        a refusal for a roof whose faces have another form."""
+        faces = []
+        for slab in [o for r in (getattr(roof, "IsDecomposedBy", None) or ()) for o in r.RelatedObjects if o.is_a("IfcSlab")]:
+            rep, item = self.body_item(slab)
+            curve = getattr(getattr(item, "SweptArea", None), "OuterCurve", None) if item is not None and item.is_a("IfcExtrudedAreaSolid") else None
+            A = _cs_compose(_cs_placement(slab.ObjectPlacement), _cs_axes(item.Position)) if curve is not None and curve.is_a("IfcPolyline") and self.movable(slab) else None
+            if A is None or A[2][2] < 0.05:
+                raise DataspatiumError("slab #%d %r of roof #%d is not a face of create_roof's form (one outline in its own sloping plane, extruded), so the walls cannot be fitted under it; change their height with edit_element"
+                                       % (slab.id(), _ifc_text(slab.Name) or "", roof.id()))
+            outline = [_cs_at(A, ([float(c) for c in q.Coordinates] + [0.0, 0.0])[:2] + [0.0]) for q in curve.Points]
+            faces.append((A, [(v[0], v[1]) for v in outline]))
+        if not faces:
+            raise DataspatiumError("roof #%d %r has no roof slabs, so it has no underside to extend walls to" % (roof.id(), _ifc_text(roof.Name) or ""))
+        return faces
+
+    def roof_fit(self, wall, roof, faces):
+        """How a wall of create_wall's form fits under a roof's faces (roof_faces): its height in metres, up to the highest point of the
+        roof's underside over its footprint, and the faces' planes in its own coordinates (point, normal, x direction; file units) that
+        come below that height and so clip it; a refusal for a wall that does not stand under the roof, that the roof comes down to, or
+        whose openings would reach above the roof's underside."""
+        from itertools import combinations
+        s = self.scale
+        f = self.wall_frame(wall)
+        W = _cs_placement(wall.ObjectPlacement)
+        planes = [(L[3], L[2], L[0]) for L in (_cs_compose(_cs_invert(W), A) for A, _ in faces)]
+        p = f["box"].SweptArea
+        cx, cy = [float(c) for c in p.Position.Location.Coordinates][:2]
+        x0, x1, y0, y1 = cx - float(p.XDim) / 2.0, cx + float(p.XDim) / 2.0, cy - float(p.YDim) / 2.0, cy + float(p.YDim) / 2.0
+        z0 = f["base"]
+        mid = _cs_at(W, ((x0 + x1) / 2.0, cy, z0))
+        if not any(_cs_in_or_near(outline, (mid[0], mid[1]), self.u(f["thickness"] / 2.0 + 0.001)) for _, outline in faces):
+            raise DataspatiumError("wall #%d does not stand under roof #%d" % (wall.id(), roof.id()))
+
+        def under(x, y):
+            return min(_cs_plane_z(q, n, x, y) for q, n, _ in planes)
+        corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        points = list(corners)
+        for i in range(4):  # where two faces' planes cross the footprint's edges
+            a, b = corners[i], corners[(i + 1) % 4]
+            for (qa, na, _), (qb, nb, _) in combinations(planes, 2):
+                d0 = _cs_plane_z(qa, na, *a) - _cs_plane_z(qb, nb, *a)
+                d1 = _cs_plane_z(qa, na, *b) - _cs_plane_z(qb, nb, *b)
+                if d0 * d1 < 0:
+                    t = d0 / (d0 - d1)
+                    points.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        grads = [(-n[0] / n[2], -n[1] / n[2], _cs_plane_z(q, n, 0.0, 0.0)) for q, n, _ in planes]
+        for (ga, gb, gc) in combinations(grads, 3):  # where three faces meet over the footprint, as at the top of a hipped roof
+            a11, a12, b1 = ga[0] - gb[0], ga[1] - gb[1], gb[2] - ga[2]
+            a21, a22, b2 = ga[0] - gc[0], ga[1] - gc[1], gc[2] - ga[2]
+            det = a11 * a22 - a12 * a21
+            if abs(det) > 1e-12:
+                x, y = (b1 * a22 - a12 * b2) / det, (a11 * b2 - a21 * b1) / det
+                if x0 <= x <= x1 and y0 <= y <= y1:
+                    points.append((x, y))
+        top = max(under(x, y) for x, y in points)
+        low = min(under(x, y) for x, y in corners)
+        if (low - z0) * s < self.MIN_WALL:
+            raise DataspatiumError("roof #%d comes down to %.4g m above the base of wall #%d: the wall must stand wholly under the roof" % (roof.id(), (low - z0) * s, wall.id()))
+        tol = self.u(0.001)
+        for rel in getattr(wall, "HasOpenings", None) or ():
+            o = rel.RelatedOpeningElement
+            box = self.opening_box(o, wall)
+            if box is not None and box[3] > min(under(x, y) for x in (box[0], box[1]) for y in (y0, y1)) + tol:
+                raise DataspatiumError("opening #%d %r in wall #%d would reach above the underside of roof #%d; lower it first with edit_element (height, sill), or ask the person what to do with it"
+                                       % (o.id(), _ifc_text(o.Name) or "", wall.id(), roof.id()))
+        cuts = [(q, n, xd) for q, n, xd in planes if min(_cs_plane_z(q, n, x, y) for x, y in corners) < top - self.u(1e-6)]
+        return (top - z0) * s, cuts
+
+    def fit_to_roof(self, wall, roof, faces=None):
+        """Fit a wall under a roof (roof_fit): its height up to the roof's underside, its body clipped along the faces that come below
+        that (an IfcBooleanClippingResult DIFFERENCE with an IfcHalfSpaceSolid on each face's plane, the representation's type
+        Clipping) and its IfcRelConnectsElements to the roof (connect_to)."""
+        height, cuts = self.roof_fit(wall, roof, faces if faces is not None else self.roof_faces(roof))
+        self.edit_wall(wall, {"height": round(height, 9)}, fitted=True)
+        rep, item = self.body_item(wall)
+        outer = item
+        for q, n, xd in cuts:
+            plane = self.m.createIfcPlane(self.m.createIfcAxis2Placement3D(self.point(*[round(c, 9) for c in q]), self.direction(*[round(c, 12) for c in n]),
+                                                                           self.direction(*[round(c, 12) for c in xd])))
+            outer = self.m.createIfcBooleanClippingResult("DIFFERENCE", outer, self.m.createIfcHalfSpaceSolid(plane, False))
+        if outer is not item:
+            self.replace_item(rep, item, outer)
+            rep.RepresentationType = "Clipping"
+        self.connect_to(wall, roof)
 
     def op_create_footings(self, op):
         """A strip footing under each wall of ids (Bonsai's footing along walls, PLAN 15 b): an IfcFooting STRIP_FOOTING in the wall's
-        storey, width wide and depth deep, from the wall's start to its end, centred under its body with its top at the wall's base,
-        named name or Footing. Answers one ref per wall, in order."""
-        width = _cs_num(op, "width", positive=True)
-        depth = _cs_num(op, "depth", positive=True)
+        storey, width wide and depth deep, centred under the wall's body with its top at the wall's base, named name or Footing.
+        With type (an IfcFootingType whose profile is a rectangle, define_type's) its width and depth are the profile's, it takes the
+        type, its body is the profile swept along it with an IfcMaterialProfileSetUsage and an Axis through the profile's centre, as
+        IFC4.3 asks of a profiled element (IFC4 and later). Footings of this step whose walls meet are joined as walls are (join_walls):
+        at an L the footing of the longer (then older) wall reaches half the other's width past the corner and the other
+        stops half the first's width short of it, at a T the abutting footing stops at the other's side, and each joint gets an
+        IfcRelConnectsPathElements. Answers one ref per wall, in order."""
+        typ = self.element_type(op, "IfcFooting")
+        profile, profiles = None, None
+        if typ is not None:
+            profiles = self.type_material(typ, "IfcMaterialProfileSet") if self.m.schema != "IFC2X3" else None
+            items = list(profiles.MaterialProfiles or ()) if profiles is not None else []
+            profile = items[0].Profile if len(items) == 1 else None
+            if profile is None or not profile.is_a("IfcRectangleProfileDef"):
+                raise DataspatiumError("type %r has no rectangular profile, which gives the footings their width and depth; give define_type a footing type with profile rectangle, or leave type null"
+                                       % _ifc_text(typ.Name))
+            sizes = {"width": float(profile.XDim) * self.scale, "depth": float(profile.YDim) * self.scale}
+            for key, value in sizes.items():
+                if op.get(key) is not None and abs(_cs_num(op, key, positive=True) - value) > 0.0005:
+                    raise DataspatiumError("%s %g m differs from the %g m of the profile of type %r; leave %s null" % (key, _cs_num(op, key), value, _ifc_text(typ.Name), key))
+            width, depth = sizes["width"], sizes["depth"]
+        else:
+            width = _cs_num(op, "width", positive=True)
+            depth = _cs_num(op, "depth", positive=True)
         walls = self.elements(op)
         if len({w.id() for w in walls}) != len(walls):
             raise DataspatiumError("ids must not name a wall twice")
-        frames = []
+        runs = []
         for w in walls:
             if self.edit_kind(w) != "wall":
                 raise DataspatiumError("%s #%d %r is not a wall: create_footings puts footings under walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
-            frames.append(self.wall_frame(w))
-        for w, f in zip(walls, frames):
+            f = self.wall_frame(w)
             a, u, _n, length, off = self.wall_line(f)
+            runs.append({"wall": w, "f": f, "a": a, "u": u, "length": length, "off": off, "cut": [0.0, 0.0], "joints": []})
+        self.footing_joints(runs, width)
+        made = []
+        for r in runs:
+            f, a, u = r["f"], r["a"], r["u"]
+            lo, hi = -r["cut"][0], r["length"] + r["cut"][1]
             storey = f["storey"]
             footing = self.root("IfcFooting", op.get("name") or "Footing")
             footing.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(a[0]), self.u(a[1]), f["z"], u[0], u[1])
-            footing.Representation = self.box(self.u(length), self.u(width), self.u(depth), 0.0, self.u(off - width / 2.0), f["base"] - self.u(depth))
-            self.predefined(footing, "STRIP_FOOTING")
+            if profile is None:
+                footing.Representation = self.box(self.u(hi - lo), self.u(width), self.u(depth), self.u(lo), self.u(r["off"] - width / 2.0), f["base"] - self.u(depth))
+            else:
+                centre = (self.u(lo), self.u(r["off"]), f["base"] - self.u(depth / 2.0))
+                position = self.m.createIfcAxis2Placement3D(self.point(*centre), self.direction(1, 0, 0), self.direction(0, 1, 0))
+                solid = self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), self.u(hi - lo))
+                footing.Representation = self.shape(solid)
+                end = (self.u(hi), centre[1], centre[2])
+                line = self.m.createIfcPolyline([self.point(*centre), self.point(*end)])
+                footing.Representation.Representations = list(footing.Representation.Representations) + [self.m.createIfcShapeRepresentation(self.axis_context(), "Axis", "Curve3D", [line])]
+            if typ is None:
+                self.predefined(footing, "STRIP_FOOTING")
+            else:
+                self.element_predefined(footing, typ, "STRIP_FOOTING" if str(getattr(typ, "PredefinedType", "") or "") in ("", "NOTDEFINED") else None)
             self.contain(footing, storey)
             self.register(footing, storey)
+            if typ is not None:
+                self.relate_type(footing, typ)
+                self.associate(footing, self.m.create_entity("IfcMaterialProfileSetUsage", ForProfileSet=profiles, CardinalPoint=5))
+            made.append(footing)
+        import ifcopenshell.guid
+        for i, r in enumerate(runs):
+            for j, mine, theirs in r["joints"]:
+                self.m.create_entity("IfcRelConnectsPathElements", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingElement=made[i],
+                                     RelatedElement=made[j], RelatingConnectionType=mine, RelatedConnectionType=theirs, RelatingPriorities=[], RelatedPriorities=[])
+
+    FOOTING_REACH = 0.001
+
+    def footing_joints(self, runs, width):
+        """Where the walls of create_footings meet, by their axes in the storey's plane: an end at another's end (not in line) is an L,
+        an end on another's axis between its ends a T. Sets each run's cut (metres added at its start and end, negative to stop
+        short) and joints (other run, this one's and the other's connection type), the relating run holding the joint: at an L the
+        wall that is longer, then older; at a T the abutting one."""
+        tol = self.FOOTING_REACH
+        def ends(r):
+            a, u, l = r["a"], r["u"], r["length"]
+            return ((0, a), (1, (a[0] + u[0] * l, a[1] + u[1] * l)))
+        for i, r in enumerate(runs):
+            for j, q in enumerate(runs):
+                if i >= j or r["f"]["storey"].id() != q["f"]["storey"].id():
+                    continue
+                if abs(r["u"][0] * q["u"][1] - r["u"][1] * q["u"][0]) < 1e-6:
+                    continue  # in line or parallel: no corner
+                for k, p in ends(r):
+                    for m, s in ends(q):
+                        if math.dist(p, s) <= tol:
+                            main, other = (r, q) if (r["length"], -r["wall"].id()) >= (q["length"], -q["wall"].id()) else (q, r)
+                            mk, ok = (k, m) if main is r else (m, k)
+                            main["cut"][mk] += width / 2.0
+                            other["cut"][ok] -= width / 2.0
+                            mi, oi = (i, j) if main is r else (j, i)
+                            main["joints"].append((oi, ("ATSTART", "ATEND")[mk], ("ATSTART", "ATEND")[ok]))
+                for (abut, ai), (through, ti) in (((r, i), (q, j)), ((q, j), (r, i))):
+                    for k, p in ends(abut):
+                        d = (p[0] - through["a"][0], p[1] - through["a"][1])
+                        along = d[0] * through["u"][0] + d[1] * through["u"][1]
+                        across = abs(d[0] * through["u"][1] - d[1] * through["u"][0])
+                        if across <= tol and tol < along < through["length"] - tol:
+                            abut["cut"][k] -= width / 2.0
+                            abut["joints"].append((ti, ("ATSTART", "ATEND")[k], "ATPATH"))
 
     @staticmethod
     def type_of(e):
@@ -5195,11 +5461,12 @@ class _ChangeSet:
                 e.ObjectType = None
 
     def type_profile(self, t, op, kind, name, material, category):
-        """define_type's profile for a column or beam type (IFC4 and later): an IfcMaterialProfileSet of the type's name with one
+        """define_type's profile for a column, beam or footing type (IFC4 and later; a footing's is swept along the wall by
+        create_footings): an IfcMaterialProfileSet of the type's name with one
         IfcMaterialProfile of the material (or none) and the profile, checked as create_element's shape (element_shape) and named by
         its section or the type's name. IFC2X3 has no profile sets, so there a profile is an error."""
-        if kind not in ("column", "beam"):
-            raise DataspatiumError("profile is for a column or beam type; leave it null")
+        if kind not in ("column", "beam", "footing"):
+            raise DataspatiumError("profile is for a column, beam or footing type; leave it null")
         if self.m.schema == "IFC2X3":
             raise DataspatiumError("IFC2X3 has no material profile sets, so a type cannot carry a profile there; give each element its shape")
         given = op.get("profile")
@@ -6902,13 +7169,14 @@ class _ChangeSet:
     @staticmethod
     def wall_box(element):
         """The body of a wall or an opening when it is one IfcExtrudedAreaSolid of an IfcRectangleProfileDef along the element's x,
-        extruded straight up from a position that only lifts it, as create_wall and create_opening draw them; else None."""
+        extruded straight up from a position that only lifts it, as create_wall and create_opening draw them, also under the clipping of
+        a wall that extend_walls fitted under a roof (_cs_clip_chain); else None."""
         rep = getattr(element, "Representation", None)
         bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
         items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
-        if len(items) != 1 or not items[0].is_a("IfcExtrudedAreaSolid") or not items[0].SweptArea.is_a("IfcRectangleProfileDef") or items[0].SweptArea.Position is None:
+        item = _cs_clip_chain(items[0])[0] if len(items) == 1 else None  # a wall that extend_walls fitted under a roof: its box
+        if item is None or not item.is_a("IfcExtrudedAreaSolid") or not item.SweptArea.is_a("IfcRectangleProfileDef") or item.SweptArea.Position is None:
             return None
-        item = items[0]
         m, p = _cs_axes(item.Position), _cs_axes(item.SweptArea.Position)
         d = _cs_unit([float(c) for c in item.ExtrudedDirection.DirectionRatios])
         upright = abs(m[0][0] - 1.0) < 1e-9 and abs(m[2][2] - 1.0) < 1e-9 and abs(m[3][0]) < 1e-9 and abs(m[3][1]) < 1e-9
@@ -7134,6 +7402,19 @@ class _ChangeSet:
         z1 = z0 + float(item.Depth)
         length, width, height = (x1 - x0) * s, float(p.YDim) * s, float(item.Depth) * s
         side, foot = length * height, length * width
+        clips = self.wall_clips(wall)
+        if clips:  # under a roof: the area below the lowest of the planes and the top along the wall's middle, exact between crossings
+            cy = float(p.Position.Location.Coordinates[1])
+            lines = [(_cs_plane_z(q, n, 0.0, cy), -n[0] / n[2]) for q, n in clips] + [(z1, 0.0)]
+            xs = {x0, x1}
+            for i in range(len(lines)):
+                for j in range(i + 1, len(lines)):
+                    (ca, ga), (cb, gb) = lines[i], lines[j]
+                    if abs(ga - gb) > 1e-12 and x0 < (cb - ca) / (ga - gb) < x1:
+                        xs.add((cb - ca) / (ga - gb))
+            xs = sorted(xs)
+            tops = [max(z0, min(c + g * x for c, g in lines)) for x in xs]
+            side = sum((xs[k + 1] - xs[k]) * ((tops[k] - z0) + (tops[k + 1] - z0)) / 2.0 for k in range(len(xs) - 1)) * s * s
         values = {"Length": ("length", length), "Width": ("length", width), "Height": ("length", height),
                   "GrossFootprintArea": ("area", foot), "GrossSideArea": ("area", side), "GrossVolume": ("volume", side * width)}
         cut = through = 0.0

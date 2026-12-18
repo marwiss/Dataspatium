@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.23.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.25.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -45,7 +45,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`split_wall`](#splitwall) | Split a wall in two at a distance from its start. | creates | one |
 | [`merge_walls`](#mergewalls) | Merge two walls that meet end to end on one line into the first. | changes | – |
 | [`align_walls`](#alignwalls) | Move walls across their axes so that a face lines up with a face of a parallel wall. | changes | – |
-| [`extend_walls`](#extendwalls) | Extend walls up to the underside of a slab above them. | changes | – |
+| [`extend_walls`](#extendwalls) | Extend walls up to the underside of a slab or a roof above them. | changes | – |
 | [`create_footings`](#createfootings) | Put a strip footing under each of the walls given. | creates | one per room listed |
 
 ## create_storeys_and_grid
@@ -72,9 +72,9 @@ Limits: `text_length` 200 characters, `max_layers` 20, `max_layers_thickness` 5 
 
 Add a straight wall along an axis on a storey.
 
-Add a wall on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey's plane, with its thickness centred on that line and its height from the storey. Defaults: thickness 0.2, height 3. partition true makes a non-load-bearing interior wall (PredefinedType PARTITIONING) when the wall has no type; otherwise the wall is SOLIDWALL or takes its PredefinedType from the type. With type (the ref of a define_type wall type, or a wall type's GlobalId or id) the wall takes its thickness from the type's layers, so leave thickness null. Walls whose lines meet at a corner, or that end on another wall's line, are joined by the app when the change set is applied: let them meet on their lines, and never lengthen or overlap them to close a corner. load_bearing is true for a wall that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says (EXISTING for a wall of an existing building), else null. The app sets IsExternal itself from the storey's topology. Answers the ref of the wall.
+Add a wall on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey's plane, with its thickness centred on that line and its height from its base, base metres above the storey (catalogue 1.25.0; negative below it, as a basement wall that stands on the underside of the slab whose top is the storey; null: 0, at most 20 m either way). Defaults: thickness 0.2, height 3. partition true makes a non-load-bearing interior wall (PredefinedType PARTITIONING) when the wall has no type; otherwise the wall is SOLIDWALL or takes its PredefinedType from the type. With type (the ref of a define_type wall type, or a wall type's GlobalId or id) the wall takes its thickness from the type's layers, so leave thickness null. Walls whose lines meet at a corner, or that end on another wall's line, are joined by the app when the change set is applied: let them meet on their lines, and never lengthen or overlap them to close a corner. load_bearing is true for a wall that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says (EXISTING for a wall of an existing building), else null. The app sets IsExternal itself from the storey's topology. Answers the ref of the wall.
 
-Arguments: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (number | null), `height` (number | null), `name` (text | null), `type` (whole number | text | null), `partition` (true or false | null), `load_bearing` (true or false | null), `status` (text | null).
+Arguments: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (number | null), `height` (number | null), `name` (text | null), `type` (whole number | text | null), `base` (number | null), `partition` (true or false | null), `load_bearing` (true or false | null), `status` (text | null).
 
 Limits: `text_length` 200 characters, `min_wall_length` 0.01 m, `type_tolerance` 0.0005 m.
 
@@ -394,9 +394,9 @@ Limits: `max_ids` 500.
 
 ## extend_walls
 
-Extend walls up to the underside of a slab above them.
+Extend walls up to the underside of a slab or a roof above them.
 
-Extend walls that create_wall made (ids, each an id, GlobalId or ref) up to the underside of the slab to (an id, GlobalId or ref of a slab create_slab made, on their storey or one above), which must lie above each wall and over it: each gets the height that takes its top to the slab, its openings staying where they are and within it, and an IfcRelConnectsElements from the wall to the slab, which replaces one the wall had to another slab or roof. A roof is refused for now, since its faces slope: change the walls' height with edit_element instead.
+Extend walls that create_wall made (ids, each an id, GlobalId or ref) up to the underside of the slab to (an id, GlobalId or ref of a slab create_slab made, on their storey or one above), which must lie above each wall and over it: each gets the height that takes its top to the slab, its openings staying where they are and within it, and an IfcRelConnectsElements from the wall to the slab, which replaces one the wall had to another slab or roof. Since catalogue 1.25.0 to may also be a roof create_roof made, or one of its roof slabs, which stands for the roof: each wall must stand wholly under it, gets the height that takes its top to the highest point of the roof's underside over it, and its body is clipped along the underside of each face that comes below that (an IfcBooleanClippingResult with an IfcHalfSpaceSolid per face, the representation Clipping), its openings staying below the faces; the IfcRelConnectsElements goes to the IfcRoof. A wall so fitted is fitted under the roof again when it is moved, mirrored, split or merged, and loses the cut and the connection when edit_element gives it a height.
 
 Arguments: `ids` (list of whole number | text), `to` (whole number | text).
 
@@ -406,9 +406,9 @@ Limits: `max_ids` 500, `min_wall_length` 0.01 m.
 
 Put a strip footing under each of the walls given.
 
-Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall made (ids, each an id, GlobalId or ref): width wide and depth deep in metres, from the wall's start to its end, centred under the wall's body with its top at the wall's base, in the wall's storey, named name (null: Footing). Each wall given gets a ref to its footing, in the order given.
+Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall made (ids, each an id, GlobalId or ref): width wide and depth deep in metres, from the wall's start to its end, centred under the wall's body with its top at the wall's base, in the wall's storey, named name (null: Footing). type (catalogue 1.24.0; null: none) is a footing type that define_type gave a rectangular profile: the footings take it, their width and depth are its profile's (width and depth null, or the same), and their bodies are the profile swept along the walls with an IfcMaterialProfileSetUsage and an Axis. Footings of one step whose walls meet are joined as walls are: at a corner the footing of the longer wall reaches past it and the other stops short, at a T the abutting one stops at the other's side, each joint with an IfcRelConnectsPathElements. Each wall given gets a ref to its footing, in the order given.
 
-Arguments: `ids` (list of whole number | text), `width` (number), `depth` (number), `name` (text | null).
+Arguments: `ids` (list of whole number | text), `width` (number | null), `depth` (number | null), `name` (text | null), `type` (whole number | text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 

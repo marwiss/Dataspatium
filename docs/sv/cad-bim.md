@@ -1192,7 +1192,8 @@ benets eller godsets tjocklek (`wall`), flänsarnas (`flange`), radien vid roten
 exempel HEA 200 eller VKR 100x100x5) som profilens namn. Måtten ges som standardtabellerna anger dem; appen slår inte upp
 tabeller. Basmängderna räknas ur profilens egen area och omkrets, och ett rörs mantelyta är dess utsida. En pelar- eller
 balktyp kan i IFC4 och senare själv bära profilen (`profile` på typen: en rektangel, en cirkel eller en av profilerna ovan), som
-IFC föreskriver: typen får en IfcMaterialProfileSet med materialet och profilen. Ett element av typen med formen `profile: type`
+IFC föreskriver: typen får en IfcMaterialProfileSet med materialet och profilen. En grundläggningstyp kan bära en rektangel,
+som `create_footings` drar längs väggarna (se väggverktygen). Ett element av typen med formen `profile: type`
 och bara längd och riktning extruderas då ur typens profil, samma IfcProfileDef, och får en IfcMaterialProfileSetUsage med
 profilens mitt på axeln och en axel ('Axis') intill sin kropp. Ett element kan fortfarande ha en egen form, också med en sådan typ;
 i IFC2X3 får varje element sin egen form. Elementet ligger i
@@ -1415,7 +1416,9 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar
-  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen.
+  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen. *Underkant* ställer väggen över
+  våningen, eller under den med ett negativt tal, som en källarvägg som står på bjälklagets undersida (`create_wall` med `base`,
+  högst 20 m åt något håll).
 - **Bjälklag**: klicka hörnen i tur och ordning och sist på det första igen. Då blir bjälklaget ett steg med konturen och tjockleken
   som anges bland verktygen. Esc eller *Klar* kastar en kontur som inte är sluten.
 - **Dörr** och **Fönster**: klicka på en vägg i planen (*Vy*), en vägg i modellen eller en som ändringssetet ritar. Hålet centreras på
@@ -1450,8 +1453,9 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
 - **Dela, Slå ihop, Vänd, Justera, Förläng och Grundsula** (väggverktygen): *Dela* tar en vägg i planen och sedan punkten där den
   delas; *Slå ihop* väggen som står kvar och sedan den andra; *Vänd* speglar en vägg i planen kring sin egen axel, så att den går åt
   andra hållet med skikten på andra sidan; *Justera* tar vald sida (vänster, mitt eller höger), väggen att justera mot och sedan
-  väggarna som flyttas; *Förläng* tar väggarna och sedan bjälklaget ovanför; *Grundsula* lägger en grundsula med vald bredd och djup
-  under väggen som klickas. *Justera*, *Förläng* och *Grundsula* tar de markerade väggarna när den klickade är bland dem. Samma
+  väggarna som flyttas; *Förläng* tar väggarna och sedan bjälklaget eller taket ovanför; *Grundsula* lägger en grundsula med vald bredd och djup
+  under väggen som klickas, eller av den grundläggningstyp med rektangulär profil som valts under *Typ*.
+  *Justera*, *Förläng* och *Grundsula* tar de markerade väggarna när den klickade är bland dem. Samma
   steg finns för AI-panelen och koden. `split_wall` delar en vägg i två ett avstånd från dess början:
   väggen behåller sitt GlobalId och går fram till delningen, och den nya delen går därifrån till slutet med samma typ, skikt, höjd och
   våning. Öppningar efter delningen följer den nya delen, och en öppning som skulle korsa delningen gör att steget vägras.
@@ -1460,9 +1464,17 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
   åt andra hållet: vänd den först med *Vänd*. `align_walls` flyttar väggar som är parallella med en annan vägg på samma
   våning i sidled, så att deras yta till vänster eller höger om den väggen (sett från dess början mot dess slut), eller deras mitt,
   hamnar i linje med den väggens; för väggar ritade moturs runt en byggnad är höger utsidan. `extend_walls` förlänger väggar upp till
-  undersidan av ett bjälklag ovanför dem och kopplar varje vägg till bjälklaget med IFC:s egen relation `IfcRelConnectsElements`;
-  ett tak vägras än så länge, eftersom dess ytor lutar. `create_footings` lägger en grundsula (`IfcFooting` med `STRIP_FOOTING`)
-  under varje vägg, med given bredd och djup, centrerad under väggen och med överkanten vid väggens underkant.
+  undersidan av ett bjälklag eller ett tak ovanför dem och kopplar varje vägg till bjälklaget eller taket med IFC:s egen relation
+  `IfcRelConnectsElements`. Under ett tak når väggen takets högsta yta över sin plan och klipps längs takets ytor, med IFC:s egen
+  klippning (`IfcBooleanClippingResult` med ett `IfcHalfSpaceSolid` per yta), så att en gavel får sin spets. En vägg som flyttas,
+  delas, slås ihop eller speglas följer taket; en vägg som får en ny höjd utan taket lämnar det, och steget säger det. En vägg som
+  inte står under taket, som skulle gå nedåt eller vars öppningar når över taket vägras. `create_footings` lägger en grundsula (`IfcFooting` med `STRIP_FOOTING`)
+  under varje vägg, med given bredd och djup, centrerad under väggen och med överkanten vid väggens underkant. Med `type`, en
+  grundläggningstyp som `define_type` gett en rektangulär profil (`profile: {profile: rectangle, x: bredd, y: djup}`), tar
+  grundsulorna typen och dess bredd och djup: profilen dras längs väggen, med IFC:s egen profilanvändning
+  (`IfcMaterialProfileSetUsage`) och en axel. Grundsulor i samma steg vars väggar möts fogas som väggar: i ett hörn går den längre
+  väggens grundsula förbi hörnet och den andra slutar mot den, i ett T slutar den anslutande mot den andras sida, och varje fog får
+  `IfcRelConnectsPathElements`.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 - **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
   och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir

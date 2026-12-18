@@ -6,7 +6,10 @@
  * the footings with a ref per wall; with the real Pyodide (`?python=1` or cached components) the wheel splits a wall of an IFC4
  * model in millimetres in two at a distance from its start, the opening after the split following the new part, and merges the two
  * back into the first, which keeps its GlobalId, its openings and the whole length; and it extends two walls, one of them aligned
- * with the other first, to the slab of the storey above and puts strip footings under them, all in millimetres. Own test data only.
+ * with the other first, to the slab of the storey above and puts strip footings under them, all in millimetres. A footing type with
+ * a rectangular profile (catalogue 1.24.0) gives create_footings its width and depth, and the wheel sweeps it along a rectangle of
+ * walls with one across, joining the footings at the corners and the T. A wall stands above or below its storey by base, and
+ * extend_walls fits walls under a gable roof, clipping them along its faces (catalogue 1.25.0). Own test data only.
  */
 (function () {
   'use strict';
@@ -79,6 +82,42 @@
     assert.ok(refused('create_footings', { ids: ['new-1', 'new-1'], width: 0.6, depth: 0.4, name: null }).includes('twice'), 'a wall twice');
     assert.ok(writeTools.call(cs, 'split_wall', { id: 'new-5', at: 1 }).ok, 'the footings\' refs are refs of the change set');
     assert.equal(cs.ops.length, 8, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai walls: a footing type with a rectangular profile gives create_footings its width and depth, and define_type takes a profile for a footing type (catalogue 1.24.0)', async (assert) => {
+    const cs = writeTools.create('walls-typed');
+    assert.ok(base(cs), 'the wall and its openings');
+    const refused = (name, args) => { const r = writeTools.call(cs, name, args); return r.ok ? '' : String(r.error); };
+    const footingType = (name, profile) => ({ kind: 'footing', name, layers: null, predefined_type: null, material: 'Betong', material_category: 'concrete', profile });
+    assert.ok(writeTools.call(cs, 'define_type', footingType('F60', { profile: 'rectangle', x: 0.6, y: 0.4 })).ok, 'a footing type takes a profile');
+    assert.equal(cs.ops[4].profile.profile, 'rectangle');
+    assert.ok(refused('define_type', { kind: 'railing', name: 'R', layers: null, profile: { profile: 'rectangle', x: 0.1, y: 0.1 } }).includes('column, beam or footing'), 'not a railing type');
+    assert.ok(writeTools.call(cs, 'define_type', footingType('F0', null)).ok && writeTools.call(cs, 'define_type', footingType('P1', { profile: 'circle', radius: 0.3 })).ok);
+    const typed = writeTools.call(cs, 'create_footings', { ids: ['new-1'], width: null, depth: null, name: null, type: 'new-4' });
+    assert.ok(typed.ok, JSON.stringify(typed));
+    assert.equal(JSON.stringify(cs.ops[7]), JSON.stringify({ tool: 'create_footings', ids: ['new-1'], width: 0.6, depth: 0.4, name: null, type: 'new-4', refs: ['new-7'] }), 'the size from the profile');
+    assert.ok(writeTools.call(cs, 'create_footings', { ids: ['new-1'], width: 0.6, depth: null, name: null, type: 'new-4' }).ok, 'the same width given');
+    assert.ok(refused('create_footings', { ids: ['new-1'], width: 0.5, depth: null, name: null, type: 'new-4' }).includes('differs'), 'another width');
+    assert.ok(refused('create_footings', { ids: ['new-1'], width: null, depth: null, name: null, type: 'new-5' }).includes('no rectangular profile'), 'a type without a profile');
+    assert.ok(refused('create_footings', { ids: ['new-1'], width: null, depth: null, name: null, type: 'new-6' }).includes('no rectangular profile'), 'a round profile');
+    assert.ok(refused('create_footings', { ids: ['new-1'], width: null, depth: null, name: null, type: 'new-2' }).length > 0, 'a door is no type');
+    const model = writeTools.call(cs, 'create_footings', { ids: ['new-1'], width: null, depth: null, name: null, type: '2O2Fr$t4X7Zf8NOew3FLOS' });
+    assert.ok(model.ok && cs.ops[cs.ops.length - 1].width === null, 'a type of the model, whose profile the wheel reads: ' + JSON.stringify(model));
+    assert.equal(cs.ops.length, 10, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai walls: create_wall takes a base above or below its storey, and extend_walls a roof (catalogue 1.25.0)', async (assert) => {
+    const cs = writeTools.create('walls-base');
+    const refused = (name, args) => { const r = writeTools.call(cs, name, args); return r.ok ? '' : String(r.error); };
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Källare', elevation: -2.6 }], grid: null }).ok);
+    assert.ok(writeTools.call(cs, 'create_wall', Object.assign({}, WALL, { storey: 'Källare', base: -0.1 })).ok);
+    assert.equal(cs.ops[1].base, -0.1, 'the base goes to the wheel');
+    assert.ok(writeTools.call(cs, 'create_wall', Object.assign({}, WALL, { storey: 'Källare', base: 0 })).ok && !('base' in cs.ops[2]), 'base 0 is left out');
+    assert.ok(refused('create_wall', Object.assign({}, WALL, { base: 25 })).includes('base must be'), 'too far from the storey');
+    assert.ok(writeTools.call(cs, 'extend_walls', { ids: ['new-1'], to: 'new-2' }).ok, 'a roof or a slab, as the wheel decides');
+    assert.ok(refused('extend_walls', { ids: ['new-1'] }).includes('slab or roof'));
     return 'ok';
   });
 
@@ -184,6 +223,68 @@
     assert.equal((text.match(/=IFCFOOTING\([^;]*\.STRIP_FOOTING\.\);/g) || []).length, 2, 'two strip footings');
     const lengths = quantities(text, 'Length');
     assert.ok([12000, 6000].every((mm) => lengths.some((v) => Math.abs(v - mm) < 1)), 'the footings as long as their walls, in millimetres: ' + lengths.join(', '));
+    return 'ok';
+  }, 900000);
+
+  test('ai walls: Python sweeps the profile of a footing type along a rectangle of walls with one across and joins the footings at the corners and the T (core 1.28.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Väggprov 3');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const wall = (start, end) => ['create_wall', Object.assign({}, WALL, { start, end, name: null })];
+    const steps = [['create_storeys_and_grid', { storeys: [{ name: 'Plan 3', elevation: 6 }], grid: null }],
+      wall([0, 0], [6, 0]), wall([6, 0], [6, 4]), wall([6, 4], [0, 4]), wall([0, 4], [0, 0]), wall([3, 0], [3, 4]),
+      ['define_type', { kind: 'footing', name: 'F60', layers: null, predefined_type: null, material: 'Betong', material_category: 'concrete', profile: { profile: 'rectangle', x: 0.6, y: 0.4 } }],
+      ['create_footings', { ids: ['new-1', 'new-2', 'new-3', 'new-4', 'new-5'], width: null, depth: null, name: 'Grund', type: 'new-6' }]];
+    for (const [name, args] of steps) assert.ok(writeTools.call(cs, name, args).ok, name);
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const text = textOf(res);
+    const made = res.report.created || [];
+    const footings = made.filter((e) => e.ifc_class === 'IfcFooting');
+    assert.equal(footings.length, 5, 'a footing per wall');
+    assert.equal((text.match(/=IFCFOOTINGTYPE\(/g) || []).length, 1, 'one footing type');
+    assert.equal((text.match(/=IFCMATERIALPROFILESETUSAGE\(/g) || []).length, 5, 'each footing uses the profile set of the type');
+    const own = new Set(footings.map((e) => String(e.id)));
+    const joints = Array.from(text.matchAll(/=IFCRELCONNECTSPATHELEMENTS\([^;]*?,#(\d+),#(\d+),\(\),\(\),\.(\w+)\.,\.(\w+)\.\);/g)).filter((m) => own.has(m[1]) && own.has(m[2]));
+    assert.equal(joints.length, 6, 'four corners and the T at both ends: ' + joints.map((m) => m[3] + '/' + m[4]).join(' '));
+    assert.equal(joints.filter((m) => m[3] === 'ATPATH').length, 2, 'the one across abuts at both ends');
+    const depths = Array.from(text.matchAll(/=IFCEXTRUDEDAREASOLID\([^;]*,([-\d.E+]+)\);/g)).map((m) => Math.round(Number(m[1])));
+    for (const mm of [6600, 3400]) assert.ok(depths.filter((v) => v === mm).length >= 2, mm + ' mm swept: ' + depths.join(', '));
+    return 'ok';
+  }, 900000);
+
+  test('ai walls: Python fits walls under a gable roof, clipping them along its faces, and stands a basement wall on the underside of its slab, in millimetres (core 1.29.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Väggprov 4');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const wall = (start, end) => ['create_wall', Object.assign({}, WALL, { start, end, height: 2.5, name: null })];
+    const steps = [['create_storeys_and_grid', { storeys: [{ name: 'Plan 3', elevation: 6 }, { name: 'Källare', elevation: -2.6 }], grid: null }],
+      wall([0, 0], [6, 0]), wall([6, 0], [6, 4]), wall([6, 4], [0, 4]), wall([0, 4], [0, 0]),
+      ['create_roof', { storey: 'Plan 3', shape: 'gable', outline: null, pitch: 30, overhang: 0.4, thickness: 0.2, ridge: 'x', base: null, name: 'Tak' }],
+      ['extend_walls', { ids: ['new-1', 'new-2', 'new-3', 'new-4'], to: 'new-5' }],
+      ['create_wall', Object.assign({}, WALL, { storey: 'Källare', start: [0, 10], end: [6, 10], base: -0.1, name: 'K1' })]];
+    for (const [name, args] of steps) assert.ok(writeTools.call(cs, name, args).ok, name);
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const text = textOf(res);
+    const made = res.report.created || [];
+    const roof = (made.find((e) => e.ref === 'new-5') || {}).id;
+    const walls = ['new-1', 'new-2', 'new-3', 'new-4'].map((r) => String((made.find((e) => e.ref === r) || {}).id));
+    const connects = Array.from(text.matchAll(/=IFCRELCONNECTSELEMENTS\([^;]*,#(\d+),#(\d+)\);/g)).filter((m) => m[2] === String(roof)).map((m) => m[1]);
+    assert.equal(connects.sort().join(), walls.slice().sort().join(), 'each wall connected to the roof');
+    assert.equal((text.match(/=IFCBOOLEANCLIPPINGRESULT\(\.DIFFERENCE\./g) || []).length, 6, 'the eaves walls cut by one face, the gables by two');
+    assert.equal((text.match(/=IFCHALFSPACESOLID\(#\d+,\.F\.\)/g) || []).length, 6, 'unbounded half-spaces above the faces');
+    assert.equal((text.match(/=IFCSHAPEREPRESENTATION\([^;]*'Body','Clipping'/g) || []).length, 4, 'each wall\'s body a clipping');
+    const heights = Array.from(text.matchAll(/IFCQUANTITYLENGTH\('Height',[^,]*,[^,]*,([-\d.E+]+)/g)).map((m) => Math.round(Number(m[1])));
+    const ridge = Math.round(2500 + 2100 * Math.tan(Math.PI / 6));
+    assert.ok(heights.filter((v) => v === ridge).length >= 2, 'the gables reach the ridge, ' + ridge + ' mm: ' + heights.join(', '));
+    assert.ok(/=IFCEXTRUDEDAREASOLID\(#\d+,#\d+,#\d+,2700\.?\);/.test(text) && text.includes('-100.'), 'the basement wall 2.7 m high from 100 mm under its storey');
     return 'ok';
   }, 900000);
 

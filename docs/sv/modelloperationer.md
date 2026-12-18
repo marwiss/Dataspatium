@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.23.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.25.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -68,7 +68,7 @@ Gränser: `text_length` 200 tecken, `max_layers` 20, `max_layers_thickness` 5 m,
 
 Lägger till en rak vägg längs en axel på en våning.
 
-Argument: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (tal | null), `height` (tal | null), `name` (text | null), `type` (heltal | text | null), `partition` (sant eller falskt | null), `load_bearing` (sant eller falskt | null), `status` (text | null).
+Argument: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (tal | null), `height` (tal | null), `name` (text | null), `type` (heltal | text | null), `base` (tal | null), `partition` (sant eller falskt | null), `load_bearing` (sant eller falskt | null), `status` (text | null).
 
 Gränser: `text_length` 200 tecken, `min_wall_length` 0,01 m, `type_tolerance` 0,0005 m.
 
@@ -334,7 +334,7 @@ Gränser: `max_ids` 500, `min_wall_length` 0,01 m.
 
 Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.
 
-Argument: `ids` (lista med heltal | text), `width` (tal), `depth` (tal), `name` (text | null).
+Argument: `ids` (lista med heltal | text), `width` (tal | null), `depth` (tal | null), `name` (text | null), `type` (heltal | text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 

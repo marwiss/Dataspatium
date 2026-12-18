@@ -360,7 +360,7 @@
        * the kind and name of the type in its library (data/type-library, once the library has been read). @param {any} op
        */
       function typeOfStep(op) {
-        if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null };
+        if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null, profile: op.profile ? op.profile.profile : null };
         if (op.tool !== 'append_type' || !op.ref || !D.has('data/type-library')) return null;
         const found = D.require('data/type-library').typeIn(op.library, op.type);
         return found && found.kind ? { ref: op.ref, kind: found.kind === 'roof' ? 'slab' : found.kind, name: found.name || null, width: null } : null;

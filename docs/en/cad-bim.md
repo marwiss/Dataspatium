@@ -1229,7 +1229,8 @@ the designation (`section`, such as HEA 200 or VKR 100x100x5) as the profile's n
 give them; the app looks up no tables. The base quantities are computed from the profile's own area and perimeter, and a tube's
 outer surface is its outside. In IFC4 and later a column or beam type can carry the profile itself (`profile` on the type: a
 rectangle, a circle or one of the sections above), as IFC prescribes: the type gets an IfcMaterialProfileSet with the material and the
-profile. An element of the type with the shape `profile: type` and only its length and direction is then extruded from the type's
+profile. A footing type can carry a rectangle, which `create_footings` sweeps along the walls (see the wall tools).
+An element of the type with the shape `profile: type` and only its length and direction is then extruded from the type's
 profile, the same IfcProfileDef, and gets an IfcMaterialProfileSetUsage with the profile's centre on the axis and an axis ('Axis')
 beside its body. An element can still have a shape of its own, also with such a type; in IFC2X3 each element gets its own shape. The
 element
@@ -1460,7 +1461,9 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
 *model*, not draw, since a building model is information as much as geometry.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
-  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey.
+  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. *Base* stands the wall above the
+  storey, or below it with a negative number, like a basement wall standing on the slab's underside (`create_wall` with `base`, at
+  most 20 m either way).
 - **Slab**: click the corners in turn and last the first one again. The slab then becomes a step with the outline and the thickness
   set among the tools. Esc or *Done* discards an outline that is not closed.
 - **Door** and **Window**: click a wall in the plan (*View*), a wall of the model or one the change set draws. The opening is centred
@@ -1496,8 +1499,9 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
 - **Split, Merge, Flip, Align, Extend and Footing** (the wall tools): *Split* takes a wall in plan and then the point where it
   is split; *Merge* the wall that stays and then the other; *Flip* mirrors a wall in plan about its own axis, so that it runs the
   other way with its layers on the other side; *Align* takes the side chosen (left, centre or right), the wall to align with and
-  then the walls to move; *Extend* takes the walls and then the slab above; *Footing* puts a strip footing of the width and depth
-  chosen under the wall clicked. *Align*, *Extend* and *Footing* take the marked walls when the one clicked is among them. The same
+  then the walls to move; *Extend* takes the walls and then the slab or roof above; *Footing* puts a strip footing of the width and depth
+  chosen, or of the footing type with a rectangular profile chosen under *Type*, under the wall clicked.
+  *Align*, *Extend* and *Footing* take the marked walls when the one clicked is among them. The same
   steps are there for the AI panel and code. `split_wall` splits a wall in two at a distance from
   its start: the wall keeps its GlobalId and runs to the split, and the new part runs from there to the end with the same type,
   layers, height and storey. Openings after the split follow the new part, and an opening that would cross the split makes the step
@@ -1506,9 +1510,18 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
   removed. If the other runs the other way, flip it first with *Flip*. `align_walls` moves walls parallel to another wall
   on the same storey across their axes, so that their face to the left or right of that wall (seen from its start toward its end),
   or their centre, lines up with that wall's; for walls drawn counter-clockwise around a building, right is outside.
-  `extend_walls` extends walls up to the underside of a slab above them and connects each wall to the slab with IFC's own
-  `IfcRelConnectsElements`; a roof is refused for now, since its faces slope. `create_footings` puts a strip footing (`IfcFooting`
+  `extend_walls` extends walls up to the underside of a slab or a roof above them and connects each wall to it with IFC's own
+  `IfcRelConnectsElements`. Under a roof the wall reaches the roof's highest face above its plan and is clipped along the roof's
+  faces, with IFC's own clipping (`IfcBooleanClippingResult` with an `IfcHalfSpaceSolid` per face), so that a gable gets its point.
+  A wall that is moved, split, merged or mirrored follows the roof; a wall given a new height without the roof leaves it, and the
+  step says so. A wall that does not stand under the roof, that would go down, or whose openings reach above the roof is refused.
+  `create_footings` puts a strip footing (`IfcFooting`
   with `STRIP_FOOTING`) under each wall, of the width and depth given, centred under the wall with its top at the wall's base.
+  With `type`, a footing type that `define_type` gave a rectangular profile (`profile: {profile: rectangle, x: width, y: depth}`),
+  the footings take the type and its width and depth: the profile is swept along the wall, with IFC's own profile usage
+  (`IfcMaterialProfileSetUsage`) and an axis. Footings of one step whose walls meet are joined as walls are: at a corner the
+  longer wall's footing reaches past the corner and the other stops against it, at a T the abutting one stops at the other's side,
+  and each joint gets an `IfcRelConnectsPathElements`.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
 - **Measure**: click the points. The line under the tools shows the last stretch (to the pointer while it moves), the whole chain's
   length and the stretch's difference in X and Y, in metres in the storey's plane, with the same snapping and exact input as the

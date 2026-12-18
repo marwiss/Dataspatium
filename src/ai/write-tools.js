@@ -414,6 +414,21 @@
       if (fill && fill !== def.kind) throw new Error(`type ${ref} is a ${def.kind} type, so fill must be ${def.kind} or null`);
       return { ref, fill: def.kind, width: def.width, height: def.height };
     }
+    /**
+     * The footing type of create_footings, as {ref, profile}: a define_type ref of kind footing with a rectangular profile, or a type
+     * of the model, whose profile the wheel reads (profile null); null without a type.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function footingType(cs, a) {
+      if (!given(a.type)) return null;
+      const ref = idOrRef(cs, a.type, 'type');
+      const def = stepOf(cs, ref);
+      if (typeof ref !== 'string' || !REF.test(ref) || appended(def)) return { ref, profile: null };
+      if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id or GlobalId`);
+      if (def.kind !== 'footing') throw new Error(`type ${ref} is a ${def.kind} type; create_footings takes a footing type`);
+      if (!def.profile || def.profile.profile !== 'rectangle') throw new Error(`type ${ref} has no rectangular profile, which gives the footings their width and depth; give define_type profile {profile: rectangle, x: width, y: depth}`);
+      return { ref, profile: def.profile };
+    }
     /** A typed opening's width or height: the type's, which one given must match; null for a type of the model without one given. */
     function fillSize(a, typed, key) {
       const own = number(a, key, { positive: true });
@@ -658,9 +673,9 @@
       const category = given(a.material_category) ? String(a.material_category).trim().toLowerCase() : null;
       if (category && !MATERIAL_CATEGORIES.includes(category)) throw new Error(`material_category must be ${MATERIAL_CATEGORIES.join(', ')} or null`);
       if (material) { op.material = material; op.material_category = category || null; }
-      // Only a column or beam type carries profile (catalogue 1.11.0): its IfcMaterialProfileSet.
+      // Only a column or beam type (catalogue 1.11.0) or a footing type (1.24.0) carries profile: its IfcMaterialProfileSet.
       if (given(a.profile)) {
-        if (kind !== 'column' && kind !== 'beam') throw new Error('profile is for a column or beam type; leave it null');
+        if (kind !== 'column' && kind !== 'beam' && kind !== 'footing') throw new Error('profile is for a column, beam or footing type; leave it null');
         op.profile = typeProfileOf(a.profile);
       }
       if (kind === 'curtain_wall') return curtainTypeOp(a, op, predefined);
@@ -729,7 +744,7 @@
           const typeName = text(a, 'name', { required: true }).trim();
           if (!typeName) throw new Error('name is required');
           if (!LAYERED_KINDS.includes(kind)) return elementTypeOp(cs, name, kind, typeName, a);
-          if (given(a.profile)) throw new Error('profile is for a column or beam type; leave it null');
+          if (given(a.profile)) throw new Error('profile is for a column, beam or footing type; leave it null');
           if (!Array.isArray(a.layers) || !a.layers.length || a.layers.length > MAX_LAYERS) throw new Error(`layers must be a list of 1 to ${MAX_LAYERS} {material, thickness, category, role}, the thickness in metres`);
           const layers = a.layers.map((l, i) => {
             const which = `layer ${i + 1}`;
@@ -816,6 +831,10 @@
           const typed = typeOf(cs, a, 'wall', name);
           const op = { tool: name, storey: text(a, 'storey'), start, end, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.2, positive: true }), height: number(a, 'height', { fallback: 3, positive: true }), name: text(a, 'name') };
           if (typed) op.type = typed.ref;
+          // base (catalogue 1.25.0): the wall's underside above or below its storey, as a basement wall on the slab's underside.
+          const base = number(a, 'base');
+          if (base !== null && Math.abs(base) > 20) throw new Error('base must be at most 20 m above or below the storey');
+          if (base) op.base = base;
           if (a.partition === true) op.partition = true;  // PARTITIONING in the wheel when untyped; SOLIDWALL otherwise
           return common(a, op, true);
         }
@@ -1034,13 +1053,23 @@
           return op;
         }
         case 'extend_walls': {
-          if (!given(a.to)) throw new Error('to is required: the ref, GlobalId or id of the slab above the walls');
+          if (!given(a.to)) throw new Error('to is required: the ref, GlobalId or id of the slab or roof above the walls');
           return { tool: name, ids: idList(cs, a.ids), to: idOrRef(cs, a.to, 'to') };
         }
         case 'create_footings': {
           const ids = idList(cs, a.ids);
           if (new Set(ids.map(String)).size !== ids.length) throw new Error('ids must not name a wall twice');
-          return { tool: name, ids, width: number(a, 'width', { required: true, positive: true }), depth: number(a, 'depth', { required: true, positive: true }), name: text(a, 'name') };
+          // A footing type (catalogue 1.24.0) gives the width and depth by its rectangular profile; without one both are required.
+          const typed = footingType(cs, a);
+          const size = (key) => {
+            const own = number(a, key, { required: !typed, positive: true });
+            const of = typed && typed.profile ? (key === 'width' ? typed.profile.x : typed.profile.y) : null;
+            if (own !== null && of !== null && Math.abs(own - of) > 0.0005) throw new Error(`${key} ${fmt(own)} m differs from the ${fmt(of)} m of type ${typed.ref}'s profile; leave width and depth null`);
+            return of !== null ? of : own;
+          };
+          const op = { tool: name, ids, width: size('width'), depth: size('depth'), name: text(a, 'name') };
+          if (typed) op.type = typed.ref;
+          return op;
         }
         case 'delete_elements': {
           if (a.confirm !== true) throw new Error('deleting needs confirm: true, and only when the person asked for it in this conversation');
@@ -1309,7 +1338,10 @@
         case 'merge_walls': return t('ai.change.merge_walls', { a: fmt(op.ids[0]), b: fmt(op.ids[1]) });
         case 'align_walls': return t('ai.change.align_walls.' + op.side, { ids: idsText(op.ids), to: fmt(op.to) });
         case 'extend_walls': return t('ai.change.extend_walls', { ids: idsText(op.ids), to: fmt(op.to) });
-        case 'create_footings': return t('ai.change.create_footings', { refs: (op.refs || []).join(', '), ids: idsText(op.ids), width: fmt(op.width), depth: fmt(op.depth), name: op.name ? ' ' + op.name : '' });
+        case 'create_footings': {
+          const size = op.width !== null && op.depth !== null ? t('ai.change.create_footings.size', { width: fmt(op.width), depth: fmt(op.depth) }) : '';
+          return t(op.type ? 'ai.change.create_footings.typed' : 'ai.change.create_footings', { refs: (op.refs || []).join(', '), ids: idsText(op.ids), type: op.type || '', size, width: fmt(op.width), depth: fmt(op.depth), name: op.name ? ' ' + op.name : '' });
+        }
         case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
         case 'edit_fill_type': {
           const parts = [];

@@ -116,7 +116,7 @@
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -318,7 +318,7 @@
           const last = s.chain[s.chain.length - 1];
           if (last && (last[0] !== q[0] || last[1] !== q[1])) {
             const type = s.types.wall;
-            const args = Object.assign({ storey: storey() ? storey().name : null, start: last, end: q, thickness: type ? null : s.thickness, height: s.height, type: type || null }, propsArgs(true));
+            const args = Object.assign({ storey: storey() ? storey().name : null, start: last, end: q, thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
             if (!add('create_wall', args)) { render(); return; }
             s.drawn.push(last);
           }
@@ -389,7 +389,7 @@
         s.error = '';
         const marked = options.marked ? options.marked() || [] : [];
         const group = marked.length > 1 && marked.some((m) => String(m) === String(id)) ? marked.slice() : [id];
-        if (s.tool === 'footing') { add('create_footings', { ids: group, width: s.footing.width, depth: s.footing.depth, name: null }); return; }
+        if (s.tool === 'footing') { const type = s.types.footing || null; add('create_footings', { ids: group, width: type ? null : s.footing.width, depth: type ? null : s.footing.depth, name: null, type }); return; }
         if (s.tool === 'flip' || s.tool === 'split') {
           // Vänd is a mirror across the wall's own axis, so that it runs the other way with its layers on the other side.
           if (!view.axisOf) { s.error = t('model.edit.walls.plan'); return; }
@@ -518,9 +518,10 @@
       }
       /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter). */
       function attach() { const view = options.handle(); if (view && view.setTool) view.setTool(s.tool ? tool : null); drawSketch(); }
-      const num = (label, value, attr, onSet, zero = false) => {
-        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', min: zero ? '0' : '0.01', value: String(value), inline: '' }, attr)));
-        input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v) && (v > 0 || (zero && v === 0))) onSet(v); });
+      /** A number field in metres: above zero, from zero with zero true, or of either sign with zero 'signed' (a wall's base). */
+      const num = (label, value, attr, onSet, zero = /** @type {boolean|string} */ (false)) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', value: String(value), inline: '' }, zero === 'signed' ? {} : { min: zero ? '0' : '0.01' }, attr)));
+        input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v) && (zero === 'signed' || v > 0 || (zero && v === 0))) onSet(v); });
         return input;
       };
       /**
@@ -566,6 +567,8 @@
       }
       /** The change set's types of a kind (define_type steps), for Typ: wall, slab, door or window. @param {string} kind */
       const typesOf = (kind) => (options.types ? options.types() : []).filter((x) => x && x.kind === kind && x.ref);
+      /** The footing types whose rectangle gives the footings their width and depth (or a library's, which the wheel checks). */
+      const footingTypes = () => typesOf('footing').filter((x) => x.profile === 'rectangle' || x.profile === undefined);
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = list[0].name;
@@ -589,8 +592,10 @@
             s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
             ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
+            s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
             s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
-            ...(s.tool === 'footing' ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+            s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: x.name ? `${x.name} (${x.ref})` : x.ref }))), s.types.footing, (v) => { s.types.footing = v; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+            ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
           (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
           CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.typesOpen ? typesPanel() : null,
