@@ -17,7 +17,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_roof`](#createroof) | Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel. | skapar | en |
 | [`create_opening`](#createopening) | Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom. | skapar | en |
 | [`create_element`](#createelement) | Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad. | skapar | en |
-| [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angivet rum |
+| [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angiven post |
 | [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
 | [`remove_classification`](#removeclassification) | Tar bort en klass i ett namngivet klassifikationssystem från element eller typer. | ändrar | – |
@@ -37,7 +37,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`purge_unused`](#purgeunused) | Tar bort typer, materialuppsättningar, material och profiler som inget använder. | tar bort | – |
 | [`rotate_elements`](#rotateelements) | Vrider element kring en lodrät linje i våningens plan. | ändrar | – |
 | [`mirror_elements`](#mirrorelements) | Speglar element på plats i en linje i våningens plan. | ändrar | – |
-| [`copy_elements`](#copyelements) | Kopierar element med en förskjutning i våningens plan. | skapar | en per angivet rum |
+| [`copy_elements`](#copyelements) | Kopierar element med en förskjutning i våningens plan. | skapar | en per angiven post |
 | [`lift_type`](#lifttype) | Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek. | skapar | en |
 | [`edit_fill_type`](#editfilltype) | Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup. | ändrar | – |
 | [`create_dormer`](#createdormer) | Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster. | skapar | en |
@@ -46,7 +46,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`merge_walls`](#mergewalls) | Slår ihop två väggar som möts ände mot ände på en linje till den första. | ändrar | – |
 | [`align_walls`](#alignwalls) | Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens. | ändrar | – |
 | [`extend_walls`](#extendwalls) | Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det. | ändrar | – |
-| [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant. | skapar | en per angivet rum |
+| [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant. | skapar | en per angiven post |
 | [`change_class`](#changeclass) | Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id. | ändrar | – |
 | [`define_pset_template`](#definepsettemplate) | Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket. | ändrar projektet | – |
 | [`set_attributes`](#setattributes) | Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem. | ändrar | – |

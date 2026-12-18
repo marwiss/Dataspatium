@@ -17,7 +17,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_roof`](#createroof) | Add a gable, hip, shed, flat, gambrel or mansard roof of roof slabs over a rectangle. | creates | one |
 | [`create_opening`](#createopening) | Cut an opening in a wall, filled with a door or a window or empty. | creates | one |
 | [`create_element`](#createelement) | Add a building element without a tool of its own, a straight stair, a straight ramp or a curtain wall. | creates | one |
-| [`create_spaces`](#createspaces) | Make the rooms the walls enclose into spaces. | creates | one per room listed |
+| [`create_spaces`](#createspaces) | Make the rooms the walls enclose into spaces. | creates | one per item listed |
 | [`set_properties`](#setproperties) | Set properties of one property or quantity set on elements or types. | changes | – |
 | [`set_classification`](#setclassification) | Classify elements with a class of a named classification system. | changes | – |
 | [`remove_classification`](#removeclassification) | Take a class of a named classification system off elements or types. | changes | – |
@@ -37,7 +37,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`purge_unused`](#purgeunused) | Remove types, material sets, materials and profiles that nothing uses. | deletes | – |
 | [`rotate_elements`](#rotateelements) | Turn elements about a vertical line in their storey's plane. | changes | – |
 | [`mirror_elements`](#mirrorelements) | Mirror elements in place across a line in their storey's plane. | changes | – |
-| [`copy_elements`](#copyelements) | Copy elements, moved by a displacement in their storey's plane. | creates | one per room listed |
+| [`copy_elements`](#copyelements) | Copy elements, moved by a displacement in their storey's plane. | creates | one per item listed |
 | [`lift_type`](#lifttype) | Lift a type of another model into this model, a library of types. | creates | one |
 | [`edit_fill_type`](#editfilltype) | Change a door or window type's lining and panels. | changes | – |
 | [`create_dormer`](#createdormer) | Add a gable or shed dormer on a face of a gable, hip or shed roof, with its walls, the hole in the roof and a window. | creates | one |
@@ -46,7 +46,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`merge_walls`](#mergewalls) | Merge two walls that meet end to end on one line into the first. | changes | – |
 | [`align_walls`](#alignwalls) | Move walls across their axes so that a face lines up with a face of a parallel wall. | changes | – |
 | [`extend_walls`](#extendwalls) | Extend walls up to the underside of a slab or a roof above them. | changes | – |
-| [`create_footings`](#createfootings) | Put a strip footing under each of the walls given. | creates | one per room listed |
+| [`create_footings`](#createfootings) | Put a strip footing under each of the walls given. | creates | one per item listed |
 | [`change_class`](#changeclass) | Give building elements another IFC class in place, such as a proxy made a door. | changes | – |
 | [`define_pset_template`](#definepsettemplate) | Define a property set of the project's own as a template in the project library. | changes the project | – |
 | [`set_attributes`](#setattributes) | Set the name, description, long name, object type or tag of objects, each its own, as a table brought back by GlobalId gives them. | changes | – |
