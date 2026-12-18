@@ -61,6 +61,18 @@
         unsubscribe = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render(); });
         render();
       }
+      /**
+       * A command of the view shown (the modelling tools, G9), run in Bearbeta: from another mode once Bearbeta has drawn its view.
+       * @param {string} id
+       */
+      async function runViewCommand(id) {
+        if (shell.store.get().mode !== 'bearbeta') {
+          await shell.activate('bearbeta');
+          for (let i = 0; i < 100 && !(kindView && kindView.commands); i++) await new Promise((r) => setTimeout(r, 50));
+        }
+        const cmd = kindView && kindView.commands ? kindView.commands().find((x) => x.id === id) : null;
+        if (cmd) cmd.run();
+      }
       function deactivate() { closeLoose(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
 
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
@@ -154,7 +166,8 @@
           }
           cmds.push({ id: 'rules', label: t('bearbeta.rules'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-alert', run: async () => { shell.activate('bearbeta'); const cols = await services.datasets.columns(ds.id); await dialogs.rulesDialog(dialogCtx(ds, cols)); } });
           // The view's own commands, as the modelling tools of a model's view (G9).
-          if (kindView && kindView.commands && !showTable) for (const c of kindView.commands()) cmds.push(Object.assign({}, c, { run: () => { shell.activate('bearbeta'); c.run(); } }));
+          // Activating Bearbeta anew would draw a new view, so the command is taken from the view shown when it runs.
+          if (kindView && kindView.commands && !showTable) for (const c of kindView.commands()) cmds.push(Object.assign({}, c, { run: () => runViewCommand(c.id) }));
           cmds.push({ id: 'profile', label: t('bearbeta.profile'), hint: t('palette.op.hint', { name: ds.name }), group: t('palette.group.ops'), icon: 'circle-check', run: async () => { shell.activate('bearbeta'); const cols = await services.datasets.columns(ds.id); await dialogs.profileDialog(dialogCtx(ds, cols)); } });
           return cmds;
         });

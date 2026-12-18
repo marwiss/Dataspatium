@@ -277,7 +277,8 @@
       // Ändra in the inspector (phase 3 a): the wall chosen again, and its new name a step in the same card (Python stubbed).
       wallTool.querySelector('button').click();
       await waitFor(() => !view.tool(), 3000, 'the clicks back to the selection');
-      view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
+      // The strip over the view takes its room from the plan, so the wall's pixel is found anew.
+      view.map.dispatchEvent({ type: 'click', pixel: view.pixelOf([5, 0]), originalEvent: {} });
       const ifcOps = D.require('data/ifc-ops'); const realEdit = ifcOps.editInfoOf;
       ifcOps.editInfoOf = async (_datasetId, id) => ({ parameters: { id, kind: 'wall', name: 'Vägg 1.2', start: [0, 0], end: [10, 0], thickness: 0.2, height: 3, type: null }, types: [], templates: [] });
       try {

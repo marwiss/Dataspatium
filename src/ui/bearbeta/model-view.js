@@ -1508,7 +1508,8 @@
         const nodeOf = (n) => ({ id: n.key, label: n.n || n.c, sub: [n.n ? n.c : '', n.p || '', n.note || ''].filter(Boolean).join(' · '), icon: n.s ? 'building-2' : n.x ? 'box' : 'circle-dot',
           children: n.children.length ? n.children.map(nodeOf) : undefined, data: n });
         const view = D.require('ui/tree').create({ label: t('model.structure.tree'), nodes: tree.roots.map(nodeOf), simple: true, guides: true, filter: s.structureSearch,
-          defaultOpen: (key) => { const n = tree.byKey.get(String(key)); return !!n && n.depth < 2; },
+          // Open down to the storeys in the spatial structure, two levels elsewhere.
+          defaultOpen: (key) => { const n = tree.byKey.get(String(key)); return !!n && (n.depth < 2 || (!!n.s && !/^Ifc(BuildingStorey|Space)$/.test(n.c))); },
           match: (node, needle) => { const n = node.data || {}; return [n.n, n.c, n.g, n.p, n.note].some((x) => typeof x === 'string' && x.toLocaleLowerCase('sv').includes(needle)); },
           onActivate: (node) => { markStructure(tree, node.id).catch((err) => shell.log(String((err && err.message) || err), 'error')); return !node.children; } });
         let timer = null;
