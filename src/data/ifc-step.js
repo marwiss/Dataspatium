@@ -9,7 +9,8 @@
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
  * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf), and for a library
- * of types (data/type-library) its types (typesOf), and for Egenskapsmallar its own property set templates (templatesOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
+ * of types (data/type-library) its types (typesOf), and for Egenskapsmallar its own property set templates (templatesOf). For the Struktur
+ * view (data/model-structure) it gives the model's structures by IFC's kinds of relationships (structuresOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
  * (validateOf) use IFClite's validation, with its schema tables, in a worker of their own.
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
@@ -1441,6 +1442,269 @@
     }
 
     /**
+     * The model's structures for the Struktur view (data/model-structure, B-144), from one pass over the relationships: {schema,
+     * nodes: {key: {c: class, n: name, g?: GlobalId, p?: PredefinedType, z?: a storey's elevation in metres, x?: 1 for a row of the
+     * elements table, s?: 1 for the spatial structure, ref?: the STEP id a made-up node stands for}}, structures: {id: [[parent, child,
+     * note?]]}, present: [{id, nodes, elements}]}. A key is a STEP id, or a string for a node IFC has no entity for: a property set's
+     * name ('p:'), a material within a set ('m:') and a segment of an IEC 81346 function designation in an element's Tag ('f:').
+     * IFC2X3's ports on IfcRelConnectsPortToElement, its classification and document and library references listed by their
+     * information, and IFC4's sets of property sets are read as well as IFC4's and IFC4X3's forms.
+     */
+    function structuresOf(f) {
+      var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var refsIn = function (v, out) { out = out || []; if (Array.isArray(v)) v.forEach(function (x) { refsIn(x, out); }); else if (v && v.r !== undefined) out.push(v.r); else if (v && v.t !== undefined) refsIn(v.v, out); return out; };
+      var kOf = function (id) { var k = id === null || typeof id !== 'number' ? undefined : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
+      var typeAt = function (id) { var k = kOf(id); return k < 0 ? '' : f.typeNames[f.types[k]]; };
+      var argsCache = new Map();
+      var argsAt = function (id) { if (argsCache.has(id)) return argsCache.get(id); var k = kOf(id); var a = k < 0 ? [] : argsOf(f, k); argsCache.set(id, a); return a; };
+      var schema = ((/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(f.header || '') || [])[1] || '').toUpperCase();
+      var old = schema.indexOf('IFC2X') === 0;
+      // Class names that prettyType's words do not split (the rest of the reader's names are left as they are).
+      var pretty = {};
+      ['IfcDocumentInformation', 'IfcDocumentReference', 'IfcWorkPlan', 'IfcWorkSchedule', 'IfcWorkCalendar', 'IfcCostSchedule', 'IfcCostItem', 'IfcLaborResource', 'IfcCrewResource',
+        'IfcSubContractResource', 'IfcConstructionEquipmentResource', 'IfcConstructionMaterialResource', 'IfcConstructionProductResource']
+        .forEach(function (x) { pretty[x.toUpperCase()] = x; });
+      var classOf = function (n) { return pretty[n] || (pretty[n] = prettyType(n)); };
+      var SPATIAL = /^IFC(PROJECT|SITE|BUILDING|BUILDINGSTOREY|SPACE|EXTERNALSPATIALELEMENT|SPATIALZONE|FACILITY|FACILITYPART|FACILITYPARTCOMMON|BRIDGE|BRIDGEPART|ROAD|ROADPART|RAILWAY|RAILWAYPART|MARINEFACILITY|MARINEPART|TUNNEL|TUNNELPART)$/;
+      var PROCESS = /^IFC(TASK|PROCEDURE|EVENT|WORKPLAN|WORKSCHEDULE)$/;
+      var COST = /^IFC(COSTSCHEDULE|COSTITEM)$/;
+      var RESOURCE = /^IFC(?!REL).*RESOURCE$/;
+      var SYSTEMS = { IFCSYSTEM: 1, IFCDISTRIBUTIONSYSTEM: 1, IFCDISTRIBUTIONCIRCUIT: 1, IFCBUILDINGSYSTEM: 1, IFCBUILTSYSTEM: 1 };
+      var USAGE = /^IFCMATERIAL(LAYERSETUSAGE|PROFILESETUSAGE|PROFILESETUSAGETAPERING)$/;
+      // The relationships read, by the group they are read in (and IFC2X3's lists of references in document and library information).
+      var WANT = { IFCRELAGGREGATES: 'agg', IFCRELNESTS: 'nests', IFCRELCONTAINEDINSPATIALSTRUCTURE: 'contained', IFCRELREFERENCEDINSPATIALSTRUCTURE: 'referenced',
+        IFCRELVOIDSELEMENT: 'voids', IFCRELFILLSELEMENT: 'fills', IFCRELASSIGNSTOGROUP: 'group', IFCRELASSIGNSTOGROUPBYFACTOR: 'group', IFCRELASSIGNSTOPROCESS: 'process',
+        IFCRELASSIGNSTOCONTROL: 'control', IFCRELASSIGNSTASKS: 'control', IFCRELASSIGNSTOACTOR: 'actor', IFCRELASSIGNSTORESOURCE: 'resource',
+        IFCRELCONNECTSELEMENTS: 'connects', IFCRELCONNECTSPATHELEMENTS: 'connects', IFCRELCONNECTSWITHREALIZINGELEMENTS: 'connects', IFCRELCONNECTSPORTS: 'ports',
+        IFCRELCONNECTSPORTTOELEMENT: 'portOf', IFCRELSPACEBOUNDARY: 'boundary', IFCRELSPACEBOUNDARY1STLEVEL: 'boundary', IFCRELSPACEBOUNDARY2NDLEVEL: 'boundary',
+        IFCRELDEFINESBYTYPE: 'type', IFCRELDEFINESBYPROPERTIES: 'props', IFCRELDEFINESBYTEMPLATE: 'template', IFCRELDECLARES: 'declares',
+        IFCRELASSOCIATESCLASSIFICATION: 'classification', IFCRELASSOCIATESMATERIAL: 'material', IFCRELASSOCIATESDOCUMENT: 'document', IFCRELASSOCIATESLIBRARY: 'library',
+        IFCRELASSOCIATESAPPROVAL: 'approval', IFCDOCUMENTINFORMATION: 'docInfo', IFCLIBRARYINFORMATION: 'libInfo' };
+      var want = f.typeNames.map(function (n) { return WANT[n] || null; });
+      var R = {};
+      for (var k = 0; k < f.count; k++) { var g = want[f.types[k]]; if (g) (R[g] || (R[g] = [])).push([f.ids[k], argsOf(f, k)]); }
+      var each = function (g, fn) { (R[g] || []).forEach(function (x) { fn(x[1], x[0]); }); };
+
+      var S = {}; var seen = {}; var virtual = {};
+      var edge = function (s, p, c, note) {
+        if (p === null || p === undefined || c === null || c === undefined || p === c) return;
+        var set = seen[s] || (seen[s] = new Set()); var key = p + '>' + c;
+        if (set.has(key)) return;
+        set.add(key);
+        (S[s] || (S[s] = [])).push(note ? [p, c, note] : [p, c]);
+      };
+      var all = function (s, p, list, note) { refsIn(list).forEach(function (c) { edge(s, p, c, note); }); };
+
+      // ---- decomposition ----
+      var owner = {};
+      var isPort = function (id) { return /^IFC(DISTRIBUTION)?PORT$/.test(typeAt(id)); };
+      each('agg', function (a) {
+        var p = ref(a[4]); var pc = typeAt(p);
+        if (SPATIAL.test(pc)) { all('spatial', p, a[5]); if (pc === 'IFCSPATIALZONE') all('zones', p, a[5]); }
+        else if (PROCESS.test(pc)) all('processes', p, a[5]);
+        else if (COST.test(pc)) all('costs', p, a[5]);
+        else if (RESOURCE.test(pc)) all('resources', p, a[5]);
+        else if (SYSTEMS[pc]) all('systems', p, a[5]);
+        else { all('assemblies', p, a[5]); all('spatial', p, a[5]); }
+      });
+      each('nests', function (a) {
+        var p = ref(a[4]); var pc = typeAt(p);
+        if (PROCESS.test(pc)) all('processes', p, a[5]);
+        else if (COST.test(pc)) all('costs', p, a[5]);
+        else if (RESOURCE.test(pc)) all('resources', p, a[5]);
+        else { all('nesting', p, a[5]); refsIn(a[5]).forEach(function (c) { if (isPort(c)) owner[c] = p; }); }
+      });
+      each('portOf', function (a) { var port = ref(a[4]); var el = ref(a[5]); if (port !== null && el !== null) { owner[port] = el; edge('nesting', el, port); } });
+      each('contained', function (a) { var s = ref(a[5]); all('spatial', s, a[4]); if (typeAt(s) === 'IFCSPATIALZONE') all('zones', s, a[4]); });
+      each('referenced', function (a) { var s = ref(a[5]); all('spatial', s, a[4], 'referenced'); if (typeAt(s) === 'IFCSPATIALZONE') all('zones', s, a[4], 'referenced'); });
+      each('voids', function (a) { edge('openings', ref(a[4]), ref(a[5])); });
+      each('fills', function (a) { edge('openings', ref(a[4]), ref(a[5])); });
+
+      // ---- membership ----
+      each('group', function (a) {
+        var gr = ref(a[6]); var gc = typeAt(gr);
+        all(SYSTEMS[gc] ? 'systems' : gc === 'IFCZONE' ? 'zones' : (gc === 'IFCASSET' || gc === 'IFCINVENTORY') ? 'assets' : 'groups', gr, a[4]);
+      });
+      each('process', function (a) { all('processes', ref(a[6]), a[4]); });
+      each('control', function (a) { var c = ref(a[6]); var cc = typeAt(c); if (COST.test(cc)) all('costs', c, a[4]); else if (PROCESS.test(cc)) all('processes', c, a[4]); });
+      each('actor', function (a) { all('organisation', ref(a[6]), a[4]); });
+      each('resource', function (a) { all('resources', ref(a[6]), a[4]); });
+
+      // ---- network: per element what it meets ----
+      each('connects', function (a) {
+        var x = ref(a[5]); var y = ref(a[6]);
+        var ex = a[10] && a[10].e; var ey = a[9] && a[9].e;  // IfcRelConnectsPathElements: RelatingConnectionType, RelatedConnectionType
+        edge('connections', x, y, ex && ey ? ex + '/' + ey : null); edge('connections', y, x, ex && ey ? ey + '/' + ex : null);
+      });
+      var portName = function (p) { return text(argsAt(p)[2]) || ''; };
+      each('ports', function (a) {
+        var p1 = ref(a[4]); var p2 = ref(a[5]);
+        if (p1 === null || p2 === null) return;
+        var e1 = owner[p1] !== undefined ? owner[p1] : p1; var e2 = owner[p2] !== undefined ? owner[p2] : p2;
+        var n1 = portName(p1); var n2 = portName(p2);
+        edge('ports', e1, e2, n1 || n2 ? n1 + '/' + n2 : null); edge('ports', e2, e1, n1 || n2 ? n2 + '/' + n1 : null);
+      });
+      each('boundary', function (a) {
+        var note = [a[7] && a[7].e, a[8] && a[8].e].filter(Boolean).join('/');
+        edge('boundaries', ref(a[4]), ref(a[5]), note || null);
+      });
+
+      // ---- definition ----
+      var occurrences = {};
+      each('type', function (a) { var t = ref(a[5]); var objs = refsIn(a[4]); objs.forEach(function (o) { edge('types', t, o); }); if (t !== null) occurrences[t] = (occurrences[t] || []).concat(objs); });
+      var holders = new Map();
+      var hold = function (def, objs) { var l = holders.get(def); if (!l) { l = []; holders.set(def, l); } objs.forEach(function (o) { l.push(o); }); };
+      each('props', function (a) { var objs = refsIn(a[4]); refsIn(a[5]).forEach(function (d) { hold(d, objs); }); });
+      Object.keys(occurrences).forEach(function (t) { refsIn(argsAt(Number(t))[5]).forEach(function (d) { hold(d, [Number(t)]); }); });
+      var psetKey = function (d) {
+        var cls = classOf(typeAt(d)); var name = text(argsAt(d)[2]) || '';
+        var key = 'p:' + cls + ':' + name;
+        if (!virtual[key]) virtual[key] = { c: cls, n: name };
+        return key;
+      };
+      holders.forEach(function (objs, d) {
+        var key = psetKey(d);
+        objs.forEach(function (o) { edge('psets', key, o); if (occurrences[o]) occurrences[o].forEach(function (x) { edge('psets', o, x); }); });
+      });
+      each('template', function (a) {
+        var tpl = ref(a[5]);
+        refsIn(a[4]).forEach(function (d) { edge('templates', tpl, d); (holders.get(d) || []).forEach(function (o) { edge('templates', d, o); }); });
+      });
+      each('declares', function (a) { all('libraries', ref(a[4]), a[5]); });
+
+      // ---- association ----
+      var walked = {};
+      each('classification', function (a) {
+        var c = ref(a[5]);
+        all('classification', c, a[4]);
+        for (var cur = c, depth = 0; cur !== null && !walked[cur] && typeAt(cur) === 'IFCCLASSIFICATIONREFERENCE' && depth < 32; depth++) {
+          walked[cur] = true;
+          var up = ref(argsAt(cur)[3]);
+          edge('classification', up, cur);
+          cur = up;
+        }
+      });
+      var materialsOf = function (set) {
+        var n = typeAt(set); var a = argsAt(set);
+        var parts = n === 'IFCMATERIALLAYERSET' || n === 'IFCMATERIALLIST' ? refsIn(a[0]) : (n === 'IFCMATERIALPROFILESET' || n === 'IFCMATERIALCONSTITUENTSET') ? refsIn(a[2]) : n === 'IFCMATERIALLAYER' ? [set] : [];
+        var out = [];
+        parts.forEach(function (x) {
+          var m = typeAt(x) === 'IFCMATERIAL' ? x : ref(argsAt(x)[/^IFCMATERIAL(PROFILE|CONSTITUENT)/.test(typeAt(x)) ? 2 : 0]);
+          if (m !== null && typeAt(m) === 'IFCMATERIAL' && out.indexOf(m) < 0) out.push(m);
+        });
+        return out;
+      };
+      var setMaterials = {};
+      each('material', function (a) {
+        var m = ref(a[5]);
+        if (m === null) return;
+        var set = USAGE.test(typeAt(m)) ? ref(argsAt(m)[0]) : m;
+        if (set === null) return;
+        if (typeAt(set) === 'IFCMATERIAL') { all('materials', set, a[4]); return; }
+        var mats = setMaterials[set] || (setMaterials[set] = materialsOf(set));
+        if (!mats.length) { all('materials', set, a[4]); return; }
+        mats.forEach(function (mat) {
+          var key = 'm:' + set + ':' + mat;
+          if (!virtual[key]) virtual[key] = { c: 'IfcMaterial', n: text(argsAt(mat)[0]) || '', ref: mat };
+          edge('materials', set, key);
+          all('materials', key, a[4]);
+        });
+      });
+      // IFC2X3 lists a document's and a library's references in its information; IFC4 points from the reference to the information.
+      var infoOf = {};
+      each('docInfo', function (a, id) { if (Array.isArray(a[3])) refsIn(a[3]).forEach(function (r) { infoOf[r] = id; }); });
+      each('libInfo', function (a, id) { if (Array.isArray(a[4])) refsIn(a[4]).forEach(function (r) { infoOf[r] = id; }); });
+      each('document', function (a) {
+        var d = ref(a[5]); all('documents', d, a[4]);
+        if (typeAt(d) === 'IFCDOCUMENTREFERENCE') edge('documents', old ? infoOf[d] : ref(argsAt(d)[4]), d);
+      });
+      each('library', function (a) {
+        var l = ref(a[5]); all('libraryReferences', l, a[4]);
+        if (typeAt(l) === 'IFCLIBRARYREFERENCE') edge('libraryReferences', old ? infoOf[l] : ref(argsAt(l)[5]), l);
+      });
+      each('approval', function (a) { all('approvals', ref(a[5]), a[4]); });
+
+      // ---- the function aspect (IEC 81346, '=') of an element's Tag ----
+      var b = f.b; var productType = f.typeNames.map(function (n) { return isProductName(n) && !SPATIAL.test(n); });
+      for (var e = 0; e < f.count; e++) {
+        var at = f.starts[e];
+        if (!productType[f.types[e]] || b[at + 1] !== 39 || b[at + 24] !== 39) continue;
+        var hasEq = false;
+        for (var i = at + 25, end = f.ends[e]; i < end; i++) if (b[i] === 61) { hasEq = true; break; }
+        if (!hasEq) continue;
+        var tag = text(argsOf(f, e)[7]);
+        var fm = tag && /^[=\-+%#]/.test(tag) ? /=([A-Za-z0-9]+(?:[.=][A-Za-z0-9]+)*)/.exec(tag) : null;
+        if (!fm) continue;
+        var segs = fm[1].split(/[.=]/); var parent = null;
+        for (var s = 0; s < segs.length; s++) {
+          var name = '=' + segs.slice(0, s + 1).join('.'); var key = 'f:' + name;
+          if (!virtual[key]) virtual[key] = { c: '', n: name };
+          if (parent !== null) edge('functions', parent, key);
+          parent = key;
+        }
+        edge('functions', parent, f.ids[e]);
+      }
+
+      // ---- the nodes ----
+      var L = projectUnits(f, rootedIndex(f).of).factors.LENGTHUNIT || 1;
+      var predefinedOf = function (n, a) {
+        if (/TYPE$/.test(n)) return a[9] && a[9].e && a[9].e !== 'NOTDEFINED' ? a[9].e : null;
+        for (var j = SPATIAL.test(n) ? 9 : 8; j < a.length; j++) if (a[j] && a[j].e && !/^[TFU]$/.test(a[j].e)) return a[j].e === 'NOTDEFINED' ? null : a[j].e;
+        return null;
+      };
+      var actorName = function (a) {
+        var who = ref(a[5]); var wt = typeAt(who); var org = null;
+        if (wt === 'IFCORGANIZATION') org = who; else if (wt === 'IFCPERSONANDORGANIZATION') org = ref(argsAt(who)[1]);
+        return (org !== null && typeAt(org) === 'IFCORGANIZATION' ? text(argsAt(org)[1]) : null) || text(a[2]) || '';  // never a person's name
+      };
+      var nameOf = function (n, a) {
+        switch (n) {
+          case 'IFCCLASSIFICATION': return text(a[3]);
+          case 'IFCCLASSIFICATIONREFERENCE': { var code = text(a[1]); var label = text(a[2]); return code && label ? code + ' ' + label : code || label; }
+          case 'IFCMATERIAL': case 'IFCMATERIALPROFILESET': case 'IFCMATERIALCONSTITUENTSET': case 'IFCLIBRARYINFORMATION': return text(a[0]);
+          case 'IFCMATERIALLAYERSET': return text(a[1]);
+          case 'IFCDOCUMENTREFERENCE': case 'IFCLIBRARYREFERENCE': return text(a[2]) || text(a[1]) || text(a[0]);
+          case 'IFCDOCUMENTINFORMATION': return text(a[1]) || text(a[0]);
+          case 'IFCAPPROVAL': return old ? text(a[5]) || text(a[6]) : text(a[1]) || text(a[0]);
+          default: return null;
+        }
+      };
+      var nodes = {}; var counts = {};
+      Object.keys(S).forEach(function (sid) {
+        var inIt = new Set(); var elements = 0;
+        S[sid].forEach(function (ed) {
+          for (var q = 0; q < 2; q++) {
+            var id = ed[q];
+            if (inIt.has(id)) continue;
+            inIt.add(id);
+            if (nodes[id] === undefined) {
+              if (typeof id === 'string') nodes[id] = virtual[id];
+              else {
+                var kk = kOf(id); var n = kk < 0 ? '' : f.typeNames[f.types[kk]]; var a = argsAt(id);
+                var rec = { c: n ? classOf(n) : '', n: '' };
+                if (kk >= 0 && b[f.starts[kk] + 1] === 39 && b[f.starts[kk] + 24] === 39) {
+                  rec.g = text(a[0]) || '';
+                  rec.n = (n === 'IFCACTOR' || n === 'IFCOCCUPANT' ? actorName(a) : text(a[2])) || '';
+                  var pt = predefinedOf(n, a); if (pt) rec.p = pt;
+                  if (SPATIAL.test(n)) rec.s = 1;
+                  if (n === 'IFCBUILDINGSTOREY') { var z = typeof a[9] === 'number' ? a[9] : placementZ(f, a[5]); if (typeof z === 'number') rec.z = Math.round(z * L * 1e6) / 1e6; }
+                  var hasPlace = a[5] && a[5].r !== undefined; var hasShape = a[6] && a[6].r !== undefined;
+                  if (!ROOT_NOT_PRODUCT.test(n) && !NOT_ELEMENT[n] && (a[5] === null || hasPlace) && (a[6] === null || hasShape) && (hasPlace || hasShape)) rec.x = 1;
+                } else if (n) rec.n = nameOf(n, a) || '';
+                if (n === 'IFCMATERIALLIST') rec.n = materialsOf(id).map(function (m) { return text(argsAt(m)[0]) || ''; }).filter(Boolean).join(', ');
+                nodes[id] = rec;
+              }
+            }
+            if (nodes[id].x) elements++;
+          }
+        });
+        counts[sid] = { id: sid, nodes: inIt.size, elements: elements };
+      });
+      return { schema: schema, nodes: nodes, structures: S, present: Object.keys(counts).map(function (sid) { return counts[sid]; }) };
+    }
+
+    /**
      * What a writer needs to add entities to a file: its schema, the highest STEP id it has had (its guards' too), the IfcProject's
      * STEP id and the STEP ids of the given GlobalIds (only the entities whose first attribute is one of them; the rest unparsed).
      */
@@ -1837,6 +2101,8 @@
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'templates') {
           self.postMessage({ id: msg.id, ok: true, result: templatesOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'structures') {
+          self.postMessage({ id: msg.id, ok: true, result: structuresOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'anchors') {
           self.postMessage({ id: msg.id, ok: true, result: anchorsOf(scan(new Uint8Array(msg.bytes), report), msg.guids) });
         } else if (msg.type === 'controlplan') {
@@ -2012,6 +2278,17 @@
       return call({ type: 'templates', bytes: copy }, options.onProgress, [copy]);
     }
     /**
+     * The model's structures for the Struktur view (structuresOf in the worker; data/model-structure makes the trees): {schema, nodes:
+     * {key: {c, n, g?, p?, z?, x?, s?, ref?}}, structures: {id: [[parent, child, note?]]}, present: [{id, nodes, elements}]}, a key a
+     * STEP id or a string for a node IFC has no entity for. The worker stays.
+     * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
+     * @returns {Promise<{schema: string, nodes: Object<string, any>, structures: Object<string, any[][]>, present: {id: string, nodes: number, elements: number}[]}>}
+     */
+    async function structures(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'structures', bytes: copy }, options.onProgress, [copy]);
+    }
+    /**
      * What a writer needs to add entities to an IFC file (anchorsOf in the worker): {schema, maxId, project, found: {GlobalId: STEP
      * id}} for the given GlobalIds. The worker stays. @param {Uint8Array} bytes @param {string[]} guids
      * @returns {Promise<{schema: string, maxId: number, project: number|null, found: Object<string, number>}>}
@@ -2154,6 +2431,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, templates, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
+    return { summary, tables, climate, plan, personal, classes, types, templates, structures, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();

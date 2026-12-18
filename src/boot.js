@@ -328,6 +328,7 @@
     // and the merge of IFC versions in a worker of its own (IfcMerge, for Dela's Till CDE).
     { name: 'model', needs: [], scripts: [
       'src/data/ifc-step.js',
+      'src/data/model-structure.js',
       'src/data/dxf.js',
       'src/data/model.js',
       'src/data/mesh-model.js',
