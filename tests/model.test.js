@@ -391,7 +391,7 @@
       }
       assert.ok(picked, 'a click marks the row in the floating table');
       // The filter narrows the drawing.
-      const typeFilter = Array.from(root.querySelectorAll('.dm-view-head dm-select'))[0];
+      const typeFilter = Array.from(root.querySelectorAll('[data-model-controls] dm-select'))[0];
       /** @type {any} */ (typeFilter).value = 'IfcSlab';
       typeFilter.dispatchEvent(new Event('change', { bubbles: true }));
       await waitFor(() => canvas.getAttribute('data-model-shown') === '1', 5000, 'one slab shown');
@@ -461,7 +461,7 @@
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
       const canvas = await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, '3D canvas');
-      const select = (label) => root.querySelector(`.dm-view-head dm-select[aria-label="${label}"]`);
+      const select = (label) => root.querySelector(`[data-model-controls] dm-select[aria-label="${label}"]`);
       const status = await waitFor(() => select(t('model.filter.status')), 8000, 'the status filter');
       assert.ok(select(t('model.filter.system')) && select(t('model.filter.party')), 'system and party offered');
       const wallRows = () => { const n = canvas.getAttribute('data-model-shown'); return n === null || n === 'all' ? -1 : Number(n); };
