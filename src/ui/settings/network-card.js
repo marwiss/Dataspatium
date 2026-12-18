@@ -99,11 +99,12 @@
         ui.button({ label: t('components.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: async () => {
           try { await components.remove(m.id); shell.log(t('components.removed', { label: m.label || m.id }), 'ok'); rerender(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         } })));
-      // The IFC engine (F561 a): the engine module is in the draw group, loaded when the choice is made; IFClite is fetched then.
-      let saved = 'web-ifc';
-      try { saved = (await idb.getSetting('ifc.engine', null)) || 'web-ifc'; } catch (_e) { /* the default */ }
+      // The IFC engine (F561 a, F569 b): IFClite by default, web-ifc a choice; the engine module is in the draw group, loaded when
+      // the choice is made.
+      let saved = 'ifclite';
+      try { saved = (await idb.getSetting('ifc.engine', null)) || 'ifclite'; } catch (_e) { /* the default */ }
       const engineSel = /** @type {any} */ (h('dm-select', { label: t('ifc.engine.label'), help: t('ifc.engine.help'), 'data-ifc-engine': '' }));
-      engineSel.options = [{ value: 'web-ifc', label: 'web-ifc' }, { value: 'ifclite', label: t('ifc.engine.ifclite') }];
+      engineSel.options = [{ value: 'ifclite', label: t('ifc.engine.ifclite') }, { value: 'web-ifc', label: 'web-ifc' }];
       engineSel.value = saved;
       engineSel.addEventListener('change', async () => {
         const want = engineSel.value;

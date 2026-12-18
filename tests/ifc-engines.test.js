@@ -1,11 +1,10 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the two IFC engines side by side (engines/ifc, F558, F561 a): IFClite's classic script is the one tools/wrap_assets.py
- * makes from the version whose WebAssembly the engine pins; web-ifc is the engine until IFClite is chosen, an unknown engine is
- * refused and a chosen IFClite that is not fetched falls back to web-ifc. With IFClite fetched (cached, or `?ifc=ifclite`, which
- * fetches it) both engines mesh the hand-written building, also with rooms and far from the origin, and must agree: the same
- * elements, the same boxes in the model's own coordinates, areas and volumes, the same rooms and the same clashes.
+ * Tests for the two IFC engines side by side (engines/ifc, F558, F561 a, F569 b): IFClite's classic script is the one
+ * tools/wrap_assets.py makes from the version whose WebAssembly comes with the app; IFClite is the default, web-ifc a choice and an
+ * unknown engine is refused. Both engines mesh the hand-written building, also with rooms and far from the origin, and must agree:
+ * the same elements, the same boxes in the model's own coordinates, areas and volumes, the same rooms and the same clashes.
  */
 (function () {
   'use strict';
@@ -22,13 +21,14 @@
     const w = m ? [p[0] - m[12], p[1] - m[13], p[2] - m[14]] : p;
     return [w[0], -w[2], w[1]];
   }
-  async function liteThere() { return /[?&]ifc=ifclite\b/.test(location.search) || (await engine.ready()); }
 
-  test('ifc engines: IFClite is our tool\'s classic script of the version whose WebAssembly is pinned', async (assert) => {
+  test('ifc engines: IFClite is our tool\'s classic script and the WebAssembly of one version, both in the app', async (assert) => {
     const lib = D.assets.libraries()['ifc-lite'];
     assert.ok(lib && lib.license === 'MPL-2.0', 'IFClite is listed with its licence');
-    assert.equal(lib.version, engine.LITE_VERSION, 'the script and the WebAssembly are of one version');
-    assert.ok(engine.LITE_WASM.urls[0].includes('@ifc-lite/wasm@' + engine.LITE_VERSION + '/pkg-core/') && /^[0-9a-f]{64}$/.test(engine.LITE_WASM.sha256), 'the WebAssembly is pinned by version and SHA-256');
+    assert.equal(lib.version, engine.LITE_VERSION, 'the script and the engine are of one version');
+    const wasm = new Uint8Array(/** @type {ArrayBuffer} */ (await D.assets.load('ifc-lite/ifc-lite_bg.wasm')));
+    assert.deepEqual(Array.from(wasm.slice(0, 4)), [0, 97, 115, 109], 'the WebAssembly comes with the app');
+    assert.ok(wasm.length > 6000000, 'whole: ' + wasm.length);
     const text = await D.assets.loadText('ifc-lite/ifc-lite.js');
     assert.ok(text.startsWith('/* This Source Code Form is subject to the terms of the Mozilla Public'), 'the MPL notice comes first');
     assert.ok(text.includes("Changed by Dataspatium's tools/wrap_assets.py from @ifc-lite/wasm " + engine.LITE_VERSION), 'and the line that says what changed');
@@ -36,12 +36,18 @@
     return 'ok';
   });
 
-  test('ifc engines: web-ifc until IFClite is chosen; an unknown engine is refused; IFClite not fetched falls back', async (assert) => {
+  test('ifc engines: IFClite by default, web-ifc when chosen; an unknown engine is refused', async (assert) => {
     const before = await idb.getSetting('ifc.engine', null);
     try {
       if (!/[?&]ifc=/.test(location.search)) {
         await idb.deleteSetting('ifc.engine');
-        assert.equal(await engine.engine(), 'web-ifc', 'web-ifc is the default');
+        assert.equal(await engine.engine(), 'ifclite', 'IFClite is the default');
+        assert.equal(await engine.engineKey(), 'ifclite:' + (await engine.detail()), 'and the 3D view keys its meshes on it');
+        await engine.setEngine('web-ifc');
+        assert.equal(await engine.engine(), 'web-ifc', 'web-ifc when chosen');
+        const out = await engine.meshes(encode(fixtures.ifcText()), {});
+        engine.release();
+        assert.equal(out.elements, 5, 'and web-ifc draws the model');
       }
       let refused = '';
       try { await engine.setEngine('nope'); } catch (err) { refused = String(err.message); }
@@ -49,13 +55,6 @@
       refused = '';
       try { await engine.meshes(encode(fixtures.ifcText()), { engine: 'nope' }); } catch (err) { refused = String(err.message); }
       assert.ok(refused.includes('Unknown IFC engine'), 'a call that names an unknown engine is refused: ' + refused);
-      if (await liteThere()) return 'ok (IFClite fetched: no fallback to test)';
-      await idb.setSetting('ifc.engine', 'ifclite');
-      assert.equal(await engine.engine(), 'ifclite');
-      const out = await engine.meshes(encode(fixtures.ifcText()), {});
-      engine.release();
-      assert.equal(out.elements, 5, 'web-ifc drew the model');
-      assert.equal(engine.fallback(), 'ifclite', 'and the fallback is known');
       return 'ok';
     } finally {
       if (before === null) await idb.deleteSetting('ifc.engine'); else await idb.setSetting('ifc.engine', before);
@@ -63,7 +62,6 @@
   }, 60000);
 
   test('ifc engines: web-ifc and IFClite agree on elements, boxes, areas, volumes, rooms and clashes', async (assert) => {
-    if (!(await liteThere())) return 'skipped: IFClite not fetched (run with ?ifc=ifclite)';
     const notes = [];
     // The wall type with a RepresentationMap (the first wall's body): IFClite meshes it, but a type is no element of the model.
     const typed = fixtures.ifcText().replace('#1038=IFCWALLTYPE(', '#9100=IFCREPRESENTATIONMAP(#1013,#1058);\n#1038=IFCWALLTYPE(')
@@ -123,7 +121,7 @@
   }
   test('ifc engines: an element\'s volume is the same near the origin and 2 km from the rest of the model', async (assert) => {
     const notes = [];
-    for (const name of (await liteThere()) ? engine.ENGINES : ['web-ifc']) {
+    for (const name of engine.ENGINES) {
       const near = await engine.meshes(encode(columnText()), { engine: name });
       const far = await engine.meshes(encode(columnText(2000000)), { engine: name });
       engine.release();
@@ -146,7 +144,6 @@
     assert.equal(engine.poolSize(10 * 1024 * 1024), 1, 'a small file is meshed in one worker');
     const big = engine.poolSize(200 * 1024 * 1024);
     assert.ok(big >= 1 && big <= 4, 'a large one in one to four: ' + big);
-    if (!(await liteThere())) return 'skipped: IFClite not fetched (run with ?ifc=ifclite)';
     const notes = [];
     for (const [name, text] of [['plain', fixtures.ifcText()], ['far', farText()], ['column', columnText()]]) {
       const one = await engine.meshes(encode(text), { engine: 'ifclite' });
@@ -187,14 +184,13 @@
     let refused = '';
     try { await engine.setDetail('bogus'); } catch (err) { refused = String(err.message); }
     assert.ok(refused.includes('Unknown detail'), refused);
-    if (!(await liteThere())) return 'skipped: IFClite not fetched (run with ?ifc=ifclite)';
     const before = await idb.getSetting('ifc.lite.detail', null);
     const counts = {};
     try {
       for (const level of ['low', '']) {
         await engine.setDetail(level);
         assert.equal(await engine.detail(), level);
-        if (/[?&]ifc=ifclite\b/.test(location.search)) assert.equal(await engine.engineKey(), 'ifclite:' + level, 'the key names the detail');
+        if (!/[?&]ifc=web-ifc\b/.test(location.search) && (await engine.engine()) === 'ifclite') assert.equal(await engine.engineKey(), 'ifclite:' + level, 'the key names the detail');
         counts[level || 'normal'] = trianglesOf(await engine.meshes(encode(columnText()), { engine: 'ifclite' }), 9009);
       }
       const many = await engine.meshes(encode(columnText()), { engine: 'ifclite', workers: 2 });
@@ -232,8 +228,8 @@
     const el = await settings.componentsCard({ ui: { icon: D.require('ui/icons').icon, button: D.require('ui/basic').button, toast: { show() {} } }, shell: { log() {} } }, () => {});
     const sel = el.querySelector('details.dm-more [data-ifc-engine]');
     assert.ok(sel, 'the choice is under Fler alternativ');
-    assert.deepEqual(sel.options.map((o) => o.value), ['web-ifc', 'ifclite']);
-    assert.equal(sel.value, (await idb.getSetting('ifc.engine', null)) || 'web-ifc', 'it shows the saved engine');
+    assert.deepEqual(sel.options.map((o) => o.value), ['ifclite', 'web-ifc'], 'IFClite, the default, first');
+    assert.equal(sel.value, (await idb.getSetting('ifc.engine', null)) || 'ifclite', 'it shows the saved engine');
     assert.equal(!!el.querySelector('[data-ifc-detail]'), sel.value === 'ifclite', 'the detail of curved surfaces is offered with IFClite only');
     const before = await idb.getSetting('ifc.engine', null);
     try {

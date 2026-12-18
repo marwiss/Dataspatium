@@ -64,7 +64,6 @@
         try {
           const file = await model.original(ds.id);
           if (!file) throw new Error(t('model.err.nofile'));
-          await ifc.prepare();
           st.runs = [];
           for (const name of ifc.ENGINES) {
             const t0 = performance.now();

@@ -135,18 +135,19 @@ so that screws, fittings and small installation parts far away cost nothing, and
 drawn cannot be chosen in the view either. A model with more than two million triangles starts without the smallest parts. This
 holds for models from a file and large models from the server.
 
-**Geometry: web-ifc or IfcOpenShell.** For an IFC model from a file, *Geometry* in the inspector chooses who makes the triangles.
-*web-ifc* is fast and is used from the start. *IfcOpenShell* also makes what web-ifc misses, for example kerbs and courses swept
+**Geometry: the IFC engine or IfcOpenShell.** For an IFC model from a file, *Geometry* in the inspector chooses who makes the
+triangles. *The IFC engine* (IFClite or web-ifc, see below) is fast and is used from the start. *IfcOpenShell* also makes what the
+engine misses, for example kerbs and courses swept
 along an alignment in IFC4X3, but it starts Python (after consent the first time the components are fetched) and takes longer.
 Measuring, filters, choosing, sections and quantities work the same with both. When the model lies far from the origin, as in
 SWEREF 99, it is moved near the origin for drawing without losing precision, and the coordinates in the view are still the model's.
 Elements that IfcOpenShell could not make are counted under the choice. The choice holds for the dataset until the app is closed.
 
-**IFC engine: web-ifc or IFClite.** The app is moving its geometry engine from web-ifc to IFClite, which also reads IFC5 (IFCX).
-During the move both are there. Under *Manage → Workspace → Components → More options*, *IFC engine* chooses which one makes the
-triangles in the 3D view, clash detection, duplicates and plans; web-ifc is the default. IFClite is fetched as a component
-(6.9 MB) after your consent when you choose it, and is then in the list of components. If you remove the component, web-ifc draws
-again. The card **Compare the engines** in Kontrollera makes the model's geometry with both and shows time, elements, triangles and
+**IFC engine: IFClite or web-ifc.** The app has two geometry engines, and both come with the app. IFClite, which also reads IFC5
+(IFCX), is the default; web-ifc stays as a choice while the two are tried in practice. Under *Manage → Workspace → Components →
+More options*, *IFC engine* chooses which one makes the triangles in the 3D view, clash detection, duplicates and plans. Some
+files are still drawn differently: bodies in a context for plans (Plan) are drawn by web-ifc but not by IFClite. The card
+**Compare the engines** in Kontrollera makes the model's geometry with both and shows time, elements, triangles and
 memory side by side, and the elements where the engines differ: drawn by one only, in another box (more than 2 mm apart) or with
 another area or volume (more than 1 %). The choice and the card go when web-ifc goes.
 

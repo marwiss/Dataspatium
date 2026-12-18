@@ -132,18 +132,18 @@ skruvar, beslag och små installationsdelar långt bort inte kostar något, och 
 ritas kan inte heller väljas i vyn. En modell med fler än två miljoner trianglar börjar utan de minsta delarna. Det gäller modeller
 ur en fil och stora modeller från servern.
 
-**Geometri: web-ifc eller IfcOpenShell.** För en IFC-modell ur en fil väljer *Geometri* i inspektören vem som gör trianglarna.
-*web-ifc* är snabb och används från början. *IfcOpenShell* gör också det web-ifc missar, till exempel kantstenar och beläggningar
+**Geometri: IFC-motorn eller IfcOpenShell.** För en IFC-modell ur en fil väljer *Geometri* i inspektören vem som gör trianglarna.
+*IFC-motorn* (IFClite eller web-ifc, se nedan) är snabb och används från början. *IfcOpenShell* gör också det motorn missar, till exempel kantstenar och beläggningar
 som sveps längs en linjeföring i IFC4X3, men startar Python (efter samtycke första gången komponenterna hämtas) och tar längre tid.
 Mått, filter, markering, snitt och mängder fungerar likadant med båda. Ligger modellen långt från origo, som i SWEREF 99, flyttas
 den nära origo för ritningen utan att tappa noggrannhet, och koordinaterna i vyn är fortfarande modellens. Element som IfcOpenShell
 inte kunde göra räknas under valet. Valet gäller datamängden tills appen stängs.
 
-**IFC-motor: web-ifc eller IFClite.** Appen håller på att byta motor för geometrin från web-ifc till IFClite, som också läser
-IFC5 (IFCX). Under övergången finns båda. Under *Hantera → Arbetsyta → Komponenter → Fler alternativ* väljer *IFC-motor* vilken
-som gör trianglarna i 3D-vyn, krockkontrollen, dubbletterna och planerna; web-ifc är förvald. IFClite hämtas som komponent
-(6,9 MB) efter ditt samtycke när du väljer den, och syns sedan i listan över komponenter. Tar du bort komponenten ritar web-ifc
-igen. Kortet **Jämför motorerna** i Kontrollera gör modellens geometri med båda och visar tid, element, trianglar och minne sida
+**IFC-motor: IFClite eller web-ifc.** Appen har två motorer för geometrin, och båda följer med appen. IFClite, som också läser
+IFC5 (IFCX), är förvald; web-ifc finns kvar som alternativ medan de två prövas i praktiken. Under *Hantera → Arbetsyta →
+Komponenter → Fler alternativ* väljer *IFC-motor* vilken som gör trianglarna i 3D-vyn, krockkontrollen, dubbletterna och
+planerna. En del filer ritas ändå olika: kroppar som ligger i en kontext för planer (Plan) ritar web-ifc men inte IFClite. Kortet
+**Jämför motorerna** i Kontrollera gör modellens geometri med båda och visar tid, element, trianglar och minne sida
 vid sida, och de element där motorerna skiljer sig: bara hos den ena, i en annan låda (mer än 2 mm isär) eller med en annan area
 eller volym (mer än 1 %). Valet och kortet försvinner när web-ifc tas bort.
 

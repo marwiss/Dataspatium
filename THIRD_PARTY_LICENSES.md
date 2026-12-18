@@ -4094,7 +4094,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 - Licens: MPL-2.0
 - Webbplats: https://github.com/LTplus-AG/ifc-lite
-- Not: IFClite's geometry engine, beside web-ifc until it replaces it (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB) is not in the folder: it is a component fetched unchanged from jsDelivr after consent, pinned by SHA-256 in engines/ifc. The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage.
+- Not: IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage.
 
 ```text
 Mozilla Public License Version 2.0

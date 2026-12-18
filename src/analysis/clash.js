@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Kollisionskontroll: set A against set B, within one IFC model or across two from the same project, on the triangles web-ifc
+ * Kollisionskontroll: set A against set B, within one IFC model or across two from the same project, on the triangles the IFC engine
  * makes of the file (the same as the 3D view's), in the IFC worker with analysis/clash-core. The result is a list of pairs with
  * both elements, the kind, the depth or the distance and a point in the model's own coordinates (Z up, metres). From it come a
  * table, a mark in the model view, and BCF topics, one per pair with a viewpoint on the point, as a file or on the server.
@@ -80,7 +80,7 @@
       const side = (f, id) => Object.assign({ id, guid: '', typ: '', namn: '', vaning: '' }, infos[f].get(id) || {}, { datasetId: files[f].datasetId });
       const clashes = res.clashes.map((c) => ({ a: side(c.am, c.a), b: side(c.bm, c.b), kind: c.kind, depth: c.depth === undefined ? null : c.depth, distance: c.distance === undefined ? null : c.distance, point: c.point, extent: c.extent || 0 }));
       clashes.sort((x, y) => (y.depth || 0) - (x.depth || 0) || (x.distance || 0) - (y.distance || 0));
-      // Elements web-ifc draws no geometry for (the 3D view shows them neither) take no part; the result says how many.
+      // Elements the IFC engine draws no geometry for (the 3D view shows them neither) take no part; the result says how many.
       const asked = new Set();
       for (let f = 0; f < files.length; f++) for (const id of (files[f].a || []).concat(files[f].b || [])) asked.add(f + ':' + id);
       const drawn = new Set(res.drawn || []);

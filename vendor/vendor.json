@@ -1509,7 +1509,7 @@
       "npm": "@ifc-lite/wasm",
       "license": "MPL-2.0",
       "homepage": "https://github.com/LTplus-AG/ifc-lite",
-      "notes": "IFClite's geometry engine, beside web-ifc until it replaces it (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB) is not in the folder: it is a component fetched unchanged from jsDelivr after consent, pinned by SHA-256 in engines/ifc. The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage.",
+      "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage.",
       "files": [
         {
           "path": "pkg-core/ifc-lite.js",
@@ -1520,6 +1520,12 @@
           "path": "pkg-core/snippets/ifc-lite-wasm-19005db4331a8584/inline0.js",
           "as": "src/snippets/ifc-lite-wasm-19005db4331a8584/inline0.js",
           "wrap": "module"
+        },
+        {
+          "path": "pkg-core/ifc-lite_bg.wasm",
+          "as": "ifc-lite_bg.wasm",
+          "wrap": "gzip",
+          "sha256": "8883a35d216993718c1adef53932c61a5dd0c4456f81e6f38acd10cc48ffaa4c"
         }
       ],
       "classic": [

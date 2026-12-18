@@ -3250,6 +3250,14 @@ Dataspatium.assets.manifest({
    "library": "web-ifc",
    "fileSize": 826406
   },
+  "ifc-lite/ifc-lite_bg.wasm": {
+   "file": "vendor/ifc-lite/ifc-lite_bg.wasm.js",
+   "encoding": "gzip+base64",
+   "size": 6854989,
+   "sha256": "8883a35d216993718c1adef53932c61a5dd0c4456f81e6f38acd10cc48ffaa4c",
+   "library": "ifc-lite",
+   "fileSize": 3394047
+  },
   "ifc-lite/ifc-lite.js": {
    "file": "vendor/ifc-lite/ifc-lite.js.js",
    "encoding": "text",
@@ -3703,8 +3711,8 @@ Dataspatium.assets.manifest({
    "license": "MPL-2.0",
    "homepage": "https://github.com/LTplus-AG/ifc-lite",
    "direct": [],
-   "assets": 1,
-   "notes": "IFClite's geometry engine, beside web-ifc until it replaces it (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB) is not in the folder: it is a component fetched unchanged from jsDelivr after consent, pinned by SHA-256 in engines/ifc. The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage."
+   "assets": 2,
+   "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage."
   },
   "ifc-lite-ifcx": {
    "version": "4.8.1",

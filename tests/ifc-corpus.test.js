@@ -74,7 +74,6 @@
     const list = /** @type {Array<{path: string, bytes: number, schema: string}>} */ (await (await fetch(base + 'list.json')).json())
       .filter((f) => f.bytes <= MAX && (!ONLY.length || ONLY.some((w) => f.path.toLowerCase().includes(w))))
       .sort((a, b) => a.bytes - b.bytes);
-    await ifc.prepare();
     if (REF) { const { bridge } = D.require('data/python-bridge'); await bridge.start(); }
     let done = 0; let failed = 0;
     for (const f of list) {

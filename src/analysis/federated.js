@@ -7,7 +7,7 @@
  *   storeys) is only counted, since models that start from one shared base keep its GlobalIds on purpose.
  * - element: two elements of different models of the same class, or of classes that model the same thing (a roof and a slab, a
  *   flight and its stair), whose geometry overlaps at or above a threshold: by volume where the meshes allow it, else by box. The
- *   geometry is the clash check's: web-ifc's triangles in the IFC worker with analysis/clash-core.
+ *   geometry is the clash check's: the IFC engine's triangles in its worker with analysis/clash-core.
  * - storey: a storey name that two models give different elevations.
  * Each finding names the model each element came from. From the result come a table, a mark in the model view and BCF topics.
  */
@@ -129,7 +129,7 @@
         }
       }
 
-      // Elements web-ifc draws no geometry for (the 3D view shows them neither) take no part in (b); the result says how many.
+      // Elements the IFC engine draws no geometry for (the 3D view shows them neither) take no part in (b); the result says how many.
       const drawn = new Set(res.drawn || []);
       let missing = 0;
       files.forEach((file, f) => { for (const id of file.ids) if (!drawn.has(f + ':' + id)) missing++; });

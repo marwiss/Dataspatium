@@ -9,11 +9,11 @@
  * of an IFC file come from the app's own STEP reader (data/ifc-step); web-ifc is only asked for geometry.
  *
  * The geometry passes through a driver with one small interface (`start`, `open`, `each`, `coordination`, `close`, `memory`), so
- * that IFClite (MPL-2.0) stands beside web-ifc and can later replace it (F558, F561 a). IFClite runs in a worker of its own, whose
- * source begins with IFClite's classic script (made from its ES modules by tools/wrap_assets.py, F557 a); its WebAssembly is a
- * component fetched after consent and pinned by SHA-256. The engine is chosen under Hantera → Komponenter (the setting
- * `ifc.engine`), by `?ifc=ifclite` for a whole test run, or per call with `engine`; a chosen IFClite that is not fetched falls back
- * to web-ifc. The IFC graph is made by data/ifc-step from IFClite's schema tables, without either engine.
+ * that IFClite (MPL-2.0) and web-ifc stand side by side (F558, F561 a); IFClite is the default and web-ifc a choice (F569 b).
+ * IFClite runs in a worker of its own, whose source begins with IFClite's classic script (made from its ES modules by
+ * tools/wrap_assets.py, F557 a); its WebAssembly comes with the app, like web-ifc's. The engine is chosen under Hantera →
+ * Komponenter (the setting `ifc.engine`), by `?ifc=web-ifc` for a whole test run, or per call with `engine`. The IFC graph is made
+ * by data/ifc-step from IFClite's schema tables, without either engine.
  */
 (function () {
   'use strict';
@@ -643,14 +643,12 @@
     self.postMessage({ ready: true });
   }
 
-  D.define('engines/ifc', ['analysis/clash-core', 'platform/components', 'platform/storage/idb'], (clashCore, components, idb) => {
-    /**
-     * IFClite's WebAssembly (the core build), a component fetched after consent and pinned by SHA-256 (F561 a). Its version is
-     * the one of IFClite's classic script in vendor/vendor.json; a test holds the two together.
-     */
+  D.define('engines/ifc', ['analysis/clash-core', 'platform/storage/idb'], (clashCore, idb) => {
+    /** IFClite's version, the one in vendor/vendor.json; a test holds the two together. */
     const LITE_VERSION = '17.0.0';
-    const LITE_WASM = { id: 'ifc-lite-wasm', version: LITE_VERSION, urls: ['https://cdn.jsdelivr.net/npm/@ifc-lite/wasm@' + LITE_VERSION + '/pkg-core/ifc-lite_bg.wasm'], sha256: '8883a35d216993718c1adef53932c61a5dd0c4456f81e6f38acd10cc48ffaa4c', size: 6854989 };
-    /** The engines, web-ifc first: it draws until IFClite is chosen and fetched (F561 a). */
+    /** The default engine (F569 b). */
+    const DEFAULT = 'ifclite';
+    /** The engines, in the order the comparison of the two shows them. */
     const ENGINES = ['web-ifc', 'ifclite'];
     const SETTING = 'ifc.engine';
     /**
@@ -666,9 +664,8 @@
     /** @type {Map<number, {resolve: Function, reject: Function, onProgress?: Function, engine: string}>} */
     const pending = new Map();
     let seq = 0;
-    /** @type {string|null} */ let fellBack = null;
 
-    /** `?ifc=ifclite` runs every IFC call with IFClite (the whole test suite against it); it fetches the component when missing. */
+    /** `?ifc=web-ifc` (or `ifclite`) runs every IFC call with that engine, the whole test suite against it. */
     function fromUrl() {
       try { const q = new URLSearchParams(String((globalThis.location && globalThis.location.search) || '')).get('ifc'); return ENGINES.includes(q) ? q : null; } catch (_e) { return null; }
     }
@@ -678,23 +675,13 @@
       if (url) return url;
       let saved = null;
       try { saved = await idb.getSetting(SETTING, null); } catch (_e) { /* the default */ }
-      return ENGINES.includes(saved) ? saved : 'web-ifc';
+      return ENGINES.includes(saved) ? saved : DEFAULT;
     }
-    /**
-     * Choose the engine for later calls; IFClite is fetched first (after consent), so call this only on the user's action.
-     * @param {string} name @param {{onProgress?: Function}} [options]
-     */
-    async function setEngine(name, options = {}) {
+    /** Choose the engine for later calls. @param {string} name */
+    async function setEngine(name) {
       if (!ENGINES.includes(name)) throw new Error('Unknown IFC engine: ' + name);
-      if (name === 'ifclite') await prepare(options);
       await idb.setSetting(SETTING, name);
     }
-    /** Fetch IFClite's WebAssembly after consent, when missing; only on the user's action. @param {{onProgress?: Function}} [options] */
-    async function prepare(options = {}) {
-      await components.ensure(Object.assign({ label: D.t('ifc.engine.component') }, LITE_WASM), options);
-    }
-    /** Whether IFClite is fetched (and still the pinned file). */
-    async function ready() { return !!(await components.verified(LITE_WASM)); }
     /** IFClite's detail of curved surfaces, one of LITE_DETAILS. @returns {Promise<string>} */
     async function detail() {
       let saved = '';
@@ -737,8 +724,9 @@
         let source = clashCore.source + '\n' + D.workers.functionSource(dataspatiumIfcWorker);
         let wasm = null;
         if (lite) {
-          // IFClite's classic script goes first in the worker's own source, as the clash core does: nothing is evaluated.
-          wasm = (await components.verified(LITE_WASM)) || (await components.ensure(Object.assign({ label: D.t('ifc.engine.component') }, LITE_WASM)));
+          // IFClite's classic script goes first in the worker's own source, as the clash core does: nothing is evaluated. The
+          // WebAssembly is copied, so that the transfer leaves the loaded asset whole for the next worker.
+          wasm = /** @type {ArrayBuffer} */ (await D.assets.load('ifc-lite/ifc-lite_bg.wasm')).slice(0);
           source = (await D.assets.loadText('ifc-lite/ifc-lite.js')) + '\n' + source;
         } else {
           D.workers.provider('web-ifc', { initial: async () => ['web-ifc/web-ifc-api-iife.js', 'web-ifc/web-ifc.wasm'] });
@@ -776,17 +764,11 @@
         record.worker.postMessage(Object.assign({ id, engine: name.split(':')[0] }, message), transfer || []);
       });
     }
-    /**
-     * The engine a call runs with: its own choice or the chosen one. IFClite without its WebAssembly falls back to web-ifc with a
-     * log line, so that a model is still drawn (the component may have been removed); `?ifc=ifclite` fetches it instead.
-     */
+    /** The engine a call runs with: its own choice or the chosen one. */
     async function pick(options) {
       const name = (options && options.engine) || (await engine());
       if (!ENGINES.includes(name)) throw new Error('Unknown IFC engine: ' + name);
-      if (name !== 'ifclite' || workers.has('ifclite') || fromUrl() === 'ifclite' || (options && options.engine) || (await ready())) { fellBack = null; return name; }
-      fellBack = 'ifclite';
-      D.log('ifc', 'IFClite is chosen but not fetched; web-ifc draws');
-      return 'web-ifc';
+      return name;
     }
     /** Run one job in the worker of the engine `options.engine`, or of the chosen one. */
     async function run(message, transfer, options = {}, onProgress) {
@@ -900,8 +882,6 @@
       const copy = bytes.slice().buffer;
       return run({ type: 'spaces', bytes: copy }, [copy], options);
     }
-    /** Whether the last call fell back to web-ifc because IFClite was chosen but not fetched. */
-    const fallback = () => fellBack;
-    return { meshes, packed, spaces, clash, duplicates, terminate, release, engine, setEngine, prepare, ready, fallback, detail, setDetail, engineKey, poolSize, ENGINES, LITE_DETAILS, LITE_WASM, LITE_VERSION };
+    return { meshes, packed, spaces, clash, duplicates, terminate, release, engine, setEngine, detail, setDetail, engineKey, poolSize, ENGINES, DEFAULT, LITE_DETAILS, LITE_VERSION };
   });
 })();
