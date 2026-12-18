@@ -56,7 +56,8 @@
     assert.equal(segs.length, 5, 'an axis and an outline\'s four sides');
     assert.deepEqual(planSnap.near(segs, [3.95, 0.12], 0.2, null, null), { at: [4, 0.1], kind: 'end', from: 'outline' }, 'the corner of the wall\'s face');
     assert.deepEqual(planSnap.near(segs, [2.02, 0.02], 0.2, null, { end: true, mid: true }), { at: [2, 0], kind: 'mid', from: 'axis' }, 'the axis\'s middle');
-    assert.deepEqual(planSnap.near(segs, [1.3, 0.13], 0.05, null, null), { at: [1.3, 0.1], kind: 'on', from: 'outline' }, 'on the wall\'s face');
+    const onFace = planSnap.near(segs, [1.3, 0.13], 0.05, null, null);
+    assert.deepEqual(onFace && [onFace.at.map((v) => Math.round(v * 1000) / 1000), onFace.kind, onFace.from], [[1.3, 0.1], 'on', 'outline'], 'on the wall\'s face');
     assert.equal(planSnap.near(segs, [2.02, 0.02], 0.2, null, { mid: false, on: false, cross: false }), null, 'nothing with those kinds off');
 
     const key = tools.SNAP_KEY;

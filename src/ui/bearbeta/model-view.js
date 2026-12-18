@@ -30,7 +30,7 @@
       const { ui, shell, store } = ctx;
       // `picked` the elements marked (the last is `selected`), `stack` Utpekade och markerade: every element under Markera's point or
       // in its rectangle ([{id, point}]), `many` Markera flera and `boxMode` Markera med rektangel; `names` the list's words by id.
-      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]) };
+      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]), view: '3d', structure: '', structureRead: /** @type {any} */ (null), structureSearch: '' };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The head's line of actions kept on one line (ui/menu overflow, G8). */ let headFit = null;
@@ -117,8 +117,10 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); s.structure = ''; s.structureRead = null; s.structureSearch = ''; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
+        // The part asked for by the tabs (3D or Struktur, B-144); a drawing has no Struktur.
+        { const want = options.subView ? options.subView() : null; if (want === '3d' || want === 'structure') s.view = want; if (isDxf()) s.view = '3d'; }
         if (modelTypesFor !== dataset.id) { modelTypes = []; modelTypesFor = dataset.id; }
         if (modelTools) loadModelTypes();
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
@@ -246,7 +248,9 @@
           head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
             actions: actionsRow }),
           between: [controlsRow],
-          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl)) }));
+          body: h('div', { class: 'dm-model-layout dm-center-fill dm-model-split', 'data-model-split': '' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl),
+            ...(dxfView ? [] : structureParts())) }));
+        showStructure();
         mountTools();
         renderInspector();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
@@ -1436,6 +1440,103 @@
         return ids;
       }
 
+      // ---- Struktur (B-144) -----------------------------------------------------------------------------------
+      /** The splitter and the side with the structure's tree, beside the view; hidden while 3D alone is shown. */
+      let structureSide = null; let structureSplit = null;
+      const SPLIT_SETTING = 'model.structure.width';
+      function structureParts() {
+        structureSplit = h('dm-splitter', { for: 'pane', 'aria-label': t('model.structure.split'), hidden: true });
+        structureSide = h('section', { class: 'dm-model-structure', 'aria-label': t('model.structure.tab'), 'data-model-structure': '', hidden: true });
+        // The tree's width is kept for every model, as the plan's text beside its map.
+        const idb = D.require('platform/storage/idb');
+        structureSplit.addEventListener('dm-resize', (e) => {
+          const d = /** @type {CustomEvent} */ (e).detail;
+          if (d && d.side === 'pane') (d.width === null ? idb.deleteSetting(SPLIT_SETTING) : idb.setSetting(SPLIT_SETTING, d.width)).catch((err) => D.log('model-view', 'width', err));
+        });
+        idb.getSetting(SPLIT_SETTING, null).then((w) => { if (typeof w === 'number' && w > 0 && structureSplit && structureSplit.parentElement) structureSplit.parentElement.style.setProperty('--dm-split-w', w + 'px'); }).catch(() => {});
+        return [structureSplit, structureSide];
+      }
+      /**
+       * Struktur: the model in one of IFC's structures as a searchable tree beside the building (B-144), chosen among those the file
+       * has, grouped by IFC's five kinds of relationships (data/model-structure). The structures are read once per model, by the app's
+       * own STEP reader in its worker, when the tab is first opened. A node chosen marks the elements under it in 3D and in the table.
+       */
+      function showStructure() {
+        if (!structureSide || !structureSplit) return;
+        const on = s.view === 'structure' && !isDxf();
+        structureSide.hidden = !on; structureSplit.hidden = !on;
+        if (!on) return;
+        if (!s.structureRead) { readStructures(); drawStructure(); return; }
+        drawStructure();
+      }
+      function readStructures() {
+        if (!ds || isDxf() || s.structureRead || !ifcStep.structures) return;
+        const id = ds.id;
+        s.structureRead = { loading: true };
+        quietly((async () => {
+          try {
+            const bytes = s.preview && s.preview.bytes ? s.preview.bytes : ((await model.original(id)) || {}).bytes;
+            if (!bytes) throw new Error(t('model.structure.nofile'));
+            const read = await ifcStep.structures(bytes);
+            if (!ds || ds.id !== id) return;
+            s.structureRead = read;
+          } catch (err) {
+            if (!ds || ds.id !== id) return;
+            s.structureRead = { error: String((err && err.message) || err) };
+          }
+          drawStructure();
+        })());
+      }
+      /** The side drawn anew: the choice of structure, the search and the tree. */
+      function drawStructure() {
+        if (!structureSide || structureSide.hidden) return;
+        const read = s.structureRead;
+        if (!read || read.loading) { replace(structureSide, h('p', { class: 'dm-muted', text: t('model.structure.reading') })); return; }
+        if (read.error) { replace(structureSide, h('p', { class: 'dm-error', text: read.error })); return; }
+        const ms = D.require('data/model-structure');
+        const kinds = ms.kindsOf(read);
+        const all = kinds.flatMap((k) => k.structures.map((x) => Object.assign({ kind: k.label }, x)));
+        if (!all.length) { replace(structureSide, h('p', { class: 'dm-muted', text: t('model.structure.none') })); return; }
+        if (!all.some((x) => x.id === s.structure)) s.structure = all[0].id;
+        const choose = /** @type {any} */ (h('dm-select', { label: t('model.structure.choose'), 'data-model-structure-choose': '' }));
+        choose.options = all.map((x) => ({ value: x.id, label: t('model.structure.option', { kind: x.kind, name: x.label, n: i18n.formatNumber(x.count) }) }));
+        choose.value = s.structure;
+        choose.addEventListener('change', () => { s.structure = choose.value; drawStructure(); });
+        const find = /** @type {any} */ (h('dm-input', { type: 'search', 'aria-label': t('model.structure.search'), placeholder: t('model.structure.search'), 'data-model-structure-search': '' }));
+        find.value = s.structureSearch;
+        const tree = ms.treeOf(read, s.structure);
+        const nodeOf = (n) => ({ id: n.key, label: n.n || n.c, sub: [n.n ? n.c : '', n.p || '', n.note || ''].filter(Boolean).join(' · '), icon: n.s ? 'building-2' : n.x ? 'box' : 'circle-dot',
+          children: n.children.length ? n.children.map(nodeOf) : undefined, data: n });
+        const view = D.require('ui/tree').create({ label: t('model.structure.tree'), nodes: tree.roots.map(nodeOf), simple: true, guides: true, filter: s.structureSearch,
+          defaultOpen: (key) => { const n = tree.byKey.get(String(key)); return !!n && n.depth < 2; },
+          match: (node, needle) => { const n = node.data || {}; return [n.n, n.c, n.g, n.p, n.note].some((x) => typeof x === 'string' && x.toLocaleLowerCase('sv').includes(needle)); },
+          onActivate: (node) => { markStructure(tree, node.id).catch((err) => shell.log(String((err && err.message) || err), 'error')); return !node.children; } });
+        let timer = null;
+        find.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { s.structureSearch = find.value.trim().toLocaleLowerCase('sv'); view.update({ filter: s.structureSearch, openAll: !!s.structureSearch }); }, 200); });
+        replace(structureSide, h('div', { class: 'dm-model-structure-head dm-stack-sm' }, choose, find), h('div', { class: 'dm-model-structure-tree', 'data-model-structure-tree': '' }, view.el));
+      }
+      /**
+       * The elements under a node of the tree marked in 3D, in the plan and in the table, as Välj lika marks its; the last is chosen.
+       * @param {any} tree @param {string} key @returns {Promise<number[]>}
+       */
+      async function markStructure(tree, key) {
+        const ids = D.require('data/model-structure').elementsUnder(tree, key);
+        if (!ids.length) return ids;
+        s.stack = ids.map((id) => ({ id, point: null }));
+        s.stackFrom = 'structure';
+        s.picked = ids;
+        await selectElement(ids[ids.length - 1], 'list');
+        return ids;
+      }
+      /** The tabs' part: 3D, or Struktur beside it (B-144). @param {string} next */
+      function setView(next) {
+        if (next !== '3d' && next !== 'structure') return false;
+        if (isDxf() && next === 'structure') return false;
+        s.view = next;
+        showStructure();
+        return true;
+      }
+
       // ---- Kalkylark ------------------------------------------------------------------------------------------
       /**
        * Kalkylark: the elements out to a spreadsheet and the cells changed there back into Ändringar by GlobalId (data/model-sheet).
@@ -1587,8 +1688,18 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, commands, state: s, get handle() { return handle; } };
+      return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, markStructure, state: s, get handle() { return handle; } };
     }
-    return { create };
+    /**
+     * The parts of a model's view that Bearbeta shows as tabs (B-144): 3D, and Struktur after Tabell, as Martin asked (3D, Tabell,
+     * Struktur); a drawing (DXF) has only its own view. @param {any} ds
+     * @returns {Array<{id: string, label: string, icon: string, hint: string, after?: boolean}>|null}
+     */
+    function subViews(ds) {
+      if (!ds || (ds.model && ds.model.format === 'dxf')) return null;
+      return [{ id: '3d', label: t('bearbeta.tab.model'), icon: 'box', hint: t('bearbeta.view.model.hint') },
+        { id: 'structure', label: t('model.structure.tab'), icon: 'network', hint: t('model.structure.tab.hint'), after: true }];
+    }
+    return { create, subViews };
   });
 })();

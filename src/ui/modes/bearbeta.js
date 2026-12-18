@@ -250,14 +250,16 @@
         const label = (id) => (id === 'model' && ds.model && ds.model.format === 'dxf' ? t('bearbeta.tab.drawing') : t('bearbeta.tab.' + id));
         const tabs = /** @type {any} */ (h('dm-tabs', { class: 'dm-view-tabs', 'aria-label': t('bearbeta.tabs'), 'data-view-tabs': '' }));
         // A view with parts of its own (a detailed plan's 2D and 3D, B-124) gives a tab per part, `<view>:<part>`, in the view's place.
-        const list = [];
+        // A part marked `after` (the model's Struktur, B-144) stands after Tabell.
+        const list = []; const after = [];
         let activeTab = showTable && !loose ? 'table' : own;
         for (const id of ids) {
           const subs = id === 'table' ? null : subsOf(id, ds);
           if (!subs) { list.push({ id, label: label(id), icon: id === 'table' ? 'table' : VIEW_ICONS[id], hint: t(id === 'table' ? 'bearbeta.view.table.hint' : 'bearbeta.view.' + id + '.hint') }); continue; }
-          for (const sub of subs) list.push({ id: id + ':' + sub.id, label: sub.label, icon: sub.icon, hint: sub.hint });
+          for (const sub of subs) (sub.after ? after : list).push({ id: id + ':' + sub.id, label: sub.label, icon: sub.icon, hint: sub.hint });
           if (activeTab === id) activeTab = id + ':' + subShown(id, ds, subs);
         }
+        list.push(...after);
         tabs.tabs = list;
         tabs.active = activeTab;
         tabs.addEventListener('dm-change', (/** @type {any} */ e) => {

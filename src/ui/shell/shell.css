@@ -759,6 +759,18 @@ body.dm-presenting { overflow: hidden; }
 .dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
 /* The model view's filters and controls, a row of their own between the head and the view. */
 .dm-model-controls { flex: 0 0 auto; flex-wrap: wrap; padding: var(--dm-s-1) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+/* Struktur (B-144): the building and the tree of one of IFC's structures side by side, the tree's width kept (--dm-split-w). */
+.dm-model-split { flex-direction: row; min-height: 0; }
+.dm-model-split > .dm-model-pane { flex: 1 1 auto; min-width: 0; }
+.dm-model-split > dm-splitter[for="pane"] { position: relative; flex: 0 0 auto; margin: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); }
+.dm-model-structure { flex: 0 0 var(--dm-split-w); width: var(--dm-split-w); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-2); }
+.dm-model-structure[hidden], .dm-model-split > dm-splitter[hidden] { display: none; }
+.dm-model-structure-tree { flex: 1 1 auto; min-height: 0; overflow: auto; }
+@media (max-width: 759px) {
+  .dm-model-split { flex-direction: column; }
+  .dm-model-split > dm-splitter[for="pane"] { display: none; }
+  .dm-model-structure { flex: 1 1 45%; width: auto; min-height: var(--dm-split-min-w); }
+}
 .dm-plan-view-switch:empty { display: none; }
 .dm-plan-view-switch { gap: var(--dm-s-1); }
 /* The plan in 3D (viz/plan-3d, F148 a): the canvas fills the map's place; a note on the flat ground at the bottom left, the

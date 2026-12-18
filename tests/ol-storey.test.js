@@ -181,7 +181,8 @@
       document.body.appendChild(bar.el);
       try {
         bar.use('wall');
-        bar.tool.move(...view.pixelOf([1.95, 0.1]), {});
+        // Within ten pixels of A's middle, at whatever zoom the plan has (B-139).
+        bar.tool.move(...view.pixelOf([1.99, 0.01]), {});
         const line = bar.el.querySelector('[data-model-tools-snap]');
         assert.equal(line.getAttribute('data-model-tools-snap'), 'mid');
         assert.equal(line.textContent, D.require('ui/i18n').t('model.edit.snap.mid'));
@@ -205,6 +206,19 @@
       const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
       assert.deepEqual(sel.options.map((o) => o.label), [t('model.plan.3d'), 'Plan 1', 'Plan 2'], '3D and the storeys');
       await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
+      // The tabs 3D, Tabell and Struktur (B-144): Struktur shows the spatial structure as a tree beside the building, and a storey
+      // chosen in it marks its elements.
+      const viewTabs = /** @type {any} */ (root.querySelector('[data-view-tabs]'));
+      assert.deepEqual(viewTabs.tabs.map((x) => x.id), ['model:3d', 'table', 'model:structure'], '3D, Tabell, Struktur');
+      viewTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:structure' } }));
+      const choose = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-structure] [data-model-structure-choose]'), 30000, 'the structures read'));
+      assert.equal(choose.value, 'spatial', 'the spatial structure first');
+      assert.ok(root.querySelector('[data-model-pane] .dm-model-canvas'), 'the building stays beside the tree');
+      const storeyRow = await waitFor(() => Array.from(root.querySelectorAll('[data-model-structure-tree] [role="treeitem"], [data-model-structure-tree] button')).find((b) => /Plan 1/.test(b.textContent || '')), 10000, 'Plan 1 in the tree');
+      /** @type {any} */ (storeyRow).click();
+      await waitFor(() => { const right = root.querySelector('.dm-right'); return right && /Vägg 1\.[12]|Bjälklag ÅÄÖ/.test(right.textContent); }, 8000, 'an element of Plan 1 chosen');
+      viewTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } }));
+      await waitFor(() => root.querySelector('[data-model-structure]').hidden, 5000, 'the tree hidden with 3D alone');
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
