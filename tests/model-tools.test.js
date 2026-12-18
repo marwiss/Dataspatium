@@ -658,6 +658,79 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Urtag cuts a recess, Upprepa makes a row and Sammansättning makes and dissolves a whole (K3, core 1.31.0)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('e');
+    // A plan seen from above, a pixel a decimetre: the model's wall 42 along y = 0 from x 0 to 6, and the stud 43 at x = 20.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? 42 : Math.abs(x - 200) < 2 && Math.abs(y - 10) < 2 ? 43 : null),
+      axisOf: (id) => (id === 42 ? [[0, 0], [6, 0]] : null), snapNear: () => null, cornerNear: () => null,
+      select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    let marked = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), marked: () => marked });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const all = (sel) => Array.from(bar.el.querySelectorAll(sel));
+    const last = () => cs.ops[cs.ops.length - 1];
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    try {
+      assert.ok(tools.GROUPS[0][1].includes('recess') && tools.GROUPS[1][1].includes('array') && tools.GROUPS[1][1].includes('assembly'), 'Urtag under Bygg, Upprepa and Sammansättning under Ändra');
+      // Urtag: like Dörr, but empty and of a depth from a side.
+      bar.use('recess');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.opening.pick'));
+      assert.deepEqual(all('[data-model-tools-opening]').map((x) => x.getAttribute('data-model-tools-opening')), ['width', 'height', 'sill'], 'the recess\'s size and sill');
+      set(q('[data-model-tools-recess-depth]'), '0.05');
+      set(q('[data-model-tools-recess-side]'), 'right');
+      bar.tool.click(32.3, 1, {});
+      assert.deepEqual([last().tool, last().wall_id, last().fill, last().offset, last().width, last().height, last().sill, last().depth, last().side], ['create_opening', 42, null, 2.7, 1, 1, 0.5, 0.05, 'right'],
+        'a recess 5 cm deep from the right, centred on the click: ' + JSON.stringify(last()));
+      // Upprepa: the element, then two points that give the step; the count from the options.
+      bar.use('array');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.pick'));
+      set(q('[data-model-tools-array-count]'), '1');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-array-count]')).value, '3', 'fewer than two is refused, the count stays');
+      set(q('[data-model-tools-array-count]'), '5');
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [43], 'the stud picked');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.from'));
+      bar.tool.click(200, 10, {});
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.array.to'));
+      const n = cs.ops.length;
+      bar.tool.click(200, 10, {});
+      assert.equal(cs.ops.length, n, 'no step for a step of nothing');
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.array.zero'));
+      bar.tool.click(206, 10, {});
+      assert.deepEqual([last().tool, last().ids, last().count, last().dx, last().dy, last().dz, last().assembly], ['array_elements', [43], 5, 0.6, 0, 0, null], 'a row of five, 0.6 m apart: ' + JSON.stringify(last()));
+      assert.equal(last().refs.length, 4, 'a ref per copy');
+      // Sammansättning: starts from the marked, a click takes an element in or out, and the options make or dissolve the whole.
+      marked = [42];
+      bar.use('assembly');
+      assert.deepEqual(view.picked, [42], 'the marked to start from');
+      assert.equal(q('[data-model-tools-assembly-parts]').textContent, t('model.edit.assembly.parts', { n: 1 }));
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [42, 43], 'a click takes the stud in');
+      bar.tool.click(200, 10, {});
+      assert.deepEqual(view.picked, [42], 'and a second click out again');
+      bar.tool.click(200, 10, {});
+      set(q('[data-model-tools-assembly-name]'), 'Ram 1', 'input');
+      set(q('[data-model-tools-assembly-type]'), 'USERDEFINED');
+      assert.ok(q('[data-model-tools-assembly-object-type]'), 'Eget slag asks for its name');
+      set(q('[data-model-tools-assembly-object-type]'), 'Väggram', 'input');
+      set(q('[data-model-tools-assembly-type-name]'), 'RAM-01', 'input');
+      /** @type {any} */ (q('[data-model-tools-assembly-make]')).click();
+      assert.deepEqual([last().tool, last().ids, last().name, last().predefined_type, last().object_type, last().type_name], ['create_assembly', [42, 43], 'Ram 1', 'USERDEFINED', 'Väggram', 'RAM-01'], 'the whole: ' + JSON.stringify(last()));
+      assert.deepEqual(view.picked, [], 'let go after the whole is made');
+      assert.ok(/** @type {any} */ (q('[data-model-tools-assembly-make]')).hasAttribute('disabled'), 'nothing chosen: nothing to make');
+      bar.tool.click(200, 10, {});
+      /** @type {any} */ (q('[data-model-tools-assembly-remove]')).click();
+      assert.deepEqual([last().tool, last().ids], ['remove_assembly', [43]], 'Lös upp');
+    } finally { bar.destroy(); bar.el.remove(); }
+  });
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
