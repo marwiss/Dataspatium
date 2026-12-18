@@ -236,7 +236,8 @@
     document.body.appendChild(panel.el);
     const ops = () => panel.state.changeset.ops;
     const typesMade = () => ops().filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name, profile: op.profile ? op.profile.profile : null }));
-    const bar = tools.create({ handle: () => view, storeys: () => tools.withPlanned(storeys, ops()), add: (name, args) => panel.add(name, args), types: typesMade });
+    let approved = null;
+    const bar = tools.create({ handle: () => view, storeys: () => tools.withPlanned(storeys, ops()), add: (name, args) => panel.add(name, args), types: () => approved || typesMade() });
     document.body.appendChild(bar.el);
     const q = (sel) => bar.el.querySelector(sel);
     const set = (el, v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -285,6 +286,14 @@
       bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
       const wall = ops().filter((op) => op.tool === 'create_wall').pop();
       assert.ok(wall && wall.storey === 'Källare' && wall.type === wallType.ref, 'a wall on the new storey with the new type: ' + JSON.stringify(wall));
+      // Approved, the types are the model's, by GlobalId: each tool keeps the type of the same name, which Typ shows by its name.
+      approved = [{ ref: '2O2Fr$t4X7Zf8NOew3FLOH', kind: 'footing', name: 'G 24', model: true }, { ref: '1hqIFTRjfV6AWq_bMtnZwI', kind: 'wall', name: 'YV 8', width: 0.2132, model: true }];
+      bar.render();
+      assert.equal(bar.state.types.wall, approved[1].ref, 'Vägg keeps YV 8, now the model\'s');
+      assert.equal(bar.state.types.footing, approved[0].ref, 'Grundsula keeps G 24, now the model\'s');
+      bar.use('footing');
+      const shown = Array.from(q('[data-model-tools-type]').options).find((o) => o.value === approved[0].ref);
+      assert.equal(shown && shown.textContent, 'G 24', 'a type of the model by its name');
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
   test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {

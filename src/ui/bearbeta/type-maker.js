@@ -64,6 +64,7 @@
         const layered = LAYERED.includes(s.kind);
         const total = s.layers.reduce((sum, l) => sum + l.thickness, 0);
         replace(el,
+          h('h4', { text: t('model.typemaker.open') }),
           h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.typemaker.kind'), [...LAYERED, ...PROFILED].map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { s.kind = v; s.error = ''; render(); }, { inline: '', 'data-type-maker-kind': '' }),
             field(t('model.typemaker.name'), s.name, { 'data-type-maker-name': '' }, (v) => { s.name = v; })),

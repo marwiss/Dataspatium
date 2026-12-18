@@ -595,18 +595,32 @@
       const storeyRow = () => {
         const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.storey.name'), value: s.newStorey.name, inline: '', 'data-model-tools-storey-name': '' }));
         name.addEventListener('change', () => { s.newStorey.name = String(name.value || ''); });
-        return h('div', { class: 'dm-row-wrap' }, name,
+        return h('div', { class: 'dm-stack-sm', 'data-model-tools-storey-form': '' }, h('h4', { text: t('model.edit.storey.new') }), h('div', { class: 'dm-row-wrap' }, name,
           num(t('model.edit.storey.elevation'), s.newStorey.elevation, { 'data-model-tools-storey-elevation': '', title: t('model.edit.storey.elevation.tip') }, (v) => { s.newStorey.elevation = v; }, 'signed'),
-          basic.button({ label: t('model.edit.storey.add'), icon: 'plus', size: 'sm', title: t('model.edit.storey.add.tip'), 'data-model-tools-storey-add': '', onClick: addStorey }));
+          basic.button({ label: t('model.edit.storey.add'), icon: 'plus', size: 'sm', title: t('model.edit.storey.add.tip'), 'data-model-tools-storey-add': '', onClick: addStorey })));
       };
       /** The change set's types of a kind (define_type steps), for Typ: wall, slab, door or window. @param {string} kind */
       const typesOf = (kind) => (options.types ? options.types() : []).filter((x) => x && x.kind === kind && x.ref);
+      /** A type under Typ: a type of the change set with its ref, a type of the model (`model`, its ref a GlobalId) by its name. @param {any} x */
+      const typeLabel = (x) => (x.model ? x.name || x.ref : x.name ? `${x.name} (${x.ref})` : x.ref);
+      /** The name of a chosen type whose step left the change set, by tool: once approved, the model's type of that name is chosen. */
+      const lost = /** @type {Record<string, string>} */ ({});
+      /** The name of the type chosen for each tool, as long as it is listed. */
+      const named = /** @type {Record<string, string>} */ ({});
       /** The footing types whose rectangle gives the footings their width and depth (or a library's, which the wheel checks). */
       const footingTypes = () => typesOf('footing').filter((x) => x.profile === 'rectangle' || x.profile === undefined);
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = list[0].name;
-        for (const kind of Object.keys(s.types)) if (s.types[kind] && !typesOf(kind).some((x) => x.ref === s.types[kind])) s.types[kind] = '';  // its step was taken back
+        for (const kind of Object.keys(s.types)) {
+          const list = typesOf(kind);
+          const chosen = list.find((x) => x.ref === s.types[kind]);
+          if (chosen) { if (chosen.name) named[kind] = chosen.name; continue; }
+          // Its step was taken back, or approved: then the model's type of the same name takes its place once the model is read.
+          if (s.types[kind]) { if (named[kind]) lost[kind] = named[kind]; s.types[kind] = ''; }
+          const same = lost[kind] ? list.find((x) => x.model && x.name === lost[kind]) : null;
+          if (same) { s.types[kind] = same.ref; delete lost[kind]; }
+        }
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
         const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
         replace(el,
@@ -623,14 +637,14 @@
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }),
             basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
-            CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: x.name ? `${x.name} (${x.ref})` : x.ref }))), typed, (v) => { s.types[s.tool] = v; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+            CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
             s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
             s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
             ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
             s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
             s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
-            s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: x.name ? `${x.name} (${x.ref})` : x.ref }))), s.types.footing, (v) => { s.types.footing = v; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+            s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: typeLabel(x) }))), s.types.footing, (v) => { s.types.footing = v; delete lost.footing; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
             ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('div', { class: 'dm-row-wrap' }, h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
             basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })),
           s.storeyOpen ? storeyRow() : null,

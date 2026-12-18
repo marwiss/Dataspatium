@@ -117,6 +117,8 @@
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
         if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
+        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTypesFor = dataset.id; }
+        if (modelTools) loadModelTypes();
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
         const askedIssues = ctx.store.get().openModelIssues;
@@ -355,6 +357,32 @@
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
+      /** The model's own types (data/type-library), for the modelling tools beside the change set's: a type made and approved stays to choose. */
+      let modelTypes = /** @type {any[]} */ ([]);
+      let modelTypesFor = '';
+      /** Reads the model's types again while the tools are open (the library caches them by version, and a large model is read only then) and draws the tools again when they changed. */
+      function loadModelTypes() {
+        if (!ds || isDxf() || !D.has('data/type-library')) return;
+        const id = ds.id;
+        D.require('data/type-library').typesOf(id).then((list) => {
+          if (!ds || ds.id !== id) return;
+          const next = list.filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind === 'roof' ? 'slab' : x.kind, name: x.name || null,
+            width: Array.isArray(x.layers) && x.layers.length ? x.layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0) : null, model: true }));
+          const key = (l) => l.map((x) => `${x.ref}|${x.name}`).join(',');
+          if (key(next) === key(modelTypes)) return;
+          modelTypes = next;
+          if (modelTools) modelTools.render();
+        }).catch((err) => console.warn('model types', err));
+      }
+      /**
+       * The program that wrote the file, from FILE_NAME's originating system: the validation service's form "organisation - program -
+       * version" without the organisation when it is the program's own name ("Dataspatium - Dataspatium - 0.7.0" is Dataspatium 0.7.0).
+       * @param {string} text
+       */
+      function programOf(text) {
+        const parts = String(text).split(' - ');
+        return parts.length === 3 && parts[0].trim() === parts[1].trim() ? `${parts[1].trim()} ${parts[2].trim()}` : String(text);
+      }
       /**
        * A type the change set makes for the modelling tools' list of types: its define_type steps, and its append_type steps with
        * the kind and name of the type in its library (data/type-library, once the library has been read). @param {any} op
@@ -377,10 +405,11 @@
           session('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned(facts().storeys || [], ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
-            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean),
+            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
             datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta') });
           if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
+          loadModelTypes();
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -1169,7 +1198,7 @@
             { label: t('model.field.format'), value: f.schema || 'IFC' },
             f.project ? { label: t('model.field.project'), value: f.project } : null,
             f.building ? { label: t('model.field.building'), value: f.building } : null,
-            f.application ? { label: t('model.field.application'), value: f.application } : null,
+            f.application ? { label: t('model.field.application'), value: programOf(f.application) } : null,
             { label: t('model.field.elements'), value: i18n.formatNumber(f.elements || 0) },
             f.units && f.units.LENGTHUNIT ? { label: t('model.field.units'), value: f.units.LENGTHUNIT } : null,
             f.points ? { label: t('las.field.points'), value: D.require('data/kinds').pointsText(f) } : null,
