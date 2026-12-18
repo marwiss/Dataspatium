@@ -695,6 +695,7 @@
       'src/ui/bearbeta/model-tools.js',
       'src/ui/bearbeta/type-gallery.js',
       'src/ui/bearbeta/type-library-panel.js',
+      'src/ui/bearbeta/type-maker.js',
       'src/ui/bearbeta/element-edit.js',
       'src/ui/bearbeta/elements-batch.js',
       'src/ai/plan-tools.js',
@@ -876,7 +877,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261218-1711';
+  const BUILD = 'dataspatium-0.7.0-20261218-1717';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

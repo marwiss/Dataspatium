@@ -116,7 +116,7 @@
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -565,6 +565,40 @@
         else types.render();
         return types.el;
       }
+      /**
+       * Ny typ (K1, F574 a): a type of the change set made by hand (ui/bearbeta/type-maker), made the first time it opens and kept; the
+       * type made is chosen under Typ for its tool.
+       */
+      let maker = null;
+      function makerPanel() {
+        if (!D.has('ui/bearbeta/type-maker')) return null;
+        if (!maker) {
+          maker = D.require('ui/bearbeta/type-maker').create({ kind: () => (s.tool === 'footing' || CLASSES[s.tool] ? s.tool : 'wall'),
+            add: (name, args) => { const out = options.add(name, args) || {}; if (!out.error && options.onChange) options.onChange(); return out; },
+            onMade: (kind, ref) => { if (kind in s.types) s.types[kind] = ref; render(); } });
+        } else maker.render();
+        return maker.el;
+      }
+      /**
+       * Ny våning (K1, F574 a): a storey of the change set (create_storeys_and_grid), named and at an elevation in metres; the tools
+       * model on it at once, since the storeys list the change set's own after the model's.
+       */
+      function addStorey() {
+        const name = s.newStorey.name.trim();
+        if (!name) { s.error = t('model.edit.storey.noname'); render(); return; }
+        if (storeys().some((x) => x.name === name)) { s.error = t('model.edit.storey.twin', { name }); render(); return; }
+        if (add('create_storeys_and_grid', { storeys: [{ name, elevation: s.newStorey.elevation }], grid: null })) {
+          finish(); s.storey = name; s.storeyOpen = false; s.newStorey = { name: '', elevation: 0 };
+        }
+        render();
+      }
+      const storeyRow = () => {
+        const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.storey.name'), value: s.newStorey.name, inline: '', 'data-model-tools-storey-name': '' }));
+        name.addEventListener('change', () => { s.newStorey.name = String(name.value || ''); });
+        return h('div', { class: 'dm-row-wrap' }, name,
+          num(t('model.edit.storey.elevation'), s.newStorey.elevation, { 'data-model-tools-storey-elevation': '', title: t('model.edit.storey.elevation.tip') }, (v) => { s.newStorey.elevation = v; }, 'signed'),
+          basic.button({ label: t('model.edit.storey.add'), icon: 'plus', size: 'sm', title: t('model.edit.storey.add.tip'), 'data-model-tools-storey-add': '', onClick: addStorey }));
+      };
       /** The change set's types of a kind (define_type steps), for Typ: wall, slab, door or window. @param {string} kind */
       const typesOf = (kind) => (options.types ? options.types() : []).filter((x) => x && x.kind === kind && x.ref);
       /** The footing types whose rectangle gives the footings their width and depth (or a library's, which the wheel checks). */
@@ -580,12 +614,14 @@
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
             POINTED.includes(s.tool) ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
             s.tool === 'wall' || s.tool === 'slab' ? basic.button({ label: t('model.edit.props'), icon: 'list', size: 'sm', variant: 'ghost', pressed: String(s.propsOpen), title: t('model.edit.props.tip'), 'data-model-tools-props-toggle': '', onClick: () => { s.propsOpen = !s.propsOpen; render(); } }) : null,
+            options.types ? basic.button({ label: t('model.typemaker.open'), icon: 'layers', size: 'sm', variant: 'ghost', pressed: String(s.makerOpen), title: t('model.typemaker.open.tip'), 'data-model-tools-maker-toggle': '', onClick: () => { s.makerOpen = !s.makerOpen; render(); } }) : null,
             options.datasetId ? basic.button({ label: t('model.types.open'), icon: 'package', size: 'sm', variant: 'ghost', pressed: String(s.typesOpen), title: t('model.types.open.tip'), 'data-model-tools-types-toggle': '', onClick: () => { s.typesOpen = !s.typesOpen; render(); } }) : null,
             CLASSES[s.tool] ? basic.button({ label: t('model.edit.class'), icon: 'tag', size: 'sm', variant: 'ghost', pressed: String(s.clsOpen), title: t('model.edit.class.tip'), 'data-model-tools-class-toggle': '', onClick: () => { s.clsOpen = !s.clsOpen; render(); } }) : null,
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }),
             basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
             CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: x.name ? `${x.name} (${x.ref})` : x.ref }))), typed, (v) => { s.types[s.tool] = v; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
             s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
@@ -595,7 +631,10 @@
             s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
             s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
             s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: x.name ? `${x.name} (${x.ref})` : x.ref }))), s.types.footing, (v) => { s.types.footing = v; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
-            ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+            ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : [])) : h('div', { class: 'dm-row-wrap' }, h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+            basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })),
+          s.storeyOpen ? storeyRow() : null,
+          s.makerOpen ? makerPanel() : null,
           (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
           CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.typesOpen ? typesPanel() : null,
@@ -613,7 +652,20 @@
       render();
       return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo, measureLines };
     }
+    /**
+     * The model's storeys and then the change set's own (create_storeys_and_grid steps), marked planned, so that the tools model on
+     * a storey the change set makes before it is approved (K1, F574 a).
+     * @param {any[]} list the model's storeys @param {any[]} ops the change set's steps @returns {any[]}
+     */
+    function withPlanned(list, ops) {
+      const out = list.slice();
+      for (const op of ops || []) {
+        if (!op || op.tool !== 'create_storeys_and_grid') continue;
+        for (const x of op.storeys || []) if (x && x.name && !out.some((y) => y && y.name === x.name)) out.push({ name: x.name, elevation: Number(x.elevation) || 0, planned: true });
+      }
+      return out;
+    }
 
-    return { create, snap, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, RANK, CLASSES };
+    return { create, withPlanned, snap, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, RANK, CLASSES };
   });
 })();

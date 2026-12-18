@@ -1472,6 +1472,13 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
 - **Type** (for Wall, Slab, Door and Window): when the change set has types of the tool's kind (`define_type`), one can be chosen.
   The wall and the slab then get the type and their thickness from the type's layers, and the door and the window the type and its
   width and height. A type taken from a library (see *Types and libraries* below) can be chosen too.
+- **New type**: creates a type in the change set (`define_type`) without the AI. A wall, slab, roof or covering type gets layers,
+  each with a material, a thickness and a category, in order (IFC's `IfcMaterialLayerSet` on the type), and the row
+  shows the total thickness. A footing, column or beam type gets a material and a rectangle with a width and a depth (or height),
+  as an `IfcMaterialProfileSet`; *Footing* sweeps it along the walls. The type is chosen at once under *Type* for its tool.
+- **New storey** (the plus beside *Storey*): a name and an elevation in metres above the project's zero level, negative for a
+  basement, become a step in the change set (`create_storeys_and_grid`). The tools model on the new storey at once, and it is
+  listed as *(new)* until the change set is approved. The plan view shows it only after the approval.
 - **Classification** (for Wall, Slab, Door and Window): system, code and class, for example CoClass, NB and external wall
   construction. Each element created then gets the class in a step of its own right after (`set_classification`), with IFC's own
   classification and no property of its own, and *Undo step* takes both back. The line under the tools says which IFC class the tool

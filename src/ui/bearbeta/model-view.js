@@ -375,7 +375,7 @@
           if (modelTools || !slots || !ds) return;
           if (ai && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
           session('change');
-          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
+          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned(facts().storeys || [], ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean),
             datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta') });

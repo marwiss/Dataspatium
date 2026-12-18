@@ -1427,6 +1427,13 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
 - **Typ** (för Vägg, Bjälklag, Dörr och Fönster): har ändringssetet typer av verktygets slag (`define_type`) kan en väljas. Väggen
   och bjälklaget får då typen och tjockleken från typens skikt, och dörren och fönstret typen och dess bredd och höjd. En typ som
   hämtats ur ett bibliotek (se *Typer och bibliotek* nedan) kan också väljas.
+- **Ny typ**: skapar en typ i ändringssetet (`define_type`) utan AI:n. En vägg-, bjälklags-, tak- eller beklädnadstyp får skikt,
+  vart och ett med material, tjocklek och kategori, i tur och ordning (IFC:s `IfcMaterialLayerSet` på typen), och raden visar den
+  totala tjockleken. En grundläggnings-, pelar- eller balktyp får ett material och en rektangel med bredd och djup (eller höjd),
+  som `IfcMaterialProfileSet`; *Grundsula* drar den längs väggarna. Typen väljs genast under *Typ* för sitt verktyg.
+- **Ny våning** (plustecknet vid *Våning*): ett namn och en höjd i meter över projektets nollnivå, negativ för en källare, blir ett
+  steg i ändringssetet (`create_storeys_and_grid`). Verktygen modellerar på den nya våningen direkt, och den står som *(ny)* i
+  listan tills ändringssetet är godkänt. Planvyn visar den först efter godkännandet.
 - **Klassificering** (för Vägg, Bjälklag, Dörr och Fönster): system, kod och klass, till exempel CoClass, NB och
   Ytterväggskonstruktion. Varje element som skapas får då klassen i ett eget steg direkt efter (`set_classification`), med IFC:s egen
   klassificering och ingen egen egenskap, och *Ångra steg* tar tillbaka båda. Raden under verktygen säger vilken IFC-klass verktyget

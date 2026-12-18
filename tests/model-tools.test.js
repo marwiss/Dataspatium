@@ -224,6 +224,69 @@
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Ny våning and Ny typ make a storey and types of the change set, which the tools model with at once (K1, F574 a)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    const t = D.require('ui/i18n').t;
+    if (!ds) ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    const storeys = (await datasets.get(ds.id)).model.storeys;
+    const view = { picked: [], tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, cornerNear: () => null,
+      select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, mode: 'change', preview: () => {} });
+    document.body.appendChild(panel.el);
+    const ops = () => panel.state.changeset.ops;
+    const typesMade = () => ops().filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name, profile: op.profile ? op.profile.profile : null }));
+    const bar = tools.create({ handle: () => view, storeys: () => tools.withPlanned(storeys, ops()), add: (name, args) => panel.add(name, args), types: typesMade });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    try {
+      q('[data-model-tools-storey-new]').click();
+      q('[data-model-tools-storey-add]').click();
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.storey.noname'), 'a storey needs a name');
+      set(q('[data-model-tools-storey-name]'), 'Källare');
+      set(q('[data-model-tools-storey-elevation]'), -2.66);
+      q('[data-model-tools-storey-add]').click();
+      const made = ops().filter((op) => op.tool === 'create_storeys_and_grid').pop();
+      assert.ok(made && made.storeys.length === 1 && made.storeys[0].name === 'Källare' && made.storeys[0].elevation === -2.66, JSON.stringify(made));
+      assert.equal(bar.state.storey, 'Källare', 'the tools model on the new storey');
+      assert.ok(!q('[data-model-tools-storey-name]'), 'the row closes');
+      const option = Array.from(q('[data-model-tools-storey]').options).find((o) => o.value === 'Källare');
+      assert.equal(option && option.textContent, t('model.edit.storey.planned', { name: 'Källare' }), 'marked new');
+      q('[data-model-tools-maker-toggle]').click();
+      const maker = () => q('[data-type-maker]');
+      assert.ok(maker(), 'Ny typ opens');
+      set(maker().querySelector('[data-type-maker-name]'), 'YV 8');
+      maker().querySelector('[data-type-maker-make]').click();
+      assert.equal(maker().querySelector('[data-type-maker-error]').textContent, t('model.typemaker.nomaterial'), 'a layer needs a material');
+      set(maker().querySelector('[data-type-maker-layer-material="0"]'), 'Betong');
+      set(maker().querySelector('[data-type-maker-layer-thickness="0"]'), 0.2032);
+      set(maker().querySelector('[data-type-maker-layer-category="0"]'), 'concrete');
+      maker().querySelector('[data-type-maker-layer-add]').click();
+      set(maker().querySelector('[data-type-maker-layer-material="1"]'), 'Puts');
+      set(maker().querySelector('[data-type-maker-layer-thickness="1"]'), 0.01);
+      assert.ok(maker().querySelector('[data-type-maker-total]').textContent.includes(D.require('ui/i18n').formatNumber(0.2132)), 'the total thickness');
+      maker().querySelector('[data-type-maker-make]').click();
+      const wallType = ops().filter((op) => op.tool === 'define_type').pop();
+      assert.ok(wallType && wallType.kind === 'wall' && wallType.name === 'YV 8' && wallType.layers.length === 2 && wallType.layers[0].material === 'Betong' && wallType.layers[0].thickness === 0.2032 && wallType.layers[0].category === 'concrete', JSON.stringify(wallType));
+      assert.equal(bar.state.types.wall, wallType.ref, 'Typ takes the wall type made');
+      set(maker().querySelector('[data-type-maker-kind]'), 'footing');
+      set(maker().querySelector('[data-type-maker-name]'), 'G 24');
+      set(maker().querySelector('[data-type-maker-material]'), 'Betong');
+      set(maker().querySelector('[data-type-maker-category]'), 'concrete');
+      set(maker().querySelector('[data-type-maker-x]'), 0.6096);
+      set(maker().querySelector('[data-type-maker-y]'), 0.2032);
+      maker().querySelector('[data-type-maker-make]').click();
+      const footingType = ops().filter((op) => op.tool === 'define_type').pop();
+      assert.ok(footingType && footingType.kind === 'footing' && footingType.profile && footingType.profile.profile === 'rectangle' && footingType.profile.x === 0.6096 && footingType.profile.y === 0.2032 && footingType.material === 'Betong', JSON.stringify(footingType));
+      assert.equal(bar.state.types.footing, footingType.ref, 'the footing tool takes the footing type made');
+      bar.use('wall');
+      assert.equal(q('[data-model-tools-type]').value, wallType.ref, 'Vägg shows the type');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
+      const wall = ops().filter((op) => op.tool === 'create_wall').pop();
+      assert.ok(wall && wall.storey === 'Källare' && wall.type === wallType.ref, 'a wall on the new storey with the new type: ' + JSON.stringify(wall));
+    } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
+  }, 30000);
   test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const writeTools = D.require('ai/write-tools');
