@@ -65,7 +65,14 @@
   test('ifc engines: web-ifc and IFClite agree on elements, boxes, areas, volumes, rooms and clashes', async (assert) => {
     if (!(await liteThere())) return 'skipped: IFClite not fetched (run with ?ifc=ifclite)';
     const notes = [];
-    for (const [name, text] of [['plain', fixtures.ifcText()], ['rooms', fixtures.ifcText({ spaces: true, far: true })], ['far', farText()]]) {
+    // The wall type with a RepresentationMap (the first wall's body): IFClite meshes it, but a type is no element of the model.
+    const typed = fixtures.ifcText().replace('#1038=IFCWALLTYPE(', '#9100=IFCREPRESENTATIONMAP(#1013,#1058);\n#1038=IFCWALLTYPE(')
+      .replace(/(#1038=IFCWALLTYPE\('[^']*',#1004,'[^']*',\$,\$,\(#1037\),)\$/, '$1(#9100)');
+    assert.ok(typed.includes('(#1037),(#9100)'), 'the type has its map');
+    // STEP allows blanks between tokens: one wall written as some exporters write it.
+    const spaced = fixtures.ifcText().replace(/#1060=IFCWALL\(([^\n]*)\);/, (_m, args) => '#1060 = IFCWALL (' + args.split(',').join(', ') + ');');
+    assert.ok(spaced.includes('#1060 = IFCWALL ('), 'the wall is spaced');
+    for (const [name, text] of [['plain', fixtures.ifcText()], ['rooms', fixtures.ifcText({ spaces: true, far: true })], ['far', farText()], ['type with a map', typed], ['spaced', spaced]]) {
       const t0 = performance.now();
       const a = await engine.meshes(encode(text), { engine: 'web-ifc' });
       const t1 = performance.now();
@@ -103,10 +110,10 @@
     return notes.join(', ') + `, ${ca.clashes.length} clashes`;
   }, 180000);
   /** The fixture with a round column (#9009, 3 m across and high), whose triangles depend on IFClite's detail. */
-  function columnText() {
+  function columnText(x = 10000) {
     const text = fixtures.ifcText();
     const ctx = /#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT\(/.exec(text)[1];
-    const add = ['#9001=IFCCARTESIANPOINT((10000.,0.,0.));', '#9002=IFCAXIS2PLACEMENT3D(#9001,$,$);', '#9003=IFCLOCALPLACEMENT($,#9002);',
+    const add = [`#9001=IFCCARTESIANPOINT((${x}.,0.,0.));`, '#9002=IFCAXIS2PLACEMENT3D(#9001,$,$);', '#9003=IFCLOCALPLACEMENT($,#9002);',
       '#9010=IFCCARTESIANPOINT((0.,0.));', '#9011=IFCAXIS2PLACEMENT2D(#9010,$);', '#9004=IFCCIRCLEPROFILEDEF(.AREA.,$,#9011,1500.);',
       '#9005=IFCDIRECTION((0.,0.,1.));', '#9012=IFCCARTESIANPOINT((0.,0.,0.));', '#9013=IFCAXIS2PLACEMENT3D(#9012,$,$);',
       '#9006=IFCEXTRUDEDAREASOLID(#9004,#9013,#9005,3000.);', `#9007=IFCSHAPEREPRESENTATION(#${ctx},'Body','SweptSolid',(#9006));`,
@@ -114,6 +121,20 @@
     const end = text.lastIndexOf('ENDSEC;');
     return text.slice(0, end) + add.join('\n') + '\n' + text.slice(end);
   }
+  test('ifc engines: an element\'s volume is the same near the origin and 2 km from the rest of the model', async (assert) => {
+    const notes = [];
+    for (const name of (await liteThere()) ? engine.ENGINES : ['web-ifc']) {
+      const near = await engine.meshes(encode(columnText()), { engine: name });
+      const far = await engine.meshes(encode(columnText(2000000)), { engine: name });
+      engine.release();
+      const vol = (m) => m.stats.find((r) => r[0] === 9009)[2];
+      const a = vol(near); const b = vol(far);
+      assert.ok(Math.abs(a - Math.PI * 1.5 * 1.5 * 3) < 0.08 * Math.PI * 1.5 * 1.5 * 3, `${name}: the column holds about (a few sides short of a circle) π·1.5²·3 m³: ${a}`);
+      assert.ok(Math.abs(a - b) < 1e-3 * a, `${name}: and as much 2 km away: ${a} / ${b}`);
+      notes.push(`${name} ${a.toFixed(3)}/${b.toFixed(3)} m³`);
+    }
+    return notes.join(', ');
+  }, 120000);
   /** Triangles of an element in meshes' result. */
   function trianglesOf(m, id) {
     let n = 0;

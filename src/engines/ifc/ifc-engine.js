@@ -129,13 +129,17 @@
         return { api: api, pp: pp, bytes: bytes, rtc: shift ? [o[0], o[1], o[2]] : [0, 0, 0], shift: shift };
       },
       each: function (model, types, onElement, wanted) { ifcLite.run(model, ifcLite.jobs(model, types, wanted), onElement); },
-      /** The jobs (id, first byte, last byte) to mesh: `types` only those, otherwise all but rooms and openings; `wanted` only those ids. */
+      /**
+       * The jobs (id, first byte, last byte) to mesh: `types` only those, otherwise all but rooms, openings and types (IfcDoorType,
+       * IfcWindowStyle …, whose RepresentationMaps the engine meshes at their own origin, though only their occurrences are in the
+       * model); `wanted` only those ids.
+       */
       jobs: function (model, types, wanted) {
         var jobs = model.pp.jobs; var keep = [];
         for (var j = 0; j < jobs.length; j += 3) {
           if (wanted && !wanted.has(jobs[j])) continue;
           var t = liteType(model.bytes, jobs[j + 1]);
-          if (types ? types.indexOf(t) < 0 : LITE_SKIP[t]) continue;
+          if (types ? types.indexOf(t) < 0 : (LITE_SKIP[t] || /(TYPE|STYLE)$/.test(t))) continue;
           keep.push(jobs[j], jobs[j + 1], jobs[j + 2]);
         }
         return keep;
@@ -182,7 +186,7 @@
     for (var di = 0; di < DIRS; di++) { DCOS.push(Math.cos(di * Math.PI / DIRS)); DSIN.push(Math.sin(di * Math.PI / DIRS)); }
     function newStats() {
       var lo = new Float64Array(DIRS); var hi = new Float64Array(DIRS); lo.fill(Infinity); hi.fill(-Infinity);
-      return { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], plan: 0, sxx: 0, sxz: 0, szz: 0, lo: lo, hi: hi };
+      return { area: 0, volume: 0, ref: null, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], plan: 0, sxx: 0, sxz: 0, szz: 0, lo: lo, hi: hi };
     }
     function measureVertex(st, x, z) {
       for (var i = 0; i < DIRS; i++) { var p = x * DCOS[i] + z * DSIN[i]; if (p < st.lo[i]) st.lo[i] = p; if (p > st.hi[i]) st.hi[i] = p; }
@@ -240,6 +244,8 @@
       b.elems = grown(b.elems, base + n);
       var pos = b.positions; var nor = b.normals; var ids = b.ids; var elems = b.elems;
       var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
+      // The placed positions in double precision around the element's first vertex, for its volume (below).
+      var w = new Float64Array(n * 3);
       for (var i = 0; i < n; i++) {
         var x = P[i * sp]; var y = P[i * sp + 1]; var z = P[i * sp + 2];
         var nx = N[i * sp + sn]; var ny = N[i * sp + sn + 1]; var nz = N[i * sp + sn + 2];
@@ -248,6 +254,8 @@
         var wz = m[2] * x + m[6] * y + m[10] * z + m[14];
         var o = (base + i) * 3;
         pos[o] = wx; pos[o + 1] = wy; pos[o + 2] = wz;
+        if (!st.ref) st.ref = [wx, wy, wz];
+        w[i * 3] = wx - st.ref[0]; w[i * 3 + 1] = wy - st.ref[1]; w[i * 3 + 2] = wz - st.ref[2];
         nor[o] = m[0] * nx + m[4] * ny + m[8] * nz;
         nor[o + 1] = m[1] * nx + m[5] * ny + m[9] * nz;
         nor[o + 2] = m[2] * nx + m[6] * ny + m[10] * nz;
@@ -259,7 +267,14 @@
       }
       var start = b.indices;
       b.index = grown(b.index, start + ix.length);
+      // The volume is summed with its sign over all of an element's geometries, around the element's first vertex and in double
+      // precision, and made positive at the end (finish): an engine may split a closed element into open pieces, one per colour
+      // or layer, whose volumes alone mean nothing, and the placed float32 positions lie far from the origin in a large model.
       var signed = 0;
+      for (var t = 0; t < ix.length; t += 3) {
+        var pa = ix[t] * 3; var pb = ix[t + 1] * 3; var pc = ix[t + 2] * 3;
+        signed += (w[pa] * (w[pb + 1] * w[pc + 2] - w[pb + 2] * w[pc + 1]) - w[pa + 1] * (w[pb] * w[pc + 2] - w[pb + 2] * w[pc]) + w[pa + 2] * (w[pb] * w[pc + 1] - w[pb + 1] * w[pc])) / 6;
+      }
       for (var t = 0; t < ix.length; t += 3) {
         var a = ix[t] + base; var c = ix[t + 1] + base; var d = ix[t + 2] + base;
         b.index[start + t] = a; b.index[start + t + 1] = c; b.index[start + t + 2] = d;
@@ -270,9 +285,8 @@
         var kx = uy * sz - uz * sy; var ky = uz * sx - ux * sz; var kz = ux * sy - uy * sx;
         st.area += Math.sqrt(kx * kx + ky * ky + kz * kz) / 2;
         measureTriangle(st, kx, ky, kz);
-        signed += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
       }
-      st.volume += Math.abs(signed);
+      st.volume += signed;
       b.vertices = base + n; b.indices = start + ix.length;
       acc.ranges.push(id, bi, start, ix.length);
     }
@@ -287,7 +301,7 @@
         out.push(one);
       }
       var statRows = [];
-      acc.stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st), st.n]); });
+      acc.stats.forEach(function (st, id) { statRows.push([id, st.area, Math.abs(st.volume), st.min, st.max, measures(st), st.n]); });
       var rangeArray = new Uint32Array(acc.ranges);
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };
