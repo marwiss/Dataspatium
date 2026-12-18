@@ -432,7 +432,7 @@
     assert.deepEqual(cs.ops[3].shape, { profile: 'type', x: null, y: null, radius: null, outline: null, depth: 3, along: 'z' }, 'the column takes its type\'s profile');
     assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcBeam', name: 'B1', type: 'new-2', at: [0, 4], z: 2.5, rotation: 90, shape: typeShape(6, 'x') })).ok && cs.ops[4].shape.along === 'x', 'a beam lying');
     const types = (args, label) => { const out = writeTools.call(cs, 'define_type', args); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return String(out.error || ''); };
-    assert.ok(types({ kind: 'wall', name: 'V', layers: [layer('Betong', 0.2, 'concrete', null)], predefined_type: null, profile: TYPE_HEA }, 'a wall type with a profile').includes('column or beam type'));
+    assert.ok(types({ kind: 'wall', name: 'V', layers: [layer('Betong', 0.2, 'concrete', null)], predefined_type: null, profile: TYPE_HEA }, 'a wall type with a profile').includes('column, beam or footing type'));
     assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: typeProfile('polygon', {}) }, 'a polygon').includes('rectangle, circle, i, l'));
     assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: Object.assign({}, TYPE_HEA, { wall: null }) }, 'a section without its web').includes('profile.wall'));
     assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: Object.assign({}, TYPE_HEA, { fillet: 0.2 }) }, 'a fillet too large').includes('profile.fillet'));
