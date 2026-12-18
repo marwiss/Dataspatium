@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.26.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.27.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -50,6 +50,9 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`change_class`](#changeclass) | Give building elements another IFC class in place, such as a proxy made a door. | changes | – |
 | [`define_pset_template`](#definepsettemplate) | Define a property set of the project's own as a template in the project library. | changes the project | – |
 | [`set_attributes`](#setattributes) | Set the name, description, long name, object type or tag of objects, each its own, as a table brought back by GlobalId gives them. | changes | – |
+| [`create_assembly`](#createassembly) | Group elements of one storey into an assembly (IfcElementAssembly), such as a floor's joists and sheathing. | creates | one |
+| [`array_elements`](#arrayelements) | Repeat elements along a line as ordinary copies, such as joists at a spacing. | creates | one per item listed |
+| [`remove_assembly`](#removeassembly) | Dissolve assemblies, putting their parts back in the storey. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -105,9 +108,9 @@ Limits: `text_length` 200 characters, `min_outline_corners` 3, `roof_max_pitch` 
 
 Cut an opening in a wall, filled with a door or a window or empty.
 
-Cut an opening in a wall (wall_id: its id or ref), offset metres from the wall's start, width by height metres, sill metres above the storey, and fill it with a door or a window (fill: door, window or null). Defaults: width 0.9, height 2.1, sill 0. With type (the ref of a define_type door or window type, or such a type's GlobalId or id, with fill door or window) the door or window takes its width, height and geometry from the type, so leave width and height null; it stands flush with the wall's left face as seen from the wall's start toward its end (the inside of an outer wall drawn counter-clockwise), and a door opens toward that side, a LEFT door with its hinges at the opening's side nearest the wall's start; side right turns it around, flush with the right face and opening toward it (side null: left). Answers the ref of the door or window, or of the opening.
+Cut an opening in a wall (wall_id: its id or ref), offset metres from the wall's start, width by height metres, sill metres above the storey, and fill it with a door or a window (fill: door, window or null). Defaults: width 0.9, height 2.1, sill 0. With type (the ref of a define_type door or window type, or such a type's GlobalId or id, with fill door or window) the door or window takes its width, height and geometry from the type, so leave width and height null; it stands flush with the wall's left face as seen from the wall's start toward its end (the inside of an outer wall drawn counter-clockwise), and a door opens toward that side, a LEFT door with its hinges at the opening's side nearest the wall's start; side right turns it around, flush with the right face and opening toward it (side null: left). Answers the ref of the door or window, or of the opening. Since catalogue 1.27.0 depth (metres, less than the wall's thickness) makes the opening a recess (IfcOpeningElement RECESS) cut that deep into the wall from its left face (side right: its right face), not through it, such as a pocket for a ledger or a niche; it holds no door or window (fill and type null), and the wall's net volume loses it while its side area stays whole.
 
-Arguments: `wall_id` (whole number | text), `offset` (number | null), `width` (number | null), `height` (number | null), `sill` (number | null), `fill` (text | null), `name` (text | null), `type` (whole number | text | null), `side` (text | null).
+Arguments: `wall_id` (whole number | text), `offset` (number | null), `width` (number | null), `height` (number | null), `sill` (number | null), `fill` (text | null), `name` (text | null), `type` (whole number | text | null), `side` (text | null), `depth` (number | null).
 
 Limits: `text_length` 200 characters, `type_tolerance` 0.0005 m.
 
@@ -444,6 +447,36 @@ Set attributes of elements, types and the spatial structure, each item its own (
 Arguments: `items` (list of object).
 
 Limits: `max_ids` 500, `attribute_length` 255 characters.
+
+## create_assembly
+
+Group elements of one storey into an assembly (IfcElementAssembly), such as a floor's joists and sheathing.
+
+Make an assembly (IfcElementAssembly) whose parts are the elements given (ids: ids, GlobalIds or refs), such as a floor's joists and its sheathing, a truss or a wall with its studs. The parts must lie in one storey, be parts of no other whole, and be neither openings nor doors or windows in them. As IFC prescribes, the assembly aggregates them (IfcRelAggregates) and is contained in their storey, and they are no longer contained there themselves; their placements become relative to the assembly's, which lies at the first part's origin, so nothing moves. The assembly has no shape of its own. predefined_type is a value of IFC's IfcElementAssemblyTypeEnum (such as BEAM_GRID, TRUSS, RIGID_FRAME, BRACED_FRAME, SLAB_FIELD, GIRDER; null: NOTDEFINED); USERDEFINED needs object_type. type_name types it with the model's IfcElementAssemblyType of that name, or a new one with the predefined type, so that assemblies that are alike, such as copies of one floor assembly, share their type (not in IFC2X3). A wall that is a part no longer counts as a storey's wall in the plan's topology. copy_elements copies an assembly with its parts; remove_assembly dissolves it again. Answers the ref of the assembly.
+
+Arguments: `ids` (list of whole number | text), `name` (text | null), `predefined_type` (text | null), `object_type` (text | null), `type_name` (text | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## array_elements
+
+Repeat elements along a line as ordinary copies, such as joists at a spacing.
+
+Make a row of count elements along a line (count: the elements in the row, the original included, 2 or more): each element given (ids: ids, GlobalIds or refs) and count - 1 copies of it, the k-th moved k times dx, dy, dz metres in its storey's plane, such as joists 0.6 m apart. The copies are made as copy_elements makes them: ordinary elements with their own GlobalIds, the same type, material and material usage, storey, classes and groups, a wall with its openings and a whole with its parts. Nothing in the model records the row (IFC has no place for it, and no property set of the app's own is written), so each copy can later be moved, changed or deleted on its own; to change the row, delete the copies and make it anew. With assembly (an IfcElementAssembly: its id, GlobalId or ref) the elements given are made its parts first, as create_assembly does, and their copies are parts of it too; copies of a part of any whole are parts of that whole. Each copy gets a ref, the first copies of all the elements given first, then the second ones, and so on.
+
+Arguments: `ids` (list of whole number | text), `count` (whole number), `dx` (number | null), `dy` (number | null), `dz` (number | null), `assembly` (whole number | text | null).
+
+Limits: `max_ids` 500, `max_array` 200.
+
+## remove_assembly
+
+Dissolve assemblies, putting their parts back in the storey.
+
+Dissolve assemblies (ids: the IfcElementAssembly's id, GlobalId or ref): their parts are contained in the assembly's storey again, their placements made relative to the storey's where they lie, and the assembly and its IfcRelAggregates are removed; the parts keep their GlobalIds and everything else. The assembly's type stays, for purge_unused. An assembly that is itself a part of a whole, or that an opening or recess voids, is refused.
+
+Arguments: `ids` (list of whole number | text).
+
+Limits: `max_ids` 500.
 
 ## manage_changeset
 

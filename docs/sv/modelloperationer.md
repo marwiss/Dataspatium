@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.26.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.27.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -50,6 +50,9 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`change_class`](#changeclass) | Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id. | ändrar | – |
 | [`define_pset_template`](#definepsettemplate) | Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket. | ändrar projektet | – |
 | [`set_attributes`](#setattributes) | Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem. | ändrar | – |
+| [`create_assembly`](#createassembly) | Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor. | skapar | en |
+| [`array_elements`](#arrayelements) | Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd. | skapar | en per angiven post |
+| [`remove_assembly`](#removeassembly) | Löser upp sammansättningar och lägger tillbaka deras delar i våningen. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -95,7 +98,7 @@ Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `roof_max_pitch` 75
 
 Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom.
 
-Argument: `wall_id` (heltal | text), `offset` (tal | null), `width` (tal | null), `height` (tal | null), `sill` (tal | null), `fill` (text | null), `name` (text | null), `type` (heltal | text | null), `side` (text | null).
+Argument: `wall_id` (heltal | text), `offset` (tal | null), `width` (tal | null), `height` (tal | null), `sill` (tal | null), `fill` (text | null), `name` (text | null), `type` (heltal | text | null), `side` (text | null), `depth` (tal | null).
 
 Gränser: `text_length` 200 tecken, `type_tolerance` 0,0005 m.
 
@@ -364,6 +367,30 @@ Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart oc
 Argument: `items` (lista med objekt).
 
 Gränser: `max_ids` 500, `attribute_length` 255 tecken.
+
+## create_assembly
+
+Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor.
+
+Argument: `ids` (lista med heltal | text), `name` (text | null), `predefined_type` (text | null), `object_type` (text | null), `type_name` (text | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## array_elements
+
+Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd.
+
+Argument: `ids` (lista med heltal | text), `count` (heltal), `dx` (tal | null), `dy` (tal | null), `dz` (tal | null), `assembly` (heltal | text | null).
+
+Gränser: `max_ids` 500, `max_array` 200.
+
+## remove_assembly
+
+Löser upp sammansättningar och lägger tillbaka deras delar i våningen.
+
+Argument: `ids` (lista med heltal | text).
+
+Gränser: `max_ids` 500.
 
 ## manage_changeset
 

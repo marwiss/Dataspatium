@@ -38,6 +38,10 @@
  * Since catalogue 1.26.0 (core 1.30.0) change_class gives elements another class of IfcElement in place (their GlobalIds and STEP
  * ids kept), define_pset_template defines a property set of the project's own in its project library, which set_properties then
  * checks against, and set_attributes sets Name, Description, LongName, ObjectType and Tag per object (items, each its id).
+ * Since catalogue 1.27.0 (core 1.31.0) create_assembly groups elements of one storey into an IfcElementAssembly with a ref,
+ * remove_assembly dissolves assemblies, array_elements repeats elements along a line as ordinary copies (a ref per copy, as
+ * copy_elements; with assembly the elements become its parts first), and create_opening's depth cuts a recess (IfcOpeningElement
+ * RECESS) from the wall's left or right face, holding no door or window.
  */
 (function () {
   'use strict';
@@ -52,7 +56,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
@@ -114,7 +118,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'part_of', 'host'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'part_of', 'host', 'assembly'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -851,6 +855,39 @@
       });
       return { tool: 'set_attributes', items };
     }
+    /**
+     * create_assembly (catalogue 1.27.0): ids, the parts; name, object_type and type_name texts or null; predefined_type a value of
+     * IfcElementAssemblyTypeEnum in capitals or null, USERDEFINED with object_type. Every field stays on the step, null when not
+     * given, as the catalogue's example; the core checks the parts (one storey, no other whole, no openings, doors or windows in
+     * them) and the predefined type against the schema's enumeration.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function assemblyOp(cs, a) {
+      const op = { tool: 'create_assembly', ids: idList(cs, a.ids), name: text(a, 'name'), predefined_type: null, object_type: text(a, 'object_type'), type_name: text(a, 'type_name') };
+      if (given(a.predefined_type)) {
+        const predefined = String(a.predefined_type).trim().toUpperCase();
+        if (predefined.length > TEXT || !ENUM_VALUE.test(predefined)) throw new Error('predefined_type is a value of IfcElementAssemblyTypeEnum in capitals, such as BEAM_GRID, TRUSS or BRACED_FRAME, or null');
+        op.predefined_type = predefined;
+      }
+      if (op.predefined_type === 'USERDEFINED' && !op.object_type) throw new Error('predefined_type USERDEFINED needs object_type, the name of the user-defined kind of assembly');
+      return op;
+    }
+    /**
+     * array_elements (catalogue 1.27.0): ids; count the elements in the row, the original included, a whole number from 2 to
+     * max_array; dx, dy, dz the step in metres (null: 0), not all 0; at most max_ids copies in one step; assembly an
+     * IfcElementAssembly's id, GlobalId or ref, or null (kept on the step, as the catalogue's example).
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function arrayOp(cs, a) {
+      const ids = idList(cs, a.ids);
+      const most = LIMITS.max_array;
+      if (!Number.isInteger(a.count) || a.count < 2 || a.count > most) throw new Error(`count is the elements in the row, the original included: a whole number from 2 to ${most}`);
+      const op = { tool: 'array_elements', ids, count: a.count, dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }), assembly: null };
+      if (Math.hypot(op.dx, op.dy, op.dz) < 0.001) throw new Error('the step dx, dy, dz is 0, so the copies would lie on the elements: give the distance from one to the next in metres');
+      if ((op.count - 1) * ids.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} copies in one step; this row makes ${(op.count - 1) * ids.length}`);
+      if (given(a.assembly)) op.assembly = idOrRef(cs, a.assembly, 'assembly');
+      return op;
+    }
     /** The operation for one call, checked, in the shape the wheel reads. */
     function build(cs, name, args) {
       const a = args || {};
@@ -1042,12 +1079,16 @@
           if (typed) fill = typed.fill;
           const op = { tool: name, wall_id: idOrRef(cs, a.wall_id, 'wall_id'), offset: number(a, 'offset', { fallback: 0 }), width: typed ? fillSize(a, typed, 'width') : number(a, 'width', { fallback: 0.9, positive: true }),
             height: typed ? fillSize(a, typed, 'height') : number(a, 'height', { fallback: 2.1, positive: true }), sill: number(a, 'sill', { fallback: 0 }), fill, name: text(a, 'name') };
-          if (typed) {
+          const recess = number(a, 'depth', { positive: true });
+          if (recess !== null && (fill || typed)) throw new Error('a recess (depth) holds no door or window: leave fill and type null, or depth null for an opening through the wall');
+          if (typed || recess !== null) {
             const side = given(a.side) ? String(a.side).trim().toLowerCase() : 'left';
             if (side !== 'left' && side !== 'right') throw new Error('side must be left or right, seen from the wall\'s start toward its end, or null for left');
-            op.type = typed.ref;
+            if (typed) op.type = typed.ref;
             op.side = side;
           }
+          // A recess cut that deep from the side's face; the core refuses one as deep as the wall is thick.
+          if (recess !== null) op.depth = recess;
           return op;
         }
         case 'create_spaces': {
@@ -1286,6 +1327,9 @@
         case 'change_class': return changeClassOp(cs, a);
         case 'define_pset_template': return psetTemplateOp(a);
         case 'set_attributes': return attributesOp(cs, a);
+        case 'create_assembly': return assemblyOp(cs, a);
+        case 'remove_assembly': return { tool: name, ids: idList(cs, a.ids) };
+        case 'array_elements': return arrayOp(cs, a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1321,9 +1365,11 @@
       let op;
       try { op = build(cs, name, args); } catch (e) { return err(String((e && e.message) || e)); }
       // create_spaces gets a ref per listed room, and copy_elements and create_footings one per element given, in their order, as the wheel numbers
-      // them; the other creates one each.
+      // them; array_elements one per copy; the other creates one each.
       if (name === 'create_spaces') op.refs = (op.rooms || []).map(() => `new-${++cs.refs}`);
       else if (name === 'copy_elements' || name === 'create_footings') op.refs = op.ids.map(() => `new-${++cs.refs}`);
+      // array_elements one per copy: the first copies of all the elements given, then the second ones, and so on.
+      else if (name === 'array_elements') op.refs = Array.from({ length: (op.count - 1) * op.ids.length }, () => `new-${++cs.refs}`);
       else if (CREATES.includes(name)) { cs.refs++; op.ref = `new-${cs.refs}`; }
       cs.ops.push(op);
       const out = { ok: true, step: cs.ops.length, description: describe(op) };
@@ -1418,7 +1464,7 @@
         case 'create_dormer': return t('ai.change.create_dormer', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', roof: fmt(op.roof_id), shape: t('ai.change.dormer.' + op.shape), side: op.side,
           width: fmt(op.width), height: fmt(op.height), pitch: fmt(op.pitch) }) + (op.window_width ? t('ai.change.dormer.window', { width: fmt(op.window_width) }) : '') + commonText(op);
         case 'create_opening': return t('ai.change.create_opening', { ref: op.ref || '', fill: t('ai.change.fill.' + (op.fill || 'none')), name: op.name || '', wall: fmt(op.wall_id), width: op.width === null ? '–' : fmt(op.width), height: op.height === null ? '–' : fmt(op.height), offset: fmt(op.offset) })
-          + typedText(op) + (op.side === 'right' ? t('ai.change.side.right') : '');
+          + typedText(op) + (op.depth ? t('ai.change.recess.' + (op.side || 'left'), { depth: fmt(op.depth) }) : op.side === 'right' ? t('ai.change.side.right') : '');
         case 'create_spaces': {
           const roomName = (r) => (r.number ? `${r.number} ${r.name}` : r.name);
           const rooms = op.rooms ? op.rooms.map((r) => (r.at ? t('ai.change.spaces.at', { name: roomName(r), x: fmt(r.at[0]), y: fmt(r.at[1]) }) : t('ai.change.spaces.index', { name: roomName(r), index: fmt(r.index) }))).join(', ')
@@ -1487,6 +1533,14 @@
           props: (op.properties || []).map((p) => `${p.name} (${[p.measure || 'IfcLabel', (p.values || []).join('/')].filter(Boolean).join(': ')})`).join(', ') });
         case 'set_attributes': return t('ai.change.set_attributes', { n: (op.items || []).length, items: (op.items || []).map((item) => `${fmt(item.id)} ` + Object.entries(ATTRIBUTES)
           .filter(([key]) => typeof item[key] === 'string').map(([key, attr]) => (item[key] ? `${attr} = ${item[key]}` : t('ai.change.set_attributes.cleared', { attr }))).join(', ')).join('; ') });
+        case 'create_assembly': return t('ai.change.create_assembly', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', ids: idsText(op.ids),
+          cls: [op.predefined_type, op.object_type ? `(${op.object_type})` : null].filter(Boolean).join(' ') || 'NOTDEFINED' }) + (op.type_name ? t('ai.change.create_assembly.type', { type: op.type_name }) : '');
+        case 'remove_assembly': return t('ai.change.remove_assembly', { ids: idsText(op.ids) });
+        case 'array_elements': {
+          const refs = op.refs || [];
+          return t('ai.change.array_elements', { n: op.count, ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz), refs: refs.length > 1 ? `${refs[0]}–${refs[refs.length - 1]}` : refs[0] || '' })
+            + (op.assembly !== null && op.assembly !== undefined ? t('ai.change.array_elements.assembly', { assembly: fmt(op.assembly) }) : '');
+        }
         default: return String(op.tool);
       }
     }
@@ -1509,7 +1563,7 @@
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         if (Array.isArray(o.items)) o.items = o.items.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_attributes's
-        for (const key of ['part_of', 'host']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
+        for (const key of ['part_of', 'host', 'assembly']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);  // assembly: array_elements's
         return o;
       });
     }
