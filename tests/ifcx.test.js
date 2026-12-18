@@ -153,6 +153,16 @@
     return 'ok';
   }, 60000);
 
+  test('ifcx: IFClite\'s validation finds the IFC file valid by all the schema\'s rules, without Python', async (assert) => {
+    await reader();
+    const out = await ifcx.toIfc([{ name: 'house.ifcx', bytes: encode(JSON.stringify(house())) }, { name: 'fire.ifcx', bytes: encode(JSON.stringify(fireLayer())) }], { created: '2026-12-17T00:00:00' });
+    const rep = await step.validate(out.bytes);
+    assert.ok(/^IFC4X3/.test(rep.schema), 'checked as IFC 4.3: ' + rep.schema);
+    assert.deepEqual(rep.findings, [], 'no findings: ' + JSON.stringify(rep.findings.slice(0, 5)));
+    assert.ok(rep.valid && rep.instances > 20, 'valid, ' + rep.instances + ' instances');
+    return 'ok';
+  }, 60000);
+
   test('ifcx: IfcOpenShell finds the IFC file valid, also by the schema\'s rules (with ?python=1 or Python cached)', async (assert) => {
     const catalog = D.require('engines/python/catalog');
     const wantReal = /[?&]python=1\b/.test(location.search);
