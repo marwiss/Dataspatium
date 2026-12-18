@@ -139,7 +139,8 @@
     const FIRM = new Set(['end', 'cross', 'mid']);
     /**
      * Where a point of a storey's plane snaps: to a point near it (drawn, or a corner of an element), else to a target the plan
-     * gives (an end, a crossing, a middle, the foot of a perpendicular, a point on a line; with Shift only the first three), else,
+     * gives (an end, a crossing, a middle, the foot of a perpendicular, a point on a line, a line's extension at a grid step from its
+     * end; with Shift only the first three), else,
      * with `from` and `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid. `reach` is how near
      * (metres; REACH when not given). With `off` (Fästning off, F3) only Shift's angle counts, and the point is kept to the
      * millimetre; with the grid turned off (`kinds.grid` false) a point that snaps to nothing is free, to the millimetre.
@@ -156,8 +157,17 @@
       const dist = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]);
       const targets = (o.off ? [] : o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && wants(x.kind) && dist(x.at) <= reach && (!(o.from && o.ortho) || FIRM.has(x.kind)))
         .sort((a, b) => RANK[a.kind] - RANK[b.kind] || dist(a.at) - dist(b.at));
-      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {}, targets[0].base ? { base: targets[0].base } : {});
       const onGrid = !o.off && wants('grid');
+      if (targets.length) {
+        const t0 = targets[0]; let at = t0.at;
+        // On an extension the distance from its end keeps to the grid step, as a length typed along the guide would (G3).
+        if (t0.kind === 'ext' && t0.base && onGrid && o.grid > 0) {
+          const dx = at[0] - t0.base[0]; const dy = at[1] - t0.base[1]; const l = Math.hypot(dx, dy);
+          const r = round(l, o.grid);
+          if (l > 0 && r > 0) at = [t0.base[0] + dx * r / l, t0.base[1] + dy * r / l];
+        }
+        return Object.assign({ at: [tidy(at[0]), tidy(at[1])], kind: t0.kind }, t0.from ? { from: t0.from } : {}, t0.base ? { base: t0.base } : {});
+      }
       const grid = onGrid ? (o.grid > 0 ? o.grid : 0.1) : 0.001;
       if (o.from && o.ortho) {
         const dx = q[0] - o.from[0]; const dy = q[1] - o.from[1];

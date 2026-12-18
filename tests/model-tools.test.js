@@ -66,6 +66,9 @@
     assert.equal(planSnap.near(segs, [5, 0.02], 0.2, null, { ext: false }), null, 'nor with the kind off');
     const extSnap = tools.snap([5, 0.02], { grid: 0.1, targets: [{ at: [5, 0], kind: 'ext', base: [4, 0] }], reach: 0.2 });
     assert.deepEqual([extSnap.kind, extSnap.base], ['ext', [4, 0]], 'the extension wins over the grid and keeps its base');
+    const extStep = tools.snap([5.23, 0.02], { grid: 0.5, targets: [{ at: [5.23, 0], kind: 'ext', base: [4, 0] }], reach: 0.2 });
+    assert.deepEqual(extStep.at, [5, 0], 'along the extension the distance from its end keeps to the grid step');
+    assert.equal(planSnap.near([[[0, 0], [0, 0.2], 'outline']], [0, 1.5], 0.2, null, { end: false, on: false, mid: false, perp: false, cross: false }), null, 'a wall\'s end face (shorter than EXT_MIN) offers no extension');
 
     const key = tools.SNAP_KEY;
     const before = localStorage.getItem(key);

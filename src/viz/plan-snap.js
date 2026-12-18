@@ -15,6 +15,8 @@
     const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4, ext: 5 };
     /** How far beyond its end a line's extension is a target (G3), in the plane's units (metres). */
     const EXT_MAX = 6;
+    /** The shortest line whose extension is offered, so that a wall's end face (its thickness) draws no long guide. */
+    const EXT_MIN = 0.5;
 
     /**
      * The segments of a storey's plan as data/ifc-step gives it (axes, outlines' rings and grid lines), in the storey's plane, each
@@ -72,12 +74,13 @@
         }
       }
       // The extension of a line beyond its end (G3, the dashed line of Revit, Archicad and Tekla): the point on it nearest the pointer,
-      // from a little past the end up to EXT_MAX, with the end it runs from as its base. Walls' axes and faces and grid lines only.
+      // from a little past the end up to EXT_MAX, with the end it runs from as its base. Walls' axes and faces and grid lines only,
+      // at least EXT_MIN long.
       if (wants('ext')) {
         for (const [a, b, src] of segments) {
           if (src && src !== 'axis' && src !== 'outline' && src !== 'grid' && src !== 'draft') continue;
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (!(l > 0)) continue;
+          if (!(l >= EXT_MIN)) continue;
           const k = along(a, b, q);
           const beyond = k < 0 ? -k * l : (k - 1) * l;
           if (beyond <= reach || beyond > EXT_MAX) continue;
