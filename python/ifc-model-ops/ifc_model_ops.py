@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.25.1"
+__version__ = "1.27.0"
 
 
 class ModelOpsError(Exception):
@@ -364,6 +364,21 @@ def _cs_in_convex(poly, p, eps=1e-6):
         elif s != sign:
             return False
     return True
+
+
+def _cs_in_or_near(poly, p, tol):
+    """Whether the point p lies in the polygon poly (x, y; any simple polygon) or within tol of its edge."""
+    inside = False
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]):
+            inside = not inside
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n2 = dx * dx + dy * dy
+        t = 0.0 if n2 < 1e-24 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n2))
+        if math.dist(p, (a[0] + t * dx, a[1] + t * dy)) <= tol:
+            return True
+    return inside
 
 
 def _cs_turn(m, v):
@@ -923,7 +938,7 @@ class _ChangeSet:
             written all the same, and a note says so (op_set_reference_designation).
     """
 
-    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type")
+    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "create_footings")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -4155,6 +4170,248 @@ class _ChangeSet:
                 if p.is_a("IfcElement"):
                     out += [p] + _ChangeSet.parts_of(p)
         return out
+
+    def op_split_wall(self, op):
+        """Split a wall of create_wall's form in two at `at` metres from its start (Bonsai's Split, PLAN 15 b). The wall keeps its
+        GlobalId and runs from its start to the split; the new wall (the step's ref) runs on from there to the old end, a copy of it
+        (copy_product: the same name, type, material usage, property sets, classes, groups and storey) without its openings. Each
+        opening lies wholly on one side of the split: those beyond it move to the new wall with their doors and windows, keeping their
+        place and GlobalIds (rehost), and one across it is refused. The two walls are joined anew where they meet."""
+        import ifcopenshell.api.root
+        wall = self.entity(op.get("id"))
+        if self.edit_kind(wall) != "wall":
+            raise DataspatiumError("%s #%d %r is not a wall: split_wall splits walls" % (wall.is_a(), wall.id(), _ifc_text(getattr(wall, "Name", None)) or ""))
+        f = self.wall_frame(wall)
+        length = math.dist(f["start"], f["end"])
+        at = _cs_num(op, "at", positive=True)
+        if at < self.MIN_WALL or at > length - self.MIN_WALL:
+            raise DataspatiumError("at must leave at least %g m of wall #%d on each side: from %g to %.4g m along its %.4g m"
+                                   % (self.MIN_WALL, wall.id(), self.MIN_WALL, length - self.MIN_WALL, length))
+        u = ((f["end"][0] - f["start"][0]) / length, (f["end"][1] - f["start"][1]) / length)
+        point = [f["start"][0] + u[0] * at, f["start"][1] + u[1] * at]
+        line = f["line"]
+        sense = 1.0 if line[1][0] >= line[0][0] else -1.0
+        cut, tol = line[0][0] + sense * self.u(at), self.u(0.001)
+        later = []
+        for rel in list(getattr(wall, "HasOpenings", None) or ()):
+            o = rel.RelatedOpeningElement
+            label = "opening #%d %r" % (o.id(), _ifc_text(o.Name) or "")
+            box = self.opening_box(o, wall)
+            if box is None:
+                raise DataspatiumError("%s in wall #%d is not a box along the wall, so which part it goes with cannot be told; ask the person what to do with it" % (label, wall.id()))
+            a, b = sorted(((box[0] - cut) * sense, (box[1] - cut) * sense))
+            if b <= tol:
+                continue
+            if a >= -tol:
+                later.append(o)
+                continue
+            raise DataspatiumError("%s reaches across %.4g m along wall #%d, where it would be split: split it elsewhere, or move the opening first with edit_element (offset)"
+                                   % (label, at, wall.id()))
+        new = self.copy_product(wall, {})
+        for rel in list(getattr(new, "HasOpenings", None) or ()):  # the copy's openings: the wall's own move over instead
+            o = rel.RelatedOpeningElement
+            for fr in list(getattr(o, "HasFillings", None) or ()):
+                ifcopenshell.api.root.remove_product(self.m, product=fr.RelatedBuildingElement)
+            ifcopenshell.api.root.remove_product(self.m, product=o)
+        for o in later:
+            self.rehost(o, wall, new)
+        self.edit_wall(wall, {"end": point})
+        self.edit_wall(new, {"start": point})
+        self.register(new, self.container(new))
+
+    def op_merge_walls(self, op):
+        """Merge two walls of create_wall's form into the first (Bonsai's Merge, PLAN 15 b): they lie on one line, run the same way,
+        meet end to end and have the same storey, thickness, height, base, type and layers' side. The first keeps its GlobalId and
+        reaches over both; the second's openings move to it with their doors and windows, keeping their place and GlobalIds
+        (rehost), and the second is deleted with its own property sets, classes and groups. A wall that runs the other way is
+        refused: mirror it first across its own axis (mirror_elements) so that its layers lie on the same side."""
+        import ifcopenshell.api.root
+        ids = op.get("ids")
+        if not isinstance(ids, (list, tuple)) or len(ids) != 2:
+            raise DataspatiumError("ids must be two walls: the one that stays, then the one merged into it")
+        a, b = self.elements(op)
+        if a.id() == b.id():
+            raise DataspatiumError("ids must be two different walls")
+        for w in (a, b):
+            if self.edit_kind(w) != "wall":
+                raise DataspatiumError("%s #%d %r is not a wall: merge_walls merges walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
+        fa, fb = self.wall_frame(a), self.wall_frame(b)
+        la = math.dist(fa["start"], fa["end"])
+        ua = ((fa["end"][0] - fa["start"][0]) / la, (fa["end"][1] - fa["start"][1]) / la)
+        lb = math.dist(fb["start"], fb["end"])
+        ub = ((fb["end"][0] - fb["start"][0]) / lb, (fb["end"][1] - fb["start"][1]) / lb)
+        what = "walls #%d and #%d" % (a.id(), b.id())
+        if fa["storey"] is not fb["storey"] and fa["storey"].id() != fb["storey"].id():
+            raise DataspatiumError("%s are on different storeys" % what)
+        same = [("thickness", abs(fa["thickness"] - fb["thickness"]) <= 1e-6), ("height", abs(fa["height"] - fb["height"]) <= 1e-6),
+                ("base", abs(fa["base"] - fb["base"]) * self.scale <= 1e-6 and abs(fa["z"] - fb["z"]) * self.scale <= 1e-6),
+                ("type", self.type_of(a) == self.type_of(b)), ("layers' side", abs(fa["off"] - fb["off"]) * self.scale <= 1e-6)]
+        differ = [k for k, ok in same if not ok]
+        if differ:
+            raise DataspatiumError("%s differ in %s: change one with edit_element first" % (what, ", ".join(differ)))
+        dot = ua[0] * ub[0] + ua[1] * ub[1]
+        off = max(abs((p[0] - fa["start"][0]) * ua[1] - (p[1] - fa["start"][1]) * ua[0]) for p in (fb["start"], fb["end"]))
+        if abs(dot) < 1.0 - 1e-6 or off > 0.001:
+            raise DataspatiumError("%s do not lie on one line" % what)
+        if dot < 0:
+            raise DataspatiumError("wall #%d runs the other way from wall #%d: mirror it first across its own axis with mirror_elements (start and end on its axis), so that its layers lie on the same side" % (b.id(), a.id()))
+        t0 = (fb["start"][0] - fa["start"][0]) * ua[0] + (fb["start"][1] - fa["start"][1]) * ua[1]
+        t1 = t0 + lb
+        if not (abs(t0 - la) <= 0.001 or abs(t1) <= 0.001):
+            raise DataspatiumError("%s do not meet end to end: %.4g m lie between them, or they overlap" % (what, max(t0 - la, -t1)))
+        lo, hi = min(0.0, t0), max(la, t1)
+        start = [fa["start"][0] + ua[0] * lo, fa["start"][1] + ua[1] * lo]
+        end = [fa["start"][0] + ua[0] * hi, fa["start"][1] + ua[1] * hi]
+        for rel in list(getattr(b, "HasOpenings", None) or ()):
+            self.rehost(rel.RelatedOpeningElement, b, a)
+        rec = self.record(b, self.container(b))
+        rec["with"] = a.id()
+        self.deleted.append(rec)
+        self.changed.pop(b.id(), None)
+        self.unbounded.update(x.RelatingSpace.id() for x in (getattr(b, "ProvidesBoundaries", None) or ()) if x.RelatingSpace is not None)
+        self.moving_wall(b)
+        self.unjoin(b)
+        ifcopenshell.api.root.remove_product(self.m, product=b)
+        self.edit_wall(a, {"start": start, "end": end})
+
+    WALL_SIDES = ("left", "centre", "right")
+
+    def wall_line(self, f):
+        """A wall frame's start (metres), unit direction u from start to end, left normal n, length (metres) and the offset of its
+        body's centre from its axis along n (metres), read in the storey's plane whichever way its Axis runs."""
+        s = self.scale
+        length = math.dist(f["start"], f["end"])
+        u = ((f["end"][0] - f["start"][0]) / length, (f["end"][1] - f["start"][1]) / length)
+        n = (-u[1], u[0])
+        line = f["line"]
+        c = _cs_at(f["rel"], (line[0][0], line[0][1] + f["off"], 0.0))
+        off = (c[0] * s - f["start"][0]) * n[0] + (c[1] * s - f["start"][1]) * n[1]
+        return f["start"], u, n, length, off
+
+    def op_align_walls(self, op):
+        """Align walls with a reference wall (Bonsai's Align exterior, centre and interior, PLAN 15 b): each wall of ids, parallel to
+        the wall `to` and on its storey, moves across its own axis so that its face on side (left or right of `to` seen from its
+        start toward its end) lies on that face of `to`, or with centre its body's centre on that of `to`. Each keeps its length,
+        GlobalId, openings and place along its line, and its joins are made anew (edit_wall)."""
+        side = op.get("side")
+        if side not in self.WALL_SIDES:
+            raise DataspatiumError("side must be left, centre or right: the face of the wall to, seen from its start toward its end")
+        ref = self.entity(op.get("to"))
+        walls = self.elements(op)
+        for w in [ref] + walls:
+            if self.edit_kind(w) != "wall":
+                raise DataspatiumError("%s #%d %r is not a wall: align_walls aligns walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
+        if any(w.id() == ref.id() for w in walls):
+            raise DataspatiumError("ids must not hold the wall to, which the others are aligned with")
+        if len({w.id() for w in walls}) != len(walls):
+            raise DataspatiumError("ids must not name a wall twice")
+        fr = self.wall_frame(ref)
+        a, u, n, _l, off = self.wall_line(fr)
+        sign = {"left": 1.0, "centre": 0.0, "right": -1.0}[side]
+        target = a[0] * n[0] + a[1] * n[1] + off + sign * fr["thickness"] / 2.0
+        moves = []
+        for w in walls:
+            f = self.wall_frame(w)
+            if f["storey"].id() != fr["storey"].id():
+                raise DataspatiumError("wall #%d is on another storey than wall #%d" % (w.id(), ref.id()))
+            b, v, m, _lw, offw = self.wall_line(f)
+            if abs(u[0] * v[1] - u[1] * v[0]) > 1e-6:
+                raise DataspatiumError("wall #%d is not parallel to wall #%d" % (w.id(), ref.id()))
+            centre = b[0] * n[0] + b[1] * n[1] + offw * (m[0] * n[0] + m[1] * n[1])
+            shift = target - (centre + sign * f["thickness"] / 2.0)
+            if abs(shift) > 1e-9:
+                moves.append((w, f, shift))
+        for w, f, shift in moves:
+            d = (n[0] * shift, n[1] * shift)
+            self.edit_wall(w, {"start": [f["start"][0] + d[0], f["start"][1] + d[1]], "end": [f["end"][0] + d[0], f["end"][1] + d[1]]})
+
+    def op_extend_walls(self, op):
+        """Extend walls up to the underside of a slab above them (Bonsai's extend to slab, PLAN 15 b): each wall of ids, of
+        create_wall's form and standing under the slab `to`, gets the height that takes its top to the slab's underside, its openings
+        staying where they are and within it (edit_wall), and an IfcRelConnectsElements from the wall to the slab, which replaces one
+        the wall had to another slab or roof. A roof, whose faces slope, is refused for now."""
+        import ifcopenshell.guid
+        slab = self.entity(op.get("to"))
+        kind = self.edit_kind(slab)
+        if kind in ("roof", "roof slab"):
+            raise DataspatiumError("%s #%d is a roof, whose faces slope: extend the walls to a slab, or change their height with edit_element" % (slab.is_a(), slab.id()))
+        if kind != "slab":
+            raise DataspatiumError("%s #%d %r is not a slab: extend_walls extends walls to a slab" % (slab.is_a(), slab.id(), _ifc_text(getattr(slab, "Name", None)) or ""))
+        g = self.slab_frame(slab)
+        P = _cs_placement(slab.ObjectPlacement)
+        walls = self.elements(op)
+        if len({w.id() for w in walls}) != len(walls):
+            raise DataspatiumError("ids must not name a wall twice")
+        plan = []
+        for w in walls:
+            if self.edit_kind(w) != "wall":
+                raise DataspatiumError("%s #%d %r is not a wall: extend_walls extends walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
+            f = self.wall_frame(w)
+            B = _cs_compose(_cs_compose(_cs_invert(f["S"]), P), _cs_axes(g["item"].Position))  # the slab's body in the wall's storey
+            under = B[3][2]
+            T = _cs_compose(_cs_invert(f["S"]), _cs_placement(self.container(slab).ObjectPlacement))
+            outline = [(q[0] * self.scale, q[1] * self.scale) for q in (_cs_at(T, (x / self.scale, y / self.scale, 0.0)) for x, y in g["outline"])]
+            mid = ((f["start"][0] + f["end"][0]) / 2.0, (f["start"][1] + f["end"][1]) / 2.0)
+            if not _cs_in_or_near(outline, mid, f["thickness"] / 2.0 + 0.001):
+                raise DataspatiumError("wall #%d does not stand under slab #%d" % (w.id(), slab.id()))
+            height = (under - f["z"] - f["base"]) * self.scale
+            if height < self.MIN_WALL:
+                raise DataspatiumError("slab #%d does not lie above wall #%d: its underside is %.4g m above the wall's base" % (slab.id(), w.id(), height))
+            plan.append((w, height))
+        for w, height in plan:
+            self.edit_wall(w, {"height": height})
+            for r in list(getattr(w, "ConnectedTo", None) or ()):
+                if r.is_a() == "IfcRelConnectsElements" and r.RelatedElement is not None and (r.RelatedElement.is_a("IfcSlab") or r.RelatedElement.is_a("IfcRoof")):
+                    self.m.remove(r)
+            self.m.create_entity("IfcRelConnectsElements", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingElement=w, RelatedElement=slab)
+            self.touch(w)
+
+    def op_create_footings(self, op):
+        """A strip footing under each wall of ids (Bonsai's footing along walls, PLAN 15 b): an IfcFooting STRIP_FOOTING in the wall's
+        storey, width wide and depth deep, from the wall's start to its end, centred under its body with its top at the wall's base,
+        named name or Footing. Answers one ref per wall, in order."""
+        width = _cs_num(op, "width", positive=True)
+        depth = _cs_num(op, "depth", positive=True)
+        walls = self.elements(op)
+        if len({w.id() for w in walls}) != len(walls):
+            raise DataspatiumError("ids must not name a wall twice")
+        frames = []
+        for w in walls:
+            if self.edit_kind(w) != "wall":
+                raise DataspatiumError("%s #%d %r is not a wall: create_footings puts footings under walls" % (w.is_a(), w.id(), _ifc_text(getattr(w, "Name", None)) or ""))
+            frames.append(self.wall_frame(w))
+        for w, f in zip(walls, frames):
+            a, u, _n, length, off = self.wall_line(f)
+            storey = f["storey"]
+            footing = self.root("IfcFooting", op.get("name") or "Footing")
+            footing.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(a[0]), self.u(a[1]), f["z"], u[0], u[1])
+            footing.Representation = self.box(self.u(length), self.u(width), self.u(depth), 0.0, self.u(off - width / 2.0), f["base"] - self.u(depth))
+            self.predefined(footing, "STRIP_FOOTING")
+            self.contain(footing, storey)
+            self.register(footing, storey)
+
+    @staticmethod
+    def type_of(e):
+        """The id of an element's type, or None."""
+        return next((r.RelatingType.id() for r in (getattr(e, "IsTypedBy", None) or ()) if r.RelatingType is not None), None)
+
+    def rehost(self, opening, old, new):
+        """Move an opening with its doors and windows from the wall old to the wall new, keeping its place in the world and its
+        GlobalId: its IfcRelVoidsElement names new, and its placement, and a door's or window's placed in old, are written relative
+        to new's."""
+        target = new.ObjectPlacement
+        inv = _cs_invert(_cs_placement(target))
+        for x in [opening] + [fr.RelatedBuildingElement for fr in (getattr(opening, "HasFillings", None) or ())]:
+            pl = getattr(x, "ObjectPlacement", None)
+            if pl is None or not pl.is_a("IfcLocalPlacement") or pl.PlacementRelTo is None or pl.PlacementRelTo.id() != old.ObjectPlacement.id():
+                continue
+            world = _cs_placement(pl)
+            pl.PlacementRelTo = target
+            self.set_local(pl, _cs_compose(inv, world))
+            self.touch(x)
+        for r in (getattr(opening, "VoidsElements", None) or ()):
+            r.RelatingBuildingElement = new
+        self.touch(opening)
 
     def op_delete_elements(self, op):
         """Delete elements; the doors and windows in an element's openings go with it, and so do the parts of a whole (parts_of), so

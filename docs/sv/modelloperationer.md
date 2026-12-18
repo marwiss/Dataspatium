@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.21.1 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.23.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -42,6 +42,11 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`edit_fill_type`](#editfilltype) | Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup. | ändrar | – |
 | [`create_dormer`](#createdormer) | Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster. | skapar | en |
 | [`set_reference_designation`](#setreferencedesignation) | Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den. | ändrar | – |
+| [`split_wall`](#splitwall) | Delar en vägg i två vid ett avstånd från dess början; öppningarna följer den del de ligger i. | skapar | en |
+| [`merge_walls`](#mergewalls) | Slår ihop två väggar som möts ände mot ände på en linje till den första. | ändrar | – |
+| [`align_walls`](#alignwalls) | Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens. | ändrar | – |
+| [`extend_walls`](#extendwalls) | Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det. | ändrar | – |
+| [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant. | skapar | en per angivet rum |
 
 ## create_storeys_and_grid
 
@@ -292,6 +297,44 @@ Gränser: `text_length` 200 tecken, `roof_max_pitch` 75°.
 Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den.
 
 Argument: `designations` (lista med objekt).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## split_wall
+
+Delar en vägg i två vid ett avstånd från dess början; öppningarna följer den del de ligger i.
+
+Argument: `id` (heltal | text), `at` (tal).
+
+Gränser: `min_wall_length` 0,01 m.
+
+## merge_walls
+
+Slår ihop två väggar som möts ände mot ände på en linje till den första.
+
+Argument: `ids` (lista med heltal | text).
+
+## align_walls
+
+Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens.
+
+Argument: `ids` (lista med heltal | text), `to` (heltal | text), `side` (text).
+
+Gränser: `max_ids` 500.
+
+## extend_walls
+
+Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det.
+
+Argument: `ids` (lista med heltal | text), `to` (heltal | text).
+
+Gränser: `max_ids` 500, `min_wall_length` 0,01 m.
+
+## create_footings
+
+Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.
+
+Argument: `ids` (lista med heltal | text), `width` (tal), `depth` (tal), `name` (text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 

@@ -63,6 +63,11 @@ SV = {
     "edit_fill_type": "Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
     "set_reference_designation": "Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den.",
+    "split_wall": "Delar en vägg i två vid ett avstånd från dess början; öppningarna följer den del de ligger i.",
+    "merge_walls": "Slår ihop två väggar som möts ände mot ände på en linje till den första.",
+    "align_walls": "Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens.",
+    "extend_walls": "Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det.",
+    "create_footings": "Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant.",
 }
 WORDS = {
     "sv": {

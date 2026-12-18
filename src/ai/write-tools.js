@@ -49,7 +49,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
@@ -1011,6 +1011,37 @@
           return op;
         }
         case 'copy_elements': return { tool: name, ids: idList(cs, a.ids), dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }) };
+        case 'split_wall': {
+          // Split a wall at a distance from its start (catalogue 1.22.0): the core checks the openings, which only it can read.
+          if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the wall to split');
+          const at = number(a, 'at', { required: true, positive: true });
+          if (at < LIMITS.min_wall_length) throw new Error(`at must leave at least ${fmt(LIMITS.min_wall_length)} m of the wall before the split`);
+          return { tool: name, id: idOrRef(cs, a.id, 'id'), at };
+        }
+        case 'merge_walls': {
+          const ids = idList(cs, a.ids);
+          if (ids.length !== 2) throw new Error('ids must be two walls: the one that stays, then the one merged into it');
+          if (String(ids[0]) === String(ids[1])) throw new Error('ids must be two different walls');
+          return { tool: name, ids };
+        }
+        case 'align_walls': {
+          // Align walls with a parallel wall (catalogue 1.23.0): the core checks that they are walls, parallel and on its storey.
+          const side = given(a.side) ? String(a.side).trim().toLowerCase() : '';
+          if (!['left', 'centre', 'right'].includes(side)) throw new Error('side must be left, centre or right: the face of the wall to, seen from its start toward its end');
+          if (!given(a.to)) throw new Error('to is required: the ref, GlobalId or id of the wall the others are aligned with');
+          const op = { tool: name, ids: idList(cs, a.ids), to: idOrRef(cs, a.to, 'to'), side };
+          if (op.ids.some((x) => String(x) === String(op.to))) throw new Error('ids must not hold the wall to, which the others are aligned with');
+          return op;
+        }
+        case 'extend_walls': {
+          if (!given(a.to)) throw new Error('to is required: the ref, GlobalId or id of the slab above the walls');
+          return { tool: name, ids: idList(cs, a.ids), to: idOrRef(cs, a.to, 'to') };
+        }
+        case 'create_footings': {
+          const ids = idList(cs, a.ids);
+          if (new Set(ids.map(String)).size !== ids.length) throw new Error('ids must not name a wall twice');
+          return { tool: name, ids, width: number(a, 'width', { required: true, positive: true }), depth: number(a, 'depth', { required: true, positive: true }), name: text(a, 'name') };
+        }
         case 'delete_elements': {
           if (a.confirm !== true) throw new Error('deleting needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, ids: idList(cs, a.ids), confirm: true };
@@ -1130,10 +1161,10 @@
       if (cs.ops.length >= MAX_OPS) return err(`the change set holds ${MAX_OPS} steps already; ask the person to approve it first`);
       let op;
       try { op = build(cs, name, args); } catch (e) { return err(String((e && e.message) || e)); }
-      // create_spaces gets a ref per listed room and copy_elements one per element given, in their order, as the wheel numbers
+      // create_spaces gets a ref per listed room, and copy_elements and create_footings one per element given, in their order, as the wheel numbers
       // them; the other creates one each.
       if (name === 'create_spaces') op.refs = (op.rooms || []).map(() => `new-${++cs.refs}`);
-      else if (name === 'copy_elements') op.refs = op.ids.map(() => `new-${++cs.refs}`);
+      else if (name === 'copy_elements' || name === 'create_footings') op.refs = op.ids.map(() => `new-${++cs.refs}`);
       else if (CREATES.includes(name)) { cs.refs++; op.ref = `new-${cs.refs}`; }
       cs.ops.push(op);
       const out = { ok: true, step: cs.ops.length, description: describe(op) };
@@ -1274,6 +1305,11 @@
         case 'rotate_elements': return t('ai.change.rotate_elements', { ids: idsText(op.ids), angle: fmt(op.angle), x: fmt(op.about[0]), y: fmt(op.about[1]) });
         case 'mirror_elements': return t('ai.change.mirror_elements', { ids: idsText(op.ids), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
         case 'copy_elements': return t('ai.change.copy_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) });
+        case 'split_wall': return t('ai.change.split_wall', { ref: op.ref || '', id: fmt(op.id), at: fmt(op.at) });
+        case 'merge_walls': return t('ai.change.merge_walls', { a: fmt(op.ids[0]), b: fmt(op.ids[1]) });
+        case 'align_walls': return t('ai.change.align_walls.' + op.side, { ids: idsText(op.ids), to: fmt(op.to) });
+        case 'extend_walls': return t('ai.change.extend_walls', { ids: idsText(op.ids), to: fmt(op.to) });
+        case 'create_footings': return t('ai.change.create_footings', { refs: (op.refs || []).join(', '), ids: idsText(op.ids), width: fmt(op.width), depth: fmt(op.depth), name: op.name ? ' ' + op.name : '' });
         case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
         case 'edit_fill_type': {
           const parts = [];

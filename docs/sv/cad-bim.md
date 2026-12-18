@@ -1447,6 +1447,17 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
   punkt två gånger, så att kopiorna står kvar där originalen stod, och spegla sedan originalen.
 - **Ändpunkter** (i planen): klicka på en vägg, sedan nära den ände som ska flyttas och där den ska hamna (`edit_element` med `start`
   eller `end`). Väggens öppningar står kvar längs den och måste rymmas, och väggen skarvas på nytt.
+- **Dela, slå ihop, justera och förlänga väggar och lägga grundsulor** görs i dag genom AI-panelen eller koden. `split_wall` delar en vägg i två ett avstånd från dess början:
+  väggen behåller sitt GlobalId och går fram till delningen, och den nya delen går därifrån till slutet med samma typ, skikt, höjd och
+  våning. Öppningar efter delningen följer den nya delen, och en öppning som skulle korsa delningen gör att steget vägras.
+  `merge_walls` slår ihop två väggar som ligger på en linje, går åt samma håll, möts ände mot ände och har samma våning, tjocklek,
+  höjd och typ: den första behåller sitt GlobalId och får hela längden och den andras öppningar, och den andra tas bort. Går den andra
+  åt andra hållet: spegla den först kring sin egen axel. `align_walls` flyttar väggar som är parallella med en annan vägg på samma
+  våning i sidled, så att deras yta till vänster eller höger om den väggen (sett från dess början mot dess slut), eller deras mitt,
+  hamnar i linje med den väggens; för väggar ritade moturs runt en byggnad är höger utsidan. `extend_walls` förlänger väggar upp till
+  undersidan av ett bjälklag ovanför dem och kopplar varje vägg till bjälklaget med IFC:s egen relation `IfcRelConnectsElements`;
+  ett tak vägras än så länge, eftersom dess ytor lutar. `create_footings` lägger en grundsula (`IfcFooting` med `STRIP_FOOTING`)
+  under varje vägg, med given bredd och djup, centrerad under väggen och med överkanten vid väggens underkant.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 - **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
   och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir

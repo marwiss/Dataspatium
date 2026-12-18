@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.21.1 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.23.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -42,6 +42,11 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`edit_fill_type`](#editfilltype) | Change a door or window type's lining and panels. | changes | – |
 | [`create_dormer`](#createdormer) | Add a gable or shed dormer on a face of a gable, hip or shed roof, with its walls, the hole in the roof and a window. | creates | one |
 | [`set_reference_designation`](#setreferencedesignation) | Give elements and types their reference designations in their Tag, or clear them. | changes | – |
+| [`split_wall`](#splitwall) | Split a wall in two at a distance from its start. | creates | one |
+| [`merge_walls`](#mergewalls) | Merge two walls that meet end to end on one line into the first. | changes | – |
+| [`align_walls`](#alignwalls) | Move walls across their axes so that a face lines up with a face of a parallel wall. | changes | – |
+| [`extend_walls`](#extendwalls) | Extend walls up to the underside of a slab above them. | changes | – |
+| [`create_footings`](#createfootings) | Put a strip footing under each of the walls given. | creates | one per room listed |
 
 ## create_storeys_and_grid
 
@@ -356,6 +361,54 @@ Give elements and types their reference designations in their Tag, or clear them
 Write each item's reference designation, such as =VS01-RB001 (function and product aspect) or +B1=A1-QQA1 (location first), in the Tag of the element or type it names (id, GlobalId or ref), where Praxi puts it; null clears the Tag. A designation is aspects that each begin with = (function), - (product), + (location), % (type) or # (other), followed by letters, digits and points, with a terminal after : at the end; spaces are taken out. Its form is checked, not its classes, which follow the table the project uses; the class itself goes with set_classification. Spaces, zones, systems and storeys have no Tag: give them a property with set_properties. A designation that another object of the model has already is written all the same, and a note says so.
 
 Arguments: `designations` (list of object).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## split_wall
+
+Split a wall in two at a distance from its start.
+
+Split a wall that create_wall made (id is its id, GlobalId or ref) in two at at metres from its start. The wall keeps its GlobalId and runs from its start to the split; the new wall, the step's ref, runs on to the old end with the same name, type, material, property sets, classes, groups and storey. Each opening must lie wholly on one side of the split: the openings beyond it move to the new wall with their doors and windows, keeping their place and GlobalIds, and an opening across the split is refused. at leaves at least 0.01 m on each side. The two walls are joined where they meet. Answers the ref of the new wall.
+
+Arguments: `id` (whole number | text), `at` (number).
+
+Limits: `min_wall_length` 0.01 m.
+
+## merge_walls
+
+Merge two walls that meet end to end on one line into the first.
+
+Merge two walls that create_wall made into the first of ids (each an id, GlobalId or ref): they lie on one line, run the same way, meet end to end and have the same storey, thickness, height, base, type and side of their layers. The first keeps its GlobalId and reaches over both; the second's openings move to it with their doors and windows, keeping their place and GlobalIds, and the second is deleted with its own property sets, classes and groups. A wall that runs the other way is refused: mirror it first across its own axis with mirror_elements, so that its layers lie on the same side.
+
+Arguments: `ids` (list of whole number | text).
+
+## align_walls
+
+Move walls across their axes so that a face lines up with a face of a parallel wall.
+
+Align walls that create_wall made (ids, each an id, GlobalId or ref) with the wall to on the same storey, which they must be parallel to: each moves across its own axis, keeping its length, direction, GlobalId and openings, so that its face on side lies on that face of to. side is left or right of to seen from its start toward its end, or centre for the middle of the thickness; for walls drawn counter-clockwise around a building, right is outside. Walls already in line are left as they are. Joins are made anew.
+
+Arguments: `ids` (list of whole number | text), `to` (whole number | text), `side` (text).
+
+Limits: `max_ids` 500.
+
+## extend_walls
+
+Extend walls up to the underside of a slab above them.
+
+Extend walls that create_wall made (ids, each an id, GlobalId or ref) up to the underside of the slab to (an id, GlobalId or ref of a slab create_slab made, on their storey or one above), which must lie above each wall and over it: each gets the height that takes its top to the slab, its openings staying where they are and within it, and an IfcRelConnectsElements from the wall to the slab, which replaces one the wall had to another slab or roof. A roof is refused for now, since its faces slope: change the walls' height with edit_element instead.
+
+Arguments: `ids` (list of whole number | text), `to` (whole number | text).
+
+Limits: `max_ids` 500, `min_wall_length` 0.01 m.
+
+## create_footings
+
+Put a strip footing under each of the walls given.
+
+Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall made (ids, each an id, GlobalId or ref): width wide and depth deep in metres, from the wall's start to its end, centred under the wall's body with its top at the wall's base, in the wall's storey, named name (null: Footing). Each wall given gets a ref to its footing, in the order given.
+
+Arguments: `ids` (list of whole number | text), `width` (number), `depth` (number), `name` (text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 
