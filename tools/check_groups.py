@@ -8,7 +8,10 @@ The app loads the start list (`full`, with the language files) at start and each
   - a module depends (define's list) on a module that is neither in the start list nor in its own group or a group it needs;
   - a module requires one at run time (D.require, D.has, and the module names that data/workspace and io/url-import look up)
     that is not loaded with it, unless its file awaits the very group that module is in (D.ensure([...]) or D.loadGroup('...')
-    naming it; a group that only needs that group does not count, so that the file names what it waits for);
+    naming it anywhere in the file), or the group is surely loaded where it is required: inside D.ensure([...], then) or a
+    .then(...) on it, or later in the same function than an awaited D.ensure or a ready('<group>') guard (which returns until
+    the group is loaded), each with the groups that group needs; a function whose every call is such a place counts too. The
+    places are found by matching brackets with comments, strings and regular expressions blanked, a heuristic;
   - the start list has a file that FORBIDDEN names (what the start must never load);
   - a module of the mobile page (MOBILE) depends on a module that is not in MOBILE.
 Run from the repo root: python tools/check_groups.py (exit code 0 when everything holds; -v lists the awaited requires too).
@@ -74,11 +77,232 @@ REQUIRE = re.compile(r"(?<![\w$.])(?:D|Dataspatium|globalThis\.Dataspatium)\.(re
 # Module names looked up through a helper or a table (data/workspace's optional() and importKind(), io/url-import's FORMAT_MODULES).
 LOOKUP = re.compile(r"(?:\boptional\(\s*'([^']+)'\s*\)|\bimportKind\([^,]+,\s*'([^']+)'|\bmodule:\s*'([^']+)')")
 ENSURE = re.compile(r"(?<![\w$])(?:D|Dataspatium)\.(?:ensure|loadGroup)\(\s*(\[[^\]]*\]|'[^']*')")
+# A guard that returns until the group is loaded and draws again once it is (ui/datasets/new-dataset's ready('<group>')).
+READY = re.compile(r"(?<![\w$.])ready\(\s*'([^']+)'\s*\)")
 GROUP = re.compile(r"\{\s*name:\s*'([^']+)',\s*needs:\s*\[([^\]]*)\],\s*scripts:\s*\[([^\]]*)\]\s*\}", re.S)
+# Words after which a / starts a regular expression, and before a ( that make the next { a statement's block, not a function's.
+REGEX_AFTER = {'return', 'typeof', 'case', 'in', 'of', 'void', 'delete', 'throw', 'else', 'do', 'yield', 'await', 'instanceof', 'new'}
+CONTROL = {'if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'typeof', 'await', 'in', 'of', 'new', 'void'}
+# How many callers deep a require in a helper is credited with the groups awaited where the helper is called.
+CALLER_DEPTH = 3
 
 
 def read(path: str) -> str:
     return io.open(path, encoding='utf-8').read()
+
+
+def mask(text: str) -> str:
+    """The text with the insides of comments, strings, template text and regular expressions blanked (same length, newlines kept),
+    so that brackets can be matched; the code inside a template's ${...} is kept."""
+    out = list(text)
+    n = len(text)
+    i = 0
+    braces = [0]  # open { per level; a new level starts in each ${ of a template
+    last = ''  # the last significant code character, or the last word
+
+    def blank(a: int, b: int) -> None:
+        for k in range(a, b):
+            if out[k] != '\n':
+                out[k] = ' '
+
+    def template(i: int) -> int:
+        """Blank template text from i (after the backtick) to the closing backtick or a ${; returns where code resumes."""
+        start = i
+        while i < n:
+            c = text[i]
+            if c == '\\':
+                i += 2
+                continue
+            if c == '`':
+                blank(start, i)
+                return i + 1
+            if c == '$' and i + 1 < n and text[i + 1] == '{':
+                blank(start, i)
+                braces.append(0)
+                return i + 2
+            i += 1
+        blank(start, n)
+        return n
+
+    while i < n:
+        c = text[i]
+        if c in ' \t\r\n':
+            i += 1
+            continue
+        if text.startswith('//', i):
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            blank(i, j)
+            i = j
+            continue
+        if text.startswith('/*', i):
+            j = text.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            blank(i, j)
+            i = j
+            continue
+        if c in '\'"':
+            j = i + 1
+            while j < n and text[j] != c and text[j] != '\n':
+                j += 2 if text[j] == '\\' else 1
+            blank(i + 1, min(j, n))
+            i = j + 1
+            last = c
+            continue
+        if c == '`':
+            i = template(i + 1)
+            last = '`'
+            continue
+        if c == '/' and (last == '' or last in '(,=:[!&|?{};+-*%<>~^' or last in REGEX_AFTER):
+            j = i + 1
+            klass = False
+            while j < n and text[j] != '\n':
+                if text[j] == '\\':
+                    j += 2
+                    continue
+                if text[j] == '[':
+                    klass = True
+                elif text[j] == ']':
+                    klass = False
+                elif text[j] == '/' and not klass:
+                    break
+                j += 1
+            if j < n and text[j] == '/':
+                blank(i + 1, j)
+                i = j + 1
+                last = '/'
+                continue
+        if c == '{':
+            braces[-1] += 1
+        elif c == '}':
+            if braces[-1] == 0 and len(braces) > 1:
+                braces.pop()
+                i = template(i + 1)
+                last = '`'
+                continue
+            braces[-1] -= 1
+        m = re.match(r'[\w$]+', text[i:i + 64])
+        if m:
+            last = m.group(0)
+            i += len(last)
+            continue
+        last = c
+        i += 1
+    return ''.join(out)
+
+
+class Shape:
+    """Where a file's brackets open and close, and which { blocks are function bodies (a heuristic on the masked text)."""
+
+    def __init__(self, text: str):
+        self.text = text
+        self.code = mask(text)
+        self.close: dict[int, int] = {}  # an opening ( [ { at i -> its closing bracket
+        self.open: dict[int, int] = {}  # and back
+        stack = []
+        for i, c in enumerate(self.code):
+            if c in '([{':
+                stack.append(i)
+            elif c in ')]}' and stack:
+                o = stack.pop()
+                self.close[o] = i
+                self.open[i] = o
+        self.functions = []  # (start, end, name) of each function body
+        for a, b in self.close.items():
+            if self.code[a] == '{':
+                name = self.function_name(a)
+                if name is not None:
+                    self.functions.append((a, b, name))
+        self.functions.sort()
+
+    def function_name(self, a: int) -> str | None:
+        """The name of the function whose body opens at a ('' when it has none); None when the block is not a function's body."""
+        before = self.code[max(0, a - 400):a].rstrip()
+        if before.endswith('=>'):
+            m = re.search(r'(?:([\w$]+)\s*[=:]\s*)?(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>$', before)
+            return (m.group(1) or '') if m else ''
+        if not before.endswith(')'):
+            return None
+        opening = self.open.get(a - (len(self.code[max(0, a - 400):a]) - len(before)) - 1)
+        if opening is None:
+            return None
+        m = re.search(r'(function\s*\*?\s*)?([\w$]*)\s*$', self.code[max(0, opening - 200):opening])
+        word = m.group(2)
+        if word in CONTROL:
+            return None
+        if m.group(1):
+            return word
+        if not word:
+            return None
+        return word  # a method: name(...) {
+
+    def function_at(self, pos: int) -> tuple[int, int, str] | None:
+        """The innermost function body around pos."""
+        found = None
+        for f in self.functions:
+            if f[0] > pos:
+                break
+            if f[1] > pos:
+                found = f
+        return found
+
+
+def awaited_spans(shape: Shape, closure: dict[str, set[str]]) -> list[tuple[int, int, set[str]]]:
+    """The spans of a file where groups are surely loaded, with the groups (each with the groups it needs): the arguments of
+    D.ensure([...], then) and a .then(...) on it; after an awaited D.ensure or a ready('<group>') guard, the rest of the function."""
+    text, code = shape.text, shape.code
+    spans = []
+    for m in list(ENSURE.finditer(text)) + list(READY.finditer(text)):
+        if code[m.start()] == ' ' or code[m.end() - 1] == ' ':
+            continue  # in a comment or a string
+        groups = set()
+        guard = m.re is READY
+        for g in [m.group(1)] if guard else re.findall(r"'([^']+)'", m.group(1)):
+            groups |= closure.get(g, set())
+        if not groups:
+            continue
+        opening = text.index('(', m.start())
+        end = shape.close.get(opening)
+        if end is None:
+            continue
+        spans.append((opening, end, groups))
+        then = re.match(r'\s*\.\s*then\s*\(', code[end + 1:])
+        if then:
+            o = end + then.end()
+            if o in shape.close:
+                spans.append((o, shape.close[o], groups))
+        if guard or re.search(r'(?<![\w$])await\s*$', code[max(0, m.start() - 40):m.start()]):
+            f = shape.function_at(m.start())
+            if f:
+                spans.append((end, f[1], groups))
+    return spans
+
+
+def awaited_at(shape: Shape, spans: list, pos: int, depth: int = CALLER_DEPTH) -> set[str]:
+    """The groups surely loaded at pos: the spans around it, else what every call of its named function has (a few callers deep)."""
+    here = set()
+    for a, b, groups in spans:
+        if a < pos < b:
+            here |= groups
+    if depth == 0:
+        return here
+    f = shape.function_at(pos)
+    if not f or not f[2]:
+        return here
+    calls = []
+    for c in re.finditer(r'(?<![\w$.])%s\s*\(' % re.escape(f[2]), shape.code):
+        end = shape.close.get(c.end() - 1, -1)
+        if re.search(r'function\s*\*?\s*$', shape.code[max(0, c.start() - 40):c.start()]) or re.match(r'\s*\{', shape.code[end + 1:]):
+            continue  # the definition, not a call
+        if not f[0] < c.start() < f[1]:  # recursive calls say nothing
+            calls.append(c.start())
+    if not calls:
+        return here
+    common = None
+    for c in calls:
+        got = awaited_at(shape, spans, c, depth - 1)
+        common = got if common is None else common & got
+    return here | (common or set())
 
 
 def between(text: str, start: str, end: str) -> str:
@@ -105,16 +329,18 @@ def parse_file(path: str) -> dict:
     text = read(path)
     defines = [(name, re.findall(r"'([^']+)'", deps or '')) for name, deps in DEFINE.findall(text)]
     lines = text.split('\n')
-    uses = []
+    uses = []  # (line, kind, module, offset in the text)
+    offset = 0
     for no, line in enumerate(lines, 1):
-        for kind, name in REQUIRE.findall(line):
-            uses.append((no, kind, name))
-        for found in LOOKUP.findall(line):
-            uses.append((no, 'lookup', next(x for x in found if x)))
+        for m in REQUIRE.finditer(line):
+            uses.append((no, m.group(1), m.group(2), offset + m.start()))
+        for m in LOOKUP.finditer(line):
+            uses.append((no, 'lookup', next(x for x in m.groups() if x), offset + m.start()))
+        offset += len(line) + 1
     ensured = set()
     for arg in ENSURE.findall(text):
         ensured.update(re.findall(r"'([^']+)'", arg))
-    return {'defines': defines, 'uses': uses, 'ensured': ensured, 'size': os.path.getsize(path)}
+    return {'defines': defines, 'uses': uses, 'ensured': ensured, 'text': text, 'size': os.path.getsize(path)}
 
 
 def main(argv: list[str]) -> int:
@@ -183,7 +409,8 @@ def main(argv: list[str]) -> int:
                 errors.append('%s awaits the group %s, which src/boot.js does not have' % (p, g))
                 continue
             lazy |= {g}
-        for no, kind, target in f['uses']:
+        spans = None
+        for no, kind, target, pos in f['uses']:
             if target not in module_list:
                 if kind == 'require' and not target.startswith('tests/'):
                     errors.append('%s:%d requires %s, which no listed file defines' % (p, no, target))
@@ -193,6 +420,12 @@ def main(argv: list[str]) -> int:
                 continue
             if group in lazy:
                 awaited.append('%s:%d %s %s (%s)' % (p, no, kind, target, group))
+                continue
+            if spans is None:
+                shape = Shape(f['text'])
+                spans = awaited_spans(shape, closure)
+            if group in awaited_at(shape, spans, pos):
+                awaited.append('%s:%d %s %s (%s, through the groups awaited there)' % (p, no, kind, target, group))
                 continue
             errors.append('%s:%d (%s) %s %s, which is in the group %s: await it with D.ensure([\'%s\'], ...) in the file, or move it'
                           % (p, no, label, 'requires' if kind == 'require' else ('checks for' if kind == 'has' else 'looks up'), target, group, group))
