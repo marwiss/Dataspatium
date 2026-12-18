@@ -135,6 +135,73 @@
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Dela, Slå ihop, Vänd, Justera, Förläng and Grundsula take walls by clicks and make the wall steps (K1, PLAN 15 b)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    const t = D.require('ui/i18n').t;
+    if (!ds) ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    const storeys = (await datasets.get(ds.id)).model.storeys;
+    const at = { '500,500': 42, '600,600': 43, '700,700': 44 };
+    const view = { picked: [], tool: null,
+      rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => at[x + ',' + y] || null, axisOf: (id) => (id === 42 ? [[0, 0], [6, 0]] : id === 43 ? [[6, 0], [10, 0]] : null),
+      cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, mode: 'change', preview: () => {} });
+    document.body.appendChild(panel.el);
+    let marked = [];
+    const bar = tools.create({ handle: () => view, storeys: () => storeys, add: (name, args) => panel.add(name, args), marked: () => marked });
+    document.body.appendChild(bar.el);
+    const last = (tool) => panel.state.changeset.ops.filter((op) => op.tool === tool).pop();
+    const hint = () => bar.el.querySelector('[data-model-tools-hint]').textContent;
+    try {
+      for (const name of ['split', 'merge', 'flip', 'align', 'extend', 'footing']) assert.ok(bar.el.querySelector(`[data-model-tool="${name}"]`) && t(`model.edit.tool.${name}.tip`) !== `model.edit.tool.${name}.tip`, name + ' has a button with a tip');
+      bar.use('split');
+      assert.equal(hint(), t('model.edit.split.pick'));
+      bar.tool.click(500, 500, {});
+      assert.deepEqual(view.picked, [42]);
+      assert.equal(hint(), t('model.edit.split.second'));
+      bar.tool.click(25, 1, {});
+      const split = last('split_wall');
+      assert.ok(split && split.id === 42 && split.at === 2.5 && split.ref, 'split 2.5 m from its start: ' + JSON.stringify(split));
+      bar.tool.click(500, 500, {}); bar.tool.click(90, 0, {});
+      assert.equal(bar.el.querySelector('[data-model-tools-error]').textContent, t('model.edit.split.outside'), 'a point beyond the wall');
+      bar.use('merge');
+      bar.tool.click(500, 500, {}); bar.tool.click(600, 600, {});
+      assert.deepEqual(last('merge_walls').ids, [42, 43], 'the first clicked stays');
+      bar.use('flip');
+      bar.tool.click(600, 600, {});
+      const flip = last('mirror_elements');
+      assert.ok(flip && flip.ids.join() === '43' && flip.start.join() === '6,0' && flip.end.join() === '10,0', 'mirrored across its own axis: ' + JSON.stringify(flip));
+      bar.use('align');
+      const side = bar.el.querySelector('[data-model-tools-side]');
+      assert.ok(side, 'Sida for Justera');
+      side.value = 'left'; side.dispatchEvent(new Event('change', { bubbles: true }));
+      marked = [42, 43];
+      bar.tool.click(500, 500, {}); bar.tool.click(600, 600, {});
+      const align = last('align_walls');
+      assert.ok(align && align.to === 42 && align.ids.join() === '43' && align.side === 'left', 'the marked walls but the one aligned with: ' + JSON.stringify(align));
+      bar.use('extend');
+      bar.tool.click(600, 600, {});
+      assert.deepEqual(view.picked, [42, 43], 'the marked walls, the one clicked among them');
+      assert.equal(hint(), t('model.edit.extend.second'));
+      bar.tool.click(700, 700, {});
+      const extend = last('extend_walls');
+      assert.ok(extend && extend.ids.join() === '42,43' && extend.to === 44, JSON.stringify(extend));
+      bar.use('footing');
+      const width = bar.el.querySelector('[data-model-tools-footing="width"]');
+      width.value = '0.8'; width.dispatchEvent(new Event('change', { bubbles: true }));
+      marked = [];
+      bar.tool.click(500, 500, {});
+      const footing = last('create_footings');
+      assert.ok(footing && footing.ids.join() === '42' && footing.width === 0.8 && footing.depth === 0.4 && footing.refs.length === 1, JSON.stringify(footing));
+      const noAxis = Object.assign({}, view, { axisOf: undefined });
+      const bar3d = tools.create({ handle: () => noAxis, storeys: () => storeys, add: (name, args) => panel.add(name, args) });
+      bar3d.use('flip'); bar3d.tool.click(500, 500, {});
+      assert.equal(bar3d.el.querySelector('[data-model-tools-error]').textContent, t('model.edit.walls.plan'), 'in 3D Vänd asks for the plan');
+      bar3d.destroy();
+    } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const writeTools = D.require('ai/write-tools');

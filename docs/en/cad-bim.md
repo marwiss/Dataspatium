@@ -1493,12 +1493,17 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
   with the same point twice, so that the copies stay where the originals stood, and then mirror the originals.
 - **Ends** (in plan): click a wall, then near the end to move and where it should go (`edit_element` with `start` or `end`). The
   wall's openings stay along it and must fit, and the wall is joined anew.
-- **Splitting, merging, aligning and extending walls and putting footings under them** is done through the AI panel or code for now. `split_wall` splits a wall in two at a distance from
+- **Split, Merge, Flip, Align, Extend and Footing** (the wall tools): *Split* takes a wall in plan and then the point where it
+  is split; *Merge* the wall that stays and then the other; *Flip* mirrors a wall in plan about its own axis, so that it runs the
+  other way with its layers on the other side; *Align* takes the side chosen (left, centre or right), the wall to align with and
+  then the walls to move; *Extend* takes the walls and then the slab above; *Footing* puts a strip footing of the width and depth
+  chosen under the wall clicked. *Align*, *Extend* and *Footing* take the marked walls when the one clicked is among them. The same
+  steps are there for the AI panel and code. `split_wall` splits a wall in two at a distance from
   its start: the wall keeps its GlobalId and runs to the split, and the new part runs from there to the end with the same type,
   layers, height and storey. Openings after the split follow the new part, and an opening that would cross the split makes the step
   refused. `merge_walls` merges two walls that lie on one line, run the same way, meet end to end and have the same storey,
   thickness, height and type: the first keeps its GlobalId and gets the whole length and the other's openings, and the other is
-  removed. If the other runs the other way, mirror it about its own axis first. `align_walls` moves walls parallel to another wall
+  removed. If the other runs the other way, flip it first with *Flip*. `align_walls` moves walls parallel to another wall
   on the same storey across their axes, so that their face to the left or right of that wall (seen from its start toward its end),
   or their centre, lines up with that wall's; for walls drawn counter-clockwise around a building, right is outside.
   `extend_walls` extends walls up to the underside of a slab above them and connects each wall to the slab with IFC's own
