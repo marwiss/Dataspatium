@@ -476,7 +476,7 @@ MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStru
 RETURN s.Name, count(*) AS elements
 ```
 
-The schema (IFC2X3, IFC4 and IFC 4.3) is read from IFClite's schema tables, which come with the app; IFC4X1 and IFC4X2 are read as
+The schema (IFC2X3, IFC4 and IFC 4.3) is read from IFClite's schema tables, which come with the app in its validation; IFC4X1 and IFC4X2 are read as
 IFC 4.3. The graph is a snapshot: when the model changes, make the graph again.
 
 ## IfcOpenShell in the app
@@ -493,7 +493,11 @@ AGPL-3.0-or-later (see *Licences*).
 **In Analyse, the Quantities tab**, an IFC model has five more tools:
 
 - **Validation** checks the model against its IFC schema: attributes, types and references, optionally the schema's rules too.
-  The findings can be saved as a dataset.
+  The findings can be saved as a dataset. Under *Engine* you choose what checks: *IFClite* does it in the browser without Python,
+  with every rule of the EXPRESS schemas of IFC2X3, IFC4 and IFC 4.3 (WHERE, UNIQUE, INVERSE and global rules), and *IfcOpenShell*
+  does it in Python, which is fetched the first time. IFClite is the default. On 142 real files both gave the same findings for
+  every rule, except that IfcOpenShell wrongly fails the weights of rational B-spline surfaces and that IFClite also finds the same
+  point twice in a list that requires unique points. Other schemas, such as the drafts of IFC 4.3, are checked by IfcOpenShell only.
 - **Spatial structure** shows project, site, building, storeys and spaces as a tree with the number of elements per part.
 - **Property sets** gives every property set of an element type as one wide table: a row per element, a column per property
   (`Set.Property`), optionally the quantity sets too.

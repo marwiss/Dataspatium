@@ -5,12 +5,13 @@
  * and kind (net before plain before gross, so that a wall is not counted twice), or are measured on the triangles of
  * the geometry when the file has none. Also a list of every quantity name, the values of a property, and the counts
  * of entity types. For a DXF drawing: count, length and area per layer and type. SQL does the work in the engine's
- * worker; measuring on the geometry runs engines/ifc in its worker.
+ * worker; measuring on the geometry runs engines/ifc in its worker. The check against the schema runs IFClite's validation in a worker
+ * (data/ifc-step), or IfcOpenShell in Python when that is chosen.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/model', ['data/datasets', 'data/model', 'viz/model-draw'], (datasets, model, draw) => {
+  D.define('analysis/model', ['data/datasets', 'data/model', 'viz/model-draw', 'data/ifc-step'], (datasets, model, draw, ifcStep) => {
     const IFC_GROUPS = ['typ', 'vaning', 'material', 'typnamn', 'klassificering'];
     const DXF_GROUPS = ['lager', 'typ'];
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -121,6 +122,27 @@
       const list = (meta && meta.model && meta.model.types) || [];
       return { columns: [col('typ', 'text'), col('antal', 'integer')], rows: list.map((x) => [x.name, x.count]) };
     }
-    return { IFC_GROUPS, DXF_GROUPS, IFC_TOOLS, fromFile, fromGeometry, quantityList, propertyNames, propertyValues, drawing, entityTypes, ifcTool };
+    /** The engines of the check against the schema: IFClite's validation in the browser first, IfcOpenShell in Python. */
+    const VALIDATORS = ['ifclite', 'ifcopenshell'];
+    /**
+     * The model's file against its schema with IFClite's validation, without Python, in the columns of IfcOpenShell's (niva, typ, id,
+     * guid, attribut, meddelande) and with the finding's category and rule. `rules` also tries every WHERE, UNIQUE and global rule.
+     * @param {string} id @param {{rules?: boolean}} [params]
+     * @returns {Promise<{columns: any[], rows: any[][], total: number, summary: any}>}
+     */
+    async function schemaCheck(id, params = {}) {
+      const file = await model.original(id);
+      if (!file) throw new Error(D.t('model.err.nofile'));
+      const rep = await ifcStep.validate(file.bytes, { rules: !!params.rules });
+      if (rep.schema === 'unsupported') throw new Error(D.t('model.validate.err.schema', { schema: rep.identifiers.join(', ') || '?' }));
+      return {
+        columns: [col('niva', 'text'), col('kategori', 'text'), col('regel', 'text'), col('typ', 'text'), col('id', 'integer'), col('guid', 'text'),
+          col('attribut', 'text'), col('meddelande', 'text')],
+        rows: rep.findings.map((f) => [f.category === 'evaluation_error' ? 'warning' : 'error', f.category, f.rule, f.entity, f.id, f.guid, f.attribute || f.rule, f.message]),
+        total: rep.total,
+        summary: { schema: rep.schema, file: String(rep.identifiers[0] || '').toUpperCase(), instances: rep.instances, shown: rep.findings.length },
+      };
+    }
+    return { IFC_GROUPS, DXF_GROUPS, IFC_TOOLS, VALIDATORS, fromFile, fromGeometry, quantityList, propertyNames, propertyValues, drawing, entityTypes, ifcTool, schemaCheck };
   });
 })();

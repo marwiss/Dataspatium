@@ -38,7 +38,7 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: false, ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
+      const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: true, validator: 'ifclite', ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
         graph: { busy: false, progress: '', error: '', result: /** @type {any} */ (null), resultFor: '' },
         clash: { typeA: '', other: '', typeB: '', mode: 'intersection', tolerance: 2, clearance: 50, busy: false, progress: '', error: '', result: null, resultFor: '', where: 'here' } };
       let fieldsEl = null; let resultEl = null; let seq = 0;
@@ -107,10 +107,13 @@
               select(t('model.group.second'), groupOpts(true), s.igroup2, (v) => { s.igroup2 = v; run(); })));
           }
         } else if (s.tool === 'validate') {
+          // IFClite's validation runs in the browser without Python; IfcOpenShell stays a choice while the two are compared (F566).
           const sw = /** @type {any} */ (h('dm-switch', { label: t('model.validate.express'), 'data-ifc-express': '' }));
           sw.checked = s.express;
           sw.addEventListener('change', () => { s.express = sw.checked; run(); });
-          parts.push(h('div', { class: 'dm-row-wrap' }, sw, h('span', { class: 'dm-help', text: t('model.ifc.python.note') })));
+          parts.push(h('div', { class: 'dm-row-wrap' },
+            select(t('model.validate.engine'), analysis.VALIDATORS.map((v) => ({ value: v, label: t('model.validate.engine.' + v) })), s.validator, (v) => { s.validator = v; renderFields(); run(); }, { 'data-ifc-validator': '', title: t('model.validate.engine.hint') }),
+            sw, h('span', { class: 'dm-help', text: t(s.validator === 'ifclite' ? 'model.validate.ifclite.note' : 'model.ifc.python.note') })));
         } else if (s.tool === 'ids') {
           // The IDS file stays in the browser: it is written into Python's file system when the check runs.
           const input = /** @type {any} */ (h('input', { type: 'file', accept: '.ids,.xml', hidden: '', 'data-ifc-ids-input': '' }));
@@ -217,6 +220,13 @@
           } else if (s.tool === 'properties') {
             if (!s.property) out = { columns: [], rows: [], note: t('model.properties.none') };
             else { const [set, name] = JSON.parse(s.property); out = await analysis.propertyValues(ds.id, set, name); out.note = `${set} · ${name}`; }
+          } else if (s.tool === 'validate' && s.validator === 'ifclite') {
+            replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.validate.progress') }));
+            out = await analysis.schemaCheck(ds.id, { rules: s.express });
+            const validation = D.require('data/ifc-validation');
+            validation.record(ds.id, 'schema', validation.localResult('validate', out, { express: s.express })).catch((err) => D.log('validation', err));
+            out.note = t(out.total > out.rows.length ? 'model.validate.note.more' : 'model.ifc.note.validate', { n: i18n.formatNumber(out.total), shown: i18n.formatNumber(out.rows.length) })
+              + ' · ' + t(out.summary.file && out.summary.file !== out.summary.schema.toUpperCase() ? 'model.validate.note.tables' : 'model.validate.note.schema', { schema: out.summary.schema, file: out.summary.file });
           } else if (analysis.IFC_TOOLS.includes(s.tool)) {
             // In Python with IfcOpenShell: the first time Python starts and the wheels are fetched after consent.
             if (s.tool === 'select' && !s.query.trim()) out = { columns: [], rows: [], note: t('model.select.empty') };

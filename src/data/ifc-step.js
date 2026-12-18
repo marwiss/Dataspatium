@@ -9,7 +9,8 @@
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
  * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf), and for a library
- * of types (data/type-library) its types (typesOf). The IFC graph (graphOf, IB-07) reads IFClite's schema tables in a worker of its own.
+ * of types (data/type-library) its types (typesOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
+ * (validateOf) use IFClite's validation, with its schema tables, in a worker of their own.
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
  */
@@ -1642,7 +1643,7 @@
     }
 
     // ---- the IFC graph in the browser (IB-07) --------------------------------------------------------------------------------
-    // The graph IFC-DB keeps in a server's database, worked out here from IFClite's schema tables (vendor ifc-lite-schema, whose
+    // The graph IFC-DB keeps in a server's database, worked out here from IFClite's schema tables (vendor ifc-lite-validate, whose
     // classic script goes first in this worker's source when it makes a graph): every instance that is not geometry becomes a node
     // with its class and all its supertypes as labels, every reference a relationship named after its attribute in upper case with
     // underscores (with `position`), every inverse attribute a relationship the other way. A reference to geometry, which stays
@@ -1762,6 +1763,31 @@
       return { schema: String(meta.typePrefix || meta.name), fileSchema: fileSchema, nodes: nodes, edges: edges, lines: f.count, skipped: skipped, unknown: unknown };
     }
 
+    // ---- the schema's rules without Python -----------------------------------------------------------------------------------------
+    // IFClite's validation (the same classic script) tries the file against every rule of its EXPRESS schema and reports in the
+    // categories of IfcOpenShell's validation (schema, simpletype_rule, entity_rule, unique_rule, global_rule, header,
+    // evaluation_error). `rules: false` keeps to the schema itself and the header. A finding gets its instance's GlobalId when it has one.
+    var VALIDATE_MAX = 20000;
+    function validateOf(V, buffer, options) {
+      var b = new Uint8Array(buffer);
+      var f = scan(b, function () {});
+      var text = new TextDecoder('utf-8').decode(b);
+      return V.validateStepText(text, options.rules === false ? { categories: ['schema', 'header'] } : {}).then(function (rep) {
+        var guidOf = function (id) {
+          var k = id === undefined || id === null ? undefined : f.indexOf[id];
+          if (k === undefined) return null;
+          var g = argsOf(f, k)[0];
+          return typeof g === 'string' && /^[0-9A-Za-z_$]{22}$/.test(g) ? g : null;
+        };
+        var findings = rep.findings.slice(0, VALIDATE_MAX).map(function (x) {
+          return { category: x.category, rule: x.rule || null, id: x.instance === undefined ? null : x.instance, entity: x.entity || null,
+            guid: guidOf(x.instance), attribute: x.attribute || null, message: String(x.message || '').slice(0, 1000) };
+        });
+        return { schema: rep.schema, schemaNote: rep.schemaNote || null, identifiers: rep.schemaIdentifiers || [], valid: !!rep.valid,
+          total: rep.findings.length, findings: findings, instances: rep.stats ? rep.stats.instances : 0 };
+      });
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1788,10 +1814,14 @@
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
           self.postMessage({ id: msg.id, ok: true, result: personalOf(scan(new Uint8Array(msg.bytes), report)) });
-        } else if (msg.type === 'graph') {
-          var tables = self[msg.tables];
-          if (!tables || !tables.META) throw new Error('the schema tables are not loaded in this worker');
-          self.postMessage({ id: msg.id, ok: true, result: graphOf(scan(new Uint8Array(msg.bytes), function () {}), tables.META, msg.options || {}, report) });
+        } else if (msg.type === 'graph' || msg.type === 'validate') {
+          var V = self.IfcLiteValidate;
+          if (!V) throw new Error("IFClite's validation is not loaded in this worker");
+          var done = function (result) { self.postMessage({ id: msg.id, ok: true, result: result }); };
+          var failed = function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); };
+          (msg.type === 'graph'
+            ? V.loadSchema(msg.release).then(function (schema) { return graphOf(scan(new Uint8Array(msg.bytes), function () {}), schema.meta, msg.options || {}, report); })
+            : Promise.resolve().then(function () { return validateOf(V, msg.bytes, msg.options || {}); })).then(done, failed);
         } else if (msg.type === 'tables') {
           var t = tablesOf(scan(new Uint8Array(msg.bytes), report), report);
           parts = { queue: [['elements', t.elements], ['properties', t.properties], ['quantities', t.quantities], ['entities', t.entities]], at: 0, summary: t.summary };
@@ -1960,37 +1990,60 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'controlplan', bytes: copy, guid: guid ? String(guid) : '', owned: !!options.owned }, null, [copy]);
     }
-    /** IFClite's schema tables (vendor ifc-lite-schema) by the start of a file's schema name; IFC 4.3's also for IFC4X1 and IFC4X2, as web-ifc did. */
-    const GRAPH_SCHEMAS = [['IFC2X3', 'ifc2x3', 'IfcLiteSchemaIfc2x3'], ['IFC4X', 'ifc4x3', 'IfcLiteSchemaIfc4x3'], ['IFC4', 'ifc4', 'IfcLiteSchemaIfc4']];
+    /** The release of IFClite's tables (vendor ifc-lite-validate) for the graph, by the start of a file's schema name; IFC 4.3's also for IFC4X1 and IFC4X2, as web-ifc did. */
+    const GRAPH_SCHEMAS = [['IFC2X3', 'IFC2X3'], ['IFC4X', 'IFC4X3'], ['IFC4', 'IFC4']];
+    /** A file's FILE_SCHEMA name in upper case, and whether it is a STEP file at all. @param {Uint8Array} bytes */
+    function fileSchemaOf(bytes) {
+      const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 65536)));
+      return { name: ((/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(head) || [])[1] || '').toUpperCase(), step: /ISO-10303-21/.test(head.slice(0, 2048)) };
+    }
+    /**
+     * One job in a worker of its own whose source begins with IFClite's validation (its classic script, 3.6 MB, with the tables
+     * and rules of the three schemas), so that the reader's worker stays small; the worker ends with the job.
+     * @param {string} type @param {Uint8Array} bytes @param {object} fields @param {((p: any) => void)|undefined} onProgress @param {string} name
+     */
+    async function withValidation(type, bytes, fields, onProgress, name) {
+      const source = (await D.assets.loadText('ifc-lite-validate/validate.js')) + '\n' + D.workers.functionSource(dataspatiumIfcStepWorker);
+      const own = D.workers.create({ namespace: 'ifc-step', source, name });
+      try {
+        return await new Promise((resolve, reject) => {
+          const copy = bytes.slice().buffer;
+          own.onmessage = (ev) => {
+            const msg = ev.data || {};
+            if (msg.ready) { own.postMessage(Object.assign({ id: 1, type, bytes: copy }, fields), [copy]); return; }
+            if (msg.progress !== undefined) { if (onProgress) onProgress(msg.progress); return; }
+            if (msg.ok) resolve(msg.result);
+            else reject(msg.error === 'notifc' ? new Error(D.t('model.err.notifc')) : new Error(msg.error));
+          };
+          own.onerror = (ev) => reject(new Error(String((ev && ev.message) || name)));
+        });
+      } finally { own.terminate(); }
+    }
     /**
      * The IFC graph of a file as IFC-DB keeps it in a server's database (IB-07), from IFClite's schema tables for the file's schema
-     * (IFC2X3, IFC4 or IFC 4.3), in a worker of its own whose source begins with the tables' classic script: nodes with all their
-     * labels and properties, and relationships both ways.
+     * (IFC2X3, IFC4 or IFC 4.3): nodes with all their labels and properties, and relationships both ways.
      * @param {Uint8Array} bytes
      * @param {{modelId?: string, geometry?: string[], onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
      *   `geometry`: the classes left out with their subclasses (data/ifc-graph GEOMETRY_LABELS)
      * @returns {Promise<{schema: string, fileSchema: string, nodes: any[], edges: any[], lines: number, skipped: number, unknown: number}>}
      */
     async function graph(bytes, options = {}) {
-      const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 65536)));
-      const name = ((/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(head) || [])[1] || '').toUpperCase();
-      const tables = GRAPH_SCHEMAS.find((s) => name.startsWith(s[0]));
-      if (!tables) throw new Error(D.t(/ISO-10303-21/.test(head.slice(0, 2048)) ? 'model.graph.err.schema' : 'model.err.notifc', { schema: name || '?' }));
-      const source = (await D.assets.loadText(`ifc-lite-schema/${tables[1]}.js`)) + '\n' + D.workers.functionSource(dataspatiumIfcStepWorker);
-      const own = D.workers.create({ namespace: 'ifc-step', source, name: 'ifc-graph' });
-      try {
-        return await new Promise((resolve, reject) => {
-          const copy = bytes.slice().buffer;
-          own.onmessage = (ev) => {
-            const msg = ev.data || {};
-            if (msg.ready) { own.postMessage({ id: 1, type: 'graph', tables: tables[2], bytes: copy, options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, [copy]); return; }
-            if (msg.progress !== undefined) { if (options.onProgress) options.onProgress(msg.progress); return; }
-            if (msg.ok) resolve(msg.result);
-            else reject(msg.error === 'notifc' ? new Error(D.t('model.err.notifc')) : new Error(msg.error));
-          };
-          own.onerror = (ev) => reject(new Error(String((ev && ev.message) || 'IFC graph')));
-        });
-      } finally { own.terminate(); }
+      const file = fileSchemaOf(bytes);
+      const release = GRAPH_SCHEMAS.find((x) => file.name.startsWith(x[0]));
+      if (!release) throw new Error(D.t(file.step ? 'model.graph.err.schema' : 'model.err.notifc', { schema: file.name || '?' }));
+      return withValidation('graph', bytes, { release: release[1], options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, options.onProgress, 'ifc-graph');
+    }
+    /**
+     * A model's file tried against its EXPRESS schema with IFClite's validation, without Python: every WHERE, UNIQUE, INVERSE and
+     * global rule of IFC2X3, IFC4 or IFC 4.3 (IFC4X3_ADD1 and ADD2 too) and the schema itself (types, counts, mandatory attributes,
+     * GlobalIds). Another schema gives `schema: 'unsupported'` with one finding. At most 20 000 findings are returned; `total` counts all.
+     * @param {Uint8Array} bytes @param {{rules?: boolean}} [options] `rules: false` keeps to the schema itself and the header
+     * @returns {Promise<{schema: string, schemaNote: string|null, identifiers: string[], valid: boolean, total: number, instances: number,
+     *   findings: {category: string, rule: string|null, id: number|null, entity: string|null, guid: string|null, attribute: string|null, message: string}[]}>}
+     */
+    async function validate(bytes, options = {}) {
+      if (!fileSchemaOf(bytes).step) throw new Error(D.t('model.err.notifc'));
+      return withValidation('validate', bytes, { options: { rules: options.rules !== false } }, undefined, 'ifc-validate');
     }
     /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
     const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
@@ -2061,6 +2114,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, graph, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
+    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();

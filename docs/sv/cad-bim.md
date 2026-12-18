@@ -465,7 +465,7 @@ MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStru
 RETURN s.Name, count(*) AS byggdelar
 ```
 
-Schemat (IFC2X3, IFC4 och IFC 4.3) läses ur IFClites schematabeller, som följer med appen; IFC4X1 och IFC4X2 läses som IFC 4.3.
+Schemat (IFC2X3, IFC4 och IFC 4.3) läses ur IFClites schematabeller, som följer med appen i dess validering; IFC4X1 och IFC4X2 läses som IFC 4.3.
 Grafen är en ögonblicksbild: ändras modellen gör du grafen igen.
 
 ## IfcOpenShell i appen
@@ -481,7 +481,11 @@ servern. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, license
 **I Analysera, fliken Mängder**, har en IFC-modell fem verktyg till:
 
 - **Validering** kontrollerar modellen mot sitt IFC-schema: attribut, typer och referenser, valfritt även schemats regler.
-  Fynden kan sparas som datamängd.
+  Fynden kan sparas som datamängd. Under *Motor* väljer du vem som prövar: *IFClite* gör det i webbläsaren utan Python, med alla
+  regler i EXPRESS-schemana för IFC2X3, IFC4 och IFC 4.3 (WHERE-, UNIQUE-, INVERSE- och globala regler), och *IfcOpenShell* gör det
+  i Python, som hämtas första gången. IFClite är förvalt. På 142 riktiga filer gav båda samma fynd för varje regel, utom att
+  IfcOpenShell felaktigt underkänner vikterna i rationella B-spline-ytor och att IFClite dessutom hittar samma punkt två gånger i
+  en lista som kräver unika punkter. Andra scheman, till exempel utkasten till IFC 4.3, prövas bara av IfcOpenShell.
 - **Rumslig struktur** visar projekt, tomt, byggnad, våningar och rum som ett träd med antal element per del.
 - **Egenskapsmängder** ger alla egenskapsmängder för en elementtyp som en bred tabell: en rad per element, en kolumn per
   egenskap (`Uppsättning.Egenskap`), valfritt även mängdsatserna.

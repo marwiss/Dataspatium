@@ -128,6 +128,7 @@
     'model-material.test.js': 0.0,
     'manage.test.js': 0.1,
     'ifc-graph.test.js': 0.4,
+    'ifc-validate.test.js': 0.3,
     'bcf21.test.js': 0.3,
     'bcf-xml.test.js': 0.2,
     'ifc-validation.test.js': 2.4,
