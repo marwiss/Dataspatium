@@ -274,7 +274,7 @@
     const args = { wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', type: null };
     const recess = writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: 'Right', depth: 0.05 }));
     assert.ok(recess.ok && recess.ref === 'new-2', JSON.stringify(recess));
-    assert.equal(JSON.stringify(cs.ops[2]), JSON.stringify({ tool: 'create_opening', wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', side: 'right', depth: 0.05 }), 'side and depth on the step');
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[2]), JSON.stringify({ tool: 'create_opening', wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', side: 'right', depth: 0.05 }), 'side and depth on the step');
     assert.ok(writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: null, depth: 0.1 })).ok && cs.ops[3].side === 'left', 'side null: the left face');
     assert.ok(writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: 'right', depth: null })).ok && !('depth' in cs.ops[4]) && !('side' in cs.ops[4]), 'an opening through the wall, as before');
     assert.ok(refused('create_opening', Object.assign({}, args, { fill: 'door', depth: 0.05 })).includes('holds no door or window'), 'a recess with a door');
