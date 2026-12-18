@@ -1437,6 +1437,15 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
   vart och ett med material, tjocklek och kategori, i tur och ordning (IFC:s `IfcMaterialLayerSet` på typen), och raden visar den
   totala tjockleken. En grundläggnings-, pelar- eller balktyp får ett material och en rektangel med bredd och djup (eller höjd),
   som `IfcMaterialProfileSet`; *Grundsula* drar den längs väggarna. Typen väljs genast under *Typ* för sitt verktyg.
+- **Egenskapsmallar**: en egen egenskapsuppsättning som mall, för egenskaper som IFC:s egna uppsättningar (Pset_…) saknar plats för;
+  använd dem först. Panelen listar modellens egna mallar, lästa ur filen, och pennan tar in en i formuläret för att ändra den eller
+  lägga till egenskaper. Ge uppsättningen ett namn av formen land-ursprung-projekt_Namn, till exempel `SE-ACME-42_Stadning` (aldrig
+  Pset_ eller Qto_, som är buildingSMART:s), en beskrivning, vad den **Gäller** (*Förekomst*, *Typ* eller *Typ som förekomsten kan
+  ändra*, som är standard) och **Klass**, de IFC-klasser den gäller, till exempel `IfcSpace` eller `IfcDoor/GATE` (tomt för alla).
+  Varje egenskap får ett namn i PascalCase, en beskrivning, ett **Slag av värde** (text, lång text, ja eller nej, heltal, tal,
+  längd, area eller volym) och för en text de **Värden** den får ta, åtskilda med komma. *Lägg i Ändringar* gör mallen till ett
+  steg (`define_pset_template`): en `IfcPropertySetTemplate` i modellens `IfcProjectLibrary`. När ändringarna är godkända erbjuder
+  *Ändra* (se nedan) mallens egenskaper för de element den gäller, och värdena kontrolleras mot mallen.
 - **Ny våning** (plustecknet vid *Våning*): ett namn och en höjd i meter över projektets nollnivå, negativ för en källare, blir ett
   steg i ändringssetet (`create_storeys_and_grid`). Verktygen modellerar på den nya våningen direkt, och den står som *(ny)* i
   listan tills ändringssetet är godkänt. Planvyn visar den först efter godkännandet.
@@ -1581,7 +1590,9 @@ lämnar som det är ändras inte.
   IfcOpenShells mallar erbjuder Pset_Risk för klassen, det vill säga i IFC 4.3; i IFC4 gäller uppsättningen bara processer.
 - **Uppsättning**, **Egenskap** och **Värde**: en egenskap ur IfcOpenShells mallar för klassen, med ja eller nej, ett av mallens
   värden, ett tal utan enhet eller en text, eller i en *Egen uppsättning* med eget namn, till exempel `SE-ACME-42_Akustik`
-  (`set_properties`). IsExternal på väggar, dörrar, fönster och tak erbjuds inte, eftersom appen sätter den ur topologin.
+  (`set_properties`). Modellens egna mallar (*Egenskapsmallar* ovan) som gäller elementet står också i listan, märkta *egen mall*,
+  med sina egenskaper som ja eller nej, ett av mallens värden, ett tal eller en text. IsExternal på väggar, dörrar, fönster och
+  tak erbjuds inte, eftersom appen sätter den ur topologin.
 - **Klassificering**: elementets klasser står på en rad, och de som kommer från typen är märkta. En ny klass får **System**, **Kod**
   och **Klass** (`set_classification`). Systemet väljs bland modellens eller skrivs som *Nytt system*, ett system per tabell med
   Praxis namn `[system]_[tabell]`, till exempel `CoClass_KO`. **Klassa** lägger klassen på *Typen* när elementet har en, så att alla

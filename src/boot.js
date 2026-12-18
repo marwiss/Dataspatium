@@ -697,6 +697,7 @@
       'src/ui/bearbeta/type-gallery.js',
       'src/ui/bearbeta/type-library-panel.js',
       'src/ui/bearbeta/type-maker.js',
+      'src/ui/bearbeta/pset-template-panel.js',
       'src/ui/bearbeta/element-edit.js',
       'src/ui/bearbeta/elements-batch.js',
       'src/ai/plan-tools.js',

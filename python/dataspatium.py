@@ -2890,7 +2890,7 @@ def _ifc_edit_file(in_file, ref, out_file):
     for c in model.by_type("IfcClassification"):
         if c.Name:
             systems.setdefault((_ifc_text(c.Name), _ifc_text(getattr(c, "Edition", None))), None)
-    text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined),
+    text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined) + _ifc_own_templates(model, e, predefined),
                        "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
                        "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
                        "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
@@ -3232,28 +3232,82 @@ def _ifc_templates(schema, ifc_class, predefined_type=""):
     template = ifcopenshell.util.pset.get_template(str(schema))
     out = []
     for t in template.get_applicable(ifc_class=str(ifc_class), predefined_type=str(predefined_type or ""), pset_only=True):
-        props = []
-        for p in (t.HasPropertyTemplates or ()):
-            if not p.is_a("IfcSimplePropertyTemplate") or not p.Name:
-                continue
-            measure = str(p.PrimaryMeasureType or "")
-            values = None
-            if p.TemplateType == "P_ENUMERATEDVALUE" and p.Enumerators is not None:
-                kind, values = "enum", [str(v.wrappedValue) for v in (p.Enumerators.EnumerationValues or ())]
-            elif p.TemplateType != "P_SINGLEVALUE":
-                continue
-            elif measure in ("IfcBoolean", "IfcLogical"):
-                kind = "boolean"
-            elif measure in _TEMPLATE_TEXTS:
-                kind = "text"
-            elif measure in _TEMPLATE_NUMBERS or measure.endswith("Measure"):
-                kind = "number"
-            else:
-                continue
-            props.append({"name": str(p.Name), "description": _ifc_clip(p.Description, 200), "measure": measure, "kind": kind, "values": values})
+        props = _ifc_template_properties(t)
         if props:
             out.append({"name": str(t.Name), "description": _ifc_clip(t.Description, 200), "properties": props})
     return sorted(out, key=lambda x: (not x["name"].endswith("Common"), x["name"]))
+
+
+def _ifc_template_properties(t):
+    """An IfcPropertySetTemplate's simple properties as the inspector's Egenskaper offers them: name, description, measure and kind
+    (boolean, number, text, or enum with its values); other kinds (lists, tables, bounded values) are left out."""
+    props = []
+    for p in (t.HasPropertyTemplates or ()):
+        if not p.is_a("IfcSimplePropertyTemplate") or not p.Name:
+            continue
+        measure = str(p.PrimaryMeasureType or "")
+        values = None
+        if p.TemplateType == "P_ENUMERATEDVALUE" and p.Enumerators is not None:
+            kind, values = "enum", [str(v.wrappedValue) for v in (p.Enumerators.EnumerationValues or ())]
+        elif p.TemplateType != "P_SINGLEVALUE":
+            continue
+        elif measure in ("IfcBoolean", "IfcLogical"):
+            kind = "boolean"
+        elif measure in _TEMPLATE_TEXTS or not measure:
+            kind = "text"
+        elif measure in _TEMPLATE_NUMBERS or measure.endswith("Measure"):
+            kind = "number"
+        else:
+            continue
+        props.append({"name": str(p.Name), "description": _ifc_clip(p.Description, 200), "measure": measure or "IfcLabel", "kind": kind, "values": values})
+    return props
+
+
+def _ifc_own_templates(model, e, predefined_type=""):
+    """The model's own property set templates (IfcPropertySetTemplate, such as define_pset_template makes) that apply to an element,
+    as _ifc_templates gives IfcOpenShell's, each marked own: its ApplicableEntity names the element's class or a class above it (with
+    the element's PredefinedType when one is given; none is IfcObject), a type's for the occurrence classes it types, and its
+    TemplateType fits (PSET_OCCURRENCEDRIVEN only on occurrences, PSET_TYPEDRIVENONLY only on types). By name."""
+    if model.schema == "IFC2X3":
+        return []
+    is_type = e.is_a("IfcTypeObject")
+    classes = [e.is_a()]
+    if is_type:
+        try:
+            import ifcopenshell.util.type
+            classes += list(ifcopenshell.util.type.get_applicable_entities(e.is_a(), model.schema) or ())
+        except Exception:
+            pass
+
+    schema = _ifc_schema(getattr(model, "schema_identifier", None) or model.schema)
+
+    def fits(entry):
+        cls, _, pre = entry.strip().partition("/")
+        if not cls or (pre and pre.upper() != str(predefined_type or "").upper()):
+            return False
+        for c in classes:
+            decl = _ifc_declaration(schema, c)
+            try:
+                if decl is not None and decl._is(cls):
+                    return True
+            except Exception:
+                continue
+        return False
+
+    out = []
+    for t in model.by_type("IfcPropertySetTemplate"):
+        kind = str(t.TemplateType or "")
+        if (kind == "PSET_OCCURRENCEDRIVEN" and is_type) or (kind == "PSET_TYPEDRIVENONLY" and not is_type) or not t.Name:
+            continue
+        if kind not in ("PSET_OCCURRENCEDRIVEN", "PSET_TYPEDRIVENONLY", "PSET_TYPEDRIVENOVERRIDE", "NOTDEFINED", ""):
+            continue
+        applies = [x for x in str(t.ApplicableEntity or "IfcObject").split(",") if x.strip()] or ["IfcObject"]
+        if not any(fits(x) for x in applies):
+            continue
+        props = _ifc_template_properties(t)
+        if props:
+            out.append({"name": str(t.Name), "description": _ifc_clip(t.Description, 200), "properties": props, "own": True})
+    return sorted(out, key=lambda x: x["name"].lower())
 
 
 def _ifc_class_search(schema, query, limit=12):

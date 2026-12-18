@@ -1483,6 +1483,15 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
   each with a material, a thickness and a category, in order (IFC's `IfcMaterialLayerSet` on the type), and the row
   shows the total thickness. A footing, column or beam type gets a material and a rectangle with a width and a depth (or height),
   as an `IfcMaterialProfileSet`; *Footing* sweeps it along the walls. The type is chosen at once under *Type* for its tool.
+- **Property templates**: a property set of your own as a template, for properties IFC's own sets (Pset_…) have no place for; use
+  those first. The panel lists the model's own templates, read from its file, and the pencil takes one into the form to change it
+  or add properties. Give the set a name of the form country-origin-project_Name, such as `SE-ACME-42_Cleaning` (never Pset_ or
+  Qto_, which are buildingSMART's), a description, what it **Applies to** (*Occurrence*, *Type* or *Type an occurrence may
+  override*, the default) and **Class**, the IFC classes it applies to, such as `IfcSpace` or `IfcDoor/GATE` (empty for all). Each
+  property gets a name in PascalCase, a description, a **Kind of value** (text, long text, yes or no, integer, number, length, area
+  or volume) and for a text the **Values** it may take, separated by commas. *Add to Changes* makes the template a step
+  (`define_pset_template`): an `IfcPropertySetTemplate` in the model's `IfcProjectLibrary`. Once the changes are approved, *Change*
+  under the element (below) offers the template's properties for the elements it applies to, and the values are checked against it.
 - **New storey** (the plus beside *Storey*): a name and an elevation in metres above the project's zero level, negative for a
   basement, become a step in the change set (`create_storeys_and_grid`). The tools model on the new storey at once, and it is
   listed as *(new)* until the change set is approved. The plan view shows it only after the approval.
@@ -1632,7 +1641,9 @@ leave as it is does not change.
   applies to processes only.
 - **Property set**, **Property** and **Value**: a property of IfcOpenShell's templates for the class, with yes or no, one of the
   template's values, a number without its unit or a text, or in *A set of your own* with a name of your own, such as
-  `SE-ACME-42_Acoustics` (`set_properties`). IsExternal on walls, doors, windows and roofs is not offered, since the app sets it from
+  `SE-ACME-42_Acoustics` (`set_properties`). The model's own templates (*Property templates* above) that apply to the element are
+  listed too, marked *own template*, with their properties as yes or no, one of the template's values, a number or a text.
+  IsExternal on walls, doors, windows and roofs is not offered, since the app sets it from
   the topology.
 - **Classification**: the element's classes stand on a line, those that come from its type marked. A new class gets **System**,
   **Code** and **Class** (`set_classification`). The system is one of the model's or a *New system*, one system per table named as
