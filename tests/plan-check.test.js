@@ -658,11 +658,12 @@
       const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
-      const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
-      let view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      // A render may replace the plan's element while it is drawn: always read the plan shown now.
+      const shown = () => { const m = /** @type {any} */ (root.querySelector('[data-model-plan] .dm-model-plan-map')); return m && m._dmStorey; };
+      let view = await waitFor(shown, 30000, 'the plan drawn');
       const toggle = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan-under-toggle]'), 30000, 'the plan under the storey'));
-      // The underlay is drawn after its line appears, and a render may replace the plan: read the plan shown now.
-      view = await waitFor(() => { const m = /** @type {any} */ (root.querySelector('[data-model-plan] .dm-model-plan-map')); const v = m && m._dmStorey; return v && Object.keys(v.underlaid()).length ? v : null; }, 10000, 'the plan drawn under the storey').catch(() => view);
+      // The underlay is drawn after its line appears.
+      view = await waitFor(() => { const v = shown(); return v && Object.keys(v.underlaid()).length ? v : null; }, 10000, 'the plan drawn under the storey').catch(() => shown() || view);
       assert.deepEqual(view.underlaid(), { allman: 1, kvarter: 1, prick: 1, boundary: 1 }, 'the boundary, the uses and prickmark');
       const line = root.querySelector('[data-model-plan-under]').textContent;
       assert.ok(line.includes('Provplan (DP-1)'), 'the plan named: ' + line);
