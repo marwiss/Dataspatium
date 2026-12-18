@@ -35,6 +35,9 @@
  * A glass façade is create_element's IfcCurtainWall: `curtain` gives its axis like a wall's and its grid of bays and rows, and the
  * wheel makes its mullions, transoms and panels as its parts; define_type's curtain_wall type gives their materials and sizes. The
  * op carries `curtain` and `part_names` (the parts' words in the person's language) only for a curtain wall (additive).
+ * Since catalogue 1.26.0 (core 1.30.0) change_class gives elements another class of IfcElement in place (their GlobalIds and STEP
+ * ids kept), define_pset_template defines a property set of the project's own in its project library, which set_properties then
+ * checks against, and set_attributes sets Name, Description, LongName, ObjectType and Tag per object (items, each its id).
  */
 (function () {
   'use strict';
@@ -123,6 +126,7 @@
       const out = Object.assign({}, args);
       for (const key of REF_KEYS) if (key in out) out[key] = Array.isArray(out[key]) ? out[key].map(shift) : shift(out[key]);
       if (Array.isArray(out.designations)) out.designations = out.designations.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: shift(d.id) }) : d));  // set_reference_designation's
+      if (Array.isArray(out.items)) out.items = out.items.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: shift(d.id) }) : d));  // set_attributes's
       return out;
     }
     const err = (message) => ({ error: message });
@@ -724,6 +728,129 @@
       if (p.role === 'USERDEFINED') return String(p.user_role || p.userRole || '') || t('party.role.userdefined');
       return ROLES.includes(p.role) ? t('party.role.' + p.role.toLowerCase()) : p.role;
     }
+    /**
+     * Classes change_class never makes (catalogue 1.26.0): the spatial structure and the features the core refuses by name, so the
+     * AI hears it before the person approves; the core checks the rest against the schema (a concrete class of IfcElement).
+     */
+    const NOT_ELEMENTS = /^Ifc(Project|Site|Building|BuildingStorey|Space|SpatialZone|ExternalSpatialElement|Facility|FacilityPart|Bridge|Road|Railway|MarineFacility|OpeningElement|OpeningStandardCase|VoidingFeature|ProjectionElement|SurfaceFeature|EarthworksCut|[A-Za-z]*Type)$/;
+    /** An IFC class or measure as IFC spells it, and a PredefinedType's value. */
+    const IFC_CLASS = /^Ifc[A-Za-z]+$/;
+    const ENUM_VALUE = /^[A-Z0-9_]+$/;
+    /** define_pset_template's TemplateType (IfcPropertySetTemplateTypeEnum, the core's TEMPLATE_TYPES); null is the first. */
+    const TEMPLATE_TYPES = ['PSET_TYPEDRIVENOVERRIDE', 'PSET_OCCURRENCEDRIVEN', 'PSET_TYPEDRIVENONLY'];
+    /** A description's length in define_pset_template (the catalogue's maxLength; IfcText has none). */
+    const DESCRIPTION = 1000;
+    /** set_attributes's fields and the attributes they set (the core's ATTRIBUTE_FIELDS). */
+    const ATTRIBUTES = { name: 'Name', description: 'Description', long_name: 'LongName', object_type: 'ObjectType', tag: 'Tag' };
+    /**
+     * change_class (catalogue 1.26.0): ids, ifc_class a class of IfcElement as IFC spells it (never a type, the spatial structure or a
+     * feature), predefined_type in capitals or null (kept on the step, as the catalogue's examples), object_type only when given and
+     * then with USERDEFINED or no predefined_type, and detach only when true. The core checks the class against the schema, the
+     * predefined type against its enumeration and the elements' types.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function changeClassOp(cs, a) {
+      const cls = given(a.ifc_class) ? String(a.ifc_class).trim() : '';
+      if (!cls) throw new Error('ifc_class is required: the class the elements become, such as IfcDoor');
+      if (cls.length > TEXT || !IFC_CLASS.test(cls)) throw new Error('ifc_class is an IFC class as IFC spells it, such as IfcDoor or IfcMember');
+      if (NOT_ELEMENTS.test(cls)) throw new Error('ifc_class must be a building element\'s class (IfcElement), never a type, an opening or another feature, nor a site, building, storey or space; a type changes its class with the elements it types');
+      const op = { tool: 'change_class', ids: idList(cs, a.ids), ifc_class: cls, predefined_type: null };
+      if (given(a.predefined_type)) {
+        const predefined = String(a.predefined_type).trim().toUpperCase();
+        if (predefined.length > TEXT || !ENUM_VALUE.test(predefined)) throw new Error('predefined_type is a value of the class\'s PredefinedType in capitals, such as BRACE or GATE, or null');
+        op.predefined_type = predefined;
+      }
+      if (given(a.object_type)) {
+        if (op.predefined_type && op.predefined_type !== 'USERDEFINED') throw new Error('object_type names a user-defined type: it goes with predefined_type USERDEFINED or null');
+        op.object_type = String(a.object_type).trim().slice(0, TEXT);
+      } else if (op.predefined_type === 'USERDEFINED') throw new Error('predefined_type USERDEFINED needs object_type, the name of the user-defined type');
+      if (a.detach !== undefined && a.detach !== null && typeof a.detach !== 'boolean') throw new Error('detach must be true, false or null');
+      if (a.detach === true) op.detach = true;
+      return op;
+    }
+    /**
+     * define_pset_template (catalogue 1.26.0): a set of the project's own, never Pset_ or Qto_, with 1 to template_properties
+     * properties {name, description, measure, values}, each name once, a list of values only for IfcLabel (null: IfcLabel), and
+     * applicable_entity, template_type and library as given or null. Every field stays on the step, null when not given, as the
+     * catalogue's example; the core checks the classes and the measures against the schema.
+     * @param {any} a
+     */
+    function psetTemplateOp(a) {
+      const most = LIMITS.template_properties;
+      const setName = given(a.name) ? String(a.name).trim() : '';
+      if (!setName) throw new Error('name is required: the property set\'s name, such as SE-ACME-42_Cleaning');
+      if (setName.length > TEXT) throw new Error(`name is at most ${TEXT} characters`);
+      if (standardSet(setName)) throw new Error('names that start with Pset_ or Qto_ are buildingSMART\'s own sets: name a set of your own country-origin-project_Name, such as SE-ACME-42_Cleaning');
+      const description = (v, where) => {
+        if (v === null || v === undefined) return null;
+        if (typeof v !== 'string') throw new Error(`${where} is a text or null`);
+        return v.trim().slice(0, DESCRIPTION);
+      };
+      let applies = null;
+      if (given(a.applicable_entity)) {
+        const list = a.applicable_entity;
+        if (!Array.isArray(list) || !list.length || list.length > 50) throw new Error('applicable_entity is a list of 1 to 50 classes, such as ["IfcSpace"] or ["IfcDoor/GATE"], or null for every object');
+        applies = list.map((x, i) => {
+          const entry = typeof x === 'string' ? x.trim() : '';
+          const [cls, pre, more] = entry.split('/');
+          if (more !== undefined || entry.length > TEXT || !IFC_CLASS.test(cls) || (pre !== undefined && !/^[A-Za-z0-9_]+$/.test(pre))) throw new Error(`applicable_entity ${i + 1} is a class, such as IfcSpace, or a class with its PredefinedType, such as IfcDoor/GATE`);
+          return pre === undefined ? cls : `${cls}/${pre.toUpperCase()}`;
+        });
+      }
+      let templateType = null;
+      if (given(a.template_type)) {
+        templateType = String(a.template_type).trim().toUpperCase();
+        if (!TEMPLATE_TYPES.includes(templateType)) throw new Error(`template_type must be ${either(TEMPLATE_TYPES)}, or null for ${TEMPLATE_TYPES[0]}`);
+      }
+      const library = text(a, 'library');
+      if (!Array.isArray(a.properties) || !a.properties.length || a.properties.length > most) throw new Error(`properties is a list of 1 to ${most} {name, description, measure, values}`);
+      const names = new Set();
+      const properties = a.properties.map((p, i) => {
+        const which = `property ${i + 1}`;
+        if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some((k) => !['name', 'description', 'measure', 'values'].includes(k))) throw new Error(`${which} is an object {name, description, measure, values}`);
+        const propName = given(p.name) ? String(p.name).trim() : '';
+        if (!propName || propName.length > TEXT || names.has(propName.toLowerCase())) throw new Error(`${which} needs a name of 1 to ${TEXT} characters that no other property of the set has`);
+        names.add(propName.toLowerCase());
+        const measure = given(p.measure) ? String(p.measure).trim() : null;
+        if (measure !== null && (measure.length > TEXT || !IFC_CLASS.test(measure))) throw new Error(`${which}: measure is an IFC measure, such as IfcLabel, IfcBoolean or IfcLengthMeasure, or null for IfcLabel`);
+        let values = null;
+        if (p.values !== null && p.values !== undefined) {
+          if (measure !== null && measure.toLowerCase() !== 'ifclabel') throw new Error(`${which}: a list of values is of IfcLabel; give measure IfcLabel or null`);
+          if (!Array.isArray(p.values) || !p.values.length || p.values.length > most) throw new Error(`${which}: values is a list of 1 to ${most} texts, or null`);
+          values = p.values.map((v) => (typeof v === 'string' ? v.trim() : ''));
+          if (values.some((v) => !v || v.length > TEXT) || new Set(values.map((v) => v.toLowerCase())).size !== values.length) throw new Error(`${which}: the values are texts of 1 to ${TEXT} characters, each once`);
+        }
+        return { name: propName, description: description(p.description, `${which}: description`), measure, values };
+      });
+      return { tool: 'define_pset_template', name: setName, description: description(a.description, 'description'), applicable_entity: applies, template_type: templateType, library, properties };
+    }
+    /**
+     * set_attributes (catalogue 1.26.0): 1 to max_ids items {id, name, description, long_name, object_type, tag}, each with at least
+     * one attribute given; a text of at most attribute_length characters sets it ("" clears it) and null keeps it. Each item keeps
+     * the fields it gives, null included, as the catalogue's example; the core refuses an attribute the object lacks.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function attributesOp(cs, a) {
+      const list = a.items;
+      const most = LIMITS.attribute_length;
+      if (!Array.isArray(list) || !list.length) throw new Error('items must be a list of {id, name, description, long_name, object_type, tag}');
+      if (list.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} items in one step`);
+      const items = list.map((item, i) => {
+        const which = `item ${i + 1}`;
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`${which} is an object {id, name, description, long_name, object_type, tag}`);
+        if (Object.keys(item).some((k) => k !== 'id' && !(k in ATTRIBUTES))) throw new Error(`${which}: only id, ${Object.keys(ATTRIBUTES).join(', ')} are set here; properties go with set_properties`);
+        const out = { id: idOrRef(cs, item.id, 'items') };
+        for (const key of Object.keys(ATTRIBUTES)) {
+          if (!(key in item) || item[key] === undefined) continue;
+          const v = item[key];
+          if (v !== null && (typeof v !== 'string' || v.trim().length > most)) throw new Error(`${which}: ${key} is a text of at most ${most} characters, "" to clear it or null to keep it`);
+          out[key] = v === null ? null : v.trim();
+        }
+        if (!Object.keys(ATTRIBUTES).some((key) => typeof out[key] === 'string')) throw new Error(`${which} gives no attribute to set`);
+        return out;
+      });
+      return { tool: 'set_attributes', items };
+    }
     /** The operation for one call, checked, in the shape the wheel reads. */
     function build(cs, name, args) {
       const a = args || {};
@@ -1156,6 +1283,9 @@
           if (a.confirm !== true) throw new Error('purging needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, confirm: true };
         }
+        case 'change_class': return changeClassOp(cs, a);
+        case 'define_pset_template': return psetTemplateOp(a);
+        case 'set_attributes': return attributesOp(cs, a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1203,7 +1333,9 @@
         const b = bounds(op.outline);
         out.note = `the outline is not a rectangle along x and y (${op.outline.length} corners), so for now the roof covers its bounding box: ${fmt(b[2] - b[0])} × ${fmt(b[3] - b[1])} m from (${fmt(b[0])}, ${fmt(b[1])})`;
       }
-      const advice = op.tool === 'set_properties' ? ownSetAdvice(op) : null;
+      // The guidance's naming for a set of the project's own, in set_properties and in define_pset_template's template alike.
+      const advice = op.tool === 'set_properties' ? ownSetAdvice(op)
+        : op.tool === 'define_pset_template' ? ownSetAdvice({ pset: op.name, properties: Object.fromEntries(op.properties.map((p) => [p.name, null])) }) : null;
       if (advice) out.note = advice;
       return out;
     }
@@ -1349,6 +1481,12 @@
           for (const key of ['lining_depth', 'lining_thickness', 'frame_depth', 'width', 'height']) if (op[key] !== undefined) parts.push(t(`ai.change.edit_fill_type.${key}`, { value: fmt(op[key]) }));
           return t('ai.change.edit_fill_type', { type: fmt(op.type), changes: parts.join(', ') });
         }
+        case 'change_class': return t('ai.change.change_class', { ids: idsText(op.ids), cls: op.ifc_class + (op.predefined_type ? ' ' + op.predefined_type : '') + (op.object_type ? ` (${op.object_type})` : '') })
+          + (op.detach ? t('ai.change.change_class.detach') : '');
+        case 'define_pset_template': return t('ai.change.define_pset_template', { name: op.name, applies: (op.applicable_entity || ['IfcObject']).join(', '),
+          props: (op.properties || []).map((p) => `${p.name} (${[p.measure || 'IfcLabel', (p.values || []).join('/')].filter(Boolean).join(': ')})`).join(', ') });
+        case 'set_attributes': return t('ai.change.set_attributes', { n: (op.items || []).length, items: (op.items || []).map((item) => `${fmt(item.id)} ` + Object.entries(ATTRIBUTES)
+          .filter(([key]) => typeof item[key] === 'string').map(([key, attr]) => (item[key] ? `${attr} = ${item[key]}` : t('ai.change.set_attributes.cleared', { attr }))).join(', ')).join('; ') });
         default: return String(op.tool);
       }
     }
@@ -1370,6 +1508,7 @@
         if (o.id !== undefined && o.id !== null) o.id = swap(o.id);  // edit_element's element
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
+        if (Array.isArray(o.items)) o.items = o.items.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_attributes's
         for (const key of ['part_of', 'host']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         return o;
       });

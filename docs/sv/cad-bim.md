@@ -1618,6 +1618,22 @@ lämnar som det är ändras inte.
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.
 
+Tre ändringar har ännu inga fält i rutan men finns för AI-panelen och `dm_changeset` (ifc-model-ops 1.30.0, se
+[Modelleringens operationer](modelloperationer.md)):
+
+- **Byt klass** (`change_class`) ger byggdelar en annan klass av IfcElement på plats, till exempel en IfcBuildingElementProxy som
+  blir en IfcDoor (med `object_type` som namn på en egen typ, USERDEFINED). Elementen behåller GlobalId och id i filen, placering,
+  form, våning, material, klasser och alla andra relationer. En typ vars alla element ingår i steget byter klass med dem; har typen
+  andra element vägras steget, om inte `detach` tar elementen från typen. Egenskaper i IFC:s standarduppsättningar som inte gäller den
+  nya klassen flyttas till den nya klassens uppsättning med en egenskap av samma namn, och resten lämnas med en anteckning som nämner
+  värdena; egna uppsättningar står kvar.
+- **Egen egenskapsmall** (`define_pset_template`) definierar en egen egenskapsuppsättning för projektet, till exempel
+  `SE-ACME-42_Cleaning`, som en IfcPropertySetTemplate i modellens projektbibliotek (IfcProjectLibrary), med egenskapernas mått och
+  tillåtna värden och de klasser den gäller för. `set_properties` prövar sedan en uppsättning med samma namn mot mallen och kopplar
+  den till mallen med IfcRelDefinesByTemplate. Namn som börjar med Pset_ eller Qto_ är buildingSMART:s och vägras.
+- **Attribut per objekt** (`set_attributes`) sätter Name, Description, LongName, ObjectType och Tag, vart och ett för sig, på upp till
+  500 objekt i ett steg, som en tabell hämtad med GlobalId anger dem; `""` tömmer ett attribut och `null` behåller det.
+
 ### Ändra de markerade
 
 När flera element är markerade, i listan *Utpekade och markerade* i inspektören, ger **Ändra de markerade** dem en **Status** (ny,

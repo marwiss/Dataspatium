@@ -509,6 +509,7 @@
           for (const op of ops) {
             for (const x of Array.isArray(op.ids) ? op.ids : []) if (Number.isInteger(x)) ids.add(x);
             for (const key of ['wall_id', 'roof_id', 'id', 'type', 'part_of', 'host']) if (Number.isInteger(op[key])) ids.add(op[key]);
+            for (const d of [...(op.designations || []), ...(op.items || [])]) if (d && Number.isInteger(d.id)) ids.add(d.id);  // set_reference_designation's and set_attributes's
           }
           if (!ids.size) return ops;
           const map = new Map();

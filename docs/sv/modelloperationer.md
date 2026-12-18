@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.25.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.26.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -47,6 +47,9 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`align_walls`](#alignwalls) | Flyttar väggar i sidled så att deras yta till vänster eller höger om en parallell vägg, eller deras mitt, ligger i linje med den väggens. | ändrar | – |
 | [`extend_walls`](#extendwalls) | Förlänger väggar upp till undersidan av ett bjälklag ovanför och kopplar dem till det. | ändrar | – |
 | [`create_footings`](#createfootings) | Lägger en grundsula under var och en av väggarna, centrerad under väggen med överkanten vid väggens underkant. | skapar | en per angivet rum |
+| [`change_class`](#changeclass) | Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id. | ändrar | – |
+| [`define_pset_template`](#definepsettemplate) | Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket. | ändrar projektet | – |
+| [`set_attributes`](#setattributes) | Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -337,6 +340,30 @@ Lägger en grundsula under var och en av väggarna, centrerad under väggen med 
 Argument: `ids` (lista med heltal | text), `width` (tal | null), `depth` (tal | null), `name` (text | null), `type` (heltal | text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## change_class
+
+Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id.
+
+Argument: `ids` (lista med heltal | text), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `detach` (sant eller falskt | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## define_pset_template
+
+Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket.
+
+Argument: `name` (text), `description` (text | null), `applicable_entity` (lista med text | null), `template_type` (text | null), `library` (text | null), `properties` (lista med objekt).
+
+Gränser: `text_length` 200 tecken, `template_properties` 100.
+
+## set_attributes
+
+Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem.
+
+Argument: `items` (lista med objekt).
+
+Gränser: `max_ids` 500, `attribute_length` 255 tecken.
 
 ## manage_changeset
 

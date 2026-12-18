@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.25.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.26.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -47,6 +47,9 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`align_walls`](#alignwalls) | Move walls across their axes so that a face lines up with a face of a parallel wall. | changes | – |
 | [`extend_walls`](#extendwalls) | Extend walls up to the underside of a slab or a roof above them. | changes | – |
 | [`create_footings`](#createfootings) | Put a strip footing under each of the walls given. | creates | one per room listed |
+| [`change_class`](#changeclass) | Give building elements another IFC class in place, such as a proxy made a door. | changes | – |
+| [`define_pset_template`](#definepsettemplate) | Define a property set of the project's own as a template in the project library. | changes the project | – |
+| [`set_attributes`](#setattributes) | Set the name, description, long name, object type or tag of objects, each its own, as a table brought back by GlobalId gives them. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -132,7 +135,7 @@ Limits: `text_length` 200 characters, `max_rooms` 200, `room_number_length` 60 c
 
 Set properties of one property or quantity set on elements or types.
 
-Set properties in one property set (pset) on elements or types (ids: ids or refs): properties is a list of {name, value} with string, number or boolean values. Use IFC's own sets first (Pset_… for properties, Qto_… for quantities, such as Pset_WallCommon): the app checks them against the schema's templates when the change set is applied, so give the template's property names; a boolean is true or false, a measure a number without its unit (40, not "40 dB"; lengths in metres, areas m², volumes m³, angles degrees), an enumeration one of its values. A set of your own must never start with Pset_ or Qto_: name it country-origin-project_Name (such as SE-ACME-42_Acoustics), its properties in PascalCase without å, ä or ö, and its values without units. Never set IsExternal on walls, doors, windows or roofs, which the app sets from the topology, nor the base quantities, which it computes. Missing sets are created.
+Set properties in one property set (pset) on elements or types (ids: ids or refs): properties is a list of {name, value} with string, number or boolean values. Use IFC's own sets first (Pset_… for properties, Qto_… for quantities, such as Pset_WallCommon): the app checks them against the schema's templates when the change set is applied, so give the template's property names; a boolean is true or false, a measure a number without its unit (40, not "40 dB"; lengths in metres, areas m², volumes m³, angles degrees), an enumeration one of its values. A set of your own must never start with Pset_ or Qto_: name it country-origin-project_Name (such as SE-ACME-42_Acoustics), its properties in PascalCase without å, ä or ö, and its values without units. Never set IsExternal on walls, doors, windows or roofs, which the app sets from the topology, nor the base quantities, which it computes. Missing sets are created. Since catalogue 1.26.0 a set whose template the project library holds (define_pset_template) is checked against that template as the Pset_ sets are, only on the classes the template applies to, and related to it by an IfcRelDefinesByTemplate.
 
 Arguments: `ids` (list of whole number | text), `pset` (text), `properties` (list of object).
 
@@ -411,6 +414,36 @@ Put a strip footing (IfcFooting STRIP_FOOTING) under each wall that create_wall 
 Arguments: `ids` (list of whole number | text), `width` (number | null), `depth` (number | null), `name` (text | null), `type` (whole number | text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
+
+## change_class
+
+Give building elements another IFC class in place, such as a proxy made a door.
+
+Give elements (ids, each an id, GlobalId or ref) another class (ifc_class, a concrete class of IfcElement such as IfcDoor or IfcSlab, never an opening or another feature, nor a site, storey or space), keeping their GlobalIds and STEP ids, placement, shape, storey or whole, material, classes and every other relationship. predefined_type is a value of the new class's PredefinedType (null keeps the element's when the new class has it); object_type names a user-defined type and makes it USERDEFINED. An element's type must be of a class its new class takes: a type whose every element the step names changes its class with them, keeping its ids, and gets the predefined_type; when the type has other elements the step is refused, unless detach is true, which takes the elements off their type (their material stays; never an element whose shape is its type's, such as a door made with create_opening and a type). The standard property sets IFC does not apply to the new class are taken off: a property goes to the new class's set of the same property (Reference, Status, IsExternal, FireRating ... from Pset_BuildingElementProxyCommon to Pset_DoorCommon), and the rest and the old class's quantity sets are left out, which a note names with their values; sets of the model's own stay. The base quantities are made anew where the app computes them.
+
+Arguments: `ids` (list of whole number | text), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `detach` (true or false | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## define_pset_template
+
+Define a property set of the project's own as a template in the project library.
+
+Define a property set of the project's own for when IFC's sets have no place for a property: an IfcPropertySetTemplate named name, with its properties (each an IfcSimplePropertyTemplate: name, description, measure, the IFC measure its values are of, such as IfcLabel, IfcText, IfcBoolean, IfcInteger, IfcLengthMeasure or IfcAreaMeasure (null: IfcLabel), and values, a list of the texts it may take, or null), declared in the model's project library (IfcProjectLibrary, the one named library, made and declared to the project when missing) by an IfcRelDeclares. applicable_entity lists the classes it applies to (IfcSpace, or IfcDoor/GATE with a PredefinedType; null: IfcObject) and template_type whether it goes on occurrences and types (PSET_TYPEDRIVENOVERRIDE, the default), occurrences only (PSET_OCCURRENCEDRIVEN) or types only (PSET_TYPEDRIVENONLY). Never name it Pset_ or Qto_, which are buildingSMART's: name it country-origin-project_Name, such as SE-ACME-42_Cleaning, its properties in PascalCase without å, ä or ö. set_properties then takes the set by its name, checks each value against the template (its measure, without a unit; one of its values) and relates the set to the template by an IfcRelDefinesByTemplate. A template of the same name is changed in place: the properties given are added or changed and the others stay, and once sets are made from it a property keeps its measure and its values (more may be added). IFC4 and later.
+
+Arguments: `name` (text), `description` (text | null), `applicable_entity` (list of text | null), `template_type` (text | null), `library` (text | null), `properties` (list of object).
+
+Limits: `text_length` 200 characters, `template_properties` 100.
+
+## set_attributes
+
+Set the name, description, long name, object type or tag of objects, each its own, as a table brought back by GlobalId gives them.
+
+Set attributes of elements, types and the spatial structure, each item its own (id, a GlobalId, id or ref), as the rows of a table brought back by GlobalId: name (Name), description (Description), long_name (LongName, which a site, building, storey, space or zone has, such as a room's name), object_type (ObjectType, the name of a user-defined type) and tag (Tag), texts of at most 255 characters. "" clears an attribute, and null or a field left out keeps it. An attribute the object does not have is refused (a space has no Tag: give it a property), and so is clearing the ObjectType of a USERDEFINED PredefinedType. A reference designation goes with set_reference_designation, which checks its form; properties go with set_properties.
+
+Arguments: `items` (list of object).
+
+Limits: `max_ids` 500, `attribute_length` 255 characters.
 
 ## manage_changeset
 

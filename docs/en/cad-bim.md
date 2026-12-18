@@ -1672,6 +1672,22 @@ leave as it is does not change.
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.
 
+Three changes have no fields in the box yet but are there for the AI panel and `dm_changeset` (ifc-model-ops 1.30.0, see
+[The modelling operations](modelloperationer.md)):
+
+- **Change the class** (`change_class`) gives building elements another class of IfcElement in place, such as an
+  IfcBuildingElementProxy made an IfcDoor (with `object_type` naming a type of its own, USERDEFINED). The elements keep their GlobalIds
+  and ids in the file, placement, shape, storey, material, classes and every other relationship. A type whose every element the step
+  names changes its class with them; when the type has other elements the step is refused, unless `detach` takes the elements off
+  it. Properties in IFC's standard sets that do not apply to the new class go to the new class's set with a property of the same
+  name, and the rest are left out with a note naming their values; sets of your own stay.
+- **A property set template of your own** (`define_pset_template`) defines a property set of the project's own, such as
+  `SE-ACME-42_Cleaning`, as an IfcPropertySetTemplate in the model's project library (IfcProjectLibrary), with the properties'
+  measures and allowed values and the classes it applies to. `set_properties` then checks a set of the same name against the template
+  and relates it to the template by an IfcRelDefinesByTemplate. Names that start with Pset_ or Qto_ are buildingSMART's and refused.
+- **Attributes per object** (`set_attributes`) sets Name, Description, LongName, ObjectType and Tag, each object its own, on up to 500
+  objects in one step, as a table brought back by GlobalId gives them; `""` clears an attribute and `null` keeps it.
+
 ### Changing the marked
 
 When several elements are marked, in the list *Pointed out and chosen* in the inspector, **Change the marked** gives them a
