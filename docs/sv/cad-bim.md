@@ -125,6 +125,12 @@ listan står kvar. Med *Markera flera* eller Skift läggs det du klickar på til
 listas inte, och ett snitt skär listan som det skär bilden. Ett nytt klick ger en ny lista, och Esc eller *Avmarkera elementen*
 tömmer den. Är ett enda element markerat visas dess uppgifter under listan.
 
+**Välj lika.** Bredvid *Ändra* för ett markerat element finns menyn *Välj lika*. Den markerar alla element som har något gemensamt
+med det: *Samma klass*, *Samma typ* (klass och typnamn), *Samma material*, *Samma våning*, eller samma värde på en av dess egenskaper
+eller mängder (upp till 15 står i menyn, till exempel Qto_WallBaseQuantities.NetVolume). Ett val som elementet saknar värde för är
+grått. Bara det som filtret visar markeras, och en notis säger hur många. De markerade listas i *Utpekade och markerade* och kan
+sedan ändras tillsammans med *Ändra de markerade*, användas i Modellera eller bli ett urval med *Använd som urval*.
+
 **Detaljnivå för stora modeller.** Under modellens uppgifter i inspektören väljer *Detaljnivå* om de minsta delarna ska ritas:
 *Alla detaljer*, *Utan de minsta delarna* (byggdelar som blir mindre än 2 bildpunkter på skärmen) eller *Bara större delar* (från 6
 bildpunkter). Grafikkortet väljer bort delarna i varje bild utifrån byggdelens omslutande klot och avståndet till kameran, så att

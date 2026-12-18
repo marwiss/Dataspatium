@@ -1300,9 +1300,13 @@
         // A model from a CDE has a graph on the server: the element's neighbours there are one click away, where the tier and the
         // server's own tier hold the IFC graph (platform/tier).
         if (ds.source && ds.source.cde && e.guid && tier.shows('cde.ifc-graph', { server: ds.source.cde.connectorId })) out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('ifcgraph.title'), icon: 'network', size: 'sm', title: t('ifcgraph.open.element.hint'), 'data-model-graph': '', onClick: async () => { if (!(await D.require('api/graph-source').open(ctx, ds, { guid: e.guid }))) ui.toast.show(t('cde.err.noconnector', { host: ds.source.cde.host }), { kind: 'warn' }); } })));
-        // Ändra (phase 3 a), for a model whose file is here; one from a server's graph alone is changed there.
+        // Ändra (phase 3 a), for a model whose file is here; one from a server's graph alone is changed there. Välj lika beside it,
+        // its values filled in once the element's properties and quantities are read below.
+        /** @type {any} */ let similar = null;
         if (facts().geometry !== 'server') {
-          out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } })));
+          similar = h('dm-menu-button', { label: t('model.similar'), icon: 'copy', size: 'sm', title: t('model.similar.tip'), 'data-model-similar': '' });
+          similar.items = similarItems(e, [], []);
+          out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } }), similar));
           if (editor && editor.id === Number(e.id)) out.push(editor.el);
         }
         // A model from the server without its file: the element's own record is read there on the person's asking (PLAN 25 T2).
@@ -1328,7 +1332,49 @@
           const shown = r.sammansatt ? t('model.server.complex') : r.varde === 'true' ? t('common.yes') : (r.varde === 'false' ? t('common.no') : (r.tal !== null ? fmt(r.tal, 3) : (r.varde === null ? '' : r.varde)));
           return shown + (r.enhet ? ' ' + r.enhet : '') + (r.kalla === 'typ' ? ' ' + t('model.from.type') : '');
         }));
+        if (similar) similar.items = similarItems(e, quantities, properties);
         return out;
+      }
+      /**
+       * Välj lika's items for an element: the same class, type, material and storey (each disabled when the element has none), then
+       * up to 15 of its quantities and properties as "Set.Name = value".
+       * @param {any} e @param {any[]} quantities @param {any[]} properties @returns {any[]}
+       */
+      function similarItems(e, quantities, properties) {
+        const run = (by, prop) => { selectSimilar(by, prop).catch((err) => shell.log(String((err && err.message) || err), 'error')); };
+        const fixed = [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']]
+          .map(([by, key]) => ({ id: by, label: t(key), disabled: !model.similarWhere(e, /** @type {any} */ (by)), onSelect: () => run(by) }));
+        const unit = (r) => (r.enhet ? ' ' + r.enhet : '');
+        const values = quantities.filter((r) => typeof r.varde === 'number')
+          .map((r) => ({ kind: 'quantity', set: r.uppsattning, name: r.namn, value: r.varde, shown: fmt(r.varde, 3) + unit(r) }))
+          .concat(properties.filter((r) => r.varde !== null && r.varde !== undefined && r.varde !== '')
+            .map((r) => ({ kind: 'property', set: r.uppsattning, name: r.namn, value: r.varde, shown: (r.varde === 'true' ? t('common.yes') : r.varde === 'false' ? t('common.no') : (r.tal !== null ? fmt(r.tal, 3) : r.varde)) + unit(r) })))
+          .slice(0, 15);
+        return fixed.concat(values.length ? [{ separator: true, label: '' }] : [], values.map((v, i) => ({ id: 'value-' + i, label: `${v.set ? v.set + '.' : ''}${v.name} = ${v.shown}`, onSelect: () => run('value', v) })));
+      }
+      /**
+       * Välj lika: mark every element that shares something with the chosen one (data/model similarWhere) among those the view's
+       * filter shows, list them in Utpekade och markerade with the chosen one last, and say how many.
+       * @param {'class'|'type'|'material'|'container'|'value'} by @param {{kind?: 'property'|'quantity', set: string|null, name: string, value: any}} [prop]
+       * @returns {Promise<number[]>} the ids marked
+       */
+      async function selectSimilar(by, prop) {
+        if (!ds || isDxf() || !s.selected) return [];
+        const e = await model.element(ds.id, s.selected);
+        const like = e ? model.similarWhere(e, by, prop) : null;
+        if (!like) return [];
+        const filter = whereSql().replace(/^\s*where\s*/i, '');
+        const engine = (await datasets.ensureOpen(ds.id)).engine;
+        const res = await engine.exec(`select id from data where (${like.sql})${filter ? ` and (${filter})` : ''} order by id`, like.params);
+        const own = Number(e.id);
+        const found = res[0] ? res[0].values.map((r) => Number(r[0])) : [];
+        const ids = found.includes(own) ? found.filter((x) => x !== own).concat([own]) : found;
+        s.stack = ids.map((id) => ({ id, point: null }));
+        s.stackFrom = 'similar';
+        s.picked = ids;
+        await selectElement(ids.length ? ids[ids.length - 1] : null, 'list');
+        ui.toast.show(t('model.similar.done', { n: ids.length }), { kind: 'info' });
+        return ids;
       }
 
       // ---- save as a chart ------------------------------------------------------------------------------------
@@ -1348,7 +1394,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, mark, state: s, get handle() { return handle; } };
+      return { render, destroy, mark, selectSimilar, state: s, get handle() { return handle; } };
     }
     return { create };
   });

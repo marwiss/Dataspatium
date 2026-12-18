@@ -128,6 +128,13 @@ also what lies behind, is listed and chosen. Tick something to choose it as well
 as it cuts the picture. A new click gives a new list, and Esc or *Clear the elements* empties it. When one element is chosen its
 facts are shown under the list.
 
+**Choose similar.** Beside *Change* for a chosen element is the menu *Choose similar*. It chooses every element that shares something
+with it: *Same class*, *Same type* (class and type name), *Same material*, *Same storey*, or the same value of one of its properties
+or quantities (up to 15 are in the menu, for example Qto_WallBaseQuantities.NetVolume). A choice the element has no value for is
+greyed out. Only what the filter shows is chosen, and a note says how many. The chosen elements are listed in *Pointed out and
+chosen* and can then be changed together with *Change the marked*, used in *Model* or become a selection
+with *Use as selection*.
+
 **Detail level for large models.** Below the model's facts in the inspector, *Detail level* chooses whether the smallest parts are
 drawn: *All details*, *Without the smallest parts* (elements smaller than 2 pixels on the screen) or *Only larger parts* (from 6
 pixels). The graphics card leaves the parts out in every picture from the element's bounding sphere and its distance to the camera,

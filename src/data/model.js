@@ -246,6 +246,33 @@
       return parts.length ? ' where ' + parts.join(' and ') : '';
     }
 
-    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, raiseMaxId, original, drawing, cleanDrawing, element, properties, quantities, statuses, whereOf, rowsOf };
+    /**
+     * Välj lika: the WHERE clause (without `where`) and its parameters for the elements of `data` that share something with an
+     * element: `class` its class, `type` its class and type name, `material` its material, `container` its storey, and `value` the
+     * value of one of its properties or quantities (`prop`; a quantity matches within a millionth of its size, as two programs may
+     * compute the same volume a little differently). Null when the element has no such value.
+     * @param {any} element a row of `data` (data/model element)
+     * @param {'class'|'type'|'material'|'container'|'value'} by
+     * @param {{kind?: 'property'|'quantity', set: string|null, name: string, value: any}} [prop]
+     * @returns {{sql: string, params: any[]}|null}
+     */
+    function similarWhere(element, by, prop) {
+      const e = element || {};
+      const has = (v) => v !== null && v !== undefined && v !== '';
+      if (by === 'class') return has(e.typ) ? { sql: 'typ = ?', params: [e.typ] } : null;
+      if (by === 'type') return has(e.typ) && has(e.typnamn) ? { sql: 'typ = ? and typnamn = ?', params: [e.typ, e.typnamn] } : null;
+      if (by === 'material') return has(e.material) ? { sql: 'material = ?', params: [e.material] } : null;
+      if (by === 'container') return has(e.vaning) ? { sql: 'vaning = ?', params: [e.vaning] } : null;
+      if (by !== 'value' || !prop || !has(prop.name) || !has(prop.value)) return null;
+      const set = has(prop.set) ? prop.set : null;
+      if (prop.kind === 'quantity') {
+        const v = Number(prop.value);
+        if (!Number.isFinite(v)) return null;
+        return { sql: 'id in (select id from _quantities where uppsattning is ? and namn = ? and abs(varde - ?) <= ?)', params: [set, prop.name, v, 1e-6 * Math.max(1, Math.abs(v))] };
+      }
+      return { sql: 'id in (select id from _properties where uppsattning is ? and namn = ? and varde = ?)', params: [set, prop.name, String(prop.value)] };
+    }
+
+    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, raiseMaxId, original, drawing, cleanDrawing, element, properties, quantities, statuses, whereOf, similarWhere, rowsOf };
   });
 })();
