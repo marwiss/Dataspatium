@@ -9,7 +9,7 @@
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
  * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf), and for a library
- * of types (data/type-library) its types (typesOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
+ * of types (data/type-library) its types (typesOf), and for Egenskapsmallar its own property set templates (templatesOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
  * (validateOf) use IFClite's validation, with its schema tables, in a worker of their own.
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
@@ -1412,6 +1412,35 @@
     }
 
     /**
+     * The property set templates of a file's own (IfcPropertySetTemplate, IFC4 and later), for Egenskapsmallar under Modellera:
+     * {templates: [{guid, name, description, templateType, applicable: ['IfcSpace', 'IfcDoor/GATE'], properties: [{name, description,
+     * measure, values}]}]} by name, `applicable` ApplicableEntity split at its commas (empty when it has none), a property's `values`
+     * its IfcPropertyEnumeration's (null for a single value). Only IfcSimplePropertyTemplate properties are listed.
+     */
+    function templatesOf(f) {
+      var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var argsAt = function (id, type) { var k = id === null ? undefined : f.indexOf[id]; return k === undefined || k < 0 || f.typeNames[f.types[k]] !== type ? null : argsOf(f, k); };
+      var out = [];
+      for (var k = 0; k < f.count; k++) {
+        if (f.typeNames[f.types[k]] !== 'IFCPROPERTYSETTEMPLATE') continue;
+        var a = argsOf(f, k);
+        var name = text(a[2]);
+        if (!name) continue;
+        var properties = (Array.isArray(a[6]) ? a[6] : []).map(function (x) {
+          var p = argsAt(ref(x), 'IFCSIMPLEPROPERTYTEMPLATE');
+          if (!p || !text(p[2])) return null;
+          var e = argsAt(ref(p[7]), 'IFCPROPERTYENUMERATION');
+          var values = e && Array.isArray(e[1]) ? e[1].map(function (v) { return v && typeof v === 'object' && v.t !== undefined ? String(v.v) : String(v); }) : null;
+          return { name: text(p[2]), description: text(p[3]), measure: text(p[5]), values: values && values.length ? values : null };
+        }).filter(Boolean);
+        out.push({ guid: text(a[0]), name: name, description: text(a[3]), templateType: a[4] && a[4].e ? a[4].e : null,
+          applicable: (text(a[5]) || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean), properties: properties });
+      }
+      return { templates: out.sort(function (x, y) { return x.name < y.name ? -1 : x.name > y.name ? 1 : 0; }) };
+    }
+
+    /**
      * What a writer needs to add entities to a file: its schema, the highest STEP id it has had (its guards' too), the IfcProject's
      * STEP id and the STEP ids of the given GlobalIds (only the entities whose first attribute is one of them; the rest unparsed).
      */
@@ -1806,6 +1835,8 @@
           self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
         } else if (msg.type === 'types') {
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'templates') {
+          self.postMessage({ id: msg.id, ok: true, result: templatesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'anchors') {
           self.postMessage({ id: msg.id, ok: true, result: anchorsOf(scan(new Uint8Array(msg.bytes), report), msg.guids) });
         } else if (msg.type === 'controlplan') {
@@ -1972,6 +2003,15 @@
       return call({ type: 'types', bytes: copy }, options.onProgress, [copy]);
     }
     /**
+     * The property set templates of an IFC file's own (templatesOf in the worker): {templates: [{guid, name, description,
+     * templateType, applicable, properties: [{name, description, measure, values}]}]}. The worker stays.
+     * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options] @returns {Promise<{templates: any[]}>}
+     */
+    async function templates(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'templates', bytes: copy }, options.onProgress, [copy]);
+    }
+    /**
      * What a writer needs to add entities to an IFC file (anchorsOf in the worker): {schema, maxId, project, found: {GlobalId: STEP
      * id}} for the given GlobalIds. The worker stays. @param {Uint8Array} bytes @param {string[]} guids
      * @returns {Promise<{schema: string, maxId: number, project: number|null, found: Object<string, number>}>}
@@ -2114,6 +2154,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
+    return { summary, tables, climate, plan, personal, classes, types, templates, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();

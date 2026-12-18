@@ -6,7 +6,8 @@
  * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
  * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
  * common set; a hazardous substance in Pset_Risk (RiskType and NatureOfRisk) on it or its type, where the templates offer the set, that
- * is in IFC 4.3 (F197 b); one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); a class of a
+ * is in IFC 4.3 (F197 b); one property from IfcOpenShell's templates for its class or the model's own templates that apply to it
+ * (define_pset_template, typed by their measures), or of a set of one's own (set_properties); a class of a
  * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
  * it, or off its type when the type gives it (remove_classification, core 1.6.0). A class can be taken from a library, a model of
  * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
@@ -249,7 +250,8 @@
         return [parts.length ? h('div', { class: 'dm-row-wrap' }, parts) : null, line];
       }
       function propertyRow() {
-        const sets = [{ value: '', label: '–' }].concat(s.templates.filter((x) => offered(x).length).map((x) => ({ value: x.name, label: x.name })), [{ value: OWN, label: t('element.edit.own') }]);
+        // The model's own templates (define_pset_template) are marked, after IfcOpenShell's.
+        const sets = [{ value: '', label: '–' }].concat(s.templates.filter((x) => offered(x).length).map((x) => ({ value: x.name, label: x.own ? t('element.edit.pset.template', { name: x.name }) : x.name })), [{ value: OWN, label: t('element.edit.own') }]);
         const parts = [basic.select(t('element.edit.pset'), sets, s.pset, (v) => { s.pset = v; s.prop = ''; s.value = ''; render(); }, { inline: '', 'data-element-edit-pset': '' })];
         if (s.pset === OWN) {
           parts.push(textField('ownPset', t('element.edit.own.pset'), { 'data-element-edit-own': 'ownPset' }), textField('ownProp', t('element.edit.prop'), { 'data-element-edit-own': 'ownProp' }), valueField());
