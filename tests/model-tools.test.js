@@ -253,7 +253,7 @@
       assert.equal(bar.state.storey, 'Källare', 'the tools model on the new storey');
       assert.ok(!q('[data-model-tools-storey-name]'), 'the row closes');
       const option = Array.from(q('[data-model-tools-storey]').options).find((o) => o.value === 'Källare');
-      assert.equal(option && option.textContent, t('model.edit.storey.planned', { name: 'Källare' }), 'marked new');
+      assert.equal(option && option.label, t('model.edit.storey.planned', { name: 'Källare' }), 'marked new');
       q('[data-model-tools-maker-toggle]').click();
       const maker = () => q('[data-type-maker]');
       assert.ok(maker(), 'Ny typ opens');
@@ -293,7 +293,7 @@
       assert.equal(bar.state.types.footing, approved[0].ref, 'Grundsula keeps G 24, now the model\'s');
       bar.use('footing');
       const shown = Array.from(q('[data-model-tools-type]').options).find((o) => o.value === approved[0].ref);
-      assert.equal(shown && shown.textContent, 'G 24', 'a type of the model by its name');
+      assert.equal(shown && shown.label, 'G 24', 'a type of the model by its name');
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
   test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {

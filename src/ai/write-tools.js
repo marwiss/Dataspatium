@@ -1207,12 +1207,7 @@
       if (advice) out.note = advice;
       return out;
     }
-    /** A number of a step's description in the person's language (a decimal comma in Swedish), to a thousandth. */
-    const fmt = (v) => {
-      if (typeof v !== 'number') return String(v === null || v === undefined ? '' : v);
-      const r = Math.round(v * 1000) / 1000;
-      return D.has('ui/i18n') ? D.require('ui/i18n').formatNumber(r, { maximumFractionDigits: 3, useGrouping: false }) : String(r);
-    };
+    const fmt = (v) => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v === null || v === undefined ? '' : v));
     const idsText = (list) => (list || []).map(fmt).join(', ');
     /** A classification step's targets: its ids, its materials by name (catalogue 1.4.0) and its profiles by name (1.18.0). */
     const targetsText = (op) => [idsText(op.ids), op.materials && op.materials.length ? t('ai.change.classification.materials', { n: op.materials.length, names: op.materials.join(', ') }) : '',
