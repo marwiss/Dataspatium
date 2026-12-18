@@ -670,6 +670,7 @@
       'src/ui/kinds/control-plan.js',
       'src/viz/ol-storey.js',
       'src/data/model-status.js',
+      'src/data/model-sheet.js',
       'src/ui/bearbeta/model-view.js',
       'src/ui/bearbeta/proposals-card.js',
       'src/data/media.js',
