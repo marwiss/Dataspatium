@@ -5,7 +5,8 @@
  * checks each as the core does and describes it in Swedish and English; with the real Pyodide (`?python=1` or cached components)
  * the wheel makes a proxy a door keeping both its GlobalId and its STEP id (the core's own reclass, checked here on the app's
  * IfcOpenShell; the app's integrity check then names the door outside an opening), refuses a wall whose type types other walls, defines a property set template that set_properties checks a set
- * against and relates it to by an IfcRelDefinesByTemplate, and writes Description and ObjectType per object. Own test data only.
+ * against and relates it to by an IfcRelDefinesByTemplate, and writes Description and ObjectType per object; Ändra then reads the
+ * element's own PredefinedType and ObjectType, and the class search on a class's name gives all its values. Own test data only.
  */
 (function () {
   'use strict';
@@ -188,6 +189,17 @@
     // set_attributes: the wall's Description and ObjectType.
     const wall = (text.match(new RegExp(`^#${wallId}=IFCWALL\\([^;]*;`, 'm')) || [''])[0];
     assert.ok(wall.includes(`'${wallGuid}'`) && wall.includes("'Painted concrete'") && wall.includes("'Outer wall'"), 'the wall\'s Description and ObjectType: ' + wall);
+    // Ändra's Klass reads the element's own PredefinedType and ObjectType (python/dataspatium.py _ifc_edit_file).
+    const changed = await importer.run(new File([res.bytes], 'klassbytt.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Klassbytt');
+    created.push(changed.id);
+    const doorInfo = await ifcOps.editInfoOf(changed.id, proxyGuid);
+    assert.deepEqual([doorInfo.predefined, doorInfo.objectType], ['USERDEFINED', 'Port'], 'the door\'s own: ' + JSON.stringify([doorInfo.predefined, doorInfo.objectType]));
+    const wallInfo = await ifcOps.editInfoOf(changed.id, wallGuid);
+    assert.equal(wallInfo.objectType, 'Outer wall', 'the wall\'s ObjectType');
+    // Byt klass reads the chosen class's PredefinedType values by a search on its own name, which gives them all.
+    const member = (await ifcOps.classSearch(changed.id, 'IfcMember', 20)).find((x) => x.class === 'IfcMember');
+    const values = member ? member.predefined_types.map((p) => p.name) : [];
+    assert.ok(['BRACE', 'POST', 'STUD', 'USERDEFINED', 'NOTDEFINED'].every((v) => values.includes(v)), 'IfcMember\'s values: ' + values.join(', '));
     // The core's refusals, with what to do instead.
     const refusal = async (ops, part, label) => {
       const cs2 = writeTools.create(meta.id);

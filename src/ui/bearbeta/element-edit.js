@@ -17,7 +17,9 @@
  * (edit_fill_type, core 1.12.0; PLAN 25.11). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
  * and classes but neither a storey nor a material (core 1.6.1). Layers come from a wall's or a slab's type and are shown, not
  * edited: another type gives other layers. Python starts when the person opens it, to read the measures, the types, the templates,
- * the storeys, the material and the classes.
+ * the storeys, the material and the classes. Byt klass gives a building element another IFC class in place (change_class, core
+ * 1.30.0), found by Python's class search in the model's schema, with a PredefinedType of the new class's, an ObjectType for
+ * USERDEFINED and, for a typed element, the choice to take it off its type; the step goes last, named by GlobalId.
  */
 (function () {
   'use strict';
@@ -48,15 +50,19 @@
     const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
     /** Karm och bågar: the type's lining and panels in metres, as edit_fill_type takes them. */
     const FILL_MEASURES = ['lining_depth', 'lining_thickness', 'frame_depth'];
+    /** Byt klass: the wait after the last key before Python searches, and the most hits asked for. */
+    const SEARCH_DELAY = 350;
+    const SEARCH_HITS = 20;
 
     /**
-     * @param {{datasetId: string, element: {id: number, typ: string, namn?: string|null}, add: (name: string, args: any) => any, onDone: (added: number) => void}} options
+     * @param {{datasetId: string, element: {id: number, typ: string, namn?: string|null, guid?: string|null}, add: (name: string, args: any) => any, onDone: (added: number) => void}} options
      *   add: a step into the change set, the write tools' result ({error} when refused); onDone: closed, with the steps added
      * @returns {{el: HTMLElement, id: number, state: any, apply: () => Promise<number>, destroy: () => void}}
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, profileClasses: { profiles: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, fill: null, fillValues: {}, adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, profileClasses: { profiles: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, fill: null, fillValues: {}, adding: false, gone: false,
+        reclass: { now: { predefined: null, objectType: null }, query: '', hits: [], searching: false, searchError: '', to: '', values: null, predefined: '', objectType: '', detach: false } };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
@@ -68,6 +74,8 @@
       /** Whether the material is one IfcMaterial or none, which assign may set; layers, profiles and lists are left to the type. */
       const spatial = SPATIAL.test(String(e.typ || ''));
       const materialFree = () => !spatial && (!s.materialNow || s.materialNow.kind === 'material');
+      /** Whether change_class takes the element: a building element, neither the spatial structure, a type nor a feature. */
+      const reclassable = () => !spatial && !writeTools.NOT_ELEMENTS.test(String(e.typ || ''));
       /** The template's properties offered: not Status of the common set (it has its own field), nor IsExternal where the topology sets it. */
       const offered = (tpl) => (tpl ? tpl.properties.filter((p) => !(p.name === 'Status' && tpl === common()) && !(p.name === 'IsExternal' && TOPOLOGY.test(e.typ))) : []);
 
@@ -82,6 +90,7 @@
           s.systems = Array.isArray(got.systems) ? got.systems : []; s.typed = got.typed || null;
           s.fill = s.typed && got.fill && (got.fill.kind === 'door' || got.fill.kind === 'window') ? got.fill : null;
           if (s.fill) for (const key of FILL_MEASURES) if (Number.isFinite(Number(s.fill[key]))) s.fillValues[key] = String(s.fill[key]);
+          s.reclass.now = { predefined: got.predefined || null, objectType: got.objectType || null };
           if (s.systems.length) s.clsSystem = '0';
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
@@ -176,6 +185,20 @@
             if (s.clsParents && facts.parents.length) args.parents = facts.parents;
           }
           steps.push({ tool: 'set_classification', args });
+        }
+        // Byt klass last, so that the steps before it are of the class the element has; named by its GlobalId, which it keeps.
+        const rc = s.reclass;
+        if (reclassable() && rc.to) {
+          const predefined = rc.predefined || null; const objectType = String(rc.objectType || '').trim();
+          if (predefined === 'USERDEFINED' && !objectType) return { steps: [], error: t('element.edit.ifcclass.err.objecttype') };
+          const detach = !!(s.typed && rc.detach);
+          const same = rc.to === e.typ && (predefined || '') === (rc.now.predefined || '') && (predefined !== 'USERDEFINED' || objectType === (rc.now.objectType || '')) && !detach;
+          if (!same) {
+            const args = { ids: [e.guid || e.id], ifc_class: rc.to, predefined_type: predefined };
+            if (predefined === 'USERDEFINED') args.object_type = objectType;
+            if (detach) args.detach = true;
+            steps.push({ tool: 'change_class', args });
+          }
         }
         return { steps };
       }
@@ -356,6 +379,83 @@
         if (s.typed) parts.push(basic.select(t('element.edit.hazard.on'), [{ value: 'element', label: t('element.edit.class.on.element') }, { value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }], s.hazardOn, (v) => { s.hazardOn = v; }, { inline: '', title: t('element.edit.hazard.on.tip'), 'data-element-edit-hazard-on': '' }));
         return h('div', { class: 'dm-row-wrap' }, parts);
       }
+      /** The classes a hit of the search may become: neither types, features nor the spatial structure, which change_class refuses. */
+      const elementHits = (hits) => (Array.isArray(hits) ? hits : []).filter((x) => x && typeof x.class === 'string' && !x.occurrence_class && !writeTools.NOT_ELEMENTS.test(x.class) && !SPATIAL.test(x.class));
+      let searchTimer = 0; let searchSeq = 0;
+      /** Python's class search for the words given, after a pause in the typing; onHits draws the list in place. @param {() => void} onHits */
+      function searchClasses(onHits) {
+        clearTimeout(searchTimer);
+        const r = s.reclass; const q = r.query.trim(); const seq = ++searchSeq;
+        if (!q) { r.hits = []; r.searching = false; r.searchError = ''; onHits(); return; }
+        r.searching = true; onHits();
+        searchTimer = setTimeout(() => {
+          ifcOps.classSearch(options.datasetId, q, SEARCH_HITS)
+            .then((hits) => { if (seq === searchSeq && !s.gone) { r.hits = elementHits(hits); r.searchError = ''; } },
+              (err) => { if (seq === searchSeq && !s.gone) { r.hits = []; r.searchError = String((err && err.message) || err); } })
+            .finally(() => { if (seq !== searchSeq || s.gone) return; r.searching = false; onHits(); });
+        }, SEARCH_DELAY);
+      }
+      /**
+       * A class chosen to change to: its PredefinedType's values read (the search on the class's own name gives them all, the
+       * deprecated ones left out), the element's own PredefinedType kept when it stays in its class, and its ObjectType offered.
+       * @param {string} cls
+       */
+      function chooseClass(cls) {
+        const r = s.reclass;
+        r.to = cls; r.values = null; r.detach = false;
+        r.predefined = cls && cls === e.typ ? r.now.predefined || '' : '';
+        r.objectType = r.now.objectType || '';
+        render();
+        if (!cls) return;
+        ifcOps.classSearch(options.datasetId, cls, SEARCH_HITS).then((hits) => {
+          if (r.to !== cls || s.gone) return;
+          const hit = (Array.isArray(hits) ? hits : []).find((x) => x && x.class === cls);
+          r.values = hit ? (hit.predefined_types || []).filter((p) => p && !p.deprecated).map((p) => String(p.name)) : [];
+          if (r.predefined && !r.values.includes(r.predefined)) r.predefined = '';
+          render();
+        }, (err) => { if (r.to !== cls || s.gone) return; r.values = []; s.error = String((err && err.message) || err); render(); });
+      }
+      /**
+       * Klass: the element's class now, a search in English IFC words, the class to change to among the hits, its PredefinedType,
+       * an ObjectType for USERDEFINED and, for a typed element, whether it leaves its type; with what happens to the type and that
+       * the new class's sets show once the change is approved. @returns {HTMLElement[]}
+       */
+      function reclassRow() {
+        if (!reclassable()) return [];
+        const r = s.reclass; const now = r.now;
+        const shown = [e.typ, now.predefined && now.predefined !== 'NOTDEFINED' ? now.predefined : ''].filter(Boolean).join(' ') + (now.objectType ? ` (${now.objectType})` : '');
+        const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-ifcclass-now': '', text: t('element.edit.ifcclass.now', { cls: shown }) });
+        const optionsOf = () => [{ value: '', label: '–' }].concat((r.to && !r.hits.some((x) => x.class === r.to) ? [r.to] : []).map((c) => ({ value: c, label: c })), r.hits.map((x) => ({ value: x.class, label: x.class })));
+        const status = () => (r.searching ? t('element.edit.ifcclass.searching') : r.searchError ? r.searchError : r.query.trim() && !r.hits.length ? t('element.edit.ifcclass.none') : '');
+        const note = h('p', { class: 'dm-help dm-xs', 'data-element-edit-ifcclass-status': '', text: status() });
+        note.hidden = !status();
+        const to = /** @type {any} */ (basic.select(t('element.edit.ifcclass.to'), optionsOf(), r.to, (v) => chooseClass(v), { inline: '', title: t('element.edit.ifcclass.to.tip'), 'data-element-edit-ifcclass-to': '' }));
+        const query = /** @type {any} */ (h('dm-input', { label: t('element.edit.ifcclass.search'), type: 'search', value: r.query, inline: '', title: t('element.edit.ifcclass.search.tip'), 'data-element-edit-ifcclass-search': '' }));
+        // The search changes the list in place, so that the field keeps its focus while the person types.
+        query.addEventListener('input', () => {
+          r.query = String(query.value || '');
+          searchClasses(() => { to.options = optionsOf(); to.value = r.to; const words = status(); note.textContent = words; note.hidden = !words; });
+        });
+        const parts = [query, to];
+        if (r.to && r.values && r.values.length) {
+          parts.push(basic.select(t('element.edit.ifcclass.predefined'), [{ value: '', label: '–' }].concat(r.values.map((v) => ({ value: v, label: v }))), r.predefined, (v) => { r.predefined = v; render(); }, { inline: '', title: t('element.edit.ifcclass.predefined.tip'), 'data-element-edit-predefined': '' }));
+        }
+        if (r.to && r.predefined === 'USERDEFINED') {
+          const input = /** @type {any} */ (h('dm-input', { label: t('element.edit.ifcclass.objecttype'), value: r.objectType, inline: '', title: t('element.edit.ifcclass.objecttype.tip'), 'data-element-edit-objecttype': '' }));
+          input.addEventListener('input', () => { r.objectType = String(input.value || ''); });
+          parts.push(input);
+        }
+        const typeName = s.typed ? s.typed.name || s.typed.ifc_class : '';
+        if (r.to && s.typed) {
+          const off = /** @type {any} */ (h('dm-switch', { label: t('element.edit.ifcclass.detach'), title: t('element.edit.ifcclass.detach.tip', { name: typeName }), 'data-element-edit-detach': '' }));
+          off.checked = r.detach;
+          off.addEventListener('change', () => { r.detach = !!off.checked; });
+          parts.push(off);
+        }
+        return [h('strong', { class: 'dm-xs', text: t('element.edit.ifcclass') }), line, h('div', { class: 'dm-row-wrap' }, parts), note,
+          r.to && s.typed ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-ifcclass-typed': '', text: t('element.edit.ifcclass.typed', { name: typeName }) }) : null,
+          r.to ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-ifcclass-after': '', text: t('element.edit.ifcclass.after') }) : null].filter(Boolean);
+      }
       function classRow() {
         const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
         const ofMaterial = (c) => t('element.edit.class.ofmaterial', { cls: `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`, material: c.material });
@@ -391,6 +491,7 @@
           ...(s.parameters && !spatial ? placeRow() : []),
           s.parameters ? propertyRow() : null,
           ...(s.parameters ? classRow() : []),
+          ...(s.parameters ? reclassRow() : []),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-element-edit-error': '', text: s.error }) : null,
           h('div', { class: 'dm-row-wrap' },
             s.parameters ? basic.button({ label: t('element.edit.add'), icon: 'plus', size: 'sm', loading: s.adding, title: t('element.edit.add.tip'), 'data-element-edit-add': '', onClick: () => apply() }) : null,
@@ -398,7 +499,7 @@
       }
       render();
       load();
-      return { el, id: e.id, state: s, apply, destroy: () => { s.gone = true; } };
+      return { el, id: e.id, state: s, apply, destroy: () => { s.gone = true; clearTimeout(searchTimer); } };
     }
     return { create, MEASURES };
   });
