@@ -1769,12 +1769,14 @@ def _ifc_proposal_files(base_path, model_path):
 
 def _ifc_integrity(model):
     """What breaks the model's relationships, keyed so that a base and its candidate can be compared: openings without a host,
-    doors and windows without an opening, elements outside the spatial structure, and relationships with nothing on one side."""
+    doors and windows without an opening, elements outside the spatial structure, and relationships with nothing on one side.
+    A door or window outside an opening is a warning: IFC allows it (a door made from a proxy by change_class, one in a frame of its
+    own), and it is often a sign that its opening was forgotten."""
     out = {}
 
-    def add(kind, e, message):
+    def add(kind, e, message, level="error"):
         key = "%s:%s" % (kind, getattr(e, "GlobalId", None) or e.id())
-        out[key] = {"level": "error", "kind": "integrity", "ifc_class": e.is_a(), "id": e.id(), "attribute": None, "message": message}
+        out[key] = {"level": level, "kind": "integrity", "ifc_class": e.is_a(), "id": e.id(), "attribute": None, "message": message}
 
     for o in model.by_type("IfcOpeningElement"):
         if not (getattr(o, "VoidsElements", None) or ()):
@@ -1782,7 +1784,7 @@ def _ifc_integrity(model):
     for cls in ("IfcDoor", "IfcWindow"):
         for e in model.by_type(cls):
             if not (getattr(e, "FillsVoids", None) or ()):
-                add("filling", e, "%s without an opening" % cls)
+                add("filling", e, "%s without an opening" % cls, "warning")
     for e in model.by_type("IfcElement"):
         if e.is_a("IfcFeatureElement"):
             continue

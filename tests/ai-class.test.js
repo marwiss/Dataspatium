@@ -163,10 +163,12 @@
       ['set_attributes', { items: [{ id: wallGuid, description: 'Painted concrete', object_type: 'Outer wall' }, { id: Number(proxyId), tag: 'P-01' }] }]];
     for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
     const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
-    // The app's integrity check (python/dataspatium.py _ifc_integrity) calls a door outside an opening an error; it is the only
-    // one, and it names the proxy's own STEP id.
+    // No errors, so the step can be approved; the app's integrity check (python/dataspatium.py _ifc_integrity) warns of the door
+    // outside an opening, by the proxy's own STEP id.
     const errors = (res.report.findings || []).filter((f) => f.level === 'error');
-    assert.equal(JSON.stringify(errors.map((f) => [f.kind, f.ifc_class, f.id, f.message])), JSON.stringify([['integrity', 'IfcDoor', Number(proxyId), 'IfcDoor without an opening']]), 'only the door outside an opening: ' + JSON.stringify(res.report.findings));
+    assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const filling = (res.report.findings || []).filter((f) => f.kind === 'integrity' && f.message === 'IfcDoor without an opening');
+    assert.equal(JSON.stringify(filling.map((f) => [f.level, f.id])), JSON.stringify([['warning', Number(proxyId)]]), 'a warning of the door outside an opening');
     const text = textOf(res);
     // The key check on the app's IfcOpenShell: the same STEP id and GlobalId, now a door, USERDEFINED with its ObjectType and the tag.
     const door = new RegExp(`^#${proxyId}=IFCDOOR\\('${proxyGuid.replace(/\$/g, '\\$')}',[^;]*'Port'[^;]*'P-01'[^;]*\\.USERDEFINED\\.`, 'm');
