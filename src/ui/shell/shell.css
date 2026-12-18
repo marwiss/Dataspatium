@@ -639,6 +639,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-snap-mark[data-model-snap-mark='perp'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 2px; bottom: 2px; width: 4px; height: 4px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; }
 .dm-snap-mark[data-model-snap-mark='on'] .dm-snap-mark-sign { border: 2px solid currentColor; transform: rotate(45deg) scale(0.8); }
 .dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign { border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='ext'] .dm-snap-mark-sign { border: 2px dashed currentColor; border-radius: 50%; }
 .dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 0; bottom: 0; width: 14px; height: 2px; background: currentColor; transform-origin: 0 50%; transform: rotate(-45deg); }
 .dm-snap-mark[data-model-snap-mark='free'] .dm-snap-mark-sign { width: 6px; height: 6px; border-radius: 50%; background: var(--dm-text-muted); }
 /* A storey in plan (viz/ol-storey) instead of the 3D view, with a note under it of what it could not draw */

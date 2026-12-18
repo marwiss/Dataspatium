@@ -11,8 +11,10 @@
   const D = globalThis.Dataspatium;
   D.define('viz/plan-snap', [], () => {
     /** The kinds of the lines, in the order they win. */
-    const KINDS = ['end', 'cross', 'mid', 'perp', 'on'];
-    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
+    const KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'ext'];
+    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4, ext: 5 };
+    /** How far beyond its end a line's extension is a target (G3), in the plane's units (metres). */
+    const EXT_MAX = 6;
 
     /**
      * The segments of a storey's plan as data/ifc-step gives it (axes, outlines' rings and grid lines), in the storey's plane, each
@@ -37,15 +39,15 @@
      * @param {number} reach how near, in the plane's units
      * @param {number[]|null} [from] the last point, for the foot of a perpendicular
      * @param {Record<string, boolean>|null} [kinds] the kinds that count; all when none is given
-     * @returns {Array<{at: number[], kind: string, from?: string}>}
+     * @returns {Array<{at: number[], kind: string, from?: string, base?: number[]}>} base: the end an extension runs from
      */
     function candidates(segments, q, reach, from, kinds) {
       const wants = (k) => !kinds || kinds[k] !== false;
       const found = [];
-      const offer = (at, kind, src) => {
+      const offer = (at, kind, src, base) => {
         if (!wants(kind)) return;
         const d = Math.hypot(at[0] - q[0], at[1] - q[1]);
-        if (d <= reach) found.push({ at, kind, d, from: src });
+        if (d <= reach) found.push({ at, kind, d, from: src, base });
       };
       /** The parameter along a→b of the point nearest c, not clamped. */
       const along = (a, b, c) => { const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l2 = dx * dx + dy * dy; return l2 ? ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2 : 0; };
@@ -69,12 +71,25 @@
           }
         }
       }
+      // The extension of a line beyond its end (G3, the dashed line of Revit, Archicad and Tekla): the point on it nearest the pointer,
+      // from a little past the end up to EXT_MAX, with the end it runs from as its base. Walls' axes and faces and grid lines only.
+      if (wants('ext')) {
+        for (const [a, b, src] of segments) {
+          if (src && src !== 'axis' && src !== 'outline' && src !== 'grid' && src !== 'draft') continue;
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (!(l > 0)) continue;
+          const k = along(a, b, q);
+          const beyond = k < 0 ? -k * l : (k - 1) * l;
+          if (beyond <= reach || beyond > EXT_MAX) continue;
+          offer(at(a, b, k), 'ext', src, k < 0 ? a : b);
+        }
+      }
       found.sort((x, y) => RANK[x.kind] - RANK[y.kind] || x.d - y.d);
       const out = [];
       const same = (x, y) => Math.abs(x[0] - y[0]) < 1e-6 && Math.abs(x[1] - y[1]) < 1e-6;
       for (const c of found) {
         if (out.some((o) => same(o.at, c.at))) continue;
-        out.push(Object.assign({ at: c.at, kind: c.kind }, c.from ? { from: c.from } : {}));
+        out.push(Object.assign({ at: c.at, kind: c.kind }, c.from ? { from: c.from } : {}, c.base ? { base: c.base } : {}));
       }
       return out;
     }
@@ -142,6 +157,6 @@
       });
     }
 
-    return { KINDS, RANK, segmentsOf, candidates, near, bands };
+    return { KINDS, RANK, EXT_MAX, segmentsOf, candidates, near, bands };
   });
 })();

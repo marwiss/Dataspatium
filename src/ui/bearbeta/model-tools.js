@@ -76,7 +76,7 @@
     /** How near (CSS pixels) the pointer must be to snap, as in the CAD programs (B-139): the reach in metres follows the zoom. */
     const REACH_PX = 10;
     /** The kinds of snapping a person can turn on and off (Fästning), in the order of their buttons; `point` (drawn) follows `end`. */
-    const SNAP_KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'grid'];
+    const SNAP_KINDS = ['end', 'cross', 'mid', 'perp', 'on', 'ext', 'grid'];
     /** Where the choices of Fästning are kept between sessions (a preference of the interface, as the theme). */
     const SNAP_KEY = 'dataspatium.snap';
     /** Fästning as it was left: on or off (F3) and the kinds that count; all on the first time. */
@@ -134,7 +134,7 @@
       return Math.round(d * 100) / 100;
     }
     /** The order the targets of the plan view win in (viz/ol-storey `snapNear`): an end, a crossing, a middle, a foot, on a line. */
-    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
+    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4, ext: 5 };
     /** The targets that win over the 45° Shift keeps: the points themselves, not the points found along a line. */
     const FIRM = new Set(['end', 'cross', 'mid']);
     /**
@@ -156,7 +156,7 @@
       const dist = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]);
       const targets = (o.off ? [] : o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && wants(x.kind) && dist(x.at) <= reach && (!(o.from && o.ortho) || FIRM.has(x.kind)))
         .sort((a, b) => RANK[a.kind] - RANK[b.kind] || dist(a.at) - dist(b.at));
-      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {});
+      if (targets.length) return Object.assign({ at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind }, targets[0].from ? { from: targets[0].from } : {}, targets[0].base ? { base: targets[0].base } : {});
       const onGrid = !o.off && wants('grid');
       const grid = onGrid ? (o.grid > 0 ? o.grid : 0.1) : 0.001;
       if (o.from && o.ortho) {
@@ -178,7 +178,7 @@
      *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -240,7 +240,7 @@
         if (snapping.on && view.snapNear) {
           // In plan: the ends, crossings and middles of the axes and outlines near the pointer, a foot from the last point, a line.
           const near = view.snapNear(hit, reach, from ? fromStorey(f, from) : null, kinds, s.pick);
-          if (near) { count = near.count || 1; targets.push(Object.assign({ at: toStorey(f, near.at), kind: near.kind }, near.from ? { from: near.from } : {})); }
+          if (near) { count = near.count || 1; targets.push(Object.assign({ at: toStorey(f, near.at), kind: near.kind }, near.from ? { from: near.from } : {}, near.base ? { base: toStorey(f, near.base) } : {})); }
         } else if (snapping.on) {
           // In 3D: the same targets from the storey's plan (its axes and the outlines of its elements), and the corner of the element
           // under the pointer.
@@ -254,6 +254,8 @@
         // A candidate Tab chose wins over the points drawn, which only the first look takes.
         const out = /** @type {any} */ (snap(toStorey(f, hit), { grid: s.grid, points: s.pick && targets.length ? [] : points, targets, from, ortho: !!(ev && ev.shiftKey), reach, off: !snapping.on, kinds }));
         if (s.pick && count > 1 && out.kind !== 'point' && targets.length && out.at[0] === tidy(targets[0].at[0]) && out.at[1] === tidy(targets[0].at[1])) out.of = { i: s.pick % count + 1, n: count };
+        // An extension's dashed line from the end it runs from (G3), drawn with the sketch.
+        s.guide = out.kind === 'ext' && out.base ? [out.base, out.at] : null;
         showSnap(out.kind);
         showMark(view, out, x, y, ev);
         return out.at;
@@ -378,7 +380,7 @@
           for (const q of s.measure) handles.push(w(q));
         }
         if (s.hover) handles.push(w(s.hover));
-        view.setSketch({ lines, handles });
+        view.setSketch({ lines, handles, guides: s.hover && s.guide ? [[w(s.guide[0]), w(s.guide[1])]] : [] });
         showMeasure();
       }
       /**
@@ -947,7 +949,7 @@
       }
       /** The items of Fästning: all on or off (F3), then each kind, ticked when it counts. */
       function snapItems() {
-        return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snap.off' : 'model.edit.snap.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
+        return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snapping.off' : 'model.edit.snapping.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
           .concat(SNAP_KINDS.map((k) => ({ id: k, label: t('model.edit.snap.kind.' + k), icon: snapping.kinds[k] ? 'check' : 'minus', hint: t('model.edit.snap.kind.' + k + '.tip'), disabled: !snapping.on, onSelect: () => toggleKind(k) })));
       }
       function render() {

@@ -59,6 +59,13 @@
     const onFace = planSnap.near(segs, [1.3, 0.13], 0.05, null, null);
     assert.deepEqual(onFace && [onFace.at.map((v) => Math.round(v * 1000) / 1000), onFace.kind, onFace.from], [[1.3, 0.1], 'on', 'outline'], 'on the wall\'s face');
     assert.equal(planSnap.near(segs, [2.02, 0.02], 0.2, null, { mid: false, on: false, cross: false }), null, 'nothing with those kinds off');
+    // The extension beyond an end (G3): the nearest point on the axis's line past its end, with that end as the guide's base.
+    const ext = planSnap.near(segs, [5, 0.02], 0.2, null, null);
+    assert.deepEqual(ext && [ext.at.map((v) => Math.round(v * 1000) / 1000), ext.kind, ext.from, ext.base], [[5, 0], 'ext', 'axis', [4, 0]], 'on the axis\'s extension: ' + JSON.stringify(ext));
+    assert.equal(planSnap.near(segs, [4 + planSnap.EXT_MAX + 1, 0.02], 0.2, null, null), null, 'not past EXT_MAX');
+    assert.equal(planSnap.near(segs, [5, 0.02], 0.2, null, { ext: false }), null, 'nor with the kind off');
+    const extSnap = tools.snap([5, 0.02], { grid: 0.1, targets: [{ at: [5, 0], kind: 'ext', base: [4, 0] }], reach: 0.2 });
+    assert.deepEqual([extSnap.kind, extSnap.base], ['ext', [4, 0]], 'the extension wins over the grid and keeps its base');
 
     const key = tools.SNAP_KEY;
     const before = localStorage.getItem(key);

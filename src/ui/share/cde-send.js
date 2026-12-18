@@ -50,7 +50,7 @@
         const lone = al.aligned.unpaired + al.aligned.blocked;
         if (lone) parts.push(t('cde.merge.aligned.unpaired', { n: i18n.formatNumber(lone) }));
       }
-      if (al.resolved) parts.push(t('cde.merge.resolved', { n: i18n.formatNumber(al.resolved) }));
+      if (al.resolved) parts.push(t('cde.merge.resolved.history', { n: i18n.formatNumber(al.resolved) }));
       return parts.length ? ' ' + parts.join(' ') : '';
     }
     /** A side's name in the merge's words: the model here, theirs (as the place names it) or both. */

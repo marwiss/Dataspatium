@@ -62,6 +62,7 @@
         sketch: new ol.style.Style({ stroke: stroke(tk.accent, 2), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: tk.accent }) }) }),
         draft: new ol.style.Style({ stroke: stroke(tk.accent, 1.5, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.12) }) }),
         grid: new ol.style.Style({ stroke: stroke(tk.faint, 1, [10, 4, 2, 4]) }),
+        guide: new ol.style.Style({ stroke: stroke(tk.accent, 1, [6, 4]) }),
         // The handles at the ends of the element chosen (G7): small squares, as the CAD programs draw them.
         handle: new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 7, angle: Math.PI / 4, fill: new ol.style.Fill({ color: tk.background }), stroke: stroke(tk.accent, 2) }) }),
       };
@@ -167,7 +168,9 @@
       function snapNear(p, reach, from, kinds, pick) {
         const q = toPlan(frame, p);
         const f = from ? toPlan(frame, from) : null;
-        const box = [q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach];
+        // Wide enough for the extensions of lines that end within EXT_MAX of the point (G3) when those count.
+        const wide = !kinds || kinds.ext !== false ? reach + planSnap.EXT_MAX : reach;
+        const box = [q[0] - wide, q[1] - wide, q[0] + wide, q[1] + wide];
         /** The lines near the point: every segment of an axis or an outline's ring. */
         const lines = [];
         for (const [src, origin] of [[axes, 'axis'], [outlines, 'outline'], [draft, 'draft'], [grids, 'grid'], [underlay, 'underlay']]) {
@@ -179,7 +182,7 @@
           }
         }
         const best = planSnap.near(lines, q, reach, f, kinds, pick);
-        return best ? Object.assign({ at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind }, best.from ? { from: best.from } : {}, best.count ? { count: best.count } : {}) : null;
+        return best ? Object.assign({ at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind }, best.from ? { from: best.from } : {}, best.count ? { count: best.count } : {}, best.base ? { base: toWorld(frame, best.base, p[2] !== undefined ? p[2] - frame.origin[2] : 0) } : {}) : null;
       }
       /**
        * The walls and slabs of the change set not yet previewed (phase 2 b and e), in the storey's plane: a wall's axis and, when it
@@ -257,11 +260,13 @@
       const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString').length;
       /** How many slabs the draft shows. */
       const draftedSlabs = () => draft.getFeatures().filter((ft) => !ft.get('dmAxis')).length;
-      /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][]}|null} sk */
+      /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][], guides?: number[][][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
         for (const line of (sk && sk.lines) || []) if (Array.isArray(line) && line.length >= 2) sketch.addFeature(new ol.Feature(new ol.geom.LineString(line.map((p) => toPlan(frame, p)))));
         for (const p of (sk && sk.handles) || []) sketch.addFeature(new ol.Feature(new ol.geom.Point(toPlan(frame, p))));
+        // The extension snapped along (G3), dashed.
+        for (const line of (sk && sk.guides) || []) if (Array.isArray(line) && line.length >= 2) { const ft = new ol.Feature(new ol.geom.LineString(line.map((p) => toPlan(frame, p)))); ft.setStyle(styles.guide); sketch.addFeature(ft); }
       }
       /** The tool that takes the clicks instead of the selection, or null. */
       function setTool(t) { tool = t || null; el.style.cursor = tool ? 'crosshair' : ''; }
