@@ -3,10 +3,10 @@
 /**
  * Modelling with the mouse in the 3D view of an IFC model (AD, B-107), or on a storey in plan (viz/ol-storey, phase 2 a): create
  * walls, move, copy, turn and mirror elements (the marked ones, when the one clicked is among them; fas 4), drag a wall's end in plan,
- * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make a type of an element and delete one, with snapping to the grid, to the points already drawn, to the corners of the
+ * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make rooms into spaces, place beams, studs and columns, make a type of an element and delete one, with snapping to the grid, to the points already drawn, to the corners of the
  * element under the pointer in 3D and in plan to the ends, crossings and middles of the axes and outlines, the foot of a
  * perpendicular and a point on a line (phase 2 c), and Shift to keep a line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
- * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, define_type_from_element, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
+ * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, create_spaces, create_element, define_type_from_element, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
  * and one made by the AI are the same thing in the model, in the recipe and on the server.
  *
  * Coordinates: the 3D view gives a ray in the model's own coordinates (viz/model-draw `rayIfc`); it meets the storey's plane at
@@ -19,13 +19,13 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'assembly', 'totype', 'delete', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'measure'];
     /** The wall tools (K1, PLAN.md item 15 b): they take walls by clicks, and Dela then a point on the wall. */
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
     /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'slabhole', 'footing', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['measure', ['measure']]];
+    const GROUPS = [['build', ['wall', 'slab', 'column', 'beam', 'door', 'window', 'recess', 'slabhole', 'footing', 'space', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['measure', ['measure']]];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -57,9 +57,9 @@
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
+    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', totype: 'package', delete: 'trash-2', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', space: 'box', beam: 'move-horizontal', column: 'database', totype: 'package', delete: 'trash-2', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
@@ -68,7 +68,16 @@
      */
     const ASSEMBLY_TYPES = ['BEAM_GRID', 'BRACED_FRAME', 'GIRDER', 'REINFORCEMENT_UNIT', 'RIGID_FRAME', 'SLAB_FIELD', 'TRUSS', 'USERDEFINED'];
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
-    const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow' };
+    const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow', beam: 'IfcBeam', column: 'IfcColumn' };
+    /**
+     * Balk's classes and the PredefinedType values offered for each (create_element, IFC4's IfcBeamTypeEnum and IfcMemberTypeEnum):
+     * a beam, a joist (such as an I-joist) or a lintel; a stud, a rafter or a purlin. None given is NOTDEFINED, or the type's.
+     */
+    const BEAM_KINDS = { IfcBeam: ['BEAM', 'JOIST', 'LINTEL'], IfcMember: ['STUD', 'RAFTER', 'PURLIN'] };
+    /** The profiles Balk and Pelare offer (create_element's shape): a rectangle, a circle for a column, and IFC's I section. */
+    const PROFILES = { beam: ['rectangle', 'i'], column: ['rectangle', 'circle', 'i'] };
+    /** The next room number: the digits it ends in counted up by one, as wide as they were (101 → 102, A09 → A10); else the same. */
+    const nextNumber = (v) => { const m = /^(.*?)(\d+)$/.exec(String(v)); return m ? m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0') : String(v); };
     /**
      * Beklädnad's kinds (K4, create_coverings): IFC's IfcCoveringTypeEnum values a room's floor and ceiling and a wall's cladding
      * take; FLOORING and CEILING go on spaces, CLADDING on walls.
@@ -197,7 +206,7 @@
      *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -527,6 +536,7 @@
           }
           if (WALLS.includes(s.tool) && !(s.tool === 'split' && s.picked !== null)) { wallClick(view, x, y); drawSketch(); render(); return; }
           if (s.tool === 'door' || s.tool === 'window' || s.tool === 'recess') { opening(view, x, y); render(); return; }
+          if (s.tool === 'space') { spaceClick(view, x, y); render(); return; }
           const q = pointAt(x, y, ev);
           if (!q) return;
           s.pick = 0;
@@ -592,6 +602,14 @@
             const last = s.outline[s.outline.length - 1];
             if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
           }
+        } else if (s.tool === 'beam') {
+          // Balk: its start and its end, one beam each two clicks, so that a row of studs goes quickly; a failed step keeps the start.
+          if (!s.base) s.base = q;
+          else if (q[0] !== s.base[0] || q[1] !== s.base[1]) {
+            if (add('create_element', beamArgs(s.base, q))) { s.drawn.push(s.base, q); s.base = null; }
+          }
+        } else if (s.tool === 'column') {
+          if (add('create_element', columnArgs(q))) s.drawn.push(q);
         } else if (s.tool === 'measure') {
           s.measure.push(q);
         } else if (s.tool === 'slab') {
@@ -709,7 +727,7 @@
         if (s.tool === 'ends' && s.end && s.axis) return s.end === 'start' ? s.axis[s.axis.length - 1] : s.axis[0];
         return lastPoint();
       }
-      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' ? s.outline[s.outline.length - 1] || null : null; }
+      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'beam' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -772,6 +790,59 @@
         // Urtag (K3): a recess of the depth given into the wall from the side given, left empty (IfcOpeningElement RECESS).
         if (s.tool === 'recess') { add('create_opening', { wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, width: o.width, height: o.height, fill: null, depth: s.recess.depth, side: s.recess.side }); return; }
         add('create_opening', Object.assign({ wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, fill: s.tool }, typed ? { type: typed.ref, width: null, height: null } : { width: o.width, height: o.height }));
+      }
+      /**
+       * Rum: a click inside a room in plan makes it a space (create_spaces) with the number, the name and the height given; the number,
+       * when it ends in digits, counts up after each room, so that a row of rooms is numbered by clicking them in turn. The point is
+       * the click's, not snapped, since a room is found by a point inside it; a room the model has a space in already is refused.
+       * @param {any} view @param {number} x @param {number} y
+       */
+      function spaceClick(view, x, y) {
+        const f = frame();
+        const hit = view && view.rayIfc ? onPlane(view.rayIfc(x, y), f.origin[2]) : null;
+        if (!hit) return;
+        const r = s.space;
+        const name = r.name.trim();
+        if (!name) { s.error = t('model.edit.space.noname'); return; }
+        const room = view.spaceAt ? view.spaceAt(x, y) : null;
+        if (room !== null && room !== undefined) { s.error = t('model.edit.space.taken'); return; }
+        const q = toStorey(f, hit);
+        const at = [tidy(round(q[0], 0.001)), tidy(round(q[1], 0.001))];
+        const number = r.number.trim();
+        const height = r.height.trim() === '' ? null : numberOf(r.height);
+        if (add('create_spaces', { storey: storey() ? storey().name : null, rooms: [{ at, index: null, name, long_name: null, number: number || null, room_type: null }], height })) r.number = nextNumber(number);
+      }
+      /** Whether the tool's element takes a type: a column, a beam (IfcBeam); define_type makes none for a stud (IfcMember). */
+      const typable = () => !!CLASSES[s.tool] && !(s.tool === 'beam' && s.beam.cls !== 'IfcBeam');
+      /** The IFC class the tool creates: Balk's own choice of IfcBeam or IfcMember, else the tool's. */
+      const classNow = () => (s.tool === 'beam' ? s.beam.cls : CLASSES[s.tool]);
+      /** The type chosen for Balk or Pelare when it gives the profile (define_type profile): then the element takes it, IFC's own way. */
+      const profileType = (kind) => { const x = typable() ? typesOf(kind).find((y) => y.ref === s.types[kind]) : null; return x && x.profile ? x : null; };
+      /**
+       * create_element's shape for Balk or Pelare, every key given: the type's profile, or a rectangle (x by y), a circle (radius) or
+       * an I section (x the flanges' width, y the depth, wall the web, flange the flanges, section its designation), extruded depth
+       * metres along z (standing) or x (lying, from `at` in the direction of rotation). @param {'beam'|'column'} kind
+       * @param {number} depth @param {'x'|'z'} along
+       */
+      function partShape(kind, depth, along) {
+        const o = s[kind];
+        const out = { profile: o.profile, x: null, y: null, radius: null, outline: null, wall: null, flange: null, fillet: null, section: null, depth: tidy(depth), along };
+        if (profileType(kind)) { out.profile = 'type'; return out; }
+        if (o.profile === 'circle') out.radius = o.radius;
+        else { out.x = o.x; out.y = o.y; }
+        if (o.profile === 'i') Object.assign(out, { wall: o.wall, flange: o.flange, section: o.section.trim() || null });
+        return out;
+      }
+      /** Balk's step from its start to its end: lying from the start in the line's direction, as long as the line, z above the storey. */
+      function beamArgs(a, b) {
+        const o = s.beam;
+        return { storey: storey() ? storey().name : null, ifc_class: o.cls, predefined_type: o.predefined || null, type: typable() ? s.types.beam || null : null, name: null, at: a, z: o.z,
+          rotation: tidy(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI), shape: partShape('beam', Math.hypot(b[0] - a[0], b[1] - a[1]), 'x') };
+      }
+      /** Pelare's step at a point: standing from the storey, turned the degrees given, as high as given. @param {number[]} q */
+      function columnArgs(q) {
+        const o = s.column;
+        return { storey: storey() ? storey().name : null, ifc_class: 'IfcColumn', predefined_type: null, type: s.types.column || null, name: null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
       }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
       /**
@@ -945,6 +1016,59 @@
           render();
         } })];
       }
+      /** A text field of the tool's options, kept as it is typed so that the focus stays. @param {string} label @param {any} obj @param {string} key @param {object} attr */
+      const textField = (label, obj, key, attr) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: obj[key], inline: '' }, attr)));
+        input.addEventListener('input', () => { obj[key] = String(input.value || ''); });
+        return input;
+      };
+      /**
+       * The profile of Balk or Pelare (create_element's shape): its kind, and its sizes in metres; the web and the flanges and the
+       * designation only for an I section. A type that gives the profile hides them. @param {'beam'|'column'} kind
+       */
+      function profileFields(kind) {
+        const o = s[kind];
+        const attr = (key, more) => Object.assign({ ['data-model-tools-' + kind]: key }, more ? { title: t('model.edit.part.' + key + '.tip') } : {});
+        if (profileType(kind)) return [h('span', { class: 'dm-help dm-xs', 'data-model-tools-profile-from-type': '', text: t('model.edit.part.fromtype') })];
+        return [
+          basic.select(t('model.edit.part.profile'), PROFILES[kind].map((v) => ({ value: v, label: t('model.edit.part.profile.' + v) })), o.profile, (v) => { o.profile = v; render(); }, Object.assign({ inline: '' }, attr('profile', true))),
+          ...(o.profile === 'circle' ? [num(t('model.edit.part.radius'), o.radius, attr('radius'), (v) => { o.radius = v; })]
+            : [num(t('model.edit.part.x'), o.x, attr('x', true), (v) => { o.x = v; }), num(t('model.edit.part.y'), o.y, attr('y', true), (v) => { o.y = v; })]),
+          ...(o.profile === 'i' ? [num(t('model.edit.part.wall'), o.wall, Object.assign({ step: '0.001' }, attr('wall', true)), (v) => { o.wall = v; }),
+            num(t('model.edit.part.flange'), o.flange, Object.assign({ step: '0.001' }, attr('flange', true)), (v) => { o.flange = v; }),
+            textField(t('model.edit.part.section'), o, 'section', attr('section', true))] : []),
+        ];
+      }
+      /** Balk's fields: the class (a beam or a stud), its PredefinedType, the profile and the height of its centre line above the storey. */
+      function beamFields() {
+        const o = s.beam;
+        return [
+          basic.select(t('model.edit.beam.class'), Object.keys(BEAM_KINDS).map((v) => ({ value: v, label: t('model.edit.beam.class.' + v) })), o.cls, (v) => { o.cls = v; o.predefined = ''; render(); }, { inline: '', title: t('model.edit.beam.class.tip'), 'data-model-tools-beam': 'cls' }),
+          basic.select(t('model.edit.part.predefined'), [{ value: '', label: t('model.edit.part.predefined.none') }].concat(BEAM_KINDS[o.cls].map((v) => ({ value: v, label: t('model.edit.part.predefined.' + v) }))), o.predefined, (v) => { o.predefined = v; }, { inline: '', title: t('model.edit.part.predefined.tip'), 'data-model-tools-beam': 'predefined' }),
+          ...profileFields('beam'),
+          num(t('model.edit.beam.z'), o.z, { 'data-model-tools-beam': 'z', title: t('model.edit.beam.z.tip') }, (v) => { o.z = v; }, 'signed'),
+        ];
+      }
+      /** Pelare's fields: the profile, its turn in degrees and its height. */
+      function columnFields() {
+        const o = s.column;
+        return [
+          ...profileFields('column'),
+          num(t('model.edit.column.rotation'), o.rotation, { step: '15', 'data-model-tools-column': 'rotation', title: t('model.edit.column.rotation.tip') }, (v) => { o.rotation = v; }, 'signed'),
+          num(t('model.edit.height'), o.height, { 'data-model-tools-column': 'height' }, (v) => { o.height = v; }),
+        ];
+      }
+      /** Rum's fields: the number (optional, counting up), the name and the height (empty: up to the next storey). */
+      function spaceFields() {
+        const r = s.space;
+        const height = /** @type {any} */ (h('dm-input', { label: t('model.edit.space.height'), type: 'number', step: '0.05', min: '0.01', value: r.height, inline: '', title: t('model.edit.space.height.tip'), 'data-model-tools-space': 'height' }));
+        height.addEventListener('change', () => { const v = String(height.value || '').trim(); if (!v || numberOf(v) > 0) r.height = v; else height.value = r.height; });
+        return [
+          textField(t('model.edit.space.number'), r, 'number', { title: t('model.edit.space.number.tip'), 'data-model-tools-space': 'number' }),
+          textField(t('model.edit.space.name'), r, 'name', { title: t('model.edit.space.name.tip'), 'data-model-tools-space': 'name' }),
+          height,
+        ];
+      }
       /** A number field in metres: above zero, from zero with zero true, or of either sign with zero 'signed' (a wall's base). */
       const num = (label, value, attr, onSet, zero = /** @type {boolean|string} */ (false)) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', value: String(value), inline: '' }, zero === 'signed' ? {} : { min: zero ? '0' : '0.01' }, attr)));
@@ -982,7 +1106,7 @@
       /** What the tool creates: its IFC class and, when given, the class it gets. */
       const createsText = () => {
         const name = [s.cls.code.trim(), s.cls.name.trim()].filter(Boolean).join(' ');
-        return s.cls.system.trim() && s.cls.name.trim() ? t('model.edit.class.with', { cls: CLASSES[s.tool], name, system: s.cls.system.trim() }) : t('model.edit.class.creates', { cls: CLASSES[s.tool] });
+        return s.cls.system.trim() && s.cls.name.trim() ? t('model.edit.class.with', { cls: classNow(), name, system: s.cls.system.trim() }) : t('model.edit.class.creates', { cls: classNow() });
       };
       /** Typer (fas 4): the panel of the libraries' types, made the first time it opens and kept, since it reads the files. */
       let types = null;
@@ -1075,11 +1199,12 @@
           const same = lost[kind] ? list.find((x) => x.model && x.name === lost[kind]) : null;
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
-        const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
+        const typed = typable() ? s.types[s.tool] : '';
         const hint = s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
           : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
           : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
-          : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name') : 'model.edit.none';
+          : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name')
+          : s.tool === 'space' ? 'model.edit.space.pick' : s.tool === 'beam' ? (s.base ? 'model.edit.beam.second' : 'model.edit.beam.first') : s.tool === 'column' ? 'model.edit.column.pick' : 'model.edit.none';
         const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
         // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
@@ -1095,7 +1220,7 @@
             s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, onClick: () => use(s.tool) }) : null),
           h('div', { class: 'dm-model-toolgroup' },
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
-            s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
+            s.chain.length || s.picked !== null || s.measure.length || s.outline.length || (s.tool === 'beam' && s.base) ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-model-toolgroup' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
@@ -1105,7 +1230,7 @@
         optionsEl.hidden = !s.tool;
         replace(optionsEl, s.tool ? h('div', { class: 'dm-row-wrap', 'data-model-tools-fields': s.tool },
           h('strong', { class: 'dm-model-tooloptions-name', text: t('model.edit.tool.' + s.tool) }),
-          CLASSES[s.tool] && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
+          typable() && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
           s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
           s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
           ...(s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
@@ -1118,6 +1243,9 @@
           s.tool === 'slabhole' && s.slabhole.depth > 0 ? basic.select(t('model.edit.covering.face'), ['top', 'bottom'].map((v) => ({ value: v, label: t('model.edit.covering.face.' + v) })), s.slabhole.side, (v) => { s.slabhole.side = v; }, { inline: '', title: t('model.edit.slabhole.side.tip'), 'data-model-tools-slabhole-side': '' }) : null,
           s.tool === 'copy' ? angleField() : null,
           ...(s.tool === 'totype' ? typeFields() : []),
+          ...(s.tool === 'space' ? spaceFields() : []),
+          ...(s.tool === 'beam' ? beamFields() : []),
+          ...(s.tool === 'column' ? columnFields() : []),
           s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
           s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
           s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
@@ -1138,7 +1266,7 @@
         // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
         const panels = [
           h('h4', { 'data-model-tools-heading': s.tool || '', text: t(s.tool && CLASSES[s.tool] ? 'model.edit.new.' + s.tool : 'model.edit.tools') }),
-          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': CLASSES[s.tool], text: createsText() }) : null,
+          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': classNow(), text: createsText() }) : null,
           h('div', { class: 'dm-row-wrap' },
             s.tool === 'wall' || s.tool === 'slab' ? toggle('propsOpen', 'model.edit.props', 'list', 'model.edit.props.tip', 'data-model-tools-props-toggle') : null,
             CLASSES[s.tool] ? toggle('clsOpen', 'model.edit.class', 'tag', 'model.edit.class.tip', 'data-model-tools-class-toggle') : null,

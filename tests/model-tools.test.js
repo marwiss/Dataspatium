@@ -870,6 +870,111 @@
     } finally { bar.destroy(); bar.el.remove(); }
   });
 
+  test('model tools: Rum makes the room clicked a space with a number that counts up, Balk lays a beam or a stud between two clicks and Pelare stands a column, as the write tools take them', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('parts');
+    // A plan seen from above, a pixel a decimetre: a space 70 of the model over x 10–12, nothing else to pick or snap to.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null,
+      spaceAt: (x, y) => (x >= 100 && x <= 120 && y >= 0 && y <= 60 ? 70 : null), snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    const types = () => cs.ops.filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name, profile: op.profile ? op.profile.profile : null }));
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], types, add: (name, args) => { const out = writeTools.call(cs, name, args); steps.push([name, args, out]); return out; } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => steps[steps.length - 1];
+    const hint = () => q('[data-model-tools-hint]').textContent;
+    const shape = (o) => Object.assign({ profile: 'rectangle', x: null, y: null, radius: null, outline: null, wall: null, flange: null, fillet: null, section: null }, o);
+    try {
+      assert.ok(['space', 'beam', 'column'].every((x) => tools.GROUPS[0][1].includes(x) && tools.ICONS[x]), 'Rum, Balk and Pelare under Bygg, each with an icon');
+      // Rum: one step per click, the number counting up; a room with a space already, and a room without a name, are refused.
+      bar.use('space');
+      assert.equal(hint(), t('model.edit.space.pick'));
+      assert.equal(/** @type {any} */ (q('[data-model-tools-space="name"]')).value, t('model.edit.space.name.default'), 'Namn starts as Rum');
+      set(q('[data-model-tools-space="number"]'), '101', 'input');
+      set(q('[data-model-tools-space="name"]'), 'Sovrum', 'input');
+      set(q('[data-model-tools-space="height"]'), '2.5');
+      bar.tool.click(33, 31, {});
+      assert.deepEqual(last().slice(0, 2), ['create_spaces', { storey: 'Plan 1', rooms: [{ at: [3.3, 3.1], index: null, name: 'Sovrum', long_name: null, number: '101', room_type: null }], height: 2.5 }], 'a space at the click: ' + JSON.stringify(last()[1]));
+      assert.equal(/** @type {any} */ (q('[data-model-tools-space="number"]')).value, '102', 'the number counts up');
+      set(q('[data-model-tools-space="height"]'), '');
+      bar.tool.click(63, 31, {});
+      assert.deepEqual([last()[1].rooms[0].number, last()[1].height], ['102', null], 'the next room numbered 102, up to the next storey');
+      const before = steps.length;
+      bar.tool.click(110, 30, {});
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.space.taken'), 'a room with a space already');
+      set(q('[data-model-tools-space="name"]'), ' ', 'input');
+      bar.tool.click(90, 31, {});
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.space.noname'), 'a name first');
+      assert.equal(steps.length, before, 'neither made a step');
+      // Balk: two clicks a beam, lying along the line at the height given; the next click starts a new one.
+      bar.use('beam');
+      assert.equal(hint(), t('model.edit.beam.first'));
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcBeam' }));
+      assert.ok(q('[data-model-tools-beam="x"]') && !q('[data-model-tools-beam="wall"]') && !q('[data-model-tools-beam="flange"]') && !q('[data-model-tools-beam="section"]'), 'a rectangle has no web, flange or designation');
+      set(q('[data-model-tools-beam="z"]'), '2.7');
+      bar.tool.click(0, -50, {});
+      assert.equal(hint(), t('model.edit.beam.second'));
+      bar.tool.click(40, -50, {});
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcBeam', predefined_type: null, type: null, name: null, at: [0, -5], z: 2.7, rotation: 0, shape: shape({ x: 0.045, y: 0.22, depth: 4, along: 'x' }) }], 'a beam 4 m along x: ' + JSON.stringify(last()[1]));
+      assert.equal(hint(), t('model.edit.beam.first'), 'the next click starts a new beam');
+      // An I-joist: the I section shows its web, flanges and designation.
+      set(q('[data-model-tools-beam="profile"]'), 'i');
+      assert.ok(q('[data-model-tools-beam="wall"]') && q('[data-model-tools-beam="flange"]') && q('[data-model-tools-beam="section"]'), 'an I section asks for its web, flanges and designation');
+      set(q('[data-model-tools-beam="predefined"]'), 'JOIST');
+      set(q('[data-model-tools-beam="x"]'), '0.058'); set(q('[data-model-tools-beam="y"]'), '0.241');
+      set(q('[data-model-tools-beam="wall"]'), '0.0095'); set(q('[data-model-tools-beam="flange"]'), '0.038');
+      set(q('[data-model-tools-beam="section"]'), 'TJI 230', 'input');
+      bar.tool.click(0, -80, {}); bar.tool.click(0, -120, {});
+      assert.deepEqual([last()[1].predefined_type, last()[1].at, last()[1].rotation, last()[1].shape], ['JOIST', [0, -8], -90, shape({ profile: 'i', x: 0.058, y: 0.241, wall: 0.0095, flange: 0.038, section: 'TJI 230', depth: 4, along: 'x' })], 'a joist of an I section: ' + JSON.stringify(last()[1]));
+      // A beam type with a profile gives the beam its profile, IFC's own way; a stud (IfcMember) takes no type of define_type.
+      const typed = writeTools.call(cs, 'define_type', { kind: 'beam', name: 'TJI 230', layers: null, predefined_type: 'JOIST', material: null, material_category: null, profile: { profile: 'i', x: 0.058, y: 0.241, radius: null, wall: 0.0095, flange: 0.038, fillet: null, section: 'TJI 230' } });
+      assert.ok(typed.ref && !typed.error, 'the type: ' + JSON.stringify(typed));
+      bar.render();
+      set(q('[data-model-tools-type]'), typed.ref);
+      assert.ok(q('[data-model-tools-profile-from-type]') && !q('[data-model-tools-beam="profile"]'), 'the type gives the profile');
+      bar.tool.click(150, -50, {}); bar.tool.click(150, -10, {});
+      assert.deepEqual([last()[1].type, last()[1].shape], [typed.ref, shape({ profile: 'type', depth: 4, along: 'x' })], 'a beam of the type: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-beam="cls"]'), 'IfcMember');
+      assert.ok(!q('[data-model-tools-type]') && q('[data-model-tools-beam="profile"]'), 'a stud takes its own profile, no type');
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcMember' }));
+      set(q('[data-model-tools-beam="predefined"]'), 'STUD');
+      set(q('[data-model-tools-beam="profile"]'), 'rectangle');
+      set(q('[data-model-tools-beam="x"]'), '0.045'); set(q('[data-model-tools-beam="y"]'), '0.095'); set(q('[data-model-tools-beam="z"]'), '0');
+      bar.tool.click(300, 0, {}); bar.tool.click(300, 24, {});
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcMember', predefined_type: 'STUD', type: null, name: null, at: [30, 0], z: 0, rotation: 90, shape: shape({ x: 0.045, y: 0.095, depth: 2.4, along: 'x' }) }], 'a stud: ' + JSON.stringify(last()[1]));
+      bar.tool.click(400, 0, {});
+      assert.ok(bar.state.base && q('[data-model-tools-finish]'), 'a start given, Klar shows');
+      bar.tool.key(/** @type {any} */ ({ key: 'Escape', preventDefault() {} }));
+      assert.equal(bar.state.base, null, 'Esc lets go of the start');
+      // Pelare: one click a column, standing, turned and as high as given; a circle and an I section.
+      bar.use('column');
+      assert.equal(hint(), t('model.edit.column.pick'));
+      set(q('[data-model-tools-column="rotation"]'), '30');
+      set(q('[data-model-tools-column="height"]'), '2.7');
+      bar.tool.click(200, 0, {});
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcColumn', predefined_type: null, type: null, name: null, at: [20, 0], z: 0, rotation: 30, shape: shape({ x: 0.3, y: 0.3, depth: 2.7, along: 'z' }) }], 'a column: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-column="profile"]'), 'circle');
+      assert.ok(q('[data-model-tools-column="radius"]') && !q('[data-model-tools-column="x"]'), 'a circle asks for its radius');
+      set(q('[data-model-tools-column="radius"]'), '0.2');
+      bar.tool.click(250, 0, {});
+      assert.deepEqual(last()[1].shape, shape({ profile: 'circle', radius: 0.2, depth: 2.7, along: 'z' }), 'a round column');
+      set(q('[data-model-tools-column="profile"]'), 'i');
+      set(q('[data-model-tools-column="section"]'), 'HEA 200', 'input');
+      set(q('[data-model-tools-column="x"]'), '0.2'); set(q('[data-model-tools-column="y"]'), '0.19');
+      bar.tool.click(200, 50, {});
+      assert.deepEqual(last()[1].shape, shape({ profile: 'i', x: 0.2, y: 0.19, wall: 0.0065, flange: 0.01, section: 'HEA 200', depth: 2.7, along: 'z' }), 'a steel column');
+      // The write tools took every step as it was given.
+      assert.deepEqual(steps.filter((x) => x[2].error).map((x) => [x[0], x[2].error]), [], 'no step refused');
+      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_spaces', 'create_spaces', 'create_element', 'create_element', 'define_type', 'create_element', 'create_element', 'create_element', 'create_element', 'create_element']);
+      assert.deepEqual([cs.ops[0].rooms[0].number, cs.ops[3].shape.section, cs.ops[5].shape.profile, cs.ops[6].predefined_type], ['101', 'TJI 230', 'type', 'STUD'], 'as the steps were given');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
