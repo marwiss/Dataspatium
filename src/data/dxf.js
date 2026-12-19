@@ -172,7 +172,10 @@
       return String(text || '').replace(/\\[Pp]/g, '\n').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±');
     }
 
-    function convert(text) {
+    /** The most coordinates (x and y each) the lines of an underlay give (`lines`); the rest of the drawing is left out. */
+    var MAX_LINE_COORDS = 4000000;
+
+    function convert(text, wantLines) {
       var Lib = self.DxfParser && self.DxfParser.default ? self.DxfParser.default : self.DxfParser;
       var parser = new Lib();
       if (typeof parser.registerEntityHandler === 'function') parser.registerEntityHandler(HatchHandler);
@@ -181,6 +184,8 @@
       var layerTable = (dxf.tables && dxf.tables.layer && dxf.tables.layer.layers) || {};
       var blocks = dxf.blocks || {};
       var minX = Infinity; var minY = Infinity; var maxX = -Infinity; var maxY = -Infinity;
+      // The polylines as flat [x0, y0, x1, y1, …] after the block transforms, for an underlay in the plan (K5); none when not asked.
+      var sink = wantLines ? [] : null; var sinkCoords = 0; var sinkCut = false;
       var extend = function (x, y) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; };
       var colorOf = function (e, inherited) {
         if (e.color !== undefined && e.color !== null) return e.color;
@@ -195,14 +200,18 @@
         var path = function (points, closed) {
           if (!points || points.length < 1) return '';
           var d = ''; var len = 0; var area = 0; var prev = null; var first = null;
+          var flat = sink && !sinkCut ? [] : null;
           for (var i = 0; i < points.length; i++) {
             var p = apply(m, points[i]);
+            if (flat) flat.push(p[0], p[1]);
             extend(p[0], p[1]);
             d += (i ? 'L' : 'M') + num(p[0]) + ' ' + num(-p[1]);
             if (prev) { len += Math.hypot(p[0] - prev[0], p[1] - prev[1]); area += prev[0] * p[1] - p[0] * prev[1]; } else first = p;
             prev = p;
           }
           if (closed && prev && first) { len += Math.hypot(first[0] - prev[0], first[1] - prev[1]); area += prev[0] * first[1] - first[0] * prev[1]; d += 'Z'; measure.area += Math.abs(area) / 2; }
+          if (flat && closed && first) flat.push(first[0], first[1]);
+          if (flat && flat.length >= 4) { if (sinkCoords + flat.length > MAX_LINE_COORDS) sinkCut = true; else { sink.push(flat); sinkCoords += flat.length; } }
           measure.length += len;
           return '<path d="' + d + '"/>';
         };
@@ -319,15 +328,14 @@
         return { name: name, color: info && info.color ? hex(info.color) : null, count: st.count, length: Math.round(st.length * 1e6) / 1e6, area: Math.round(st.area * 1e6) / 1e6, visible: !(info && info.visible === false) };
       });
       var header = dxf.header || {};
-      return {
-        summary: { format: 'dxf', version: header.$ACADVER ? String(header.$ACADVER) : '', units: UNITS[header.$INSUNITS] || '', entities: rows.length, layers: layers, blocks: Object.keys(blocks).filter(function (n) { return n.charAt(0) !== '*'; }).length, types: Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (a, b) { return b.count - a.count; }), bounds: [minX, minY, maxX, maxY] },
-        rows: rows, svg: parts.join(''),
-      };
+      var summary = { format: 'dxf', version: header.$ACADVER ? String(header.$ACADVER) : '', units: UNITS[header.$INSUNITS] || '', entities: rows.length, layers: layers, blocks: Object.keys(blocks).filter(function (n) { return n.charAt(0) !== '*'; }).length, types: Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (a, b) { return b.count - a.count; }), bounds: [minX, minY, maxX, maxY] };
+      if (sink) return { summary: summary, lines: sink, cut: sinkCut };
+      return { summary: summary, rows: rows, svg: parts.join('') };
     }
 
     self.onmessage = function (ev) {
       var msg = ev.data || {};
-      try { self.postMessage({ id: msg.id, ok: true, result: convert(msg.text) }); } catch (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); }
+      try { self.postMessage({ id: msg.id, ok: true, result: convert(msg.text, !!msg.lines) }); } catch (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); }
     };
     self.__dataspatium.ready.then(function () {
       importScripts('dataspatium-asset://dxf-parser/dxf-parser.js');
@@ -371,6 +379,22 @@
         worker.postMessage({ id, text });
       });
     }
-    return { read, stop };
+    /**
+     * A DXF drawing's lines, for an underlay in the plan (K5, ui/bearbeta/plan-underlays): every line, polyline, arc, circle,
+     * ellipse, spline and solid as a polyline of flat coordinates [x0, y0, x1, y1, …] in the drawing's own units after the block
+     * transforms (curves as short segments, a closed one ending where it began); text and hatches are left out. `cut` when the
+     * drawing has more than the worker gives (4 million coordinates).
+     * @param {string} text the file's text
+     * @returns {Promise<{summary: any, lines: number[][], cut: boolean}>}
+     */
+    async function lines(text) {
+      await ensureWorker();
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, text, lines: true });
+      });
+    }
+    return { read, lines, stop };
   });
 })();

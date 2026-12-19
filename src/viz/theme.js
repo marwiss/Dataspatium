@@ -72,6 +72,9 @@
         // A street map under a plan, darkened in the dark theme, and a background map toned down for the person (B-118, F512 a).
         planMapFilter: cssVar('--dm-plan-map-filter', 'none'),
         planMapTone: cssVar('--dm-plan-map-tone', 'grayscale(1) opacity(0.5)'),
+        // A drawing under a storey in plan (K5, data/underlays): a DXF's lines, and the paper a PDF page is drawn on.
+        underlayLine: cssVar('--dm-underlay-line', '#cc79a7'),
+        underlayPaper: cssVar('--dm-underlay-paper', '#ffffff'),
       };
     }
 

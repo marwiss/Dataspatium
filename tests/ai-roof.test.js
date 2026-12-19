@@ -42,7 +42,7 @@
     assert.ok(writeTools.has('create_roof') && writeTools.CREATES.includes('create_roof'), 'a write tool that creates');
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_roof');
     assert.ok(tool && tool.parameters.type === 'object' && tool.description.includes('gable, hip, shed, flat, gambrel or mansard'), 'the tool as the providers see it');
-    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'shape', 'outline', 'pitch', 'overhang', 'thickness', 'ridge', 'base', 'name', 'type', 'status', 'lower_pitch', 'break'], 'type is a roof type of define_type (tests/ai-types.test.js), status its Status (tests/ai-props.test.js)');
+    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'shape', 'outline', 'pitch', 'overhang', 'thickness', 'ridge', 'base', 'name', 'type', 'status', 'lower_pitch', 'break', 'direction'], 'type is a roof type of define_type (tests/ai-types.test.js), status its Status (tests/ai-props.test.js), direction a gable\'s ridge or a shed\'s fall (catalogue 1.34.0)');
     assert.ok(agent.SYSTEM_BUILD.includes('create_roof') && agent.SYSTEM_BUILD.includes('mansardtak'), 'the build instructions make the roof with create_roof');
     const cs = writeTools.create('roof-test');
     const gable = roof(cs, { outline: BOX });
@@ -89,7 +89,11 @@
     const closed = roof(cs, { outline: BOX.concat([[0, 0]]) });
     assert.ok(closed.ok && !closed.note, 'a rectangle with its first corner repeated is a rectangle: ' + JSON.stringify(closed));
     const turned = roof(cs, { outline: [[0, 0], [10, 5], [5, 15], [-5, 10]] });
-    assert.ok(turned.ok && turned.note, 'a turned rectangle is not along x and y: ' + JSON.stringify(turned));
+    assert.ok(turned.ok && !turned.note, 'a turned rectangle is convex, and a gable roof follows it since catalogue 1.34.0: ' + JSON.stringify(turned));
+    const mansard = roof(cs, { shape: 'mansard', ridge: null, outline: [[0, 0], [10, 5], [5, 15], [-5, 10]] });
+    assert.ok(mansard.ok && mansard.note && mansard.note.includes('bounding box'), 'a mansard roof covers the bounding box of an outline that is not a rectangle along x and y: ' + JSON.stringify(mansard));
+    const shed = roof(cs, { shape: 'shed', ridge: null, outline: [[0, 0], [12, 0], [12, 8], [6, 8], [6, 4], [0, 4]] });
+    assert.ok(shed.ok && !shed.note, 'a shed roof follows an L-shaped outline: ' + JSON.stringify(shed));
     return 'ok';
   });
 

@@ -51,6 +51,10 @@
   --dm-plan-map-filter: none;
   /* A background map chosen for the person, toned down in grey under a detailed plan as on the plan sheet (F512 a). */
   --dm-plan-map-tone: grayscale(1) opacity(0.5);
+  /* A drawing under a storey in plan (K5): a DXF's lines in a colour of the palette that the model's own lines never have, and
+     the paper a PDF page is drawn on, white in both themes as it is printed. */
+  --dm-underlay-line: var(--dm-cat-6);
+  --dm-underlay-paper: #ffffff;
   --dm-n-50: #f7f8fa;
   --dm-n-100: #eef0f3;
   --dm-n-200: #e1e4e9;
@@ -156,11 +160,18 @@
      reserve (the top bar, the status bar and a view's head above the list). */
   --dm-fill-min-h: 300px;
   --dm-fill-reserve-h: 400px;
+  /* Handles at the ends of an element chosen in the 3D view (G7, viz/model-handles): the square drawn, its edge, and the area
+     round it that takes the pointer (ten pixels each way, as the plan's handles). */
+  --dm-handle-size: 10px;
+  --dm-handle-border: 2px;
+  --dm-handle-hit: 20px;
+  --dm-handle-fill: var(--dm-surface);
+  --dm-handle-stroke: var(--dm-accent);
 }
 /* Touch targets of at least 44 px in the narrow layouts. */
 @media (max-width: 1099px) {
   /* The toggles are 44 px wide here, so a level steps further for the guide lines to run between the levels. */
-  :root { --dm-tree-row-h: 44px; --dm-tree-indent: var(--dm-s-6); }
+  :root { --dm-tree-row-h: 44px; --dm-tree-indent: var(--dm-s-6); --dm-handle-hit: 44px; }
 }
 
 /* Dark theme: explicit choice ... */

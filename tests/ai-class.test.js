@@ -25,7 +25,9 @@
  * (catalogue 1.32.0) also remove_psets, tidy_owner_history, tidy_relations and set_material's rename and description: checked and
  * described here (tests/ifc-native.test.js applies them with the real Pyodide). Since core 1.37.0 (catalogue 1.33.0) also
  * create_drawing, update_drawing, remove_drawing and set_material_style: checked, rebased, named by GlobalIds and described here
- * (tests/model-sheets.test.js writes the app's drawings with the real Pyodide). Own test data only.
+ * (tests/model-sheets.test.js writes the app's drawings with the real Pyodide). Since core 1.38.0 (catalogue 1.34.0) a stair found
+ * from its rise, a railing along a stair, a sloping slab and a roof's direction, and since core 1.39.0 (catalogue 1.35.0) set_status,
+ * create_phase, assign_phase and remove_phase: checked, rebased, named by GlobalIds and described here. Own test data only.
  */
 (function () {
   'use strict';
@@ -1240,6 +1242,125 @@
         seen.push(lines.join(' | '));
       }
       assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: a stair found from its rise, a railing along it, a sloping slab and a roof\'s direction are checked as the core checks them (catalogue 1.34.0)', async (assert) => {
+    const cs = withWall('stair-1-34');
+    const refused = refusedBy(cs);
+    const stair = { storey: 'Plan 1', ifc_class: 'IfcStair', predefined_type: null, object_type: null, type: null, name: 'T1', at: [9, 2], z: null, rotation: null, shape: null,
+      stair: { risers: null, riser_height: null, tread_length: null, width: 1.2, thickness: null, landing: null, turn: null, first: null, angle: null, rise: 2.8, max_riser: 0.18, end: [9, 6.5] }, curtain: null, part_of: null, host: null };
+    const made = writeTools.call(cs, 'create_element', stair);
+    assert.ok(made.ok && made.ref === 'new-2', JSON.stringify(made));
+    assert.deepEqual([cs.ops[2].rotation, cs.ops[2].stair.risers, cs.ops[2].stair.rise, cs.ops[2].stair.max_riser, cs.ops[2].stair.end, cs.ops[2].stair.thickness], [null, null, 2.8, 0.18, [9, 6.5], 0.2], 'found by the core, rotation toward end');
+    const rail = { storey: null, ifc_class: 'IfcRailing', predefined_type: 'HANDRAIL', object_type: null, type: null, name: null, at: null, z: null, rotation: null, shape: null, stair: null,
+      railing: { path: null, height: 0.9, rail: 0.04, spacing: null, panel: null, sides: 'left', inset: null }, curtain: null, part_of: 'new-2', host: null };
+    assert.ok(writeTools.call(cs, 'create_element', rail).ok);
+    assert.deepEqual(writeTools.toWheel(cs)[3].railing, { path: null, height: 0.9, rail: 0.04, spacing: 1.2, panel: null, sides: 'left', inset: 0.05 }, 'sides and inset only along a stair');
+    assert.deepEqual([cs.ops[3].z, cs.ops[3].rotation], [null, null], 'it follows the flights');
+    const slab = { storey: 'Plan 1', outline: [[0, 0], [6, 0], [6, 1.5], [0, 1.5]], thickness: 0.2, name: 'Ramp', slope: { direction: 0, angle: null, rise: 0.3, at: null } };
+    assert.ok(writeTools.call(cs, 'create_slab', slab).ok);
+    assert.deepEqual(cs.ops[4].slope, { direction: 0, angle: null, rise: 0.3, at: null });
+    assert.ok(writeTools.call(cs, 'create_roof', { storey: 'Plan 1', shape: 'shed', outline: [[0, 0], [6, 0], [6, 4], [3, 4], [3, 2], [0, 2]], pitch: 5, overhang: null, thickness: null, ridge: null, base: null, name: null, direction: 30 }).ok);
+    assert.equal(cs.ops[5].direction, 30);
+    assert.ok(!('direction' in cs.ops[2]) && !('slope' in writeTools.toWheel(withWall('x'))[1]), 'nothing new on a step without it');
+    const ops = cs.ops.length;
+    const withStair = (patch) => Object.assign({}, stair, { stair: Object.assign({}, stair.stair, patch) });
+    for (const [name, args, words] of [
+      ['create_element', withStair({ risers: 16, riser_height: 0.18, rise: 2.8, max_riser: null }), 'is not risers × riser_height'],
+      ['create_element', withStair({ riser_height: 0.17, max_riser: null }), 'does not divide the rise'],
+      ['create_element', withStair({ risers: 16 }), 'max_riser chooses the risers'],
+      ['create_element', withStair({ end: [9, 2.05] }), 'at least 0.1 m from at'],
+      ['create_element', Object.assign(withStair({}), { rotation: 0 }), 'not the direction from at to stair.end'],
+      ['create_element', withStair({ risers: 16, max_riser: null, tread_length: 0.25 }), 'leave tread_length null to fit them'],
+      ['create_element', withStair({ turn: 'left' }), 'stair.end is for a straight stair'],
+      ['create_element', withStair({ risers: 1.5, max_riser: null }), 'stair.risers must be a whole number'],
+      ['create_element', Object.assign({}, rail, { part_of: 'new-5' }), 'follows a stair'],
+      ['create_element', Object.assign({}, rail, { part_of: null }), 'give part_of the stair'],
+      ['create_element', Object.assign({}, rail, { z: 0.5 }), 'z must be null or 0'],
+      ['create_element', Object.assign({}, rail, { railing: Object.assign({}, rail.railing, { sides: 'up' }) }), 'railing.sides must be'],
+      ['create_element', Object.assign({}, rail, { railing: Object.assign({}, rail.railing, { inset: 0.7 }) }), 'less than half the flight'],
+      ['create_element', Object.assign({}, rail, { railing: Object.assign({}, rail.railing, { path: [[0, 0], [1, 0]] }) }), 'with path null'],
+      ['create_slab', Object.assign({}, slab, { slope: { direction: 0, angle: 5, rise: 0.3, at: null } }), 'one of the two'],
+      ['create_slab', Object.assign({}, slab, { slope: { direction: 0, angle: 70, rise: null, at: null } }), 'at most 60 degrees'],
+      ['create_slab', Object.assign({}, slab, { slope: { direction: null, angle: 5, rise: null, at: null } }), 'slope.direction is required'],
+      ['create_slab', Object.assign({}, slab, { slope: { direction: 0, angle: 5, rise: null, at: [1] } }), 'slope.at must be'],
+      ['create_roof', { storey: 'Plan 1', shape: 'gable', outline: null, ridge: 'x', direction: 10 }, 'ridge or direction, not both'],
+      ['create_roof', { storey: 'Plan 1', shape: 'hip', outline: null, direction: 10 }, 'leave it null for a hip roof']]) {
+      assert.ok(refused(name, args).includes(words), `${name} ${words}: ${refused(name, args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai class: set_status, create_phase, assign_phase and remove_phase are checked as the core checks them, a phase named as ids are (catalogue 1.35.0)', async (assert) => {
+    const cs = withWall('phases-1-35');
+    const refused = refusedBy(cs);
+    assert.ok(writeTools.call(cs, 'set_status', { ids: ['new-1', 12, 'new-1'], status: 'demolish' }).ok);
+    assert.deepEqual(writeTools.toWheel(cs)[2], { tool: 'set_status', ids: ['new-1', 12], status: 'DEMOLISH' }, 'each element once, the status in capitals');
+    const phase = writeTools.call(cs, 'create_phase', { name: 'Rivning', identification: 'E1', description: null, schedule: null, predefined_type: 'demolition', start: '2027-03-01', finish: '2027-03-31', sequence_after: null });
+    assert.ok(phase.ok && phase.ref === 'new-2', JSON.stringify(phase));
+    assert.deepEqual(writeTools.toWheel(cs)[3], { tool: 'create_phase', name: 'Rivning', identification: 'E1', predefined_type: 'DEMOLITION', start: '2027-03-01', finish: '2027-03-31' }, 'only what is given');
+    assert.ok(writeTools.call(cs, 'create_phase', { name: 'Nybyggnad', predefined_type: 'CONSTRUCTION', sequence_after: 'new-2' }).ok && cs.ops[4].sequence_after === 'new-2');
+    assert.ok(writeTools.call(cs, 'assign_phase', { ids: ['new-1'], phase: 'new-2', remove: null }).ok && !('remove' in cs.ops[5]));
+    assert.ok(writeTools.call(cs, 'assign_phase', { ids: [12], phase: 'Nybyggnad', remove: true }).ok && cs.ops[6].remove === true);
+    assert.ok(writeTools.call(cs, 'remove_phase', { id: GUID, confirm: true }).ok);
+    assert.ok(writeTools.CREATES.includes('create_phase') && writeTools.DELETES.includes('remove_phase') && writeTools.summary(cs).deletes === 1, 'a create, and its removal a deletion the person confirms again');
+    const ops = cs.ops.length;
+    for (const [name, args, words] of [
+      ['set_status', { ids: ['new-1'], status: 'GONE' }, 'status must be'], ['set_status', { ids: [], status: 'NEW' }, 'ids must be'],
+      ['set_status', { ids: ['new-2'], status: 'NEW' }, 'made by create_phase'],
+      ['create_phase', { name: 'rivning', predefined_type: 'DEMOLITION' }, 'makes a phase named'], ['create_phase', { name: ' ', predefined_type: 'DEMOLITION' }, 'name is required'],
+      ['create_phase', { name: 'X', predefined_type: 'USERDEFINED' }, 'predefined_type must be'], ['create_phase', { name: 'X', predefined_type: 'MOVE', start: '2027-02-30' }, 'YYYY-MM-DD'],
+      ['create_phase', { name: 'X', predefined_type: 'MOVE', start: '2027-04-01', finish: '2027-03-01' }, 'is before start'],
+      ['create_phase', { name: 'X', predefined_type: 'MOVE', sequence_after: 'new-1' }, 'is not a phase'],
+      ['assign_phase', { ids: ['new-1'], phase: null }, 'names the phase'], ['assign_phase', { ids: ['new-1'], phase: 'new-1' }, 'is not a phase'],
+      ['assign_phase', { ids: ['new-2'], phase: 'new-3' }, 'never types, phases or drawings'], ['assign_phase', { ids: ['new-1'], phase: 'new-2', remove: 'yes' }, 'remove must be'],
+      ['remove_phase', { id: 'new-2' }, 'needs confirm: true'], ['remove_phase', { id: 'new-1', confirm: true }, 'is not a phase']]) {
+      assert.ok(refused(name, args).includes(words), `${name} ${words}: ${refused(name, args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    const moved = writeTools.rebase({ ids: ['new-1'], phase: 'new-2' }, 3);
+    assert.deepEqual([moved.ids, moved.phase, writeTools.rebase({ name: 'B', predefined_type: 'MOVE', sequence_after: 'new-1' }, 2).sequence_after], [['new-4'], 'new-5', 'new-3'], 'rebased');
+    const swapped = writeTools.withGuids([{ tool: 'assign_phase', ids: [12], phase: 13 }, { tool: 'create_phase', name: 'B', predefined_type: 'MOVE', sequence_after: 13 }, { tool: 'assign_phase', ids: [12], phase: 'Rivning' }], (id) => (id === 12 ? GUID : id === 13 ? '1kTvXnbbzCWw8lcMd1dR4o' : null));
+    assert.deepEqual([swapped[0].ids, swapped[0].phase, swapped[1].sequence_after, swapped[2].phase], [[GUID], '1kTvXnbbzCWw8lcMd1dR4o', '1kTvXnbbzCWw8lcMd1dR4o', 'Rivning'], 'named by their GlobalIds for a server, a name as it is');
+    return 'ok';
+  });
+
+  test('ai class: stairs from their rise, railings along them, sloping slabs, statuses and phases are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withWall('phases-1-35-languages');
+    const calls = [['create_element', { storey: 'Plan 1', ifc_class: 'IfcStair', name: 'T1', at: [9, 2], stair: { width: 1, rise: 2.8, end: [9, 6.5] } }],
+      ['create_element', { ifc_class: 'IfcRailing', predefined_type: 'HANDRAIL', railing: { path: null, height: 0.9, sides: 'both' }, part_of: 'new-2' }],
+      ['create_slab', { storey: 'Plan 1', outline: [[0, 0], [6, 0], [6, 1.5], [0, 1.5]], thickness: 0.2, slope: { direction: 90, angle: 3 } }],
+      ['create_roof', { storey: 'Plan 1', shape: 'gable', outline: null, direction: 45 }],
+      ['set_status', { ids: ['new-1'], status: 'EXISTING' }], ['set_status', { ids: ['new-1', 12], status: 'NOTKNOWN' }],
+      ['create_phase', { name: 'Rivning', identification: 'E1', schedule: 'Ombyggnad', predefined_type: 'DEMOLITION', start: '2027-03-01', finish: '2027-03-31' }],
+      ['create_phase', { name: 'Nybyggnad', predefined_type: 'CONSTRUCTION', sequence_after: 'new-6' }],
+      ['assign_phase', { ids: ['new-1'], phase: 'new-6' }], ['assign_phase', { ids: ['new-1', 12], phase: 'Nybyggnad', remove: true }], ['remove_phase', { id: 'new-7', confirm: true }]];
+    for (const [name, args] of calls) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\.|model\.(edit|phase)\./.test(line), code + ': ' + line);
+        const say = (key, p) => i18n.t(key, p);
+        assert.ok(lines[0].includes('2.8') && lines[0].includes('(9, 6.5)'), code + ': ' + lines[0]);
+        assert.ok(lines[1].includes(say('ai.change.railing.sides.both')), code + ': ' + lines[1]);
+        assert.ok(lines[2].includes(say('ai.change.slab.slope.angle', { angle: '3', direction: '90' })), code + ': ' + lines[2]);
+        assert.ok(lines[3].includes(say('ai.change.roof.direction.gable', { direction: '45' })), code + ': ' + lines[3]);
+        assert.equal(lines[4], say('ai.change.set_status.one', { ids: 'new-1', status: say('model.edit.props.status.EXISTING') }));
+        assert.ok(lines[5].includes(say('model.edit.props.status.NOTKNOWN')) && lines[5].includes('new-1, 12'), code + ': ' + lines[5]);
+        assert.ok(lines[6].startsWith('new-6 ') && lines[6].includes('E1') && lines[6].includes(say('model.phase.type.DEMOLITION')) && lines[6].includes('Ombyggnad'), code + ': ' + lines[6]);
+        assert.ok(lines[7].includes(say('ai.change.phase.after', { phase: 'new-6' })), code + ': ' + lines[7]);
+        assert.ok(lines[9].includes('Nybyggnad') && lines[9] === say('ai.change.assign_phase.remove', { n: 2, ids: 'new-1, 12', phase: 'Nybyggnad' }), code + ': ' + lines[9]);
+        assert.equal(lines[10], say('ai.change.remove_phase', { id: 'new-7' }));
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ');
     } finally { i18n.setLanguage(before, { persist: false }); }
     return 'ok';
   });

@@ -1200,6 +1200,8 @@
         rayIfc, screenOf, cornerNear, setSketch, setLines, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
+        /** The tool that takes the clicks now, or null (viz/model-handles hands it a handle's drag). */
+        tool: () => tool,
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */
         navigation: () => nav,
         /** The keys held while walking or flying (tests press them without a keyboard). */

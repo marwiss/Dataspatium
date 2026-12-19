@@ -6,7 +6,8 @@
  *   data       the rows, one column per dataset column
  *   _columns   position, name, type, label, format, source_name
  *   _meta      key/value: id, name, description, createdAt, updatedAt, rowCount, columnCount, source, importOptions, placeBasis (a model's
- *              confirmation that its place has no plan, data/plan-basis)
+ *              confirmation that its place has no plan, data/plan-basis), underlays (a model's drawings under its storeys in plan,
+ *              data/underlays: a viewing aid, never in the IFC file, B-134)
  *   _log       ts, action, details (JSON) – the operations log that later becomes "recept"
  * The same file is what R reads through RSQLite, so the schema is the contract between JS and R.
  */
@@ -17,7 +18,7 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'sensitivity'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'sensitivity', 'underlays'];
     /**
      * How sensitive a dataset is (ISO 19650-5, PLAN 28 step 4, phase 5 of modelling): open, for anyone; internal, for the project;
      * sensitive, for those who need to know. '' (or none) is not assessed. The review before sharing names a sensitive dataset on
@@ -151,7 +152,7 @@
     function rowsToMeta(rows) {
       const meta = {};
       for (const [k, v] of rows) {
-        if (k === 'rowCount' || k === 'columnCount' || k === 'source' || k === 'importOptions' || k === 'rules' || k === 'tags' || k === 'placeBasis' || KIND_META_KEYS.includes(k)) { try { meta[k] = JSON.parse(v); } catch (_e) { meta[k] = v; } }
+        if (k === 'rowCount' || k === 'columnCount' || k === 'source' || k === 'importOptions' || k === 'rules' || k === 'tags' || k === 'placeBasis' || k === 'underlays' || KIND_META_KEYS.includes(k)) { try { meta[k] = JSON.parse(v); } catch (_e) { meta[k] = v; } }
         else meta[k] = v;
       }
       return meta;
@@ -527,6 +528,7 @@
       // The highest STEP id a model has had never falls (decision F70 d), also when an undo or a restored version brings back an
       // earlier file: the wheel then gives no new instance an id that the later version had (ifcmerge merges on ids).
       const maxId = (handle.meta.model && Number(handle.meta.model.maxId)) || 0;
+      const underlays = handle.meta.underlays;
       await handle.engine.open(bytes.slice(0));
       handle.columns = await readColumns(handle.engine);
       handle.replaced = (handle.replaced || 0) + 1;
@@ -537,6 +539,13 @@
       for (const key of KIND_META_KEYS) {
         const r = await handle.engine.exec('select value from _meta where key = ?', [key]);
         if (r[0] && r[0].values.length) { try { handle.meta[key] = JSON.parse(r[0].values[0][0]); } catch (_e) { /* keep the current value */ } }
+      }
+      // The underlays under a model's storeys (data/underlays) are a viewing aid, not content: an undo, a redo or a restored version
+      // of the model keeps those the person has now; a file from elsewhere (another tab, a sync) brings its own.
+      if (logEntry && underlays !== undefined) await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['underlays', JSON.stringify(underlays)]);
+      else {
+        const r = await handle.engine.exec('select value from _meta where key = ?', ['underlays']);
+        if (r[0] && r[0].values.length) { try { handle.meta.underlays = JSON.parse(r[0].values[0][0]); } catch (_e) { /* keep the current value */ } } else delete handle.meta.underlays;
       }
       if (handle.meta.model && maxId > (Number(handle.meta.model.maxId) || 0)) {
         handle.meta.model = Object.assign({}, handle.meta.model, { maxId });
@@ -684,7 +693,12 @@
       return cols;
     }
 
-    async function updateMeta(id, patch) {
+    /**
+     * Changes the dataset's metadata (the keys of META_KEYS). `quiet` writes a viewing aid (a model's underlays, data/underlays): saved
+     * as it is, without a log entry and without a new `updatedAt`, so that the views showing the dataset are not drawn again.
+     * @param {string} id @param {Record<string, any>} patch @param {{quiet?: boolean}} [options]
+     */
+    async function updateMeta(id, patch, options = {}) {
       const handle = await ensureOpen(id);
       if (patch.shortName !== undefined) {
         const s = validateShortName(patch.shortName);
@@ -699,6 +713,7 @@
         handle.meta[k] = v;
         await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', [k, typeof v === 'string' ? v : JSON.stringify(v)]);
       }
+      if (options.quiet) return persist(handle);
       await appendLog(handle, 'meta', patch);
       return save(id);
     }

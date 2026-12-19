@@ -304,6 +304,65 @@
       assert.ok(!/id="ps1-/.test(all), 'each sheet\'s ids its own');
     } finally { if (house) await datasets.remove(house.id).catch(() => {}); }
   }, 90000);
+  test('model sheets B3: a drawing shows only the elements of the phases chosen, with the tasks nested in them, and Visualisera offers the model\'s phases', async (assert) => {
+    const fixtures = D.require('tests/fixtures/ifc');
+    const datasets = D.require('data/datasets');
+    const drawings = D.require('data/model-drawings');
+    const waitFor = async (fn, ms, label) => { const t0 = performance.now(); while (!(await fn())) { if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 50)); } };
+    let house = null; let form = null; const host = document.createElement('div');
+    try {
+      // The fixture's house with three phases as ifc-model-ops writes them: Rivning operates on wall 1.1, and Nybyggnad has the task
+      // Stomme nested in it, which operates on wall 1.2.
+      const base = fixtures.ifcText({ walls: 2, spaces: true });
+      const wall = (name) => Number(new RegExp(`#(\\d+)=IFCWALL\\('[^']*',#\\d+,'${name.replace('.', '\\.')}'`).exec(base)[1]);
+      const [w1, w2] = [wall('Vägg 1.1'), wall('Vägg 1.2')];
+      const text = base.replace('ENDSEC;\nEND-ISO-10303-21;', [
+        "#99101=IFCTASK('0PhaseTaskDemolition01',$,'Rivning',$,$,'E1',$,$,$,.F.,$,$,.DEMOLITION.);",
+        `#99102=IFCRELASSIGNSTOPROCESS('0PhaseAssignDemolitio1',$,$,$,(#${w1}),$,#99101,$);`,
+        "#99103=IFCTASK('0PhaseTaskNewBuilding1',$,'Nybyggnad',$,$,'N1',$,$,$,.F.,$,$,.CONSTRUCTION.);",
+        "#99104=IFCRELNESTS('0PhaseNestsNewBuildin1',$,$,$,#99103,(#99105));",
+        "#99105=IFCTASK('0PhaseTaskFrameWork001',$,'Stomme',$,$,'N1.1',$,$,$,.F.,$,$,.CONSTRUCTION.);",
+        `#99106=IFCRELASSIGNSTOPROCESS('0PhaseAssignFrameWork1',$,$,$,(#${w2}),$,#99105,$);`,
+        'ENDSEC;', 'END-ISO-10303-21;'].join('\n'));
+      house = await D.require('io/import').run(new File([text], 'fashuset.ifc'), { format: 'model' }, null, 'Fashuset');
+      const phases = await drawings.phasesOf(house.id);
+      assert.deepEqual(phases.map((p) => [p.name, p.identification, p.type, p.ids]), [['Rivning', 'E1', 'DEMOLITION', [w1]], ['Nybyggnad', 'N1', 'CONSTRUCTION', [w2]], ['Stomme', 'N1.1', 'CONSTRUCTION', [w2]]],
+        'each phase with its elements, a phase with those of the tasks nested in it');
+      assert.equal(drawings.phaseIds(phases, ['Okänd']), null, 'a phase the model lacks does not filter');
+      const kept = await drawings.write(house.id, { drawings: [
+        { kind: 'plan', storey: 'Plan 1' },
+        { kind: 'plan', storey: 'Plan 1', phases: ['Rivning', 'Rivning', ''] },
+        { kind: 'plan', storey: 'Plan 1', phases: ['Nybyggnad'] },
+        { kind: 'plan', storey: 'Plan 1', phases: ['Okänd'] },
+        { kind: 'elevation', side: '-y', phases: ['Rivning'] },
+      ] });
+      assert.deepEqual(kept.drawings[1].phases, ['Rivning'], 'each name once');
+      const sheets = await D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
+      const got = await sheets.sheetsOf(await datasets.get(house.id));
+      const [all, demolition, building, unknown, front] = got.sheets;
+      assert.ok(all.facts.cut >= 2, 'everything: ' + JSON.stringify(all.facts));
+      assert.deepEqual([demolition.facts.cut, building.facts.cut, unknown.facts.cut], [all.facts.cut - 1, all.facts.cut - 1, all.facts.cut], 'one wall each; a phase the model lacks shows everything');
+      const said = (svg) => svg.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+      const esc = (x) => D.require('platform/text').escapeHtml(x).replace(/\s+/g, '');
+      const build = D.require('viz/plan-sheet').build;
+      assert.ok(said(build(demolition).pages[0]).includes(esc(t('drawing.decl.phases', { names: 'Rivning' }))), 'the sheet says which phase it shows');
+      assert.ok(!said(build(unknown).pages[0]).includes(esc(t('drawing.decl.phases', { names: 'Okänd' }))), 'and says nothing of a phase it does not have');
+      assert.ok(front.facts && front.facts.side === '-y', 'an elevation of a phase');
+      // Visualisera: a box per phase; ticking one keeps it with the drawing.
+      await drawings.write(house.id, { drawings: [{ kind: 'plan', storey: 'Plan 1' }] });
+      const formMod = await D.ensure(['visualisera'], () => D.require('ui/viz/drawing-form'));
+      form = formMod.create(house.id, { index: 0 }, {});
+      host.append(form.side, form.preview); document.body.append(host);
+      await waitFor(() => host.querySelectorAll('[data-drawing-phase-name]').length === 3, 30000, 'the phases');
+      const box = /** @type {any} */ (host.querySelector('[data-drawing-phase-name="Stomme"]'));
+      box.checked = true; box.dispatchEvent(new Event('change'));
+      await waitFor(async () => JSON.stringify((await drawings.read(house.id)).drawings[0].phases) === '["Stomme"]', 30000, 'the phase kept with the drawing');
+      assert.ok(host.querySelector('[data-drawing-phases]').textContent.includes(t('model.phase.type.CONSTRUCTION')), 'each phase with its type');
+    } finally {
+      if (form) form.dispose(); host.remove();
+      if (house) await datasets.remove(house.id).catch(() => {});
+    }
+  }, 120000);
   test('model sheets K7: Visualisera shows a drawing of the model with its settings, keeps a change with the model and gives the sheet as SVG', async (assert) => {
     const fixtures = D.require('tests/fixtures/ifc');
     const datasets = D.require('data/datasets');

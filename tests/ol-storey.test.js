@@ -249,6 +249,14 @@
       assert.equal(olStorey.partOutline(el1([8, 0], 0, { profile: 'circle', radius: 0.15 })).length, 24, 'a round column as a circle');
       assert.deepEqual(olStorey.partOutline(el1([8, 2], 0, { profile: 'type' })), [[7.95, 1.95], [8.05, 1.95], [8.05, 2.05], [7.95, 2.05]], 'a type\'s profile as a small square');
       assert.deepEqual(olStorey.draftOf(Object.assign({ part_of: 'new-1' }, beam)), [], 'a part of a whole is left out');
+      // A roof by its outline, a straight stair as its flight's band from at to its end, and a railing as a band per run (B2); a
+      // turning stair and a railing along a stair wait for the preview.
+      assert.deepEqual(olStorey.draftOf({ tool: 'create_roof', ref: 'new-11', shape: 'gable', outline: [[0, 0], [4, 0], [4, 3]] }), [{ outline: [[0, 0], [4, 0], [4, 3]], ref: 'new-11' }], 'a roof as its outline');
+      assert.deepEqual(olStorey.draftOf({ tool: 'create_element', ref: 'new-12', ifc_class: 'IfcStair', at: [0, 0], shape: null, stair: { width: 1, end: [0, 4] } }), [{ part: [[-0.5, 0], [-0.5, 4], [0.5, 4], [0.5, 0]], ref: 'new-12' }], 'a straight stair as its band');
+      assert.deepEqual(olStorey.draftOf({ tool: 'create_element', ref: 'new-13', ifc_class: 'IfcStair', at: [0, 0], rotation: 90, shape: null, stair: { width: 1, turn: 'left', end: null } }), [], 'a turning stair waits for the preview');
+      assert.deepEqual(olStorey.draftOf({ tool: 'create_element', ref: 'new-14', ifc_class: 'IfcRailing', at: null, shape: null, railing: { path: [[0, 0], [2, 0], [2, 2]], rail: 0.1 } }).map((x) => x.part),
+        [[[0, 0.05], [2, 0.05], [2, -0.05], [0, -0.05]], [[1.95, 0], [1.95, 2], [2.05, 2], [2.05, 0]]], 'a railing as a band per run');
+      assert.deepEqual(olStorey.draftOf({ tool: 'create_element', ref: 'new-15', ifc_class: 'IfcRailing', at: null, shape: null, part_of: 'new-12', railing: { path: null, sides: 'both' } }), [], 'a railing along a stair waits for the preview');
       const rooms = { tool: 'create_spaces', storey: 'Plan 1', rooms: [{ at: [2, 2], index: null, name: 'Kök', long_name: null, number: '101' }, { at: [5, 3], index: null, name: 'Hall', long_name: null }, { at: null, index: 2, name: 'Bad', long_name: null }], height: null, refs: ['new-5', 'new-6', 'new-7'] };
       assert.deepEqual(olStorey.draftOf(rooms), [{ point: [2, 2], label: '101', ref: 'new-5' }, { point: [5, 3], label: 'Hall', ref: 'new-6' }], 'rooms by their points, with their numbers or names');
       view.setDraft([beam, column, el1([8, 0], 0, { profile: 'circle', radius: 0.15 }), rooms].flatMap((op) => olStorey.draftOf(op)));

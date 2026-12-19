@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status', 'data/model-sheet', 'io/export', 'platform/files'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus, sheet, exporter, files) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status', 'data/model-sheet', 'io/export', 'platform/files', 'ui/bearbeta/plan-underlays'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus, sheet, exporter, files, planUnderlays) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
@@ -68,6 +68,8 @@
       /** Ändra de markerade (ui/bearbeta/elements-batch, PLAN 30 c), when open: status and substance for the marked elements. */ /** @type {any} */ let batch = null;
       const closeBatch = () => { if (batch) { batch.destroy(); batch = null; } };
       /** Placera på kartan (ui/bearbeta/place-map, phase 3 c), when open: its step set_site goes into Ändringar. */ let placing = null;
+      /** Faser (ui/bearbeta/phases-panel, B3), when open: its steps go into Ändringar. */ let phasesPanel = null;
+      const closePhases = () => { if (phasesPanel) { phasesPanel.destroy(); phasesPanel = null; } };
       const closePlacing = () => { if (placing) { placing.destroy(); placing = null; } };
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
       const closeSession = () => { if (ai) { ai.destroy(); ai = null; } aiShown = false; };
@@ -226,6 +228,7 @@
             isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
             isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
             isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
+            isDxf() ? null : ui.button({ label: t('model.phases.button'), icon: 'list-ordered', title: t('model.phases.button.hint'), 'data-model-phases-toggle': '', onClick: togglePhases }),
             isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
             isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
             classify, useBtn, isDxf() ? null : sheetMenu(),
@@ -540,6 +543,13 @@
         return Number.isFinite(lo[0]) ? { min: lo, max: hi } : null;
       }
       /**
+       * A handle grabbed in 3D (G7, viz/model-handles): the tools open on the wall's storey with Ändpunkter on that end, as in plan.
+       * @param {number} id @param {string} end @param {{storey: any, axis: number[][]}} at
+       */
+      function grab3d(id, end, at) {
+        toggleModelTools((tools) => { const k = storeyKeys().find((x) => x.id === Number(at.storey.id)); tools.setStorey(k ? k.key : String(at.storey.name)); tools.grab(id, at.axis, end); });
+      }
+      /**
        * The storeys' plans read for snapping in 3D (B-139), once, when the tools open in 3D and no storey has been shown in plan; the
        * tools read the storey's segments the first time they snap.
        */
@@ -553,6 +563,8 @@
           if (!ds || ds.id !== id || s.planRead) return;
           s.planRead = read;
           if (modelTools) modelTools.replanned();
+          // The handles of a wall chosen before the plan was read show at once.
+          if (handle) handle.redraw();
         })());
       }
       /**
@@ -580,6 +592,22 @@
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closeBatch(); renderInspector(); } });
           batch.ids = ids.slice().sort((x, y) => x - y).join(',');
+          renderInspector();
+        }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /**
+       * Faser (B3): the model's phases in the inspector, read by Python, with the marked elements (or the one chosen) to give them;
+       * its steps go into Ändringar.
+       */
+      function togglePhases() {
+        if (phasesPanel) { closePhases(); dropSession(); renderInspector(); return; }
+        D.ensure(['ai'], () => {
+          if (!slots || !ds || phasesPanel) return;
+          phasesPanel = D.require('ui/bearbeta/phases-panel').create({ datasetId: ds.id,
+            picked: () => (s.picked.length ? s.picked : s.selected !== null && s.selected !== undefined ? [s.selected] : []).map(Number),
+            add: (name, args) => session('change').add(name, args),
+            pending: () => (ai && ai.state ? ai.state.changeset.ops : []),
+            onDone: () => renderInspector() });
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -729,7 +757,9 @@
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t('model.plan.canvas', { name: storey.name }) });
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
-          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
+          // Underlag (K5): DXF drawings, pictures and PDF pages under the storey, kept in the model's _meta (ui/bearbeta/plan-underlays).
+          const drawingsEl = h('div', { class: 'dm-stack-sm dm-model-plan-note dm-model-plan-underlays', 'data-model-plan-underlays': '' });
+          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, drawingsEl, meterEl);
           // A handle at an end of the wall chosen opens the tools with Ändpunkter on that end (G7).
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
@@ -740,6 +770,7 @@
           if (s.selected) plan.select([s.selected]);
           drawDraft();
           drawUnderlay(bytes, underEl, () => stale() || s.plan !== key);
+          planUnderlays.create(ctx, { view, datasetId: ds.id, storey: key, el: drawingsEl, datasets: () => store.get().datasets || [] });
         }
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
       }
@@ -1186,6 +1217,8 @@
           host.querySelector('.dm-model-loading')?.remove();
           handle = hd;
           if (modelTools) modelTools.attach();
+          // Handles at the ends of the one wall chosen (G7 in 3D): a drag moves that end as the plan's handle does.
+          D.require('viz/model-handles').create(hd, { plan: () => s.planRead, grab: grab3d, done: (how) => { if (how !== 'held' && modelTools && modelTools.state.tool === 'ends') modelTools.use(''); } });
           const fromViewpoint = !!s.pendingViewpoint;
           if (s.pendingViewpoint) { hd.setViewpoint(s.pendingViewpoint); s.pendingViewpoint = null; }
           if (orthoBtn) orthoBtn.toggleAttribute('active', hd.projection() === 'orthographic');
@@ -1410,6 +1443,7 @@
         if (modelTools && !isDxf()) parts.unshift(modelTools.el);
         if (compare) parts.unshift(compare.el);
         if (placing && !isDxf()) parts.unshift(placing.el);
+        if (phasesPanel && !isDxf()) parts.unshift(phasesPanel.el);
         if (issues) parts.unshift(issues.el);
         if (listed) parts.push(listed);
         if (selected) {

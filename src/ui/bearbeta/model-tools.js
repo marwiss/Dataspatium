@@ -19,7 +19,7 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'data/terrain-source'], (base, basic, terrainSource) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure'];
+    const TOOLS = ['wall', 'slab', 'roof', 'stair', 'railing', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure'];
     /**
      * The site's tools (Plats, K5, core 1.34.0): the ground from the terrain model, the ground cut under an outline, a building of
      * its own, a building copied (core 1.35.0), a building that stands already and the plot's lines. Their points are the project's:
@@ -35,7 +35,7 @@
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
     /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'column', 'beam', 'door', 'window', 'recess', 'slabhole', 'footing', 'space', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['site', SITE], ['measure', ['measure']]];
+    const GROUPS = [['build', ['wall', 'slab', 'roof', 'column', 'beam', 'stair', 'railing', 'door', 'window', 'recess', 'slabhole', 'footing', 'space', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['site', SITE], ['measure', ['measure']]];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -77,9 +77,9 @@
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', site: 'map', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline'];
+    const POINTED = ['wall', 'slab', 'roof', 'stair', 'railing', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', space: 'box', beam: 'move-horizontal', column: 'database', totype: 'package', delete: 'trash-2', terrain: 'chart-area', cutterrain: 'scissors', building: 'building-2', copybuilding: 'clipboard-paste', existing: 'history', propertyline: 'route', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', roof: 'chevron-up', stair: 'trending-up', railing: 'spline', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', space: 'box', beam: 'move-horizontal', column: 'database', totype: 'package', delete: 'trash-2', terrain: 'chart-area', cutterrain: 'scissors', building: 'building-2', copybuilding: 'clipboard-paste', existing: 'history', propertyline: 'route', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
@@ -93,7 +93,22 @@
      */
     const ASSEMBLY_TYPES = ['BEAM_GRID', 'BRACED_FRAME', 'GIRDER', 'REINFORCEMENT_UNIT', 'RIGID_FRAME', 'SLAB_FIELD', 'TRUSS', 'USERDEFINED'];
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
-    const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow', beam: 'IfcBeam', column: 'IfcColumn' };
+    const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', roof: 'IfcRoof', stair: 'IfcStair', railing: 'IfcRailing', door: 'IfcDoor', window: 'IfcWindow', beam: 'IfcBeam', column: 'IfcColumn' };
+    /**
+     * Trappa's ways (core 1.38.0): straight from the first click to the second (stair.end), or turning a quarter or a half to the left
+     * or the right over a landing, rising from the first click toward the second (rotation).
+     */
+    const STAIR_TURNS = ['straight', 'left', 'right', 'backleft', 'backright'];
+    /** Trappa's railing (core 1.38.0): none, or one along the stair on its left, its right or both sides (create_element part_of). */
+    const STAIR_RAILS = ['none', 'left', 'right', 'both'];
+    /** Räcke's PredefinedType values (IfcRailingTypeEnum): a guard rail, a handrail or a balustrade. */
+    const RAILING_KINDS = ['GUARDRAIL', 'HANDRAIL', 'BALUSTRADE'];
+    /** Tak's shapes over an outline drawn (core 1.38.0: flat and shed over any outline, gable and hip over a convex one). */
+    const ROOF_SHAPES = ['gable', 'hip', 'shed', 'flat'];
+    /** Tak's direction (a gable's ridge, a shed's fall) and Bjälklag's slope's: the core's own, pointed out by two clicks, or typed. */
+    const ROOF_DIRS = ['auto', 'pick', 'angle'];
+    /** Bjälklag's slope (core 1.38.0): level, at an angle in degrees, or rising metres across the outline. */
+    const SLOPES = ['none', 'angle', 'rise'];
     /**
      * Balk's classes and the PredefinedType values offered for each (create_element, IFC4's IfcBeamTypeEnum and IfcMemberTypeEnum):
      * a beam, a joist (such as an I-joist) or a lintel; a stud, a rafter or a purlin. None given is NOTDEFINED, or the type's.
@@ -260,7 +275,7 @@
      *   data/terrain-source)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', roof: '', railing: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
         // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
         // Skär terrängen's slope or band round the level, the outline it ends at (Inom: '', a boundary's ref or 'drawn') and the
@@ -268,7 +283,14 @@
         terrain: { margin: 30, width: '', cell: 1, busy: false, note: '', from: 'heights', source: '' },
         cut: { id: '', from: 'draw', level: '', shape: 'none', slope: 0.33, margin: 2, within: '', withinRing: /** @type {number[][]|null} */ (null), keep: /** @type {number[][][]} */ ([]), drawing: '' },
         building: { name: '', elevation: 0, rotation: 0 }, copy: { id: '', name: '', elevation: 0, rotation: 0, mirror: false },
-        existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true, roof: 'flat', eaves: '', ridge: 'long' }, plot: { kind: 'boundary', land_id: '', name: '' } };
+        existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true, roof: 'flat', eaves: '', ridge: 'long' }, plot: { kind: 'boundary', land_id: '', name: '' },
+        // Trappa, Räcke and Tak (core 1.38.0), Bjälklag's slope, and an outline closed that waits for its direction's two clicks
+        // (Tak's Peka ut, Bjälklag's slope): {tool, outline}; the first click is s.base.
+        stair: { turn: 'straight', width: 1, rise: '', max: 0.18, landing: '', rail: 'none', railHeight: 0.9, inset: 0.05, name: '' },
+        railing: { predefined: 'GUARDRAIL', height: 1.1, rail: 0.05, spacing: 1.2, panel: '', name: '' },
+        roof: { shape: 'gable', pitch: 30, overhang: 0.4, thickness: 0.25, base: '', dir: 'auto', direction: 0, name: '' },
+        slope: { kind: 'none', angle: 2, rise: 0.1, dir: 'pick', direction: 0 },
+        aim: /** @type {{tool: string, outline: number[][]}|null} */ (null) };
       /** Urtag's start along the wall, as typed (empty: where clicked), and its name. */
       const recessAt = { at: '', name: '' };
       /** How many marked elements on other storeys the last tool chosen or storey changed let go of, for the prompt. */
@@ -503,6 +525,7 @@
           if (s.hover && s.tool === 'mirror') { const d = [s.hover[0] - s.base[0], s.hover[1] - s.base[1]]; lines.push([w([s.base[0] - d[0], s.base[1] - d[1]]), w([s.hover[0] + d[0], s.hover[1] + d[1]])]); }
           else if (s.hover) lines.push([w(s.base), w(s.hover)]);
         }
+        if (s.aim) lines.push(s.aim.outline.concat([s.aim.outline[0]]).map(w));  // the outline whose direction is pointed out
         if (s.outline.length) {
           lines.push(s.outline.map(w));
           if (s.hover) lines.push([w(s.outline[s.outline.length - 1]), w(s.hover), w(s.outline[0])]);
@@ -580,8 +603,8 @@
         let mine = null;
         if (top && top.description === out.removed) {
           mine = s.made.pop();
-          if (mine.classifies) {
-            // The class went; the element it was given with goes too.
+          while (mine && mine.classifies) {
+            // The class (or a stair's railing) went; the element it was given with goes too.
             const again = options.add('manage_changeset', { action: 'remove_last' }) || {};
             const made = s.made[s.made.length - 1];
             mine = !again.error && made && made.description === again.removed ? s.made.pop() : null;
@@ -676,6 +699,7 @@
           }
           if (ev.key === 'Escape') { ev.preventDefault(); if (s.tool === 'measure') s.measure = []; finish(); }
           else if (ev.key === 'Enter' && s.tool === 'propertyline' && s.chain.length >= 2) { ev.preventDefault(); plotLine(false); drawSketch(); render(); }
+          else if (ev.key === 'Enter' && s.tool === 'railing' && s.chain.length >= 2) { ev.preventDefault(); railingLine(false); drawSketch(); render(); }
           else if (ev.key === 'F3') { ev.preventDefault(); toggleSnapping(); }
           else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
         },
@@ -765,17 +789,40 @@
           if (add('create_element', columnArgs(q))) s.drawn.push(q);
         } else if (s.tool === 'measure') {
           s.measure.push(q);
-        } else if (s.tool === 'slab') {
-          // The first corner again closes the outline and makes the slab.
+        } else if ((s.tool === 'slab' || s.tool === 'roof') && s.aim) {
+          // The direction of a sloping slab or a roof (core 1.38.0), by two clicks after its outline: a slab rises from the first
+          // (where its top lies at the storey) toward the second; a gable's ridge or a shed's fall runs from the first to the second.
+          if (!s.base) s.base = q;
+          else if (q[0] !== s.base[0] || q[1] !== s.base[1]) {
+            const direction = tidy(Math.atan2(q[1] - s.base[1], q[0] - s.base[0]) * 180 / Math.PI);
+            const outline = s.aim.outline;
+            if (s.tool === 'slab' ? add('create_slab', slabArgs(outline, direction, s.base)) : add('create_roof', roofArgs(outline, direction))) s.drawn.push(...outline);
+            s.aim = null; s.base = null;
+          }
+        } else if (s.tool === 'slab' || s.tool === 'roof') {
+          // The first corner again closes the outline and makes the slab or the roof, or waits for its direction's two clicks.
           const first = s.outline[0];
           if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
-            const type = s.types.slab;
-            if (add('create_slab', Object.assign({ storey: storeyArg(), outline: s.outline.slice(), thickness: type ? null : s.slabThickness, type: type || null }, propsArgs(false)))) s.drawn.push(...s.outline);
+            const outline = s.outline.slice();
+            if (aims()) s.aim = { tool: s.tool, outline };
+            else if (s.tool === 'slab' ? add('create_slab', slabArgs(outline, null, null)) : add('create_roof', roofArgs(outline, s.roof.dir === 'angle' && dirOf() ? s.roof.direction : null))) s.drawn.push(...outline);
             s.outline = [];
           } else {
             const last = s.outline[s.outline.length - 1];
             if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
           }
+        } else if (s.tool === 'stair') {
+          // Trappa (core 1.38.0): the foot of its first riser and then its top (straight), or the way it rises (turning).
+          if (!s.base) s.base = q;
+          else if (q[0] !== s.base[0] || q[1] !== s.base[1]) {
+            if (stair(s.base, q)) { s.drawn.push(s.base, q); s.base = null; }
+          }
+        } else if (s.tool === 'railing') {
+          // Räcke: a path of points; the first again closes it round, the last again (a double click), Enter or Klar ends it open.
+          const first = s.chain[0]; const last = s.chain[s.chain.length - 1];
+          if (first && s.chain.length >= 3 && first[0] === q[0] && first[1] === q[1]) railingLine(true);
+          else if (last && s.chain.length >= 2 && last[0] === q[0] && last[1] === q[1]) railingLine(false);
+          else if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
         } else if (TRANSFORMS.includes(s.tool)) {
           if (s.picked === null) return;
           const ids = s.group.length ? s.group.slice() : [s.picked];
@@ -880,7 +927,7 @@
         if (s.tool === 'ends' && s.end && s.axis) return s.end === 'start' ? s.axis[s.axis.length - 1] : s.axis[0];
         return lastPoint();
       }
-      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' || s.tool === 'propertyline' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'beam' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' || s.tool === 'cutterrain' || s.tool === 'existing' ? s.outline[s.outline.length - 1] || null : null; }
+      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' || s.tool === 'propertyline' || s.tool === 'railing' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'beam' || s.tool === 'stair' || s.aim ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'roof' || s.tool === 'slabhole' || s.tool === 'cutterrain' || s.tool === 'existing' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -1014,6 +1061,74 @@
         const stud = o.cls === 'IfcMember';
         return { storey: storeyArg(), ifc_class: o.cls, predefined_type: stud ? 'STUD' : null, type: stud ? null : s.types.column || null, name: o.name.trim() || null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
       }
+      /** Whether Tak's or Bjälklag's outline closed waits for two clicks that give its direction (Peka ut). */
+      function aims() {
+        if (s.tool === 'roof') return dirOf() && s.roof.dir === 'pick';
+        return s.tool === 'slab' && s.slope.kind !== 'none' && s.slope.dir === 'pick';
+      }
+      /** Whether Tak's shape takes a direction: a gable's ridge or the way a shed roof falls (core 1.38.0). */
+      const dirOf = () => s.roof.shape === 'gable' || s.roof.shape === 'shed';
+      /**
+       * Bjälklag's step over its outline: its thickness or type and Egenskaper, and with a slope (core 1.38.0) its direction in
+       * degrees (the clicks' or the one typed), its angle or rise, and where its top lies at the storey (the first click, else the
+       * outline's lowest corner). @param {number[][]} outline @param {number|null} direction @param {number[]|null} at
+       */
+      function slabArgs(outline, direction, at) {
+        const type = s.types.slab;
+        const args = Object.assign({ storey: storeyArg(), outline, thickness: type ? null : s.slabThickness, type: type || null }, propsArgs(false));
+        const sl = s.slope;
+        if (sl.kind !== 'none') args.slope = { direction: direction !== null ? direction : sl.direction, angle: sl.kind === 'angle' ? sl.angle : null, rise: sl.kind === 'rise' ? sl.rise : null, at: at || null };
+        return args;
+      }
+      /**
+       * Tak's step over its outline (core 1.38.0): the shape, pitch, overhang, thickness or type, eaves height (empty: on the walls)
+       * and, for a gable or shed roof, its direction in degrees, or null for the core's own (a gable's ridge along the longest side).
+       * @param {number[][]} outline @param {number|null} direction
+       */
+      function roofArgs(outline, direction) {
+        const r = s.roof; const type = typable() ? s.types.roof : '';
+        const base = String(r.base).trim() === '' ? null : numberOf(r.base);
+        return Object.assign({ storey: storeyArg(), shape: r.shape, outline, pitch: r.shape === 'flat' ? null : r.pitch, overhang: r.overhang, thickness: type ? null : r.thickness, ridge: null,
+          base: Number.isFinite(base) ? base : null, name: r.name.trim() || null, type: type || null, direction: dirOf() ? direction : null });
+      }
+      /**
+       * Trappa's step from a to b (core 1.38.0), and its railing: a straight stair rises from a to b (stair.end), its treads sharing
+       * the run; a turning one rises from a toward b, a quarter or a half turn to the side chosen. The risers are found from the rise
+       * (empty: up to the storey above), none higher than Högsta steg. A railing chosen follows the stair as its part, one step after
+       * it, which Ångra steg takes back with the stair. @param {number[]} a @param {number[]} b
+       */
+      function stair(a, b) {
+        const o = s.stair;
+        const turn = o.turn === 'straight' ? null : /left/.test(o.turn) ? 'left' : 'right';
+        const rise = String(o.rise).trim() === '' ? null : numberOf(o.rise);
+        const landing = String(o.landing).trim() === '' ? null : numberOf(o.landing);
+        const args = { storey: storeyArg(), ifc_class: 'IfcStair', predefined_type: null, type: null, name: o.name.trim() || null, at: a, z: 0,
+          rotation: turn ? tidy(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI) : null, shape: null,
+          stair: { risers: null, riser_height: null, tread_length: null, width: o.width, thickness: null, landing: Number.isFinite(landing) && landing > 0 ? landing : null, turn, first: null,
+            angle: /^back/.test(o.turn) ? 180 : null, rise: Number.isFinite(rise) && rise > 0 ? rise : null, max_riser: o.max, end: turn ? null : b }, part_of: null, host: null };
+        if (!add('create_element', args)) return false;
+        const whole = lastRef;
+        if (o.rail !== 'none' && whole) {
+          const out = options.add('create_element', { storey: null, ifc_class: 'IfcRailing', predefined_type: 'HANDRAIL', type: null, name: null, at: null, z: null, rotation: null, shape: null, stair: null,
+            railing: { path: null, height: o.railHeight, rail: 0.04, spacing: null, panel: null, sides: o.rail, inset: o.inset }, part_of: whole, host: null }) || {};
+          if (out.error) s.error = String(out.error);
+          else if (out.description) s.made.push({ description: String(out.description), start: null, end: null, classifies: true });
+          if (options.onChange) options.onChange();
+        }
+        return true;
+      }
+      /**
+       * Räcke's step along the path drawn (create_element's railing, core 1.12.0): the rail at its height, posts at most the spacing
+       * apart and a panel when given; closed round when it ends on its first point. @param {boolean} closed
+       */
+      function railingLine(closed) {
+        const o = s.railing;
+        const path = closed ? s.chain.concat([s.chain[0]]) : s.chain.slice();
+        const panel = String(o.panel).trim() === '' ? null : numberOf(o.panel);
+        if (add('create_element', { storey: storeyArg(), ifc_class: 'IfcRailing', predefined_type: o.predefined || null, type: typable() ? s.types.railing || null : null, name: o.name.trim() || null, at: null, z: 0, rotation: null, shape: null, stair: null,
+          railing: { path, height: o.height, rail: o.rail, spacing: o.spacing, panel: Number.isFinite(panel) && panel > 0 ? panel : null }, part_of: null, host: null })) s.drawn.push(...s.chain);
+        s.chain = [];
+      }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
       /**
        * The walls of a chain drawn along a face (G4, Placeringslinje as in Revit, Archicad and CadCraft): each wall's axis is its face
@@ -1038,10 +1153,11 @@
       function finish() {
         if (s.tool === 'wall' && s.line !== 'centre' && s.chain.length >= 2) faceWalls(false);
         if (s.tool === 'propertyline' && s.chain.length >= 2) plotLine(false);
+        if (s.tool === 'railing' && s.chain.length >= 2) railingLine(false);
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
         s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = []; s.typed = '';
-        s.cut.drawing = '';
+        s.cut.drawing = ''; s.aim = null;
         hideMark();
         const view = options.handle();
         if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
@@ -1605,6 +1721,67 @@
           textField(t('model.edit.part.name'), o, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-column': 'name' }),
         ];
       }
+      /**
+       * Bjälklag's slope (core 1.38.0): level, an angle in degrees or a rise in metres across the outline, and its direction pointed
+       * out by two clicks after the outline (from where its top lies at the storey toward where it rises) or typed in degrees.
+       */
+      function slopeFields() {
+        const o = s.slope;
+        const kind = basic.select(t('model.edit.slope'), SLOPES.map((v) => ({ value: v, label: t('model.edit.slope.kind.' + v) })), o.kind, (v) => { o.kind = v; s.aim = null; s.base = null; render(); }, { inline: '', title: t('model.edit.slope.tip'), 'data-model-tools-slope': 'kind' });
+        if (o.kind === 'none') return [kind];
+        return [kind,
+          o.kind === 'angle' ? num(t('model.edit.slope.angle'), o.angle, { step: '0.5', 'data-model-tools-slope': 'angle', title: t('model.edit.slope.angle.tip') }, (v) => { o.angle = v; })
+            : num(t('model.edit.slope.rise'), o.rise, { step: '0.01', 'data-model-tools-slope': 'rise', title: t('model.edit.slope.rise.tip') }, (v) => { o.rise = v; }),
+          basic.select(t('model.edit.direction'), ['pick', 'angle'].map((v) => ({ value: v, label: t('model.edit.direction.' + v) })), o.dir, (v) => { o.dir = v; s.aim = null; s.base = null; render(); }, { inline: '', title: t('model.edit.slope.direction.tip'), 'data-model-tools-slope': 'dir' }),
+          o.dir === 'angle' ? num(t('model.edit.direction.degrees'), o.direction, { step: '15', 'data-model-tools-slope': 'direction', title: t('model.edit.slope.degrees.tip') }, (v) => { o.direction = v; }, 'signed') : null];
+      }
+      /**
+       * Tak's fields (core 1.38.0): its shape, pitch, overhang, thickness (without a type), eaves height above the storey (empty: on
+       * the walls) and, for a gable or shed roof, its direction: the core's own, pointed out or typed; and its name. @param {boolean} typed
+       */
+      function roofFields(typed) {
+        const r = s.roof;
+        return [
+          basic.select(t('model.edit.roof.shape'), ROOF_SHAPES.map((v) => ({ value: v, label: t('model.edit.roof.shape.' + v) })), r.shape, (v) => { r.shape = v; if (v === 'shed' && r.pitch === 30) r.pitch = 10; s.aim = null; s.base = null; render(); }, { inline: '', title: t('model.edit.roof.shape.tip'), 'data-model-tools-roof': 'shape' }),
+          r.shape !== 'flat' ? num(t('model.edit.roof.pitch'), r.pitch, { step: '5', 'data-model-tools-roof': 'pitch', title: t('model.edit.roof.pitch.tip') }, (v) => { if (v <= 75) r.pitch = v; }) : null,
+          num(t('model.edit.roof.overhang'), r.overhang, { 'data-model-tools-roof': 'overhang', title: t('model.edit.roof.overhang.tip') }, (v) => { r.overhang = v; }, true),
+          typed ? null : num(t('model.edit.thickness'), r.thickness, { 'data-model-tools-roof': 'thickness' }, (v) => { r.thickness = v; }),
+          optionalNumber(t('model.edit.roof.base'), r, 'base', { title: t('model.edit.roof.base.tip'), 'data-model-tools-roof': 'base' }),
+          dirOf() ? basic.select(t('model.edit.direction'), ROOF_DIRS.map((v) => ({ value: v, label: t('model.edit.direction.' + v) })), r.dir, (v) => { r.dir = v; s.aim = null; s.base = null; render(); }, { inline: '', title: t('model.edit.roof.direction.tip.' + r.shape), 'data-model-tools-roof': 'dir' }) : null,
+          dirOf() && r.dir === 'angle' ? num(t('model.edit.direction.degrees'), r.direction, { step: '15', 'data-model-tools-roof': 'direction', title: t('model.edit.roof.degrees.tip') }, (v) => { r.direction = v; }, 'signed') : null,
+          textField(t('model.edit.part.name'), r, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-roof': 'name' }),
+        ];
+      }
+      /**
+       * Trappa's fields (core 1.38.0): straight or turning, its width, its rise (empty: up to the storey above), the highest riser it
+       * may have, a landing at the top, a railing along it on one or both sides with its height and inset, and its name.
+       */
+      function stairFields() {
+        const o = s.stair;
+        return [
+          basic.select(t('model.edit.stair.turn'), STAIR_TURNS.map((v) => ({ value: v, label: t('model.edit.stair.turn.' + v) })), o.turn, (v) => { o.turn = v; render(); }, { inline: '', title: t('model.edit.stair.turn.tip'), 'data-model-tools-stair': 'turn' }),
+          num(t('model.edit.stair.width'), o.width, { 'data-model-tools-stair': 'width' }, (v) => { o.width = v; }),
+          optionalNumber(t('model.edit.stair.rise'), o, 'rise', { title: t('model.edit.stair.rise.tip'), 'data-model-tools-stair': 'rise' }),
+          num(t('model.edit.stair.max'), o.max, { step: '0.005', 'data-model-tools-stair': 'max', title: t('model.edit.stair.max.tip') }, (v) => { o.max = v; }),
+          optionalNumber(t('model.edit.stair.landing'), o, 'landing', { title: t('model.edit.stair.landing.tip'), 'data-model-tools-stair': 'landing' }),
+          basic.select(t('model.edit.stair.rail'), STAIR_RAILS.map((v) => ({ value: v, label: t('model.edit.stair.rail.' + v) })), o.rail, (v) => { o.rail = v; render(); }, { inline: '', title: t('model.edit.stair.rail.tip'), 'data-model-tools-stair': 'rail' }),
+          o.rail !== 'none' ? num(t('model.edit.stair.railheight'), o.railHeight, { 'data-model-tools-stair': 'railheight', title: t('model.edit.stair.railheight.tip') }, (v) => { o.railHeight = v; }) : null,
+          o.rail !== 'none' ? num(t('model.edit.stair.inset'), o.inset, { step: '0.01', 'data-model-tools-stair': 'inset', title: t('model.edit.stair.inset.tip') }, (v) => { o.inset = v; }, true) : null,
+          textField(t('model.edit.part.name'), o, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-stair': 'name' }),
+        ];
+      }
+      /** Räcke's fields: its kind, height, the rail's width, the most between posts, a panel's thickness (empty: none) and its name. */
+      function railingFields() {
+        const o = s.railing;
+        return [
+          basic.select(t('model.edit.part.predefined'), RAILING_KINDS.map((v) => ({ value: v, label: t('model.edit.railing.kind.' + v) })), o.predefined, (v) => { o.predefined = v; }, { inline: '', title: t('model.edit.part.predefined.tip'), 'data-model-tools-railing': 'predefined' }),
+          num(t('model.edit.height'), o.height, { 'data-model-tools-railing': 'height', title: t('model.edit.railing.height.tip') }, (v) => { o.height = v; }),
+          num(t('model.edit.railing.rail'), o.rail, { step: '0.01', 'data-model-tools-railing': 'rail', title: t('model.edit.railing.rail.tip') }, (v) => { o.rail = v; }),
+          num(t('model.edit.railing.spacing'), o.spacing, { step: '0.1', 'data-model-tools-railing': 'spacing', title: t('model.edit.railing.spacing.tip') }, (v) => { o.spacing = v; }),
+          optionalNumber(t('model.edit.railing.panel'), o, 'panel', { title: t('model.edit.railing.panel.tip'), 'data-model-tools-railing': 'panel' }),
+          textField(t('model.edit.part.name'), o, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-railing': 'name' }),
+        ];
+      }
       /** Rum's fields: the number (optional, counting up), the name and the height (empty: up to the next storey). */
       function spaceFields() {
         const r = s.space;
@@ -1758,7 +1935,10 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = typable() ? s.types[s.tool] : '';
-        const hint = SITE.includes(s.tool) ? siteHint() : s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
+        const hint = SITE.includes(s.tool) ? siteHint() : s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.aim ? (s.base ? 'model.edit.slope.aim.second' : 'model.edit.slope.aim.first') : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
+          : s.tool === 'roof' ? (s.aim ? (s.base ? 'model.edit.roof.aim.second' : 'model.edit.roof.aim.first') : s.outline.length >= 3 ? 'model.edit.roof.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.roof.first')
+          : s.tool === 'stair' ? (s.base ? (s.stair.turn === 'straight' ? 'model.edit.stair.second' : 'model.edit.stair.toward') : 'model.edit.stair.first')
+          : s.tool === 'railing' ? (s.chain.length >= 3 ? 'model.edit.railing.close' : s.chain.length ? 'model.edit.railing.next' : 'model.edit.railing.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
           : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
           : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
           : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name')
@@ -1780,7 +1960,7 @@
             s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, onClick: () => use(s.tool) }) : null),
           h('div', { class: 'dm-model-toolgroup' },
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
-            s.chain.length || s.picked !== null || s.measure.length || s.outline.length || (s.tool === 'beam' && s.base) ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
+            s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair') && s.base) || s.aim ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-model-toolgroup' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x) })), storey() ? keyOf(storey()) : s.storey, (v) => { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(keyOf(storey())); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
@@ -1793,6 +1973,10 @@
           typable() && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
           s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
           s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
+          ...(s.tool === 'slab' ? slopeFields() : []),
+          ...(s.tool === 'roof' ? roofFields(!!typed) : []),
+          ...(s.tool === 'stair' ? stairFields() : []),
+          ...(s.tool === 'railing' ? railingFields() : []),
           ...(s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
           s.tool === 'recess' ? num(t('model.edit.recess.depth'), s.recess.depth, { 'data-model-tools-recess-depth': '', title: t('model.edit.recess.depth.tip') }, (v) => { s.recess.depth = v; }) : null,
           s.tool === 'recess' ? basic.select(t('model.edit.recess.side'), ['left', 'right'].map((v) => ({ value: v, label: t('model.edit.recess.side.' + v) })), s.recess.side, (v) => { s.recess.side = v; }, { inline: '', title: t('model.edit.recess.side.tip'), 'data-model-tools-recess-side': '' }) : null,

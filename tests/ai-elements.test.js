@@ -146,7 +146,8 @@
   ];
 
   /** The wheel's notes other than those every new change set may carry: IsExternal left out on an open storey, no CRS yet. */
-  const ownNotes = (notes) => (notes || []).filter((n) => !/^IsExternal was left out|^GRF003/.test(String(n)));
+  // The core's summary of a stair's geometry (1.38.0: risers, treads, 2R+G and pitch) is information, not something left out.
+  const ownNotes = (notes) => (notes || []).filter((n) => !/^IsExternal was left out|^GRF003|^stair .+: \d+ risers of /.test(String(n)));
   /** The base quantities of a profile of `area` and `perimeter` extruded `length` (in the file's units: `k` file units per metre). */
   const profileQto = (length, area, perimeter, k = 1) => ({ Length: length * k, CrossSectionArea: area, OuterSurfaceArea: perimeter * length, GrossSurfaceArea: perimeter * length + 2 * area,
     NetSurfaceArea: perimeter * length + 2 * area, GrossVolume: area * length, NetVolume: area * length, method: 'BaseQuantities' });
@@ -592,7 +593,7 @@
     assert.ok(stair && stair.class === 'IfcStair' && stair.pt === 'STRAIGHT_RUN_STAIR' && stair.storey === 'Plan 3' && stair.rep.length === 0, 'the stair in the storey, its body in its parts: ' + JSON.stringify(stair));
     const flight = f['Trappa 1'];
     assert.ok(flight && flight.class === 'IfcStairFlight' && flight.pt === 'STRAIGHT' && flight.part_of === 'Trappa' && flight.storey === null, 'the flight aggregated in the stair, not contained: ' + JSON.stringify(flight));
-    assert.deepEqual(flight.pset, { NumberOfRiser: 15, NumberOfTreads: 14, RiserHeight: 180, TreadLength: 250 }, 'Pset_StairFlightCommon in millimetres');
+    assert.deepEqual(flight.pset, { NumberOfRiser: 15, NumberOfTreads: 14, RiserHeight: 180, TreadLength: 250, WaistThickness: 200 }, 'Pset_StairFlightCommon in millimetres (the waist since core 1.38.0)');
     assert.deepEqual(flight.counts, [15, 14, 0.18, 0.25], 'and the flight\'s attributes');
     assert.ok(Object.keys(flight.qto).join() === 'Qto_StairFlightBaseQuantities', 'one set: ' + JSON.stringify(flight.qto));
     sameQto(assert, flight.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(STAIR, 0.2)), 'the flight\'s Qto_StairFlightBaseQuantities, its steps\' outline across the width');
