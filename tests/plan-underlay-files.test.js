@@ -236,7 +236,14 @@
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
-      const view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      const view = await waitFor(() => mapEl._dmStorey, 30000, 'the plan drawn');
+      // The plan chosen while the 3D view loads is kept when that is done, and when an underlay is added and kept quietly.
+      let redrawn = false;
+      view.onDestroy(() => { redrawn = true; });
+      const same = (label) => assert.ok(!redrawn && root.querySelector('[data-model-plan] .dm-model-plan-map') === mapEl && mapEl._dmStorey === view, 'the plan kept ' + label);
+      await waitFor(() => root.querySelector('.dm-model-host:not(.dm-model-plan) canvas'), 60000, 'the 3D view drawn');
+      await wait(500);
+      same('when the 3D view is drawn');
       const line = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan-underlays]'), 5000, 'the line Underlag'));
       const ctl = await waitFor(() => line._dmUnderlays, 5000, 'its handle');
       await ctl.ready;
@@ -245,7 +252,11 @@
       assert.ok(add.options.some((x) => x.value === drawing.id + '|dxf'), 'the DXF offered');
       add.value = drawing.id + '|dxf';
       add.dispatchEvent(new Event('change'));
-      await waitFor(() => view.drawingsShown().length === 1 && !ctl.state.loading.size, 10000, 'the DXF under the storey');
+      // Read the first time it is used, the DXF's reader may load its module (as other lazy modules, up to 30 s).
+      await waitFor(() => view.drawingsShown().length === 1 && !ctl.state.loading.size, 30000, 'the DXF under the storey');
+      await waitFor(async () => (await D.require('data/underlays').read(meta.id)).length === 1, 5000, 'the underlay kept after the pause');
+      await wait(100);
+      same('after the underlay is added and kept');
       const item = ctl.state.items[0];
       assert.deepEqual([item.storey, item.units], ['Plan 1', 'mm']);
       // Kalibrera: two points on the drawing, a wall's corner clicked in the model, and the second point typed in.
@@ -270,6 +281,7 @@
       await waitFor(() => nearPt(view.drawingsShown()[0].extent, end, 1e-6), 5000, 'the drawing moved');
       await ctl.flush();
       assert.deepEqual((await D.require('data/underlays').read(meta.id)).map((x) => r3(x.origin)), [r3(end)], 'kept with the model');
+      same('after the calibration is kept');
       return 'ok';
     } finally {
       root.remove();
