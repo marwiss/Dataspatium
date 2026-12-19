@@ -132,6 +132,14 @@
       assert.equal(args.id, 30);
       assert.ok(Array.isArray(args.end) && Math.abs(args.end[0] - 6) < 0.11, 'the end moved where the point was given: ' + JSON.stringify(args));
       assert.ok(!bar.grab(30, null, 'end') && !bar.grab(30, view.axisOf(30), 'middle'), 'no axis or no end: nothing grabbed');
+      // A room is drawn by its edge: inside it the slab under it is picked, but Beklädnad's floor takes the room (K4).
+      const inside = view.pixelOf([3, 2]);
+      assert.equal(view.pickAt(...inside), 60, 'the slab is picked inside the room');
+      assert.equal(view.spaceAt(...inside), 80, 'the room holds the point');
+      assert.equal(view.spaceAt(...view.pixelOf([3, 8])), null, 'and no room outside it');
+      bar.use('covering');
+      bar.tool.click(...inside, {});
+      assert.deepEqual(bar.state.group, [80], 'Beklädnad takes the room, not the slab');
     } finally { bar.destroy(); view.destroy(); el.remove(); }
   }, 30000);
 

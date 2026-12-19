@@ -483,7 +483,9 @@
           }
           if (s.tool === 'assembly' || s.tool === 'covering') {
             // Sammansättning (K3) and Beklädnad (K4): each click takes an element in or out; the options row makes the whole or the coverings.
-            const id = view && view.pickAt ? view.pickAt(x, y) : null;
+            // A floor or a ceiling goes in a room, so in plan the room under the pointer comes before the slab it stands on.
+            const room = s.tool === 'covering' && s.covering.kind !== 'CLADDING' && view && view.spaceAt ? view.spaceAt(x, y) : null;
+            const id = room !== null && room !== undefined ? room : view && view.pickAt ? view.pickAt(x, y) : null;
             if (id) s.group = s.group.some((m) => String(m) === String(id)) ? s.group.filter((m) => String(m) !== String(id)) : s.group.concat([id]);
             if (view && view.select) view.select(s.group);
             render();

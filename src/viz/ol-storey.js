@@ -139,7 +139,16 @@
       function pickAt(x, y) {
         let id = null;
         map.forEachFeatureAtPixel([x, y], (ft) => { if (ft.get('dmId') === undefined) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() !== sketch && l.getSource() !== draft });
-        return id;
+        // A room is drawn by its edge only, so a click inside it, away from the elements, picks the room (as Revit's rooms; K4).
+        return id !== null ? id : spaceAt(x, y);
+      }
+      /** The room (IfcSpace) whose outline holds a point of the map, by its STEP id; null when none does. */
+      function spaceAt(x, y) {
+        const q = map.getCoordinateFromPixel([x, y]);
+        for (const ft of outlines.getFeatures()) {
+          if (ft.get('dmKind') === 'space' && ft.get('dmId') !== undefined && ft.getGeometry().intersectsCoordinate(q)) return ft.get('dmId');
+        }
+        return null;
       }
       /** The point of an element's axis or outline nearest a point in the model's own coordinates, within reach metres; null when none is. */
       function cornerNear(id, p, reach) {
@@ -302,7 +311,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;
