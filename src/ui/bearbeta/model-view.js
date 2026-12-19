@@ -1694,7 +1694,7 @@
       return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, markStructure, state: s, get handle() { return handle; } };
     }
     /**
-     * The parts of a model's view that Bearbeta shows as tabs (B-144): 3D, and Struktur after Tabell, as Martin asked (3D, Tabell,
+     * The parts of a model's view that Bearbeta shows as tabs (B-144): 3D, and Struktur after Tabell (3D, Tabell,
      * Struktur); a drawing (DXF) has only its own view. @param {any} ds
      * @returns {Array<{id: string, label: string, icon: string, hint: string, after?: boolean}>|null}
      */
