@@ -4,7 +4,8 @@
  * Tests for the site's modelling tools (Plats, K5, ui/bearbeta/model-tools): Terräng from a stubbed terrain model (api/heights grid,
  * nothing over the net) carried into the project by the model's map conversion, as a grid without a turn and as points and
  * triangles with one; Skär terrängen, Ny byggnad (and Ny våning in it), Befintlig byggnad and Fastighetsgräns from clicks in a plan
- * stubbed without a map, each step as the write tools accept it.
+ * stubbed without a map, each step as the write tools accept it; since core 1.35.0 Skär terrängen's slope or band with Inom and
+ * Behåll, Befintlig byggnad's roof and Kopiera byggnad.
  */
 (function () {
   'use strict';
@@ -64,7 +65,7 @@
     const fetch = async () => { /** @type {any} */ (q('[data-model-tools-terrain-fetch]')).querySelector('button').click(); await until(() => !bar.state.terrain.busy, 10000, 'the heights'); };
     try {
       assert.deepEqual(tools.GROUPS.map((g) => g[0]), ['build', 'modify', 'site', 'measure'], 'Plats after Bygg and Ändra');
-      assert.deepEqual(tools.GROUPS[2][1], ['terrain', 'cutterrain', 'building', 'existing', 'propertyline']);
+      assert.deepEqual(tools.GROUPS[2][1], ['terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline']);
       bar.use('terrain');
       assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.hint'));
       assert.equal(asked.length, 0, 'nothing is fetched before the press');
@@ -230,6 +231,131 @@
       clicks([[10, 10], [70, 10], [70, 50], [10, 10]]);
       assert.deepEqual(last()[1].id, 77, 'cut by its id');
       assert.equal(cs.ops.length, 11, 'the write tools took it: ' + error());
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+  test('model site: Skär terrängen shapes a slope or a band round its level within the plot or a boundary drawn and keeps the existing buildings\' ground, Befintlig byggnad takes a roof, and Kopiera byggnad copies a building to the click, turned and mirrored (core 1.35.0)', async (assert) => {
+    await D.ensure(['ai']);
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('site-1-35');
+    // The plan of the test before: a pixel a decimetre on a storey whose plane lies at (100, 50, 3), the slab 60 over x 0–8, y 0–6.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [100 + x / 10, 50 + y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (x >= 0 && x <= 80 && y >= 0 && y <= 60 ? 60 : null), outlineOf: (id) => (id === 60 ? [[0, 0], [8, 0], [8, 6], [0, 6]] : null),
+      snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 3, frame: { origin: [100, 50, 3], angle: 0 } };
+    const steps = [];
+    const MODEL_SHED = [[200, 0], [204, 0], [204, 3], [200, 3]];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], ops: () => cs.ops, buildings: () => ['Huset'], footprints: () => [MODEL_SHED],
+      add: (name, args) => { steps.push([name, JSON.parse(JSON.stringify(args))]); return writeTools.call(cs, name, args); } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const press = (sel) => /** @type {any} */ (q(sel)).querySelector('button').click();
+    const last = () => steps[steps.length - 1];
+    const hint = () => q('[data-model-tools-hint]').textContent;
+    const error = () => (q('[data-model-tools-error]') || { textContent: '' }).textContent;
+    const clicks = (pts) => { for (const p of pts) bar.tool.click(p[0], p[1], {}); };
+    try {
+      assert.equal(tools.ICONS.copybuilding, 'clipboard-paste', 'Kopiera byggnad has an icon of its own');
+      assert.ok(Object.values(tools.ICONS).filter((x) => x === tools.ICONS.copybuilding).length === 1, 'used by no other tool');
+      // A terrain and the plot's boundary in the change set.
+      assert.equal(writeTools.call(cs, 'create_terrain', { grid: { origin: [90, 40], step: 10, rows: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] } }).ref, 'new-1');
+      assert.equal(writeTools.call(cs, 'create_property_line', { outline: [[92, 42], [110, 42], [110, 58], [92, 58]], kind: 'boundary', land_id: 'Exempelby 1:1' }).ref, 'new-2');
+      // Befintlig byggnad with a gable roof: the eaves first, the ridge along the short side; a hip roof asks no ridge.
+      bar.use('existing');
+      assert.equal(q('[data-model-tools-existing-eaves]'), null, 'a flat roof has no eaves');
+      set(q('[data-model-tools-existing-name]'), 'Grannens hus', 'input');
+      set(q('[data-model-tools-existing-top]'), '7');
+      set(q('[data-model-tools-existing-roof]'), 'gable');
+      const outline = [[30, 30], [60, 30], [60, 60], [30, 60], [30, 30]];
+      clicks(outline);
+      assert.equal(error(), t('model.edit.existing.noeaves'), 'the eaves first');
+      set(q('[data-model-tools-existing-eaves]'), '4');
+      set(q('[data-model-tools-existing-ridge]'), 'short');
+      clicks(outline);
+      assert.deepEqual(last(), ['create_existing_building', { name: 'Grannens hus', outline: [[103, 53], [106, 53], [106, 56], [103, 56]], base: null, height: null, top: 7, status: 'EXISTING', building: true, roof: { shape: 'gable', eaves: 4, ridge_along: 'short' } }], 'a gable roof: ' + JSON.stringify(last()));
+      assert.equal(cs.ops.length, 3, 'the write tools took it: ' + error());
+      set(q('[data-model-tools-existing-roof]'), 'hip');
+      assert.ok(q('[data-model-tools-existing-eaves]') && !q('[data-model-tools-existing-ridge]'), 'a hip roof has eaves and no ridge to choose');
+      // Skär terrängen: Runt om none asks nothing more; a slope within the plot, keeping the existing buildings' ground.
+      bar.use('cutterrain');
+      assert.equal(q('[data-model-tools-cut-within]'), null, 'nothing round the level: no Inom');
+      set(q('[data-model-tools-cut-shape]'), 'slope');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-cut-slope]')).value, '0.33', 'a slope of 1:3 to start from');
+      set(q('[data-model-tools-cut-slope]'), '0.5');
+      const within = Array.from(/** @type {any} */ (q('[data-model-tools-cut-within]')).options || []).map((o) => o.value);
+      assert.deepEqual(within, ['', 'new-2'], 'the whole terrain or the plot\'s boundary: ' + JSON.stringify(within));
+      set(q('[data-model-tools-cut-within]'), 'new-2');
+      press('[data-model-tools-cut-keep-existing]');
+      press('[data-model-tools-cut-keep-existing]');
+      assert.equal(q('[data-model-tools-cut-keep]').getAttribute('data-model-tools-cut-keep'), '2', 'the change set\'s existing building and the model\'s, each once');
+      const cut = [[10, 10], [70, 10], [70, 50], [10, 10]];
+      clicks(cut);
+      assert.equal(error(), t('model.edit.cutterrain.needlevel'), 'a slope needs a level');
+      assert.equal(cs.ops.length, 3, 'no step');
+      set(q('[data-model-tools-cut-level]'), '0,5');
+      clicks(cut);
+      assert.deepEqual(last(), ['cut_terrain', { id: 'new-1', outline: [[101, 51], [107, 51], [107, 55]], level: 0.5, slope: 0.5, within: [[92, 42], [110, 42], [110, 58], [92, 58]],
+        keep: [[[103, 53], [106, 53], [106, 56], [103, 56]], MODEL_SHED] }], 'a slope within the plot: ' + JSON.stringify(last()));
+      assert.equal(cs.ops.length, 4, 'the write tools took it: ' + error());
+      // A band, within a boundary drawn, keeping an outline drawn: neither is a step.
+      set(q('[data-model-tools-cut-shape]'), 'margin');
+      set(q('[data-model-tools-cut-margin]'), '1.5');
+      press('[data-model-tools-cut-draw-within]');
+      assert.equal(hint(), t('model.edit.cutterrain.first.within'));
+      clicks([[0, 0], [80, 0], [80, 60], [0, 60]]);
+      assert.equal(hint(), t('model.edit.cutterrain.close.within'));
+      clicks([[0, 0]]);
+      assert.deepEqual([bar.state.cut.drawing, bar.state.cut.within, bar.state.cut.withinRing], ['', 'drawn', [[100, 50], [108, 50], [108, 56], [100, 56]]], 'the boundary drawn and chosen');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-cut-within]')).value, 'drawn');
+      press('[data-model-tools-cut-keep-clear]');
+      assert.equal(q('[data-model-tools-cut-keep-clear]'), null, 'nothing kept');
+      press('[data-model-tools-cut-draw-keep]');
+      clicks([[150, 150], [170, 150], [170, 170], [150, 150]]);
+      assert.equal(cs.ops.length, 4, 'drawing Inom and Behåll makes no step');
+      clicks(cut);
+      assert.deepEqual(last()[1], { id: 'new-1', outline: [[101, 51], [107, 51], [107, 55]], level: 0.5, margin: 1.5, within: [[100, 50], [108, 50], [108, 56], [100, 56]], keep: [[[115, 65], [117, 65], [117, 67]]] }, 'a band: ' + error() + ' ' + JSON.stringify(last()));
+      assert.equal(cs.ops.length, 5, 'the write tools took it: ' + error());
+      // Ta från element: the slab's outline as Inom.
+      set(q('[data-model-tools-cut-from]'), 'pick');
+      press('[data-model-tools-cut-draw-within]');
+      bar.state.cut.withinRing = null; bar.state.cut.within = '';
+      assert.equal(hint(), t('model.edit.cutterrain.pick.within'));
+      clicks([[40, 30]]);
+      assert.deepEqual([bar.state.cut.drawing, bar.state.cut.within, bar.state.cut.withinRing], ['', 'drawn', [[100, 50], [108, 50], [108, 56], [100, 56]]], 'the slab\'s outline as Inom');
+      assert.equal(cs.ops.length, 5, 'and no cut');
+      set(q('[data-model-tools-cut-shape]'), 'none');
+      set(q('[data-model-tools-cut-from]'), 'draw');
+      clicks(cut);
+      assert.deepEqual(Object.keys(last()[1]), ['id', 'outline', 'level'], 'without a slope or a band, as before');
+      // Kopiera byggnad: the model's building or the change set's, a name, then the click; turned and mirrored.
+      assert.equal(writeTools.call(cs, 'create_building', { name: 'Garage', at: [0, 0] }).ref, 'new-4');
+      bar.use('copybuilding');
+      assert.equal(hint(), t('model.edit.copybuilding.at'));
+      assert.deepEqual(Array.from(/** @type {any} */ (q('[data-model-tools-copy-from]')).options || []).map((o) => o.value), ['Huset', 'new-4'], 'the model\'s building and the change set\'s');
+      clicks([[200, 20]]);
+      assert.equal(error(), t('model.edit.building.noname'), 'a name first');
+      set(q('[data-model-tools-copy-name]'), 'Huset 2', 'input');
+      set(q('[data-model-tools-copy-elevation]'), '-0.4');
+      set(q('[data-model-tools-copy-rotation]'), '90');
+      const mirror = /** @type {any} */ (q('[data-model-tools-copy-mirror]'));
+      mirror.checked = true; mirror.dispatchEvent(new Event('change'));
+      clicks([[200, 20]]);
+      assert.deepEqual(last(), ['copy_building', { id: 'Huset', name: 'Huset 2', at: [120, 52], elevation: -0.4, rotation: 90, mirror: true }], 'the house copied: ' + JSON.stringify(last()));
+      assert.equal(cs.ops.length, 8, 'the write tools took it: ' + error());
+      assert.equal(/** @type {any} */ (q('[data-model-tools-copy-name]')).value, '', 'the name taken');
+      set(q('[data-model-tools-copy-from]'), 'new-4');
+      set(q('[data-model-tools-copy-name]'), 'Garage 2', 'input');
+      const unmirror = /** @type {any} */ (q('[data-model-tools-copy-mirror]'));
+      unmirror.checked = false; unmirror.dispatchEvent(new Event('change'));
+      set(q('[data-model-tools-copy-rotation]'), '0');
+      clicks([[300, 0]]);
+      assert.deepEqual(last()[1], { id: 'new-4', name: 'Garage 2', at: [130, 50], elevation: -0.4, rotation: 0, mirror: false }, 'the garage copied');
+      assert.deepEqual(writeTools.toWheel(cs)[cs.ops.length - 1], { tool: 'copy_building', id: 'new-4', name: 'Garage 2', at: [130, 50], elevation: -0.4 }, 'no turn and no mirror on the step');
+      // Ny våning goes into a copy too.
+      press('[data-model-tools-storey-new]');
+      const into = Array.from(/** @type {any} */ (q('[data-model-tools-storey-building]')).options || []).map((o) => o.value);
+      assert.ok(into.includes('new-5') && into.includes('new-6'), 'the copies offered for a storey: ' + JSON.stringify(into));
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
   test('model site: Terräng on a model placed only by IfcSite\'s latitude and longitude takes its reference point as the origin and RefElevation as the zero, and says the place is approximate', async (assert) => {

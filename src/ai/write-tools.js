@@ -54,6 +54,11 @@
  * status (IfcBuildingElementProxy), and create_property_line the plot's boundary or a setback line (IfcAnnotation, decision B-146),
  * each with a ref but cut_terrain; create_storeys_and_grid's building names the building the storeys go into, and a storey may be
  * named building/storey or by its GlobalId.
+ * Since catalogue 1.31.0 (core 1.35.0) cut_terrain shapes the ground round a level with a slope or a band (margin), within an outline
+ * and keeping the ground inside others (keep); create_existing_building takes a gable or hip roof or a closed mesh instead of its
+ * outline and heights, and may name a building of the model or the change set to go into; and copy_building copies a building with
+ * its storeys and all in them to another place, turned or mirrored, with a ref. The new fields are on a step only when given, so that
+ * older change sets keep their form.
  */
 (function () {
   'use strict';
@@ -68,7 +73,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     /**
      * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
@@ -1000,7 +1005,7 @@
     }
     /** The tools whose refs name no slab: an opening is cut in a slab (create_slab_opening), a roof's slabs by their ids. */
     const NOT_SLAB = [...WALL_STEPS, ...TYPE_STEPS, 'create_spaces', 'create_opening', 'create_slab_opening', 'create_coverings', 'create_footings', 'create_separation_line',
-      'create_terrain', 'create_building', 'create_existing_building', 'create_property_line'];
+      'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building'];
     /**
      * create_slab_opening (catalogue 1.29.0): slab_id an IfcSlab's id, GlobalId or ref (a roof's ref names the IfcRoof, so its
      * slabs are named by their ids); outline, at least three different [x, y] corners and at most max_outline, or at with width and
@@ -1049,7 +1054,7 @@
       const tool = madeBy(cs, id);
       // create_opening's ref (its door or window, or the opening when it holds none) is left to the core, as the catalogue's
       // examples name one.
-      if (tool && (TYPE_STEPS.includes(tool) || ['create_spaces', 'create_slab_opening', 'create_building', 'create_property_line'].includes(tool))) throw new Error(`${id} is not a building element: a type is made from an element, not from a type, a space or an opening`);
+      if (tool && (TYPE_STEPS.includes(tool) || ['create_spaces', 'create_slab_opening', 'create_building', 'copy_building', 'create_property_line'].includes(tool))) throw new Error(`${id} is not a building element: a type is made from an element, not from a type, a space or an opening`);
       if (tool && (WALL_STEPS.includes(tool) || tool === 'create_slab')) throw new Error(`${id} keeps its own shape, which IFC derives from material layers: give it a layered type with define_type and edit_element's type`);
       if (tool === 'create_element' && given(stepOf(cs, id).type)) throw new Error(`${id} has a type already; change_type gives it another`);
       return { tool: 'define_type_from_element', id, name: text(a, 'name') };
@@ -1167,6 +1172,10 @@
      * cut_terrain (catalogue 1.30.0): id a terrain, create_terrain's ref or the id or GlobalId of an IfcGeographicElement TERRAIN of
      * the model (which the core checks); outline a closed outline in the project's plan (outlineOf); level metres or null (take the
      * ground away). Whether the outline covers the terrain, or all of it, is the core's to read.
+     * Since catalogue 1.31.0 slope (a gradient above zero and at most max_terrain_slope) or margin (metres above zero and at most
+     * max_depth), not both and only with a level, shapes the ground round the level; within, a closed outline (outlineOf), ends that
+     * band there, and keep, at most max_keep closed outlines, leaves the ground inside them as it is; both only with slope or margin.
+     * Each of the four is on the step only when given, as the catalogue's examples.
      * @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function cutTerrainOp(cs, a) {
@@ -1174,10 +1183,29 @@
       const id = idOrRef(cs, a.id, 'id');
       const tool = madeBy(cs, id);
       if (tool && tool !== 'create_terrain') throw new Error(`${id} is not a terrain: cut_terrain cuts the ground that create_terrain made, or a terrain of the model (IfcGeographicElement TERRAIN)`);
-      return { tool: 'cut_terrain', id, outline: outlineOf(a.outline, 'outline', 1e-4), level: number(a, 'level') };
+      const op = { tool: 'cut_terrain', id, outline: outlineOf(a.outline, 'outline', 1e-4), level: number(a, 'level') };
+      const slope = number(a, 'slope', { positive: true, unit: 'a gradient, rise over run' });
+      const margin = number(a, 'margin', { positive: true });
+      if (slope !== null && margin !== null) throw new Error('give slope or margin, not both');
+      if ((slope !== null || margin !== null) && op.level === null) throw new Error('slope and margin shape the ground round a level: give level too');
+      if (slope !== null && slope > LIMITS.max_terrain_slope) throw new Error(`slope must be greater than 0 and at most ${fmt(LIMITS.max_terrain_slope)}`);
+      if (margin !== null && margin > LIMITS.max_depth) throw new Error(`margin must be greater than 0 and at most ${fmt(LIMITS.max_depth)} m`);
+      if ((given(a.within) || given(a.keep)) && slope === null && margin === null) throw new Error('within and keep bound the band that slope or margin shapes: give one of them too');
+      if (slope !== null) op.slope = slope;
+      if (margin !== null) op.margin = margin;
+      if (given(a.within)) op.within = outlineOf(a.within, 'within', 1e-4);
+      if (given(a.keep)) {
+        if (!Array.isArray(a.keep) || a.keep.length > LIMITS.max_keep) throw new Error(`keep must be a list of at most ${LIMITS.max_keep} closed outlines, each at least three [x, y] points`);
+        if (a.keep.length) op.keep = a.keep.map((ring) => outlineOf(ring, 'keep', 1e-4));
+      }
+      return op;
     }
-    /** The buildings this change set names already, in small letters: create_building's and create_existing_building's own. @param {{ops: any[]}} cs */
-    const buildingsOf = (cs) => cs.ops.filter((op) => op.tool === 'create_building' || (op.tool === 'create_existing_building' && op.building !== false)).map((op) => String(op.name).trim().toLowerCase());
+    /**
+     * The buildings this change set names already, in small letters: create_building's and copy_building's, and create_existing_building's
+     * own (building true or null; false and a building named make none). @param {{ops: any[]}} cs
+     */
+    const buildingsOf = (cs) => cs.ops.filter((op) => op.tool === 'create_building' || op.tool === 'copy_building'
+      || (op.tool === 'create_existing_building' && (op.building === null || op.building === undefined || op.building === true))).map((op) => String(op.name).trim().toLowerCase());
     /**
      * A building's name for create_building and create_existing_building: required, without a slash (a storey of a building is named
      * building/storey) and not one that this change set gives another building already; the model's own buildings are the core's.
@@ -1192,18 +1220,19 @@
     }
     /**
      * create_storeys_and_grid's building (catalogue 1.30.0): a create_building ref, an IfcBuilding's id or GlobalId, or its name. A
-     * ref of create_existing_building names its volume, not its building, and a ref of any other step names no building.
-     * @param {{ops: any[], refs: number}} cs @param {any} v
+     * ref of create_existing_building names its volume, not its building, and a ref of any other step names no building. Since
+     * catalogue 1.31.0 a copy_building ref names a building too, and the same reading names the building that copy_building copies
+     * and that create_existing_building adds a volume to. @param {{ops: any[], refs: number}} cs @param {any} v @param {string} [key]
      */
-    function buildingRef(cs, v) {
+    function buildingRef(cs, v, key = 'building') {
       if (Number.isInteger(v) || (typeof v === 'string' && REF.test(v.trim()))) {
-        const ref = idOrRef(cs, typeof v === 'string' ? v.trim() : v, 'building');
+        const ref = idOrRef(cs, typeof v === 'string' ? v.trim() : v, key);
         const tool = madeBy(cs, ref);
-        if (tool === 'create_existing_building') throw new Error(`building ${ref} is the volume of an existing building, not its IfcBuilding; name that building by its name`);
-        if (tool && tool !== 'create_building') throw new Error(`building ${ref} is not a building; give the ref of a create_building step, or a building's name, GlobalId or id`);
+        if (tool === 'create_existing_building') throw new Error(`${key} ${ref} is the volume of an existing building, not its IfcBuilding; name that building by its name`);
+        if (tool && tool !== 'create_building' && tool !== 'copy_building') throw new Error(`${key} ${ref} is not a building; give the ref of a create_building or copy_building step, or a building's name, GlobalId or id`);
         return ref;
       }
-      if (typeof v !== 'string') throw new Error("building is a building's name, GlobalId or id, or the ref of a create_building step, or null for the first building");
+      if (typeof v !== 'string') throw new Error(`${key} is a building's name, GlobalId or id, or the ref of a create_building or copy_building step`);
       return v.trim().slice(0, TEXT);
     }
     /**
@@ -1223,24 +1252,117 @@
      * outline (outlineOf), base metres or null (the terrain's lowest height at the corners, which only the core reads), height or
      * top, one of them, the volume 0.1 to max_depth m high where it can be read here, status one of STATUSES or null (EXISTING),
      * building true, false or null. Every field stays on the step, null when not given, as the catalogue's examples.
-     * @param {{ops: any[]}} cs @param {any} a
+     * Since catalogue 1.31.0 building may also name a building of the model or of the change set (buildingRef) to add the volume to,
+     * whose name then need not be unique; roof {shape, eaves, ridge_along} (existingRoof) gives the volume a gable or hip roof; and
+     * mesh {points, triangles} (meshOf) gives the volume itself, with outline, base, height, top and roof null. roof and mesh are on
+     * the step only when given.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function existingBuildingOp(cs, a) {
-      if (given(a.building) && typeof a.building !== 'boolean') throw new Error('building is true (a building of its own, as null), false (in the site itself) or null');
-      const own = a.building !== false;
-      const op = { tool: 'create_existing_building', name: buildingName(cs, a, own, 'an existing building'), outline: outlineOf(a.outline, 'outline', 0.01), base: number(a, 'base'),
-        height: number(a, 'height', { positive: true }), top: number(a, 'top'), status: null, building: typeof a.building === 'boolean' ? a.building : null };
+      const named = given(a.building) && typeof a.building !== 'boolean';
+      const own = !named && a.building !== false;
+      const name = buildingName(cs, a, own, 'an existing building');
+      const building = named ? buildingRef(cs, a.building) : typeof a.building === 'boolean' ? a.building : null;
+      let status = null;
       if (given(a.status)) {
-        const status = String(a.status).trim().toUpperCase();
+        status = String(a.status).trim().toUpperCase();
         if (!STATUSES.includes(status)) throw new Error(`status must be ${STATUSES.join(', ')}, or null for EXISTING`);
-        op.status = status;
       }
+      if (given(a.mesh)) {
+        if (['outline', 'base', 'height', 'top', 'roof'].some((k) => given(a[k]))) throw new Error('a mesh is the whole volume: give outline, base, height, top and roof null with it');
+        return { tool: 'create_existing_building', name, outline: null, base: null, height: null, top: null, status, building, mesh: meshOf(a.mesh) };
+      }
+      const op = { tool: 'create_existing_building', name, outline: outlineOf(a.outline, 'outline', 0.01), base: number(a, 'base'),
+        height: number(a, 'height', { positive: true }), top: number(a, 'top'), status, building };
       if ((op.height === null) === (op.top === null)) throw new Error("give height (metres above the base) or top (the project's height of the top), one of them");
       const deep = LIMITS.max_depth;
       if (op.base !== null && Math.abs(op.base) > deep) throw new Error(`base must be at most ${fmt(deep)} m above or below the project's zero`);
       if (op.top !== null && (op.top < -deep || op.top > 2 * deep)) throw new Error(`top must be ${fmt(-deep)} to ${fmt(2 * deep)} m`);
       const high = op.height !== null ? op.height : op.base !== null ? op.top - op.base : null;
       if (high !== null && (high < 0.1 || high > deep)) throw new Error(`the building must be 0.1 to ${fmt(deep)} m high; ${fmt(high)} m is not`);
+      if (given(a.roof)) op.roof = existingRoof(a.roof, op.base, op.top !== null ? op.top : op.base !== null ? op.base + op.height : null);
+      return op;
+    }
+    /** create_existing_building's roof eaves keep this far (metres) from the base and from the top, as the core's ROOF_EAVES_MIN. */
+    const ROOF_EAVES_MIN = 0.1;
+    /**
+     * create_existing_building's roof (catalogue 1.31.0), as the core's existing_roof checks it before anything is made: an object of
+     * shape (flat, gable or hip; null: gable), eaves (the project's height of the eaves, at least ROOF_EAVES_MIN above the base and
+     * below the top where they can be read here) and ridge_along (long or short; null: long). A flat roof has neither eaves nor
+     * ridge_along, and a hip roof's ridge runs along the longer side. Whether the footprint is (nearly) a rectangle is the core's to
+     * read. Every field stays on the roof, null when not given. @param {any} v @param {number|null} base @param {number|null} top
+     */
+    function existingRoof(v, base, top) {
+      if (typeof v !== 'object' || Array.isArray(v)) throw new Error('roof must be {shape, eaves, ridge_along}');
+      const unknown = Object.keys(v).filter((k) => !['shape', 'eaves', 'ridge_along'].includes(k));
+      if (unknown.length) throw new Error(`roof takes shape, eaves and ridge_along, not ${unknown.join(', ')}`);
+      const roof = { shape: given(v.shape) ? String(v.shape).trim().toLowerCase() : null, eaves: number(v, 'eaves'), ridge_along: given(v.ridge_along) ? String(v.ridge_along).trim().toLowerCase() : null };
+      if (roof.shape !== null && !['flat', 'gable', 'hip'].includes(roof.shape)) throw new Error("roof's shape must be flat, gable or hip");
+      if (roof.ridge_along !== null && roof.ridge_along !== 'long' && roof.ridge_along !== 'short') throw new Error("roof's ridge_along must be long, short or null");
+      if (roof.shape === 'flat') {
+        if (roof.eaves !== null || roof.ridge_along !== null) throw new Error("a flat roof has no eaves and no ridge: its top is the building's top");
+        return roof;
+      }
+      const shape = roof.shape || 'gable';
+      if (shape === 'hip' && roof.ridge_along === 'short') throw new Error('a hip roof has the same pitch on every side, so its ridge runs along the longer side; give ridge_along long or null');
+      if (roof.eaves === null) throw new Error(`a ${shape} roof needs eaves, the project's height of the eaves in metres`);
+      if ((base !== null && roof.eaves - base < ROOF_EAVES_MIN) || (top !== null && top - roof.eaves < ROOF_EAVES_MIN)) {
+        throw new Error(`the eaves must lie at least ${fmt(ROOF_EAVES_MIN)} m above the base and below the top; ${fmt(roof.eaves)} m does not`);
+      }
+      return roof;
+    }
+    /**
+     * create_existing_building's mesh (catalogue 1.31.0), as the core's existing_mesh checks it: {points [[x, y, z]], triangles
+     * [[i, j, k]]}, at least four of each and at most max_mesh_points and max_mesh_triangles; points within a micrometre of each other
+     * count as one, every triangle has three different corners and an area, and every edge belongs to exactly two triangles, so that
+     * they close a volume 0.1 to max_depth m high. Which way they face is the core's to turn. @param {any} v
+     */
+    function meshOf(v) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => k !== 'points' && k !== 'triangles') || !Array.isArray(v.points) || !Array.isArray(v.triangles)) throw new Error('mesh must be {points: [[x, y, z]], triangles: [[i, j, k]]}');
+      if (v.points.length < 4 || v.triangles.length < 4) throw new Error('a mesh needs at least four points and four triangles to close a volume');
+      if (v.points.length > LIMITS.max_mesh_points || v.triangles.length > LIMITS.max_mesh_triangles) throw new Error(`a mesh has at most ${LIMITS.max_mesh_points} points and ${LIMITS.max_mesh_triangles} triangles`);
+      const points = v.points.map((p) => {
+        if (!Array.isArray(p) || p.length !== 3 || !p.every(finite)) throw new Error('each point of the mesh must be [x, y, z] in metres');
+        return [p[0], p[1], p[2]];
+      });
+      // Points within a micrometre are one, as the core merges them, before the triangles' corners and edges are read.
+      const key = new Map(); const merged = points.map((p) => { const k = p.map((c) => Math.round(c * 1e6)).join(','); if (!key.has(k)) key.set(k, key.size); return key.get(k); });
+      const edges = new Map();
+      const triangles = v.triangles.map((tri) => {
+        if (!Array.isArray(tri) || tri.length !== 3 || !tri.every((i) => Number.isInteger(i) && i >= 0 && i < points.length)) throw new Error(`each triangle must be [i, j, k], three indices of points from 0 to ${points.length - 1}`);
+        const [p, q, r] = tri.map((i) => points[i]);
+        const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; const w = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const m = tri.map((i) => merged[i]);
+        if (new Set(m).size < 3 || Math.hypot(n[0], n[1], n[2]) < 1e-8) throw new Error(`triangle [${tri.join(', ')}] of the mesh has no area (its corners coincide or lie on a line)`);
+        for (let k = 0; k < 3; k++) { const e = [m[k], m[(k + 1) % 3]].sort((x, y) => x - y).join('-'); edges.set(e, (edges.get(e) || 0) + 1); }
+        return [tri[0], tri[1], tri[2]];
+      });
+      const open = [...edges.values()].filter((count) => count !== 2).length;
+      if (open) throw new Error(`the mesh does not close a volume: ${open} edges belong to one or more than two triangles; every edge must belong to exactly two`);
+      const zs = [...new Set(triangles.flat())].map((i) => points[i][2]);
+      const high = Math.max(...zs) - Math.min(...zs);
+      if (high < 0.1 || high > LIMITS.max_depth) throw new Error(`the mesh must be 0.1 to ${fmt(LIMITS.max_depth)} m high`);
+      return { points, triangles };
+    }
+    /**
+     * copy_building (catalogue 1.31.0): id the building to copy (buildingRef: its name, GlobalId or id, or a ref of create_building or
+     * copy_building), name the copy's (buildingName), at [x, y], elevation metres within max_depth of the project's zero, rotation
+     * degrees and mirror true or false. Only what moves the copy is on the step, as the catalogue's examples: at and elevation when
+     * given, rotation when it turns, and mirror when true.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function copyBuildingOp(cs, a) {
+      if (!given(a.id) || typeof a.id === 'boolean') throw new Error('id names the building to copy: its ref, GlobalId, id or name');
+      const op = { tool: 'copy_building', id: buildingRef(cs, a.id, 'id'), name: buildingName(cs, a, true, 'the copy of a building') };
+      if (given(a.at)) op.at = point(a.at, 'at');
+      const elevation = number(a, 'elevation');
+      if (elevation !== null && Math.abs(elevation) > LIMITS.max_depth) throw new Error(`elevation must be at most ${fmt(LIMITS.max_depth)} m above or below the project's zero`);
+      if (elevation !== null) op.elevation = elevation;
+      const rotation = number(a, 'rotation', { unit: 'degrees' });
+      if (rotation !== null && rotation % 360 !== 0) op.rotation = rotation;
+      if (given(a.mirror) && typeof a.mirror !== 'boolean') throw new Error('mirror must be true, false or null');
+      if (a.mirror === true) op.mirror = true;
       return op;
     }
     /**
@@ -1739,6 +1861,7 @@
         case 'create_building': return buildingOp(cs, a);
         case 'create_existing_building': return existingBuildingOp(cs, a);
         case 'create_property_line': return propertyLineOp(a);
+        case 'copy_building': return copyBuildingOp(cs, a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1984,16 +2107,27 @@
             : t('ai.change.create_terrain.points', { points: String((op.points || []).length), triangles: String((op.triangles || []).length) });
           return t('ai.change.create_terrain', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', shape });
         }
-        case 'cut_terrain': return t(op.level === null || op.level === undefined ? 'ai.change.cut_terrain' : 'ai.change.cut_terrain.level', { id: fmt(op.id), corners: String(op.outline.length), level: fmt(op.level) });
+        case 'cut_terrain': return t(op.level === null || op.level === undefined ? 'ai.change.cut_terrain' : 'ai.change.cut_terrain.level', { id: fmt(op.id), corners: String(op.outline.length), level: fmt(op.level) })
+          + (op.slope !== null && op.slope !== undefined ? t('ai.change.cut_terrain.slope', { slope: fmt(op.slope) }) : '')
+          + (op.margin !== null && op.margin !== undefined ? t('ai.change.cut_terrain.margin', { margin: fmt(op.margin) }) : '')
+          + (op.within ? t('ai.change.cut_terrain.within', { corners: String(op.within.length) }) : '')
+          + (op.keep && op.keep.length ? t('ai.change.cut_terrain.keep', { n: op.keep.length }) : '');
         case 'create_building': return t('ai.change.create_building', { ref: op.ref || '', name: op.name + (op.long_name ? ` (${op.long_name})` : ''), x: fmt(op.at ? op.at[0] : 0), y: fmt(op.at ? op.at[1] : 0), elevation: fmt(op.elevation || 0) })
           + (op.rotation ? t('ai.change.create_building.rotation', { angle: fmt(op.rotation) }) : '');
         case 'create_existing_building': {
           const status = op.status && op.status !== 'EXISTING' ? t('ai.change.status.' + op.status.toLowerCase()) : '';
           const size = op.height !== null && op.height !== undefined ? t('ai.change.create_existing_building.height', { height: fmt(op.height) }) : t('ai.change.create_existing_building.top', { top: fmt(op.top) });
           const base = op.base !== null && op.base !== undefined ? t('ai.change.create_existing_building.base', { base: fmt(op.base) }) : t('ai.change.create_existing_building.ground');
-          return t('ai.change.create_existing_building', { ref: op.ref || '', name: op.name, corners: String(op.outline.length) }) + size + base + status
-            + (op.building === false ? t('ai.change.create_existing_building.site') : '');
+          const into = op.building === false ? t('ai.change.create_existing_building.site')
+            : op.building !== null && op.building !== undefined && op.building !== true ? t('ai.change.create_existing_building.in', { building: fmt(op.building) }) : '';
+          // A mesh is the whole volume (catalogue 1.31.0); a roof's eaves and shape follow the heights.
+          if (op.mesh) return t('ai.change.create_existing_building.mesh', { ref: op.ref || '', name: op.name, points: String(op.mesh.points.length), triangles: String(op.mesh.triangles.length) }) + status + into;
+          const roof = op.roof && op.roof.shape !== 'flat' ? t('ai.change.create_existing_building.roof.' + (op.roof.shape === 'hip' ? 'hip' : 'gable'), { eaves: fmt(op.roof.eaves) })
+            + (op.roof.ridge_along === 'short' ? t('ai.change.create_existing_building.roof.short') : '') : '';
+          return t('ai.change.create_existing_building', { ref: op.ref || '', name: op.name, corners: String(op.outline.length) }) + size + base + roof + status + into;
         }
+        case 'copy_building': return t('ai.change.copy_building', { ref: op.ref || '', id: fmt(op.id), name: op.name, x: fmt(op.at ? op.at[0] : 0), y: fmt(op.at ? op.at[1] : 0), elevation: fmt(op.elevation || 0) })
+          + (op.rotation ? t('ai.change.create_building.rotation', { angle: fmt(op.rotation) }) : '') + (op.mirror ? t('ai.change.copy_building.mirror') : '');
         case 'create_property_line': {
           const shape = op.outline ? t('ai.change.create_property_line.outline', { corners: String(op.outline.length) }) : t('ai.change.create_property_line.points', { points: String((op.points || []).length) });
           return t('ai.change.create_property_line.' + (op.kind === 'setback' ? 'setback' : 'boundary'), { ref: op.ref || '', name: op.name ? ' ' + op.name : '', shape })

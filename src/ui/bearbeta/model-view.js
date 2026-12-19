@@ -121,7 +121,7 @@
         ds = dataset;
         // The part asked for by the tabs (3D or Struktur, B-144); a drawing has no Struktur.
         { const want = options.subView ? options.subView() : null; if (want === '3d' || want === 'structure') s.view = want; if (isDxf()) s.view = '3d'; }
-        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTerrains = []; modelBuildings = null; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
+        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTerrains = []; modelBuildings = null; modelExisting = []; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
         if (modelTools) { loadModelTypes(); loadModelSite(); }
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -383,6 +383,8 @@
       /** The model's terrains (IfcGeographicElement) and the names of its buildings (IfcBuilding), for the site's tools (K5). */
       let modelTerrains = /** @type {Array<{id: number, name: string|null}>} */ ([]);
       let modelBuildings = /** @type {string[]|null} */ (null);
+      /** The model's existing buildings (create_existing_building's volumes, named as their buildings), by STEP id, for Behåll. */
+      let modelExisting = /** @type {number[]} */ ([]);
       /** The building each of the model's storeys is in, by the storey's STEP id (IfcRelAggregates), when the model has buildings. */
       let storeyBuildings = /** @type {Map<number, string>} */ (new Map());
       /** The model's file as text, its start (HEAD bytes), for its place on the map and its buildings. */
@@ -413,6 +415,11 @@
             if (b !== undefined) for (const r of m[2].split(',')) { const id = Number(r.trim().replace('#', '')); if (id) next.set(id, b); }
           }
           storeyBuildings = next;
+          // The volumes of existing buildings (core 1.34.0 names each as its building), whose footprints Skär terrängen may keep.
+          const names = new Set(modelBuildings.map((x) => x.trim().toLowerCase()));
+          const proxies = await model.rowsOf(id, "select id, namn from data where typ = 'IfcBuildingElementProxy'");
+          if (!ds || ds.id !== id) return;
+          modelExisting = proxies.filter((r) => r.namn && names.has(String(r.namn).trim().toLowerCase())).map((r) => Number(r.id));
           if (modelTools) modelTools.render();
         })());
       }
@@ -472,7 +479,7 @@
             // The site's tools (K5): the place on the map read anew on each use (an approved Placera på kartan counts at once).
             placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return planCheck.placementOf(await modelHead()); },
             extent: siteExtent, terrains: () => modelTerrains, ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
-            buildings: () => modelBuildings || (facts().building ? [facts().building] : []) });
+            buildings: () => modelBuildings || (facts().building ? [facts().building] : []), footprints: existingFootprints });
           if (s.plan) modelTools.setStorey(s.plan);
           mountTools();
           modelTools.attach();
@@ -501,6 +508,16 @@
       function mountTools() {
         const pane = slots ? slots.center.querySelector('[data-model-pane]') : null;
         if (modelTools && pane && !isDxf() && modelTools.strip.parentElement !== pane) modelTools.mount(/** @type {HTMLElement} */ (pane));
+      }
+      /**
+       * The footprints of the model's existing buildings for Skär terrängen's Behåll (core 1.35.0): each volume's box in the 3D view, in
+       * the project's plan (a turned building's box is a little larger than its footprint); none without the 3D view.
+       * @returns {number[][][]}
+       */
+      function existingFootprints() {
+        if (!handle || !handle.boundsIfc) return [];
+        return modelExisting.map((id) => handle.boundsIfc([id])).filter((b) => b && b.min && b.max && !(b.min[0] === -1 && b.max[0] === 1 && b.min[1] === -1 && b.max[1] === 1) && b.max[0] > b.min[0] && b.max[1] > b.min[1])
+          .map((b) => [[b.min[0], b.min[1]], [b.max[0], b.min[1]], [b.max[0], b.max[1]], [b.min[0], b.max[1]]]);
       }
       /**
        * The buildings' box in the project's coordinates for Terräng (K5): the 3D view's, else the outlines and axes of the storeys'

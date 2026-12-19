@@ -3,10 +3,10 @@
 /**
  * Modelling with the mouse in the 3D view of an IFC model (AD, B-107), or on a storey in plan (viz/ol-storey, phase 2 a): create
  * walls, move, copy, turn and mirror elements (the marked ones, when the one clicked is among them; fas 4), drag a wall's end in plan,
- * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make rooms into spaces, place beams, studs and columns, make a type of an element and delete one, and on the site (K5) lay the ground from the terrain model, cut it under a building, add buildings, existing buildings and the plot's lines, with snapping to the grid, to the points already drawn, to the corners of the
+ * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make rooms into spaces, place beams, studs and columns, make a type of an element and delete one, and on the site (K5) lay the ground from the terrain model, cut it under a building, add and copy buildings, existing buildings with their roofs and the plot's lines, shape the ground round a level, with snapping to the grid, to the points already drawn, to the corners of the
  * element under the pointer in 3D and in plan to the ends, crossings and middles of the axes and outlines, the foot of a
  * perpendicular and a point on a line (phase 2 c), and Shift to keep a line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
- * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, create_spaces, create_element, define_type_from_element, delete_elements, create_terrain, cut_terrain, create_building, create_existing_building, create_property_line), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
+ * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, create_spaces, create_element, define_type_from_element, delete_elements, create_terrain, cut_terrain, create_building, copy_building, create_existing_building, create_property_line), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
  * and one made by the AI are the same thing in the model, in the recipe and on the server.
  *
  * Coordinates: the 3D view gives a ray in the model's own coordinates (viz/model-draw `rayIfc`); it meets the storey's plane at
@@ -19,13 +19,17 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'existing', 'propertyline', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure'];
     /**
      * The site's tools (Plats, K5, core 1.34.0): the ground from the terrain model, the ground cut under an outline, a building of
-     * its own, a building that stands already and the plot's lines. Their points are the project's: the storey's plane turned back
-     * into the world (fromStorey), x and y.
+     * its own, a building copied (core 1.35.0), a building that stands already and the plot's lines. Their points are the project's:
+     * the storey's plane turned back into the world (fromStorey), x and y.
      */
-    const SITE = ['terrain', 'cutterrain', 'building', 'existing', 'propertyline'];
+    const SITE = ['terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline'];
+    /** Skär terrängen's ground round the level (core 1.35.0): none (to the next triangle's edge), a slope or a band of a width. */
+    const CUT_SHAPES = ['none', 'slope', 'margin'];
+    /** Befintlig byggnad's roofs (core 1.35.0): flat (the volume as before), a gable roof or a hipped one. */
+    const ROOFS = ['flat', 'gable', 'hip'];
     /** The wall tools (K1, PLAN.md item 15 b): they take walls by clicks, and Dela then a point on the wall. */
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
@@ -63,9 +67,9 @@
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', site: 'map', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'existing', 'propertyline'];
+    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', space: 'box', beam: 'move-horizontal', column: 'database', totype: 'package', delete: 'trash-2', terrain: 'chart-area', cutterrain: 'scissors', building: 'building-2', existing: 'history', propertyline: 'route', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', space: 'box', beam: 'move-horizontal', column: 'database', totype: 'package', delete: 'trash-2', terrain: 'chart-area', cutterrain: 'scissors', building: 'building-2', copybuilding: 'clipboard-paste', existing: 'history', propertyline: 'route', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
@@ -277,7 +281,7 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[]}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][]}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
@@ -285,14 +289,19 @@
      *   marked narrowed to those on the storey shown, when a tool is chosen or the storey changes; the site's tools (K5): placement:
      *   the model's place on the map (data/plan-check `placementOf`, null when it has none), extent: the buildings' box in the
      *   project's coordinates, terrains: the model's terrains (IfcGeographicElement) by id and name, ops: the change set's steps (its
-     *   terrains and buildings), buildings: the names of the model's buildings (IfcBuilding)
+     *   terrains and buildings), buildings: the names of the model's buildings (IfcBuilding), footprints: the footprints of the
+     *   model's existing buildings in the project's plan, which Skär terrängen's Behåll takes beside the change set's own
      */
     function create(options) {
       const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
         // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
-        terrain: { margin: 30, width: '', cell: 1, busy: false, note: '' }, cut: { id: '', from: 'draw', level: '' }, building: { name: '', elevation: 0, rotation: 0 },
-        existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true }, plot: { kind: 'boundary', land_id: '', name: '' } };
+        // Skär terrängen's slope or band round the level, the outline it ends at (Inom: '', a boundary's ref or 'drawn') and the
+        // outlines whose ground stays (Behåll), in the project's plan, and which of them the next outline drawn or picked gives.
+        terrain: { margin: 30, width: '', cell: 1, busy: false, note: '' },
+        cut: { id: '', from: 'draw', level: '', shape: 'none', slope: 0.33, margin: 2, within: '', withinRing: /** @type {number[][]|null} */ (null), keep: /** @type {number[][][]} */ ([]), drawing: '' },
+        building: { name: '', elevation: 0, rotation: 0 }, copy: { id: '', name: '', elevation: 0, rotation: 0, mirror: false },
+        existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true, roof: 'flat', eaves: '', ridge: 'long' }, plot: { kind: 'boundary', land_id: '', name: '' } };
       /** Urtag's start along the wall, as typed (empty: where clicked), and its name. */
       const recessAt = { at: '', name: '' };
       /** How many marked elements on other storeys the last tool chosen or storey changed let go of, for the prompt. */
@@ -532,6 +541,11 @@
           if (s.hover) lines.push([w(s.outline[s.outline.length - 1]), w(s.hover), w(s.outline[0])]);
           for (const q of s.outline) handles.push(w(q));
         }
+        // Skär terrängen's Inom and Behåll (core 1.35.0), closed, so that a person sees what bounds the band before cutting.
+        if (s.tool === 'cutterrain' && s.cut.shape !== 'none') {
+          const ring = withinRing();
+          for (const r of (ring ? [ring] : []).concat(s.cut.keep)) lines.push(r.concat([r[0]]).map((p) => w(toStorey(f, p))));
+        }
         // Measurements finished with Klar stay drawn, in the model's own coordinates, until another tool is chosen.
         for (const chain of s.kept) { lines.push(chain.map((p) => [p[0], p[1], p[2] + 0.01])); for (const p of chain) handles.push([p[0], p[1], p[2] + 0.01]); }
         if (s.measure.length) {
@@ -745,6 +759,8 @@
           // Skär terrängen and Befintlig byggnad: an outline closed on its first corner, as a slab's; what is missing keeps it.
           const first = s.outline[0];
           if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
+            // Skär terrängen's Inom or Behåll being drawn (core 1.35.0): the outline is kept for the cut, not cut.
+            if (s.tool === 'cutterrain' && s.cut.drawing) { boundOutline(s.outline); s.outline = []; drawSketch(); render(); return; }
             const missing = s.tool === 'cutterrain' ? (chosenTerrain() ? '' : t('model.edit.cutterrain.choose')) : existingMissing();
             if (missing) { s.error = missing; render(); return; }
             if (s.tool === 'cutterrain' ? cutTerrain(s.outline) : existingBuilding(s.outline)) s.drawn.push(...s.outline);
@@ -763,6 +779,9 @@
             // Ny våning goes into the new building, until another is chosen.
             if (lastRef) s.newStorey.building = lastRef;
           }
+        } else if (s.tool === 'copybuilding') {
+          // Kopiera byggnad (core 1.35.0): the click is the copy's origin in the project's plan.
+          if (copyBuilding(q)) s.drawn.push(q);
         } else if (s.tool === 'propertyline') {
           // Fastighetsgräns: the first point again closes the line round the plot; the last again (a double click) ends it open.
           const first = s.chain[0]; const last = s.chain[s.chain.length - 1];
@@ -1052,6 +1071,7 @@
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
         s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = []; s.typed = '';
+        s.cut.drawing = '';
         hideMark();
         const view = options.handle();
         if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
@@ -1228,7 +1248,7 @@
       function buildingsNow() {
         const model = (options.buildings ? options.buildings() || [] : []).filter(Boolean).map((name, i) => ({ value: i === 0 ? '' : String(name), label: String(name) }));
         if (!model.length) model.push({ value: '', label: t('model.edit.storey.building.first') });
-        return model.concat(opsNow().filter((op) => op && op.tool === 'create_building' && op.ref).map((op) => ({ value: String(op.ref), label: t('model.edit.storey.planned', { name: op.name }) })));
+        return model.concat(opsNow().filter((op) => op && (op.tool === 'create_building' || op.tool === 'copy_building') && op.ref).map((op) => ({ value: String(op.ref), label: t('model.edit.storey.planned', { name: op.name }) })));
       }
       /**
        * A click of Skär terrängen that is not a corner: a terrain clicked (in 3D) while none is chosen is chosen; with Kontur Ta från
@@ -1237,31 +1257,79 @@
        */
       function cutClick(view, x, y) {
         const id = view && view.pickAt ? view.pickAt(x, y) : null;
-        if (id !== null && id !== undefined && !chosenTerrain() && !s.outline.length) {
+        if (id !== null && id !== undefined && !chosenTerrain() && !s.outline.length && !s.cut.drawing) {
           const hit = terrainsNow().find((tr) => String(tr.id) === String(id));
           if (hit) { s.cut.id = String(hit.id); s.error = ''; return true; }
         }
         if (s.cut.from !== 'pick') return false;
         if (id === null || id === undefined) return true;
-        if (!chosenTerrain()) { s.error = t('model.edit.cutterrain.choose'); return true; }
+        if (!chosenTerrain() && !s.cut.drawing) { s.error = t('model.edit.cutterrain.choose'); return true; }
         if (!view.outlineOf) { s.error = t('model.edit.cutterrain.plan'); return true; }
         const ring = view.outlineOf(id);
         if (!ring || ring.length < 3) { s.error = t('model.edit.cutterrain.noshape'); return true; }
-        cutTerrain(ring.map((q) => [q[0], q[1]]));
+        if (s.cut.drawing) boundOutline(ring.map((q) => [q[0], q[1]]));
+        else cutTerrain(ring.map((q) => [q[0], q[1]]));
         return true;
+      }
+      /**
+       * An outline drawn or picked for Inom or Behåll (core 1.35.0), in the storey's plane: kept in the project's plan, Inom's as the
+       * drawn one chosen, Behåll's beside the others; the next outline is a cut again. @param {number[][]} outline
+       */
+      function boundOutline(outline) {
+        const ring = outline.map(world);
+        if (s.cut.drawing === 'within') { s.cut.withinRing = ring; s.cut.within = 'drawn'; } else if (s.cut.keep.length < keepMost()) s.cut.keep.push(ring);
+        s.cut.drawing = ''; s.error = '';
+      }
+      /** The most outlines Behåll takes (the core's max_keep). */
+      const keepMost = () => (D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_keep) || 100 : 100);
+      /** The plot's boundaries the change set draws (create_property_line, closed, kind boundary), for Inom. */
+      const boundariesNow = () => opsNow().filter((op) => op && op.tool === 'create_property_line' && op.ref && Array.isArray(op.outline) && op.kind !== 'setback');
+      /** Inom's outline in the project's plan: the one drawn, or a boundary of the change set by its ref; null for none. @returns {number[][]|null} */
+      function withinRing() {
+        if (s.cut.within === 'drawn') return s.cut.withinRing;
+        const b = s.cut.within ? boundariesNow().find((op) => op.ref === s.cut.within) : null;
+        return b ? b.outline.map((p) => [Number(p[0]), Number(p[1])]) : null;
+      }
+      /**
+       * Behåll's Befintliga byggnader: the footprints of the existing buildings, the change set's (create_existing_building with an
+       * outline) and the model's (options.footprints), each once, added to the outlines whose ground stays.
+       */
+      function keepExisting() {
+        const key = (r) => JSON.stringify(r.map((p) => [tidy(p[0]), tidy(p[1])]));
+        const have = new Set(s.cut.keep.map(key));
+        const rings = opsNow().filter((op) => op && op.tool === 'create_existing_building' && Array.isArray(op.outline) && op.outline.length >= 3).map((op) => op.outline)
+          .concat(options.footprints ? options.footprints() || [] : []);
+        let added = 0;
+        for (const r of rings) {
+          const ring = r.map((p) => [tidy(Number(p[0])), tidy(Number(p[1]))]);
+          if (ring.length < 3 || have.has(key(ring)) || s.cut.keep.length >= keepMost()) continue;
+          have.add(key(ring)); s.cut.keep.push(ring); added++;
+        }
+        s.error = added || s.cut.keep.length ? '' : t('model.edit.cutterrain.keep.none');
+        drawSketch(); render();
       }
       /** cut_terrain under an outline in the storey's plane: the ground taken away, or laid flat at Nivå. @param {number[][]} outline */
       function cutTerrain(outline) {
         const target = chosenTerrain();
         if (!target) { s.error = t('model.edit.cutterrain.choose'); return false; }
         const level = numberOf(s.cut.level);
-        return add('cut_terrain', { id: target.id, outline: outline.map(world), level: Number.isFinite(level) ? level : null });
+        const args = { id: target.id, outline: outline.map(world), level: Number.isFinite(level) ? level : null };
+        // A slope or a band round the level (core 1.35.0), with Inom and Behåll; without one the step keeps its earlier form.
+        if (s.cut.shape !== 'none') {
+          if (!Number.isFinite(level)) { s.error = t('model.edit.cutterrain.needlevel'); return false; }
+          args[s.cut.shape] = s.cut.shape === 'slope' ? s.cut.slope : s.cut.margin;
+          const ring = withinRing();
+          if (ring) args.within = ring;
+          if (s.cut.keep.length) args.keep = s.cut.keep.map((r) => r.map((p) => p.slice()));
+        }
+        return add('cut_terrain', args);
       }
       /** What Befintlig byggnad lacks before its outline closes: a name, without a slash when it is a building of its own. */
       function existingMissing() {
         const name = s.existing.name.trim();
         if (!name) return t('model.edit.existing.noname');
         if (s.existing.own && name.includes('/')) return t('model.edit.building.slash');
+        if (s.existing.roof !== 'flat' && !Number.isFinite(numberOf(s.existing.eaves))) return t('model.edit.existing.noeaves');
         return '';
       }
       /**
@@ -1271,8 +1339,34 @@
       function existingBuilding(outline) {
         const e = s.existing;
         const top = numberOf(e.top); const base = numberOf(e.base);
-        return add('create_existing_building', { name: e.name.trim(), outline: outline.map(world), base: Number.isFinite(base) ? base : null,
-          height: Number.isFinite(top) ? null : e.height, top: Number.isFinite(top) ? top : null, status: e.status || null, building: !!e.own });
+        const args = { name: e.name.trim(), outline: outline.map(world), base: Number.isFinite(base) ? base : null,
+          height: Number.isFinite(top) ? null : e.height, top: Number.isFinite(top) ? top : null, status: e.status || null, building: !!e.own };
+        // Tak (core 1.35.0): a gable or hip roof from the eaves to the top; a flat one is the volume as before, without roof.
+        if (e.roof !== 'flat') args.roof = { shape: e.roof, eaves: numberOf(e.eaves), ridge_along: e.roof === 'gable' ? e.ridge : null };
+        return add('create_existing_building', args);
+      }
+      /**
+       * The buildings Kopiera byggnad can copy (core 1.35.0): the model's by name and the change set's own (create_building and
+       * copy_building) by their refs. @returns {Array<{value: string, label: string}>}
+       */
+      function copyable() {
+        return (options.buildings ? options.buildings() || [] : []).filter(Boolean).map((name) => ({ value: String(name), label: String(name) }))
+          .concat(opsNow().filter((op) => op && (op.tool === 'create_building' || op.tool === 'copy_building') && op.ref).map((op) => ({ value: String(op.ref), label: t('model.edit.storey.planned', { name: op.name }) })));
+      }
+      /** The building Kopiera byggnad copies: the one chosen, or the first there is. */
+      function copySource() {
+        const list = copyable();
+        return list.find((x) => x.value === s.copy.id) || list[0] || null;
+      }
+      /** copy_building of the building chosen to the point clicked, with its name, elevation, turn and mirror. @param {number[]} q */
+      function copyBuilding(q) {
+        const c = s.copy; const name = c.name.trim(); const from = copySource();
+        if (!from) { s.error = t('model.edit.copybuilding.none'); return false; }
+        if (!name) { s.error = t('model.edit.building.noname'); return false; }
+        if (name.includes('/')) { s.error = t('model.edit.building.slash'); return false; }
+        if (!add('copy_building', { id: from.value, name, at: world(q), elevation: c.elevation, rotation: c.rotation, mirror: c.mirror })) return false;
+        c.name = '';
+        return true;
       }
       /** create_property_line of the points clicked: closed round the plot (outline) or open (points). @param {boolean} closed */
       function plotLine(closed) {
@@ -1356,13 +1450,26 @@
           return [list.length ? basic.select(t('model.edit.cutterrain.terrain'), (list.length > 1 ? [{ value: '', label: t('model.edit.cutterrain.terrain.none') }] : []).concat(list.map((x) => ({ value: String(x.id), label: label(x) }))), chosen ? String(chosen.id) : '', (v) => { s.cut.id = v; render(); }, { inline: '', 'data-model-tools-cut-terrain': '' })
             : h('span', { class: 'dm-help dm-xs', 'data-model-tools-cut-terrain': '', text: t('model.edit.cutterrain.none') }),
           basic.select(t('model.edit.cutterrain.from'), ['draw', 'pick'].map((v) => ({ value: v, label: t('model.edit.cutterrain.from.' + v) })), s.cut.from, (v) => { s.outline = []; s.cut.from = v; drawSketch(); render(); }, { inline: '', title: t('model.edit.cutterrain.from.tip'), 'data-model-tools-cut-from': '' }),
-          optionalNumber(t('model.edit.cutterrain.level'), s.cut, 'level', { title: t('model.edit.cutterrain.level.tip'), 'data-model-tools-cut-level': '' })];
+          optionalNumber(t('model.edit.cutterrain.level'), s.cut, 'level', { title: t('model.edit.cutterrain.level.tip'), 'data-model-tools-cut-level': '' }),
+          ...cutBandFields()];
         }
         if (s.tool === 'building') {
           const b = s.building;
           return [textField(t('model.edit.building.name'), b, 'name', { 'data-model-tools-building-name': '' }),
             num(t('model.edit.building.elevation'), b.elevation, { 'data-model-tools-building-elevation': '', title: t('model.edit.building.elevation.tip') }, (v) => { b.elevation = v; }, 'signed'),
             num(t('model.edit.building.rotation'), b.rotation, { step: '5', 'data-model-tools-building-rotation': '', title: t('model.edit.building.rotation.tip') }, (v) => { b.rotation = v; }, 'signed')];
+        }
+        if (s.tool === 'copybuilding') {
+          const c = s.copy; const list = copyable(); const from = copySource();
+          const mirror = /** @type {any} */ (h('dm-switch', { label: t('model.edit.copybuilding.mirror'), title: t('model.edit.copybuilding.mirror.tip'), 'data-model-tools-copy-mirror': '' }));
+          mirror.checked = c.mirror;
+          mirror.addEventListener('change', () => { c.mirror = !!mirror.checked; });
+          return [list.length ? basic.select(t('model.edit.copybuilding.from'), list, from ? from.value : '', (v) => { c.id = v; }, { inline: '', title: t('model.edit.copybuilding.from.tip'), 'data-model-tools-copy-from': '' })
+            : h('span', { class: 'dm-help dm-xs', 'data-model-tools-copy-from': '', text: t('model.edit.copybuilding.none') }),
+            textField(t('model.edit.building.name'), c, 'name', { title: t('model.edit.copybuilding.name.tip'), 'data-model-tools-copy-name': '' }),
+            num(t('model.edit.building.elevation'), c.elevation, { 'data-model-tools-copy-elevation': '', title: t('model.edit.building.elevation.tip') }, (v) => { c.elevation = v; }, 'signed'),
+            num(t('model.edit.building.rotation'), c.rotation, { step: '5', 'data-model-tools-copy-rotation': '', title: t('model.edit.building.rotation.tip') }, (v) => { c.rotation = v; }, 'signed'),
+            mirror];
         }
         if (s.tool === 'existing') {
           const e = s.existing;
@@ -1374,7 +1481,11 @@
             optionalNumber(t('model.edit.existing.top'), e, 'top', { title: t('model.edit.existing.top.tip'), 'data-model-tools-existing-top': '' }),
             optionalNumber(t('model.edit.existing.base'), e, 'base', { title: t('model.edit.existing.base.tip'), 'data-model-tools-existing-base': '' }),
             basic.select(t('model.edit.props.status'), statuses().map((v) => ({ value: v, label: t('model.edit.props.status.' + v) })), e.status, (v) => { e.status = v; }, { inline: '', 'data-model-tools-existing-status': '' }),
-            own];
+            own,
+            // Tak (core 1.35.0): flat, or a gable or hip roof whose eaves the map gives and whose ridge is the top.
+            basic.select(t('model.edit.existing.roof'), ROOFS.map((v) => ({ value: v, label: t('model.edit.existing.roof.' + v) })), e.roof, (v) => { e.roof = v; render(); }, { inline: '', title: t('model.edit.existing.roof.tip'), 'data-model-tools-existing-roof': '' }),
+            e.roof !== 'flat' ? optionalNumber(t('model.edit.existing.eaves'), e, 'eaves', { title: t('model.edit.existing.eaves.tip'), 'data-model-tools-existing-eaves': '' }) : null,
+            e.roof === 'gable' ? basic.select(t('model.edit.existing.ridge'), ['long', 'short'].map((v) => ({ value: v, label: t('model.edit.existing.ridge.' + v) })), e.ridge, (v) => { e.ridge = v; }, { inline: '', title: t('model.edit.existing.ridge.tip'), 'data-model-tools-existing-ridge': '' }) : null];
         }
         if (s.tool === 'propertyline') {
           const p = s.plot;
@@ -1384,10 +1495,36 @@
         }
         return [];
       }
+      /**
+       * Skär terrängen's ground round the level (core 1.35.0): Runt om (none, a slope or a band), its gradient or width, and with one
+       * Inom (the whole terrain, a boundary of the change set or an outline drawn) and Behåll (the existing buildings' footprints and
+       * outlines drawn or picked, whose ground stays). @returns {Array<HTMLElement|null>}
+       */
+      function cutBandFields() {
+        const c = s.cut;
+        const shape = basic.select(t('model.edit.cutterrain.shape'), CUT_SHAPES.map((v) => ({ value: v, label: t('model.edit.cutterrain.shape.' + v) })), c.shape, (v) => { c.shape = v; c.drawing = ''; drawSketch(); render(); }, { inline: '', title: t('model.edit.cutterrain.shape.tip'), 'data-model-tools-cut-shape': '' });
+        if (c.shape === 'none') return [shape];
+        const drawButton = (what, icon) => basic.button({ label: t('model.edit.cutterrain.draw.' + what), icon, size: 'sm', variant: 'ghost', pressed: String(c.drawing === what), title: t('model.edit.cutterrain.draw.' + what + '.tip'), ['data-model-tools-cut-draw-' + what]: '',
+          onClick: () => { c.drawing = c.drawing === what ? '' : what; s.outline = []; s.error = ''; drawSketch(); render(); } });
+        const within = [{ value: '', label: t('model.edit.cutterrain.within.none') }]
+          .concat(boundariesNow().map((op) => ({ value: String(op.ref), label: t('model.edit.cutterrain.within.plot', { name: op.name || op.land_id || op.ref }) })))
+          .concat(c.withinRing ? [{ value: 'drawn', label: t('model.edit.cutterrain.within.drawn', { n: c.withinRing.length }) }] : []);
+        return [shape,
+          c.shape === 'slope' ? num(t('model.edit.cutterrain.slope'), c.slope, { step: '0.01', 'data-model-tools-cut-slope': '', title: t('model.edit.cutterrain.slope.tip') }, (v) => { c.slope = v; })
+            : num(t('model.edit.cutterrain.margin'), c.margin, { step: '0.5', 'data-model-tools-cut-margin': '', title: t('model.edit.cutterrain.margin.tip') }, (v) => { c.margin = v; }),
+          basic.select(t('model.edit.cutterrain.within'), within, within.some((x) => x.value === c.within) ? c.within : '', (v) => { c.within = v; drawSketch(); }, { inline: '', title: t('model.edit.cutterrain.within.tip'), 'data-model-tools-cut-within': '' }),
+          drawButton('within', 'pen-tool'),
+          h('span', { class: 'dm-help dm-xs', 'data-model-tools-cut-keep': String(c.keep.length), text: t('model.edit.cutterrain.keep', { n: c.keep.length }) }),
+          basic.button({ label: t('model.edit.cutterrain.keep.existing'), icon: 'history', size: 'sm', variant: 'ghost', title: t('model.edit.cutterrain.keep.existing.tip'), 'data-model-tools-cut-keep-existing': '', onClick: keepExisting }),
+          drawButton('keep', 'pen-tool'),
+          c.keep.length ? basic.button({ label: t('model.edit.cutterrain.keep.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('model.edit.cutterrain.keep.clear.tip'), 'data-model-tools-cut-keep-clear': '', onClick: () => { c.keep = []; drawSketch(); render(); } }) : null];
+      }
       /** What to do next with a site's tool, under the view. */
       function siteHint() {
         if (s.tool === 'terrain') return 'model.edit.terrain.hint';
         if (s.tool === 'building') return 'model.edit.building.at';
+        if (s.tool === 'copybuilding') return copyable().length ? 'model.edit.copybuilding.at' : 'model.edit.copybuilding.none';
+        if (s.tool === 'cutterrain' && s.cut.drawing) return s.cut.from === 'pick' ? 'model.edit.cutterrain.pick.' + s.cut.drawing : s.outline.length >= 3 ? 'model.edit.cutterrain.close.' + s.cut.drawing : s.outline.length ? 'model.edit.site.next' : 'model.edit.cutterrain.first.' + s.cut.drawing;
         if (s.tool === 'propertyline') return s.chain.length >= 3 ? 'model.edit.propertyline.close' : s.chain.length ? 'model.edit.propertyline.next' : 'model.edit.propertyline.first';
         if (s.tool === 'cutterrain') {
           if (!terrainsNow().length) return 'model.edit.cutterrain.none';
@@ -1530,7 +1667,7 @@
         const list = buildingsNow();
         const into = list.find((x) => x.value === s.newStorey.building);
         const first = options.buildings && (options.buildings() || []).length ? list[0].label : '';
-        const target = into && into.value ? (opsNow().find((op) => op && op.tool === 'create_building' && op.ref === into.value) || { name: into.value }).name : first;
+        const target = into && into.value ? (opsNow().find((op) => op && (op.tool === 'create_building' || op.tool === 'copy_building') && op.ref === into.value) || { name: into.value }).name : first;
         const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
         if (storeys().some((x) => same(x.name, name) && same(x.building || first, target))) { s.error = t('model.edit.storey.twin', { name }); render(); return; }
         if (add('create_storeys_and_grid', Object.assign({ storeys: [{ name, elevation: s.newStorey.elevation }], grid: null }, into && into.value ? { building: into.value } : {}))) {
@@ -1719,7 +1856,7 @@
       for (const op of ops || []) {
         if (!op || op.tool !== 'create_storeys_and_grid') continue;
         // A storey of a building the change set makes (K5) lies in that building's plane: at its place, turned with it.
-        const b = op.building !== undefined && op.building !== null ? (ops || []).find((x) => x && x.tool === 'create_building' && (x.ref === op.building || x.name === op.building)) : null;
+        const b = op.building !== undefined && op.building !== null ? (ops || []).find((x) => x && (x.tool === 'create_building' || x.tool === 'copy_building') && (x.ref === op.building || x.name === op.building)) : null;
         // The building by its name: the change set's own, a building of the model named, or the first (`first`, when known).
         const into = b ? b.name : typeof op.building === 'string' && !/^new-\d+$/.test(op.building) ? op.building : first || '';
         for (const x of op.storeys || []) {
