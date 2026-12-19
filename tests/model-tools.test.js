@@ -870,7 +870,7 @@
     } finally { bar.destroy(); bar.el.remove(); }
   });
 
-  test('model tools: Rum makes the room clicked a space with a number that counts up, Balk lays a beam or a stud between two clicks and Pelare stands a column, as the write tools take them', async (assert) => {
+  test('model tools: Rum makes the room clicked a space with a number that counts up, Balk lays a beam or a stud between two clicks and Pelare stands a column or a stud, as the write tools take them', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
     const writeTools = D.require('ai/write-tools');
@@ -968,10 +968,16 @@
       set(q('[data-model-tools-column="x"]'), '0.2'); set(q('[data-model-tools-column="y"]'), '0.19');
       bar.tool.click(200, 50, {});
       assert.deepEqual(last()[1].shape, shape({ profile: 'i', x: 0.2, y: 0.19, wall: 0.0065, flange: 0.01, section: 'HEA 200', depth: 2.7, along: 'z' }), 'a steel column');
+      // Stående regel: Pelare's other class, a standing stud (IfcMember STUD) of a stud's section, without a type.
+      set(q('[data-model-tools-column="cls"]'), 'IfcMember');
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcMember' }));
+      assert.equal(/** @type {any} */ (q('[data-model-tools-column="x"]')).value, '0.045', 'a stud\'s section to start from');
+      bar.tool.click(200, 100, {});
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcMember', predefined_type: 'STUD', type: null, name: null, at: [20, 10], z: 0, rotation: 30, shape: shape({ x: 0.045, y: 0.095, depth: 2.7, along: 'z' }) }], 'a standing stud: ' + JSON.stringify(last()[1]));
       // The write tools took every step as it was given.
       assert.deepEqual(steps.filter((x) => x[2].error).map((x) => [x[0], x[2].error]), [], 'no step refused');
-      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_spaces', 'create_spaces', 'create_element', 'create_element', 'define_type', 'create_element', 'create_element', 'create_element', 'create_element', 'create_element']);
-      assert.deepEqual([cs.ops[0].rooms[0].number, cs.ops[3].shape.section, cs.ops[5].shape.profile, cs.ops[6].predefined_type], ['101', 'TJI 230', 'type', 'STUD'], 'as the steps were given');
+      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_spaces', 'create_spaces', 'create_element', 'create_element', 'define_type', 'create_element', 'create_element', 'create_element', 'create_element', 'create_element', 'create_element']);
+      assert.deepEqual([cs.ops[0].rooms[0].number, cs.ops[3].shape.section, cs.ops[5].shape.profile, cs.ops[6].predefined_type, cs.ops[10].ifc_class, cs.ops[10].shape.along], ['101', 'TJI 230', 'type', 'STUD', 'IfcMember', 'z'], 'as the steps were given');
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 

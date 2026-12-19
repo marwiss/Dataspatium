@@ -32,6 +32,53 @@
       const c = Math.cos(frame.angle); const s = Math.sin(frame.angle);
       return [c * dx + s * dy, -s * dx + c * dy];
     }
+    /** The width (metres) a drafted element is drawn with when its step does not give one: a type's profile, which the core reads. */
+    const NOMINAL = 0.1;
+    const tidy = (v) => Math.round(v * 1e6) / 1e6;
+    /**
+     * The footprint in the storey's plane of a create_element step with a shape (Balk, Pelare and the AI's own): a lying element
+     * (along x) as the band its width x covers from `at` along its rotation for its depth; a standing one as its profile at `at`,
+     * turned: a rectangle, a circle, an I section, a polygon's own outline, another section by its x by y box, and a type's profile
+     * as a small square. Null when the step gives no place. @param {any} op @returns {number[][]|null}
+     */
+    function partOutline(op) {
+      const sh = op && op.shape;
+      if (!sh) return null;
+      if (sh.profile === 'polygon') return Array.isArray(sh.outline) && sh.outline.length >= 3 ? sh.outline.map((p) => [Number(p[0]), Number(p[1])]) : null;
+      if (!Array.isArray(op.at) || op.at.length < 2) return null;
+      const a = (Number(op.rotation) || 0) * Math.PI / 180; const c = Math.cos(a); const sn = Math.sin(a);
+      const place = (u, v) => [tidy(op.at[0] + c * u - sn * v), tidy(op.at[1] + sn * u + c * v)];
+      const round = /^circle/.test(sh.profile) && Number(sh.radius) > 0;
+      const x = round ? 2 * Number(sh.radius) : Number(sh.x) > 0 ? Number(sh.x) : NOMINAL;
+      if (sh.along === 'x') {
+        const d = Number(sh.depth);
+        return d > 0 ? [place(0, -x / 2), place(d, -x / 2), place(d, x / 2), place(0, x / 2)] : null;
+      }
+      if (round) { const r = x / 2; return Array.from({ length: 24 }, (_, i) => place(r * Math.cos(i * Math.PI / 12), r * Math.sin(i * Math.PI / 12))); }
+      const hx = x / 2; const hy = (Number(sh.y) > 0 ? Number(sh.y) : x) / 2;
+      const tw = Number(sh.wall) / 2; const tf = Number(sh.flange);
+      if (sh.profile === 'i' && tw > 0 && tf > 0 && tw < hx && 2 * tf < 2 * hy) {
+        return [[-hx, -hy], [hx, -hy], [hx, -hy + tf], [tw, -hy + tf], [tw, hy - tf], [hx, hy - tf], [hx, hy], [-hx, hy], [-hx, hy - tf], [-tw, hy - tf], [-tw, -hy + tf], [-hx, -hy + tf]].map((p) => place(p[0], p[1]));
+      }
+      return [place(-hx, -hy), place(hx, -hy), place(hx, hy), place(-hx, hy)];
+    }
+    /**
+     * What a step of the change set draws in the plan before the core previews it (phase 2 b): a wall by its axis and thickness, a
+     * slab by its outline, an element of create_element by its footprint (partOutline; a part of a whole is left out, since it is
+     * placed in its whole), and each room of create_spaces given by a point as that point with its number, else its name.
+     * @param {any} op @returns {Array<{pts?: number[][], width?: number, outline?: number[][], part?: number[][], point?: number[], label?: string, ref: string|null}>}
+     */
+    function draftOf(op) {
+      if (!op) return [];
+      const ref = op.ref || null;
+      if (op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) return [{ pts: [op.start, op.end], width: Number(op.thickness) || 0, ref }];
+      if (op.tool === 'create_slab' && Array.isArray(op.outline)) return [{ outline: op.outline, ref }];
+      if (op.tool === 'create_element' && !op.part_of) { const part = partOutline(op); return part ? [{ part, ref }] : []; }
+      if (op.tool === 'create_spaces' && Array.isArray(op.rooms)) {
+        return op.rooms.map((r, i) => (r && Array.isArray(r.at) ? { point: [Number(r.at[0]), Number(r.at[1])], label: String(r.number || r.name || ''), ref: (op.refs || [])[i] || null } : null)).filter(Boolean);
+      }
+      return [];
+    }
     /** A point of the storey's plane in the world, z metres above the storey. */
     function toWorld(frame, q, z = 0) {
       const c = Math.cos(frame.angle); const s = Math.sin(frame.angle);
@@ -92,8 +139,11 @@
       /** The handles at the chosen element's ends (G7). */
       const handles = new ol.source.Vector();
       const styleOf = (ft) => (chosen.has(ft.get('dmId')) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
+      /** A room of the change set: a dot at its point with its number or name beside it. */
+      const roomStyle = (ft) => new ol.style.Style({ image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.35) }), stroke: stroke(tk.accent, 1.5) }),
+        text: new ol.style.Text({ text: ft.get('dmLabel') || '', offsetY: -14, font: `600 12px ${tk.font}`, fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }), overflow: true }) });
       const layers = [new ol.layer.Vector({ source: outlines, style: styleOf, zIndex: 1 }), new ol.layer.Vector({ source: axes, style: styleOf, zIndex: 2 }),
-        new ol.layer.Vector({ source: draft, style: styles.draft, zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 }),
+        new ol.layer.Vector({ source: draft, style: (ft) => (ft.get('dmDraft') === 'space' ? roomStyle(ft) : styles.draft), zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 }),
         new ol.layer.Vector({ source: grids, style: styles.grid, zIndex: 0 }),
         new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 }),
         new ol.layer.Vector({ source: handles, style: styles.handle, zIndex: 5 })];
@@ -213,6 +263,7 @@
         for (const [src, origin] of [[axes, 'axis'], [outlines, 'outline'], [draft, 'draft'], [grids, 'grid'], [underlay, 'underlay']]) {
           for (const ft of src.getFeaturesInExtent(box)) {
             const g = ft.getGeometry();
+            if (g.getType() === 'Point') continue;  // a drafted room's point: no line to snap to
             const parts = g.getType() === 'Polygon' || g.getType() === 'MultiLineString' ? g.getCoordinates() : [g.getCoordinates()];
             const what = origin === 'outline' && ft.get('dmKind') === 'space' ? 'space' : origin;
             for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1], what]);
@@ -222,25 +273,28 @@
         return best ? Object.assign({ at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind }, best.from ? { from: best.from } : {}, best.count ? { count: best.count } : {}, best.base ? { base: toWorld(frame, best.base, p[2] !== undefined ? p[2] - frame.origin[2] : 0) } : {}) : null;
       }
       /**
-       * The walls and slabs of the change set not yet previewed (phase 2 b and e), in the storey's plane: a wall's axis and, when it
+       * The steps of the change set not yet previewed (phase 2 b and e, draftOf), in the storey's plane: a wall's axis and, when it
        * has a width, the band of that width along it, joined at its corners to the next wall's as the change set will join them
-       * (viz/plan-snap `bands`, G6); a slab's outline. Their lines snap as the model's do, and a click on a wall's
-       * axis or band finds it by its step's ref (draftAt).
-       * @param {Array<{pts?: number[][], width?: number, outline?: number[][], ref?: string|null}>} items
+       * (viz/plan-snap `bands`, G6); a slab's outline; a beam's, a stud's or a column's footprint; a room's point with its number or
+       * name. Their lines snap as the model's do, and a click on a wall's axis or band finds it by its step's ref (draftAt).
+       * @param {Array<{pts?: number[][], width?: number, outline?: number[][], part?: number[][], point?: number[], label?: string, ref?: string|null}>} items
        */
       function setDraft(items) {
         draft.clear();
-        const add = (geometry, item, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); if (wall) ft.set('dmAxis', wall); draft.addFeature(ft); };
-        const walls = (items || []).filter((item) => !(Array.isArray(item.outline) && item.outline.length >= 3));
+        const add = (geometry, item, kind, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); ft.set('dmDraft', kind); if (wall) ft.set('dmAxis', wall); draft.addFeature(ft); return ft; };
+        const ring = (pts) => [pts.concat([pts[0]])];
+        const walls = (items || []).filter((item) => Array.isArray(item.pts));
         // The bands with their corners joined as the walls' join will make them (G6).
         const rings = planSnap.bands(walls.map((item) => ({ pts: item.pts || [], width: Number(item.width) || 0 })));
         for (const item of items || []) {
-          if (Array.isArray(item.outline) && item.outline.length >= 3) { add(new ol.geom.Polygon([item.outline.concat([item.outline[0]])]), item, null); continue; }
+          if (Array.isArray(item.outline) && item.outline.length >= 3) { add(new ol.geom.Polygon(ring(item.outline)), item, 'slab', null); continue; }
+          if (Array.isArray(item.part) && item.part.length >= 3) { add(new ol.geom.Polygon(ring(item.part)), item, 'part', null); continue; }
+          if (Array.isArray(item.point)) { add(new ol.geom.Point(item.point), item, 'space', null).set('dmLabel', item.label || ''); continue; }
           const [a, b] = item.pts || [];
           if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
-          add(new ol.geom.LineString([a, b]), item, [a, b]);
-          const ring = rings[walls.indexOf(item)];
-          if (ring) add(new ol.geom.Polygon([ring]), item, [a, b]);
+          add(new ol.geom.LineString([a, b]), item, 'wall', [a, b]);
+          const band = rings[walls.indexOf(item)];
+          if (band) add(new ol.geom.Polygon([band]), item, 'band', [a, b]);
         }
       }
       /**
@@ -296,7 +350,13 @@
       /** How many walls the draft shows. */
       const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString').length;
       /** How many slabs the draft shows. */
-      const draftedSlabs = () => draft.getFeatures().filter((ft) => !ft.get('dmAxis')).length;
+      const draftedSlabs = () => draft.getFeatures().filter((ft) => ft.get('dmDraft') === 'slab').length;
+      /** What the draft shows, by kind (wall, band, slab, part, space), and the rooms' labels. @returns {{counts: Record<string, number>, labels: string[]}} */
+      const draftedKinds = () => {
+        const counts = {}; const labels = [];
+        for (const ft of draft.getFeatures()) { const k = ft.get('dmDraft'); counts[k] = (counts[k] || 0) + 1; if (k === 'space') labels.push(ft.get('dmLabel')); }
+        return { counts, labels };
+      };
       /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][], guides?: number[][][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
@@ -339,11 +399,11 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedKinds, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;
     }
-    return { create, toPlan, toWorld };
+    return { create, toPlan, toWorld, draftOf, partOutline };
   });
 })();

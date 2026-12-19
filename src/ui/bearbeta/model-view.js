@@ -747,9 +747,9 @@
           h('span', { class: 'dm-help dm-xs', 'data-model-plan-meter-note': '', text: [planId ? '' : t('model.plan.meter.noplan'), got.drafted ? t('model.plan.meter.drafted', { n: got.drafted }) : ''].filter(Boolean).join(' ') }));
       }
       /**
-       * The walls and slabs of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): a wall
-       * along its axis as thick as given, a slab by its outline. A shown preview has them in its candidate already, so then there is
-       * no draft.
+       * The steps of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b, viz/ol-storey
+       * `draftOf`): a wall along its axis as thick as given, a slab by its outline, a beam, a stud or a column by its footprint, a room
+       * by its point and number. A shown preview has them in its candidate already, so then there is no draft.
        */
       function drawDraft() {
         if (!plan) return;
@@ -757,8 +757,7 @@
         const storeys = (facts().storeys || []).filter((x) => x && x.name);
         const lowest = storeys.slice().sort((a, b) => (Number(a.elevation) || 0) - (Number(b.elevation) || 0))[0];
         const on = (op) => (op.storey || (lowest && lowest.name)) === plan.name;
-        plan.setDraft(ops.filter((op) => on(op) && ((op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) || (op.tool === 'create_slab' && Array.isArray(op.outline))))
-          .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })));
+        plan.setDraft(ops.filter(on).flatMap((op) => olStorey.draftOf(op)));
         if (s.under) measureSoon();
       }
       /** Planen på platsen: on and off, in the 3D view. */

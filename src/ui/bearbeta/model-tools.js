@@ -76,6 +76,8 @@
     const BEAM_KINDS = { IfcBeam: ['BEAM', 'JOIST', 'LINTEL'], IfcMember: ['STUD', 'RAFTER', 'PURLIN'] };
     /** The profiles Balk and Pelare offer (create_element's shape): a rectangle, a circle for a column, and IFC's I section. */
     const PROFILES = { beam: ['rectangle', 'i'], column: ['rectangle', 'circle', 'i'] };
+    /** Pelare's classes: a column, or a standing stud (IfcMember STUD), each with the section it starts from when chosen, in metres. */
+    const COLUMN_CLASSES = { IfcColumn: { x: 0.3, y: 0.3 }, IfcMember: { x: 0.045, y: 0.095 } };
     /** The next room number: the digits it ends in counted up by one, as wide as they were (101 → 102, A09 → A10); else the same. */
     const nextNumber = (v) => { const m = /^(.*?)(\d+)$/.exec(String(v)); return m ? m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0') : String(v); };
     /**
@@ -206,7 +208,7 @@
      *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -812,10 +814,10 @@
         const height = r.height.trim() === '' ? null : numberOf(r.height);
         if (add('create_spaces', { storey: storey() ? storey().name : null, rooms: [{ at, index: null, name, long_name: null, number: number || null, room_type: null }], height })) r.number = nextNumber(number);
       }
-      /** Whether the tool's element takes a type: a column, a beam (IfcBeam); define_type makes none for a stud (IfcMember). */
-      const typable = () => !!CLASSES[s.tool] && !(s.tool === 'beam' && s.beam.cls !== 'IfcBeam');
-      /** The IFC class the tool creates: Balk's own choice of IfcBeam or IfcMember, else the tool's. */
-      const classNow = () => (s.tool === 'beam' ? s.beam.cls : CLASSES[s.tool]);
+      /** Whether the tool's element takes a type: a column (IfcColumn), a beam (IfcBeam); define_type makes none for a stud (IfcMember). */
+      const typable = () => !!CLASSES[s.tool] && classNow() === CLASSES[s.tool];
+      /** The IFC class the tool creates: Balk's and Pelare's own choice (IfcMember for a stud), else the tool's. */
+      const classNow = () => (s.tool === 'beam' || s.tool === 'column' ? s[s.tool].cls : CLASSES[s.tool]);
       /** The type chosen for Balk or Pelare when it gives the profile (define_type profile): then the element takes it, IFC's own way. */
       const profileType = (kind) => { const x = typable() ? typesOf(kind).find((y) => y.ref === s.types[kind]) : null; return x && x.profile ? x : null; };
       /**
@@ -839,10 +841,14 @@
         return { storey: storey() ? storey().name : null, ifc_class: o.cls, predefined_type: o.predefined || null, type: typable() ? s.types.beam || null : null, name: null, at: a, z: o.z,
           rotation: tidy(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI), shape: partShape('beam', Math.hypot(b[0] - a[0], b[1] - a[1]), 'x') };
       }
-      /** Pelare's step at a point: standing from the storey, turned the degrees given, as high as given. @param {number[]} q */
+      /**
+       * Pelare's step at a point: a column, or a standing stud (IfcMember STUD), standing from the storey, turned the degrees given,
+       * as high as given. @param {number[]} q
+       */
       function columnArgs(q) {
         const o = s.column;
-        return { storey: storey() ? storey().name : null, ifc_class: 'IfcColumn', predefined_type: null, type: s.types.column || null, name: null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
+        const stud = o.cls === 'IfcMember';
+        return { storey: storey() ? storey().name : null, ifc_class: o.cls, predefined_type: stud ? 'STUD' : null, type: stud ? null : s.types.column || null, name: null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
       }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
       /**
@@ -1049,10 +1055,11 @@
           num(t('model.edit.beam.z'), o.z, { 'data-model-tools-beam': 'z', title: t('model.edit.beam.z.tip') }, (v) => { o.z = v; }, 'signed'),
         ];
       }
-      /** Pelare's fields: the profile, its turn in degrees and its height. */
+      /** Pelare's fields: the class (a column or a standing stud), the profile, its turn in degrees and its height. */
       function columnFields() {
         const o = s.column;
         return [
+          basic.select(t('model.edit.column.class'), Object.keys(COLUMN_CLASSES).map((v) => ({ value: v, label: t('model.edit.column.class.' + v) })), o.cls, (v) => { Object.assign(o, { cls: v, profile: 'rectangle' }, COLUMN_CLASSES[v]); render(); }, { inline: '', title: t('model.edit.column.class.tip'), 'data-model-tools-column': 'cls' }),
           ...profileFields('column'),
           num(t('model.edit.column.rotation'), o.rotation, { step: '15', 'data-model-tools-column': 'rotation', title: t('model.edit.column.rotation.tip') }, (v) => { o.rotation = v; }, 'signed'),
           num(t('model.edit.height'), o.height, { 'data-model-tools-column': 'height' }, (v) => { o.height = v; }),

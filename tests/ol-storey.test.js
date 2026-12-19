@@ -238,6 +238,25 @@
       assert.equal(view.draftAt(...view.pixelOf([3.5, 2.4])), null, 'a slab is no wall');
       view.setDraft([]);
       assert.equal(view.drafted(), 0);
+      // Beams, studs, columns and rooms of the change set (draftOf): a lying element as its band, a standing one as its profile at its
+      // point, a room as its point with its number or name; an element that is part of a whole is left out.
+      const el1 = (at, rotation, sh) => ({ tool: 'create_element', ifc_class: 'IfcBeam', at, rotation, z: 0, shape: Object.assign({ x: null, y: null, radius: null, outline: null, depth: 3, along: 'z' }, sh) });
+      const beam = el1([0, 4], 0, { profile: 'rectangle', x: 0.2, y: 0.3, depth: 4, along: 'x' });
+      assert.deepEqual(olStorey.draftOf(Object.assign({ ref: 'new-3' }, beam)), [{ part: [[0, 3.9], [4, 3.9], [4, 4.1], [0, 4.1]], ref: 'new-3' }], 'a beam as its band along its rotation');
+      const column = el1([6, 0], 90, { profile: 'i', x: 0.2, y: 0.2, wall: 0.01, flange: 0.02 });
+      const outline = olStorey.partOutline(column);
+      assert.deepEqual([outline.length, outline[0]], [12, [6.1, -0.1]], 'an I column as its section, turned');
+      assert.equal(olStorey.partOutline(el1([8, 0], 0, { profile: 'circle', radius: 0.15 })).length, 24, 'a round column as a circle');
+      assert.deepEqual(olStorey.partOutline(el1([8, 2], 0, { profile: 'type' })), [[7.95, 1.95], [8.05, 1.95], [8.05, 2.05], [7.95, 2.05]], 'a type\'s profile as a small square');
+      assert.deepEqual(olStorey.draftOf(Object.assign({ part_of: 'new-1' }, beam)), [], 'a part of a whole is left out');
+      const rooms = { tool: 'create_spaces', storey: 'Plan 1', rooms: [{ at: [2, 2], index: null, name: 'Kök', long_name: null, number: '101' }, { at: [5, 3], index: null, name: 'Hall', long_name: null }, { at: null, index: 2, name: 'Bad', long_name: null }], height: null, refs: ['new-5', 'new-6', 'new-7'] };
+      assert.deepEqual(olStorey.draftOf(rooms), [{ point: [2, 2], label: '101', ref: 'new-5' }, { point: [5, 3], label: 'Hall', ref: 'new-6' }], 'rooms by their points, with their numbers or names');
+      view.setDraft([beam, column, el1([8, 0], 0, { profile: 'circle', radius: 0.15 }), rooms].flatMap((op) => olStorey.draftOf(op)));
+      assert.deepEqual(view.draftedKinds(), { counts: { part: 3, space: 2 }, labels: ['101', 'Hall'] }, 'three footprints and two rooms drawn');
+      assert.deepEqual([view.drafted(), view.draftedSlabs()], [0, 0], 'neither walls nor slabs');
+      assert.deepEqual(snapped([3.98, 3.92]), ['end', [4, 3.9]], 'a beam\'s corner snaps');
+      assert.equal(snapped([2.02, 2.01]), null, 'a room\'s point is no line to snap to');
+      view.setDraft([]);
       assert.equal(view.toWorld([0, 0])[2], 2, 'points at the storey\'s height');
       // The tools take the target before the grid; with Shift a point on a line gives way to the 45°, an end does not.
       assert.deepEqual(tools.snap([1.04, 0.1], { grid: 0.5, targets: [{ at: [1.04, 0], kind: 'on' }] }), { at: [1.04, 0], kind: 'on' });
@@ -330,6 +349,15 @@
       const text = steps[0].textContent;
       assert.ok(text.includes('Plan 1') && text.includes('(0, 3)') && text.includes('(4, 3)'), 'from (0, 3) to (4, 3) on Plan 1: ' + text);
       await waitFor(() => view.drafted() === 1, 3000, 'the wall drafted in the plan before the preview');
+      // Pelare: the column drafted at its point too; Ctrl+Z takes it back, and Vägg is chosen again.
+      cmds.find((c) => c.id === 'model-tool:column').run();
+      await waitFor(() => root.querySelector('[data-model-tool="column"]'), 5000, 'Pelare chosen');
+      tool.click(...view.pixelOf([6.02, 3.01]), {});
+      await waitFor(() => view.draftedKinds().counts.part === 1, 3000, 'the column drafted in the plan');
+      tool.key(/** @type {any} */ ({ key: 'z', ctrlKey: true, preventDefault() {} }));
+      await waitFor(() => !view.draftedKinds().counts.part && root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length === 1, 3000, 'the column taken back');
+      cmds.find((c) => c.id === 'model-tool:wall').run();
+      await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 5000, 'Vägg chosen again');
       // The step is in the card Ändringar, which needs no AI (F191 a): Fråga AI shows the AI beside it, and closing it leaves the step.
       assert.ok(!root.querySelector('[data-ai-panel]'), 'Modellera opens without the AI');
       assert.ok(root.querySelector('[data-changes-panel] [data-ai-changes]'), 'the steps in the card Ändringar');
