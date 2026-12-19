@@ -7,3 +7,4 @@ tests/fixtures/bcf-schemas/** export-ignore
 tests/fixtures/bcf-schemas export-ignore
 # IFClite's IFCX reader is a component fetched from GitHub Pages (F562 b), not part of the release ZIP.
 vendor/ifc-lite-ifcx/ifcx-*.js export-ignore
+presets/exempeldata/ac20-fzk-haus.ifc -text

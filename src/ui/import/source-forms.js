@@ -81,7 +81,9 @@
           h('div', { class: 'dm-page-head' }, h('h1', null, ctx.ui.icon('sparkles', 20), t('examples.title')),
             list.length ? basic.button({ label: t('examples.import.all', { n: list.length }), icon: 'download', variant: 'primary', loading: busy.has('*'), disabled: busy.size > 0 && !busy.has('*'), title: t('examples.import.all.hint'), 'data-examples-all': '', onClick: () => run(list) }) : null),
           h('p', { class: 'dm-help', text: t('examples.lead') }),
-          h('div', { class: 'dm-stack', 'data-examples': '' }, list.map(card)));
+          h('div', { class: 'dm-stack', 'data-examples': '' }, list.map(card)),
+          // More IFC models (F580) are a source of their own beside this one.
+          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('samples.more'), icon: 'box', variant: 'ghost', title: t('samples.hint'), 'data-open-sample-models': '', onClick: () => ctx.store.set({ pendingImportSource: 'samplemodels' }) })));
       }
       return {
         /** @param {HTMLElement} el */
@@ -173,6 +175,6 @@
       return body;
     }, 'api.add.file.short', 'api-konfiguration');
 
-    return { examples, boundaries, examplesView, boundariesForm, apiFileForm, provenance };
+    return { examples, boundaries, examplesView, boundariesForm, apiFileForm, provenance, openButton };
   });
 })();

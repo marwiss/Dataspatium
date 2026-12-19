@@ -66,7 +66,7 @@
         assert.deepEqual(groups.databases, ['database', 'bridge', 'neo4j'], 'Databaskällor');
         assert.deepEqual(groups.apis, ['catalog', 'apifile'], 'API-källor');
         assert.deepEqual(groups.geodata, ['geodata', 'owngeodata', 'geoportal', 'boundaries'], 'Geodatakällor: Egen geodatakälla after the ready-made ones (B-81.3), Geodataportalen beside them (PLAN 12 a4)');
-        assert.deepEqual(groups.other, ['examples', 'guides'], 'Övriga källor: Insamling i fält is a part of Mobilen, Sparade hämtningar is in Hantera');
+        assert.deepEqual(groups.other, ['examples', 'samplemodels', 'guides'], 'Övriga källor: Exempelmodeller beside Exempeldata (F580); Insamling i fält is a part of Mobilen, Sparade hämtningar is in Hantera');
         for (const id of connectors.DEFAULT_ADDED) assert.ok(groups.added.includes('api:' + id), 'added from the start: ' + id);
         const all = await connectors.list();
         const other = all.find((c) => c.preset && !connectors.DEFAULT_ADDED.includes(c.id));

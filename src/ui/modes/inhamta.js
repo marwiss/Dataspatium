@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats) => {
+  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats', 'ui/import/sample-models'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats, sampleModels) => {
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
@@ -60,6 +60,7 @@
       { id: 'added', label: 'import.sources.added', items: [] },
       { id: 'other', label: 'import.sources.other', items: [
         { id: 'examples', icon: 'sparkles', label: 'examples.title', sub: 'examples.hint' },
+        { id: 'samplemodels', icon: 'box', label: 'samples.title', sub: 'samples.hint' },
         { id: 'guides', icon: 'graduation-cap', label: 'guides.title', sub: 'guides.hint' }] },
     ];
     /** Deep links to sources that moved: Insamling i fält is a part of Mobilen, Databaskälla is Extern databas. */
@@ -99,7 +100,8 @@
       /** @type {any} */ let guidesUi = null;
       /** Geodataportalen (ui/api/geoportal-view), kept while it is the source. @type {any} */ let geoportalUi = null;
       /** Mobilen (ui/field/mobile-source), kept while it is the source. @type {any} */ let mobileUi = null;
-      /** Exempeldata (ui/import/source-forms). @type {any} */ let examplesUi = null;
+      /** Exempeldata (ui/import/source-forms) or Exempelmodeller (ui/import/sample-models), as `examplesFor` says. @type {any} */ let examplesUi = null;
+      let examplesFor = '';
       /** The form in the workspace that adds a source: {id, el, title}, built once per opening. @type {any} */ let formUi = null;
       /** What a deep link asks of the next form: {id, values, after(connector)}. @type {any} */ let formWanted = null;
       /** The tree of the left column (ui/tree), kept while the mode is active. @type {any} */ let leftTree = null;
@@ -147,7 +149,7 @@
           if (changed.includes('pendingSource') && state.pendingSource && slots) { consumePendingSource(state); return; }
           if (changed.includes('pendingImportSource') && state.pendingImportSource && slots) { consumeRoute(state); return; }
           if (!changed.includes('datasets') || !slots) return;
-          if (source === 'examples' && examplesUi) examplesUi.render(slots.center);
+          if (source === examplesFor && examplesUi) examplesUi.render(slots.center);
         });
         if (store.get().pendingImportSource) consumeRoute(store.get());
         if (store.get().pendingSource) consumePendingSource(store.get());
@@ -382,7 +384,7 @@
       function renderCenter() {
         // What a source keeps while it is shown goes when another one is chosen.
         if (source !== 'mobile' && mobileUi) { mobileUi.destroy(); mobileUi = null; }
-        if (source !== 'examples' && examplesUi) { examplesUi.destroy(); examplesUi = null; }
+        if (source !== examplesFor && examplesUi) { examplesUi.destroy(); examplesUi = null; }
         if (formUi && formUi.id !== source) formUi = null;
         if (source === 'catalog') { renderCatalog(); return; }
         if (source.startsWith('bridge:')) { renderBridge(bridgeSources[Number(source.slice(7))]); return; }
@@ -391,7 +393,7 @@
         if (source === 'mobile') { renderMobile(); return; }
         if (source === 'guides') { renderGuides(); return; }
         if (source === 'geoportal') { renderGeoportal(); return; }
-        if (source === 'examples') { renderExamples(); return; }
+        if (source === 'examples' || source === 'samplemodels') { renderExamples(); return; }
         if (source === 'boundaries' || source === 'apifile' || FAMILY_FORMS[source]) { renderForm(); return; }
         const stepper = /** @type {any} */ (h('dm-stepper'));
         stepper.steps = STEPS; stepper.active = wiz.step === 'sort' ? 'options' : wiz.step;
@@ -498,7 +500,7 @@
           h('div', { class: 'dm-source-form', 'data-source-form': id }, formUi.el));
       }
       function renderExamples() {
-        if (!examplesUi) examplesUi = sourceForms.examplesView(ctx);
+        if (!examplesUi) { examplesFor = source; examplesUi = source === 'samplemodels' ? sampleModels.view(ctx) : sourceForms.examplesView(ctx); }
         examplesUi.render(slots.center);
       }
       function renderMobile() {
@@ -1364,7 +1366,7 @@
       // ---- right ----
       function renderRight() {
         if (source === 'mobile') return;
-        if (source === 'examples') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
+        if (source === 'examples' || source === 'samplemodels') { if (examplesUi) examplesUi.renderRight(slots.right); return; }
         if (source === 'boundaries') { replace(slots.right, h('h4', { text: t('presets.geo.label') }), h('p', { class: 'dm-help', text: t('boundaries.right') })); return; }
         if (source === 'apifile' || FAMILY_FORMS[source]) { replace(slots.right, h('h4', { text: t(itemOf(source).label) }), h('p', { class: 'dm-help', text: t(source === 'geodata' ? 'geodata.ready.right' : 'import.form.right') })); return; }
         if (source === 'guides') { replace(slots.right, h('h4', { text: t('guides.title') }), h('p', { class: 'dm-help', text: t('guides.right') })); return; }
