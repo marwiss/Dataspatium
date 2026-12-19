@@ -114,6 +114,11 @@
   --dm-div-mid: #f7f7f7;
   --dm-div-pos: #2166ac;
   --dm-grid: var(--dm-n-200);
+  /* A model's drawings on paper (viz/model-sheets), the same in every theme since the paper is white: the ink, what is new
+     (Pset_*Common.Status NEW, red as on Swedish permit drawings) and what is to be demolished (DEMOLISH, yellow and dashed) */
+  --dm-drawing-ink: #000000;
+  --dm-drawing-new: #c0392b;
+  --dm-drawing-demolish: #e69f00;
 
   /* Layout */
   --dm-topbar-h: 48px;

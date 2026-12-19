@@ -66,6 +66,8 @@
         ok: cssVar('--dm-ok', '#16703f'),
         warn: cssVar('--dm-warn', '#8f5a0b'),
         error: cssVar('--dm-error', '#c0392b'),
+        // A model's drawings on paper (viz/model-sheets): the same in every theme.
+        drawing: { ink: cssVar('--dm-drawing-ink', '#000000'), new: cssVar('--dm-drawing-new', '#c0392b'), demolish: cssVar('--dm-drawing-demolish', '#e69f00') },
         dark: uiTheme.effective() === 'dark',
         // A street map under a plan, darkened in the dark theme, and a background map toned down for the person (B-118, F512 a).
         planMapFilter: cssVar('--dm-plan-map-filter', 'none'),

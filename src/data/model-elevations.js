@@ -21,6 +21,8 @@
       '+y': { facing: [0, 1], view: (p) => [-p[0], p[2], -p[1]] },
       '-x': { facing: [-1, 0], view: (p) => [-p[1], p[2], p[0]] },
     };
+    /** Seen from above, for what a floor plan shows below its cut (K7): u east, v north, depth down. */
+    const TOP = { view: (p) => [p[0], p[1], -p[2]] };
     /** An edge is drawn where the surface turns by more than this many degrees. */
     const CREASE = 25;
     /** At most this many triangles in a view; a larger model is drawn in part and says so. */
@@ -45,15 +47,39 @@
     }
 
     /**
+     * The part of a triangle (model coordinates) whose depth in the view lies between clip.near and clip.far, as triangles of a fan.
+     * @param {number[][]} tri @param {(p: number[]) => number[]} view @param {{near?: number, far?: number}} clip @returns {number[][][]}
+     */
+    function clipped(tri, view, clip) {
+      let poly = tri;
+      for (const [lim, sign] of [[clip.near, 1], [clip.far, -1]]) {
+        if (typeof lim !== 'number' || !Number.isFinite(lim)) continue;
+        const out = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i]; const b = poly[(i + 1) % poly.length];
+          const da = sign * (view(a)[2] - lim); const db = sign * (view(b)[2] - lim);
+          if (da >= 0) out.push(a);
+          if ((da >= 0) !== (db >= 0)) { const f = da / (da - db); out.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])]); }
+        }
+        poly = out;
+        if (poly.length < 3) return [];
+      }
+      const tris = [];
+      for (let i = 1; i + 1 < poly.length; i++) tris.push([poly[0], poly[i], poly[i + 1]]);
+      return tris;
+    }
+
+    /**
      * One elevation: per element seen, far to near, its face as triangles (u, v pairs, each turned the same way so that a nonzero fill
      * is their union) and its edges (u1, v1, u2, v2, …), in metres on the drawing (u to the right as seen, v the model's height).
      * @param {{batches: Array<{positions: ArrayLike<number>, index: ArrayLike<number>, points?: boolean}>, byElement: Map<number, number[]>}} meshes
-     * @param {number[]} ids the elements @param {string} side one of SIDES
+     * @param {number[]} ids the elements @param {string} side one of SIDES, or 'top' for the view from above
      * @param {(x: number, y: number, z: number) => number[]} toModel the 3D view's coordinates to the model's own
+     * @param {{near?: number, far?: number}} [clip] only what lies between these depths (a section's cut and its view depth, K7)
      * @returns {Promise<{elements: Array<{id: number, depth: number, tris: number[], edges: number[]}>, box: number[]|null, truncated: boolean, triangles: number}>}
      */
-    async function elevationAsync(meshes, ids, side, toModel) {
-      const view = SIDES[side].view;
+    async function elevationAsync(meshes, ids, side, toModel, clip) {
+      const view = (side === 'top' ? TOP : SIDES[side]).view;
       const elements = []; let total = 0; let truncated = false; let since = 0;
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       const key = (p) => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)},${Math.round(p[2] * 1000)}`;
@@ -67,34 +93,37 @@
           if (!batch || batch.points) continue;
           const pos = batch.positions; const index = batch.index;
           for (let k = list[i + 1]; k + 2 < list[i + 1] + list[i + 2]; k += 3) {
-            const m = [0, 1, 2].map((j) => { const v = index[k + j] * 3; return toModel(pos[v], pos[v + 1], pos[v + 2]); });
-            const q = m.map(view);
-            // The face's normal in the model, for the edges where the surface turns.
-            const a = [m[1][0] - m[0][0], m[1][1] - m[0][1], m[1][2] - m[0][2]]; const b = [m[2][0] - m[0][0], m[2][1] - m[0][1], m[2][2] - m[0][2]];
-            const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-            const len = Math.hypot(n[0], n[1], n[2]);
-            if (!(len > 0)) continue;
-            const unit = [n[0] / len, n[1] / len, n[2] / len];
-            for (let j = 0; j < 3; j++) {
-              const ka = key(m[j]); const kb = key(m[(j + 1) % 3]);
-              if (ka === kb) continue;
-              const ek = ka < kb ? ka + '|' + kb : kb + '|' + ka;
-              const e = edges.get(ek);
-              if (!e) edges.set(ek, { n: 1, normal: unit, crease: false, s: [q[j][0], q[j][1], q[(j + 1) % 3][0], q[(j + 1) % 3][1]] });
-              else {
-                e.n++;
-                const dot = e.normal[0] * unit[0] + e.normal[1] * unit[1] + e.normal[2] * unit[2];
-                // Two faces that meet at the edge from either side keep their dot near −1 or +1; a turn is anything in between.
-                if (Math.abs(dot) < Math.cos((CREASE * Math.PI) / 180)) e.crease = true;
+            const whole = [0, 1, 2].map((j) => { const v = index[k + j] * 3; return toModel(pos[v], pos[v + 1], pos[v + 2]); });
+            for (const m of clip ? clipped(whole, view, clip) : [whole]) {
+              const q = m.map(view);
+              // The face's normal in the model, for the edges where the surface turns.
+              const a = [m[1][0] - m[0][0], m[1][1] - m[0][1], m[1][2] - m[0][2]]; const b = [m[2][0] - m[0][0], m[2][1] - m[0][1], m[2][2] - m[0][2]];
+              const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+              const len = Math.hypot(n[0], n[1], n[2]);
+              if (!(len > 0)) continue;
+              const unit = [n[0] / len, n[1] / len, n[2] / len];
+              for (let j = 0; j < 3; j++) {
+                const ka = key(m[j]); const kb = key(m[(j + 1) % 3]);
+                if (ka === kb) continue;
+                const ek = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+                const e = edges.get(ek);
+                if (!e) edges.set(ek, { n: 1, normal: unit, crease: false, s: [q[j][0], q[j][1], q[(j + 1) % 3][0], q[(j + 1) % 3][1]] });
+                else {
+                  e.n++;
+                  const dot = e.normal[0] * unit[0] + e.normal[1] * unit[1] + e.normal[2] * unit[2];
+                  // Two faces that meet at the edge from either side keep their dot near −1 or +1; a turn is anything in between.
+                  if (Math.abs(dot) < Math.cos((CREASE * Math.PI) / 180)) e.crease = true;
+                }
               }
+              const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+              for (const p of q) { if (p[2] < depth) depth = p[2]; if (p[0] < box[0]) box[0] = p[0]; if (p[1] < box[1]) box[1] = p[1]; if (p[0] > box[2]) box[2] = p[0]; if (p[1] > box[3]) box[3] = p[1]; }
+              if (Math.abs(area) / 2 < SHORTEST * SHORTEST) continue;
+              if (total >= MAX_TRIANGLES) { truncated = true; break; }
+              total++;
+              if (area > 0) tris.push(cm(q[0][0]), cm(q[0][1]), cm(q[1][0]), cm(q[1][1]), cm(q[2][0]), cm(q[2][1]));
+              else tris.push(cm(q[0][0]), cm(q[0][1]), cm(q[2][0]), cm(q[2][1]), cm(q[1][0]), cm(q[1][1]));
             }
-            const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
-            for (const p of q) { if (p[2] < depth) depth = p[2]; if (p[0] < box[0]) box[0] = p[0]; if (p[1] < box[1]) box[1] = p[1]; if (p[0] > box[2]) box[2] = p[0]; if (p[1] > box[3]) box[3] = p[1]; }
-            if (Math.abs(area) / 2 < SHORTEST * SHORTEST) continue;
-            if (total >= MAX_TRIANGLES) { truncated = true; break; }
-            total++;
-            if (area > 0) tris.push(cm(q[0][0]), cm(q[0][1]), cm(q[1][0]), cm(q[1][1]), cm(q[2][0]), cm(q[2][1]));
-            else tris.push(cm(q[0][0]), cm(q[0][1]), cm(q[2][0]), cm(q[2][1]), cm(q[1][0]), cm(q[1][1]));
+            if (truncated) break;
           }
           since += Math.floor(list[i + 2] / 3);
           if (since >= SLICE) { since = 0; await turn(); }
@@ -114,6 +143,6 @@
       return { elements, box: Number.isFinite(box[0]) ? box.map(cm) : null, truncated, triangles: total };
     }
 
-    return { SIDES, CREASE, MAX_TRIANGLES, compassOf, elevationAsync };
+    return { SIDES, CREASE, MAX_TRIANGLES, compassOf, clipped, elevationAsync };
   });
 })();
