@@ -30,7 +30,7 @@
     assert.equal(p.InnerReference.TypeIdentifier, 'IfcRelDefinesByProperties');
     assert.deepEqual(p.InnerReference.InnerReference, { TypeIdentifier: 'IfcPropertySet', InstanceName: 'Pset_DoorCommon', AttributeIdentifier: 'HasProperties', InnerReference: { InstanceName: 'FireRating', AttributeIdentifier: 'NominalValue' } });
     assert.equal(s.referenceOf(s.parsePath('Qto_DoorBaseQuantities.Width')).InnerReference.InnerReference.TypeIdentifier, 'IfcElementQuantity');
-    for (const text of ['class', 'Name', 'Tag', 'OverallWidth', 'Pset_DoorCommon.FireRating', 'Qto_SpaceBaseQuantities.NetFloorArea', 'type.Name', 'type.Pset_DoorTypeCommon.FireRating', 'storey.Name', 'room.Name', 'room.LongName', 'material.Name', 'classification.Identification', 'classification.Name']) {
+    for (const text of ['class', 'Name', 'Tag', 'OverallWidth', 'Pset_DoorCommon.FireRating', 'Qto_SpaceBaseQuantities.NetFloorArea', 'type.Name', 'type.Pset_DoorTypeCommon.FireRating', 'storey.Name', 'room.Name', 'room.LongName', 'material.Name', 'material.1.Name', 'material.12.Name', 'classification.Identification', 'classification.Name']) {
       assert.equal(s.textOf(s.fromReference(JSON.parse(JSON.stringify(s.referenceOf(s.parsePath(text)))))), text, 'round trip ' + text);
     }
     const said = (key, params) => new RegExp(t(key, params).slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -38,6 +38,9 @@
     await assert.throws(() => s.normalise({ applicability: [{ entity: {} }], columns: [{ path: 'Name' }] }), said('schedule.err.facet', { n: 1 }));
     await assert.throws(() => s.normalise('{"columns": ['), said('schedule.err.json', { message: '' }));
     await assert.throws(() => s.normalise({ columns: [{ path: 'Name', Unit: 'yard' }] }), said('schedule.err.unit', { unit: 'yard', units: '' }));
+    await assert.throws(() => s.normalise({ columns: [{ path: 'Name', Decimals: 7 }] }), said('schedule.err.decimals', { value: '7' }));
+    await assert.throws(() => s.parsePath('material.0.Name'), said('schedule.err.path', { path: 'material.0.Name' }));
+    assert.deepEqual(s.referenceOf(s.parsePath('material.2.Name')).InnerReference.InnerReference, { ListPositions: [2], InnerReference: { AttributeIdentifier: 'Material', InnerReference: { AttributeIdentifier: 'Name' } } }, 'the layer by IfcReference.ListPositions');
     const def = s.template('doors');
     assert.equal(def.format, 'dataspatium-schedule/1');
     assert.ok(def.columns.every((c) => c.Identifier && c.Name && c.ReferencePath && !c.path), 'kept as IfcTableColumn');
@@ -84,6 +87,37 @@
       assert.deepEqual(walls.columns.map((c) => c.name), ['typ', 'langd', 'area', 'volym', 'antal']);
       assert.deepEqual(walls.rows, [['Yttervägg 200', 16, 40, 8, 4], [t('schedule.total'), 16, 40, 8, 4]], JSON.stringify(walls.rows));
       assert.equal(walls.columns[4].type, 'integer');
+    } finally {
+      for (const id of made.reverse()) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
+  test('schedule: the material of each layer in its order, elements without a group value left out, and numbers rounded as shown (K6)', async (assert) => {
+    const s = await schedule();
+    const datasets = D.require('data/datasets');
+    const made = [];
+    try {
+      const m = await house({ doors: 1, spaces: true, walls: 2 }, 'Skikthuset');
+      made.push(m.id);
+      // A layer set usage on the walls: the layers' materials by their place, the same material twice kept, and none past the last.
+      const walls = await s.run(m.id, { applicability: [{ entity: { name: { enumeration: ['IFCWALL', 'IFCWALLSTANDARDCASE'] } } }], columns: [
+        { Identifier: 'typ', path: 'type.Name' }, { Identifier: 'l1', path: 'material.1.Name' }, { Identifier: 'l2', path: 'material.2.Name' },
+        { Identifier: 'l3', path: 'material.3.Name' }, { Identifier: 'area', Unit: 'm²', Decimals: 0, path: 'Qto_WallBaseQuantities.NetSideArea' }],
+        groupBy: ['typ'], totals: { area: 'sum' } });
+      assert.deepEqual(walls.rows, [['Yttervägg 200', 'Betong', 'Mineralull', null, 40, 4]], JSON.stringify(walls.rows));
+      // Doors by type: the door without a type is a group of its own, unless omitEmpty leaves it out.
+      const def = { applicability: [{ entity: { name: 'IFCDOOR' } }], columns: [{ Identifier: 'typ', path: 'type.Name' }, { Identifier: 'bredd', Unit: 'm', Decimals: 0, path: 'OverallWidth' }], groupBy: ['typ'] };
+      const all = await s.run(m.id, def);
+      assert.deepEqual(all.rows, [['D 10x21', 1, 1], [null, 1, 1]], JSON.stringify(all.rows));
+      const typed = await s.run(m.id, Object.assign({}, def, { omitEmpty: true }));
+      assert.deepEqual(typed.rows, [['D 10x21', 1, 1]], JSON.stringify(typed.rows));
+      assert.equal(typed.elements, 1, 'the door without a type is not taken');
+      assert.ok(s.normalise(Object.assign({}, def, { omitEmpty: true })).omitEmpty && !('omitEmpty' in s.normalise(def)), 'kept only when it is asked for');
+      // Without Decimals the width is as the model has it: 0.9 m and 1 m.
+      const plain = await s.run(m.id, { applicability: [{ entity: { name: 'IFCDOOR' } }], columns: [{ path: 'Tag' }, { Unit: 'm', path: 'OverallWidth' }] });
+      assert.deepEqual(plain.rows, [['D1', 0.9], ['D21', 1]], JSON.stringify(plain.rows));
+      assert.equal(s.compact(Object.assign({}, def)).columns[1].Decimals, 0, 'the short form keeps Decimals');
     } finally {
       for (const id of made.reverse()) await datasets.remove(id).catch(() => {});
     }

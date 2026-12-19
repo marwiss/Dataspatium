@@ -93,4 +93,46 @@
     log('done', { files });
     return 'ok (' + files + ' files)';
   }, 3 * 3600 * 1000, { serial: true });
+
+  // ?bonsaischedules=<address of a JSON list on the same server>: schedules (K6, analysis/schedule) run on the list's last file, the
+  // finished model. Each item is {key, definition, expect: {elements, key, rows: {<key column's value>: {<column>: value}}}}, the
+  // facts written outside the repo with IfcOpenShell; numbers agree within `tolerance` (default 0.06) as the columns' Decimals round.
+  const SCHEDULES = params.get('bonsaischedules') || '';
+  test('bonsai course: the course\'s schedules made again as the app\'s definitions (?bonsai=&bonsaischedules=)', async (assert) => {
+    if (!LIST || !SCHEDULES || location.protocol === 'file:') return 'skipped (needs ?bonsai= and ?bonsaischedules= over http)';
+    const importer = D.require('io/import');
+    const datasets = D.require('data/datasets');
+    const schedule = await D.ensure(['model'], () => D.require('analysis/schedule'));
+    const listUrl = new URL(LIST, location.href);
+    const all = /** @type {Array<any>} */ (await (await fetch(listUrl)).json());
+    const f = all[all.length - 1];
+    const items = /** @type {Array<any>} */ (await (await fetch(new URL(SCHEDULES, location.href))).json());
+    const bytes = new Uint8Array(await (await fetch(new URL(f.path, listUrl))).arrayBuffer());
+    const ds = await importer.run(new File([bytes], 'House.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Bonsai ' + f.key);
+    let n = 0;
+    try {
+      for (const item of items) {
+        let out = null;
+        try { out = await schedule.run(ds.id, item.definition); } catch (err) { assert.ok(false, item.key + ': ' + ((err && err.message) || err)); continue; }
+        // In ASCII, as the browsers' consoles may not keep other characters on the way to the runner.
+        console.log('DATASPATIUM-LOG: bonsai schedule ' + JSON.stringify({ key: item.key, elements: out.elements, columns: out.columns.map((c) => c.name), rows: out.rows }).replace(/[\u0080-￿]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
+        const ex = item.expect;
+        if (!ex) continue;
+        if (ex.elements !== undefined) assert.equal(out.elements, ex.elements, item.key + ': the elements taken');
+        const k = out.columns.findIndex((c) => c.name === ex.key);
+        const tol = ex.tolerance === undefined ? 0.06 : ex.tolerance;
+        for (const [key, want] of Object.entries(ex.rows || {})) {
+          const row = out.rows.find((r) => String(r[k]) === key);
+          if (!row) { assert.ok(false, item.key + ': no row ' + key); continue; }
+          for (const [c, v] of Object.entries(want)) {
+            const got = row[out.columns.findIndex((x) => x.name === c)];
+            const same = typeof v === 'number' ? typeof got === 'number' && Math.abs(got - v) <= tol : (v === null ? got === null || got === undefined || got === '' : String(got) === String(v));
+            assert.ok(same, item.key + ' ' + key + ' ' + c + ': ' + JSON.stringify(got) + ', IfcOpenShell ' + JSON.stringify(v));
+          }
+        }
+        n++;
+      }
+    } finally { await datasets.remove(ds.id, { quiet: true }); }
+    return 'ok (' + n + ' schedules)';
+  }, 1800 * 1000, { serial: true });
 })();

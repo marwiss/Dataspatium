@@ -14,9 +14,12 @@
  *   instead give the path as a short text (`path`), which is turned into the chain: `Name`, `Tag`, `OverallWidth` (an attribute),
  *   `class`, `Pset_DoorCommon.FireRating` (a property, from the element or else its type), `Qto_DoorBaseQuantities.Width` (a
  *   quantity), `type.Name`, `type.Pset_DoorTypeCommon.FireRating`, `storey.Name`, `room.Name`, `room.LongName`, `material.Name`,
- *   `classification.Identification` and `classification.Name`.
+ *   `material.1.Name` (the material of the first layer, profile, constituent or listed material, its own before its type's; the
+ *   chain has IfcReference's ListPositions), `classification.Identification` and `classification.Name`.
  * - `groupBy` (column identifiers: one row per group with the count `antal`), `totals` ({identifier: sum|count|min|max|avg}),
- *   `sortBy` (identifiers, `-` first for descending) and `grandTotal` (a last row with the totals).
+ *   `sortBy` (identifiers, `-` first for descending), `grandTotal` (a last row with the totals) and `omitEmpty` (with groupBy: the
+ *   elements whose group columns are all empty are left out, such as doors without a type).
+ * - A column's `Decimals` (0–6) rounds its numbers when they are shown, after the sums.
  * Lengths, areas and volumes come in metres, square metres and cubic metres whatever the file's units; a column's `Unit` (mm, cm,
  * dm, m, m², m³) gives them in that unit. Everything is read from the model dataset's tables (data, _properties, _quantities and the
  * raw attributes of _entities), without Python. analysis/quantity-list keeps the definition with the model's version and counts
@@ -42,8 +45,8 @@
 
     // ---- paths ----------------------------------------------------------------------------------------------------------
     /**
-     * A path's short text as what it reads: {kind: class|attr|property|quantity|typeattr|typeprop|storey|room|material|classification, set?, name?}.
-     * @param {string} text @returns {{kind: string, set?: string, name?: string}}
+     * A path's short text as what it reads: {kind: class|attr|property|quantity|typeattr|typeprop|storey|room|material|materialitem|classification,
+     * set?, name?, index?}. @param {string} text @returns {{kind: string, set?: string, name?: string, index?: number}}
      */
     function parsePath(text) {
       const s = String(text === null || text === undefined ? '' : text).trim();
@@ -57,14 +60,19 @@
         if (parts.length >= 3 && parts[1] && parts.slice(2).join('.')) return { kind: 'typeprop', set: parts[1], name: parts.slice(2).join('.') };
       } else if (head === 'storey') { if (tail === 'Name') return { kind: 'storey', name: tail }; }
       else if (head === 'room') { if (tail === 'Name' || tail === 'LongName') return { kind: 'room', name: tail }; }
-      else if (head === 'material') { if (tail === 'Name') return { kind: 'material', name: tail }; }
+      else if (head === 'material') {
+        if (tail === 'Name') return { kind: 'material', name: tail };
+        const m = /^([1-9][0-9]?)\.Name$/.exec(tail);
+        if (m) return { kind: 'materialitem', index: Number(m[1]), name: 'Name' };
+      }
       else if (head === 'classification') { if (tail === 'Identification' || tail === 'Name') return { kind: 'classification', name: tail }; }
       else if (parts.length >= 2 && head && tail) return { kind: QUANTITY_SET.test(head) ? 'quantity' : 'property', set: head, name: tail };
       throw fail('schedule.err.path', { path: s });
     }
-    /** The short text of a path. @param {{kind: string, set?: string, name?: string}} p @returns {string} */
+    /** The short text of a path. @param {{kind: string, set?: string, name?: string, index?: number}} p @returns {string} */
     function textOf(p) {
       if (p.kind === 'class') return 'class';
+      if (p.kind === 'materialitem') return `material.${p.index}.${p.name}`;
       if (p.kind === 'attr') return String(p.name);
       if (p.kind === 'property' || p.kind === 'quantity') return `${p.set}.${p.name}`;
       if (p.kind === 'typeattr') return `type.${p.name}`;
@@ -78,7 +86,7 @@
     const typed = (inner) => ({ AttributeIdentifier: 'IsTypedBy', InnerReference: { TypeIdentifier: 'IfcRelDefinesByType', AttributeIdentifier: 'RelatingType', InnerReference: inner } });
     /**
      * A path as IfcTableColumn.ReferencePath: a chain of IfcReference relative to the element, as IFC4 has it (IsTypedBy, the inverse
-     * attributes). @param {{kind: string, set?: string, name?: string}} p @returns {any}
+     * attributes). @param {{kind: string, set?: string, name?: string, index?: number}} p @returns {any}
      */
     function referenceOf(p) {
       switch (p.kind) {
@@ -91,15 +99,17 @@
         case 'storey': case 'room':
           return { AttributeIdentifier: 'ContainedInStructure', InnerReference: { TypeIdentifier: 'IfcRelContainedInSpatialStructure', AttributeIdentifier: 'RelatingStructure', InnerReference: { TypeIdentifier: p.kind === 'storey' ? 'IfcBuildingStorey' : 'IfcSpace', AttributeIdentifier: p.name } } };
         case 'material': return { AttributeIdentifier: 'HasAssociations', InnerReference: { TypeIdentifier: 'IfcRelAssociatesMaterial', AttributeIdentifier: 'RelatingMaterial', InnerReference: { AttributeIdentifier: p.name } } };
+        // The set's n-th item (a layer, a profile, a constituent or a listed material) and its material.
+        case 'materialitem': return { AttributeIdentifier: 'HasAssociations', InnerReference: { TypeIdentifier: 'IfcRelAssociatesMaterial', AttributeIdentifier: 'RelatingMaterial', InnerReference: { ListPositions: [p.index], InnerReference: { AttributeIdentifier: 'Material', InnerReference: { AttributeIdentifier: p.name } } } } };
         case 'classification': return { AttributeIdentifier: 'HasAssociations', InnerReference: { TypeIdentifier: 'IfcRelAssociatesClassification', AttributeIdentifier: 'RelatingClassification', InnerReference: { TypeIdentifier: 'IfcClassificationReference', AttributeIdentifier: p.name } } };
         default: throw fail('schedule.err.path', { path: textOf(p) });
       }
     }
-    /** What a ReferencePath reads, for the chains referenceOf writes. @param {any} ref @returns {{kind: string, set?: string, name?: string}} */
+    /** What a ReferencePath reads, for the chains referenceOf writes. @param {any} ref @returns {{kind: string, set?: string, name?: string, index?: number}} */
     function fromReference(ref) {
       const s = [];
-      for (let r = ref, n = 0; r && typeof r === 'object' && n < 8; r = r.InnerReference, n++) s.push({ T: r.TypeIdentifier || '', A: r.AttributeIdentifier || '', I: r.InstanceName || '' });
-      const at = (i) => s[i] || { T: '', A: '', I: '' };
+      for (let r = ref, n = 0; r && typeof r === 'object' && n < 8; r = r.InnerReference, n++) s.push({ T: r.TypeIdentifier || '', A: r.AttributeIdentifier || '', I: r.InstanceName || '', L: Array.isArray(r.ListPositions) ? r.ListPositions : null });
+      const at = (i) => s[i] || { T: '', A: '', I: '', L: null };
       const bad = () => fail('schedule.err.reference', { path: JSON.stringify(ref || null).slice(0, 200) });
       if (!s.length) throw bad();
       if (s.length === 1) return at(0).A ? { kind: 'attr', name: at(0).A } : { kind: 'class' };
@@ -110,6 +120,7 @@
         if (s.length === 5 && at(2).A === 'HasPropertySets' && at(3).I && at(4).I) return { kind: 'typeprop', set: at(3).I, name: at(4).I };
       }
       if (a === 'ContainedInStructure' && s.length === 3 && at(1).A === 'RelatingStructure') return parsePath((at(2).T === 'IfcSpace' ? 'room.' : 'storey.') + at(2).A);
+      if (a === 'HasAssociations' && s.length === 5 && at(1).T === 'IfcRelAssociatesMaterial' && at(2).L && at(2).L.length === 1 && at(3).A === 'Material') return parsePath(`material.${at(2).L[0]}.${at(4).A}`);
       if (a === 'HasAssociations' && s.length === 3) {
         if (at(1).T === 'IfcRelAssociatesMaterial') return parsePath('material.' + at(2).A);
         if (at(1).T === 'IfcRelAssociatesClassification') return parsePath('classification.' + at(2).A);
@@ -156,9 +167,12 @@
         for (let n = 2; seen.has(id) || id === 'antal'; n++) id = identifierOf(c.Identifier || c.Name || textOf(p)) + '_' + n;
         seen.add(id);
         if (c.Unit !== undefined && c.Unit !== null && c.Unit !== '' && !Object.prototype.hasOwnProperty.call(UNITS, c.Unit)) throw fail('schedule.err.unit', { unit: String(c.Unit), units: Object.keys(UNITS).join(', ') });
+        const has = (v) => v !== undefined && v !== null && v !== '';
+        if (has(c.Decimals) && !(Number.isInteger(Number(c.Decimals)) && Number(c.Decimals) >= 0 && Number(c.Decimals) <= 6)) throw fail('schedule.err.decimals', { value: String(c.Decimals) });
         const out = { Identifier: id, Name: String(c.Name || id) };
         if (c.Description) out.Description = String(c.Description);
         if (c.Unit) out.Unit = String(c.Unit);
+        if (has(c.Decimals)) out.Decimals = Number(c.Decimals);
         out.ReferencePath = referenceOf(p);
         return out;
       });
@@ -166,13 +180,15 @@
       const known = (x) => ids.has(String(x).replace(/^-/, ''));
       const totals = {};
       for (const [k, v] of Object.entries(d.totals && typeof d.totals === 'object' ? d.totals : {})) if (ids.has(k) && AGGREGATES.includes(v)) totals[k] = v;
-      return {
+      const out = {
         format: FORMAT, name: String(d.name || ''), applicability, columns,
         groupBy: (Array.isArray(d.groupBy) ? d.groupBy : []).map(String).filter((x) => ids.has(x)),
         totals,
         sortBy: (Array.isArray(d.sortBy) ? d.sortBy : []).map(String).filter(known),
         grandTotal: !!d.grandTotal,
       };
+      if (d.omitEmpty && out.groupBy.length) out.omitEmpty = true;
+      return out;
     }
     /** A definition for writing by hand: the columns with their short path instead of the chain. @param {any} def */
     function compact(def) {
@@ -181,6 +197,7 @@
         const out = { Identifier: c.Identifier, Name: c.Name };
         if (c.Description) out.Description = c.Description;
         if (c.Unit) out.Unit = c.Unit;
+        if (c.Decimals !== undefined) out.Decimals = c.Decimals;
         out.path = textOf(fromReference(c.ReferencePath));
         return out;
       }) });
@@ -360,7 +377,7 @@
     }
 
     // ---- reading the model ----------------------------------------------------------------------------------------------
-    const RELS = ['IFCRELCONTAINEDINSPATIALSTRUCTURE', 'IFCRELAGGREGATES', 'IFCRELNESTS', 'IFCRELASSIGNSTOGROUP', 'IFCRELVOIDSELEMENT', 'IFCRELFILLSELEMENT', 'IFCRELDEFINESBYTYPE', 'IFCRELASSOCIATESCLASSIFICATION'];
+    const RELS = ['IFCRELCONTAINEDINSPATIALSTRUCTURE', 'IFCRELAGGREGATES', 'IFCRELNESTS', 'IFCRELASSIGNSTOGROUP', 'IFCRELVOIDSELEMENT', 'IFCRELFILLSELEMENT', 'IFCRELDEFINESBYTYPE', 'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESMATERIAL'];
     /** What a run reads of the model, each part once and only when the definition needs it. */
     function reader(handle) {
       const e = handle.engine;
@@ -382,7 +399,7 @@
       let relations = null;
       async function rels() {
         if (relations) return relations;
-        const up = new Map(); const via = new Map(); const typeOf = new Map(); const classOf = new Map(); const boundaries = new Map(); const groups = new Map();
+        const up = new Map(); const via = new Map(); const typeOf = new Map(); const classOf = new Map(); const boundaries = new Map(); const groups = new Map(); const materialOf = new Map();
         const add = (map, k, v) => { const l = map.get(k); if (l) l.push(v); else map.set(k, [v]); };
         for (const r of await all(`select upper(typ), attribut from _entities where upper(typ) in (${RELS.map((x) => `'${x}'`).join(',')}) or upper(typ) like 'IFCRELSPACEBOUNDARY%'`)) {
           const cls = String(r[0]); const a = argsOf(String(r[1] || ''));
@@ -393,9 +410,10 @@
           else if (cls === 'IFCRELASSIGNSTOGROUP') for (const x of refs(a[4])) add(groups, x, ref(a[6]));
           else if (cls === 'IFCRELDEFINESBYTYPE') for (const x of refs(a[4])) typeOf.set(x, ref(a[5]));
           else if (cls === 'IFCRELASSOCIATESCLASSIFICATION') for (const x of refs(a[4])) add(classOf, x, ref(a[5]));
+          else if (cls === 'IFCRELASSOCIATESMATERIAL') { for (const x of refs(a[4])) if (!materialOf.has(x)) materialOf.set(x, ref(a[5])); }
           else if (cls.startsWith('IFCRELSPACEBOUNDARY') && ref(a[5]) !== null) add(boundaries, ref(a[5]), ref(a[4]));
         }
-        relations = { up, via, typeOf, classOf, boundaries, groups };
+        relations = { up, via, typeOf, classOf, boundaries, groups, materialOf };
         return relations;
       }
       const propCache = new Map();
@@ -507,6 +525,49 @@
       }
     }
 
+    /** The entities under a material selection: [the list's index in its arguments, the index of the material in each item]. */
+    const MATERIAL_SETS = {
+      IFCMATERIALLAYERSET: [0, 0], IFCMATERIALPROFILESET: [2, 2], IFCMATERIALCONSTITUENTSET: [2, 2], IFCMATERIALLIST: [0, null],
+    };
+    const USAGES = new Set(['IFCMATERIALLAYERSETUSAGE', 'IFCMATERIALPROFILESETUSAGE', 'IFCMATERIALPROFILESETUSAGETAPERING']);
+    /** An element's material selection, its own before its type's. */
+    const materialRootOf = (rel, el) => (rel.materialOf.has(el.id) ? rel.materialOf.get(el.id) : (rel.materialOf.get(rel.typeOf.get(el.id)) ?? null));
+    /** The entities a material selection refers to on the way to its materials, one level down. */
+    function materialChildren(x) {
+      if (!x) return [];
+      if (USAGES.has(x.cls)) return [ref(x.args[0])].filter((v) => v !== null);
+      const set = MATERIAL_SETS[x.cls];
+      if (set) return refs(x.args[set[0]]);
+      if (x.cls === 'IFCMATERIALLAYER' || x.cls === 'IFCMATERIALLAYERWITHOFFSETS') return [ref(x.args[0])].filter((v) => v !== null);
+      if (x.cls === 'IFCMATERIALPROFILE' || x.cls === 'IFCMATERIALPROFILEWITHOFFSETS' || x.cls === 'IFCMATERIALCONSTITUENT') return [ref(x.args[2])].filter((v) => v !== null);
+      return [];
+    }
+    /** Every entity from the elements' material selections down to their materials. */
+    async function loadMaterials(rd, rel, els) {
+      let ids = els.map((el) => materialRootOf(rel, el)).filter((x) => x !== null);
+      for (let n = 0; ids.length && n < 4; n++) {
+        await rd.entities(ids);
+        ids = ids.flatMap((id) => materialChildren(rd.entity(id))).filter((x) => !rd.entity(x));
+      }
+    }
+    /**
+     * The materials of an element's material set in its order, a layer, a profile, a constituent or a listed material each (one for a
+     * single IfcMaterial): their IfcMaterial entities, null where an item has none.
+     */
+    function materialItemsOf(rd, rel, el) {
+      const x = rd.entity(materialRootOf(rel, el));
+      if (!x) return [];
+      if (x.cls === 'IFCMATERIAL') return [x];
+      const set = USAGES.has(x.cls) ? rd.entity(ref(x.args[0])) : x;
+      if (!set || !MATERIAL_SETS[set.cls]) return [];
+      return materialChildren(set).map((id) => {
+        const item = rd.entity(id);
+        if (!item || item.cls === 'IFCMATERIAL') return item;
+        const m = rd.entity(materialChildren(item)[0]);
+        return m && m.cls === 'IFCMATERIAL' ? m : null;
+      });
+    }
+
     /**
      * A schedule of a model: the elements the applicability takes, a row each (or a row per group), with the columns' values.
      * @param {string} modelId @param {any} definition the definition, or its JSON text
@@ -531,11 +592,12 @@
       const paths = def.columns.map((c) => fromReference(c.ReferencePath));
       const kinds = new Set(paths.map((p) => p.kind));
       const needsArgs = facets.some((f) => f.attribute || (f.entity && f.entity.predefinedType)) || paths.some((p) => p.kind === 'attr' && !IN_TABLE.has(String(p.name)));
-      const needsRels = facets.some((f) => f.partOf || f.classification || (f.entity && f.entity.predefinedType)) || ['room', 'classification', 'typeattr'].some((k) => kinds.has(k));
+      const needsRels = facets.some((f) => f.partOf || f.classification || (f.entity && f.entity.predefinedType)) || ['room', 'classification', 'typeattr', 'materialitem'].some((k) => kinds.has(k));
       const rel = needsRels ? await rd.rels() : null;
       if (needsArgs) await rd.entities(all.map((el) => el.id));
       if (rel && (of('entity').some((f) => f.predefinedType) || kinds.has('typeattr'))) await rd.entities(all.map((el) => rel.typeOf.get(el.id)).filter((x) => x !== undefined));
       if (rel && (of('classification').length || kinds.has('classification'))) await loadClasses(rd, rel, all);
+      if (rel && kinds.has('materialitem')) await loadMaterials(rd, rel, all);
       // The rooms and the wholes the facets and columns name: the element table has the rooms; the rest are entities.
       let byId = new Map();
       if (rel && (kinds.has('room') || of('partOf').length)) {
@@ -601,22 +663,27 @@
           case 'storey': return el.vaning;
           case 'room': return roomsOf(rd, rel, el, byId).map((x) => (p.name === 'LongName' ? x.tagg : x.namn)).filter(Boolean).join(', ') || null;
           case 'material': return el.material;
+          case 'materialitem': { const m = materialItemsOf(rd, rel, el)[Number(p.index) - 1]; return m ? plain(m.args[0]) : null; }
           case 'classification': return classesOf(rd, rel, el).map((c) => (p.name === 'Name' ? c.name : c.identification)).filter(Boolean).join(', ') || null;
           default: return null;
         }
       }
       const out = []; const taken = new Map();
+      const keys = def.omitEmpty ? def.groupBy.map((g) => def.columns.findIndex((c) => c.Identifier === g)) : [];
       for (let k = 0; k < all.length; k++) {
         const el = all[k];
         if (k && k % 2000 === 0) await new Promise((r) => setTimeout(r, 0));
         if (!applies(el)) continue;
-        taken.set(el.id, out.length);
-        out.push(def.columns.map((c, i) => {
+        const row = def.columns.map((c, i) => {
           let v = valueOf(el, paths[i], i);
           if (typeof v === 'boolean') v = v ? 'true' : 'false';
           if (typeof v === 'number' && c.Unit) v = v / UNITS[c.Unit];
           return round(v);
-        }));
+        });
+        // omitEmpty: an element without a value in any group column, such as a door without a type, is left out.
+        if (keys.length && keys.every((i) => row[i] === null || row[i] === undefined || row[i] === '')) continue;
+        taken.set(el.id, out.length);
+        out.push(row);
       }
       // `byId`: each element taken (its STEP id) with its values before grouping, for the drawings' rule and labels (viz/model-sheets).
       return Object.assign(shape(def, out), { definition: def, elements: out.length, byId: new Map(Array.from(taken, ([id, k]) => [id, out[k]])) });
@@ -675,6 +742,9 @@
         if (label >= 0) total[label] = t('schedule.total');
         table.push(total);
       }
+      // A column's Decimals round its numbers as they are shown, after the sums.
+      const decimals = cols.map((c) => { const col = def.columns.find((x) => x.Identifier === c.name); return col && col.Decimals !== undefined ? 10 ** col.Decimals : null; });
+      if (decimals.some((d) => d !== null)) table = table.map((r) => r.map((v, i) => (decimals[i] !== null && typeof v === 'number' ? Math.round(v * decimals[i]) / decimals[i] : v)));
       const types = cols.map((c, i) => {
         if (c.name === 'antal') return 'integer';
         const vals = table.map((r) => r[i]).filter((v) => v !== null && v !== undefined && v !== '' && v !== t('schedule.total'));
