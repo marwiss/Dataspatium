@@ -92,6 +92,36 @@ person's name removed; the model's geometry is unchanged. The graph of neighbour
 boundaries. The sources, the changes and the checksums are in `presets/exempeldata/KALLA.md`. Data fetched from the open APIs is covered by each publisher's licence, which is shown
 with the source in the app.
 
+The sample models (Import: Sample models) are free IFC models in IFC4 and IFC4X3. Five come with the app in
+`presets/exempeldata/`:
+
+- KIT's *AC20-FZK-Haus*, unchanged. The Karlsruhe Institute of Technology publishes its examples "for unrestricted use" with
+  the attribution "Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT)".
+- Four parts of buildingSMART's *Simple-Scene* in IFC4X3_ADD2 (structure, ventilation, road and bridge) from Sample-Test-Files
+  under CC BY 4.0, "(C) buildingSMART International Ltd.". Dataspatium has replaced the person in IfcPerson with a neutral
+  user without a name and stated the change in the file header; everything else is unchanged.
+
+The others do not come with the app. Your browser fetches them unchanged when you ask for them, after consent to Components,
+from a fixed version (commit) on raw.githubusercontent.com or media.githubusercontent.com, and checks them against their
+SHA-256 before use:
+
+- Simple-Scene's other six parts (CC BY 4.0, "(C) buildingSMART International Ltd.").
+- *Old Faithful Interchange* and *Chesapeake Bay Bridge-Tunnel* from buildingSMART Community Sample Test Files under MIT
+  (Chesapeake: "Copyright (c) 2026 buildingSMART Community Projects"). Both are synthetic models; roads, land cover and
+  geometry partly build on OpenStreetMap ("© OpenStreetMap contributors", ODbL) and for Old Faithful on USGS 3DEP and FHWA
+  NBI. Old Faithful was neither produced nor approved by the National Park Service, although its file header names it.
+- *Gymzaal Amersfoort* from the same repository under CC BY 4.0, "(C) buildingSMART International Ltd.".
+- *IfcOpenHouse* under Apache-2.0.
+- KIT's *AC20-Institute-Var-2* and *AC-20-Smiley-West*, with the same terms and attribution as FZK-Haus, from Dataspatium's
+  unchanged mirror (the app cannot reach ifcwiki.org).
+- Six models from *BIM4LCA* from the same mirror: "BIM4LCA BIM Files © 2024 by Nordic Innovation" under CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/), designed by Huvila Oy (architecture), Gravicon (structure) and Granlund
+  (building services) with VTT leading the project. A model you adapt may only be shared under CC BY-SA 4.0, with a note of
+  what was changed.
+
+Each model shows its source, licence and attribution when it is offered, and the same goes in the dataset's description once
+it is imported. The addresses, checksums and quotes from the terms are in `presets/exempeldata/KALLA.md`.
+
 The orthophotos in the choice of background map are not shipped with the app: your browser fetches the images from the providers'
 services when you choose them, after consent. All three are CC BY 4.0: GeoDanmark ortofoto forår from Klimadatastyrelsen (attribution
 "GeoDanmark ortofoto forår © Klimadatastyrelsen"), Ortokuva from Maanmittauslaitos ("Ortokuva © Maanmittauslaitos") and Grunnkort –

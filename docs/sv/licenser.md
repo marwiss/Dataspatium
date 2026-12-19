@@ -91,6 +91,36 @@ verkliga planområdet, och modellen georefererad till en tomt i planen med perso
 oförändrad. Grafen över kommungrannar är uträknad ur SCB:s gränser. Källorna, ändringarna och kontrollsummorna står i
 `presets/exempeldata/KALLA.md`.
 
+Exempelmodellerna (Inhämta: Exempelmodeller) är fria IFC-modeller i IFC4 och IFC4X3. Fem följer med appen i
+`presets/exempeldata/`:
+
+- KIT:s *AC20-FZK-Haus*, oförändrad. Karlsruher Institut für Technologie ger ut sina exempel "for unrestricted use" med
+  källangivelsen "Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT)".
+- Fyra delar av buildingSMART:s *Simple-Scene* i IFC4X3_ADD2 (konstruktion, ventilation, väg och bro) ur Sample-Test-Files
+  under CC BY 4.0, "(C) buildingSMART International Ltd.". Dataspatium har ersatt personen i IfcPerson med en neutral
+  användare utan namn och angett ändringen i filhuvudet; allt annat är oförändrat.
+
+De övriga följer inte med i appen. Din webbläsare hämtar dem oförändrade när du ber om det, efter samtycke till Komponenter,
+från en fast version (commit) på raw.githubusercontent.com eller media.githubusercontent.com, och kontrollerar dem mot sin
+SHA-256 innan de används:
+
+- Simple-Scenes övriga sex delar (CC BY 4.0, "(C) buildingSMART International Ltd.").
+- *Old Faithful Interchange* och *Chesapeake Bay Bridge-Tunnel* ur buildingSMART Community Sample Test Files under MIT
+  (Chesapeake: "Copyright (c) 2026 buildingSMART Community Projects"). Båda är påhittade modeller; vägar, marktäcke och
+  geometri bygger delvis på OpenStreetMap ("© OpenStreetMap contributors", ODbL) och för Old Faithful på USGS 3DEP och
+  FHWA NBI. Old Faithful är varken framtagen eller godkänd av National Park Service, trots att filhuvudet anger den.
+- *Gymzaal Amersfoort* ur samma arkiv under CC BY 4.0, "(C) buildingSMART International Ltd.".
+- *IfcOpenHouse* under Apache-2.0.
+- KIT:s *AC20-Institute-Var-2* och *AC-20-Smiley-West*, med samma villkor och källangivelse som FZK-Haus, från Dataspatiums
+  oförändrade spegel (ifcwiki.org kan inte nås från appen).
+- Sex modeller ur *BIM4LCA* från samma spegel: "BIM4LCA BIM Files © 2024 by Nordic Innovation" under CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/), formgivna av Huvila Oy (arkitektur), Gravicon (konstruktion) och
+  Granlund (installationer) med VTT som projektledare. En modell som du bearbetar får bara delas vidare under CC BY-SA 4.0,
+  med en notering om vad som har ändrats.
+
+Varje modell visar källan, licensen och källangivelsen när den erbjuds, och samma uppgifter står i datamängdens beskrivning
+när den har importerats. Adresserna, kontrollsummorna och citaten ur villkoren står i `presets/exempeldata/KALLA.md`.
+
 Ortofotona i valet av bakgrundskarta följer inte med i appen: din webbläsare hämtar bilderna från utgivarnas tjänster när du väljer
 dem, efter samtycke. Alla tre är CC BY 4.0: GeoDanmark ortofoto forår från Klimadatastyrelsen (källangivelse "GeoDanmark ortofoto
 forår © Klimadatastyrelsen"), Ortokuva från Maanmittauslaitos ("Ortokuva © Maanmittauslaitos") och Grunnkort – Loftmynd från

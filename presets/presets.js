@@ -186,6 +186,99 @@
         source: { kind: 'preset', publisher: 'Statistikcentralen (Tilastokeskus), kunta1000k', url: 'https://geo.stat.fi/geoserver/tilastointialueet/wfs', license: 'CC BY 4.0', crs: 'WGS 84 (EPSG:4326)' },
       },
     ],
+    // Exempelmodeller (decision F580): free IFC4 and IFC4X3 models, see presets/exempeldata/KALLA.md and the research behind it. A
+    // post with `asset` ships with the app (tools/build_sample_models.py); one with `remote` is fetched on request through
+    // platform/components (consent 'components', the pinned address with its commit, SHA-256, kept in IndexedDB) and imported
+    // unchanged. `source.attribution` is the credit the licence asks for, word for word, with what Dataspatium changed;
+    // `source.licenseUrl` the licence's text at the pinned commit. Models whose own host cannot serve the app (no CORS, or only zip
+    // archives) come from Dataspatium's mirror at a pinned commit, unchanged (F582 a: KIT's larger models; F581 a: BIM4LCA); another
+    // model is one more remote post with its pinned commit on raw.githubusercontent.com or media.githubusercontent.com.
+    sampleModels: (() => {
+      const SS = 'https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20(IFC%204.3%20ADD2)/Simple-Scene/';
+      const SS_PAGE = 'https://github.com/buildingSMART/Sample-Test-Files/tree/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20(IFC%204.3%20ADD2)/Simple-Scene';
+      const SS_LICENSE = 'https://github.com/buildingSMART/Sample-Test-Files/blob/5030f652e85d3e679b392fcb38bfa3328d6d9f79/LICENSE';
+      const CS = 'https://media.githubusercontent.com/media/buildingsmart-community/Community-Sample-Test-Files/9246c02f479e39f928ce11545f89c9b53023a932/';
+      const CS_PAGE = 'https://github.com/buildingsmart-community/Community-Sample-Test-Files/tree/9246c02f479e39f928ce11545f89c9b53023a932/';
+      const CS_BLOB = 'https://github.com/buildingsmart-community/Community-Sample-Test-Files/blob/9246c02f479e39f928ce11545f89c9b53023a932/';
+      // The mirror of models whose own host has no CORS (KIT's ifcwiki.org) or only zip archives (BIM4LCA), unchanged (F582 a).
+      const MIRROR = 'https://raw.githubusercontent.com/marwiss/dataspatium-exempelmodeller/ff8e7f4a402c0a82208b8dc504b246ecb93745b9/';
+      const kitSource = () => ({ kind: 'preset', publisher: 'Karlsruher Institut für Technologie (KIT), IAI; Dataspatiums spegel', url: 'https://www.ifcwiki.org/index.php?title=KIT_IFC_Examples', license: 'Fri användning med källangivelse (KIT: "for unrestricted use")', licenseUrl: 'https://www.ifcwiki.org/index.php?title=Template:Example-Source',
+        attributionKey: 'samples.kit.attribution', attribution: 'Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT); oförändrad, hämtad från Dataspatiums spegel' });
+      /** BIM4LCA (F581 a): CC BY-SA 4.0, so an adapted model may only be shared under the same licence with its changes noted. */
+      const lcaSource = () => ({ kind: 'preset', publisher: 'Nordic Innovation, BIM4LCA BIM Files; Dataspatiums spegel', url: 'https://www.nordicsustainableconstruction.com/knowledge/2024/august/bim4lca-files', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', shareAlike: true,
+        attributionKey: 'samples.bim4lca.attribution', attribution: 'BIM4LCA BIM Files © 2024 by Nordic Innovation, CC BY-SA 4.0; Huvila Oy (arkitektur), Gravicon (konstruktion) och Granlund (installationer), med VTT som projektledare; oförändrad, hämtad från Dataspatiums spegel. En bearbetad modell får bara delas under CC BY-SA 4.0, med en notering om vad som har ändrats.' });
+      /** A model of the mirror, fetched unchanged. */
+      const mirrored = (id, path, name, description, size, sha256, source) => ({
+        id, name, nameKey: 'samples.' + id + '.name', shortName: id.replace(/-/g, '_').slice(0, 24), description, descriptionKey: 'samples.' + id + '.description', schema: 'IFC4', size, format: 'model',
+        remote: { url: MIRROR + path, sha256, fileName: path.split('/').pop() }, source: source(),
+      });
+      const ssSource = (changed) => ({ kind: 'preset', publisher: 'buildingSMART International, Sample-Test-Files (Simple-Scene, IFC4X3_ADD2)', url: SS_PAGE, license: 'CC BY 4.0', licenseUrl: SS_LICENSE,
+        crs: 'WGS 84 / UTM 60S (EPSG:32760)', attributionKey: changed ? 'samples.ss.attribution.changed' : 'samples.ss.attribution', attribution: changed ? '(C) buildingSMART International Ltd., CC BY 4.0; bearbetad av Dataspatium: personen i IfcPerson ersatt med en neutral användare utan namn, ändringen angiven i filhuvudet' : '(C) buildingSMART International Ltd., CC BY 4.0; oförändrad' });
+      /** A part of Simple-Scene: shipped (changed) when `asset`, fetched unchanged when `sha256`. */
+      const ss = (part, name, description, size, sha256) => Object.assign({
+        id: 'simple-scene-' + part.toLowerCase(), name, nameKey: 'samples.ss.' + part.toLowerCase() + '.name', shortName: 'ss_' + part.toLowerCase().replace(/-/g, '_'),
+        description, descriptionKey: 'samples.ss.' + part.toLowerCase() + '.description', schema: 'IFC4X3_ADD2', size, format: 'model',
+      }, sha256 ? { remote: { url: SS + part + '.ifc', sha256, fileName: part + '.ifc' }, source: ssSource(false) } : { asset: 'presets/exempeldata/simple-scene-' + part.toLowerCase() + '.ifc', source: ssSource(true) });
+      return [
+        {
+          id: 'ac20-fzk-haus', name: 'AC20-FZK-Haus (KIT)', nameKey: 'samples.fzk.name', shortName: 'fzk_haus',
+          description: 'Ett litet hus i två våningar från Karlsruher Institut für Technologie, exporterat ur Archicad 20 i IFC4: väggar med skiktuppsättningar, bjälklag, tak, dörrar och fönster med typer, rum med rumsgränser och mängder. Namnen är tyska (Erdgeschoss, Dachgeschoss). Filen är oförändrad.',
+          descriptionKey: 'samples.fzk.description', schema: 'IFC4', size: 2570803, format: 'model', asset: 'presets/exempeldata/ac20-fzk-haus.ifc',
+          source: { kind: 'preset', publisher: 'Karlsruher Institut für Technologie (KIT), IAI', url: 'https://www.ifcwiki.org/index.php?title=KIT_IFC_Examples', license: 'Fri användning med källangivelse (KIT: "for unrestricted use")', licenseUrl: 'https://www.ifcwiki.org/index.php?title=Template:Example-Source',
+            attributionKey: 'samples.fzk.attribution', attribution: 'Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT); oförändrad' },
+        },
+        ss('Building-Structural', 'Simple-Scene: bärande konstruktion (IFC4X3)', 'Stommen till buildingSMART:s exempelhus i Simple-Scene: bärande väggar, balkar och infästningar med mängder i IFC4X3_ADD2, i samma georefererade scen (EPSG:32760) som de andra delarna, med typer, material och CCI-klassifikation. Geometrin är tessellerad ur SketchUp.', 185231),
+        ss('Building-Hvac', 'Simple-Scene: ventilation (IFC4X3)', 'Ventilationen i buildingSMART:s exempelhus i Simple-Scene: luftdon och utrustning i IFC4X3_ADD2, i samma georefererade scen som de andra delarna.', 111396),
+        ss('Infra-Road', 'Simple-Scene: väg (IFC4X3)', 'Vägen vid buildingSMART:s exempelhus i Simple-Scene som IfcRoad med vägdelar, beläggningslager (IfcCourse) och fyllning i IFC4X3_ADD2, i samma georefererade scen som huset.', 263800),
+        ss('Infra-Bridge', 'Simple-Scene: bro (IFC4X3)', 'Bron i buildingSMART:s Simple-Scene som IfcBridge med brodelar, balkar, pelare och fundament i IFC4X3_ADD2, i samma georefererade scen som huset.', 1739646),
+        ss('Building-Architecture', 'Simple-Scene: arkitektur (IFC4X3)', 'Huset i buildingSMART:s Simple-Scene i IFC4X3_ADD2: väggar, bjälklag, tak, dörrar, fönster och rum. Samma hus som Exempeldatas hus i Björreds vångar, här i sin egen scen.', 141965, '96e7103812b15b65eb1fd7802d36b9962833485dce5ead4f440bbf529530881d'),
+        ss('Building-Landscaping', 'Simple-Scene: tomtens mark (IFC4X3)', 'Tomten runt huset i buildingSMART:s Simple-Scene: mark och växter i IFC4X3_ADD2.', 1073991, '93253acebf6c2d9bfeb1300c3c8d2fdf663ea24746e5cddb8392aaf50f9a0ca8'),
+        ss('Infra-Rail', 'Simple-Scene: järnväg (IFC4X3)', 'Järnvägen i buildingSMART:s Simple-Scene som IfcRailway med spår, räler och banvall i IFC4X3_ADD2.', 161670, 'c9073051e17796b8b59f96cf268207f4011c08eedeaa791774480c33e9defbb3'),
+        ss('Infra-Plumbing', 'Simple-Scene: VA-ledningar (IFC4X3)', 'Vatten- och avloppsledningarna i buildingSMART:s Simple-Scene i IFC4X3_ADD2.', 350835, 'a6ac7a0f4c80c91f04a1a66b73899be064f9c3992b2e886c92f0e3145c0ca50f'),
+        ss('Infra-Electrical', 'Simple-Scene: el (IFC4X3)', 'Elen i buildingSMART:s Simple-Scene i IFC4X3_ADD2.', 120043, '39eebb4612c303e5db5adbab54cdf31ab5f04e02b1887ee49953257fa903a544'),
+        ss('Infra-Landscaping', 'Simple-Scene: terräng (IFC4X3)', 'Terrängen runt buildingSMART:s Simple-Scene med växter och skyltar i IFC4X3_ADD2.', 2348837, '378f25564c4fc969225370e322e8ec0d16ce52239e68dd5572e4681879e33fca'),
+        {
+          id: 'old-faithful-interchange', name: 'Old Faithful Interchange (påhittad, IFC4X3)', nameKey: 'samples.oldfaithful.name', shortName: 'old_faithful',
+          description: 'En påhittad modell av en trafikplats med bro i Yellowstone, genererad med IfcOpenShell ur öppna data: 11 IfcAlignment, IfcRoad med vägdelar och beläggningslager, en IfcBridge, georeferens (EPSG:26912) och klassifikation mot bSDD. Filhuvudet anger National Park Service som upphov, men modellen är varken framtagen eller godkänd av myndigheten.',
+          descriptionKey: 'samples.oldfaithful.description', schema: 'IFC4X3_ADD2', size: 2536696, format: 'model',
+          remote: { url: CS + 'IFC%204.3.2.0%20(IFC%204.3)/old_faithful_interchange/old_faithful_interchange_4x3.ifc', sha256: '481e161508c1f145f23ae0aed9857564b9b494c25c9e831e998b93908f1b1239', fileName: 'old_faithful_interchange_4x3.ifc' },
+          source: { kind: 'preset', publisher: 'buildingSMART Community Sample Test Files (Old Faithful Interchange)', url: CS_PAGE + 'IFC%204.3.2.0%20(IFC%204.3)/old_faithful_interchange', license: 'MIT', licenseUrl: CS_BLOB + 'IFC%204.3.2.0%20(IFC%204.3)/old_faithful_interchange/README.md',
+            attributionKey: 'samples.oldfaithful.attribution', attribution: 'Old Faithful Interchange, buildingSMART Community Sample Test Files, MIT License; terräng USGS 3DEP, broregister FHWA NBI, vägar och marktäcke © OpenStreetMap contributors (ODbL). Påhittad modell, inte framtagen eller godkänd av National Park Service; oförändrad' },
+        },
+        {
+          id: 'chesapeake-bay-bridge-tunnel', name: 'Chesapeake Bay Bridge-Tunnel (påhittad, IFC4X3, 25 MB)', nameKey: 'samples.chesapeake.name', shortName: 'chesapeake',
+          description: 'En stor påhittad modell av bro- och tunnelförbindelsen över Chesapeake Bay, genererad med IfcOpenShell: 17 553 element, alla med typ, två linjeföringar och georeferens. Den har avsiktliga fel i sina data (platshållarvärden, motstridiga tillståndsklasser, fel typer och mängder som saknas) och passar därför för Kontrollera, inte som förebild. Den är varken framtagen eller godkänd av förbindelsens ägare eller myndigheterna.',
+          descriptionKey: 'samples.chesapeake.description', schema: 'IFC4X3_ADD2', size: 26280215, format: 'model',
+          remote: { url: CS + 'IFC%204.3.2.0%20(IFC%204.3)/Chesapeake%20Bay%20Bridge-Tunnel%20IFC%20Model/chesapeake_bay_bridge_tunnel_4x3.ifc', sha256: 'b7fcf20aa8f977aa66ea38e0d11ef982967103f76312841d9fe0ccd5f5d1158f', fileName: 'chesapeake_bay_bridge_tunnel_4x3.ifc' },
+          source: { kind: 'preset', publisher: 'buildingSMART Community Sample Test Files (Chesapeake Bay Bridge-Tunnel)', url: CS_PAGE + 'IFC%204.3.2.0%20(IFC%204.3)/Chesapeake%20Bay%20Bridge-Tunnel%20IFC%20Model', license: 'MIT', licenseUrl: CS_BLOB + 'IFC%204.3.2.0%20(IFC%204.3)/Chesapeake%20Bay%20Bridge-Tunnel%20IFC%20Model/LICENSE',
+            attributionKey: 'samples.chesapeake.attribution', attribution: 'Copyright (c) 2026 buildingSMART Community Projects, MIT License; geometri efter offentliga uppgifter och © OpenStreetMap contributors (ODbL). Påhittad modell med avsiktliga datafel; oförändrad' },
+        },
+        {
+          id: 'gymzaal-amersfoort', name: 'Gymzaal Amersfoort (IFC4)', nameKey: 'samples.gymzaal.name', shortName: 'gymzaal',
+          description: 'En idrottshall i Amersfoort, exporterad ur Revit 2020 i IFC4 för att visa georeferens: IfcMapConversion till Amersfoort / RD New (EPSG:28992), 48 rum, många typer och Uniformat-klassifikation. IfcSite har kvar Revits standardläge, så modellen är ett bra provfall för georeferenskontroll. Filhuvudet har upphovspersonens namn och e-post som utgivaren publicerat dem.',
+          descriptionKey: 'samples.gymzaal.description', schema: 'IFC4', size: 2959580, format: 'model',
+          remote: { url: CS + 'IFC%204.0.2.1%20(IFC%204)/Example%20project%20location/example%20project%20location.ifc', sha256: '2c12c00c675e43fb872af8bec583c29e887e75a40c614d8585abcc2baf7590ed', fileName: 'example project location.ifc' },
+          source: { kind: 'preset', publisher: 'buildingSMART Community Sample Test Files (Example project location)', url: CS_PAGE + 'IFC%204.0.2.1%20(IFC%204)/Example%20project%20location', license: 'CC BY 4.0', licenseUrl: CS_BLOB + 'IFC%204.0.2.1%20(IFC%204)/Example%20project%20location/readme.md',
+            crs: 'Amersfoort / RD New (EPSG:28992)', attributionKey: 'samples.gymzaal.attribution', attribution: '(C) buildingSMART International Ltd., CC BY 4.0; oförändrad' },
+        },
+        {
+          id: 'ifcopenhouse', name: 'IfcOpenHouse (IFC4)', nameKey: 'samples.ifcopenhouse.name', shortName: 'ifcopenhouse',
+          description: 'Ett litet hus skrivet med ett IfcOpenShell-skript i IFC4: fyra väggar, en dörr och tre fönster med öppningar, tak och en NURBS-terräng; inga typer eller rum.',
+          descriptionKey: 'samples.ifcopenhouse.description', schema: 'IFC4', size: 1016090, format: 'model',
+          remote: { url: 'https://raw.githubusercontent.com/cvillagrasa/IfcOpenHouse/de9f2b725ed4b804e9c6ecab87d2b88a2ea0f2fd/ifc/IfcOpenHouse.ifc', sha256: '6e3bb9e0074b1c098c0074b4f8ea6036a5198b93deeb036df7c99ea73f1f0932', fileName: 'IfcOpenHouse.ifc' },
+          source: { kind: 'preset', publisher: 'IfcOpenHouse (GitHub)', url: 'https://github.com/cvillagrasa/IfcOpenHouse/tree/de9f2b725ed4b804e9c6ecab87d2b88a2ea0f2fd', license: 'Apache-2.0', licenseUrl: 'https://github.com/cvillagrasa/IfcOpenHouse/blob/de9f2b725ed4b804e9c6ecab87d2b88a2ea0f2fd/LICENSE',
+            attributionKey: 'samples.ifcopenhouse.attribution', attribution: 'IfcOpenHouse, Apache License 2.0; oförändrad' },
+        },
+        mirrored('kit-institute-var-2', 'kit/AC20-Institute-Var-2.ifc', 'AC20-Institute-Var-2 (KIT, 10 MB)', 'Ett kontor i fem våningar från Karlsruher Institut für Technologie, exporterat ur Archicad 20 i IFC4: 82 rum, 121 väggar, 77 dörrar, 206 fönster och 253 inredningsobjekt, med typer, skiktuppsättningar, rumsgränser och mängder. Namnen är tyska, och IfcSite heter "No real site". Filen är oförändrad.', 10934237, 'cfb2124497b25d9a72101075e84be0feb44ff669cb1bd3251be11efebeea945c', kitSource),
+        mirrored('kit-smiley-west', 'kit/AC-20-Smiley-West-10-Bldg.ifc', 'AC-20-Smiley-West (KIT, 6 MB)', 'Ett radhus i fem våningar från Karlsruher Institut für Technologie, exporterat ur Archicad 20 i IFC4: 140 rum, 281 väggar och 170 dörrar med typer, skiktuppsättningar, rumsgränser och tillverkaruppgifter. Filen är oförändrad.', 6109213, '26734e67bdc0fd2ab30cb560bddc279a0a4f23eb4d28861509524e4bbe201c48', kitSource),
+        mirrored('bim4lca-ark-housing-timber', 'bim4lca/ARK_NordicLCA_Housing_Timber_As-built_Archicad.ifc', 'BIM4LCA: bostadshus i trä, arkitektur (IFC4, 11 MB)', 'Ett påhittat finskt flerbostadshus i trä i åtta våningar, ritat i Archicad 27 enligt de finska specifikationerna: 135 rum, 322 väggar, 72 dörrar och 65 fönster med typer, klassifikation (TALO 2000, RAVA3Pro och Rakennusluokitus 2018), georeferens i EPSG:3879 och miljöindikatorer. Den mest kompletta av exempelmodellerna.', 11469393, '4ee7ebc8a960ffb930349d14fb6c47fa912000781b469e45d17618ecbb31732d', lcaSource),
+        mirrored('bim4lca-struc-housing-timber', 'bim4lca/STRUC_NordicLCA_Housing_Timber_BuildingPermit.ifc', 'BIM4LCA: bostadshus i trä, konstruktion (IFC4)', 'Stommen till samma bostadshus ur Tekla 2023: 779 väggar, 685 balkar, 62 pelare och 15 fundament med typer och profiluppsättningar. Den saknar georeferens och har en enda våning.', 1926780, '26aad2086dc1b7328f2dfde9f088f35d4db743aef5346a7d8e921e5e2d37904f', lcaSource),
+        mirrored('bim4lca-ele-housing-timber', 'bim4lca/ELE_NordicLCA_Housing_Timber_BuildingPermit.ifc', 'BIM4LCA: bostadshus i trä, el (IFC4)', 'Elen i samma bostadshus: sju våningar, 198 armaturer och fem elsystem med typer och finska egenskapsuppsättningar. Egenskapsuppsättningen ModelAuthorAndLicenseData har ett namn och en e-postadress som är påhittade.', 1440329, 'f9d60d9facd0d3bfbb3066e0797fce16763134bcadb4510f3f66a4ac44ef915d', lcaSource),
+        mirrored('bim4lca-struc-office-concrete', 'bim4lca/STRUC_NordicLCA_Office_Concrete_BuildingPermit.ifc', 'BIM4LCA: kontorshus i betong, konstruktion (IFC4)', 'Prefabstommen till ett påhittat finskt kontorshus i betong ur Tekla 2023, med typer, profiluppsättningar och öppningar.', 3244855, 'c36f33de483c6c0aa9917d281dbbdff0727ca051c586922463277e59fd59801b', lcaSource),
+        mirrored('bim4lca-struc-office-timber', 'bim4lca/STRUC_NordicLCA_Office_Timber_BuildingPermit.ifc', 'BIM4LCA: kontorshus i trä, konstruktion (IFC4)', 'Stommen till samma påhittade kontorshus i trä ur Tekla 2023, med typer, profiluppsättningar och öppningar.', 2459650, '3beff5c872c55184e0747e5c5faf17bbb5cd6877d8a26a653c4be98a3bf7c25d', lcaSource),
+        mirrored('bim4lca-ark-office-terrain', 'bim4lca/ARK_NordicLCA_Office_Terrain_Concrete_BuildingPermit_Archicad.ifc', 'BIM4LCA: kontorets terräng (IFC4)', 'Terrängen till BIM4LCA:s kontorshus, ur Archicad.', 190787, '525511ba8c6fab0df2c6eca302cffd85320da1806180c2d3d7eeb5d4ec37f5b1', lcaSource),
+      ];
+    })(),
     /** Snippets offered in the R console; labels are i18n keys, datasets are referred to by short name. */
     rSnippets: [
       { labelKey: 'snippet.list', code: 'dm_list()' },
