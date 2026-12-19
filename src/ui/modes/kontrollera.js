@@ -41,7 +41,7 @@
     const FACINGS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     /** The checks of the class report (python/dataspatium.py `_ifc_class_report`), in the card's order. */
     const CLASS_CHECKS = ['proxies', 'userdefined', 'untyped', 'type_conflicts', 'outside'];
-    const NATIVE_CHECKS = ['status', 'classification', 'material', 'land', 'georef'];
+    const NATIVE_CHECKS = ['status', 'classification', 'material', 'land', 'georef', 'own_sets', 'groups', 'styles', 'templates', 'leftovers', 'structure', 'hand', 'people', 'names'];
     /** The checks of the basic requirements (python/dataspatium.py `_ifc_basics`), in the card's order, and the badge per status. */
     const BASICS_CHECKS = ['header', 'crs', 'names', 'rooms', 'psets', 'units'];
     const BASICS_BADGE = { ok: 'ok', warn: 'warn', fail: 'error' };
@@ -532,7 +532,11 @@
        * The card Native IFC (PLAN 28 step 4, phase 5 of modelling; the study's idea 8): what the model writes in a way of its own where
        * IFC has a place, read by the wheel (data/ifc-ops.nativeReportOf) on the button. Each check shows its count, the rule and the
        * first examples; the steps that write it IFC's way go to the model's change set in Bearbeta, where the person previews and
-       * approves them as any other step. The properties of the model's own stay.
+       * approves them as any other step. The properties of the model's own stay. Since K8 of the Bonsai course (PLAN 15 i) it also finds
+       * a program's own sets (EPset_, BBIM_) with IFC's place, groups and styles that carry a program's data, label templates,
+       * leftovers, structure that IFC keeps otherwise, door types of the wrong hand, personal data and repeated programs in the owner
+       * history, and specification text in material names; steps exist for the leftover types (purge_unused) and the hand
+       * (edit_fill_type).
        */
       function nativeCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'native' });
@@ -553,7 +557,9 @@
             h('p', { class: 'dm-help dm-xs', text: t('kontrollera.native.' + key + '.help') + (c.rule ? ` (${c.rule})` : '') }),
             n ? h('ul', { class: 'dm-stack-xs' }, (c.examples || []).slice(0, SHOWN).map((x) => h('li', { class: 'dm-small', 'data-native-example': String(x.id), text: line(x) }))) : null,
             n > SHOWN ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(n - SHOWN) }) }) : null,
-            Number(c.unplaced) ? h('p', { class: 'dm-help dm-xs', 'data-native-unplaced': String(c.unplaced), text: t('kontrollera.native.' + key + '.unplaced', { n: i18n.formatNumber(Number(c.unplaced)) }) }) : null);
+            Number(c.unplaced) ? h('p', { class: 'dm-help dm-xs', 'data-native-unplaced': String(c.unplaced), text: t('kontrollera.native.' + key + '.unplaced', { n: i18n.formatNumber(Number(c.unplaced)) }) }) : null,
+            Number(c.spaces) ? h('p', { class: 'dm-help dm-xs', 'data-native-spaces': String(c.spaces), text: t('kontrollera.native.structure.spaces', { n: i18n.formatNumber(Number(c.spaces)) }) }) : null,
+            c.owner_histories != null ? h('p', { class: 'dm-help dm-xs', 'data-native-owners': String(c.owner_histories), text: t('kontrollera.native.people.facts', { owners: i18n.formatNumber(Number(c.owner_histories)), apps: i18n.formatNumber(Number(c.applications) || 0), distinct: i18n.formatNumber(Number(c.distinct_applications) || 0), addresses: i18n.formatNumber(Number(c.addresses) || 0) }) }) : null);
         }
         /** The steps to the model's change set in Bearbeta, as Python's dm_changeset hands its steps over. */
         function write(steps) {

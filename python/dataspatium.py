@@ -3479,14 +3479,157 @@ NATIVE_STATUS_WORDS = {"NEW": "NEW", "EXISTING": "EXISTING", "DEMOLISH": "DEMOLI
 NATIVE_STEP_IDS = 500  # the most ids of one step, the catalogue's max_ids
 
 
+# Where IFC keeps what a program's own property sets carry (the K8 checks of the Bonsai course, Dataspatium's PLAN 15 i); a set of
+# EPset_ or BBIM_ not listed has no place the app knows.
+NATIVE_OWN_SETS = {"EPset_Status": "Pset_*Common.Status", "EPset_Parametric": "IfcMaterialLayerSetUsage, IfcMaterialProfileSetUsage",
+                   "EPset_MapConversion": "IfcMapConversion", "EPset_ProjectedCRS": "IfcProjectedCRS",
+                   "EPset_Drawing": "IfcGeometricRepresentationSubContext (TargetView, TargetScale)",
+                   "EPset_Annotation": "IfcStyledItem, IfcTextLiteralWithExtent", "BBIM_Dimension": "IfcStyledItem, IfcTextLiteral",
+                   "BBIM_Array": "IfcRelDefinesByType", "BBIM_Linked_Aggregate": "IfcElementAssembly, IfcElementAssemblyType",
+                   "BBIM_Stair": "IfcStairFlight.NumberOfRisers, RiserHeight, TreadLength", "BBIM_Railing": "Pset_RailingCommon",
+                   "BBIM_Boolean": "IfcBooleanResult", "BBIM_Fitting": "IfcPipeFittingType, IfcDuctFittingType",
+                   "BBIM_Roof": "IfcRoof, IfcSlab ROOF (IfcRelAggregates)", "BBIM_Door": "IfcDoorLiningProperties, IfcDoorPanelProperties",
+                   "BBIM_Window": "IfcWindowLiningProperties, IfcWindowPanelProperties"}
+NATIVE_OWN_PREFIXES = ("EPset_", "BBIM_")
+# A door type's hand in its name (3480L, E3068R, a word LEFT or HÖGER) and in its OperationType.
+NATIVE_HAND_WORDS = {"L": "LEFT", "R": "RIGHT", "LEFT": "LEFT", "RIGHT": "RIGHT", "VÄNSTER": "LEFT", "HÖGER": "RIGHT", "VÄ": "LEFT", "HÖ": "RIGHT"}
+
+
+def _ifc_native_more(model, add, bucket):
+    """The checks of the Bonsai course's faults (K8, Dataspatium's PLAN 15 i) for _ifc_native_report: program sets (EPset_, BBIM_)
+    with IFC's place; groups that carry a program's data (BBIM_ names, JSON in Description); surface styles defined in another
+    program's file; label templates ({{Name}}) in place of values; leftovers (types without occurrences, elements without
+    representation or parts, ports without element, empty relationships); structure (an IfcRoof that is a body of its own, spaces
+    without boundaries, parts of an aggregate with a container of their own); door types whose name says the other hand than their
+    OperationType; personal data and repeated programs in the owner history; and specification text in material names. Returns the
+    buckets and the steps of the catalogue that exist for them: purge_unused for the types, edit_fill_type for a door type's hand."""
+    import re
+    import ifcopenshell.util.element as el
+    own_sets, groups, styles, templates = bucket("IfcPropertySet"), bucket("IfcGroup"), bucket("IfcSurfaceStyle"), bucket("IfcTextLiteral")
+    leftovers, structure, hand = bucket("purge_unused"), bucket("IfcRelAggregates, IfcRelSpaceBoundary"), bucket("OperationType")
+    people, names = bucket("IfcOwnerHistory"), bucket("IfcMaterial.Description")
+    steps = []
+    # Program sets, one example per set with the objects that carry it; sets the project library has a template for are the
+    # project's own and stay.
+    templated = {t.Name for t in model.by_type("IfcPropertySetTemplate")} if model.schema != "IFC2X3" else set()
+    carriers = {}
+    for rel in model.by_type("IfcRelDefinesByProperties"):
+        ps = rel.RelatingPropertyDefinition
+        name = getattr(ps, "Name", None) or ""
+        if name.startswith(NATIVE_OWN_PREFIXES) and name not in templated:
+            carriers.setdefault(name, []).extend(rel.RelatedObjects or ())
+    for t in model.by_type("IfcTypeObject"):
+        for ps in getattr(t, "HasPropertySets", None) or ():
+            name = getattr(ps, "Name", None) or ""
+            if name.startswith(NATIVE_OWN_PREFIXES) and name not in templated:
+                carriers.setdefault(name, []).append(t)
+    unknown = 0
+    for name, objs in sorted(carriers.items()):
+        place = NATIVE_OWN_SETS.get(name)
+        unknown += place is None
+        add(own_sets, objs[0], found="%s × %d" % (name, len(objs)), native=place)
+    own_sets["unplaced"] = unknown
+    # Groups that carry a program's data.
+    plain = [g for g in model.by_type("IfcGroup") if g.is_a() == "IfcGroup"]
+    for g in plain:
+        desc = str(g.Description or "").lstrip()
+        if str(g.Name or "").startswith(NATIVE_OWN_PREFIXES):
+            add(groups, g, found="IfcGroup.Name = %s" % g.Name, native=NATIVE_OWN_SETS.get(g.Name))
+        elif desc.startswith(("{", "[")):
+            add(groups, g, found="IfcGroup.Description = %s" % desc[:60])
+    # Surface styles defined in another program's file, one example per file.
+    seen = set()
+    for s in model.by_type("IfcExternallyDefinedSurfaceStyle"):
+        loc = str(getattr(s, "Location", None) or "")
+        if loc.lower().endswith((".ifc", ".ifcxml", ".ifczip")):
+            continue
+        if loc in seen:
+            styles["count"] += 1
+            continue
+        seen.add(loc)
+        owner = next((x for x in model.get_inverse(s) if x.is_a("IfcSurfaceStyle")), s)
+        add(styles, owner, found="IfcExternallyDefinedSurfaceStyle.Location = %s" % (loc[-60:] or "$"), native="IfcSurfaceStyleRendering")
+    # Label templates in place of values.
+    for lit in model.by_type("IfcTextLiteral"):
+        if "{{" in str(lit.Literal or ""):
+            add(templates, lit, found="IfcTextLiteral.Literal = %s" % str(lit.Literal)[:60], native="IfcTextLiteral.Literal")
+    # Leftovers: types without occurrences that no library declares (purge_unused removes them), elements without representation
+    # or parts, ports without element, relationships without objects.
+    declared = set()
+    for rel in (model.by_type("IfcRelDeclares") if model.schema != "IFC2X3" else ()):
+        if rel.RelatingContext.is_a("IfcProjectLibrary"):
+            declared.update(o.id() for o in rel.RelatedDefinitions or ())
+    unused = [t for t in model.by_type("IfcTypeProduct") if t.id() not in declared and not el.get_types(t)]
+    for t in unused:
+        add(leftovers, t, found="IfcRelDefinesByType = ()", native="purge_unused")
+    if unused:
+        steps.append({"tool": "purge_unused", "args": {"confirm": True}})
+    for e in model.by_type("IfcElement"):
+        if e.Representation is None and not e.is_a("IfcFeatureElement") and not getattr(e, "IsDecomposedBy", None):
+            add(leftovers, e, found="Representation = $")
+    if model.schema != "IFC2X3":
+        for p in model.by_type("IfcDistributionPort"):
+            if not getattr(p, "Nests", None) and not getattr(p, "ContainedIn", None) and not getattr(p, "ConnectedTo", None) and not getattr(p, "ConnectedFrom", None):
+                add(leftovers, p, found="Nests = ()")
+    for cls, attr in (("IfcRelNests", "RelatedObjects"), ("IfcRelAggregates", "RelatedObjects"), ("IfcRelContainedInSpatialStructure", "RelatedElements"),
+                      ("IfcRelDefinesByType", "RelatedObjects"), ("IfcRelAssociates", "RelatedObjects")):
+        for r in model.by_type(cls):
+            if not getattr(r, attr, None):
+                add(leftovers, r, found="%s = ()" % attr)
+    # Structure: a roof that is a body of its own instead of a whole of roof slabs, spaces without boundaries, and parts of an
+    # aggregate with a container of their own (IFC keeps the part in its whole alone).
+    for r in model.by_type("IfcRoof"):
+        if r.Representation is not None and not getattr(r, "IsDecomposedBy", None):
+            add(structure, r, found="IfcRoof.Representation", native="IfcSlab ROOF (IfcRelAggregates)")
+    bare = [s for s in model.by_type("IfcSpace") if not getattr(s, "BoundedBy", None)]
+    structure["spaces"] = len(bare)
+    for rel in model.by_type("IfcRelAggregates"):
+        if rel.RelatingObject.is_a("IfcElement"):
+            for part in rel.RelatedObjects or ():
+                if getattr(part, "ContainedInStructure", None):
+                    add(structure, part, found="ContainedInStructure", native="IfcRelAggregates")
+    # A door type whose name says the other hand than its OperationType, such as a copy mirrored as 3480L that kept
+    # SINGLE_SWING_RIGHT; edit_fill_type turns it (its geometry is made anew), when it has doors to take its size from.
+    for t in model.by_type("IfcDoorType" if model.schema != "IFC2X3" else "IfcDoorStyle"):
+        op = str(getattr(t, "OperationType", None) or "")
+        has = "LEFT" if op.endswith("LEFT") else "RIGHT" if op.endswith("RIGHT") else None
+        m = re.search(r"(?:\d|\b)(L|R)$|\b(LEFT|RIGHT|VÄNSTER|HÖGER|VÄ|HÖ)\b", str(t.Name or "").upper())
+        says = NATIVE_HAND_WORDS.get((m.group(1) or m.group(2))) if m else None
+        if has and says and has != says:
+            other = op[:-len(has)] + says
+            add(hand, t, found="%s.OperationType = %s" % (t.Name, op), native=other)
+            if el.get_types(t) and model.schema != "IFC2X3":
+                steps.append({"tool": "edit_fill_type", "args": {"type": t.GlobalId, "operation": other}})
+    # Personal data and repeated programs in the owner history.
+    for p in model.by_type("IfcPerson"):
+        filled = [a for a in ("Identification", "FamilyName", "GivenName", "MiddleNames") if getattr(p, a, None)]
+        if filled:
+            add(people, p, found="IfcPerson: " + ", ".join(filled))
+    addresses = model.by_type("IfcTelecomAddress") + model.by_type("IfcPostalAddress")
+    people["count"] += len(addresses)
+    apps = model.by_type("IfcApplication")
+    people.update(owner_histories=len(model.by_type("IfcOwnerHistory")), addresses=len(addresses), applications=len(apps),
+                  distinct_applications=len({(a.ApplicationIdentifier, a.Version, a.ApplicationFullName) for a in apps}))
+    if people["distinct_applications"] < people["applications"]:
+        people["count"] += people["applications"] - people["distinct_applications"]
+    # Specification text in material names: a line break or more than 80 characters.
+    for mat in model.by_type("IfcMaterial"):
+        text = str(mat.Name or "")
+        if "\n" in text or len(text) > 80:
+            add(names, mat, found="IfcMaterial.Name = %s" % text.replace("\n", " / ")[:60])
+    return {"own_sets": own_sets, "groups": groups, "styles": styles, "templates": templates, "leftovers": leftovers,
+            "structure": structure, "hand": hand, "people": people, "names": names}, steps
+
+
 def _ifc_native_report(model, limit=50):
     """What a model writes in a way of its own where IFC has a place of its own (Dataspatium's PLAN 28 step 4, phase 5 of modelling;
     the study's idea 8), each check with its count, examples and the steps of the catalogue that write it IFC's way: a status in a set
     of its own, such as Bonsai's EPset_Status, to Status in the class's Pset_*Common (set_properties); a classification as a text
     property, named after its system, to IfcClassificationReference (set_classification); a material as a text property to an
     IfcMaterial (assign); IfcSite's LandTitleNumber, which IFC4.3 deprecates, to Pset_LandRegistration.LandID (set_properties); and
-    georeferencing in properties without an IfcMapConversion, which only Placera på kartan writes (no step). What an element has IFC's
-    way already is left alone, and the properties of its own stay: removing them is the person's choice."""
+    georeferencing in properties without an IfcMapConversion, which only Placera på kartan writes (no step); and the checks of the
+    Bonsai course's faults (_ifc_native_more). What an element has IFC's way already is left alone, and the properties of its own
+    stay: removing them is the person's choice."""
     import re
     import ifcopenshell
     import ifcopenshell.util.element as el
@@ -3552,7 +3695,9 @@ def _ifc_native_report(model, limit=50):
             if not own(pset):
                 continue
             for name, value in props.items():
-                if name == "id" or value is None or isinstance(value, (list, dict)):
+                if isinstance(value, (list, tuple)) and len(value) == 1:
+                    value = value[0]  # an enumerated value, such as Bonsai's EPset_Status.Status
+                if name == "id" or value is None or isinstance(value, (list, tuple, dict)):
                     continue
                 k = key(name)
                 text = str(value).strip()
@@ -3606,8 +3751,9 @@ def _ifc_native_report(model, limit=50):
         steps += [{"tool": "assign", "args": {"ids": c, "storey": None, "material": name}} for c in chunks(ids)]
     for title, ids in sorted(groups.get("land", {}).items()):
         steps.append({"tool": "set_properties", "args": {"ids": ids, "pset": "Pset_LandRegistration", "properties": [{"name": "LandID", "value": title}]}})
-    return {"schema": schema, "status": dict(status, unplaced=unplaced["status"]), "classification": dict(classification, unplaced=unplaced["classification"]),
-            "material": material, "land": land, "georef": georef, "steps": steps}
+    more, more_steps = _ifc_native_more(model, add, bucket)
+    return dict({"schema": schema, "status": dict(status, unplaced=unplaced["status"]), "classification": dict(classification, unplaced=unplaced["classification"]),
+                 "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)
 
 
 def _ifc_native_report_file(in_file, out_file):

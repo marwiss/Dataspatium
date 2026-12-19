@@ -29,7 +29,8 @@
   const W11 = '0Dataspatium0000000011'; const W12 = '0Dataspatium0000000016'; const W21 = '0Dataspatium0000000026';
   const SLAB = '0Dataspatium0000000021'; const DOOR = '0Dataspatium0000000023'; const SITE = '0Dataspatium0000000002';
   /** The fixture model with what other programs write their own way: Bonsai's status on two walls, a CoClass code on the slab and a
-   * classification without its system on a third wall, a material as text on the door and an EPSG code on the site. */
+   * classification without its system on a third wall, a material as text on the door, an EPSG code on the site, Bonsai's
+   * EPset_Parametric on a wall and an unused door type named left whose OperationType says right (K8). */
   function ownWays() {
     const own = [
       "#9001=IFCPROPERTYSINGLEVALUE('Status',$,IFCLABEL('Befintlig'),$);",
@@ -47,6 +48,10 @@
       "#9013=IFCPROPERTYSINGLEVALUE('EPSG',$,IFCLABEL('3006'),$);",
       "#9014=IFCPROPERTYSET('3NativeGeoSet000000001',#1004,'SE-Prov_Geo',$,(#9013));",
       "#9015=IFCRELDEFINESBYPROPERTIES('3NativeGeoRel000000001',#1004,$,$,(#1020),#9014);",
+      "#9016=IFCPROPERTYSINGLEVALUE('LayerSetDirection',$,IFCLABEL('AXIS2'),$);",
+      "#9017=IFCPROPERTYSET('3NativeParamSet0000001',#1004,'EPset_Parametric',$,(#9016));",
+      "#9018=IFCRELDEFINESBYPROPERTIES('3NativeParamRel0000001',#1004,$,$,(#1060),#9017);",
+      "#9019=IFCDOORTYPE('3NativeHandType0000001',#1004,'D9L',$,$,$,$,$,$,.DOOR.,.SINGLE_SWING_RIGHT.,$,$);",
     ];
     const text = fixtures.ifcText({ walls: 2 });
     const end = text.lastIndexOf('ENDSEC;');
@@ -64,6 +69,9 @@
     material: { count: 1, rule: 'IfcRelAssociatesMaterial', examples: [{ id: 1107, ifc_class: 'IfcDoor', name: 'Dörr 1', found: 'SE-Prov_Data.Material = Ek' }] },
     land: { count: 0, rule: 'Pset_LandRegistration.LandID', examples: [] },
     georef: { count: 1, rule: 'IfcProjectedCRS and IfcMapConversion', examples: [{ id: 1020, ifc_class: 'IfcSite', name: 'Tomten', found: 'SE-Prov_Geo.EPSG = 3006' }] },
+    own_sets: { count: 1, rule: 'IfcPropertySet', unplaced: 0, examples: [{ id: 1060, ifc_class: 'IfcWall', name: 'Vägg 1.1', found: 'EPset_Parametric × 1', native: 'IfcMaterialLayerSetUsage, IfcMaterialProfileSetUsage' }] },
+    structure: { count: 0, rule: 'IfcRelAggregates, IfcRelSpaceBoundary', spaces: 3, examples: [] },
+    people: { count: 1, rule: 'IfcOwnerHistory', owner_histories: 1, applications: 1, distinct_applications: 1, addresses: 0, examples: [{ id: 1003, ifc_class: 'IfcPerson', found: 'IfcPerson: FamilyName' }] },
     steps: STEPS,
   };
 
@@ -86,7 +94,10 @@
       /** @type {HTMLElement} */ (card.querySelector('[data-native-run] button') || card.querySelector('[data-native-run]')).click();
       await waitFor(() => card.querySelector('[data-native-check="georef"]'), 5000, 'the checks');
       const counts = Array.from(card.querySelectorAll('[data-native-check]')).map((x) => [x.getAttribute('data-native-check'), x.getAttribute('data-native-count')]);
-      assert.deepEqual(counts, [['status', '2'], ['classification', '2'], ['material', '1'], ['land', '0'], ['georef', '1']], 'every check in order');
+      assert.deepEqual(counts, [['status', '2'], ['classification', '2'], ['material', '1'], ['land', '0'], ['georef', '1'], ['own_sets', '1'], ['groups', '0'], ['styles', '0'], ['templates', '0'], ['leftovers', '0'], ['structure', '0'], ['hand', '0'], ['people', '1'], ['names', '0']], 'every check in order, K8\'s after');
+      assert.ok(card.querySelector('[data-native-check="own_sets"]').textContent.includes('→ IfcMaterialLayerSetUsage'), 'where a program set\'s content goes');
+      assert.equal(card.querySelector('[data-native-spaces]').getAttribute('data-native-spaces'), '3', 'the spaces without boundaries');
+      assert.equal(card.querySelector('[data-native-owners]').getAttribute('data-native-owners'), '1', 'the owner history\'s facts');
       assert.ok(card.querySelector('[data-native-check="status"]').textContent.includes('→ Pset_WallCommon.Status = EXISTING'), 'where the status goes');
       assert.equal(card.querySelector('[data-native-unplaced]').getAttribute('data-native-unplaced'), '1', 'the classification without its system');
       assert.ok(card.querySelector('[data-native-check="georef"]').textContent.includes(t('kontrollera.native.georef.help')), 'georeferencing points to Placera på kartan');
@@ -118,7 +129,11 @@
     assert.equal(r.classification.unplaced, 1, 'no system, no step');
     assert.deepEqual(ids('material'), [DOOR], 'the door, which has no material; the slab\'s is IFC\'s already');
     assert.deepEqual(ids('georef'), [SITE]);
-    assert.deepEqual(r.steps, STEPS, 'the steps');
+    assert.deepEqual((r.own_sets.examples || []).map((x) => x.found.split(' ')[0]).sort(), ['EPset_Parametric', 'EPset_Status'], 'Bonsai\'s sets, each once');
+    assert.deepEqual(r.hand.examples.map((x) => [x.found, x.native]), [['D9L.OperationType = SINGLE_SWING_RIGHT', 'SINGLE_SWING_LEFT']], 'the door type named left but swinging right, without a step as it has no doors');
+    assert.ok(r.leftovers.examples.some((x) => x.guid === '3NativeHandType0000001'), 'the unused door type is a leftover');
+    assert.ok(r.people.count >= 1 && r.people.owner_histories >= 1, 'the fixture\'s person in the owner history');
+    assert.deepEqual(r.steps, [...STEPS, { tool: 'purge_unused', args: { confirm: true } }], 'the steps, the purge last');
     const cs = writeTools.create(meta.id);
     for (const step of r.steps) { const out = writeTools.call(cs, step.tool, step.args); assert.ok(out.ok, step.tool + ': ' + JSON.stringify(out)); }
     const preview = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
