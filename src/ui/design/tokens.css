@@ -133,6 +133,9 @@
   /* A library's types (ui/bearbeta/type-gallery): the least width of a type's picture in the grid, and the live view's height. */
   --dm-type-thumb-w: 96px;
   --dm-type-view-h: 220px;
+  /* The modelling tools' options row (ui/bearbeta/model-tools): the least width of a number field and of a select or text field. */
+  --dm-tool-field-min-w: 80px;
+  --dm-tool-select-min-w: 136px;
   --dm-z-sheet: 40;
   --dm-floating-max-h: 640px;
   --dm-z-drawer: 10;

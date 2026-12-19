@@ -412,6 +412,100 @@
     }
   }, 120000);
 
+  /**
+   * A storey in metres with what the course house's rebuild met: a wall and a strip footing on the same axis along x from 0 to 6, a
+   * cladding on the wall's right face extruded sideways (as the core's create_coverings makes it), a slab of 6 × 4 m, a floor
+   * covering of 2 × 2 m on it, and a stud that is a part of an assembly without a body of its own.
+   */
+  /** A STEP real: a whole number with its point. @param {number} v */
+  const real = (v) => (Number.isInteger(v) ? v + '.' : String(v));
+  const COURSE = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');", "FILE_NAME('kurs.ifc','2026-12-19T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('" + guid(1) + "',$,'Kurs',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);',
+    "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));', '#12=IFCDIRECTION((0.,0.,1.));',
+    "#20=IFCBUILDINGSTOREY('" + guid(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,0.);", '#21=IFCLOCALPLACEMENT($,#10);', '#22=IFCLOCALPLACEMENT(#21,#10);',
+    '#13=IFCCARTESIANPOINT((0.,0.));', '#14=IFCCARTESIANPOINT((6.,0.));', '#15=IFCPOLYLINE((#13,#14));', "#16=IFCSHAPEREPRESENTATION(#9,'Axis','Curve2D',(#15));",
+    // A rectangle profile x by y centred at (cx, cy), extruded straight up; each element's instances numbered from its own.
+    ...[[100, 'IFCWALL', 'Vägg', 3, 0, 6, 0.2, '.SOLIDWALL.', true], [110, 'IFCFOOTING', 'Sula', 3, 0, 6, 0.6, '.STRIP_FOOTING.', true], [120, 'IFCSLAB', 'Bjälklag', 3, 2, 6, 4, '.FLOOR.', false],
+      [130, 'IFCCOVERING', 'Golv', 1.5, 1.5, 2, 2, '.FLOORING.', false], [140, 'IFCMEMBER', 'Regel', 5, 3, 0.1, 0.1, '.STUD.', false]].flatMap(([n, cls, name, cx, cy, x, y, kind, axis]) => [
+      `#${n}=${cls}('${guid(n)}',$,'${name}',$,$,#22,#${n + 1},$,${kind});`, `#${n + 1}=IFCPRODUCTDEFINITIONSHAPE($,$,(${axis ? '#16,' : ''}#${n + 2}));`,
+      `#${n + 2}=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#${n + 3}));`, `#${n + 3}=IFCEXTRUDEDAREASOLID(#${n + 4},#10,#12,1.);`,
+      `#${n + 4}=IFCRECTANGLEPROFILEDEF(.AREA.,$,#${n + 5},${real(x)},${real(y)});`, `#${n + 5}=IFCAXIS2PLACEMENT2D(#${n + 6},$);`, `#${n + 6}=IFCCARTESIANPOINT((${real(cx)},${real(cy)}));`]),
+    // The cladding: its profile (along the wall, up) in a plane whose normal points to the wall's right, 2 cm thick.
+    "#50=IFCCOVERING('" + guid(50) + "',$,'Fasad',$,$,#22,#51,$,.CLADDING.);", '#51=IFCPRODUCTDEFINITIONSHAPE($,$,(#52));', "#52=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#53));",
+    '#53=IFCEXTRUDEDAREASOLID(#54,#57,#12,0.02);', '#54=IFCRECTANGLEPROFILEDEF(.AREA.,$,#55,6.,3.);', '#55=IFCAXIS2PLACEMENT2D(#56,$);', '#56=IFCCARTESIANPOINT((3.,1.5));',
+    '#57=IFCAXIS2PLACEMENT3D(#58,#59,#70);', '#58=IFCCARTESIANPOINT((0.,-0.1,0.));', '#59=IFCDIRECTION((0.,-1.,0.));', '#70=IFCDIRECTION((1.,0.,0.));',
+    "#80=IFCELEMENTASSEMBLY('" + guid(80) + "',$,'Ram',$,$,#22,$,$,.NOTDEFINED.,.USERDEFINED.);", "#81=IFCRELAGGREGATES('" + guid(81) + "',$,$,$,#80,(#140));",
+    "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(90) + "',$,$,$,(#100,#110,#50,#120,#130,#80),#20);",
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+
+  test('storey plan: the course house\'s rebuild — the hole tools take the wall, a slab and a covering are picked inside, a part chooses its whole, Esc and the storey let go of the marked', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    const plan = await step.plan(new TextEncoder().encode(COURSE));
+    const storey = plan.storeys[0];
+    const outline = (name) => storey.outlines.find((o) => o.name === name);
+    // (8) The cladding extruded sideways is read from its body, as the hull of its two faces seen from above.
+    assert.deepEqual(storey.unread, {}, 'nothing unread: ' + JSON.stringify(storey.unread));
+    const ring = outline('Fasad') && outline('Fasad').rings[0];
+    const box = ring ? [Math.min(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[1]))].map((v) => Math.round(v * 1000) / 1000) : null;
+    assert.deepEqual(box, [0, 6, -0.12, -0.1], 'along the wall, 2 cm on its right face');
+    // (4) The stud knows its whole; the assembly has no body, but is on the storey.
+    assert.equal(outline('Regel').whole, 80, 'the part names its whole');
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const chosen = [];
+    const view = await olStorey.create(el, storey, { onSelect: (id, how) => chosen.push([id, how || null]) });
+    const steps = [];
+    let marked = [];
+    const kept = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return {}; }, marked: () => marked, setMarked: (ids) => { kept.push(ids); marked = ids; } });
+    document.body.appendChild(bar.el);
+    const at = (q) => view.pixelOf(q);
+    try {
+      assert.ok(view.drawn().has(80), 'the whole counts as drawn through its part');
+      // (8) Inside: the slab where nothing smaller is, the floor covering inside it, the wall near its axis, the cladding at its face.
+      assert.equal(view.pickAt(...at([3, 3.5])), 120, 'the slab, clicked inside');
+      assert.equal(view.pickAt(...at([1.5, 1.5])), 130, 'the floor covering inside the slab');
+      assert.equal(view.pickAt(...at([3, -0.118])), 50, 'the cladding at the wall\'s face');
+      assert.equal(view.map.getLayers().item(0).getSource().getFeatures().find((ft) => ft.get('dmId') === 50).get('dmKind'), 'covering', 'drawn as a covering');
+      // (1) The hole tools: the wall on the footing's axis.
+      assert.equal(view.pickAt(...at([3, 0]), (type) => /^IfcWall/.test(type)), 100, 'with a wall asked for, the wall');
+      bar.use('window');
+      bar.tool.click(...at([3, 0.01]), {});
+      assert.deepEqual(steps.length && [steps[0][0], steps[0][1].wall_id], ['create_opening', 100], 'Fönster in the wall, not in the footing: ' + JSON.stringify(steps[0]));
+      bar.use('');
+      // (4) A part clicked, then again: its whole; Kopiera then copies the whole.
+      const part = at([5, 3]);
+      const click = (px) => view.map.dispatchEvent({ type: 'click', pixel: px, originalEvent: {} });
+      click(part);
+      assert.deepEqual(chosen[chosen.length - 1], [140, { whole: false, part: true }], 'the part, saying that it has a whole');
+      click(part);
+      assert.deepEqual(chosen[chosen.length - 1], [80, { whole: true, part: false }], 'clicked again: the whole');
+      click(part);
+      assert.equal(chosen[chosen.length - 1][0], 140, 'and once more the part');
+      marked = [80];
+      bar.use('copy');
+      bar.tool.click(...part, {});
+      assert.deepEqual(bar.state.group, [80], 'Kopiera takes the whole through its part');
+      bar.tool.click(...at([4, 3.5]), {}); bar.tool.click(...at([4, 2.5]), {});
+      const copy = steps[steps.length - 1];
+      assert.deepEqual([copy[0], copy[1].ids, copy[1].dx, copy[1].dy], ['copy_elements', [80], 0, -1], 'the whole copied with its parts: ' + JSON.stringify(copy));
+      // (3) A tool chosen keeps only the marked on the storey shown, and says how many it let go of.
+      marked = [100, 999];
+      bar.use('assembly');
+      assert.deepEqual([kept[kept.length - 1], bar.state.group], [[100], [100]], 'the element of another storey let go');
+      assert.equal(bar.el.querySelector('[data-model-tools-dropped]').textContent, t('model.edit.marked.dropped', { n: 1 }));
+      bar.use('');
+      // (3) Esc with no tool lets go of what is chosen in the plan.
+      click(at([3, 3.5]));
+      assert.equal(chosen[chosen.length - 1][0], 120);
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert.equal(chosen[chosen.length - 1][0], null, 'Esc lets go');
+    } finally { bar.destroy(); bar.el.remove(); view.destroy(); el.remove(); }
+  }, 30000);
+
   test('storey plan: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     created.length = 0;

@@ -63,6 +63,11 @@
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
+     * Whether an element of an IFC class takes Dörr's, Fönster's and Urtag's hole: a wall (IfcWall and its subclasses, as the core's
+     * create_opening takes them), never a footing or a slab along its axis. @param {string} type
+     */
+    const isHost = (type) => /^IfcWall/i.test(String(type || ''));
+    /**
      * The values of IFC's IfcElementAssemblyTypeEnum offered for an assembly in a building (Sammansättning, K3); USERDEFINED takes the
      * name typed as its ObjectType.
      */
@@ -201,14 +206,19 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
-     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
+     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D, setMarked: the
+     *   marked narrowed to those on the storey shown, when a tool is chosen or the storey changes
      */
     function create(options) {
       const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      /** Urtag's start along the wall, as typed (empty: where clicked), and its name. */
+      const recessAt = { at: '', name: '' };
+      /** How many marked elements on other storeys the last tool chosen or storey changed let go of, for the prompt. */
+      let dropped = 0;
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -241,6 +251,40 @@
         const a = onPlane(view.rayIfc(x, y), z); const b = onPlane(view.rayIfc(x + REACH_PX, y), z);
         const d = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : NaN;
         return Number.isFinite(d) && d > 0 ? Math.min(5, Math.max(0.002, d)) : REACH;
+      }
+      /**
+       * The elements on the storey the tools model on, by id: in plan those it draws (and the wholes of their parts), in 3D those of
+       * the storey's plan as data/ifc-step reads it; null when neither can say, and then every element counts.
+       * @returns {Set<any>|null}
+       */
+      function onStorey() {
+        const view = options.handle();
+        const name = storey() ? storey().name : '';
+        if (view && view.drawn && view.name === name) return view.drawn();
+        const plan = options.planOf ? options.planOf(name) : null;
+        if (!plan) return null;
+        const out = new Set();
+        for (const x of [...(plan.axes || []), ...(plan.outlines || []), ...(plan.fills || [])]) { out.add(x.id); if (x.whole !== undefined && x.whole !== null) out.add(x.whole); }
+        return out;
+      }
+      /**
+       * The marked elements on the storey shown: one marked on another storey is left out, since the core refuses a step across
+       * storeys (Sammansättning, Grundsula); a step of the change set (a ref) stays, as it was drawn on its storey.
+       */
+      function markedHere() {
+        const marked = options.marked ? options.marked() || [] : [];
+        const here = onStorey();
+        return here ? marked.filter((id) => typeof id === 'string' || here.has(id) || here.has(Number(id))) : marked.slice();
+      }
+      /**
+       * When a tool is chosen or the storey changes: the marked on other storeys are let go of (options.setMarked), and the prompt
+       * says how many; nothing marked elsewhere, nothing said.
+       */
+      function keepToStorey() {
+        const marked = options.marked ? options.marked() || [] : [];
+        const here = markedHere();
+        dropped = marked.length - here.length;
+        if (dropped > 0 && options.setMarked) options.setMarked(here);
       }
       /** The storey's segments for snapping in 3D (options.planOf: the plan data/ifc-step reads), in the storey's plane. */
       function segmentsNow() {
@@ -510,9 +554,13 @@
             const id = view && view.pickAt ? view.pickAt(x, y) : null;
             if (id) {
               // The marked elements go together when the one clicked is among them; else the one clicked alone.
-              const marked = options.marked ? options.marked() || [] : [];
+              const marked = markedHere();
+              // A part whose whole is marked (chosen through the part in plan): the whole goes, with its parts (copy_elements and
+              // transform_elements take an assembly's parts along).
+              const whole = view.wholeOf ? view.wholeOf(id) : null;
               s.picked = id;
-              s.group = marked.length > 1 && marked.some((m) => String(m) === String(id)) ? marked.slice() : [id];
+              s.group = whole !== null && marked.some((m) => String(m) === String(whole)) ? marked.slice()
+                : marked.length > 1 && marked.some((m) => String(m) === String(id)) ? marked.slice() : [id];
               if (view.select) view.select(s.group);
             }
             render();
@@ -684,7 +732,7 @@
         const id = view && view.pickAt ? view.pickAt(x, y) : null;
         if (!id) return;
         s.error = '';
-        const marked = options.marked ? options.marked() || [] : [];
+        const marked = markedHere();
         const group = marked.length > 1 && marked.some((m) => String(m) === String(id)) ? marked.slice() : [id];
         if (s.tool === 'footing') { const type = s.types.footing || null; add('create_footings', { ids: group, width: type ? null : s.footing.width, depth: type ? null : s.footing.depth, name: null, type }); return; }
         if (s.tool === 'flip' || s.tool === 'split') {
@@ -772,7 +820,8 @@
        */
       function opening(view, x, y) {
         if (!view || !view.axisOf) { s.error = t('model.edit.opening.plan'); return; }
-        const id = view.pickAt ? view.pickAt(x, y) : null;
+        // Only a wall takes the hole (create_opening's wall_id), so a footing or a slab along the wall's axis is passed over.
+        const id = view.pickAt ? view.pickAt(x, y, isHost) : null;
         const drafted = id ? null : view.draftAt ? view.draftAt(x, y) : null;
         const axis = id ? view.axisOf(id) : drafted ? drafted.pts : null;
         if (!axis || axis.length < 2) { s.error = t('model.edit.opening.nowall'); return; }
@@ -788,9 +837,18 @@
         const width = typed && typed.width > 0 ? typed.width : o.width;
         if (!(length >= width)) { s.error = t('model.edit.opening.narrow'); return; }
         const k = ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / length;
-        const offset = Math.min(length - width, Math.max(0, round(k - width / 2, s.grid > 0 ? s.grid : 0.1)));
-        // Urtag (K3): a recess of the depth given into the wall from the side given, left empty (IfcOpeningElement RECESS).
-        if (s.tool === 'recess') { add('create_opening', { wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, width: o.width, height: o.height, fill: null, depth: s.recess.depth, side: s.recess.side }); return; }
+        let offset = Math.min(length - width, Math.max(0, round(k - width / 2, s.grid > 0 ? s.grid : 0.1)));
+        // Urtag (K3): a recess of the depth given into the wall from the side given, left empty (IfcOpeningElement RECESS); its start
+        // along the wall exactly as typed, else centred on the click on the grid, and its name when given.
+        if (s.tool === 'recess') {
+          const typedAt = String(recessAt.at).trim() === '' ? NaN : numberOf(recessAt.at);
+          if (Number.isFinite(typedAt)) {
+            if (typedAt < 0 || typedAt + o.width > length + 1e-9) { s.error = t('model.edit.recess.at.outside', { length: i18n.formatNumber(Math.round(length * 1000) / 1000) }); return; }
+            offset = typedAt;
+          }
+          add('create_opening', { wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, width: o.width, height: o.height, fill: null, depth: s.recess.depth, side: s.recess.side, name: recessAt.name.trim() || null });
+          return;
+        }
         add('create_opening', Object.assign({ wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, fill: s.tool }, typed ? { type: typed.ref, width: null, height: null } : { width: o.width, height: o.height }));
       }
       /**
@@ -899,8 +957,10 @@
         if (next !== 'measure') s.kept = [];
         s.tool = next; s.error = '';
         if (!next) hideMark();
+        // What is marked on another storey stays behind, so that a tool never takes it along unseen (the prompt says so).
+        keepToStorey();
         // Sammansättning starts from the elements marked, as the other tools that take several do.
-        if (next === 'assembly' || next === 'covering') s.group = (options.marked ? options.marked() || [] : []).slice();
+        if (next === 'assembly' || next === 'covering') s.group = markedHere();
         const view = options.handle();
         if (view && view.setTool) view.setTool(next ? tool : null);
         if ((next === 'assembly' || next === 'covering') && view && view.select) view.select(s.group);
@@ -972,7 +1032,8 @@
       function coveringFields() {
         const c = s.covering;
         const n = s.group.length;
-        const list = typesOf('covering');
+        // Only the covering types of the kind chosen (their PredefinedType), and those that say none (NOTDEFINED), are offered.
+        const list = typesOf('covering').filter((x) => !x.predefined || x.predefined === 'NOTDEFINED' || x.predefined === c.kind);
         const typed = list.find((x) => x.ref === s.types.covering) || null;
         const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.covering.name'), value: c.name, inline: '', 'data-model-tools-covering-name': '' }));
         /** A cladding's lower or upper level in metres above the storey; empty for the wall's own (core 1.33.0). @param {'base'|'top'} key */
@@ -1004,6 +1065,15 @@
             render();
           } }),
         ].filter(Boolean);
+      }
+      /**
+       * Urtag's start along the wall, in metres from the wall's start, taken exactly as typed (no grid); empty puts the recess where the
+       * wall is clicked. A value that is no number, or below zero, is refused and the field shows the one kept.
+       */
+      function recessAtField() {
+        const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.recess.at'), inputmode: 'decimal', value: recessAt.at, inline: '', title: t('model.edit.recess.at.tip'), 'data-model-tools-recess-at': '' }));
+        input.addEventListener('change', () => { const v = String(input.value || '').trim(); if (!v || numberOf(v) >= 0) { recessAt.at = v; render(); } else input.value = recessAt.at; });
+        return input;
       }
       /** Kopiera's Vinkel in degrees, of either sign: the copy turns about the point it is taken from (copy_elements angle, about). */
       function angleField() {
@@ -1212,6 +1282,8 @@
           : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
           : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name')
           : s.tool === 'space' ? 'model.edit.space.pick' : s.tool === 'beam' ? (s.base ? 'model.edit.beam.second' : 'model.edit.beam.first') : s.tool === 'column' ? 'model.edit.column.pick' : 'model.edit.none';
+        // Urtag at a position typed says that the position counts, not the click.
+        const said = s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
         const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
         // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
@@ -1229,7 +1301,7 @@
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length || (s.tool === 'beam' && s.base) ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-model-toolgroup' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
             : h('div', { class: 'dm-model-toolgroup' }, h('span', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
               basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })));
@@ -1243,6 +1315,8 @@
           ...(s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
           s.tool === 'recess' ? num(t('model.edit.recess.depth'), s.recess.depth, { 'data-model-tools-recess-depth': '', title: t('model.edit.recess.depth.tip') }, (v) => { s.recess.depth = v; }) : null,
           s.tool === 'recess' ? basic.select(t('model.edit.recess.side'), ['left', 'right'].map((v) => ({ value: v, label: t('model.edit.recess.side.' + v) })), s.recess.side, (v) => { s.recess.side = v; }, { inline: '', title: t('model.edit.recess.side.tip'), 'data-model-tools-recess-side': '' }) : null,
+          s.tool === 'recess' ? recessAtField() : null,
+          s.tool === 'recess' ? textField(t('model.edit.recess.name'), recessAt, 'name', { title: t('model.edit.recess.name.tip'), 'data-model-tools-recess-name': '' }) : null,
           s.tool === 'array' ? countField() : null,
           ...(s.tool === 'assembly' ? assemblyFields() : []),
           ...(s.tool === 'covering' ? coveringFields() : []),
@@ -1265,10 +1339,11 @@
           s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null) ? exactRow() : null);
         // The prompt under the view (the status line of the CAD programs): what to click next, what the point snapped to, the measure.
         replace(promptEl,
-          h('span', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
+          h('span', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(said) }),
           POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '' }) : null,
           s.tool === 'measure' ? h('span', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
+          dropped > 0 ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-dropped': String(dropped), text: t('model.edit.marked.dropped', { n: dropped }) }) : null,
           s.error ? h('span', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
         // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
         const panels = [
@@ -1292,7 +1367,7 @@
         showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
-      function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
+      function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; keepToStorey(); render(); }
       /** The storey's plan was read anew (another version, a preview): its segments are read again for snapping in 3D. */
       function replanned() { planSegments = null; }
       /**

@@ -611,7 +611,11 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-toolgroup + .dm-model-toolgroup { padding-left: var(--dm-s-3); border-left: 1px solid var(--dm-border); }
 .dm-model-tooloptions { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface); }
 .dm-model-tooloptions[hidden] { display: none; }
-.dm-model-tooloptions > .dm-row-wrap { flex-wrap: nowrap; overflow-x: auto; }
+.dm-model-tooloptions > .dm-row-wrap { flex-wrap: wrap; }
+/* The tool's fields keep room for their values when the row is full: the row wraps onto a second line instead of squeezing them. */
+.dm-model-tooloptions :is(dm-input, dm-select)[inline] { flex: 0 0 auto; }
+.dm-model-tooloptions :is(dm-input, dm-select)[inline] .dm-field { min-width: var(--dm-tool-field-min-w); }
+.dm-model-tooloptions :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
 .dm-model-tooloptions-name { font-size: var(--dm-text-sm); white-space: nowrap; }
 .dm-model-toolhead > .dm-model-toolprompt { position: absolute; top: 100%; left: var(--dm-s-2); right: var(--dm-s-2); margin-top: var(--dm-s-2); pointer-events: none; }
 .dm-model-toolprompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); }

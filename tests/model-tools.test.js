@@ -1681,5 +1681,112 @@
     } finally { ifcOps.editInfoOf = real; await datasets.remove(lib.id); }
   }, 30000);
 
+  test('model tools: the hole tools take the wall, Urtag at a position typed and with a name, Ny typ with PredefinedType and layer roles that Beklädnad offers by kind, the options row wrapping, and a failed step in the core\'s own words (the course house)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const aiPanel = D.require('ui/bearbeta/ai-panel');
+    const ifcOps = D.require('data/ifc-ops');
+    const { t, i18n } = D.require('ui/base');
+    const cs = writeTools.create('course');
+    // A plan seen from above, a pixel a decimetre: the strip footing 44 and the wall 42 on the same axis along y = 0 from x 0 to 6;
+    // the footing comes first unless the tool asks for a wall.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y, accept) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? (accept && !accept('IfcFooting') ? (accept('IfcWall') ? 42 : null) : 44) : null),
+      axisOf: (id) => (id === 42 || id === 44 ? [[0, 0], [6, 0]] : null), snapNear: () => null, cornerNear: () => null,
+      select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const types = () => cs.ops.filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name, predefined: op.predefined_type || null }));
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), types });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => cs.ops[cs.ops.length - 1];
+    try {
+      // Dörr, Fönster and Urtag (1): the wall, never the footing along its axis.
+      bar.use('door');
+      bar.tool.click(32.3, 1, {});
+      assert.deepEqual([last().tool, last().wall_id, last().fill], ['create_opening', 42, 'door'], 'Dörr takes the wall, not the footing');
+      // Urtag (2): at the position typed, exactly, and with its name; empty again, centred on the click on the grid.
+      bar.use('recess');
+      set(q('[data-model-tools-recess-at]'), '1,234');
+      set(q('[data-model-tools-recess-name]'), 'Elcentral', 'input');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.recess.pick.at'), 'the prompt says the position counts');
+      bar.tool.click(50, 1, {});
+      assert.deepEqual([last().wall_id, last().fill, last().offset, last().name], [42, null, 1.234, 'Elcentral'], 'from 1.234 m, not rounded to the grid: ' + JSON.stringify(last()));
+      const n = cs.ops.length;
+      set(q('[data-model-tools-recess-at]'), '5.5');
+      bar.tool.click(50, 1, {});
+      assert.equal(cs.ops.length, n, 'a recess beyond the wall\'s end is refused');
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.recess.at.outside', { length: i18n.formatNumber(6) }));
+      set(q('[data-model-tools-recess-at]'), '');
+      set(q('[data-model-tools-recess-name]'), '', 'input');
+      bar.tool.click(32.3, 1, {});
+      assert.deepEqual([last().offset, last().name], [2.7, null], 'empty: where clicked, on the grid, and no name');
+
+      // The options row (7): it wraps instead of scrolling, and its fields keep room for their values.
+      bar.use('wall');
+      const row = /** @type {HTMLElement} */ (q('[data-model-tools-fields]'));
+      assert.equal(getComputedStyle(row).flexWrap, 'wrap', 'the row wraps');
+      const token = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+      assert.ok(token('--dm-tool-select-min-w') > 0 && token('--dm-tool-field-min-w') > 0, 'the widths are tokens');
+      assert.ok(parseFloat(getComputedStyle(q('[data-model-tools-line] .dm-field')).minWidth) >= token('--dm-tool-select-min-w'), 'a select keeps its least width');
+      assert.ok(parseFloat(getComputedStyle(q('[data-model-tools-thickness] .dm-field')).minWidth) >= token('--dm-tool-field-min-w'), 'a number field too');
+      bar.el.style.width = '420px';
+      assert.ok(row.scrollWidth <= row.clientWidth + 1, 'no scrolling sideways in a narrow pane');
+      bar.el.style.width = '';
+
+      // Ny typ (6): a PredefinedType per kind from the class's list, and a role per layer.
+      q('[data-model-tools-maker-toggle]').click();
+      const maker = () => q('[data-type-maker]');
+      const pre = () => /** @type {any} */ (maker().querySelector('[data-type-maker-predefined]'));
+      const values = () => pre().options.map((o) => o.value);
+      assert.ok(values().includes('SOLIDWALL') && values().includes('PARTITIONING') && !values().includes('STANDARD') && !values().includes('USERDEFINED'), 'a wall type\'s values: ' + values().join(', '));
+      set(maker().querySelector('[data-type-maker-kind]'), 'roof');
+      assert.ok(!pre(), 'a roof type is always ROOF');
+      set(maker().querySelector('[data-type-maker-kind]'), 'covering');
+      assert.ok(['FLOORING', 'CEILING', 'CLADDING'].every((v) => values().includes(v)), 'a covering type\'s values');
+      const covering = (name, kind, material, role) => {
+        set(maker().querySelector('[data-type-maker-name]'), name);
+        set(pre(), kind);
+        set(maker().querySelector('[data-type-maker-layer-material="0"]'), material);
+        set(maker().querySelector('[data-type-maker-layer-thickness="0"]'), 0.02);
+        set(maker().querySelector('[data-type-maker-layer-role="0"]'), role);
+        maker().querySelector('[data-type-maker-make]').click();
+        return last();
+      };
+      const floor = covering('Ekparkett', 'FLOORING', 'Ek', 'inner_finish');
+      assert.deepEqual([floor.tool, floor.kind, floor.predefined_type, floor.layers[0].role], ['define_type', 'covering', 'FLOORING', 'inner_finish'], JSON.stringify(floor));
+      const panel = covering('Panel', 'CLADDING', 'Gran', 'outer_finish');
+      assert.deepEqual([panel.predefined_type, panel.layers[0].role], ['CLADDING', 'outer_finish']);
+      // Beklädnad offers the covering types of the kind chosen only.
+      bar.use('covering');
+      const offered = () => /** @type {any} */ (q('[data-model-tools-type]')).options.map((o) => o.value).filter(Boolean);
+      assert.deepEqual(offered(), [floor.ref], 'a floor takes the flooring type');
+      set(q('[data-model-tools-covering-kind]'), 'CLADDING');
+      assert.deepEqual(offered(), [panel.ref], 'a cladding the cladding type');
+
+      // A failed preview (5): the core's own words with a Swedish lead and what to do; the traceback in the log only.
+      const tb = 'Traceback (most recent call last):\n  File "/home/pyodide/dataspatium.py", line 10, in _ifc_changeset\n    cs.apply(steps)\nDataspatiumError: step 2 (delete_elements): element 99 is not in the model';
+      assert.deepEqual(aiPanel.coreError(tb), { step: '2', tool: 'delete_elements', message: 'element 99 is not in the model' }, 'the step, its operation and the words');
+      assert.deepEqual(aiPanel.coreError('ValueError: bad\nDataspatiumError: no storey named X'), { step: '', tool: '', message: 'no storey named X' }, 'a last line without a step');
+      assert.equal(aiPanel.coreError('Nätverket svarar inte'), null, 'an error of the app is no traceback');
+      if (!ds) ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+      const logged = [];
+      const card = aiPanel.create({ shell: { log: (msg) => logged.push(msg) } }, { datasetId: ds.id, mode: 'change', preview: () => {}, changesApart: true });
+      const real = ifcOps.previewChangeset;
+      ifcOps.previewChangeset = async () => { throw new Error(tb); };
+      try {
+        card.add('delete_elements', { ids: [99], confirm: true });
+        await card.preview();
+        const shown = card.changesEl.querySelector('[data-changes-error]');
+        assert.equal(shown && shown.textContent, t('ai.change.err.step', { step: '2', tool: t('ai.tool.delete_elements'), error: 'element 99 is not in the model' }));
+        assert.ok(!/Traceback|DataspatiumError/.test(shown.textContent), 'no traceback in the card');
+        assert.ok(logged.some((m) => m.includes('Traceback')), 'the whole traceback in the log');
+      } finally { ifcOps.previewChangeset = real; card.destroy(); }
+      assert.ok(!/AI/.test(t('ai.change.findings', { n: 1 })), 'the validation text names no AI: ' + t('ai.change.findings', { n: 1 }));
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

@@ -89,7 +89,9 @@
      * Draws one storey's plan into an element and gives the view's handle.
      * @param {HTMLElement} el an element with a size
      * @param {{name: string, elevation: number|null, frame: any, axes: any[], outlines: any[]}} storey one storey of data/ifc-step's `plan`
-     * @param {{onSelect?: (id: number|null) => void, onHandle?: (id: number, end: string) => void}} [options] onHandle: a click on
+     * @param {{onSelect?: (id: number|null, how?: {whole: boolean, part: boolean}) => void, onHandle?: (id: number, end: string) => void}} [options] onSelect: the
+     *   element chosen by a click, `whole` when a part chosen was clicked again and its whole chosen, `part` when the one clicked is a
+     *   part of a whole; onHandle: a click on
      *   a handle at an end of the one element chosen (G7), which the tools take to move that end
      */
     async function create(el, storey, options = {}) {
@@ -104,6 +106,8 @@
       const styles = {
         outline: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.border, 0.35) }) }),
         space: new ol.style.Style({ stroke: stroke(tk.faint, 1, [4, 4]) }),
+        // A covering (a floor, a ceiling, a cladding): its outline from its body, lighter than the slab or wall it lies on.
+        covering: new ol.style.Style({ stroke: stroke(tk.muted, 1, [3, 3]), fill: new ol.style.Fill({ color: olMod.rgba(tk.border, 0.2) }) }),
         axis: new ol.style.Style({ stroke: stroke(tk.text, 1.5) }),
         chosen: new ol.style.Style({ stroke: stroke(tk.accent, 3), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.15) }) }),
         sketch: new ol.style.Style({ stroke: stroke(tk.accent, 2), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: tk.accent }) }) }),
@@ -125,8 +129,8 @@
         parcel: new ol.style.Style({ stroke: stroke(tk.text, 1, [8, 3]) }),
         building: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.22) }) }),
       };
-      const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); return ft; };
-      const outlines = new ol.source.Vector({ features: (storey.outlines || []).map((o) => feature(new ol.geom.Polygon(o.rings), o, /Space/.test(o.type) ? 'space' : 'outline')) });
+      const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); if (item.whole !== undefined && item.whole !== null) ft.set('dmWhole', item.whole); return ft; };
+      const outlines = new ol.source.Vector({ features: (storey.outlines || []).map((o) => feature(new ol.geom.Polygon(o.rings), o, /Space/.test(o.type) ? 'space' : /Covering/.test(o.type) ? 'covering' : 'outline')) });
       const axes = new ol.source.Vector({ features: (storey.axes || []).map((a) => feature(new ol.geom.LineString(a.pts), a, 'axis')) });
       const sketch = new ol.source.Vector();
       /** The storey's grid lines (IfcGridAxis), by their tags: drawn under the elements, snapped to, measured from. */
@@ -138,7 +142,8 @@
       const chosen = new Set();
       /** The handles at the chosen element's ends (G7). */
       const handles = new ol.source.Vector();
-      const styleOf = (ft) => (chosen.has(ft.get('dmId')) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
+      // A part is drawn chosen with its whole (an assembly chosen through a part, #4).
+      const styleOf = (ft) => (chosen.has(ft.get('dmId')) || (ft.get('dmWhole') !== undefined && chosen.has(ft.get('dmWhole'))) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
       /** A room of the change set: a dot at its point with its number or name beside it. */
       const roomStyle = (ft) => new ol.style.Style({ image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.35) }), stroke: stroke(tk.accent, 1.5) }),
         text: new ol.style.Text({ text: ft.get('dmLabel') || '', offsetY: -14, font: `600 12px ${tk.font}`, fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }), overflow: true }) });
@@ -174,9 +179,14 @@
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
         const grabbed = handleAt(e.pixel[0], e.pixel[1]);
         if (grabbed && options.onHandle) { options.onHandle(grabbed.id, grabbed.end); return; }
-        const id = pickAt(e.pixel[0], e.pixel[1]);
-        select(id ? [id] : []);
-        if (options.onSelect) options.onSelect(id);
+        let id = pickAt(e.pixel[0], e.pixel[1]);
+        // A part chosen and clicked again: its whole is chosen (an IfcElementAssembly, a roof), as in Bonsai and Revit; a click on
+        // the part once more chooses the part alone again.
+        const whole = id !== null ? wholeOf(id) : null;
+        const again = whole !== null && chosen.size === 1 && chosen.has(id);
+        if (again) id = whole;
+        select(id !== null ? [id] : []);
+        if (options.onSelect) options.onSelect(id, { whole: again, part: !again && whole !== null });
       });
       map.on('pointermove', (e) => { if (tool && tool.move && !e.dragging) tool.move(e.pixel[0], e.pixel[1], e.originalEvent); });
       // A handle dragged with the mouse (G7): pressed with no tool in use, it is grabbed as a click grabs it; dragged, the tool follows the pointer with its
@@ -204,7 +214,11 @@
         if (moved && tool) tool.click(e.pixel[0], e.pixel[1], e.originalEvent);
         return false;
       });
-      const onKey = (ev) => { if (tool && tool.key) tool.key(ev); };
+      // The keys go to the tool in use; with none, Esc lets go of what is chosen, as the view bar's Avmarkera does in 3D.
+      const onKey = (ev) => {
+        if (tool) { if (tool.key) tool.key(ev); return; }
+        if (ev.key === 'Escape' && chosen.size) { ev.preventDefault(); select([]); if (options.onSelect) options.onSelect(null); }
+      };
       el.addEventListener('keydown', onKey);
 
       /** The ray straight down through a point of the map, in the model's own coordinates. */
@@ -213,18 +227,34 @@
         const p = toWorld(frame, q, 1000);
         return { origin: p, direction: [0, 0, -1] };
       }
-      /** The element under a point of the map (an axis before an outline), or null. */
-      function pickAt(x, y) {
+      /**
+       * The element under a point of the map (an axis before an outline), or null. With `accept` only an element whose IFC class
+       * (as data/ifc-step names it, such as IfcWall) it takes counts, so that the hole tools find the wall and not the strip footing
+       * under it. @param {number} x @param {number} y @param {(type: string) => boolean} [accept]
+       */
+      function pickAt(x, y, accept) {
+        const ok = (ft) => ft.get('dmId') !== undefined && (!accept || accept(String(ft.get('dmType') || '')));
+        // An axis near the point first, so that a wall wins near its axis.
         let id = null;
-        map.forEachFeatureAtPixel([x, y], (ft) => { if (ft.get('dmId') === undefined) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() !== sketch && l.getSource() !== draft });
-        // A room is drawn by its edge only, so a click inside it, away from the elements, picks the room (as Revit's rooms; K4).
-        return id !== null ? id : spaceAt(x, y);
+        map.forEachFeatureAtPixel([x, y], (ft) => { if (!ok(ft)) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() === axes });
+        if (id !== null) return id;
+        // Then an outline whose edge is near the point or whose inside holds it, the smallest first: a wall's band before the slab it
+        // stands on, a floor covering before its slab, so that a slab or a covering is picked by a click anywhere inside it (#8).
+        const q = map.getCoordinateFromPixel([x, y]);
+        const found = new Set();
+        map.forEachFeatureAtPixel([x, y], (ft) => { if (ok(ft) && ft.get('dmKind') !== 'space') found.add(ft); return false; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() === outlines });
+        for (const ft of outlines.getFeatures()) if (ok(ft) && ft.get('dmKind') !== 'space' && ft.getGeometry().intersectsCoordinate(q)) found.add(ft);
+        const best = [...found].sort((a, b) => Math.abs(a.getGeometry().getArea()) - Math.abs(b.getGeometry().getArea()))[0];
+        if (best) return best.get('dmId');
+        // A room's edge, then a room by a click inside it, away from the elements (as Revit's rooms; K4).
+        map.forEachFeatureAtPixel([x, y], (ft) => { if (!ok(ft)) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() === outlines });
+        return id !== null ? id : spaceAt(x, y, accept);
       }
-      /** The room (IfcSpace) whose outline holds a point of the map, by its STEP id; null when none does. */
-      function spaceAt(x, y) {
+      /** The room (IfcSpace) whose outline holds a point of the map, by its STEP id; null when none does. @param {number} x @param {number} y @param {(type: string) => boolean} [accept] */
+      function spaceAt(x, y, accept) {
         const q = map.getCoordinateFromPixel([x, y]);
         for (const ft of outlines.getFeatures()) {
-          if (ft.get('dmKind') === 'space' && ft.get('dmId') !== undefined && ft.getGeometry().intersectsCoordinate(q)) return ft.get('dmId');
+          if (ft.get('dmKind') === 'space' && ft.get('dmId') !== undefined && (!accept || accept(String(ft.get('dmType') || ''))) && ft.getGeometry().intersectsCoordinate(q)) return ft.get('dmId');
         }
         return null;
       }
@@ -342,6 +372,11 @@
         }
         return best;
       }
+      /** The whole a part drawn in the plan is aggregated in (data/ifc-step's `whole`), by its STEP id; null for an element that is none. @param {number} id */
+      function wholeOf(id) {
+        for (const src of [axes, outlines]) for (const ft of src.getFeatures()) if (ft.get('dmId') === id && ft.get('dmWhole') !== undefined) return ft.get('dmWhole');
+        return null;
+      }
       /** An element's axis in the storey's plane, from its start to its end, or null when it has none drawn. @param {number} id */
       function axisOf(id) {
         const ft = axes.getFeatures().find((f) => f.get('dmId') === id);
@@ -396,10 +431,10 @@
       const pixelOf = (q) => { map.renderSync(); return map.getPixelFromCoordinate(q); };
       /** Where a point in the model's own coordinates is on the map, in CSS pixels from its top left (the snap's mark). @param {number[]} p */
       const screenOf = (p) => map.getPixelFromCoordinate(toPlan(frame, p));
-      /** The elements drawn in the plan, by id. */
-      const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
+      /** The elements drawn in the plan, by id, and the wholes their parts are aggregated in. */
+      const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).flatMap((ft) => (ft.get('dmWhole') !== undefined ? [ft.get('dmId'), ft.get('dmWhole')] : [ft.get('dmId')])));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedKinds, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, wholeOf, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedKinds, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

@@ -3,9 +3,11 @@
 /**
  * Ny typ under Modellera (K1, PLAN.md item 15 b, F574 a): a type of the change set made by hand, the same step as the AI's
  * (define_type in ai/write-tools). A wall, slab, roof or covering type gets its material layers, each a material, a thickness and
- * a category (IFC's IfcMaterialLayerSet on the type); a footing, column or beam type gets a material and a rectangle, its width and
- * depth (IfcMaterialProfileSet with an IfcRectangleProfileDef), which create_footings sweeps along the walls. The type then shows
- * under Typ for its tool. Doors, windows and curtain walls keep their types from a library or the AI for now.
+ * a category and a role (IFC's IfcMaterialLayerSet on the type, the role as IfcMaterialLayer.Category); a footing, column or beam
+ * type gets a material and a rectangle, its width and depth (IfcMaterialProfileSet with an IfcRectangleProfileDef), which
+ * create_footings sweeps along the walls. Every kind but a roof takes its PredefinedType from its class's list (a covering type's
+ * FLOORING, CEILING or CLADDING says which kind of Beklädnad offers it). The type then shows under Typ for its tool. Doors,
+ * windows and curtain walls keep their types from a library or the AI for now.
  */
 (function () {
   'use strict';
@@ -16,6 +18,21 @@
     const LAYERED = ['wall', 'slab', 'roof', 'covering'];
     const PROFILED = ['footing', 'column', 'beam'];
     const CATEGORIES = (modelOps.ENUMS && modelOps.ENUMS.material_categories) || ['concrete', 'steel', 'wood', 'brick', 'block', 'gypsum', 'glass'];
+    /** A layer's role (IfcMaterialLayer.Category), as define_type takes it: load-bearing, insulation, inner or outer finish. */
+    const ROLES = (modelOps.ENUMS && modelOps.ENUMS.layer_roles) || ['load_bearing', 'insulation', 'inner_finish', 'outer_finish'];
+    /**
+     * The PredefinedTypes offered per kind: the values of the type class's enumeration in IFC4 and IFC4X3 that the core's define_type
+     * takes (without USERDEFINED, which needs a name of its own, and the deprecated STANDARD and POLYGONAL of a wall); none chosen is
+     * the core's default (NOTDEFINED, FLOOR for a slab). A roof type is always ROOF, so it has none to choose.
+     */
+    const PREDEFINED = {
+      wall: ['SOLIDWALL', 'PARTITIONING', 'ELEMENTEDWALL', 'SHEAR', 'PARAPET', 'PLUMBINGWALL', 'MOVABLE'],
+      slab: ['FLOOR', 'BASESLAB', 'LANDING'],
+      covering: ['FLOORING', 'CEILING', 'CLADDING', 'ROOFING', 'INSULATION', 'MEMBRANE', 'MOLDING', 'SKIRTINGBOARD', 'SLEEVING', 'WRAPPING'],
+      footing: ['STRIP_FOOTING', 'PAD_FOOTING', 'PILE_CAP', 'FOOTING_BEAM', 'CAISSON_FOUNDATION'],
+      column: ['COLUMN', 'PILASTER'],
+      beam: ['BEAM', 'JOIST', 'LINTEL', 'HOLLOWCORE', 'SPANDREL', 'T_BEAM'],
+    };
 
     /**
      * The form. `add(tool, args)` puts a step in the change set and returns its result ({ref} or {error}); `onMade(kind, ref)` is
@@ -25,7 +42,7 @@
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-maker': '' });
       const start = options.kind && [...LAYERED, ...PROFILED].includes(options.kind()) ? options.kind() : 'wall';
-      const s = { kind: start, name: '', layers: [{ material: '', thickness: 0.2, category: '' }], material: '', category: '', x: 0.6, y: 0.4, error: '' };
+      const s = { kind: start, name: '', predefined: '', layers: [{ material: '', thickness: 0.2, category: '', role: '' }], material: '', category: '', x: 0.6, y: 0.4, error: '' };
       const field = (label, value, attr, onSet, number = false) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: String(value), inline: '' }, number ? { type: 'number', step: '0.01', min: '0.001' } : {}, attr)));
         input.addEventListener('change', () => {
@@ -35,15 +52,17 @@
         });
         return input;
       };
+      /** A layer's role: none, or one of ROLES. */
+      const role = (value, attr, onSet) => basic.select(t('model.typemaker.role'), [{ value: '', label: t('model.typemaker.role.none') }].concat(ROLES.map((r) => ({ value: r, label: t('model.typemaker.role.' + r) }))), value, onSet, Object.assign({ inline: '', title: t('model.typemaker.role.tip') }, attr));
       const category = (value, attr, onSet) => basic.select(t('model.typemaker.category'), [{ value: '', label: t('model.edit.props.unset') }].concat(CATEGORIES.map((c) => ({ value: c, label: t('element.edit.category.' + c) }))), value, onSet, Object.assign({ inline: '' }, attr));
       /** The step's arguments, or an error to show. */
       function args() {
         const name = s.name.trim();
         if (!name) return { error: t('model.typemaker.noname') };
-        const out = { kind: s.kind, name, layers: null, predefined_type: null, material: null, material_category: null, profile: null };
+        const out = { kind: s.kind, name, layers: null, predefined_type: PREDEFINED[s.kind] && PREDEFINED[s.kind].includes(s.predefined) ? s.predefined : null, material: null, material_category: null, profile: null };
         if (LAYERED.includes(s.kind)) {
           if (s.layers.some((l) => !l.material.trim())) return { error: t('model.typemaker.nomaterial') };
-          out.layers = s.layers.map((l) => ({ material: l.material.trim(), thickness: l.thickness, category: l.category || null, role: null }));
+          out.layers = s.layers.map((l) => ({ material: l.material.trim(), thickness: l.thickness, category: l.category || null, role: l.role || null }));
         } else {
           out.material = s.material.trim() || null;
           out.material_category = out.material && s.category ? s.category : null;
@@ -66,12 +85,14 @@
         replace(el,
           h('h4', { text: t('model.typemaker.open') }),
           h('div', { class: 'dm-row-wrap' },
-            basic.select(t('model.typemaker.kind'), [...LAYERED, ...PROFILED].map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { s.kind = v; s.error = ''; render(); }, { inline: '', 'data-type-maker-kind': '' }),
-            field(t('model.typemaker.name'), s.name, { 'data-type-maker-name': '' }, (v) => { s.name = v; })),
+            basic.select(t('model.typemaker.kind'), [...LAYERED, ...PROFILED].map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { s.kind = v; s.predefined = ''; s.error = ''; render(); }, { inline: '', 'data-type-maker-kind': '' }),
+            field(t('model.typemaker.name'), s.name, { 'data-type-maker-name': '' }, (v) => { s.name = v; }),
+            PREDEFINED[s.kind] ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(PREDEFINED[s.kind].map((v) => ({ value: v, label: t('model.typemaker.predefined.' + v) }))), s.predefined, (v) => { s.predefined = v; }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null),
           ...(layered ? s.layers.map((l, i) => h('div', { class: 'dm-row-wrap', 'data-type-maker-layer': String(i) },
             field(t('model.typemaker.material'), l.material, { 'data-type-maker-layer-material': String(i) }, (v) => { l.material = v; }),
             field(t('model.typemaker.thickness'), l.thickness, { 'data-type-maker-layer-thickness': String(i) }, (v) => { l.thickness = v; render(); }, true),
             category(l.category, { 'data-type-maker-layer-category': String(i) }, (v) => { l.category = v; }),
+            role(l.role, { 'data-type-maker-layer-role': String(i) }, (v) => { l.role = v; }),
             s.layers.length > 1 ? basic.button({ icon: 'x', size: 'sm', variant: 'ghost', title: t('model.typemaker.layer.remove'), 'aria-label': t('model.typemaker.layer.remove'), 'data-type-maker-layer-remove': String(i), onClick: () => { s.layers.splice(i, 1); render(); } }) : null)) : [
             h('div', { class: 'dm-row-wrap' },
               field(t('model.typemaker.material'), s.material, { 'data-type-maker-material': '' }, (v) => { s.material = v; }),
@@ -79,7 +100,7 @@
               field(t('model.typemaker.x.' + (s.kind === 'footing' ? 'footing' : 'member')), s.x, { 'data-type-maker-x': '' }, (v) => { s.x = v; }, true),
               field(t('model.typemaker.y.' + (s.kind === 'footing' ? 'footing' : 'member')), s.y, { 'data-type-maker-y': '' }, (v) => { s.y = v; }, true))]),
           h('div', { class: 'dm-row-wrap' },
-            layered ? basic.button({ label: t('model.typemaker.layer.add'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('model.typemaker.layer.add.tip'), 'data-type-maker-layer-add': '', onClick: () => { s.layers.push({ material: '', thickness: 0.1, category: '' }); render(); } }) : null,
+            layered ? basic.button({ label: t('model.typemaker.layer.add'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('model.typemaker.layer.add.tip'), 'data-type-maker-layer-add': '', onClick: () => { s.layers.push({ material: '', thickness: 0.1, category: '', role: '' }); render(); } }) : null,
             basic.button({ label: t('model.typemaker.make'), icon: 'check', size: 'sm', title: t('model.typemaker.make.tip'), 'data-type-maker-make': '', onClick: make }),
             layered ? h('span', { class: 'dm-help dm-xs', 'data-type-maker-total': '', text: t('model.typemaker.total', { thickness: i18n.formatNumber(Math.round(total * 10000) / 10000) }) }) : null),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-type-maker-error': '', text: s.error }) : null);
@@ -87,6 +108,6 @@
       render();
       return { el, state: s, render };
     }
-    return { create, LAYERED, PROFILED };
+    return { create, LAYERED, PROFILED, PREDEFINED, ROLES };
   });
 })();

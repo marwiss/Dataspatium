@@ -236,6 +236,9 @@
           ...[selects, search, isDxf() ? null : ghostBtn,
             // Both views fit from their view bar.
             ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
+            // Hela vyn and Avmarkera beside it, as the view bar has them in 3D: the plan has no view bar of its own.
+            ui.button({ label: t('model.fit.all'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.all.hint'), 'data-model-fit-all': '', onClick: () => { if (plan) plan.fit(); else fitAll(); } }),
+            ui.button({ label: t('viewbar.deselect'), icon: 'x', 'icon-only': true, title: t('model.deselect.hint'), 'data-model-deselect': '', onClick: () => { void selectElement(null, 'bar'); } }),
             isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
             isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
             isDxf() ? null : (siteBtn = ui.button({ label: t('model.site'), icon: 'map', 'icon-only': true, title: t('model.site.hint'), 'data-model-site-toggle': '', onClick: toggleSite })),
@@ -384,7 +387,7 @@
         D.require('data/type-library').typesOf(id).then((list) => {
           if (!ds || ds.id !== id) return;
           const next = list.filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind === 'roof' ? 'slab' : x.kind, name: x.name || null,
-            width: Array.isArray(x.layers) && x.layers.length ? x.layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0) : null, model: true }));
+            width: Array.isArray(x.layers) && x.layers.length ? x.layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0) : null, predefined: x.predefinedType || null, model: true }));
           const key = (l) => l.map((x) => `${x.ref}|${x.name}`).join(',');
           if (key(next) === key(modelTypes)) return;
           modelTypes = next;
@@ -405,7 +408,7 @@
        * the kind and name of the type in its library (data/type-library, once the library has been read). @param {any} op
        */
       function typeOfStep(op) {
-        if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null, profile: op.profile ? op.profile.profile : null };
+        if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null, profile: op.profile ? op.profile.profile : null, predefined: op.predefined_type || null };
         if (op.tool !== 'append_type' || !op.ref || !D.has('data/type-library')) return null;
         const found = D.require('data/type-library').typeIn(op.library, op.type);
         return found && found.kind ? { ref: op.ref, kind: found.kind === 'roof' ? 'slab' : found.kind, name: found.name || null, width: null } : null;
@@ -426,7 +429,8 @@
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned(facts().storeys || [], ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
-            datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta'),
+            // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
+            datasetId: () => (ds ? ds.id : null), marked: () => (plan ? s.picked.slice() : handle ? handle.marked() : (s.selected ? [s.selected] : [])), setMarked: keepMarked, onFetch: () => ctx.shell.activate('inhamta'),
             overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
             planOf: (name) => ((s.planRead && s.planRead.storeys) || []).find((x) => x.name === name) || null });
           if (s.plan) modelTools.setStorey(s.plan);
@@ -629,7 +633,8 @@
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
           replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
           // A handle at an end of the wall chosen opens the tools with Ändpunkter on that end (G7).
-          const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan'),
+          // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
+          const view = await olStorey.create(mapEl, storey, { onSelect: (id, how) => { void selectElement(id, 'plan'); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); },
             onHandle: (id, end) => toggleModelTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }) });
           if (stale() || s.plan !== storey.name) { view.destroy(); return; }
           plan = view;
@@ -980,6 +985,20 @@
         renderInspector();
       }
 
+      /**
+       * Only these of the marked stay marked: the modelling tools let go of what is marked on another storey when a tool is chosen or
+       * the storey changes, so that no step takes it along unseen. @param {Array<number|string>} ids
+       */
+      function keepMarked(ids) {
+        const keep = new Set((ids || []).map(String));
+        s.picked = s.picked.filter((id) => keep.has(String(id)));
+        s.stack = s.stack.filter((x) => keep.has(String(x.id)));
+        s.selected = s.picked.length ? s.picked[s.picked.length - 1] : null;
+        if (handle) handle.select(s.picked, { fit: false });
+        if (plan) plan.select(s.picked);
+        if (barEl) barEl.sync();
+        renderInspector();
+      }
       /** Markera med rektangel on or off: the next drag in the 3D view draws a rectangle; Esc or Markera turns it off. @param {boolean} on */
       function setBoxMode(on) {
         s.boxMode = !!on && !!handle;
