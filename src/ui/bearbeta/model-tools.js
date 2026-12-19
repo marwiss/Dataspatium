@@ -274,7 +274,7 @@
       const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
         // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
-        terrain: { margin: 30, width: '', cell: 1, busy: false }, cut: { id: '', from: 'draw', level: '' }, building: { name: '', elevation: 0, rotation: 0 },
+        terrain: { margin: 30, width: '', cell: 1, busy: false, note: '' }, cut: { id: '', from: 'draw', level: '' }, building: { name: '', elevation: 0, rotation: 0 },
         existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true }, plot: { kind: 'boundary', land_id: '', name: '' } };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
@@ -297,7 +297,11 @@
       /** The segments of the storey's plan for snapping in 3D, read once per storey. @type {{storey: string, segments: number[][][]}|null} */
       let planSegments = null;
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
-      const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
+      /** A storey as the tools and the steps name it: building/storey where storeys of two buildings share its name (K5). */
+      const keyOf = (x) => storeyKey(x, storeys());
+      const storey = () => { const list = storeys(); return list.find((x) => keyOf(x) === s.storey) || list.find((x) => x.name === s.storey) || list[0] || null; };
+      /** The storey the steps go on, by the name the core takes (storeyKey). */
+      const storeyArg = () => (storey() ? keyOf(storey()) : null);
       const frame = () => frameOf(storey());
       /** The ref of the last step made here (Ny byggnad's building, for Ny våning). @type {string|null} */
       let lastRef = null;
@@ -651,7 +655,7 @@
           const last = s.chain[s.chain.length - 1];
           if (last && (last[0] !== q[0] || last[1] !== q[1])) {
             const type = s.types.wall;
-            const args = Object.assign({ storey: storey() ? storey().name : null, start: last, end: q, thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
+            const args = Object.assign({ storey: storeyArg(), start: last, end: q, thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
             if (!add('create_wall', args)) { render(); return; }
             s.drawn.push(last);
           }
@@ -660,7 +664,7 @@
           // Rumsgräns (core 1.33.0): a chain of lines that bound rooms where no wall stands, as Revit's room separation lines.
           const last = s.chain[s.chain.length - 1];
           if (last && (last[0] !== q[0] || last[1] !== q[1])) {
-            if (!add('create_separation_line', { storey: storey() ? storey().name : null, start: last, end: q, name: null })) { render(); return; }
+            if (!add('create_separation_line', { storey: storeyArg(), start: last, end: q, name: null })) { render(); return; }
             s.drawn.push(last);
           }
           if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
@@ -712,7 +716,7 @@
           const first = s.outline[0];
           if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
             const type = s.types.slab;
-            if (add('create_slab', Object.assign({ storey: storey() ? storey().name : null, outline: s.outline.slice(), thickness: type ? null : s.slabThickness, type: type || null }, propsArgs(false)))) s.drawn.push(...s.outline);
+            if (add('create_slab', Object.assign({ storey: storeyArg(), outline: s.outline.slice(), thickness: type ? null : s.slabThickness, type: type || null }, propsArgs(false)))) s.drawn.push(...s.outline);
             s.outline = [];
           } else {
             const last = s.outline[s.outline.length - 1];
@@ -902,7 +906,7 @@
         const axes = axisOfFace(pts, (s.line === 'left' ? 1 : -1) * t / 2, closed);
         const type = s.types.wall;
         for (let i = 0; i + 1 < axes.length; i++) {
-          const args = Object.assign({ storey: storey() ? storey().name : null, start: axes[i], end: axes[i + 1], thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
+          const args = Object.assign({ storey: storeyArg(), start: axes[i], end: axes[i + 1], thickness: type ? null : s.thickness, height: s.height, base: s.bottom || null, type: type || null }, propsArgs(true));
           if (!add('create_wall', args)) break;
         }
         s.drawn.push(...pts);
@@ -1139,11 +1143,14 @@
       async function fetchTerrain() {
         const tr = s.terrain;
         if (tr.busy) return;
-        s.error = '';
+        s.error = ''; tr.note = '';
         tr.busy = true; render();
         try {
           const place = options.placement ? await options.placement() : null;
-          if (!place || place.from !== 'map' || typeof place.toTM !== 'function') { s.error = t('model.edit.terrain.noplace'); return; }
+          if (!place || (place.from !== 'map' && place.from !== 'site') || typeof place.toTM !== 'function') { s.error = t('model.edit.terrain.noplace'); return; }
+          // Only IfcSite's latitude and longitude (no map conversion): its reference point is the project's origin, turned by the
+          // model's TrueNorth when it has one, and RefElevation its zero; the place is approximate, which the prompt says.
+          if (place.from === 'site') tr.note = t('model.edit.terrain.approx');
           const [planUnderlay, geo] = await D.ensure(['kontrollera'], () => [D.require('data/plan-underlay'), D.require('data/geo')]);
           const fromTM = planUnderlay.fromTMOf(place);
           if (!fromTM) { s.error = t('model.edit.terrain.noplace'); return; }
@@ -1323,11 +1330,18 @@
       function addStorey() {
         const name = s.newStorey.name.trim();
         if (!name) { s.error = t('model.edit.storey.noname'); render(); return; }
-        if (storeys().some((x) => x.name === name)) { s.error = t('model.edit.storey.twin', { name }); render(); return; }
-        // The building the storey goes into, when the model or the change set has more than one (K5); none: the first.
-        const into = buildingsNow().find((x) => x.value === s.newStorey.building);
+        // The building the storey goes into, when the model or the change set has more than one (K5); none: the first. A name is
+        // refused only where that building has a storey of it already: storeys of two buildings may share one (building/storey).
+        const list = buildingsNow();
+        const into = list.find((x) => x.value === s.newStorey.building);
+        const first = options.buildings && (options.buildings() || []).length ? list[0].label : '';
+        const target = into && into.value ? (opsNow().find((op) => op && op.tool === 'create_building' && op.ref === into.value) || { name: into.value }).name : first;
+        const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+        if (storeys().some((x) => same(x.name, name) && same(x.building || first, target))) { s.error = t('model.edit.storey.twin', { name }); render(); return; }
         if (add('create_storeys_and_grid', Object.assign({ storeys: [{ name, elevation: s.newStorey.elevation }], grid: null }, into && into.value ? { building: into.value } : {}))) {
-          finish(); s.storey = name; s.storeyOpen = false; s.newStorey = { name: '', elevation: 0, building: s.newStorey.building };
+          finish();
+          const made = storeys().find((x) => x.planned && x.name === name && same(x.building || first, target));
+          s.storey = made ? keyOf(made) : name; s.storeyOpen = false; s.newStorey = { name: '', elevation: 0, building: s.newStorey.building };
         }
         render();
       }
@@ -1366,7 +1380,7 @@
       }
       function render() {
         const list = storeys();
-        if (!s.storey && list.length) s.storey = list[0].name;
+        if (!s.storey && list.length) s.storey = keyOf(list[0]);
         for (const kind of Object.keys(s.types)) {
           const list = typesOf(kind);
           const chosen = list.find((x) => x.ref === s.types[kind]);
@@ -1398,7 +1412,7 @@
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-model-toolgroup' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.planned ? t('model.edit.storey.planned', { name: x.name }) : x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && !(storey() || {}).planned) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x) })), storey() ? keyOf(storey()) : s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(storey().name); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
             : h('div', { class: 'dm-model-toolgroup' }, h('span', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
               basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })));
@@ -1436,6 +1450,7 @@
           POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '' }) : null,
           s.tool === 'measure' ? h('span', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
+          s.tool === 'terrain' && s.terrain.note ? h('span', { class: 'dm-warn dm-xs', 'data-model-tools-terrain-note': '', text: s.terrain.note }) : null,
           s.error ? h('span', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
         // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
         const panels = [
@@ -1459,7 +1474,7 @@
         showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
-      function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
+      function setStorey(name) { if (!name || name === s.storey || (storey() && storey().name === name && s.storey)) return; finish(); s.storey = name; render(); }
       /** The storey's plan was read anew (another version, a preview): its segments are read again for snapping in 3D. */
       function replanned() { planSegments = null; }
       /**
@@ -1478,26 +1493,41 @@
       return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
     }
     /**
+     * How the steps name a storey (K5): its name, or building/storey where a storey of another building has the same name, as the
+     * core asks then (a storey without a building known keeps its name). @param {any} x @param {any[]} list
+     */
+    function storeyKey(x, list) {
+      if (!x) return '';
+      const name = String(x.name || '');
+      const twin = x.building && (list || []).some((y) => y && y !== x && String(y.name || '').trim().toLowerCase() === name.trim().toLowerCase() && String(y.building || '') !== String(x.building));
+      return twin ? `${x.building}/${name}` : name;
+    }
+    /**
      * The model's storeys and then the change set's own (create_storeys_and_grid steps), marked planned, so that the tools model on
      * a storey the change set makes before it is approved (K1, F574 a).
-     * @param {any[]} list the model's storeys @param {any[]} ops the change set's steps @returns {any[]}
+     * Each planned storey carries the name of its building (K5): the change set's, one of the model's named, or `first`.
+     * @param {any[]} list the model's storeys @param {any[]} ops the change set's steps @param {string} [first] the model's first building's name
+     * @returns {any[]}
      */
-    function withPlanned(list, ops) {
+    function withPlanned(list, ops, first) {
       const out = list.slice();
+      const home = (x) => String((x && x.building) || first || '').trim().toLowerCase();
       for (const op of ops || []) {
         if (!op || op.tool !== 'create_storeys_and_grid') continue;
         // A storey of a building the change set makes (K5) lies in that building's plane: at its place, turned with it.
         const b = op.building !== undefined && op.building !== null ? (ops || []).find((x) => x && x.tool === 'create_building' && (x.ref === op.building || x.name === op.building)) : null;
+        // The building by its name: the change set's own, a building of the model named, or the first (`first`, when known).
+        const into = b ? b.name : typeof op.building === 'string' && !/^new-\d+$/.test(op.building) ? op.building : first || '';
         for (const x of op.storeys || []) {
-          if (!x || !x.name || out.some((y) => y && y.name === x.name)) continue;
+          if (!x || !x.name || out.some((y) => y && y.name === x.name && home(y) === String(into).trim().toLowerCase())) continue;
           const elevation = Number(x.elevation) || 0;
           const frame = b ? { origin: [Number(b.at && b.at[0]) || 0, Number(b.at && b.at[1]) || 0, (Number(b.elevation) || 0) + elevation], angle: (Number(b.rotation) || 0) * Math.PI / 180 } : null;
-          out.push(Object.assign({ name: x.name, elevation, planned: true }, frame ? { frame, building: b.name } : {}));
+          out.push(Object.assign({ name: x.name, elevation, planned: true }, frame ? { frame } : {}, into ? { building: into } : {}));
         }
       }
       return out;
     }
 
-    return { create, withPlanned, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
+    return { create, withPlanned, storeyKey, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
   });
 })();

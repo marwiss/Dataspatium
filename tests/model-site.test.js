@@ -39,6 +39,8 @@
     return { z, nx, ny, x0, y1, cell, tiles: 1 };
   }
   const near = (a, b, d = 0.0015) => Math.abs(a - b) <= d;
+  /** A field set as a person sets it. @param {Element} el @param {string} value @param {string} [kind] */
+  const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
 
   test('model site: Terräng reads the terrain model over the buildings and carries it into the project, as a grid without a turn and as triangles with one; a model off the map is told', async (assert) => {
     await D.ensure(['ai', 'kontrollera', 'api']);
@@ -228,6 +230,89 @@
       clicks([[10, 10], [70, 10], [70, 50], [10, 10]]);
       assert.deepEqual(last()[1].id, 77, 'cut by its id');
       assert.equal(cs.ops.length, 11, 'the write tools took it: ' + error());
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+  test('model site: Terräng on a model placed only by IfcSite\'s latitude and longitude takes its reference point as the origin and RefElevation as the zero, and says the place is approximate', async (assert) => {
+    await D.ensure(['ai', 'kontrollera', 'api']);
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const planCheck = D.require('data/plan-check');
+    const geo = D.require('data/geo');
+    const { t } = D.require('ui/base');
+    const heights = D.require('api/heights');
+    const realGrid = heights.grid;
+    // The terrain model stubbed over the box asked for: 15 m above the sea everywhere.
+    heights.grid = async (box) => {
+      const c = geo.wgs84ToSweref((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+      const nx = 6; const ny = 6;
+      return { z: new Float32Array(nx * ny).fill(15), nx, ny, x0: Math.round(c[0]) - 3, y1: Math.round(c[1]) + 3, cell: 1, tiles: 1 };
+    };
+    const text = ['ISO-10303-21;', 'HEADER;', "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+      "#40=IFCSITE('2YvctVUKr0kugbFTf53O9L',$,'Tomt',$,$,$,$,$,.ELEMENT.,(57,42,0,0),(11,58,0,0),12.,$,$);", 'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+    assert.equal((planCheck.placementOf(text) || {}).from, 'site', 'placed by the site alone');
+    const cs = writeTools.create('site-terrain');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const bar = tools.create({ handle: () => view, storeys: () => [{ name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } }], add: (name, args) => writeTools.call(cs, name, args), ops: () => cs.ops,
+      placement: async () => planCheck.placementOf(text), extent: () => ({ min: [0, 0, 0], max: [1, 1, 1] }) });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    try {
+      bar.use('terrain');
+      set(q('[data-model-tools-terrain-margin]'), '1');
+      /** @type {any} */ (q('[data-model-tools-terrain-fetch]')).querySelector('button').click();
+      await until(() => !bar.state.terrain.busy, 10000, 'the heights');
+      const op = cs.ops[0];
+      assert.equal(op && op.tool, 'create_terrain', 'the write tools took it: ' + (q('[data-model-tools-error]') || {}).textContent);
+      const pts = op.points || [];
+      assert.ok(pts.length === 36 && pts.every((p) => Math.abs(p[0]) < 10 && Math.abs(p[1]) < 10 && near(p[2], 3)), 'about the site\'s reference point, 3 m over RefElevation: ' + JSON.stringify(pts.slice(0, 3)));
+      assert.equal(q('[data-model-tools-terrain-note]').textContent, t('model.edit.terrain.approx'), 'the place is said to be approximate');
+    } finally { heights.grid = realGrid; bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
+  test('model site: storeys of one name in two buildings — Ny våning refuses a name only within its building, and the steps name the storey building/storey', async (assert) => {
+    await D.ensure(['ai']);
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('twins');
+    const model = [{ name: 'Plan 1', elevation: 0, building: 'Huset', frame: { origin: [0, 0, 0], angle: 0 } }];
+    assert.equal(tools.storeyKey(model[0], model), 'Plan 1', 'a name of its own stays a name');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => tools.withPlanned(model, cs.ops, 'Huset'), buildings: () => ['Huset'], ops: () => cs.ops,
+      add: (name, args) => { steps.push([name, JSON.parse(JSON.stringify(args))]); return writeTools.call(cs, name, args); } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const last = () => steps[steps.length - 1];
+    const error = () => (q('[data-model-tools-error]') || { textContent: '' }).textContent;
+    try {
+      bar.use('building');
+      set(q('[data-model-tools-building-name]'), 'Garage', 'input');
+      bar.tool.click(300, 0, {});
+      assert.equal(cs.ops.length, 1, 'the garage: ' + error());
+      /** @type {any} */ (q('[data-model-tools-storey-new]')).querySelector('button').click();
+      set(q('[data-model-tools-storey-name]'), 'Plan 1');
+      set(q('[data-model-tools-storey-building]'), '');
+      /** @type {any} */ (q('[data-model-tools-storey-add]')).querySelector('button').click();
+      assert.equal(error(), t('model.edit.storey.twin', { name: 'Plan 1' }), 'the house has a Plan 1 already');
+      assert.equal(cs.ops.length, 1, 'no step');
+      set(q('[data-model-tools-storey-building]'), 'new-1');
+      /** @type {any} */ (q('[data-model-tools-storey-add]')).querySelector('button').click();
+      assert.deepEqual(last(), ['create_storeys_and_grid', { storeys: [{ name: 'Plan 1', elevation: 0 }], grid: null, building: 'new-1' }], 'the garage may have one');
+      assert.equal(cs.ops.length, 2, 'the write tools took it: ' + error());
+      const options = Array.from(/** @type {any} */ (q('[data-model-tools-storey]')).options || []).map((o) => o.value);
+      assert.deepEqual(options, ['Huset/Plan 1', 'Garage/Plan 1'], 'both named building/storey: ' + JSON.stringify(options));
+      assert.equal(bar.state.storey, 'Garage/Plan 1', 'the tools model on the new one');
+      bar.use('wall');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
+      assert.equal(last()[0] === 'create_wall' && last()[1].storey, 'Garage/Plan 1', 'a wall on the garage\'s storey, by building/storey');
+      set(q('[data-model-tools-storey]'), 'Huset/Plan 1');
+      bar.use('wall'); bar.use('wall');
+      bar.tool.click(0, 50, {}); bar.tool.click(40, 50, {});
+      assert.equal(last()[1].storey, 'Huset/Plan 1', 'and on the house\'s');
+      // The write tools take a storey's name in another building, and a storey named building/storey.
+      assert.ok(!writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 2' }], building: 'Huset' }).error && !writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 2' }], building: 'new-1' }).error, 'Plan 2 in both buildings');
+      assert.equal(cs.ops.filter((op) => op.tool === 'create_wall').length, 2, 'both walls taken: ' + error());
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 })();

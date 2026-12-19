@@ -121,7 +121,7 @@
         ds = dataset;
         // The part asked for by the tabs (3D or Struktur, B-144); a drawing has no Struktur.
         { const want = options.subView ? options.subView() : null; if (want === '3d' || want === 'structure') s.view = want; if (isDxf()) s.view = '3d'; }
-        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTerrains = []; modelBuildings = null; modelTypesFor = dataset.id; }
+        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTerrains = []; modelBuildings = null; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
         if (modelTools) { loadModelTypes(); loadModelSite(); }
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -380,6 +380,8 @@
       /** The model's terrains (IfcGeographicElement) and the names of its buildings (IfcBuilding), for the site's tools (K5). */
       let modelTerrains = /** @type {Array<{id: number, name: string|null}>} */ ([]);
       let modelBuildings = /** @type {string[]|null} */ (null);
+      /** The building each of the model's storeys is in, by the storey's STEP id (IfcRelAggregates), when the model has buildings. */
+      let storeyBuildings = /** @type {Map<number, string>} */ (new Map());
       /** The model's file as text, its start (HEAD bytes), for its place on the map and its buildings. */
       async function modelHead() {
         const file = ds ? await model.original(ds.id) : null;
@@ -398,7 +400,16 @@
           if (!ds || ds.id !== id) return;
           modelTerrains = rows.map((r) => ({ id: Number(r.id), name: r.namn ? String(r.namn) : null }));
           // IfcBuilding's Name is its third attribute; a building without one is left out.
-          modelBuildings = Array.from(text.matchAll(/=\s*IFCBUILDING\s*\(\s*'[^']*'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gi), (m) => m[1].replace(/''/g, "'"));
+          const named = Array.from(text.matchAll(/#(\d+)\s*=\s*IFCBUILDING\s*\(\s*'[^']*'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gi), (m) => [Number(m[1]), m[2].replace(/''/g, "'")]);
+          modelBuildings = named.map((x) => x[1]);
+          // The storeys each building aggregates, so that two buildings' storeys of one name are told apart (building/storey).
+          const byId = new Map(named);
+          const next = new Map();
+          for (const m of text.matchAll(/=\s*IFCRELAGGREGATES\s*\((?:[^,]*,){4}\s*#(\d+)\s*,\s*\(([^)]*)\)\s*\)\s*;/gi)) {
+            const b = byId.get(Number(m[1]));
+            if (b !== undefined) for (const r of m[2].split(',')) { const id = Number(r.trim().replace('#', '')); if (id) next.set(id, b); }
+          }
+          storeyBuildings = next;
           if (modelTools) modelTools.render();
         })());
       }
@@ -448,7 +459,7 @@
           if (modelTools || !slots || !ds) return;
           if (ai && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
           session('change');
-          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned(facts().storeys || [], ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
+          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned((facts().storeys || []).map((x) => (storeyBuildings.has(Number(x.id)) ? Object.assign({}, x, { building: storeyBuildings.get(Number(x.id)) }) : x)), ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : [], modelBuildings && modelBuildings.length ? modelBuildings[0] : undefined), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
             datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta'),
