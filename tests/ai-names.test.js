@@ -148,6 +148,7 @@
     assert.ok(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(name[2]), 'the time in ISO 8601: ' + name[2]);
     assert.deepEqual([name[3], name[4], name[7]], ["''", "''", ''], 'no author, organisation or authorisation unless entered');
     assert.ok(name[5].startsWith('Dataspatium ' + D.version + ' (IfcOpenShell '), 'the preprocessor: ' + name[5]);
+    assert.ok(!name[5].includes('0.0.0') && /\(IfcOpenShell \d+\.\d+\.\d+/.test(name[5]), 'IfcOpenShell\'s own version, not the wheel module\'s 0.0.0: ' + name[5]);
     assert.equal(name[6], 'Dataspatium - Dataspatium - ' + D.version, 'the originating system in the form the validation service reads');
     assert.ok(/IFCSITE\('[^']*',\$,'Kommun Trakt 1:23',\$,\$,#\d+,\$,'Tomten',/.test(text), 'the site named after the property, with its long name');
     assert.ok(text.includes("'Pset_LandRegistration'") && text.includes("IFCPROPERTYSINGLEVALUE('LandID',$,IFCIDENTIFIER('Kommun Trakt 1:23'),$)"), 'the land id');
