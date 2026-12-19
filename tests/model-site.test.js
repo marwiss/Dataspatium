@@ -4,7 +4,7 @@
  * Tests for the site's modelling tools (Plats, K5, ui/bearbeta/model-tools): Terräng from a stubbed terrain model (api/heights grid,
  * nothing over the net) carried into the project by the model's map conversion, as a grid without a turn and as points and
  * triangles with one; Skär terrängen, Ny byggnad (and Ny våning in it), Befintlig byggnad and Fastighetsgräns from clicks in a plan
- * stubbed without a map, each step as the write tools accept it.
+ * stubbed without a map, each step as the write tools accept it; and Terräng from datasets of the workspace (data/terrain-source).
  */
 (function () {
   'use strict';
@@ -315,4 +315,213 @@
       assert.equal(cs.ops.filter((op) => op.tool === 'create_wall').length, 2, 'both walls taken: ' + error());
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
+
+  // ---- Terräng from a dataset of the workspace (data/terrain-source) ----------------------------------------------------------
+  /** A LandXML TIN over 4 × 4 points 10 m apart from (E0, N0) in SWEREF 99 TM, each 10 m above the sea plus i + j. */
+  function landXml() {
+    const pts = []; const faces = [];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) pts.push(`<P id="${j * 4 + i + 1}">${N0 + 10 * j} ${E0 + 10 * i} ${10 + i + j}</P>`);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = j * 4 + i + 1; faces.push(`<F>${a} ${a + 1} ${a + 5}</F>`, `<F>${a} ${a + 5} ${a + 4}</F>`); }
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2">
+  <Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter"/></Units>
+  <CoordinateSystem epsgCode="3006"/>
+  <Surfaces><Surface name="Mark"><Definition surfType="TIN"><Pnts>${pts.join('')}</Pnts><Faces>${faces.join('')}</Faces></Definition></Surface></Surfaces>
+</LandXML>`;
+  }
+  /** A LAS 1.2 file of point format 0 without a system: points {x, y, z, cls}. */
+  function lasFile(points) {
+    const rec = 20; const head = 227; const n = points.length;
+    const b = new Uint8Array(head + n * rec); const dv = new DataView(b.buffer);
+    'LASF'.split('').forEach((c, i) => { b[i] = c.charCodeAt(0); });
+    b[24] = 1; b[25] = 2;
+    dv.setUint16(94, head, true); dv.setUint32(96, head, true); dv.setUint32(100, 0, true); b[104] = 0; dv.setUint16(105, rec, true); dv.setUint32(107, n, true);
+    [0, 1, 2].forEach((k) => { dv.setFloat64(131 + k * 8, 0.001, true); dv.setFloat64(155 + k * 8, 0, true); });
+    const axis = (k) => points.map((p) => [p.x, p.y, p.z][k]);
+    [0, 1, 2].forEach((k) => { dv.setFloat64(179 + k * 16, Math.max(...axis(k)), true); dv.setFloat64(187 + k * 16, Math.min(...axis(k)), true); });
+    points.forEach((p, i) => {
+      const r = head + i * rec;
+      dv.setInt32(r, Math.round(p.x * 1000), true); dv.setInt32(r + 4, Math.round(p.y * 1000), true); dv.setInt32(r + 8, Math.round(p.z * 1000), true);
+      b[r + 14] = 0x09; b[r + 15] = p.cls;
+    });
+    return b;
+  }
+  /**
+   * An IFC4 model in millimetres without a map conversion: its site placed at (1, 2, 0) m, and on it a terrain 0.5 m up whose Body
+   * is an IfcPolygonalFaceSet of four squares over 3 × 3 points 10 m apart, each 1000 i + 250 j mm high.
+   */
+  function courseIfc() {
+    const pts = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) pts.push(`(${i * 10000}.,${j * 10000}.,${1000 * i + 250 * j}.)`);
+    return ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');", "FILE_NAME('kurs.ifc','2026-12-19T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+      "#1=IFCPROJECT('1xS3BCk291UvhgP2a6eflK',$,'Kurs',$,$,$,$,(#20),#10);", '#10=IFCUNITASSIGNMENT((#11));', '#11=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);',
+      "#20=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#21,$);", '#21=IFCAXIS2PLACEMENT3D(#22,$,$);', '#22=IFCCARTESIANPOINT((0.,0.,0.));',
+      "#30=IFCSITE('2xS3BCk291UvhgP2a6eflK',$,'Tomt',$,$,#31,$,$,.ELEMENT.,$,$,$,$,$);", '#31=IFCLOCALPLACEMENT($,#32);', '#32=IFCAXIS2PLACEMENT3D(#33,$,$);', '#33=IFCCARTESIANPOINT((1000.,2000.,0.));',
+      "#40=IFCRELAGGREGATES('3xS3BCk291UvhgP2a6eflK',$,$,$,#1,(#30));",
+      "#50=IFCGEOGRAPHICELEMENT('0xS3BCk291UvhgP2a6eflK',$,'Mark',$,$,#51,#54,$,.TERRAIN.);", '#51=IFCLOCALPLACEMENT(#31,#52);', '#52=IFCAXIS2PLACEMENT3D(#53,$,$);', '#53=IFCCARTESIANPOINT((0.,0.,500.));',
+      '#54=IFCPRODUCTDEFINITIONSHAPE($,$,(#55));', "#55=IFCSHAPEREPRESENTATION(#20,'Body','Tessellation',(#56));", '#56=IFCPOLYGONALFACESET(#57,.F.,(#60,#61,#62,#63),$);',
+      `#57=IFCCARTESIANPOINTLIST3D((${pts.join(',')}));`,
+      '#60=IFCINDEXEDPOLYGONALFACE((1,2,5,4));', '#61=IFCINDEXEDPOLYGONALFACE((2,3,6,5));', '#62=IFCINDEXEDPOLYGONALFACE((4,5,8,7));', '#63=IFCINDEXEDPOLYGONALFACE((5,6,9,8));',
+      "#70=IFCRELCONTAINEDINSPATIALSTRUCTURE('4xS3BCk291UvhgP2a6eflK',$,$,$,(#50),#30);", 'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+  }
+  /** A table of points x, y, z. @param {number[][]} rows @param {string} [crs] */
+  const pointTable = (name, rows, crs) => D.require('data/datasets').create({ name, columns: [{ name: 'x', type: 'real' }, { name: 'y', type: 'real' }, { name: 'z', type: 'real' }], rows, importOptions: crs ? { crs } : undefined });
+
+  test('model site: Terräng from a dataset (a LandXML surface, a table of x, y, z, a point cloud and another model\'s terrain) gives create_terrain as the write tools take it, georeferenced or local', async (assert) => {
+    await D.ensure(['ai', 'kontrollera', 'import']);
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const planCheck = D.require('data/plan-check');
+    const datasets = D.require('data/datasets');
+    const importer = D.require('io/import');
+    const { t, i18n } = D.require('ui/base');
+    const created = [];
+    let records = [];
+    const refresh = async () => { records = await datasets.list(); };
+    let text = placed('1.', '0.');
+    const cs = writeTools.create('terrain-source');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), ops: () => cs.ops, datasets: () => records,
+      placement: async () => planCheck.placementOf(text), extent: () => ({ min: [0, 0, 0], max: [10, 8, 6] }) });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const error = () => (q('[data-model-tools-error]') || { textContent: '' }).textContent;
+    const note = () => (q('[data-model-tools-terrain-note]') || { textContent: '' }).textContent;
+    const take = async (id) => {
+      bar.render();
+      set(q('[data-model-tools-terrain-source]'), id);
+      /** @type {any} */ (q('[data-model-tools-terrain-take]')).querySelector('button').click();
+      await until(() => !bar.state.terrain.busy, 20000, 'the terrain');
+      return cs.ops[cs.ops.length - 1];
+    };
+    try {
+      bar.use('terrain');
+      set(q('[data-model-tools-terrain-from]'), 'dataset');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.nodata'), 'no dataset to take it from yet');
+      assert.equal(q('[data-model-tools-terrain-fetch]'), null, 'the terrain model\'s button gives way to the dataset\'s');
+
+      // A LandXML surface in SWEREF 99 TM, the model placed by a map conversion: its own triangles, carried into the project.
+      const surface = await importer.run(new File([landXml()], 'mark.xml'), { model: true }, null, 'Mark');
+      created.push(surface.id);
+      await refresh();
+      bar.render();
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.hint.dataset'));
+      const tin = await take(surface.id);
+      assert.equal(error(), '', 'no error');
+      assert.ok(tin && tin.tool === 'create_terrain' && tin.grid === null && tin.points.length === 16 && tin.triangles.length === 18, 'the TIN as it is: ' + JSON.stringify(tin && [tin.points.length, tin.triangles.length]));
+      assert.equal(tin.name, 'Mark', 'named by the dataset');
+      assert.ok(tin.points.every((p) => near(p[2], p[0] / 10 + p[1] / 10, 0.002)), 'heights less the map conversion\'s 10 m: ' + JSON.stringify(tin.points.slice(0, 4)));
+      const p12 = tin.points.find((p) => near(p[0], 10, 1e-3) && near(p[1], 20, 1e-3));
+      assert.ok(p12 && near(p12[2], 3, 0.002), 'at (10, 20) the height 3: ' + JSON.stringify(p12));
+      const turn = (op, tri) => { const [a, b, c] = tri.map((i) => op.points[i]); return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); };
+      assert.ok(tin.triangles.every((tri) => turn(tin, tri) > 0), 'counter-clockwise seen from above');
+      // The same surface for a model off the map: told to place it first.
+      text = UNPLACED;
+      const before = cs.ops.length;
+      await take(surface.id);
+      assert.ok(error().startsWith(t('model.edit.terrain.crsnoplace', { crs: 'X' }).split('X')[0]) && cs.ops.length === before, 'a dataset in a system needs the model on the map: ' + error());
+
+      // A table of x, y, z without a system, for a model off the map: its coordinates are the project's, a grid of a metre.
+      const local = await pointTable('Inmätning', Array.from({ length: 20 }, (_, k) => [k % 5, Math.floor(k / 5), 5 + 0.1 * (k % 5) + 0.2 * Math.floor(k / 5)]));
+      created.push(local.id);
+      await refresh();
+      bar.render();
+      set(q('[data-model-tools-terrain-source]'), local.id);
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.hint.local'), 'the hint says the coordinates are taken as the project\'s');
+      const grid = await take(local.id);
+      assert.equal(error(), '', 'no error: ' + error());
+      assert.ok(grid && grid.grid && grid.points === null, 'a grid');
+      assert.deepEqual([grid.grid.origin, grid.grid.step, grid.grid.rows.length, grid.grid.rows[0].length], [[0, 0], 1, 4, 5], 'from the origin, four rows of five');
+      assert.ok(grid.grid.rows.every((row, r) => row.every((z, i) => near(z, 5 + 0.1 * i + 0.2 * r, 1e-6))), 'each height where it was measured: ' + JSON.stringify(grid.grid.rows));
+      assert.ok(note().includes(t('model.edit.terrain.local')), 'told that the coordinates were taken as they are: ' + note());
+      // Too many points for the cell: refused with a bigger cell, nothing added.
+      const far = await pointTable('Långt', [[0, 0, 1], [1000, 0, 1], [0, 1000, 1], [1000, 1000, 2]]);
+      created.push(far.id);
+      await refresh();
+      set(q('[data-model-tools-terrain-width]'), '3000');
+      const count = cs.ops.length;
+      await take(far.id);
+      assert.ok(error().startsWith(t('model.edit.terrain.big', { n: 'X', most: i18n.formatNumber(100000), cell: 'Y' }).split('X')[0]) && cs.ops.length === count, 'over the limits: ' + error());
+      assert.ok(error().includes(i18n.formatNumber(3.4)), 'a cell that would do: ' + error());
+      set(q('[data-model-tools-terrain-width]'), '');
+
+      // The same kind of table in SWEREF 99 TM for a model turned 90°: points and triangles in the project.
+      text = placed('0.', '1.');
+      const sweref = await pointTable('Mätning TM', Array.from({ length: 20 }, (_, k) => [E0 + (k % 5), N0 + Math.floor(k / 5), 10 + 0.1 * (k % 5) + 0.2 * Math.floor(k / 5)]), 'EPSG:3006');
+      created.push(sweref.id);
+      await refresh();
+      const turned = await take(sweref.id);
+      assert.equal(error(), '', 'no error: ' + error());
+      assert.ok(turned.grid === null && turned.points.length === 20 && turned.triangles.length === 24, 'points and triangles: ' + JSON.stringify([turned.points && turned.points.length, turned.triangles && turned.triangles.length]));
+      // E = E0 − y and N = N0 + x, so the height above the map conversion's is 0.1 (−y) + 0.2 x.
+      assert.ok(turned.points.every((p) => near(p[2], -0.1 * p[1] + 0.2 * p[0], 0.002)), 'every height where it was measured');
+      assert.ok(turned.triangles.every((tri) => turn(turned, tri) > 0), 'counter-clockwise');
+
+      // A classified point cloud without a system: only its ground, the mean in each cell.
+      text = UNPLACED;
+      const cloud = [];
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) cloud.push({ x: i, y: j, z: 1 + 0.5 * i, cls: 2 }, { x: i + 0.2, y: j, z: 8, cls: 5 });
+      const las = await importer.run(new File([lasFile(cloud)], 'moln.las'), {}, null, 'Moln');
+      created.push(las.id);
+      await refresh();
+      const ground = await take(las.id);
+      assert.equal(error(), '', 'no error: ' + error());
+      assert.ok(ground.grid && ground.grid.rows.length === 6 && ground.grid.rows.every((row) => row.length === 6 && row.every((z, i) => near(z, 1 + 0.5 * i, 0.002))), 'the ground alone: ' + JSON.stringify(ground.grid && ground.grid.rows));
+      assert.ok(note().includes(t('model.edit.terrain.ground')), 'told only the ground was used: ' + note());
+
+      // Another IFC model's terrain (a polygonal face set in millimetres on a placed site), for a model off the map: as it is.
+      const course = await D.require('data/model').createIfcDataset({ name: 'Kurs', fileName: 'kurs.ifc', bytes: new TextEncoder().encode(courseIfc()) });
+      created.push(course.id);
+      await refresh();
+      set(q('[data-model-tools-terrain-source]'), course.id);
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.hint.ifc'));
+      const ifc = await take(course.id);
+      assert.equal(error(), '', 'no error: ' + error());
+      assert.ok(ifc.grid === null && ifc.points.length === 9 && ifc.triangles.length === 8, 'four squares fanned to eight triangles: ' + JSON.stringify([ifc.points && ifc.points.length, ifc.triangles && ifc.triangles.length]));
+      const mid = ifc.points.find((p) => near(p[0], 11, 1e-6) && near(p[1], 12, 1e-6));
+      assert.ok(mid && near(mid[2], 1.75, 1e-6), 'metres along the placements: ' + JSON.stringify(ifc.points));
+      assert.ok(ifc.points.every((p) => near(p[2], 0.5 + (p[0] - 1) / 10 + 0.25 * (p[1] - 2) / 10, 1e-6)), 'every height');
+      assert.ok(ifc.triangles.every((tri) => turn(ifc, tri) > 0), 'counter-clockwise');
+      assert.equal(cs.ops.filter((op) => op.tool === 'create_terrain').length, 5, 'five terrains taken');
+    } finally {
+      bar.destroy(); bar.el.remove();
+      for (const id of created) await datasets.remove(id).catch(() => {});
+    }
+  }, 90000);
+
+  test('model site: the points of a dataset thinned to a grid (mean or lowest per cell), a surface read off on a grid and its own triangles kept', async (assert) => {
+    await D.ensure(['ai']);
+    const ts = D.require('data/terrain-source');
+    // Two points in a cell: the mean, or the lowest; a point outside the box left out; too many nodes told with the extent.
+    const pts = [0, 0, 1, 0.2, 0.1, 3, 1, 0, 2, 0, 1, 4, 1, 1, 5, 50, 50, 9];
+    const mean = ts.gridOf(pts, 1, [-1, -1, 2, 2], 'mean', 1000);
+    assert.deepEqual([mean.g.nx, mean.g.ny, mean.used], [2, 2, 5]);
+    assert.deepEqual(Array.from(mean.g.z), [4, 5, 2, 2], 'from the north-west: (0, 1), (1, 1), (0, 0) the mean of 1 and 3, (1, 0)');
+    const low = ts.gridOf(pts, 1, [-1, -1, 2, 2], 'min', 1000);
+    assert.equal(low.g.z[2], 1, 'the lowest');
+    assert.deepEqual(ts.gridOf(pts, 0.5, null, 'mean', 1000), { over: 101 * 101, width: 50, depth: 50 }, 'over the limit');
+    const ground = ts.gridOf([0, 0, 1, 0, 0, 9, 1, 1, 2], 1, null, 'mean', 100, (i) => i !== 1);
+    assert.equal(ground.g.z[2], 1, 'only the points kept');
+    const args = ts.gridArgs(mean.g, null, (x, y) => [x, y]);
+    assert.deepEqual(args.grid, { origin: [0, 0], step: 1, rows: [[2, 2], [4, 5]] }, 'rows from the south');
+    // A plane z = x + 2y over two triangles, read off every half metre, and kept as its own two triangles.
+    const plane = [0, 0, 0, 2, 0, 2, 2, 2, 6, 0, 2, 4];
+    const tris = [0, 1, 2, 0, 2, 3];
+    const raster = ts.rasterOf(plane, tris, 0.5, null, 1000);
+    assert.deepEqual([raster.g.nx, raster.g.ny], [5, 5]);
+    const at = (i, k) => raster.g.z[(raster.g.ny - 1 - k) * raster.g.nx + i];
+    assert.ok([[0, 0], [1, 3], [4, 4], [2, 1]].every(([i, k]) => Math.abs(at(i, k) - (0.5 * i + k)) < 1e-9), 'the plane\'s heights at the nodes');
+    const own = ts.surfaceArgs(plane, [0, 2, 1, 0, 3, 2], null, (x, y) => [x + 100, y], 1);
+    assert.equal(own.triangles.length, 2);
+    assert.ok(own.triangles.every((tri) => { const [a, b, c] = tri.map((i) => own.points[i]); return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0; }), 'turned counter-clockwise');
+    assert.ok(own.points.some((p) => p[0] === 102 && p[1] === 2 && p[2] === 7), 'carried and raised: ' + JSON.stringify(own.points));
+    // A closed box: only the faces turned up.
+    const box = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
+    const top = ts.surfaceArgs(box, [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7], null, (x, y) => [x, y], 0);
+    assert.ok(top.triangles.length === 2 && top.points.every((p) => p[2] === 1), 'the top of a solid: ' + JSON.stringify(top));
+    assert.deepEqual(ts.xyzOf([{ name: 'E' }, { name: 'N' }, { name: 'Höjd' }]), { x: 'E', y: 'N', z: 'Höjd' });
+    assert.equal(ts.xyzOf([{ name: 'x' }, { name: 'y' }]), null);
+    return 'ok';
+  });
 })();

@@ -472,7 +472,7 @@
             // The site's tools (K5): the place on the map read anew on each use (an approved Placera på kartan counts at once).
             placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return planCheck.placementOf(await modelHead()); },
             extent: siteExtent, terrains: () => modelTerrains, ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
-            buildings: () => modelBuildings || (facts().building ? [facts().building] : []) });
+            buildings: () => modelBuildings || (facts().building ? [facts().building] : []), datasets: () => store.get().datasets || [] });
           if (s.plan) modelTools.setStorey(s.plan);
           mountTools();
           modelTools.attach();
