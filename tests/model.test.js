@@ -485,6 +485,32 @@
     }
   }, 120000);
 
+  test('ui: a bar too narrow for its tools moves them under Fler alternativ from the end, and keeps the first', async (assert) => {
+    const menu = D.require('ui/menu');
+    const ui = D.require('ui/basic');
+    const bar = document.createElement('div');
+    bar.className = 'dm-toolbar dm-view-actions dm-view-actions-fit';
+    bar.style.cssText = 'position:absolute; left:-10000px; display:flex; width:900px;';
+    const labels = ['Modellera', 'AI', 'Placera', 'Jämför', 'Klassa', 'Använd urval'];
+    const buttons = labels.map((label) => ui.button({ label, icon: 'tag', title: label, onClick: () => {} }));
+    const more = /** @type {any} */ (document.createElement('dm-menu-button'));
+    more.setAttribute('label', 'Fler'); more.setAttribute('icon-only', '');
+    for (const b of buttons) bar.appendChild(b);
+    bar.appendChild(more);
+    document.body.appendChild(bar);
+    try {
+      const fit = menu.overflow(bar, more);
+      fit.update();
+      assert.ok(buttons.every((b) => !b.hidden) && more.hidden, 'all fit in 900 px');
+      bar.style.width = '40px'; fit.update();
+      assert.ok(!buttons[0].hidden, 'the first tool stays however narrow the bar');
+      assert.ok(buttons.slice(1).every((b) => b.hidden) && !more.hidden, 'the rest go under Fler alternativ');
+      assert.deepEqual(more.items().map((x) => x.label), labels.slice(1), 'the menu lists them in their order');
+      fit.disconnect();
+    } finally { bar.remove(); }
+    return 'ok';
+  });
+
   test('model: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     created.length = 0;
