@@ -831,8 +831,8 @@
       // Rumsgräns: a chain of lines, one step each; Ångra steg takes the last back to its start.
       bar.use('separator');
       assert.equal(hint(), t('model.edit.separator.first'));
-      for (const p of [[0, 50], [70, 50], [70, 20]]) bar.tool.click(p[0], p[1], {});
-      assert.deepEqual(steps.slice(-2).map((x) => [x[0], x[1].start, x[1].end]), [['create_separation_line', [0, 5], [7, 5]], ['create_separation_line', [7, 5], [7, 2]]], 'two lines in a chain');
+      for (const p of [[0, -30], [60, -30], [60, -60]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual(steps.slice(-2).map((x) => [x[0], x[1].start, x[1].end]), [['create_separation_line', [0, -3], [6, -3]], ['create_separation_line', [6, -3], [6, -6]]], 'two lines in a chain');
       assert.equal(hint(), t('model.edit.separator.next'));
       // Typ ur element: the element, a name, Gör typ.
       bar.use('totype');
