@@ -12,8 +12,10 @@
  * Each may have `phase` ('' everything; 'demolition' what stands now with what is to be demolished marked; 'new' what will stand
  * with the new marked; after Pset_*Common.Status), `include` (IDS's applicability as analysis/schedule's facets: only the elements
  * it takes), a plan `labels` (the doors' and windows' label: a path of analysis/schedule such as `Tag`, `Name`, `type.Name` or
- * `Pset_DoorCommon.FireRating`) and `document` (the Identification of the model's IfcDocumentInformation whose fields fill the title
- * block). Also read here: the elements' class, Status and material, which the drawings are styled by, and the model's documents.
+ * `Pset_DoorCommon.FireRating`), `document` (the Identification of the model's IfcDocumentInformation whose fields fill the title
+ * block) and `phases` (B3: the names of the model's phases, IfcTask, whose elements alone it shows, with those of the tasks nested in
+ * them; a name the model lacks is passed over). Also read here: the elements' class, Status and material, which the drawings are
+ * styled by, the model's documents and its phases.
  * B-147: a drawing written into the model (viz/model-sheets' ifcStepsOf, as IFC holds a drawing) keeps the GlobalId of its
  * IfcAnnotation in `ifc`, and inModel and materialsOf read the model's drawings and materials for the steps.
  */
@@ -54,6 +56,7 @@
       if (d.kind === 'plan' && str(d.labels)) out.labels = schedule.textOf(schedule.parsePath(str(d.labels)));
       if (Array.isArray(d.include) && d.include.length) out.include = schedule.normalise({ applicability: d.include, columns: [{ path: 'GlobalId' }] }).applicability;
       if (str(d.document)) out.document = str(d.document);
+      if (Array.isArray(d.phases)) { const names = [...new Set(d.phases.map((x) => str(x)).filter(Boolean))].slice(0, 50); if (names.length) out.phases = names; }
       if (typeof d.ifc === 'string' && GUID.test(d.ifc)) out.ifc = d.ifc;
       return out;
     }
@@ -133,6 +136,36 @@
       return [...new Set((await entitiesOf(id, 'IFCMATERIAL')).map((x) => textOf(x.args[0])).filter((n) => n && !/[\u00c2\u00c3]/.test(n)))];
     }
 
-    return { FORMAT, KINDS, PHASES, SIDES, DOCUMENT_STATUSES, defaults, normalise, read, write, elementsOf, documentsOf, inModel, materialsOf };
+    /**
+     * The model's phases of the work (IfcTask, as ifc-model-ops' create_phase writes them or another program does) with the elements
+     * each operates on: those of its IfcRelAssignsToProcess, those that have it as an output (IfcRelAssignsToProduct, as Bonsai writes
+     * them) and those of the tasks nested in it (IfcRelNests), by STEP id. Read from the entity table, without Python.
+     * @param {string} id @returns {Promise<Array<{id: number, name: string, identification: string, type: string, ids: number[]}>>}
+     */
+    async function phasesOf(id) {
+      const tasks = await entitiesOf(id, 'IFCTASK');
+      if (!tasks.length) return [];
+      const ref = (v) => (v && typeof v === 'object' && typeof v.r === 'number' ? v.r : null);
+      const refs = (v) => (Array.isArray(v) ? v.map(ref).filter((x) => x !== null) : []);
+      const own = new Map(tasks.map((x) => [x.id, new Set()]));
+      for (const r of await entitiesOf(id, 'IFCRELASSIGNSTOPROCESS')) { const set = own.get(ref(r.args[6])); if (set) for (const e of refs(r.args[4])) set.add(e); }
+      for (const r of await entitiesOf(id, 'IFCRELASSIGNSTOPRODUCT')) { const e = ref(r.args[6]); if (e !== null) for (const k of refs(r.args[4])) if (own.has(k)) own.get(k).add(e); }
+      const nested = new Map();
+      for (const r of await entitiesOf(id, 'IFCRELNESTS')) { const k = ref(r.args[4]); if (own.has(k)) nested.set(k, (nested.get(k) || []).concat(refs(r.args[5]).filter((x) => own.has(x)))); }
+      const all = (k, seen = new Set()) => { if (seen.has(k)) return; seen.add(k); for (const c of nested.get(k) || []) all(c, seen); return seen; };
+      return tasks.map((x) => {
+        const ids = new Set();
+        for (const k of all(x.id) || []) for (const e of own.get(k) || []) ids.add(e);
+        const type = x.args[12];
+        return { id: x.id, name: textOf(x.args[2]), identification: textOf(x.args[5]), type: type && type.e ? String(type.e) : '', ids: Array.from(ids) };
+      }).filter((x) => x.name);
+    }
+    /** The elements of the phases named, or null when none of them is in the model (then the drawing shows everything). */
+    function phaseIds(phases, names) {
+      const chosen = (phases || []).filter((p) => (names || []).includes(p.name));
+      return chosen.length ? new Set(chosen.flatMap((p) => p.ids)) : null;
+    }
+
+    return { FORMAT, KINDS, PHASES, SIDES, DOCUMENT_STATUSES, defaults, normalise, read, write, elementsOf, documentsOf, inModel, materialsOf, phasesOf, phaseIds };
   });
 })();

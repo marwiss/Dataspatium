@@ -1,0 +1,139 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Faser (B3, ifc-model-ops catalogue 1.35.0): the phases of the work as IFC holds them, each an IfcTask in an IfcWorkSchedule with
+ * its type, its days and the elements it operates on, read by Python (data/ifc-ops phasesOf, the core's phase_facts), and below
+ * them the phases made in Ändringar that are not yet approved. *Ny fas* makes a create_phase step (name, identification, type, start,
+ * finish, schedule and the phase it follows); *Ge markerade* and *Ta ut markerade* make assign_phase steps for the elements marked in
+ * the model view; *Ta bort* makes a remove_phase step once the person has confirmed, and the approval asks again, as for every
+ * deletion. The steps go into Ändringar: nothing is written in the model until the change set is approved. What a phase does with an
+ * element is its status (Ändra de markerade, set_status).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/phases-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/ifc-ops', 'ai/model-ops'], (base, basic, overlays, ifcOps, modelOps) => {
+    const { h, t, i18n, replace } = base;
+    /** IfcTaskTypeEnum as the catalogue gives it, the work's kinds first. */
+    const FIRST = ['DEMOLITION', 'CONSTRUCTION', 'RENOVATION', 'REMOVAL', 'DISMANTLE', 'INSTALLATION'];
+    const TYPES = FIRST.concat(modelOps.ENUMS.task_types.filter((v) => !FIRST.includes(v)));
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+    /**
+     * The phases of the model and of the change set, each with the key a step names it by (its GlobalId, or its ref when it is not
+     * yet in the model). @param {any} facts phase_facts @param {any[]} ops the change set's steps
+     * @returns {Array<{key: string, name: string, identification: string, type: string, start: string, finish: string, schedule: string, elements: number, pending: boolean}>}
+     */
+    function listOf(facts, ops) {
+      const names = new Map(((facts && facts.schedules) || []).map((x) => [x.id, x.name || '']));
+      const made = ((facts && facts.phases) || []).map((p) => ({ key: String(p.id), name: String(p.name || ''), identification: String(p.identification || ''), type: String(p.predefined_type || ''),
+        start: String(p.start || ''), finish: String(p.finish || ''), schedule: String(names.get(p.schedule) || ''), elements: Array.isArray(p.elements) ? p.elements.length : 0, pending: false }));
+      const pending = (ops || []).filter((op) => op && op.tool === 'create_phase' && op.ref).map((op) => ({ key: String(op.ref), name: String(op.name || ''), identification: String(op.identification || ''),
+        type: String(op.predefined_type || ''), start: String(op.start || ''), finish: String(op.finish || ''), schedule: String(op.schedule || ''), elements: 0, pending: true }));
+      return made.concat(pending);
+    }
+
+    /**
+     * @param {{datasetId: string, picked: () => Array<number|string>, add: (name: string, args: any) => any, pending?: () => any[], confirm?: (text: string, options: any) => Promise<boolean>, onDone?: () => void}} options
+     *   picked: the elements marked in the view; add: a step into Ändringar ({error} when refused); pending: the change set's steps
+     * @returns {{el: HTMLElement, state: any, make: () => Promise<boolean>, assign: (key: string, remove?: boolean) => Promise<boolean>, drop: (key: string) => Promise<boolean>, refresh: () => Promise<void>, destroy: () => void}}
+     */
+    function create(options) {
+      const s = { loading: true, error: '', note: '', facts: /** @type {any} */ (null), gone: false,
+        form: { name: '', identification: '', type: 'CONSTRUCTION', start: '', finish: '', schedule: '', after: '' } };
+      const el = h('div', { class: 'dm-card dm-stack-sm', 'data-model-phases': '' });
+      const phases = () => listOf(s.facts, options.pending ? options.pending() : []);
+
+      async function refresh() {
+        s.loading = true; s.error = ''; render();
+        try { s.facts = await ifcOps.phasesOf(options.datasetId); } catch (err) { s.error = String((err && err.message) || err); }
+        if (s.gone) return;
+        s.loading = false; render();
+      }
+      /** A step into Ändringar; its refusal in the core's own words. */
+      function step(name, args, note) {
+        const out = options.add(name, args) || {};
+        if (out.error) { s.error = String(out.error); s.note = ''; render(); return false; }
+        s.error = ''; s.note = note; render();
+        if (options.onDone) options.onDone();
+        return true;
+      }
+      /** Ny fas: a create_phase step from the form, which then empties but for its type and schedule. */
+      async function make() {
+        const f = s.form;
+        const name = f.name.trim();
+        if (!name) { s.error = t('model.phases.err.name'); render(); return false; }
+        for (const day of [f.start, f.finish]) if (day && !DAY.test(day)) { s.error = t('model.phases.err.day'); render(); return false; }
+        if (f.start && f.finish && f.finish < f.start) { s.error = t('model.phases.err.order'); render(); return false; }
+        const ok = step('create_phase', { name, identification: f.identification.trim() || null, description: null, schedule: f.schedule.trim() || null, predefined_type: f.type,
+          start: f.start || null, finish: f.finish || null, sequence_after: f.after || null }, t('model.phases.made', { name }));
+        if (ok) Object.assign(f, { name: '', identification: '', start: '', finish: '', after: '' });
+        render();
+        return ok;
+      }
+      /** Ge markerade (or Ta ut markerade): the marked elements to the phase, or out of it. @param {string} key @param {boolean} [remove] */
+      async function assign(key, remove = false) {
+        const ids = options.picked();
+        if (!ids.length) { s.error = t('model.phases.err.none'); render(); return false; }
+        const p = phases().find((x) => x.key === key);
+        const args = { ids: ids.slice(), phase: key };
+        if (remove) args.remove = true;
+        return step('assign_phase', args, t(remove ? 'model.phases.left' : 'model.phases.given', { n: ids.length, name: p ? p.name : key }));
+      }
+      /** Ta bort: the phase with its days, order and assignments, once the person confirms; the elements stay. @param {string} key */
+      async function drop(key) {
+        const p = phases().find((x) => x.key === key);
+        const ask = options.confirm || ((text, o) => overlays.dialog.confirm(text, o));
+        if (!(await ask(t('model.phases.remove.confirm', { name: p ? p.name : key }), { danger: true, okLabel: t('model.phases.remove') }))) return false;
+        return step('remove_phase', { id: key, confirm: true }, t('model.phases.removed', { name: p ? p.name : key }));
+      }
+
+      const field = (label, key, attrs) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label }, attrs || {})));
+        input.value = s.form[key];
+        input.addEventListener('input', () => { s.form[key] = String(input.value || ''); });
+        input.addEventListener('change', () => { s.form[key] = String(input.value || ''); });
+        return input;
+      };
+      const days = (p) => (p.start || p.finish ? `${p.start || '…'} – ${p.finish || '…'}` : '');
+      function phasePart(p) {
+        const facts = [p.identification, p.type ? t('model.phase.type.' + p.type) : '', days(p), p.schedule ? t('model.phases.in', { schedule: p.schedule }) : '',
+          p.pending ? t('model.phases.pending') : t('model.phases.elements', { n: i18n.formatNumber(p.elements) })].filter(Boolean).join(' · ');
+        return h('li', { class: 'dm-stack-xs', 'data-model-phase': p.key, 'data-model-phase-pending': String(p.pending) },
+          h('strong', { class: 'dm-small', text: p.name || p.key }),
+          h('span', { class: 'dm-help dm-xs', text: facts }),
+          h('div', { class: 'dm-row-wrap' },
+            basic.button({ label: t('model.phases.give'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('model.phases.give.tip'), 'data-model-phase-give': p.key, onClick: () => { assign(p.key).catch((err) => D.log('model', err)); } }),
+            basic.button({ label: t('model.phases.take'), icon: 'minus', size: 'sm', variant: 'ghost', title: t('model.phases.take.tip'), 'data-model-phase-take': p.key, onClick: () => { assign(p.key, true).catch((err) => D.log('model', err)); } }),
+            p.pending ? null : basic.button({ label: t('model.phases.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('model.phases.remove.tip'), 'data-model-phase-remove': p.key, onClick: () => { drop(p.key).catch((err) => D.log('model', err)); } })));
+      }
+      function render() {
+        if (s.gone) return;
+        if (s.loading) { replace(el, h('h4', { text: t('model.phases.title') }), h('dm-progress', { indeterminate: true, label: t('model.phases.loading') })); return; }
+        const list = phases();
+        const f = s.form;
+        replace(el,
+          h('h4', { text: t('model.phases.title') }),
+          h('p', { class: 'dm-help dm-xs', text: t('model.phases.help') }),
+          list.length ? h('ul', { class: 'dm-stack-sm', 'data-model-phases-list': String(list.length) }, list.map(phasePart)) : h('p', { class: 'dm-help dm-small', 'data-model-phases-none': '', text: t('model.phases.none') }),
+          h('h5', { text: t('model.phases.new') }),
+          h('div', { class: 'dm-row-wrap' },
+            field(t('model.phases.name'), 'name', { 'data-model-phases-field': 'name' }),
+            field(t('model.phases.identification'), 'identification', { title: t('model.phases.identification.tip'), 'data-model-phases-field': 'identification' }),
+            basic.select(t('model.phases.type'), TYPES.map((v) => ({ value: v, label: t('model.phase.type.' + v) })), f.type, (v) => { f.type = v; }, { inline: '', 'data-model-phases-field': 'type' })),
+          h('div', { class: 'dm-row-wrap' },
+            field(t('model.phases.start'), 'start', { type: 'date', 'data-model-phases-field': 'start' }),
+            field(t('model.phases.finish'), 'finish', { type: 'date', 'data-model-phases-field': 'finish' }),
+            field(t('model.phases.schedule'), 'schedule', { title: t('model.phases.schedule.tip'), 'data-model-phases-field': 'schedule' }),
+            list.length ? basic.select(t('model.phases.after'), [{ value: '', label: '–' }].concat(list.map((p) => ({ value: p.key, label: p.name || p.key }))), f.after, (v) => { f.after = v; }, { inline: '', title: t('model.phases.after.tip'), 'data-model-phases-field': 'after' }) : null),
+          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('model.phases.make'), icon: 'plus', size: 'sm', title: t('model.phases.make.tip'), 'data-model-phases-make': '', onClick: () => { make().catch((err) => D.log('model', err)); } })),
+          s.note ? h('p', { class: 'dm-help dm-xs', 'data-model-phases-note': '', text: s.note }) : null,
+          s.error ? h('p', { class: 'dm-error dm-small', 'data-model-phases-error': '', text: s.error }) : null);
+      }
+      render();
+      refresh();
+      return { el, state: s, make, assign, drop, refresh, destroy: () => { s.gone = true; el.remove(); } };
+    }
+    return { create, listOf, TYPES };
+  });
+})();

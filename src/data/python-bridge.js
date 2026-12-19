@@ -508,6 +508,24 @@
       }
 
       /**
+       * The phases and statuses of the model kept in a dataset file (the panel Faser in Bearbeta; the wheel's `_ifc_phases_file`,
+       * the core's phase_facts): {schedules, phases, elements}. Read-only.
+       * @param {Uint8Array} bytes the dataset's SQLite file @returns {Promise<any>}
+       */
+      async runIfcPhases(bytes) {
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/model.sqlite', bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson('_dataspatium._ifc_phases_file("/data/step/model.sqlite", "/data/step/phases.json")');
+          } finally {
+            for (const p of ['/data/step/model.sqlite', '/data/step/phases-in.ifc', '/data/step/phases.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
+      /**
        * What the rule library measures in the model kept in a dataset file (the card Regler med paragraf; the wheel's
        * `_ifc_rule_measures_file`): ramp flights' slopes and clear widths, doors' widths and heights. Read-only.
        * @param {ArrayBuffer|Uint8Array} bytes the model dataset's SQLite file

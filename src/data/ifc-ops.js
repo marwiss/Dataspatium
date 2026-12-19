@@ -259,6 +259,16 @@
       return (await (await bridge()).runIfcBasics(await handle.engine.export())) || {};
     }
     /**
+     * The model's phases and statuses (the panel Faser; python/ `_ifc_phases_file`, the core's phase_facts): {schedules, phases,
+     * elements}, the ids GlobalIds. Python starts as for basicsOf; the dataset is untouched.
+     * @param {string} datasetId @returns {Promise<{schedules: any[], phases: any[], elements: Record<string, any>}>}
+     */
+    async function phasesOf(datasetId) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await (await bridge()).runIfcPhases(await handle.engine.export())) || { schedules: [], phases: [], elements: {} };
+    }
+    /**
      * What the rule library measures in the model (data/rule-library, the card Regler med paragraf; the wheel's
      * `_ifc_rule_measures`): the ramp flights' slopes and clear widths, the doors' widths and heights, the buildings, the lifts and
      * the stairs' headroom, risers and handrails, in metres. Python starts as for basicsOf; the dataset is untouched.
@@ -341,6 +351,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, editInfoOf, basicsOf, ruleMeasuresOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, editInfoOf, basicsOf, ruleMeasuresOf, phasesOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

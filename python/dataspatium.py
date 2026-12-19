@@ -3755,8 +3755,8 @@ def _ifc_native_map_sets(model, templated=()):
 def _ifc_native_report(model, limit=50):
     """What a model writes in a way of its own where IFC has a place of its own (Dataspatium's PLAN 28 step 4, phase 5 of modelling;
     the study's idea 8), each check with its count, examples and the steps of the catalogue that write it IFC's way: a status in a set
-    of its own, such as Bonsai's EPset_Status, to Status in the class's Pset_*Common (set_properties); a classification as a text
-    property, named after its system, to IfcClassificationReference (set_classification); a material as a text property to an
+    of its own, such as Bonsai's EPset_Status, to Status in the class's Pset_*Common (set_properties), or in its Pset_*TypeCommon
+    (set_status); a classification as a text property, named after its system, to IfcClassificationReference (set_classification); a material as a text property to an
     IfcMaterial (assign); IfcSite's LandTitleNumber, which IFC4.3 deprecates, to Pset_LandRegistration.LandID (set_properties); and
     georeferencing in properties without an IfcMapConversion, which only Placera på kartan writes (no step); and the checks of the
     Bonsai course's faults (_ifc_native_more). What an element has IFC's way already is left alone, and the properties of its own
@@ -3774,7 +3774,9 @@ def _ifc_native_report(model, limit=50):
     common = {}
 
     def common_of(cls):
-        """The class's (or a superclass's) Pset_*Common that has Status, or None."""
+        """The set that holds the class's Status, as the core's status_set finds it: from the class up through its superclasses, the
+        first Pset_<Class>Common, else Pset_<Class>TypeCommon (where IFC keeps it for distribution elements and furniture), whose
+        template has Status and applies to the class; or None."""
         if cls not in common:
             common[cls] = None
             try:
@@ -3785,11 +3787,15 @@ def _ifc_native_report(model, limit=50):
             while decl is not None:
                 names.append(decl.name())
                 decl = decl.supertype()
+            lower = {n.lower() for n in names}
             for name in names:
-                pset = "Pset_" + name[3:] + "Common"
-                t = templates.get_by_name(pset) if templates is not None else None
-                if t is not None and any(q.Name == "Status" for q in (t.HasPropertyTemplates or ())):
-                    common[cls] = pset
+                for pset in ("Pset_" + name[3:] + "Common", "Pset_" + name[3:] + "TypeCommon"):
+                    t = templates.get_by_name(pset) if templates is not None else None
+                    applies = [c.split("/")[0].strip().lower() for c in str(getattr(t, "ApplicableEntity", None) or "").split(",")]
+                    if t is not None and any(q.Name == "Status" for q in (t.HasPropertyTemplates or ())) and any(c in lower for c in applies):
+                        common[cls] = pset
+                        break
+                if common[cls]:
                     break
         return common[cls]
 
@@ -3892,7 +3898,13 @@ def _ifc_native_report(model, limit=50):
     def chunks(ids):
         return [ids[i:i + NATIVE_STEP_IDS] for i in range(0, len(ids), NATIVE_STEP_IDS)]
     for (pset, word), ids in sorted(groups["status"].items()):
-        steps += [{"tool": "set_properties", "args": {"ids": c, "pset": pset, "properties": [{"name": "Status", "value": word}]}} for c in chunks(ids)]
+        # A common set by set_properties; a type's common set (Pset_<Class>TypeCommon, distribution elements and furniture) by
+        # set_status, which writes the element's own set as the core's status_set finds it and keeps it over a create step's status
+        # (set_properties does that only for the class's common set).
+        if pset.endswith("TypeCommon"):
+            steps += [{"tool": "set_status", "args": {"ids": c, "status": word}} for c in chunks(ids)]
+        else:
+            steps += [{"tool": "set_properties", "args": {"ids": c, "pset": pset, "properties": [{"name": "Status", "value": word}]}} for c in chunks(ids)]
     for (system, code, label), ids in sorted(groups["classification"].items(), key=lambda x: (x[0][0], x[0][1], x[0][2] or "")):
         steps += [{"tool": "set_classification", "args": {"ids": c, "system": system, "code": code, "name": label, "uri": None}} for c in chunks(ids)]
     for name, ids in sorted(groups["material"].items()):
@@ -4416,6 +4428,19 @@ def _ifc_rule_measures_file(in_file, out_file):
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
     model = _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "rules-in.ifc"), data)
     text = json.dumps(_ifc_rule_measures(model), ensure_ascii=False, default=str)
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
+def _ifc_phases_file(in_file, out_file):
+    """The phases and statuses (the core's phase_facts, catalogue 1.35.0) of the model kept in a dataset file, for the panel Faser in
+    Bearbeta: {schedules, phases, elements}. The original IFC is read from the SQLite file, nothing is written back, and the JSON is
+    written to out_file and returned."""
+    _, data = _ifc_original_from(in_file)
+    os.makedirs(os.path.dirname(out_file), exist_ok=True)
+    model = _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "phases-in.ifc"), data)
+    text = json.dumps(_ChangeSet(model).phase_facts(), ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
