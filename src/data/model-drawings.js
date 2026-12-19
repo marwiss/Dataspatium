@@ -14,6 +14,8 @@
  * it takes), a plan `labels` (the doors' and windows' label: a path of analysis/schedule such as `Tag`, `Name`, `type.Name` or
  * `Pset_DoorCommon.FireRating`) and `document` (the Identification of the model's IfcDocumentInformation whose fields fill the title
  * block). Also read here: the elements' class, Status and material, which the drawings are styled by, and the model's documents.
+ * B-147: a drawing written into the model (viz/model-sheets' ifcStepsOf, as IFC holds a drawing) keeps the GlobalId of its
+ * IfcAnnotation in `ifc`, and inModel and materialsOf read the model's drawings and materials for the steps.
  */
 (function () {
   'use strict';
@@ -26,6 +28,10 @@
     /** Pset_*Common.Status (IFC4 PEnum_ElementStatus) as the drawings mark it: new, existing or to be demolished. */
     const STATUS = /DEMOLISH|NEW|TEMPORARY|EXISTING/;
     const num = (v, lo, hi) => { const n = Number(v); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : Math.min(hi, Math.max(lo, n)); };
+    /** An IFC GlobalId, as a drawing written into the model remembers its IfcAnnotation. */
+    const GUID = /^[0-9A-Za-z_$]{22}$/;
+    /** IfcDocumentStatusEnum, a sheet's Status. */
+    const DOCUMENT_STATUSES = ['DRAFT', 'FINALDRAFT', 'FINAL', 'REVISION', 'NOTDEFINED'];
     const str = (v, n = 200) => String(v === null || v === undefined ? '' : v).trim().slice(0, n);
 
     /** The drawings of a model without a definition: a plan per storey, sections A-A and B-B, the four elevations. @param {string[]} storeys */
@@ -48,6 +54,7 @@
       if (d.kind === 'plan' && str(d.labels)) out.labels = schedule.textOf(schedule.parsePath(str(d.labels)));
       if (Array.isArray(d.include) && d.include.length) out.include = schedule.normalise({ applicability: d.include, columns: [{ path: 'GlobalId' }] }).applicability;
       if (str(d.document)) out.document = str(d.document);
+      if (typeof d.ifc === 'string' && GUID.test(d.ifc)) out.ifc = d.ifc;
       return out;
     }
     /**
@@ -104,6 +111,28 @@
         status: text(a[16]), date: (text(a[11]) || text(a[10])).slice(0, 10) })).filter((d) => d.identification || d.name);
     }
 
-    return { FORMAT, KINDS, PHASES, SIDES, defaults, normalise, read, write, elementsOf, documentsOf };
+    /** A text attribute of _entities' STEP arguments. */
+    const textOf = (v) => { const p = v && typeof v === 'object' ? (v.e !== undefined ? v.e : (v.t !== undefined ? v.v : null)) : v; return typeof p === 'string' || typeof p === 'number' ? String(p) : ''; };
+    async function entitiesOf(id, type) {
+      const { engine } = await datasets.ensureOpen(id);
+      try { const r = await engine.exec('select id, attribut from _entities where upper(typ) = ? order by id', [type]); return (r[0] ? r[0].values : []).map((x) => ({ id: Number(x[0]), args: schedule.argsOf(String(x[1])) })); } catch (_e) { return []; }
+    }
+    /**
+     * The model's drawings as IFC holds them (IfcAnnotation of ObjectType DRAWING): their STEP id, GlobalId and name.
+     * @param {string} id @returns {Promise<Array<{id: number, guid: string, name: string}>>}
+     */
+    async function inModel(id) {
+      return (await entitiesOf(id, 'IFCANNOTATION')).filter((x) => textOf(x.args[4]).toUpperCase() === 'DRAWING')
+        .map((x) => ({ id: x.id, guid: textOf(x.args[0]), name: textOf(x.args[2]) })).filter((x) => GUID.test(x.guid));
+    }
+    /**
+     * The names of the model's materials (IfcMaterial), each once. A name with UTF-8 read as Latin-1 (a file that does not escape
+     * its letters as STEP does) is left out, since the core finds a material by its exact name. @param {string} id @returns {Promise<string[]>}
+     */
+    async function materialsOf(id) {
+      return [...new Set((await entitiesOf(id, 'IFCMATERIAL')).map((x) => textOf(x.args[0])).filter((n) => n && !/[\u00c2\u00c3]/.test(n)))];
+    }
+
+    return { FORMAT, KINDS, PHASES, SIDES, DOCUMENT_STATUSES, defaults, normalise, read, write, elementsOf, documentsOf, inModel, materialsOf };
   });
 })();

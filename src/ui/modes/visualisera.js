@@ -239,7 +239,7 @@
           } else if (chart.kind === 'pictures') {
             controlsEl = picturesControls(columns);
           } else if (chart.kind === 'model') {
-            rpanel = modelChartPanel.create({ chart, onChange: (def) => { chart.model = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight() });
+            rpanel = modelChartPanel.create({ chart, onChange: (def) => { chart.model = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight(), ctx: { store, shell } });
             controlsEl = null;
           } else if (chart.kind === 'graph') {
             rpanel = graphChartPanel.create({ chart, onChange: (def) => { chart.graph = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight() });

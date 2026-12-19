@@ -13,7 +13,10 @@
     const { h, t, i18n, replace } = base;
     const select = basic.select;
 
-    /** @param {{chart: any, onChange: (def: any) => void, log: Function, onInspect?: () => void}} options */
+    /**
+     * `ctx` (the shell's store and shell) lets a drawing's form hand its drawings to the model's change set in Bearbeta (B-147).
+     * @param {{chart: any, onChange: (def: any) => void, log: Function, onInspect?: () => void, ctx?: any}} options
+     */
     function create(options) {
       const { chart } = options;
       if (!chart.model) chart.model = { datasetId: chart.datasetId, visible: null, filter: { typ: '', vaning: '', lager: '', search: '' }, view: null };
@@ -44,7 +47,7 @@
         if (my !== seq) return;
         if (drawingShown()) {
           const state = { index: Number(def.drawing) };
-          sheet = drawingForm.create(def.datasetId, state, { log: options.log, onPick: (i) => { def.drawing = i; changed(); } });
+          sheet = drawingForm.create(def.datasetId, state, { log: options.log, ctx: options.ctx, onPick: (i) => { def.drawing = i; changed(); } });
           replace(preview, sheet.preview);
           info.textContent = '';
           renderSide();

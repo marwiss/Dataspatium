@@ -16,6 +16,8 @@
  * yellow and dashed, as Swedish permit drawings have them; a demolition plan leaves out the new) and what is cut is hatched after
  * its material; a plan has chains of measures along its outer sides past the openings, and a section and an elevation the heights
  * of the storeys; the title block takes the project, the building and the chosen IfcDocumentInformation. Out as PDF or SVG.
+ * B-147: each sheet also says how IFC holds its drawing (ifc-model-ops 1.37.0's create_drawing: camera, view volume, scale and
+ * labels), and ifcStepsOf turns the definition into steps for the model's change set, with the materials' hatching.
  */
 (function () {
   'use strict';
@@ -147,6 +149,72 @@
       return [t('drawing.decl'), t('drawing.decl.coords'), ...(north === false ? [] : [t('drawing.decl.north.' + from)]), cut];
     }
 
+    // ---- the drawing as IFC holds one (B-147, ifc-model-ops 1.37.0's create_drawing) ---------------------------------------------
+    /** A label's height on the paper (mm), and the width of a character as a share of it, for its IfcTextLiteralWithExtent. */
+    const LABEL_MM = 2.5; const CHAR_SHARE = 0.6;
+    /** The view volume's largest side (the catalogue's max_drawing_extent) and the least depth one may have (metres). */
+    const MOST = 10000; const LEAST = 0.01;
+    const mmRound = (v) => Math.round(v * 1000) / 1000 || 0;
+    const box3 = (v) => v.map(mmRound);
+    /** A volume of the sheet's extent and margin, from near to far, within the catalogue's limits. */
+    const volumeOf = (ext, far) => ({ width: mmRound(Math.min(MOST, ext[2] - ext[0] + 2 * MARGIN)), height: mmRound(Math.min(MOST, ext[3] - ext[1] + 2 * MARGIN)), near: 0, far: mmRound(Math.min(MOST, Math.max(LEAST, far))) });
+    /** A label's extent [width, height] in metres at a scale. */
+    const extentOf = (text, scale) => { const h = (LABEL_MM * scale) / 1000; return [mmRound(Math.max(h, String(text).length * CHAR_SHARE * h)), mmRound(h)]; };
+    /**
+     * A floor plan as create_drawing takes it: looking down from the cut, the drawing's right the model's X, its volume the sheet's
+     * extent with its margins down to `depth` below the cut, its labels the doors' and windows' as the sheet places them; in the
+     * storey's coordinates when its frame is known (data/ifc-step's plan), else in the project's.
+     * @param {{name: string, floor: number}} storey @param {number[]} ext [x0, y0, x1, y1] in the model's coordinates @param {number} scale
+     * @param {{cut: number, depth: number, frame?: {origin: number[], angle: number}|null, labels?: Array<{element: (string|number), text: string, at: number[]}>}} o
+     */
+    function planIfcOf(storey, ext, scale, o) {
+      const z = storey.floor + o.cut;
+      const f = o.frame || null;
+      const c = f ? Math.cos(f.angle) : 1; const s = f ? Math.sin(f.angle) : 0;
+      const local = (p) => (f ? [c * (p[0] - f.origin[0]) + s * (p[1] - f.origin[1]), -s * (p[0] - f.origin[0]) + c * (p[1] - f.origin[1]), p[2] - f.origin[2]] : p);
+      const centre = [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2, z];
+      return {
+        target_view: 'PLAN_VIEW', target_scale: scale, storey: f ? storey.name : null,
+        camera: { location: box3(local(centre)), axis: [0, 0, -1], ref_direction: box3([c, -s, 0]) },
+        volume: volumeOf(ext, o.depth),
+        labels: (o.labels || []).map((l) => ({ element: l.element, text: l.text, position: box3(local([l.at[0], l.at[1], z])), extent: extentOf(l.text, scale) })),
+      };
+    }
+    /**
+     * A section as create_drawing takes it, in the project's coordinates: 'y' at Y = at looking toward +Y (its right +X), 'x' at
+     * X = at looking toward −X (its right +Y), the camera on the cut and the volume the sheet's extent with its margins, `far` beyond.
+     * @param {'x'|'y'} axis @param {number} at @param {number[]} ext [u0, z0, u1, z1] @param {number} scale @param {number} far
+     */
+    function sectionIfcOf(axis, at, ext, scale, far) {
+      const u = (ext[0] + ext[2]) / 2; const v = (ext[1] + ext[3]) / 2;
+      return { target_view: 'SECTION_VIEW', target_scale: scale, storey: null,
+        camera: axis === 'y' ? { location: box3([u, at, v]), axis: [0, 1, 0], ref_direction: [1, 0, 0] } : { location: box3([at, u, v]), axis: [-1, 0, 0], ref_direction: [0, 1, 0] },
+        volume: volumeOf(ext, far), labels: [] };
+    }
+    /** How each side's elevation sees the model: its view direction, its right, and the world's axis and sign of the sheet's u. */
+    const SEEN = {
+      '-y': { axis: [0, 1, 0], right: [1, 0, 0] }, '+x': { axis: [-1, 0, 0], right: [0, 1, 0] },
+      '+y': { axis: [0, -1, 0], right: [-1, 0, 0] }, '-x': { axis: [1, 0, 0], right: [0, -1, 0] },
+    };
+    /**
+     * An elevation as create_drawing takes it, in the project's coordinates: the camera outside the model's box on its side, looking
+     * across it, the volume the sheet's extent with its margins through the whole box.
+     * @param {string} side @param {number[]} ext [u0, z0, u1, z1] as data/model-elevations gives it @param {number} scale
+     * @param {{min: number[], max: number[]}} box the model's box
+     */
+    function elevationIfcOf(side, ext, scale, box) {
+      const seen = SEEN[side] || SEEN['-y'];
+      const u = (ext[0] + ext[2]) / 2; const v = (ext[1] + ext[3]) / 2;
+      // The sheet's u along the drawing's right: x for −Y, y for +X, −x for +Y, −y for −X.
+      const k = seen.axis[0] !== 0 ? 0 : 1;  // the axis the camera looks along
+      const back = seen.axis[k] > 0 ? box.min[k] - MARGIN : box.max[k] + MARGIN;
+      const location = [0, 0, v];
+      location[1 - k] = u * (seen.right[1 - k] || 1);
+      location[k] = back;
+      return { target_view: 'ELEVATION_VIEW', target_scale: scale, storey: null, camera: { location: box3(location), axis: seen.axis.slice(), ref_direction: seen.right.slice() },
+        volume: volumeOf(ext, box.max[k] - box.min[k] + 2 * MARGIN), labels: [] };
+    }
+
     // ---- what the plan reads of the file (data/ifc-step's plan) -----------------------------------------------------------------
     /** A point of a storey's plane [x, y] in the model's coordinates, as viz/ol-storey's toWorld. */
     function worldOf(frame, q) {
@@ -231,7 +299,7 @@
         }
         const label = String(f.tag || f.name || '');
         // `ends`: the opening's ends at its placement, in the model's coordinates, for the chains of measures.
-        return { id: f.id, label, kind: door ? 'door' : 'window', operation: op, leaves: (LEAVES[op || ''] || []).length,
+        return { id: f.id, guid: f.guid || null, label, kind: door ? 'door' : 'window', operation: op, leaves: (LEAVES[op || ''] || []).length,
           ends: width > 0 ? [worldOf(frame, toPlan(0, 0)), worldOf(frame, toPlan(width, 0))] : null,
           lines: lines.map((l) => l.map((p) => worldOf(frame, p))), at: [worldOf(frame, toPlan(inside[0], inside[1])), worldOf(frame, toPlan(width / 2, -0.3))] };
       });
@@ -473,15 +541,21 @@
         facts: { scale, rooms: rooms.map((r) => ({ name: r.name, area: r.area })), width: ext[2] - ext[0], depth: ext[3] - ext[1],
           walls: walls.map((w) => Math.round(w.length * 1000)), fills: fills.map((f) => ({ label: f.label, kind: f.kind, operation: f.operation, leaves: f.leaves })),
           chains: chains.map((c) => ({ side: c.side, measures: c.at.slice(1).map((v, i) => Math.round((v - c.at[i]) * 1000)) })),
-          cut: (o.cuts || []).length, below: (o.below || []).length, marked },
+          cut: (o.cuts || []).length, below: (o.below || []).length, marked, ext },
+        // The drawing as IFC holds one (B-147): the labels where the sheet writes them, toward the building's middle.
+        ifc: planIfcOf(storey, ext, scale, { cut, depth: typeof o.depth === 'number' ? o.depth : cut, frame: o.step ? o.step.frame : null,
+          labels: fills.filter((f) => f.label).map((f) => {
+            const near = (q) => Math.hypot(q[0] - middle[0], q[1] - middle[1]);
+            return { element: f.guid || f.id, text: f.label, at: near(f.at[0]) <= near(f.at[1]) ? f.at[0] : f.at[1] };
+          }) }),
       };
     }
     /**
      * The options of viz/plan-sheet.build for a section: what is cut upright (u, z), with the storeys' levels.
      * @param {{id: string, axis: 'x'|'y', at: number, segments: number[], storeys: Array<{name: string, floor: number}>, truncated?: boolean,
-     *   cuts?: Array<{id: number, segments: number[]}>, beyond?: any[], chosen?: boolean, depth?: number}} section
+     *   cuts?: Array<{id: number, segments: number[]}>, beyond?: any[], chosen?: boolean, depth?: number, reach?: number}} section
      *   axis 'y' a cut at y = at seen towards +Y (u is x), 'x' a cut at x = at seen towards −X (u is y); cuts each element's cut (else
-     *   the segments in black), beyond what is seen beyond the cut, chosen whether the line was chosen (else through the middle)
+     *   the segments in black), beyond what is seen beyond the cut, chosen whether the line was chosen (else through the middle), reach how far the model goes beyond the cut
      * @param {{facts: any, sheet?: number[], style?: (id: number) => any, phase?: string}} o
      */
     function sectionSheetOf(section, o) {
@@ -522,6 +596,8 @@
         },
         facts: { scale, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, beyond: (section.beyond || []).length,
           heights: heights ? heights.at.slice(1).map((v, i) => Math.round((v - heights.at[i]) * 1000)) : [], marked },
+        // The drawing as IFC holds one (B-147): beyond the cut its view depth, else to the model's far side (reach).
+        ifc: sectionIfcOf(section.axis, section.at, ext, scale, typeof section.depth === 'number' ? section.depth : (section.reach || ext[2] - ext[0])),
       };
     }
     const pageOf = (sheet) => (Array.isArray(sheet) ? t('drawing.page', { n: sheet[0], of: sheet[1] }) : '');
@@ -532,7 +608,7 @@
     /**
      * An elevation's sheet: the elements far to near, each filled white and drawn with its edges, the storeys' levels and the overall
      * width. @param {{side: string, compass: string, elements: any[], box: number[]|null, truncated: boolean, storeys: Array<{name: string, floor: number}>}} view
-     * @param {{facts: any, sheet?: number[]}} o
+     * @param {{facts: any, sheet?: number[], style?: (id: number) => any, phase?: string, bounds?: {min: number[], max: number[]}}} o bounds the model's box, for the drawing as IFC holds one
      */
     function elevationSheetOf(view, o) {
       const floors = view.storeys.map((s) => s.floor);
@@ -569,6 +645,8 @@
           },
         },
         facts: { scale, side: view.side, compass: view.compass, elements: view.elements.length, width: ext[2] - ext[0], height: ext[3] - ext[1], marked },
+        // The drawing as IFC holds one (B-147), when the model's box is known.
+        ifc: o.bounds ? elevationIfcOf(view.side, ext, scale, o.bounds) : null,
       };
     }
 
@@ -593,7 +671,8 @@
       const facts = { model: String(ds.name || ''), file: file ? file.name : '', sha256: sha, date: new Date().toISOString().slice(0, 10), project: mf.project || '', building: mf.building || '' };
       const c = { id: ds.id, m, rooms, north, toModel, step, facts, all: Array.from(m.meshes.byElement.keys()),
         levels: m.storeys.filter((s) => typeof s.elevation === 'number').map((s) => ({ name: s.name, floor: s.floor })),
-        elements: await drawingsMod.elementsOf(ds.id), documents: await drawingsMod.documentsOf(ds.id), middle: null };
+        elements: await drawingsMod.elementsOf(ds.id), documents: await drawingsMod.documentsOf(ds.id), middle: null,
+        box: modelPlans.extentOf(m.meshes, null) };
       memo = { key, c };
       return c;
     }
@@ -676,11 +755,12 @@
         // What lies beyond the cut, seen the way the section looks: data/model-elevations' side with the cut as its near plane.
         const near = d.axis === 'y' ? at : -at;
         const beyond = (await elevations.elevationAsync(c.m.meshes, ids, d.axis === 'y' ? '-y' : '+x', c.toModel, { near, far: typeof d.depth === 'number' ? near + d.depth : undefined })).elements;
-        return sectionSheetOf({ id: d.id, axis: d.axis, at, segments: got.segments, truncated: got.truncated, storeys: c.levels, cuts: got.cuts, beyond, chosen: typeof d.at === 'number', depth: d.depth },
+        return sectionSheetOf({ id: d.id, axis: d.axis, at, segments: got.segments, truncated: got.truncated, storeys: c.levels, cuts: got.cuts, beyond, chosen: typeof d.at === 'number', depth: d.depth,
+          reach: d.axis === 'y' ? c.box.max[1] - at + MARGIN : at - c.box.min[0] + MARGIN },
           { facts, sheet, style, phase });
       }
       const got = await elevations.elevationAsync(c.m.meshes, c.all.filter(take), d.side, c.toModel);
-      return elevationSheetOf(Object.assign({ side: d.side, compass: elevations.compassOf(d.side, c.north), storeys: c.levels }, got), { facts, sheet, style, phase });
+      return elevationSheetOf(Object.assign({ side: d.side, compass: elevations.compassOf(d.side, c.north), storeys: c.levels }, got), { facts, sheet, style, phase, bounds: c.box });
     }
     /**
      * A model's drawings as the options of viz/plan-sheet.build, one sheet each, after its definition (data/model-drawings; without
@@ -704,9 +784,68 @@
         n++;
         if (typeof only === 'number' && i !== only) continue;
         const o = await sheetOf(c, def.drawings[i], def.drawings, [n, count]);
-        if (o) sheets.push(o);
+        if (o) sheets.push(Object.assign(o, { index: i }));
       }
       return { sheets, name: c.facts.model, drawings: def.drawings };
+    }
+    /** The most members a drawing names (the catalogue's max_ids); a rule that takes more leaves the drawing to show its volume. */
+    const MOST_MEMBERS = 500;
+    /**
+     * How a material whose name the app hatches is drawn where it is cut, as set_material_style takes it in every view: the cut's
+     * outline, and the hatching's lines at their angles and spacing (the pattern's tile across the diagonal), or solid.
+     * @param {string} material @returns {any|null}
+     */
+    function materialStyleOf(material) {
+      const hatch = HATCHES.find((x) => x.re.test(material));
+      if (!hatch) return null;
+      const ink = '#000000';
+      return { tool: 'set_material_style', args: { material, curve: { colour: ink, width: LINE_CUT },
+        hatching: hatch.solid ? null : hatch.angles.map((angle) => ({ angle, spacing: mmRound(hatch.gap / Math.SQRT2), colour: ink, width: 0.09 })), fill: hatch.solid ? ink : null } };
+    }
+    /**
+     * The model's drawings as steps for its change set (B-147: the definition stays the app's, the drawing as a document goes into
+     * IFC through the core): create_drawing for a drawing the model lacks, update_drawing for one it has, found by the GlobalId the
+     * definition remembers (`ifc`) or else by its name, each with its camera, view volume, scale and labels as the sheet has them,
+     * its rule's elements as members and its document as its sheet; then set_material_style for the model's materials the app
+     * hatches. Drawings of the model the definition lacks are left. The definition comes back with the GlobalIds found.
+     * @param {any} ds the model dataset @param {any} definition @param {{nameOf?: (d: any) => string}} [options] a drawing's name
+     * @returns {Promise<{steps: Array<{tool: string, args: any}>, drawings: any[]}>}
+     */
+    async function ifcStepsOf(ds, definition, options = {}) {
+      const c = await contextOf(ds);
+      const got = await sheetsOf(ds, definition);
+      const known = await drawingsMod.inModel(ds.id);
+      const used = new Set(); const names = new Set();
+      const steps = [];
+      for (const o of got.sheets) {
+        const d = got.drawings[o.index];
+        if (!o.ifc) continue;
+        let name = String(options.nameOf ? options.nameOf(d) : `${d.kind} ${o.index + 1}`).replace(/\//g, '-').trim().slice(0, 200);
+        for (let k = 2; names.has(name.toLowerCase()); k++) name = `${name.replace(/ \(\d+\)$/, '')} (${k})`;
+        names.add(name.toLowerCase());
+        const keep = await ruleOf(c, d);
+        const members = keep && keep.size <= MOST_MEMBERS ? Array.from(keep) : null;
+        const doc = d.document ? c.documents.find((x) => x.identification === d.document && x.scope.toUpperCase() !== 'DRAWING') || null : null;
+        const status = doc && drawingsMod.DOCUMENT_STATUSES.includes(doc.status) ? doc.status : null;
+        const sheet = doc ? { identification: doc.identification || doc.name, name: doc.name || doc.identification, revision: doc.revision || null, status } : null;
+        const args = { name, target_view: o.ifc.target_view, target_scale: o.ifc.target_scale, camera: o.ifc.camera, volume: o.ifc.volume };
+        if (o.ifc.storey) args.storey = o.ifc.storey;
+        const hit = known.find((x) => !used.has(x.guid) && d.ifc && x.guid === d.ifc) || known.find((x) => !used.has(x.guid) && x.name.toLowerCase() === name.toLowerCase());
+        if (hit) {
+          used.add(hit.guid);
+          d.ifc = hit.guid;
+          // In place: the members and labels replaced ([] removes them), the sheet moved when the drawing has one.
+          steps.push({ tool: 'update_drawing', args: Object.assign({ id: hit.guid }, args, { members: members || [], labels: o.ifc.labels }, sheet ? { sheet } : {}) });
+        } else {
+          if (members) args.members = members;
+          if (o.ifc.labels.length) args.labels = o.ifc.labels;
+          if (sheet) args.sheet = sheet;
+          steps.push({ tool: 'create_drawing', args });
+        }
+      }
+      const materials = [...new Set(await drawingsMod.materialsOf(ds.id))];
+      for (const m of materials) { const step = materialStyleOf(m); if (step) steps.push(step); }
+      return { steps, drawings: got.drawings };
     }
     /** The sheets built (viz/plan-sheet), the process guide's step marked. */
     async function builtOf(id) {
@@ -740,6 +879,7 @@
       return new Blob([svgOfBuilt(built)], { type: 'image/svg+xml' });
     }
 
-    return { SCALES, MARGIN, HATCHES, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, styleOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, svgOfBuilt, pdfOf, svgOf };
+    return { SCALES, MARGIN, HATCHES, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, styleOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, svgOfBuilt, pdfOf, svgOf,
+      planIfcOf, sectionIfcOf, elevationIfcOf, materialStyleOf, ifcStepsOf };
   });
 })();
