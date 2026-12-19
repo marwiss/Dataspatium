@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status', 'data/model-sheet', 'io/export', 'platform/files'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus, sheet, exporter, files) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status', 'data/model-sheet', 'io/export', 'platform/files', 'ui/bearbeta/plan-underlays'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus, sheet, exporter, files, planUnderlays) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
@@ -729,7 +729,9 @@
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t('model.plan.canvas', { name: storey.name }) });
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
-          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
+          // Underlag (K5): DXF drawings, pictures and PDF pages under the storey, kept in the model's _meta (ui/bearbeta/plan-underlays).
+          const drawingsEl = h('div', { class: 'dm-stack-sm dm-model-plan-note dm-model-plan-underlays', 'data-model-plan-underlays': '' });
+          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, drawingsEl, meterEl);
           // A handle at an end of the wall chosen opens the tools with Ändpunkter on that end (G7).
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
@@ -740,6 +742,7 @@
           if (s.selected) plan.select([s.selected]);
           drawDraft();
           drawUnderlay(bytes, underEl, () => stale() || s.plan !== key);
+          planUnderlays.create(ctx, { view, datasetId: ds.id, storey: key, el: drawingsEl, datasets: () => store.get().datasets || [] });
         }
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
       }

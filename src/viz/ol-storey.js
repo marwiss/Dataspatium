@@ -11,6 +11,8 @@
  * to in plan (phase 2 c): the ends, crossings and middles of the axes and outlines, the foot of a perpendicular and a point on a line.
  * `setUnderlay` draws the plan at the place under the elements (PLAN 25 step 8 P1 b, data/plan-underlay): the plan's boundary, its
  * uses, prickmark, or the comprehensive plan's areas; their edges snap as the elements' do, but they are never picked.
+ * `setDrawing` lays a drawing under the storey (PLAN 15 f, K5, data/underlays): a DXF's lines, snapped to as the plan's are, or a
+ * picture or a PDF page as a raster on its four corners, each in a layer of its own under everything with its own opacity.
  */
 (function () {
   'use strict';
@@ -127,6 +129,8 @@
         draft: new ol.style.Style({ stroke: stroke(tk.accent, 1.5, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.12) }) }),
         grid: new ol.style.Style({ stroke: stroke(tk.faint, 1, [10, 4, 2, 4]) }),
         guide: new ol.style.Style({ stroke: stroke(tk.accent, 1, [6, 4]) }),
+        // A DXF drawing under the storey (K5): thin lines in a colour of their own.
+        drawing: new ol.style.Style({ stroke: stroke(tk.underlayLine, 1) }),
         // The handles at the ends of the element chosen (G7): small squares, as the CAD programs draw them.
         handle: new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 7, angle: Math.PI / 4, fill: new ol.style.Fill({ color: tk.background }), stroke: stroke(tk.accent, 2) }) }),
       };
@@ -152,6 +156,10 @@
       const draft = new ol.source.Vector();
       /** The plan at the place, under everything (P1 b). */
       const underlay = new ol.source.Vector();
+      /** The drawings under the storey (K5), a layer each by the key its holder gives. @type {Map<string, any>} */
+      const drawings = new Map();
+      /** What the holder of the view does when it goes (ui/bearbeta/plan-underlays). @type {Array<() => void>} */
+      const gone = [];
       const chosen = new Set();
       /** The handles at the chosen element's ends (G7). */
       const handles = new ol.source.Vector();
@@ -337,10 +345,13 @@
         const box = [q[0] - wide, q[1] - wide, q[0] + wide, q[1] + wide];
         /** The lines near the point: every segment of an axis or an outline's ring. */
         const lines = [];
-        for (const [src, origin] of [[axes, 'axis'], [outlines, 'outline'], [draft, 'draft'], [grids, 'grid'], [underlay, 'underlay']]) {
+        const sources = [[axes, 'axis'], [outlines, 'outline'], [draft, 'draft'], [grids, 'grid'], [underlay, 'underlay']];
+        // A drawing's lines snap as the plan's do (K5), while the drawing shows.
+        for (const layer of drawings.values()) if (layer.getVisible()) sources.push([layer.getSource(), 'underlay']);
+        for (const [src, origin] of sources) {
           for (const ft of src.getFeaturesInExtent(box)) {
             const g = ft.getGeometry();
-            if (g.getType() === 'Point') continue;  // a drafted room's point: no line to snap to
+            if (g.getType() === 'Point' || ft.get('dmRaster')) continue;  // a drafted room's point, a raster's frame: no line to snap to
             const parts = g.getType() === 'Polygon' || g.getType() === 'MultiLineString' ? g.getCoordinates() : [g.getCoordinates()];
             const what = origin === 'outline' && ft.get('dmKind') === 'space' ? 'space' : origin;
             for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1], what]);
@@ -397,6 +408,64 @@
           underlay.addFeature(ft);
         }
       }
+      /** A raster on its corners in the plan: the picture drawn by the affine map of its top left, top right and bottom left corners. */
+      const rasterStyle = (image) => new ol.style.Style({
+        renderer: (coords, state) => {
+          const ring = coords[0]; const ctx = state.context;
+          if (!ring || ring.length < 4 || !image.width || !image.height) return;
+          const [bl, br, , tl] = ring;
+          const tr = [tl[0] + br[0] - bl[0], tl[1] + br[1] - bl[1]];
+          ctx.save();
+          ctx.transform((tr[0] - tl[0]) / image.width, (tr[1] - tl[1]) / image.width, (bl[0] - tl[0]) / image.height, (bl[1] - tl[1]) / image.height, tl[0], tl[1]);
+          ctx.drawImage(image, 0, 0);
+          ctx.restore();
+        },
+        hitDetectionRenderer: () => {},
+      });
+      /**
+       * Lays a drawing under the storey (K5, data/underlays), or puts a new one in place of the one with the same key: `lines` (a
+       * DXF's polylines) or a raster `image` on its `corners` (lower left, lower right, upper right, upper left), in the storey's
+       * plane in metres, with its opacity (0–1) and whether it shows. The lines snap as the plan's do; the raster is never snapped
+       * to. @param {string} key @param {{lines?: number[][][], image?: any, corners?: number[][], opacity?: number, visible?: boolean}} d
+       */
+      function setDrawing(key, d) {
+        dropDrawing(key);
+        const source = new ol.source.Vector();
+        if (d.image && Array.isArray(d.corners) && d.corners.length === 4) {
+          const ft = new ol.Feature(new ol.geom.Polygon([d.corners.concat([d.corners[0]])]));
+          ft.set('dmRaster', true);
+          ft.setStyle(rasterStyle(d.image));
+          source.addFeature(ft);
+        }
+        if (Array.isArray(d.lines)) source.addFeatures(d.lines.filter((l) => Array.isArray(l) && l.length >= 2).map((l) => new ol.Feature(new ol.geom.LineString(l))));
+        // Under the plan at the place (−1): a raster would hide its areas otherwise.
+        const layer = new ol.layer.Vector({ source, style: styles.drawing, zIndex: -2, opacity: d.opacity === undefined ? 1 : d.opacity, visible: d.visible !== false });
+        layer.set('dmDrawing', key);
+        drawings.set(key, layer);
+        map.addLayer(layer);
+      }
+      /** Changes a drawing's opacity or whether it shows, without drawing it anew. @param {string} key @param {{opacity?: number, visible?: boolean}} d */
+      function drawingStyle(key, d) {
+        const layer = drawings.get(key);
+        if (!layer) return;
+        if (d.opacity !== undefined) layer.setOpacity(d.opacity);
+        if (d.visible !== undefined) layer.setVisible(!!d.visible);
+      }
+      /** Takes a drawing away. @param {string} key */
+      function dropDrawing(key) {
+        const layer = drawings.get(key);
+        if (!layer) return;
+        map.removeLayer(layer);
+        drawings.delete(key);
+      }
+      /** The drawings under the storey (tests): each one's key, lines, whether it is a raster, its extent, opacity and whether it shows. */
+      const drawingsShown = () => Array.from(drawings.entries()).map(([key, layer]) => {
+        const fts = layer.getSource().getFeatures();
+        const raster = fts.find((ft) => ft.get('dmRaster'));
+        return { key, lines: fts.filter((ft) => !ft.get('dmRaster')).length, raster: !!raster, extent: layer.getSource().getExtent().slice(), corners: raster ? raster.getGeometry().getCoordinates()[0].slice(0, 4) : null, opacity: layer.getOpacity(), visible: layer.getVisible() };
+      });
+      /** What to do when the view goes (its holder's own clean-up). @param {() => void} fn */
+      const onDestroy = (fn) => { gone.push(fn); };
       /** How many of the plan's areas and lines are drawn under the storey, by kind. @returns {Record<string, number>} */
       function underlaid() {
         const out = {};
@@ -511,8 +580,11 @@
       const screenOf = (p) => map.getPixelFromCoordinate(toPlan(frame, p));
       /** The elements drawn in the plan, by id, and the wholes their parts are aggregated in. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).flatMap((ft) => (ft.get('dmWhole') !== undefined ? [ft.get('dmId'), ft.get('dmWhole')] : [ft.get('dmId')])));
-      function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, axisOf, outlineOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      function destroy() {
+        for (const fn of gone.splice(0)) { try { fn(); } catch (err) { D.log('ol-storey', err); } }
+        el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey;
+      }
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, axisOf, outlineOf, gridNear, setUnderlay, underlaid, setDrawing, drawingStyle, dropDrawing, drawingsShown, onDestroy, getCenter: () => view.getCenter(), setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;
