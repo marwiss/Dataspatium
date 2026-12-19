@@ -3,7 +3,7 @@
 /**
  * Tests for downloads with bytes, speed, time left and an abort (2.6.0): the registry's arithmetic, the asset loader's fetch path
  * (used over http) with progress and abort through a fake fetch, a component download aborted from the registry, the harness's
- * deadline extension, and the status bar's indicator with its abort button.
+ * deadline extension, and the activity panel's indicator with its abort button.
  */
 (function () {
   'use strict';
@@ -113,7 +113,7 @@
     return 'ok';
   });
 
-  test('downloads: the status bar shows bytes, speed and time left with an abort button, and hides when the download ends', async (assert) => {
+  test('downloads: the activity panel shows bytes, speed and time left with an abort button, and hides when the download ends', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);

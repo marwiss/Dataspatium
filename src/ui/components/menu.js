@@ -8,6 +8,7 @@
  *   <dm-menu-button icon="more-horizontal" label="Fler alternativ" icon-only>, with `el.items` an array or a function
  *   menu.overflow(toolbar, moreButton): the toolbar's dm-buttons that do not fit are hidden and listed in moreButton's menu;
  *   its children marked `data-compact` show only their icon first
+ *   menu.popover(button, panel, {label}): a panel of live elements that the button opens under itself (not modal)
  *   menu.itemsOf(buttons): dm-buttons kept out of sight as a menu's items (a toggle as a ticked item, a dm-menu-button's items
  *   in its place), so that a group of a view's head is a menu button over the real buttons and their hooks (G8)
  *
@@ -229,6 +230,58 @@
       return out;
     }
 
-    return { open, overflow, itemsOf, current: openMenu, DmMenuButton };
+    let popSeq = 0;
+    /**
+     * A panel that a button opens and closes under itself (the top bar's activity and notices, F587 a): not modal, its content
+     * live elements that the caller keeps up to date, so that it is right while it is open. The panel lies in the button's own
+     * parent (positioned by `.dm-popover`); a press outside it or Escape closes it, and the focus goes back to the button after
+     * Escape. The arrows move between its buttons.
+     * @param {HTMLElement} trigger a button or a dm-button  @param {HTMLElement} panel  @param {{label?: string}} [o]
+     * @returns {{open: () => void, close: (refocus?: boolean) => void, isOpen: () => boolean}}
+     */
+    function popover(trigger, panel, o = {}) {
+      const btn = /** @type {HTMLElement} */ (/** @type {any} */ (trigger).btn || trigger);
+      panel.classList.add('dm-popover');
+      panel.setAttribute('role', 'dialog');
+      if (o.label) panel.setAttribute('aria-label', o.label);
+      if (!panel.id) panel.id = 'dm-popover-' + (++popSeq);
+      panel.hidden = true;
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', panel.id);
+      const focusables = () => /** @type {HTMLElement[]} */ (Array.from(panel.querySelectorAll('button')).filter((b) => !(/** @type {any} */ (b)).disabled && b.getClientRects().length));
+      const outside = (e) => { const target = /** @type {Node} */ (e.target); if (!panel.contains(target) && !trigger.contains(target)) close(false); };
+      const isOpen = () => !panel.hidden;
+      function open() {
+        if (isOpen()) return;
+        if (current) current.close(false);
+        panel.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        document.addEventListener('pointerdown', outside, true);
+        const first = focusables()[0];
+        if (first) first.focus();
+      }
+      function close(refocus = true) {
+        if (!isOpen()) return;
+        panel.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', outside, true);
+        if (refocus && btn.isConnected) btn.focus();
+      }
+      btn.addEventListener('click', () => { if (isOpen()) close(false); else open(); });
+      panel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const list = focusables();
+        if (!list.length) return;
+        const i = list.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+        const n = list.length;
+        list[((e.key === 'ArrowDown' ? i + 1 : (i < 0 ? n - 1 : i - 1)) % n + n) % n].focus();
+        e.preventDefault();
+      });
+      return { open, close, isOpen };
+    }
+
+    return { open, overflow, itemsOf, popover, current: openMenu, DmMenuButton };
   });
 })();

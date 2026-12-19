@@ -443,12 +443,12 @@
       return seen.join(', ') + ', newmodel';
     }, 120000);
 
-    test('lazy: the engines load on their first use, and the status bar follows them from then', async (assert) => {
-      const engineOf = (engine) => root.querySelector('.dm-statusbar [data-engine]') && shell.engineEls[engine].getAttribute('data-engine');
+    test('lazy: the engines load on their first use, and the activity follows them from then', async (assert) => {
+      const engineOf = (engine) => root.querySelector('.dm-topbar [data-engine]') && shell.engineEls[engine].getAttribute('data-engine');
       const already = D.groups.loaded('engines');
-      assert.equal(engineOf('r'), 'idle', 'R is idle in the status bar');
+      assert.equal(engineOf('r'), 'idle', 'R is idle in the activity');
       const r = await D.ensure(['engines'], () => D.require('data/r-bridge').bridge);
-      assert.equal(engineOf('r'), r.state, 'the status bar shows the state of the bridge');
+      assert.equal(engineOf('r'), r.state, 'the activity shows the state of the bridge');
       r.emit('state', { state: 'busy' });
       assert.equal(engineOf('r'), 'busy', 'and follows it');
       r.emit('state', { state: r.state });

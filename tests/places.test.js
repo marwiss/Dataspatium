@@ -194,7 +194,6 @@
       assert.ok(rows.includes(meta.id), 'the dataset listed');
       const browserWorkspace = root.querySelector('.dm-left [data-node="workspace"]');
       assert.ok(browserWorkspace, 'Webbläsaren\'s Arbetsyta still there');
-      await waitFor(() => shell.datasetEl && shell.datasetEl.getAttribute('data-status-place') === place.id && shell.datasetEl.textContent.includes('Trädmapp'), 5000, 'the status line says where');
       assert.ok(root.querySelector('[data-place-add]'), 'Lägg till plats at Webbläsaren');
     } finally { root.remove(); await cleanup(); }
     return 'ok';

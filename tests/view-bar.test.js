@@ -142,7 +142,7 @@
         shell.store.set({ selectedId: meta.id });
         const view = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-view-frame > .dm-graph-view canvas') && root.querySelector('.dm-view-frame > .dm-graph-view'), 20000, 'the graph drawn'));
         assert.ok(root.querySelector('.dm-center > .dm-view-frame > .dm-view-head h1') &&root.querySelector('.dm-view-head .dm-view-actions dm-select'), 'the head with the title and the actions');
-        const bar = await barIn(root, '.dm-view-frame > dm-view-bar');
+        const bar = await barIn(root, '.dm-toolrow dm-view-bar');
         assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'select', 'selectBox', 'deselect'], 'Cytoscape: no turn');
         const cy = view._cyreg && view._cyreg.cy;
         assert.ok(cy, 'Cytoscape on its container');
@@ -197,7 +197,7 @@
         shell.store.set({ selectedId: meta.id });
         shell.activate('bearbeta');
         const cube = await waitFor(() => root.querySelector('.dm-model-pane > .dm-model-host dm-viewcube'), 60000, 'the 3D view');
-        const bar = await barIn(root, '.dm-model-pane > dm-view-bar');
+        const bar = await barIn(root, '.dm-toolrow dm-view-bar');
         assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'selectMany', 'deselect'], 'Markera med rektangel and Markera flera in the 3D view too');
         assert.ok(clearOff(bar), 'Avmarkera off with nothing chosen');
         const inner = cube.querySelector('.dm-viewcube-cube');
@@ -237,7 +237,7 @@
         shell.store.set({ selectedId: meta.id });
         const own = await waitFor(() => root.querySelector('.dm-center > .dm-view-frame[data-map-frame], .dm-center > .dm-view-frame[data-layers-frame]'), 20000, 'the map frame');
         assert.ok(own.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && own.querySelector(':scope > .dm-view-head > .dm-view-actions'), 'the head as on the plan map');
-        const mapBar = await barIn(root, '.dm-center > .dm-view-frame > dm-view-bar');
+        const mapBar = await barIn(root, '.dm-toolrow dm-view-bar');
         assert.deepEqual(toolsOf(mapBar).slice(0, 7), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit'], 'the bar under it');
         assert.ok(!toolsOf(mapBar).includes('rotate'), 'no turn on a map (F146 b)');
       });
@@ -332,7 +332,7 @@
         assert.ok(frame && frame.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && frame.querySelector(':scope > .dm-model-layout > .dm-model-pane') && !frame.querySelector('dm-table') && frame.querySelector(':scope > .dm-view-head > [class="dm-view-tabs-wrap"] [data-view-tabs]'), 'the head with the tabs, and the view with its bar without a table under it');
         const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
         assert.equal(getComputedStyle(center).paddingLeft, '0px', 'no margins');
-        const bar = await barIn(root, '.dm-model-pane > dm-view-bar');
+        const bar = await barIn(root, '.dm-toolrow dm-view-bar');
         let thirds = 0;
         bar.actions = Object.assign({}, bar.actions, { panLeft: () => { thirds++; } });
         const inner = cube.querySelector('.dm-viewcube-cube');
@@ -349,7 +349,7 @@
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === dxf.id), 5000, 'the drawing in the store');
         shell.store.set({ selectedId: dxf.id });
         const svg = await waitFor(() => root.querySelector('.dm-view-frame[data-model-frame] .dm-model-pane > .dm-dxf-host .dm-dxf-svg'), 10000, 'the drawing in the frame');
-        const dbar = await barIn(root, '.dm-model-pane > dm-view-bar');
+        const dbar = await waitFor(() => { const b = root.querySelector('.dm-toolrow dm-view-bar'); return b && b !== bar && b.querySelector('[data-view-tool]') ? b : null; }, 20000, 'the drawing\'s bar');
         assert.deepEqual(toolsOf(dbar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'deselect'], 'the drawing\'s tools');
         const vb = () => svg.getAttribute('viewBox').split(/\s+/).map(Number);
         const home = vb();

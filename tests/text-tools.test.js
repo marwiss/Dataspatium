@@ -213,12 +213,11 @@
       imgMeta = await shell.ctx.services.importer.runFiles([await makeJpeg('x.jpg', 200, 150, gradient, null), await makeJpeg('y.jpg', 200, 150, inverse, null)], {}, 'UI-foton');
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === imgMeta.id) && shell.store.get().datasets.some((d) => d.id === docMeta.id), 3000, 'datasets in store');
       const buttonByText = (text) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
-      // The list, the status bar and Hantera count documents and pages, not rows and columns.
+      // The list and Hantera count documents and pages, not rows and columns.
       shell.activate('hantera');
       shell.store.set({ selectedId: docMeta.id });
       const sub = `${t('document.files.n', { n: '2' })} · ${t('document.pages.n', { n: '3' })}`;
       await waitFor(() => { const row = root.querySelector(`.dm-left [data-id="${docMeta.id}"]`); return row && row.textContent.includes(sub); }, 5000, 'list counts documents and pages: ' + sub);
-      assert.ok(shell.datasetEl && shell.datasetEl.textContent.includes(sub), 'status bar: ' + (shell.datasetEl && shell.datasetEl.textContent));
       await waitFor(() => buttonByText(t('hantera.read')), 5000, 'Läs button');
       assert.ok(Array.from(root.querySelectorAll('.dm-center dm-badge')).some((b) => b.textContent.trim() === t('document.files.n', { n: '2' })), 'badge with the number of documents');
       assert.ok(!Array.from(root.querySelectorAll('.dm-center dm-badge')).some((b) => /kolumner|columns/i.test(b.textContent)), 'no column badge for a collection');

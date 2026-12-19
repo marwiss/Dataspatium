@@ -241,6 +241,7 @@
     'src/ui/components/collapsible.js',
     'src/ui/components/view-bar.js',
     'src/ui/components/index.js',
+    'src/ui/components/tool-row.js',
     // UI: shell and modes
     'src/ui/shell/state.js',
     'src/ui/datasets/server-place.js',
@@ -893,7 +894,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261219-1227';
+  const BUILD = 'dataspatium-0.7.0-20261219-1341';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Application shell: builds the fixed layout (top bar with the nine modes, object panel, workspace,
- * inspector, log drawer, status bar), owns the store and hands each mode the same slots and services.
+ * inspector, log drawer, the tool row at the bottom; the status at the top bar's right end, F587 a), owns the store and hands
+ * each mode the same slots and services.
  *
  * Mode contract: { id, activate(slots), deactivate(), update?(state, changed) } created by
  * `createMode(ctx)` in src/ui/modes/*.js. The modes beyond the start are registered with `registerLazyMode` and created
@@ -11,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'platform/storage/places'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, places) => {
+  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'ui/menu', 'ui/tool-row'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, menu, toolRowMod) => {
       const { h, t, i18n, replace } = base;
       const MODES = ['inhamta', 'hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
       /** Inhämta's old links to what is no source (ui/modes/inhamta TO_HANTERA): the forms of Ny datamängd and the saved fetches. */
@@ -78,57 +79,102 @@
           this.langBtn = basic.button({ label: t('lang.title'), icon: 'languages', 'icon-only': true, variant: 'ghost', onClick: () => this.chooseLanguage() });
           this.logList = h('ul', { class: 'dm-log', 'aria-live': 'polite' });
           this.slots.center.setAttribute('tabindex', '-1');
-          // Status bar at the bottom: save state, storage, the selected dataset, engines, network, panel toggles, log.
-          this.statusEl = h('span', { class: 'dm-sb', 'data-state': 'saved' }, icons.icon('circle-check', 14), h('span', { text: t('shell.status.saved') }));
-          this.storageEl = h('span', { class: 'dm-sb dm-sb-optional', text: '' });
-          this.datasetEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-optional', 'aria-label': t('shell.dataset.current'), title: t('shell.dataset.current'), hidden: true, onclick: () => this.activate('hantera') });
-          // One indicator per engine; Python's is shown once it has been started (it is a component fetched on demand).
-          const engineButton = () => h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-optional', 'data-engine': 'idle', title: t('shell.engine.hint'), onclick: () => this.activate('analysera') }, h('span', { class: 'dm-sb-dot', 'aria-hidden': 'true' }), h('span', { text: '' }));
-          this.engineEls = { r: engineButton(), python: engineButton() };
+          // The right end of the top bar (F587 a): the save state, the activity, the notices, the assistant, the panels and the
+          // global controls, as symbols with tips; there is no status bar.
+          // The save state: a symbol always in view, its text in the tip and for screen readers.
+          this.statusEl = h('span', { class: 'dm-tb-save', role: 'status', 'data-state': 'saved', 'data-tip': t('shell.status.saved') }, icons.icon('circle-check', 16), h('span', { class: 'dm-visually-hidden', text: t('shell.status.saved') }));
+          // The activity: the network's own mark, always in view (no traffic without the user's knowledge, rule 7), and a dot while an
+          // engine, a load or a flow is at work; its panel lists the network, R and Python, the load with Avbryt, the flow with Stoppa
+          // and the log.
+          this.netMark = h('span', { class: 'dm-tb-net', 'data-net': 'idle', 'data-tip': t('shell.net.idle') }, icons.icon('globe', 14));
+          this.activityBtn = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-activity', 'data-activity': 'idle', 'aria-label': t('shell.activity') + ': ' + t('shell.net.idle'), title: t('shell.activity.hint') },
+            this.netMark, icons.icon('activity', 16), h('span', { class: 'dm-tb-dot', 'aria-hidden': 'true' }));
+          const row = (attrs, ...kids) => h('button', Object.assign({ type: 'button', class: 'dm-pop-row' }, attrs), ...kids);
+          const dot = () => h('span', { class: 'dm-tb-dot-inline', 'aria-hidden': 'true' });
+          this.netEl = h('div', { class: 'dm-pop-row dm-pop-info', 'data-net': 'idle' }, icons.icon('globe', 16), h('span', { text: t('shell.net.idle') }));
+          // One row per engine, which opens Analysera; Python's is shown once it has been started (a component fetched on demand).
+          const engineRow = () => row({ 'data-engine': 'idle', title: t('shell.engine.hint'), onclick: () => { this.activityPop.close(false); this.activate('analysera'); } }, dot(), h('span', { text: '' }));
+          this.engineEls = { r: engineRow(), python: engineRow() };
           this.engineEl = this.engineEls.r;
           this.engineEls.python.hidden = true;
-          this.netEl = h('span', { class: 'dm-sb dm-sb-optional', 'data-net': 'idle', title: t('shell.net.idle') }, h('span', { class: 'dm-sb-dot', 'aria-hidden': 'true' }), h('span', { text: t('shell.net') }));
-          // A running flow and the news from the watches: only there when there is something to say.
-          this.loadingEl = h('span', { class: 'dm-sb dm-sb-optional dm-sb-loading', hidden: true, 'data-loading': '', title: t('shell.loading.hint') }, h('dm-progress', { indeterminate: '' }), h('span', { text: '' }),
+          // Big assets loading: the bar, the text (the children's order is read by tests) and Avbryt for a download.
+          this.loadingEl = h('div', { class: 'dm-pop-row dm-pop-info dm-pop-loading', hidden: true, 'data-loading': '', title: t('shell.loading.hint') }, h('dm-progress', { indeterminate: '' }), h('span', { text: '' }),
             basic.button({ label: t('shell.loading.abort'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-loading-abort': '', onClick: () => { if (D.downloads) D.downloads.abortAll(); } }));
-          this.flowEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-flow', hidden: true, 'aria-label': t('shell.flow.hint'), title: t('shell.flow.hint'), onclick: () => this.openFlows('flows') }, icons.icon('play', 14), h('span'));
-          // AI-assistent (F35 a): the AI that works with the app's commands, in a floating panel in every mode.
-          this.assistantEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-assistant', 'aria-label': t('assistant.open'), title: t('assistant.open.hint'), hidden: !tier.shows('status:assistant'), onclick: () => this.openAssistant() }, icons.icon('sparkles', 14));
-          // Styrning utifrån (F30 a): shown while programs on the computer may run commands through the bridge; opens the settings.
-          this.remoteEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-remote', hidden: true, 'aria-label': t('remote.sb.hint'), title: t('remote.sb.hint'), onclick: () => { this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } }, icons.icon('terminal', 14));
+          this.flowEl = row({ class: 'dm-pop-row dm-tb-flow', hidden: true, 'aria-label': t('shell.flow.hint'), title: t('shell.flow.hint'), onclick: () => { this.activityPop.close(false); this.openFlows('flows'); } }, icons.icon('play', 16), h('span'));
           // Stoppa: the flow stops before its next step or round (decision F33 b).
-          this.flowStopEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-flow dm-sb-flow-stop', hidden: true, 'aria-label': t('flows.cancel'), title: t('flows.cancel.hint'), onclick: () => D.ensure(['flows'], () => D.require('data/flows').cancel()) }, icons.icon('octagon-x', 14));
-          this.commentsEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-comments', hidden: true, 'aria-label': t('shell.comments.hint'), title: t('shell.comments.hint'), onclick: () => this.openUnread() }, icons.icon('message-square', 14), h('span'));
-          this.watchEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-watch', hidden: true, 'aria-label': t('shell.watch.hint'), title: t('shell.watch.hint'), onclick: () => this.openFlows('watches') }, icons.icon('eye', 14), h('span'));
-          this.selectionEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-selection', hidden: true, 'aria-label': t('selection.status.hint'), title: t('selection.status.hint'), onclick: () => this.selectionMenu() }, icons.icon('list-checks', 14), h('span'));
+          this.flowStopEl = row({ class: 'dm-pop-row dm-tb-flow dm-tb-flow-stop', hidden: true, title: t('flows.cancel.hint'), onclick: () => D.ensure(['flows'], () => D.require('data/flows').cancel()) }, icons.icon('octagon-x', 16), h('span', { text: t('flows.cancel') }));
+          this.activityPanel = h('div', { class: 'dm-tb-panel' }, this.netEl, this.engineEls.r, this.engineEls.python, this.loadingEl, this.flowEl, this.flowStopEl,
+            h('div', { class: 'dm-pop-sep', role: 'separator' }),
+            row({ 'data-shell-log': '', title: t('shell.toggle.drawer'), onclick: () => { this.activityPop.close(false); this.toggle('drawer'); } }, icons.icon('panel-bottom', 16), h('span', { text: t('shell.log') })));
+          this.activityPop = menu.popover(this.activityBtn, this.activityPanel, { label: t('shell.activity') });
+          // The notices: a symbol with their number, shown only when there is something; one row per kind, doing what it did before.
+          this.noticeCount = h('span', { class: 'dm-tb-count', 'aria-hidden': 'true', text: '' });
+          this.noticeBtn = h('button', { type: 'button', class: 'dm-tb-btn dm-tb-notices', hidden: true, 'aria-label': t('shell.notices'), title: t('shell.notices.hint') }, icons.icon('message-square', 16), this.noticeCount);
+          this.notices = { comments: 0, watches: 0, remote: 0 };
+          this.commentsEl = row({ class: 'dm-pop-row dm-tb-comments', hidden: true, title: t('shell.comments.hint'), onclick: () => { this.noticePop.close(false); this.openUnread(); } }, icons.icon('message-square', 16), h('span'));
+          this.watchEl = row({ class: 'dm-pop-row dm-tb-watch', hidden: true, title: t('shell.watch.hint'), onclick: () => { this.noticePop.close(false); this.openFlows('watches'); } }, icons.icon('eye', 16), h('span'));
+          // Styrning utifrån (F30 a): shown while programs on the computer may run commands through the bridge; opens the settings.
+          this.remoteEl = row({ class: 'dm-pop-row dm-tb-remote', hidden: true, title: t('remote.sb.hint'), onclick: () => { this.noticePop.close(false); this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } }, icons.icon('terminal', 16), h('span', { text: t('shell.remote') }));
+          this.noticePanel = h('div', { class: 'dm-tb-panel' }, this.commentsEl, this.watchEl, this.remoteEl);
+          this.noticePop = menu.popover(this.noticeBtn, this.noticePanel, { label: t('shell.notices') });
+          // AI-assistent (F35 a): the AI that works with the app's commands, in a floating panel in every mode.
+          this.assistantEl = basic.button({ label: t('assistant.open'), title: t('assistant.open.hint'), icon: 'sparkles', 'icon-only': true, variant: 'ghost', class: 'dm-tb-assistant', hidden: !tier.shows('status:assistant'), onClick: () => this.openAssistant() });
+          // The panels are shown and hidden from the top bar at every width; under the breakpoints they open the sheets.
+          this.panelToggles = {
+            left: basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'left', onClick: () => this.toggle('left') }),
+            right: basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, variant: 'ghost', pressed: 'true', 'data-panel-toggle': 'right', onClick: () => this.toggle('right') }),
+          };
+          // When the top bar is short of room (fitTopbar), the language and the theme, then the palette and the help, go into one
+          // menu, so that the modes keep their room; under 1 100 px all four are there.
+          this.paletteBtn = basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', onClick: () => this.palette.open() });
+          this.helpBtn = basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() });
+          this.moreBtn = /** @type {any} */ (h('dm-menu-button', { icon: 'more-horizontal', label: t('common.more'), 'icon-only': '', variant: 'ghost', class: 'dm-tb-narrow', 'data-topbar-more': '' }));
+          const away = (el) => !el.getClientRects().length;
+          this.moreBtn.items = () => [
+            away(this.paletteBtn) ? { id: 'palette', label: t('palette.open'), icon: 'search', onSelect: () => this.palette.open() } : null,
+            away(this.langBtn) ? { id: 'lang', label: t('lang.title'), icon: 'languages', onSelect: () => this.chooseLanguage() } : null,
+            away(this.themeBtn) ? { id: 'theme', label: t('shell.theme'), hint: t('shell.theme.' + theme.get()), icon: THEME_ICON[theme.get()], onSelect: () => this.toggleTheme() } : null,
+            away(this.helpBtn) ? { id: 'help', label: t('shell.help'), icon: 'circle-help', onSelect: () => this.showHelp() } : null,
+          ];
+          // Urval: in the object panel's head, shown while there is a selection.
+          this.selectionEl = h('button', { type: 'button', class: 'dm-pane-selection', hidden: true, 'aria-label': t('selection.status.hint'), title: t('selection.status.hint'), onclick: () => this.selectionMenu() }, icons.icon('list-checks', 14), h('span'));
           selectionMod.subscribe((s) => this.showSelection(s));
-          this.statusBar = h('footer', { class: 'dm-statusbar', 'aria-label': t('shell.statusbar') },
-            this.statusEl, h('span', { class: 'dm-sb-sep', 'aria-hidden': 'true' }), this.storageEl, this.datasetEl, this.selectionEl, this.flowEl, this.flowStopEl, this.assistantEl, this.remoteEl, this.watchEl, this.commentsEl,
-            h('span', { class: 'dm-sb-grow' }),
-            this.engineEls.r, this.engineEls.python, this.loadingEl, this.netEl, h('span', { class: 'dm-sb-sep', 'aria-hidden': 'true' }),
-            basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('left') }),
-            basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('right') }),
-            basic.button({ label: t('shell.log'), icon: 'panel-bottom', size: 'sm', variant: 'ghost', onClick: () => this.toggle('drawer') }));
           this.setEngine('r', 'idle');
           this.setEngine('python', 'idle');
+          // The tool row at the bottom, in the window's full width (F588 a): the active view's bar, docked or floating (B-149).
+          this.toolRow = toolRowMod.create({ key: 'dataspatium.toolrow', watch: this.slots.center });
+          // The buttons that give way first (fit level 1) and then (level 3), see fitTopbar.
+          const wide = (el, level) => { el.classList.add('dm-tb-wide', 'dm-tb-fit' + level); return el; };
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
-            h('header', { class: 'dm-topbar' },
+            (this.topbar = h('header', { class: 'dm-topbar' },
               h('div', { class: 'dm-brand' }, icons.icon('dataspatium', 18), h('span', { text: t('app.name') })),
               this.modeNav,
               h('div', { class: 'dm-topbar-right' },
-                basic.button({ label: t('palette.open'), icon: 'search', 'icon-only': true, variant: 'ghost', onClick: () => this.palette.open() }),
-                this.langBtn,
-                this.themeBtn,
-                basic.button({ label: t('shell.help'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', onClick: () => this.showHelp() }))),
-            (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, h('div', { class: 'dm-pane-head' }, (this.leftTitle = h('span', { text: t('shell.datasets') }))), this.slots.left, h('dm-splitter', { for: 'left' }))),
+                this.statusEl,
+                h('div', { class: 'dm-tb-pop' }, this.activityBtn, this.activityPanel),
+                h('div', { class: 'dm-tb-pop' }, this.noticeBtn, this.noticePanel),
+                this.assistantEl,
+                h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
+                this.panelToggles.left,
+                this.panelToggles.right,
+                h('span', { class: 'dm-tb-sep', 'aria-hidden': 'true' }),
+                wide(this.paletteBtn, 3),
+                wide(this.langBtn, 1),
+                wide(this.themeBtn, 1),
+                wide(this.helpBtn, 3),
+                this.moreBtn))),
+            (this.leftAside = h('aside', { class: 'dm-left', 'aria-label': t('shell.datasets') }, h('div', { class: 'dm-pane-head' }, (this.leftTitle = h('span', { text: t('shell.datasets') })), this.selectionEl), this.slots.left, h('dm-splitter', { for: 'left' }))),
             this.slots.center,
             h('aside', { class: 'dm-right', 'aria-label': t('shell.inspector') }, h('dm-splitter', { for: 'right' }), h('div', { class: 'dm-pane-head' }, h('span', { text: t('shell.inspector') })), this.slots.right),
             h('section', { class: 'dm-drawer', 'aria-label': t('shell.drawer') },
               h('dm-splitter', { for: 'drawer' }),
               h('div', { class: 'dm-pane-head' }, h('span', { text: t('shell.drawer') }), basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('drawer') })),
               this.logList),
-            this.statusBar);
+            this.toolRow.el);
+          /** @type {any} */ (this.el).dmShell = this;
+          // The panel buttons follow the panels, whoever opens or closes them (the sheets, Escape, a choice in the tree).
+          new MutationObserver(() => this.syncPanelToggles()).observe(this.el, { attributes: true, attributeFilter: ['data-left', 'data-right'] });
           this.el.addEventListener('dm-resize', (e) => this.onPanelResize(/** @type {CustomEvent} */ (e).detail));
           // A side panel shown as a sheet closes when the workspace behind it is used or Escape is pressed; the
           // sheets start closed and the columns start open, following the window width.
@@ -141,7 +187,7 @@
             mq.addEventListener('change', () => this.el.setAttribute('data-' + side, mq.matches ? 'closed' : 'open'));
             if (mq.matches) this.el.setAttribute('data-' + side, 'closed');
           }
-          // The engines are the group 'engines' (src/boot.js), loaded when one is first started: the status bar follows them from then.
+          // The engines are the group 'engines' (src/boot.js), loaded when one is first started: the activity follows them from then.
           D.groups.whenLoaded('engines', () => {
             for (const [engine, name] of [['r', 'data/r-bridge'], ['python', 'data/python-bridge']]) {
               const bridge = D.require(name).bridge;
@@ -154,10 +200,32 @@
           // Downloads over the network (components, and the app's files when served by a web server) redraw the same indicator.
           if (D.downloads && D.downloads.onChange) D.downloads.onChange(() => this.showLoading(D.assets && D.assets.loading ? D.assets.loading() : []));
           replace(this.root, this.el);
+          this.syncPanelToggles();
+          this.toolRow.place();
+          // The top bar fits its parts to the window's width (the observer sees only the bar's own size, so fitting never loops).
+          if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.fitTopbar()).observe(this.topbar);
+          this.fitTopbar();
+        }
+        /**
+         * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language and the theme go
+         * into Fler alternativ, 2 the app's name gives way to its symbol, 3 the palette and the help go into the menu too, 4 the modes
+         * show their icons only, with the text on the active one (as always under 1 100 px). Whatever still does not fit scrolls.
+         */
+        fitTopbar() {
+          const bar = this.topbar; const nav = this.modeNav;
+          if (!bar || !bar.isConnected) return;
+          const levels = [1, 2, 3, 4];
+          for (const n of levels) bar.classList.remove('dm-fit-' + n);
+          const over = () => nav.scrollWidth > nav.clientWidth + 1;
+          for (const n of levels) { if (!over()) break; bar.classList.add('dm-fit-' + n); }
+          // The active mode in view when the modes scroll.
+          const cur = nav.querySelector('[aria-current="page"]');
+          if (!cur || !over()) return;
+          const nr = nav.getBoundingClientRect(); const cr = cur.getBoundingClientRect();
+          if (cr.left < nr.left) nav.scrollLeft -= nr.left - cr.left; else if (cr.right > nr.right) nav.scrollLeft += cr.right - nr.right;
         }
 
-        /** Engine indicator in the status bar: a dot coloured by state and the text "R redo". */
-        /** Big assets loading (R, Python, three.js, pdf.js…): the status bar names them, so a long first start is not a frozen app. */
+        /** Big assets loading (R, Python, three.js, pdf.js…): the activity names them, so a long first start is not a frozen app. */
         showLoading(active) {
           const el = this.loadingEl;
           if (!el) return;
@@ -178,24 +246,28 @@
             if (known) { bar.removeAttribute('indeterminate'); bar.setAttribute('value', String(Math.round((dl.received / dl.total) * 100))); } else bar.setAttribute('indeterminate', '');
             abortBtn.hidden = false;
             el.hidden = false;
+            this.updateActivity();
             return;
           }
           const big = (active || []).filter((x) => (x.size || 0) >= 512 * 1024);
-          if (!big.length) { el.hidden = true; return; }
+          if (!big.length) { el.hidden = true; this.updateActivity(); return; }
           const last = big[big.length - 1];
           const total = big.reduce((a, x) => a + (x.size || 0), 0);
           bar.setAttribute('indeterminate', '');
           text.textContent = t('shell.loading', { name: String(last.name).split('/')[0], size: fmt(total) });
           abortBtn.hidden = true;
           el.hidden = false;
+          this.updateActivity();
         }
+        /** Engine indicator in the activity panel: a dot coloured by state and the text "R redo". */
         setEngine(engine, state) {
           const el = this.engineEls && this.engineEls[engine];
           if (!el) return;
           el.setAttribute('data-engine', state);
           /** @type {HTMLElement} */ (el.lastChild).textContent = `${t('shell.engine.' + engine)} ${t(ENGINE_STATES[state] || ENGINE_STATES.idle)}`;
-          // Python appears in the status bar once it has been started.
+          // Python appears once it has been started.
           if (engine === 'python') el.hidden = state === 'idle';
+          this.updateActivity();
         }
 
         /** Hantera's page for flows and watches. */
@@ -204,7 +276,7 @@
           this.store.set({ selectedId: '__flows', flowsTab: tab });
         }
         /**
-         * The tier changed (platform/tier): the status bar's items follow it, an open assistant closes when the tier no longer holds
+         * The tier changed (platform/tier): the top bar's items follow it, an open assistant closes when the tier no longer holds
          * it, and the active mode is drawn again, so that its entry points show what the tier now holds; the page keeps its place,
          * and focus goes back to the card Nivå (or to the page) once it is drawn. A mode still loading draws with the new tier when
          * it opens. Nothing is loaded, no dataset changes, and the address stays as it is. A shell no longer on the page does nothing.
@@ -212,6 +284,7 @@
         applyTier() {
           if (!this.root.isConnected) return;
           this.assistantEl.hidden = !tier.shows('status:assistant');
+          this.fitTopbar();
           if (!tier.shows('assistant') && D.has('ui/assistant')) { const open = D.require('ui/assistant').current(); if (open) open.panel.close(); }
           if (this.pending) return;
           const id = this.store.get().mode;
@@ -246,10 +319,10 @@
           this.log(message, 'error');
           this.toast(message, { kind: 'error' });
         }
-        /** What a flow is doing, in the status bar and the log. */
+        /** What a flow is doing, in the activity panel and the log. */
         listenToFlows() {
           const watches = D.require('data/watches');
-          // The flows are the group 'flows' (src/boot.js): their question and the status bar are wired when it loads, whoever loads it.
+          // The flows are the group 'flows' (src/boot.js): their question and the activity are wired when it loads, whoever loads it.
           D.groups.whenLoaded('flows', () => this.wireFlows());
           // Styrning utifrån: the confirmation when it goes on, the approval of a writing command, the log line per command. The
           // approval is in the start list (ui/approve), so that it needs no group of a higher tier, nor a network for one.
@@ -259,11 +332,12 @@
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
             log: (text, kind) => this.log(text, kind),
           });
-          remote.subscribe((s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-sb-remote-off', !s.connected); });
+          remote.subscribe((s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected); this.setNotice('remote', s.on ? 1 : 0); });
           const showWatches = async () => {
             const n = (await watches.pending()).length;
             this.watchEl.hidden = !n;
             this.watchEl.lastChild.textContent = t('shell.watch.new', { n });
+            this.setNotice('watches', n);
           };
           watches.subscribe(showWatches);
           showWatches();
@@ -273,6 +347,7 @@
             const { total } = await collab.unread();
             this.commentsEl.hidden = !total;
             this.commentsEl.lastChild.textContent = t('shell.comments.new', { n: i18n.formatNumber(total) });
+            this.setNotice('comments', total);
           };
           collab.onUnread(() => { showUnread().catch((err) => D.log('collab', err)); });
           showUnread().catch((err) => D.log('collab', err));
@@ -322,7 +397,7 @@
           this.log(t('shell.run.done', out), out.failed || out.errors ? 'error' : 'ok');
           return out;
         }
-        /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their status bar. */
+        /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their activity row. */
         wireFlows() {
           const flows = D.require('data/flows');
           flows.setAsker((q) => D.require('ui/ask').ask(q));
@@ -330,8 +405,10 @@
             if (type === 'step') {
               this.flowEl.hidden = false; this.flowStopEl.hidden = false;
               this.flowEl.lastChild.textContent = t('shell.flow.step', { name: p.name, n: p.index + 1, total: p.total, step: p.label });
+              this.updateActivity();
             } else if (type === 'end') {
               this.flowEl.hidden = true; this.flowStopEl.hidden = true;
+              this.updateActivity();
               // A long run with loops logs what failed, the remarks and how it ended, not every round.
               const lines = p.steps.length > 30 ? p.steps.filter((x, i) => !x.ok || x.warn || i === p.steps.length - 1) : p.steps;
               for (const x of lines) this.log(`${p.name}: ${x.path ? x.path + ' ' : ''}${t('flows.step.' + x.type)}: ${x.message}`, x.ok ? (x.warn ? 'warn' : 'info') : 'error');
@@ -342,23 +419,48 @@
           });
         }
 
-        /** Network indicator: lit while real network requests are in flight. */
+        /** Network indicator: the mark on the activity symbol and the row in its panel, lit while real network requests are in flight. */
         setNet(active) {
-          this.netEl.setAttribute('data-net', active > 0 ? 'active' : 'idle');
-          this.netEl.title = active > 0 ? t('shell.net.active', { n: active }) : t('shell.net.idle');
+          const state = active > 0 ? 'active' : 'idle';
+          const text = active > 0 ? t('shell.net.active', { n: active }) : t('shell.net.idle');
+          for (const el of [this.netEl, this.netMark]) el.setAttribute('data-net', state);
+          this.netMark.setAttribute('data-tip', text);
+          /** @type {HTMLElement} */ (this.netEl.lastChild).textContent = text;
+          this.activityBtn.setAttribute('aria-label', t('shell.activity') + ': ' + text);
         }
-
-        updateDatasetSummary(state) {
-          const ds = state.datasets.find((d) => d.id === state.selectedId);
-          // Collections are counted in their own units (documents and pages, pictures), tables in rows.
-          // Where the dataset lives: the browser, or a place beyond it (a folder on the computer, platform/storage/places).
-          const where = ds ? (ds.place ? ((places.get(ds.place) || {}).name || t('places.unknown')) : t('datasets.place.browser')) : '';
-          this.datasetEl.textContent = ds ? `${ds.shortName || ds.name} · ${ds.kind === 'document' || ds.kind === 'images' ? datasetList.kindSummary(ds) : t('common.rows', { n: i18n.formatNumber(ds.rowCount || 0) })} · ${where}` : '';
-          if (ds) this.datasetEl.setAttribute('data-status-place', ds.place || 'browser'); else this.datasetEl.removeAttribute('data-status-place');
-          this.datasetEl.hidden = !ds;
+        /** The activity symbol: a dot while an engine starts or works, a big load runs or a flow runs; red when an engine failed. */
+        updateActivity() {
+          if (!this.activityBtn) return;
+          const states = Object.values(this.engineEls || {}).map((el) => el.getAttribute('data-engine'));
+          const busy = states.some((s) => s === 'starting' || s === 'busy') || (this.loadingEl && !this.loadingEl.hidden) || (this.flowEl && !this.flowEl.hidden);
+          this.activityBtn.setAttribute('data-activity', states.includes('error') ? 'error' : busy ? 'busy' : 'idle');
         }
+        /** The notices' symbol: their number, hidden when there are none. @param {'comments'|'watches'|'remote'} kind @param {number} n */
+        setNotice(kind, n) {
+          this.notices[kind] = n;
+          const total = this.notices.comments + this.notices.watches + this.notices.remote;
+          this.noticeBtn.hidden = !total;
+          this.noticeCount.textContent = total ? i18n.formatNumber(total) : '';
+          this.noticeBtn.setAttribute('aria-label', t('shell.notices') + ': ' + i18n.formatNumber(total));
+          if (!total) this.noticePop.close(false);
+          this.fitTopbar();
+        }
+        /** The panel buttons in the top bar say whether their panel shows (a column or an open sheet). */
+        syncPanelToggles() {
+          for (const side of ['left', 'right']) {
+            const v = this.el.getAttribute('data-' + side);
+            this.panelToggles[side].setAttribute('pressed', String(v === 'open' || v === 'sheet'));
+          }
+        }
+        /**
+         * The tool row at the bottom of the window (F588 a): the active view hands it its bar (ui/view-bar does so for a bar in a
+         * view's frame). One owner at a time; null empties it, and so does the mode's leaving or the anchor's leaving the page.
+         * @param {HTMLElement|null} node @param {Element|null} [anchor] the element whose leaving the page empties the row
+         * @returns {() => void} release: empties the row if `node` still owns it
+         */
+        setToolbar(node, anchor) { return this.toolRow.set(node, anchor); }
 
-        /** The selection in the status bar, in the units of its dataset. */
+        /** The selection in the object panel's head, in the units of its dataset. */
         showSelection(sel) {
           this.selectionEl.hidden = !sel;
           if (sel) this.selectionEl.lastChild.textContent = t('selection.status', { n: i18n.formatNumber(sel.rowids.length) });
@@ -483,7 +585,6 @@
           // Datasets from versions before short names get one, derived from their name.
           try { await datasets.ensureShortNames(); } catch (err) { D.log('shell', 'short names', err); }
           await this.reloadDatasets();
-          this.updateStorage();
           await this.applyWidths();
           this.listenToFlows();
           // Land where the user most likely wants to be: an empty workspace starts in Inhämta, one with
@@ -652,6 +753,7 @@
           if (!mode) return Promise.resolve();
           if (this.active && this.active.deactivate) this.active.deactivate();
           for (const slot of Object.values(this.slots)) slot.replaceChildren();
+          this.toolRow.set(null);
           this.active = mode;
           // The object panel is named after what the mode keeps there: the datasets, unless the mode says otherwise. A mode whose
           // leftTitle is empty (Inhämta, B-81.1) has the same pane head without a heading, and `leftLabel` names the panel.
@@ -660,6 +762,7 @@
           if (this.leftAside) this.leftAside.setAttribute('aria-label', leftTitle || t(mode.leftLabel || 'shell.datasets'));
           this.store.set({ mode: id });
           for (const btn of this.modeNav.children) btn.setAttribute('aria-current', btn.getAttribute('data-mode') === id ? 'page' : 'false');
+          this.fitTopbar();
           if (!options.redraw && location.hash !== '#/' + id) history.replaceState(null, '', '#/' + id);
           mode.activate(this.slots);
           return Promise.resolve();
@@ -670,6 +773,7 @@
           if (this.active && this.active.deactivate) this.active.deactivate();
           this.active = null;
           for (const slot of Object.values(this.slots)) slot.replaceChildren();
+          this.toolRow.set(null);
           this.slots.center.append(h('dm-empty-state', { icon: MODE_ICONS[id], heading: t('mode.' + id), text: t('common.loading'), role: 'status', 'data-mode-loading': id }, h('dm-progress', { indeterminate: '' })));
           // The modes loaded at first use keep the datasets in the object panel (only Inhämta, in the start, names it otherwise).
           if (this.leftTitle) this.leftTitle.textContent = t('shell.datasets');
@@ -691,9 +795,9 @@
             const map = { saved: ['circle-check', 'shell.status.saved'], saving: ['loader-circle', 'shell.status.saving'], unsaved: ['triangle-alert', 'shell.status.unsaved'] };
             const [icon, key] = map[state.status] || map.saved;
             this.statusEl.setAttribute('data-state', state.status);
-            replace(this.statusEl, icons.icon(icon, 14), h('span', { text: t(key) }));
+            this.statusEl.setAttribute('data-tip', t(key));
+            replace(this.statusEl, icons.icon(icon, 16), h('span', { class: 'dm-visually-hidden', text: t(key) }));
           }
-          if (changed.includes('selectedId') || changed.includes('datasets')) this.updateDatasetSummary(state);
           if (this.active && this.active.update && !changed.includes('mode')) this.active.update(state, changed);
         }
 
@@ -720,7 +824,6 @@
           if (gone && ((payload.ids || [payload.id]).includes(this.store.get().selectedId))) this.store.set({ selectedId: null });
           // A dataset that comes back into the trash (a backup with the trash in it) is not chosen.
           if (type === 'created' && !payload.trashed) this.store.set({ selectedId: payload.id });
-          this.updateStorage();
         }
 
         async reloadDatasets() {
@@ -734,14 +837,6 @@
           const kept = current.filter((id) => ids.has(id));
           this.store.set(kept.length === current.length ? { datasets: list, trash } : { datasets: list, trash, selectedIds: kept });
           return list;
-        }
-
-        /** The storage in the status bar: what the workspace takes, without the trash, which says its own size after it. */
-        async updateStorage() {
-          const est = await idb.estimate();
-          const inTrash = (this.store.get().trash || []).reduce((n, d) => n + datasets.storedBytes(d), 0);
-          const used = est && est.usage ? Math.max(0, est.usage - inTrash) : 0;
-          this.storageEl.textContent = (used ? t('shell.storage', { used: i18n.formatBytes(used) }) : '') + (inTrash ? (used ? ' · ' : '') + t('shell.storage.trash', { size: i18n.formatBytes(inTrash) }) : '');
         }
 
         /**

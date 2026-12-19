@@ -150,7 +150,7 @@
       await waitFor(() => has('[data-source="file"]'), 3000, 'the source list');
       const newIds = () => D.require('ui/datasets/new-dataset').shownItems().map((i) => i.id);
       assert.ok(has('[data-source="geodata"]') && has('[data-source="owngeodata"]') && newIds().includes('newmodel') && newIds().includes('newlayer'), 'geodata services, a new model and a new map layer in BIM och GIS');
-      assert.ok(root.querySelector('.dm-sb-assistant').hidden, 'the assistant is Experimentell');
+      assert.ok(root.querySelector('.dm-tb-assistant').hidden, 'the assistant is Experimentell');
       assert.ok(!shell.builtinCommands().some((c) => c.id === 'assistant'), 'nor in the palette');
       assert.ok(ops('table').includes('geo_height') && ops('model').includes('ifc_python'), 'the heights and the model actions');
       assert.equal(kinds.ownView({ kind: 'model' }), 'model');
@@ -176,7 +176,7 @@
       assert.ok(!tier.shows('chart:model') && !tier.shows('chart:profile') && !tier.shows('chart:map') && tier.shows('chart:graph') && tier.shows('chart:vega'), 'the graph and the chart builder (its Vega maps too) stay; the map view, the 3D model and the height profile go');
       // Tier 3: the assistant and the server's graph queries.
       await tier.set('experimental');
-      await waitFor(() => !root.querySelector('.dm-sb-assistant').hidden, 3000, 'the assistant shown');
+      await waitFor(() => !root.querySelector('.dm-tb-assistant').hidden, 3000, 'the assistant shown');
       assert.ok(shell.builtinCommands().some((c) => c.id === 'assistant'), 'and in the palette');
       assert.ok(tools.offered().some((x) => x.name === 'server_query'), 'server_query offered');
       assert.ok(has('[data-source="geodata"]'), 'tier 2 is there too');
