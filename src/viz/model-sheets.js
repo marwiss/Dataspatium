@@ -10,11 +10,17 @@
  * cut made upright through the middle of the building, with the storeys' levels. Each is an A3 sheet of viz/plan-sheet (frame, scale,
  * scale bar, north arrow turned to the model's north and title block), marked with the model file's SHA-256 as the site plan is, so
  * that a drawing can be shown to say what the model says. Nothing is drawn beside the model and nothing leaves the computer.
+ * K7 (B-143): which drawings there are and how each is made (cut height, section line, view depth, phase, rule, labels, document)
+ * is the model dataset's definition (data/model-drawings); what is seen below a plan's cut or beyond a section's is drawn thin, far
+ * to near (data/model-elevations); lines are weighted by IFC class, inked after Pset_*Common.Status (new red, to be demolished
+ * yellow and dashed, as Swedish permit drawings have them; a demolition plan leaves out the new) and what is cut is hatched after
+ * its material; a plan has chains of measures along its outer sides past the openings, and a section and an elevation the heights
+ * of the storeys; the title block takes the project, the building and the chosen IfcDocumentInformation. Out as PDF or SVG.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/model', 'viz/model-draw', 'viz/plan-sheet', 'ui/i18n'], (modelPlans, plansMod, elevations, model, draw, planSheet, i18n) => {
+  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/model-drawings', 'data/model', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n'], (modelPlans, plansMod, elevations, drawingsMod, model, schedule, ifc, draw, planSheet, theme, i18n) => {
     const t = (k, p) => i18n.t(k, p);
     /** The scales a drawing is made in, the largest that holds it first (building drawings are 1:50 or 1:100, a large house 1:200). */
     const SCALES = [50, 100, 200, 400, 500, 1000];
@@ -25,6 +31,41 @@
     /** The wall's line on the paper (mm): what is cut is drawn heavy, as building drawings do. */
     const LINE_CUT = 0.5;
     const LINE_ROOM = 0.13;
+    /** The paper under the drawing, where what is seen or cut hides what lies behind it. */
+    const PAPER = '#ffffff';
+    /** Line weights on the paper (mm) by IFC class (the app's drawing style), for what is cut and what is seen. */
+    const WEIGHTS = [
+      { re: /wall|column|slab|beam|footing|roof|pile|member|plate|chimney|stair|ramp/i, cut: 0.5, seen: 0.25 },
+      { re: /door|window|railing|covering/i, cut: 0.25, seen: 0.18 },
+    ];
+    const FINE = { cut: 0.18, seen: 0.13 };
+    /** The hatching of what is cut by its material's name (Swedish or English): its lines' angles and spacing on the paper (mm), or solid. */
+    const HATCHES = [
+      { id: 'concrete', re: /betong|concrete|cement/i, angles: [45, 135], gap: 1.6 },
+      { id: 'masonry', re: /tegel|brick|block|murverk|masonry|sten|stone/i, angles: [45], gap: 1 },
+      { id: 'wood', re: /trä|timber|wood|lumber|plywood|osb|gran|furu/i, angles: [135], gap: 2 },
+      { id: 'insulation', re: /isolering|insulation|mineralull|wool|cellplast/i, angles: [45, 135], gap: 3.2 },
+      { id: 'steel', re: /stål|steel|metal|alumin/i, solid: true },
+    ];
+    /** The door and window classes, whose labels a plan shows. */
+    const OPENINGS = ['IFCDOOR', 'IFCWINDOW', 'IFCDOORSTANDARDCASE', 'IFCWINDOWSTANDARDCASE'];
+    /**
+     * How an element is drawn: its weights by class, its ink by its Status (new, to be demolished, else the ink), dashed when it is to
+     * be demolished, and the hatching of its cut by its material. @param {{cls: string, status: string, material: string}|undefined} el
+     * @param {{ink: string, new: string, demolish: string}} inks
+     */
+    function styleOf(el, inks) {
+      const w = (el && WEIGHTS.find((x) => x.re.test(el.cls))) || FINE;
+      const status = el ? el.status : '';
+      const mark = status === 'DEMOLISH' ? 'demolish' : status === 'NEW' || status === 'TEMPORARY' ? 'new' : '';
+      return { cut: w.cut, seen: w.seen, mark, color: mark ? inks[mark] : inks.ink, dash: mark === 'demolish' ? [1.6, 0.9] : [],
+        hatch: (el && el.material && HATCHES.find((x) => x.re.test(el.material))) || null };
+    }
+    /** Whether a drawing of a phase shows an element: a demolition plan leaves out the new, a plan of the new what is to be demolished. */
+    function shows(el, phase) {
+      const s = el ? el.status : '';
+      return phase === 'demolition' ? s !== 'NEW' && s !== 'TEMPORARY' : phase === 'new' ? s !== 'DEMOLISH' : true;
+    }
     const num = (v, d = 1) => i18n.formatNumber(v, { minimumFractionDigits: d, maximumFractionDigits: d });
     const signed = (v) => (v >= 0 ? '+' : '−') + num(Math.abs(v), 2);
     const mm = (metres) => i18n.formatNumber(Math.round(metres * 1000), { maximumFractionDigits: 0 });
@@ -77,12 +118,23 @@
       const shift = ((FREE_BELOW / 2) * scale) / 1000;
       return [ext[0] - MARGIN, ext[1] - MARGIN - shift, ext[2] + MARGIN, ext[3] + MARGIN - shift];
     }
-    /** The title block's rows: the kind of drawing, the model, what is drawn, the file and its SHA-256, the day. */
+    /** A document's Status (IfcDocumentStatusEnum) in words. */
+    const DOC_STATUS = ['DRAFT', 'FINALDRAFT', 'FINAL', 'REVISION'];
+    /**
+     * The title block's rows: the kind of drawing, the model, its project and building, what is drawn, the chosen document's
+     * identification, name, revision, status and date (IfcDocumentInformation), the file and its SHA-256, the day.
+     */
     function titleOf(kind, what, facts) {
+      const doc = facts.doc;
+      const status = doc && doc.status ? (DOC_STATUS.includes(doc.status) ? t('drawing.doc.status.' + doc.status.toLowerCase()) : doc.status) : '–';
       return [
         { text: kind.toLocaleUpperCase(i18n.locale()), size: 'status', bold: true, gap: 1 },
         { text: String(facts.model || ''), size: 'name', bold: true, gap: 1 },
+        ...(facts.project && facts.project !== facts.model ? [{ text: t('drawing.project', { name: String(facts.project) }) }] : []),
+        ...(facts.building ? [{ text: t('drawing.building', { name: String(facts.building) }) }] : []),
         { text: what, gap: 1 },
+        ...(doc ? [{ text: [doc.identification, doc.name].filter(Boolean).join(' '), bold: true },
+          { text: t('drawing.doc.revision', { revision: doc.revision || '–', status, date: doc.date || '–' }), gap: 1 }] : []),
         { text: t('siteplan.file', { file: String(facts.file || '') }) },
         { text: t('siteplan.sha', { sha: String(facts.sha256 || '').slice(0, 16) }), gap: 1 },
         { text: t('plan.sheet.printed', { date: facts.date }), gap: 1.5 },
@@ -178,18 +230,125 @@
           if (op && /SLIDING/.test(op)) lines.push([toPlan(0, depth + 0.05), toPlan(width, depth + 0.05)]);
         }
         const label = String(f.tag || f.name || '');
+        // `ends`: the opening's ends at its placement, in the model's coordinates, for the chains of measures.
         return { id: f.id, label, kind: door ? 'door' : 'window', operation: op, leaves: (LEAVES[op || ''] || []).length,
+          ends: width > 0 ? [worldOf(frame, toPlan(0, 0)), worldOf(frame, toPlan(width, 0))] : null,
           lines: lines.map((l) => l.map((p) => worldOf(frame, p))), at: [worldOf(frame, toPlan(inside[0], inside[1])), worldOf(frame, toPlan(width / 2, -0.3))] };
       });
     }
 
     // ---- drawing on the sheet ------------------------------------------------------------------------------------------------
-    function stroke(ctx, segs, toMm, width) {
-      ctx.setLineDash([]); ctx.lineWidth = width; ctx.strokeStyle = '#000000'; ctx.lineCap = 'round';
+    function stroke(ctx, segs, toMm, width, color = '#000000', dash = []) {
+      if (!segs || segs.length < 4) return;
+      ctx.setLineDash(dash); ctx.lineWidth = width; ctx.strokeStyle = color; ctx.lineCap = dash.length ? 'butt' : 'round';
       ctx.beginPath();
       for (let i = 0; i + 3 < segs.length; i += 4) { const a = toMm([segs[i], segs[i + 1]]); const b = toMm([segs[i + 2], segs[i + 3]]); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
       ctx.stroke();
-      ctx.lineCap = 'butt';
+      ctx.lineCap = 'butt'; ctx.setLineDash([]);
+    }
+    /**
+     * The closed rings of a cut (segments x1, y1, x2, y2, … rounded to centimetres, as data/photo-plans cuts them), chained end to end;
+     * what does not close is left out. @param {number[]} segs @returns {number[][][]}
+     */
+    function ringsOf(segs) {
+      const key = (i, e) => segs[i * 4 + e * 2] + ',' + segs[i * 4 + e * 2 + 1];
+      const n = Math.floor(segs.length / 4); const used = new Uint8Array(n); const ends = new Map();
+      for (let i = 0; i < n; i++) for (const e of [0, 1]) { const k = key(i, e); const l = ends.get(k); if (l) l.push(i); else ends.set(k, [i]); }
+      const rings = [];
+      for (let s = 0; s < n; s++) {
+        if (used[s]) continue;
+        used[s] = 1;
+        const ring = [[segs[s * 4], segs[s * 4 + 1]]]; const first = key(s, 0); let at = key(s, 1); let next = s; let end = 1;
+        while (at !== first) {
+          ring.push([segs[next * 4 + end * 2], segs[next * 4 + end * 2 + 1]]);
+          next = (ends.get(at) || []).find((i) => !used[i]);
+          if (next === undefined) break;
+          used[next] = 1; end = key(next, 0) === at ? 1 : 0; at = key(next, end);
+        }
+        if (at === first && ring.length >= 3) rings.push(ring);
+      }
+      return rings;
+    }
+    /** A hatching as an SVG pattern in its ink (solid steel is the ink itself); null where the context has no vector patterns. */
+    function hatchOf(ctx, hatch, color) {
+      if (hatch.solid) return color;
+      if (!ctx.vectorPattern) return null;
+      const g = hatch.gap;
+      return ctx.vectorPattern(g, (c) => {
+        c.strokeStyle = color; c.lineWidth = 0.09; c.beginPath();
+        // Each line drawn into the tiles beside too, so that the corners meet.
+        for (const a of hatch.angles) for (const o of [-g, 0, g]) { if (a === 45) { c.moveTo(o, g); c.lineTo(o + g, 0); } else { c.moveTo(o, 0); c.lineTo(o + g, g); } }
+        c.stroke();
+      });
+    }
+    /**
+     * What is seen (an elevation, what lies below a plan's cut or beyond a section's): far to near, each element's face on the paper
+     * and its edges in its style, `thin` the heaviest line it may have.
+     */
+    function drawSeen(ctx, toMm, elements, style, thin = Infinity) {
+      for (const e of elements) {
+        const s = style(e.id);
+        if (e.tris.length) {
+          ctx.fillStyle = PAPER; ctx.beginPath();
+          for (let i = 0; i + 5 < e.tris.length; i += 6) {
+            const a = toMm([e.tris[i], e.tris[i + 1]]); const c = toMm([e.tris[i + 2], e.tris[i + 3]]); const d = toMm([e.tris[i + 4], e.tris[i + 5]]);
+            ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath();
+          }
+          ctx.fill();
+        }
+        stroke(ctx, e.edges, toMm, Math.min(thin, s.seen), s.color, s.dash);
+      }
+    }
+    /** What is cut: each element's rings on the paper and hatched after its material, then its lines in its style, one path per style. */
+    function drawCut(ctx, toMm, cuts, style) {
+      const patterns = new Map(); const groups = new Map();
+      for (const c of cuts) {
+        const s = style(c.id);
+        const rings = ringsOf(c.segments);
+        const path = () => { ctx.beginPath(); for (const r of rings) { r.forEach((p, i) => { const q = toMm(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath(); } };
+        if (rings.length) { path(); ctx.fillStyle = PAPER; ctx.fill(); }
+        if (rings.length && s.hatch) {
+          const k = s.hatch.id + s.color;
+          if (!patterns.has(k)) patterns.set(k, hatchOf(ctx, s.hatch, s.color));
+          if (patterns.get(k)) { path(); ctx.fillStyle = patterns.get(k); ctx.fill(); }
+        }
+        const gk = s.cut + '|' + s.color + '|' + s.dash.join(',');
+        const g = groups.get(gk) || groups.set(gk, { s, segs: [] }).get(gk);
+        for (const v of c.segments) g.segs.push(v);
+      }
+      for (const g of groups.values()) stroke(ctx, g.segs, toMm, g.s.cut, g.s.color, g.s.dash);
+    }
+    /**
+     * The chains of measures along the outer sides of a plan's box: from corner to corner past the ends of the openings that lie in
+     * that side (within 0.8 m of it and along it), one per side that has any. @param {any[]} fills fillsOf's @param {number[]} ext
+     * @returns {Array<{side: string, at: number[]}>} the side ('-y', '-x', '+y', '+x') and the positions along it (m)
+     */
+    function chainsOf(fills, ext) {
+      const sides = [{ side: '-y', along: 0, line: ext[1] }, { side: '-x', along: 1, line: ext[0] }, { side: '+y', along: 0, line: ext[3] }, { side: '+x', along: 1, line: ext[2] }];
+      return sides.map((s) => {
+        const lo = ext[s.along]; const hi = ext[s.along + 2]; const across = 1 - s.along; const at = [];
+        for (const f of fills) {
+          if (!f.ends || f.ends.some((p) => Math.abs(p[across] - s.line) > 0.8) || Math.abs(f.ends[0][s.along] - f.ends[1][s.along]) < 0.1) continue;
+          for (const p of f.ends) if (p[s.along] > lo + 0.005 && p[s.along] < hi - 0.005) at.push(p[s.along]);
+        }
+        const list = [lo, hi, ...at].sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 0.005);
+        return at.length ? { side: s.side, at: list } : null;
+      }).filter(Boolean);
+    }
+    /** A chain drawn outside its side, `off` mm out: each step measured, the way round that puts the measure outside. */
+    function drawChain(ctx, toMm, chain, ext, off, h) {
+      const pt = (v) => (chain.side === '-y' ? [v, ext[1]] : chain.side === '+y' ? [v, ext[3]] : chain.side === '-x' ? [ext[0], v] : [ext[2], v]);
+      // Bottom and right run with the axis, top and left against it, so that the measure's normal points out.
+      const back = chain.side === '+y' || chain.side === '-x';
+      for (let i = 0; i + 1 < chain.at.length; i++) {
+        const a = pt(chain.at[i]); const b = pt(chain.at[i + 1]);
+        measure(ctx, toMm(back ? b : a), toMm(back ? a : b), off, mm(chain.at[i + 1] - chain.at[i]), h);
+      }
+    }
+    /** The storeys' heights as a chain on the left of a section or an elevation, from the lowest floor to the top. */
+    function heightsOf(levels, ext) {
+      const list = [...levels.map((l) => l.floor), ext[1], ext[3]].filter((v) => v >= ext[1] - 1e-6 && v <= ext[3] + 1e-6).sort((a, b) => a - b).filter((v, i, l) => !i || v - l[i - 1] > 0.005);
+      return list.length >= 2 ? { side: '-x', at: list } : null;
     }
     /** A measure between two points on the paper (mm) with ticks, its text along it, `off` mm to the side of the measured line. */
     function measure(ctx, p, q, off, text, h) {
@@ -232,37 +391,55 @@
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
 
+    /** The ink without a definition: what the sheets drew before styles (black), and no element marked. */
+    const PLAIN = () => ({ cut: LINE_CUT, seen: LINE_VIEW, mark: '', color: '#000000', dash: [], hatch: null });
+    /** The declaration's line for a phase, or for the marks when everything is shown and something is marked. */
+    function phaseLine(phase, marked) {
+      if (phase) return t('drawing.decl.phase.' + phase);
+      return marked ? t('drawing.decl.status') : null;
+    }
     /**
      * The options of viz/plan-sheet.build for a storey's floor plan.
      * @param {{name: string, floor: number, box: number[], walls: number[], truncated?: boolean, rooms: Array<{name?: string, tris: number[], outline: number[]}>}} storey
      *   a storey of data/photo-plans.build
-     * @param {{facts: {model: string, file: string, sha256: string, date: string}, north?: any, sections?: Array<{id: string, axis: 'x'|'y', at: number}>, sheet?: number[], step?: any}} o
+     * @param {{facts: {model: string, file: string, sha256: string, date: string}, north?: any, sections?: Array<{id: string, axis: 'x'|'y', at: number}>, sheet?: number[], step?: any,
+     *   cuts?: Array<{id: number, segments: number[]}>, below?: any[], labels?: Map<number, string>|null, style?: (id: number) => any, shown?: (id: number) => boolean,
+     *   cut?: number, depth?: number, phase?: string}} o
      *   sections the sections to mark; sheet [n, of] the sheet's number in the set; step the same storey of data/ifc-step's plan, for
-     *   the walls' lengths and the doors and windows
+     *   the walls' lengths and the doors and windows; cuts each element's cut (else the storey's walls in black); below what is seen
+     *   below the cut (data/model-elevations from 'top'); labels the doors' and windows' labels by id (else their tags); style and
+     *   shown an element's style and whether it is drawn; cut the cut's height, depth how far below it is seen, phase the drawing's
      */
     function planSheetOf(storey, o) {
       const ext = boxOfSegments(storey.walls) || storey.box;
       const scale = scaleFor(ext);
+      const style = o.style || PLAIN;
+      const shown = o.shown || (() => true);
       const walls = wallLinesOf(o.step);
-      const fills = fillsOf(o.step);
+      const fills = fillsOf(o.step).filter((f) => shown(f.id)).map((f) => (o.labels ? Object.assign(f, { label: o.labels.get(f.id) || '' }) : f));
+      const chains = chainsOf(fills, ext);
       const middle = [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2];
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline }));
       const total = rooms.reduce((s, r) => s + r.area, 0);
+      const marked = (o.cuts || []).concat(o.below || []).some((c) => style(c.id).mark);
       const sections = [{ heading: t('drawing.rooms'), lines: rooms.length
         ? [...rooms.map((r) => t('drawing.room', { name: r.name || t('drawing.room.unnamed'), area: num(r.area) })), t('drawing.rooms.total', { area: num(total), n: rooms.length })]
         : [t('drawing.rooms.none')], note: t('drawing.rooms.note') }];
       if (storey.truncated) sections.push({ heading: t('drawing.cut'), lines: [t('drawing.truncated')] });
       const what = t('drawing.storey', { name: storey.name, floor: signed(storey.floor) });
       const north = o.north || { rotation: 0, from: 'model' };
+      const cut = typeof o.cut === 'number' ? o.cut : plansMod.CUT;
+      const decl = [t('drawing.decl.cut', { cut: num(cut, 2) }), typeof o.depth === 'number' ? t('drawing.decl.below', { depth: num(o.depth, 2) }) : null, phaseLine(o.phase || '', marked)].filter(Boolean).join(' ');
       return {
         rows: [], info: {}, title: String(o.facts.model || ''), paper: 'A3', scale, grid: false, ground: [],
         site: {
-          focus: focusOf(ext, scale), sections, title: titleOf(t('drawing.plan'), what, o.facts), north: Number(north.rotation) || 0,
-          declaration: declarationOf(north, t('drawing.decl.cut', { cut: num(plansMod.CUT, 1) })), page: pageOf(o.sheet),
+          focus: focusOf(ext, scale), sections, title: titleOf(t(o.phase === 'demolition' ? 'drawing.plan.demolition' : 'drawing.plan'), what, o.facts), north: Number(north.rotation) || 0,
+          declaration: declarationOf(north, decl), page: pageOf(o.sheet),
           draw: (ctx, toMm, h) => {
+            if (o.below) drawSeen(ctx, toMm, o.below, style, LINE_VIEW);
             for (const r of rooms) stroke(ctx, r.outline || [], toMm, LINE_ROOM);
-            stroke(ctx, storey.walls, toMm, LINE_CUT);
-            for (const f of fills) for (const line of f.lines) stroke(ctx, line.slice(1).flatMap((p, i) => [line[i][0], line[i][1], p[0], p[1]]), toMm, LINE_ROOM);
+            if (o.cuts) drawCut(ctx, toMm, o.cuts, style); else stroke(ctx, storey.walls, toMm, LINE_CUT);
+            for (const f of fills) { const s = style(f.id); for (const line of f.lines) stroke(ctx, line.slice(1).flatMap((p, i) => [line[i][0], line[i][1], p[0], p[1]]), toMm, LINE_ROOM, s.color, s.dash); }
             // Each wall's length along its axis, on the side away from the building's middle (outside for the outer walls).
             const mid = toMm(middle);
             for (const w of walls) {
@@ -277,8 +454,11 @@
             const near = (q) => Math.hypot(q[0] - middle[0], q[1] - middle[1]);
             for (const f of fills) if (f.label) { const p = toMm(near(f.at[0]) <= near(f.at[1]) ? f.at[0] : f.at[1]); ctx.fillText(f.label, p[0], p[1]); }
             for (const s of o.sections || []) sectionMark(ctx, toMm, s, ext, h);
-            measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
-            measure(ctx, toMm([ext[0], ext[3]]), toMm([ext[0], ext[1]]), 8, mm(ext[3] - ext[1]), h);
+            // The chains past the openings, and the overall measures outside them.
+            for (const c of chains) drawChain(ctx, toMm, c, ext, 8, h);
+            const out = chains.length ? 12.5 : 8;
+            measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), out, mm(ext[2] - ext[0]), h);
+            measure(ctx, toMm([ext[0], ext[3]]), toMm([ext[0], ext[1]]), out, mm(ext[3] - ext[1]), h);
             ctx.fillStyle = '#000000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             for (const r of rooms) {
               if (!r.at) continue;
@@ -291,29 +471,37 @@
         },
         // What the sheet shows, for the tests.
         facts: { scale, rooms: rooms.map((r) => ({ name: r.name, area: r.area })), width: ext[2] - ext[0], depth: ext[3] - ext[1],
-          walls: walls.map((w) => Math.round(w.length * 1000)), fills: fills.map((f) => ({ label: f.label, kind: f.kind, operation: f.operation, leaves: f.leaves })) },
+          walls: walls.map((w) => Math.round(w.length * 1000)), fills: fills.map((f) => ({ label: f.label, kind: f.kind, operation: f.operation, leaves: f.leaves })),
+          chains: chains.map((c) => ({ side: c.side, measures: c.at.slice(1).map((v, i) => Math.round((v - c.at[i]) * 1000)) })),
+          cut: (o.cuts || []).length, below: (o.below || []).length, marked },
       };
     }
     /**
      * The options of viz/plan-sheet.build for a section: what is cut upright (u, z), with the storeys' levels.
-     * @param {{id: string, axis: 'x'|'y', at: number, segments: number[], storeys: Array<{name: string, floor: number}>, truncated?: boolean}} section
-     *   axis 'y' a cut at y = at seen towards +Y (u is x), 'x' a cut at x = at seen towards −X (u is y)
-     * @param {{facts: any, sheet?: number[]}} o
+     * @param {{id: string, axis: 'x'|'y', at: number, segments: number[], storeys: Array<{name: string, floor: number}>, truncated?: boolean,
+     *   cuts?: Array<{id: number, segments: number[]}>, beyond?: any[], chosen?: boolean, depth?: number}} section
+     *   axis 'y' a cut at y = at seen towards +Y (u is x), 'x' a cut at x = at seen towards −X (u is y); cuts each element's cut (else
+     *   the segments in black), beyond what is seen beyond the cut, chosen whether the line was chosen (else through the middle)
+     * @param {{facts: any, sheet?: number[], style?: (id: number) => any, phase?: string}} o
      */
     function sectionSheetOf(section, o) {
       const segExt = boxOfSegments(section.segments) || [0, 0, 1, 1];
       const floors = section.storeys.map((s) => s.floor);
       const ext = [segExt[0], Math.min(segExt[1], ...floors), segExt[2], Math.max(segExt[3], ...floors)];
       const scale = scaleFor(ext);
+      const style = o.style || PLAIN;
       const name = `${section.id}-${section.id}`;
       const levels = section.storeys.map((s) => ({ name: s.name, floor: s.floor }));
+      const heights = section.cuts ? heightsOf(levels, ext) : null;
+      const marked = (section.cuts || []).concat(section.beyond || []).some((c) => style(c.id).mark);
       const sections = [{ heading: t('drawing.levels'), lines: levels.length ? levels.map((l) => t('drawing.level', { name: l.name, floor: signed(l.floor) })) : [t('drawing.levels.none')] }];
       if (section.truncated) sections.push({ heading: t('drawing.cut'), lines: [t('drawing.truncated')] });
-      const cut = t(section.axis === 'y' ? 'drawing.decl.section.y' : 'drawing.decl.section.x', { at: num(section.at, 2) });
+      const cut = [t(section.axis === 'y' ? 'drawing.decl.section.y' : 'drawing.decl.section.x', { at: num(section.at, 2) }),
+        typeof section.depth === 'number' ? t('drawing.decl.beyond', { depth: num(section.depth, 2) }) : null, phaseLine(o.phase || '', marked)].filter(Boolean).join(' ');
       return {
         rows: [], info: {}, title: String(o.facts.model || ''), paper: 'A3', scale, grid: false, ground: [],
         site: {
-          focus: focusOf(ext, scale), sections, title: titleOf(t('drawing.section', { name }), t('drawing.section.what', { name }), o.facts), north: false,
+          focus: focusOf(ext, scale), sections, title: titleOf(t('drawing.section', { name }), t(section.chosen ? 'drawing.section.chosen' : 'drawing.section.what', { name }), o.facts), north: false,
           declaration: declarationOf(false, cut), page: pageOf(o.sheet),
           draw: (ctx, toMm, h) => {
             ctx.lineWidth = h.LINE_THIN; ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
@@ -323,14 +511,17 @@
               ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
             }
             ctx.setLineDash([]);
-            stroke(ctx, section.segments, toMm, LINE_CUT);
-            ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+            if (section.beyond) drawSeen(ctx, toMm, section.beyond, style);
+            if (section.cuts) drawCut(ctx, toMm, section.cuts, style); else stroke(ctx, section.segments, toMm, LINE_CUT);
+            ctx.fillStyle = '#000000'; ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
             for (const l of levels) { const b = toMm([ext[2] + MARGIN * 0.3, l.floor]); ctx.fillText(`${l.name} ${signed(l.floor)}`, b[0] + 1, b[1] - 0.4); }
             ctx.textBaseline = 'alphabetic';
             measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
+            if (heights) drawChain(ctx, toMm, heights, ext, 8, h);
           },
         },
-        facts: { scale, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1] },
+        facts: { scale, levels: levels.length, width: ext[2] - ext[0], height: ext[3] - ext[1], at: section.at, cut: (section.cuts || []).length, beyond: (section.beyond || []).length,
+          heights: heights ? heights.at.slice(1).map((v, i) => Math.round((v - heights.at[i]) * 1000)) : [], marked },
       };
     }
     const pageOf = (sheet) => (Array.isArray(sheet) ? t('drawing.page', { n: sheet[0], of: sheet[1] }) : '');
@@ -348,29 +539,22 @@
       const b = view.box || [0, 0, 1, 1];
       const ext = [b[0], Math.min(b[1], ...floors), b[2], Math.max(b[3], ...floors)];
       const scale = scaleFor(ext);
+      const style = o.style || PLAIN;
       const name = t('drawing.elevation.' + view.compass);
       const levels = view.storeys;
+      const heights = o.style ? heightsOf(levels, ext) : null;
+      const marked = view.elements.some((e) => style(e.id).mark);
       const sections = [{ heading: t('drawing.levels'), lines: levels.length ? levels.map((l) => t('drawing.level', { name: l.name, floor: signed(l.floor) })) : [t('drawing.levels.none')] }];
       if (view.truncated) sections.push({ heading: t('drawing.view'), lines: [t('drawing.view.truncated')] });
+      const decl = [t('drawing.decl.elevation', { towards: TOWARDS[view.side] }), phaseLine(o.phase || '', marked)].filter(Boolean).join(' ');
       return {
         rows: [], info: {}, title: String(o.facts.model || ''), paper: 'A3', scale, grid: false, ground: [],
         site: {
           focus: focusOf(ext, scale), sections, title: titleOf(name, name, o.facts), north: false,
-          declaration: declarationOf(false, t('drawing.decl.elevation', { towards: TOWARDS[view.side] })), page: pageOf(o.sheet),
+          declaration: declarationOf(false, decl), page: pageOf(o.sheet),
           draw: (ctx, toMm, h) => {
-            ctx.setLineDash([]); ctx.strokeStyle = '#000000';
-            for (const e of view.elements) {
-              if (e.tris.length) {
-                ctx.fillStyle = '#ffffff'; ctx.beginPath();
-                for (let i = 0; i + 5 < e.tris.length; i += 6) {
-                  const a = toMm([e.tris[i], e.tris[i + 1]]); const c = toMm([e.tris[i + 2], e.tris[i + 3]]); const d = toMm([e.tris[i + 4], e.tris[i + 5]]);
-                  ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath();
-                }
-                ctx.fill();
-              }
-              stroke(ctx, e.edges, toMm, LINE_VIEW);
-            }
-            ctx.lineWidth = h.LINE_THIN; ctx.fillStyle = '#000000';
+            drawSeen(ctx, toMm, view.elements, style);
+            ctx.lineWidth = h.LINE_THIN; ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
             ctx.setLineDash([3, 1.5]);
             for (const l of levels) {
               const a = toMm([ext[2] + MARGIN * 0.05, l.floor]); const c = toMm([ext[2] + MARGIN * 0.3, l.floor]);
@@ -381,75 +565,181 @@
             for (const l of levels) { const c = toMm([ext[2] + MARGIN * 0.3, l.floor]); ctx.fillText(`${l.name} ${signed(l.floor)}`, c[0] + 1, c[1] - 0.4); }
             ctx.textBaseline = 'alphabetic';
             measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
+            if (heights) drawChain(ctx, toMm, heights, ext, 8, h);
           },
         },
-        facts: { scale, side: view.side, compass: view.compass, elements: view.elements.length, width: ext[2] - ext[0], height: ext[3] - ext[1] },
+        facts: { scale, side: view.side, compass: view.compass, elements: view.elements.length, width: ext[2] - ext[0], height: ext[3] - ext[1], marked },
       };
     }
 
-    /**
-     * A model's drawings: a floor plan per storey, then the sections A-A (along X through the middle, seen towards +Y) and B-B (along
-     * Y, seen towards −X), then the elevations of the sides facing −Y, +X, +Y and −X, as the options of viz/plan-sheet.build. Reads the model through data/model-plans; nothing is sent.
-     * @param {any} ds the model dataset @returns {Promise<{sheets: any[], name: string}>}
-     */
-    async function sheetsOf(ds) {
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+    /** What every drawing of a model reads once: kept for the model's file and the IFC engine, so that a changed setting is quick. */
+    let memo = null;
+    /** @param {any} ds the model dataset */
+    async function contextOf(ds) {
+      const file = await model.original(ds.id);
+      const sha = file ? await D.require('platform/components').sha256Hex(file.bytes) : '';
+      const key = [ds.id, sha, await ifc.engineKey()].join('|');
+      if (memo && memo.key === key && file) return memo.c;
       const m = await modelPlans.modelOf(ds);
       if (!m.meshes || !m.meshes.byElement.size) throw new Error(t('drawing.err.none'));
       const rooms = await modelPlans.roomsOfModel(ds, m.names);
       const { north } = await modelPlans.northFor(ds);
       const toModel = plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p));
-      const plans = await plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north, toModel });
-      const file = await model.original(ds.id);
       // The file's own plan for the walls' axes and the doors and windows; the drawings stand without it.
       const step = file ? await D.require('data/ifc-step').plan(file.bytes).catch((err) => { D.log('model-sheets', 'plan', err); return null; }) : null;
-      const stepOf = (st, i) => {
-        const list = (step && step.storeys) || [];
-        return list.find((x) => String(x.name).toLowerCase() === String(st.name).toLowerCase()) || (list.length === plans.storeys.length ? list[i] : null);
-      };
-      const sha = file ? await D.require('platform/components').sha256Hex(file.bytes) : '';
-      const facts = { model: String(ds.name || ''), file: file ? file.name : '', sha256: sha, date: new Date().toISOString().slice(0, 10) };
-      // The sections through the middle of everything drawn on the plans.
-      const all = Array.from(m.meshes.byElement.keys());
-      const ext = plans.storeys.map((s) => boxOfSegments(s.walls) || s.box).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
-      const cuts = [{ id: 'A', axis: /** @type {'y'} */ ('y'), at: Math.round(((ext[1] + ext[3]) / 2) * 100) / 100 }, { id: 'B', axis: /** @type {'x'} */ ('x'), at: Math.round(((ext[0] + ext[2]) / 2) * 100) / 100 }];
-      const levels = m.storeys.filter((s) => typeof s.elevation === 'number').map((s) => ({ name: s.name, floor: s.floor }));
-      const sections = [];
-      for (const c of cuts) {
-        // The same cut as the plans', made upright: the cut's axis takes the place of the height.
-        const turned = c.axis === 'y'
-          ? (x, y, z) => { const p = toModel(x, y, z); return [p[0], p[2], p[1]]; }
-          : (x, y, z) => { const p = toModel(x, y, z); return [p[1], p[2], p[0]]; };
-        const got = await plansMod.sectionAsync(m.meshes, all, c.at, turned);
-        sections.push(Object.assign({}, c, { segments: got.segments, truncated: got.truncated, storeys: levels }));
+      const meta = await D.require('data/datasets').get(ds.id);
+      const mf = (meta && meta.model) || {};
+      const facts = { model: String(ds.name || ''), file: file ? file.name : '', sha256: sha, date: new Date().toISOString().slice(0, 10), project: mf.project || '', building: mf.building || '' };
+      const c = { id: ds.id, m, rooms, north, toModel, step, facts, all: Array.from(m.meshes.byElement.keys()),
+        levels: m.storeys.filter((s) => typeof s.elevation === 'number').map((s) => ({ name: s.name, floor: s.floor })),
+        elements: await drawingsMod.elementsOf(ds.id), documents: await drawingsMod.documentsOf(ds.id), middle: null };
+      memo = { key, c };
+      return c;
+    }
+    /** The middle of everything the plans cut at 1.2 m, where a section goes when its line is not chosen. */
+    async function middleOfModel(c) {
+      if (c.middle) return c.middle;
+      let ext = null;
+      for (const st of c.m.storeys) {
+        const got = await plansMod.sectionAsync(c.m.meshes, st.ids || c.all, st.floor + plansMod.CUT, c.toModel);
+        const b = boxOfSegments(got.segments) || [st.box.min[0], st.box.min[1], st.box.max[0], st.box.max[1]];
+        ext = ext ? [Math.min(ext[0], b[0]), Math.min(ext[1], b[1]), Math.max(ext[2], b[2]), Math.max(ext[3], b[3])] : b;
       }
-      // The four elevations, each named by the way it faces with the model's north.
-      const views = [];
-      for (const side of Object.keys(elevations.SIDES)) {
-        const got = await elevations.elevationAsync(m.meshes, all, side, toModel);
-        views.push(Object.assign({ side, compass: elevations.compassOf(side, north), storeys: levels }, got));
+      c.middle = ext ? [Math.round(((ext[0] + ext[2]) / 2) * 100) / 100, Math.round(((ext[1] + ext[3]) / 2) * 100) / 100] : [0, 0];
+      return c.middle;
+    }
+    /** Each element's cut at a height (or a turned plane), with a turn for the main thread now and then. */
+    async function cutsOf(meshes, ids, z, toModel) {
+      const cuts = []; let n = 0; let truncated = false;
+      for (let k = 0; k < ids.length; k++) {
+        const got = plansMod.sectionOf(meshes, [ids[k]], z, toModel);
+        if (got.segments.length) { cuts.push({ id: ids[k], segments: got.segments }); n += got.segments.length / 4; }
+        if (got.truncated) truncated = true;
+        if (n > plansMod.MAX_SEGMENTS * 2) { truncated = true; break; }
+        if (k % 200 === 199) await turn();
       }
-      const count = plans.storeys.length + sections.length + views.length;
-      const sheets = [
-        ...plans.storeys.map((st, i) => planSheetOf(st, { facts, north, sections: cuts, sheet: [i + 1, count], step: stepOf(st, i) })),
-        ...sections.map((s, i) => sectionSheetOf(s, { facts, sheet: [plans.storeys.length + i + 1, count] })),
-        ...views.map((v, i) => elevationSheetOf(v, { facts, sheet: [plans.storeys.length + sections.length + i + 1, count] })),
-      ];
-      return { sheets, name: facts.model };
+      return { cuts, truncated, segments: cuts.reduce((all, x) => { for (const v of x.segments) all.push(v); return all; }, []) };
+    }
+    /** The elements a drawing's rule takes (IDS's applicability through analysis/schedule), or null for all. */
+    async function ruleOf(c, d) {
+      if (!d.include) return null;
+      return new Set((await schedule.run(c.id, { applicability: d.include, columns: [{ path: 'GlobalId' }] })).byId.keys());
+    }
+    /** The doors' and windows' labels: the value of the chosen path (an attribute or a property), by id. */
+    async function labelsOf(c, path) {
+      const got = await schedule.run(c.id, { applicability: [{ entity: { name: { enumeration: OPENINGS } } }], columns: [{ path }] });
+      const out = new Map();
+      for (const [id, v] of got.byId) out.set(id, v[0] === null || v[0] === undefined ? '' : typeof v[0] === 'number' ? i18n.formatNumber(v[0]) : String(v[0]));
+      return out;
+    }
+    /** The sections of the definition with their lines, to mark on the plans. */
+    async function marksOf(c, list) {
+      const mid = await middleOfModel(c);
+      return list.filter((d) => d.kind === 'section').map((d) => ({ id: d.id, axis: d.axis, at: typeof d.at === 'number' ? d.at : (d.axis === 'y' ? mid[1] : mid[0]) }));
+    }
+    /**
+     * One drawing of the definition as the options of viz/plan-sheet.build; null for a plan of a storey the model does not have.
+     * @param {any} c contextOf's @param {any} d the drawing @param {any[]} list all of them @param {number[]} sheet [n, of]
+     */
+    async function sheetOf(c, d, list, sheet) {
+      const keep = await ruleOf(c, d);
+      const phase = d.phase || '';
+      const take = (id) => (!keep || keep.has(id)) && shows(c.elements.get(id), phase);
+      const inks = theme.tokens().drawing;
+      const style = (id) => styleOf(c.elements.get(id), inks);
+      const doc = d.document ? c.documents.find((x) => x.identification === d.document) || null : null;
+      const facts = Object.assign({}, c.facts, { doc });
+      if (d.kind === 'plan') {
+        const i = c.m.storeys.findIndex((s) => String(s.name).toLowerCase() === String(d.storey).toLowerCase());
+        if (i < 0) return null;
+        const st = c.m.storeys[i];
+        const cut = typeof d.cut === 'number' ? d.cut : plansMod.CUT; const z = st.floor + cut;
+        const ids = (st.ids || c.all).filter(take);
+        const got = await cutsOf(c.m.meshes, ids, z, c.toModel);
+        const depth = typeof d.depth === 'number' ? d.depth : cut;
+        const below = depth > 0 ? (await elevations.elevationAsync(c.m.meshes, ids, 'top', c.toModel, { near: -z, far: -(z - depth) + 0.01 })).elements : [];
+        const rooms = c.rooms.filter((r) => r.z[0] <= st.floor + 0.5 && r.z[1] >= st.floor + 0.5).map((r) => ({ name: r.name || '', tris: r.tris, outline: plansMod.outlineOf(r.tris) }));
+        const list2 = (c.step && c.step.storeys) || [];
+        const step = list2.find((x) => String(x.name).toLowerCase() === String(st.name).toLowerCase()) || (list2.length === c.m.storeys.length ? list2[i] : null);
+        const storey = { name: st.name, floor: st.floor, box: [st.box.min[0], st.box.min[1], st.box.max[0], st.box.max[1]], walls: got.segments, truncated: got.truncated, rooms };
+        return planSheetOf(storey, { facts, north: c.north, sections: await marksOf(c, list), sheet, step, cuts: got.cuts, below, style, shown: take,
+          labels: d.labels ? await labelsOf(c, d.labels) : null, cut, depth: d.depth, phase });
+      }
+      if (d.kind === 'section') {
+        const at = (await marksOf(c, [d]))[0].at;
+        const turned = d.axis === 'y'
+          ? (x, y, z) => { const p = c.toModel(x, y, z); return [p[0], p[2], p[1]]; }
+          : (x, y, z) => { const p = c.toModel(x, y, z); return [p[1], p[2], p[0]]; };
+        const ids = c.all.filter(take);
+        const got = await cutsOf(c.m.meshes, ids, at, turned);
+        // What lies beyond the cut, seen the way the section looks: data/model-elevations' side with the cut as its near plane.
+        const near = d.axis === 'y' ? at : -at;
+        const beyond = (await elevations.elevationAsync(c.m.meshes, ids, d.axis === 'y' ? '-y' : '+x', c.toModel, { near, far: typeof d.depth === 'number' ? near + d.depth : undefined })).elements;
+        return sectionSheetOf({ id: d.id, axis: d.axis, at, segments: got.segments, truncated: got.truncated, storeys: c.levels, cuts: got.cuts, beyond, chosen: typeof d.at === 'number', depth: d.depth },
+          { facts, sheet, style, phase });
+      }
+      const got = await elevations.elevationAsync(c.m.meshes, c.all.filter(take), d.side, c.toModel);
+      return elevationSheetOf(Object.assign({ side: d.side, compass: elevations.compassOf(d.side, c.north), storeys: c.levels }, got), { facts, sheet, style, phase });
+    }
+    /**
+     * A model's drawings as the options of viz/plan-sheet.build, one sheet each, after its definition (data/model-drawings; without
+     * one a floor plan per storey, the sections A-A along X and B-B along Y through the middle, and the four elevations). Reads the
+     * model through data/model-plans; nothing is sent.
+     * @param {any} ds the model dataset @param {any} [definition] instead of the one kept with the model (a draft being edited)
+     * @param {number} [only] only this drawing of the definition (its index there; none when it is a plan of a storey without geometry)
+     * @returns {Promise<{sheets: any[], name: string, drawings: any[]}>}
+     */
+    async function sheetsOf(ds, definition, only) {
+      const c = await contextOf(ds);
+      const saved = definition !== undefined ? definition : ((await D.require('data/datasets').get(ds.id)) || {}).drawings;
+      const def = drawingsMod.normalise(saved, c.m.storeys.map((s) => s.name));
+      // A plan of a storey without geometry is left out; the rest are numbered as they come.
+      const known = new Set(c.m.storeys.map((s) => String(s.name).toLowerCase()));
+      const kept = def.drawings.map((d) => d.kind !== 'plan' || known.has(String(d.storey).toLowerCase()));
+      const count = kept.filter(Boolean).length;
+      const sheets = [];
+      for (let i = 0, n = 0; i < def.drawings.length; i++) {
+        if (!kept[i]) continue;
+        n++;
+        if (typeof only === 'number' && i !== only) continue;
+        const o = await sheetOf(c, def.drawings[i], def.drawings, [n, count]);
+        if (o) sheets.push(o);
+      }
+      return { sheets, name: c.facts.model, drawings: def.drawings };
+    }
+    /** The sheets built (viz/plan-sheet), the process guide's step marked. */
+    async function builtOf(id) {
+      const ds = await D.require('data/datasets').get(id);
+      if (!ds) throw new Error(t('drawing.err.none'));
+      const { sheets, name } = await sheetsOf(ds);
+      if (!sheets.length) throw new Error(t('drawing.err.none'));
+      // The process guide's step (data/process-guide): the drawings are made.
+      if (D.has('data/process-guide')) D.require('data/process-guide').mark(id, 'drawings', {}).catch((err) => D.log('process-guide', err));
+      return { built: sheets.map((o) => planSheet.build(o)), name };
     }
     /**
      * A model's drawings as one PDF of A3 sheets (Exportera's format model-drawings). @param {string} id the model dataset
      * @returns {Promise<Blob>}
      */
     async function pdfOf(id) {
-      const ds = await D.require('data/datasets').get(id);
-      if (!ds) throw new Error(t('drawing.err.none'));
-      const { sheets, name } = await sheetsOf(ds);
-      const built = sheets.map((o) => planSheet.build(o));
-      // The process guide's step (data/process-guide): the drawings are made.
-      if (D.has('data/process-guide')) D.require('data/process-guide').mark(id, 'drawings', {}).catch((err) => D.log('process-guide', err));
+      const { built, name } = await builtOf(id);
       return planSheet.toPdf({ pages: built.flatMap((b) => b.pages), width: built[0].width, height: built[0].height }, { title: `${t('drawing.title')} ${name}`.trim() });
     }
+    /**
+     * Sheets as one SVG, one under the other, each sheet's own ids (its clip and its patterns) made its own so that they do not meet.
+     * @param {Array<{pages: string[], width: number, height: number}>} built @returns {string}
+     */
+    function svgOfBuilt(built) {
+      const pages = built.flatMap((b) => b.pages).map((p, i) => p.replace(/(id="|url\(#)ps(\d+)-/g, (_m, pre, n) => `${pre}ms${i + 1}-${n}-`));
+      return planSheet.toSvg({ pages, width: built[0].width, height: built[0].height });
+    }
+    /** A model's drawings as one SVG (Exportera's format model-drawings-svg). @param {string} id @returns {Promise<Blob>} */
+    async function svgOf(id) {
+      const { built } = await builtOf(id);
+      return new Blob([svgOfBuilt(built)], { type: 'image/svg+xml' });
+    }
 
-    return { SCALES, MARGIN, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, pdfOf };
+    return { SCALES, MARGIN, HATCHES, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, ringsOf, chainsOf, styleOf, shows, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, svgOfBuilt, pdfOf, svgOf };
   });
 })();

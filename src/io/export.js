@@ -59,8 +59,10 @@
       // Written by IfcOpenShell's own serializers, which starts Python (IB-03): glTF with a node per element, and OBJ with its .mtl.
       { id: 'model-glb-elements', key: 'export.format.model-glb-elements', ext: 'glb', kind: 'model', modelFormat: 'ifc', ifcFile: true },
       { id: 'model-obj', key: 'export.format.model-obj', ext: 'zip', kind: 'model', modelFormat: 'ifc', ifcFile: true },
-      // The model's own drawings: a floor plan per storey and two sections, A3 sheets in one PDF (viz/model-sheets, PLAN 28.6).
+      // The model's own drawings after its definition (data/model-drawings), A3 sheets in one PDF (viz/model-sheets, PLAN 28.6, K7).
       { id: 'model-drawings', key: 'export.format.model-drawings', ext: 'pdf', kind: 'model', modelFormat: 'ifc' },
+      // The same drawings as one SVG, the sheets one under the other (K7).
+      { id: 'model-drawings-svg', key: 'export.format.model-drawings-svg', ext: 'svg', kind: 'model', modelFormat: 'ifc' },
       // The model's control plan written into a copy of its IFC file as IfcWorkPlan, IfcTask and IfcApproval (io/exporters/control-plan-ifc, T5).
       { id: 'model-control-plan', key: 'export.format.model-control-plan', ext: 'ifc', kind: 'model', modelFormat: 'ifc' },
       // Rasters: the original GeoTIFF files, and the image on the map as a GeoTIFF in Web Mercator with its attribution beside it.

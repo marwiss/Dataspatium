@@ -3,12 +3,13 @@
 /**
  * Editor for the chart kind "model" in Visualisera: a saved picture of an IFC model or a DXF drawing with its filter
  * and camera. The chart keeps which elements show and from where the camera looks; export and dashboards draw it
- * again through viz/model-draw.
+ * again through viz/model-draw. *Visning* shows instead one of the model's drawings (K7, B-143: ui/viz/drawing-form), whose
+ * settings are kept with the model; the chart then exports that sheet as SVG or PDF.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/model-chart-panel', ['ui/base', 'ui/basic', 'viz/model-draw', 'data/model', 'data/datasets', 'ui/view-bar'], (base, basic, draw, model, datasets, viewBar) => {
+  D.define('ui/viz/model-chart-panel', ['ui/base', 'ui/basic', 'viz/model-draw', 'data/model', 'data/datasets', 'ui/view-bar', 'ui/viz/drawing-form'], (base, basic, draw, model, datasets, viewBar, drawingForm) => {
     const { h, t, i18n, replace } = base;
     const select = basic.select;
 
@@ -28,16 +29,27 @@
       preview.addEventListener('pointerdown', () => { if (document.activeElement !== preview) preview.focus({ preventScroll: true }); });
       const bar = viewBar.create({ actions: {}, target: preview, label: t('viewbar.label'), state: () => ({ mode: '', chosen: 0 }) });
       replace(el, side, h('div', { class: 'dm-viz-main' }, preview, bar, info));
-      let handle = null; let seq = 0; let meta = null; let models = [];
+      let handle = null; let seq = 0; let meta = null; let models = []; let sheet = null;
       const changed = () => options.onChange(def);
+      /** Whether a drawing is shown instead of the 3D view: `def.drawing` its index in the model's drawings. */
+      const drawingShown = () => typeof def.drawing === 'number' && def.drawing >= 0 && !!meta && !model.isDxf(meta);
 
       async function drawNow() {
         const my = ++seq;
         if (handle) { handle.destroy(); handle = null; }
+        if (sheet) { sheet.dispose(); sheet = null; }
         bar.actions = {};
         if (!def.datasetId) { replace(preview, h('p', { class: 'dm-help', text: t('model.chart.pick') })); return; }
         meta = await datasets.get(def.datasetId);
         if (my !== seq) return;
+        if (drawingShown()) {
+          const state = { index: Number(def.drawing) };
+          sheet = drawingForm.create(def.datasetId, state, { log: options.log, onPick: (i) => { def.drawing = i; changed(); } });
+          replace(preview, sheet.preview);
+          info.textContent = '';
+          renderSide();
+          return;
+        }
         renderSide();
         if (model.isDxf(meta)) {
           const blob = await draw.toBlob(chart, 'svg', {});
@@ -77,7 +89,11 @@
       }
       function renderSide() {
         const facts = (meta && meta.model) || {};
-        const nodes = [select(t('model.chart.dataset'), [{ value: '', label: '–' }].concat(models.map((m) => ({ value: m.id, label: m.name }))), def.datasetId || '', (v) => { def.datasetId = v; def.visible = null; def.view = null; def.filter = { typ: '', vaning: '', lager: '', search: '' }; chart.datasetId = v; const ds = models.find((m) => m.id === v); chart.datasetName = ds ? ds.name : ''; changed(); drawNow(); })];
+        const nodes = [select(t('model.chart.dataset'), [{ value: '', label: '–' }].concat(models.map((m) => ({ value: m.id, label: m.name }))), def.datasetId || '', (v) => { def.datasetId = v; def.visible = null; def.view = null; def.drawing = undefined; def.filter = { typ: '', vaning: '', lager: '', search: '' }; chart.datasetId = v; const ds = models.find((m) => m.id === v); chart.datasetName = ds ? ds.name : ''; changed(); drawNow(); })];
+        // The 3D view or one of the model's drawings (K7).
+        if (meta && !model.isDxf(meta)) nodes.push(select(t('drawing.form.view'), [{ value: '', label: t('drawing.form.view.model') }, { value: 'drawings', label: t('drawing.title') }], drawingShown() ? 'drawings' : '',
+          (v) => { def.drawing = v === '' ? undefined : 0; changed(); drawNow(); }, { 'data-model-view': '' }));
+        if (sheet) { nodes.push(sheet.side); replace(side, nodes); return; }
         if (!model.isDxf(meta)) {
           if ((facts.elementTypes || []).length) nodes.push(select(t('model.filter.type'), [{ value: '', label: t('model.filter.type') }].concat(facts.elementTypes.map((x) => ({ value: x.name, label: `${x.name} (${i18n.formatNumber(x.count)})` }))), def.filter.typ, (v) => { def.filter.typ = v; refilter(); }));
           if ((facts.storeys || []).length) nodes.push(select(t('model.filter.storey'), [{ value: '', label: t('model.filter.storey') }].concat(facts.storeys.slice().reverse().map((x) => ({ value: x.name, label: x.name }))), def.filter.vaning, (v) => { def.filter.vaning = v; refilter(); }));
@@ -87,15 +103,16 @@
         replace(side, nodes);
       }
       datasets.list().then((list) => { models = list.filter((d) => d.kind === 'model'); renderSide(); }).catch(() => {});
-      async function exportBlob(format, opts = {}) { return draw.toBlob(chart, format, opts); }
+      async function exportBlob(format, opts = {}) { return sheet && (format === 'svg' || format === 'pdf') ? sheet.blob(format) : draw.toBlob(chart, format, opts); }
       async function thumbnail() {
+        if (sheet) return chart.thumbnail || null;
         try {
           const blob = await draw.toBlob(chart, 'png', { width: 480, height: 300 });
           return await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
         } catch (_e) { return chart.thumbnail || null; }
       }
       function inspector() { return h('p', { class: 'dm-help', text: t('model.chart.about') }); }
-      function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } }
+      function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } if (sheet) { sheet.dispose(); sheet = null; } }
       drawNow();
       return { el, exportBlob, thumbnail, inspector, destroy, redraw: drawNow };
     }
