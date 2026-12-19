@@ -68,6 +68,8 @@
       { id: 'raster-image', key: 'export.format.raster-image', ext: 'zip', kind: 'raster' },
       // IDS files (kind ids): the file itself, as it came.
       { id: 'ids-original', key: 'export.format.ids-original', ext: 'ids', kind: 'ids', original: true },
+      // A schedule of a model (analysis/schedule, K6) as a table on A4, marked with the model's version; CSV and Excel are the table's.
+      { id: 'schedule-pdf', key: 'export.format.schedule-pdf', ext: 'pdf', tool: 'model:schedule' },
     ];
     /** A raster's formats as its files allow: the originals in a ZIP when there are several, and what each needs when it cannot work. */
     function rasterFormat(f, meta) {
@@ -81,14 +83,16 @@
       return list.some((x) => x && x.preview && Array.isArray(x.preview.bounds)) ? f : Object.assign({}, f, { unavailable: 'export.needs.geometry' });
     }
     /**
-     * The formats offered for a dataset: graph, model and raster formats only for those kinds; tables for every dataset. A kind
+     * The formats offered for a dataset: graph, model and raster formats only for those kinds, a tool's (`tool`) only for what the tool
+     * made (a schedule's PDF); tables for every dataset. A kind
      * whose own views the tier hides (platform/tier: a model or a raster in Dokument) keeps only its original file beside the table's
      * formats.
      */
     function formatsFor(meta, facts = {}) {
       const dxf = !!(meta && meta.model && meta.model.format === 'dxf');
       const own = kinds.shown(meta);
-      return FORMATS.filter((f) => !f.kind || (meta && meta.kind === f.kind && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (own || f.original)))
+      return FORMATS.filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
+        .filter((f) => !f.kind || (meta && meta.kind === f.kind && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (own || f.original)))
         .map((f) => (f.id === 'model-original' && dxf ? Object.assign({}, f, { ext: 'dxf' }) : f))
         // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.
         .map((f) => (f.id === 'model-original' && meta.model && meta.model.geometry === 'mesh' ? Object.assign({}, f, { ext: (/\.([^.]+)$/.exec(String(meta.model.file || '')) || ['', 'bin'])[1].toLowerCase() }) : f))
