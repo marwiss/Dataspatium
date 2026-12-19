@@ -416,7 +416,10 @@
         const hint = () => h('p', { class: 'dm-help', text: t('kontrollera.model.inspector') });
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
-        replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
+        // The model's issues (BCF) are reviewed in Bearbeta's view, beside the model; from here one press opens them (B-143).
+        const issuesBtn = D.require('platform/tier').shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' })
+          ? ui.button({ label: t('issues.title'), icon: 'message-square', title: t('kontrollera.model.issues.hint'), 'data-kontrollera-issues': '', onClick: () => { store.set({ selectedId: ds.id, openModelIssues: { datasetId: ds.id } }); shell.activate('bearbeta'); } }) : null;
+        replace(slots.center, head(ds, issuesBtn, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
           h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), designationsCard.card(ctx, ds), ...swedishCards(ctx, ds), asBuiltCard.card(ctx, ds), engineCompare.card(ctx, ds),
             photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
