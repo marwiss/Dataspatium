@@ -8,17 +8,20 @@
  * model view's panel) per status, type, element type or storey; data/issues does the counting. The tool Klimatdeklaration is
  * ui/analysis/climate-panel and the tool Materialinventering ui/analysis/inventory-panel; IDS-kontroll lists the app's own IDS files
  * (analysis/ids-presets) beside the person's, and for a model of a project on a server the IDS its PIR set for the model's file type
- * (F502 d, PLAN 25 step 7 f), read from the server when the person presses Projektets IDS.
+ * (F502 d, PLAN 25 step 7 f), read from the server when the person presses Projektets IDS. The tool Förteckning (K6) shows a
+ * schedule of the model from a definition (analysis/schedule: the elements as IDS's applicability, the columns as IfcTableColumn's
+ * paths), starting from one of the app's own, and saves it as a dataset that keeps its definition and is counted again when the model
+ * changes (analysis/quantity-list).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/inventory-panel', 'analysis/ids-presets', 'platform/tier'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, inventoryModule, idsPresets, tier) => {
+  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/inventory-panel', 'analysis/ids-presets', 'platform/tier', 'analysis/schedule'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, inventoryModule, idsPresets, tier, schedule) => {
     const { h, t, i18n, replace } = base;
     /** The OpenCDE family, with the group 'families' (src/boot.js) loaded the first time a tool talks to the server. */
     const openCde = () => D.ensure(['families'], () => D.require('api/families/opencde'));
     const PREVIEW_ROWS = 2000;
-    const IFC_TOOLS = ['summary', 'quantities', 'list', 'climate', 'inventory', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry', 'graph'];
+    const IFC_TOOLS = ['summary', 'quantities', 'list', 'schedule', 'climate', 'inventory', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry', 'graph'];
     const DXF_TOOLS = ['summary', 'quantities', 'entities'];
     /** The prefix of an IDS dataset's id among the IDS files offered. */
     const DS = 'ds:';
@@ -39,6 +42,7 @@
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
       const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: true, validator: 'ifclite', ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
+        schedule: { template: 'doors', text: '' },
         graph: { busy: false, progress: '', error: '', result: /** @type {any} */ (null), resultFor: '' },
         clash: { typeA: '', other: '', typeB: '', mode: 'intersection', tolerance: 2, clearance: 50, busy: false, progress: '', error: '', result: null, resultFor: '', where: 'here' } };
       let fieldsEl = null; let resultEl = null; let seq = 0;
@@ -145,6 +149,8 @@
             h('span', { class: 'dm-help', text: s.ids ? t('model.ids.file', { name: s.ids.name }) : t('model.ids.none') }),
             s.ids ? ui.button({ label: t('model.ids.run'), icon: 'circle-check', size: 'sm', 'data-ifc-ids-run': '', onClick: () => run() }) : null,
             h('span', { class: 'dm-help', text: t('model.ifc.python.note') }), input));
+        } else if (s.tool === 'schedule') {
+          parts.push(...scheduleFields());
         } else if (s.tool === 'clash') {
           parts.push(...clashFields(ds));
         } else if (s.tool === 'climate') {
@@ -214,6 +220,13 @@
               out.columns = out.columns.map((c) => Object.assign({}, c, { label: t(issuesLogic.SUMMARY_GROUPS.includes(c.name) ? 'issues.field.' + c.name : 'model.issues.col.' + c.name) }));
               out.note = t('model.issues.note', { name: (tables.find((x) => x.id === s.issuesId) || {}).name || '' });
             }
+          } else if (s.tool === 'schedule') {
+            if (!s.schedule.text) s.schedule.text = JSON.stringify(schedule.compact(schedule.template(s.schedule.template)), null, 2);
+            out = await schedule.run(ds.id, s.schedule.text);
+            out.note = t('schedule.note', { n: i18n.formatNumber(out.elements), rows: i18n.formatNumber(out.rows.length) });
+            out.name = `${ds.name}: ${out.definition.name || t('model.tool.schedule')}`;
+            out.listOf = { modelId: ds.id, settings: out.definition, tool: schedule.TOOL };
+            out.saveLabel = t('schedule.save');
           } else if (s.tool === 'list') {
             out = await analysis.quantityList(ds.id);
             out.note = out.rows.length ? t('model.list.note') : t('model.source.file.none');
@@ -253,7 +266,7 @@
             }
           }
           if (my !== seq || !resultEl) return;
-          out.name = `${ds.name}: ${t('model.tool.' + s.tool)}`;
+          out.name = out.name || `${ds.name}: ${t('model.tool.' + s.tool)}`;
           showTable(out);
         } catch (err) {
           if (my !== seq || !resultEl) return;
@@ -502,8 +515,8 @@
         const table = /** @type {any} */ (h('dm-table'));
         replace(resultEl,
           h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-help dm-grow', text: out.note || '' }),
-            ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', disabled: !out.rows.length, onClick: () => createDataset(out) })),
-          h('div', { class: 'dm-table-wrap' }, table));
+            ui.button({ label: out.saveLabel || t('text.create.dataset'), icon: 'table', size: 'sm', disabled: !out.rows.length, title: out.listOf && out.listOf.tool === schedule.TOOL ? t('schedule.save.hint') : undefined, 'data-model-save': '', onClick: () => createDataset(out) })),
+          h('div', { class: 'dm-table-wrap', 'data-model-result': s.tool }, table));
         requestAnimationFrame(() => {
           if (!table.isConnected) return;
           table.setData({ columns: out.columns.map((c) => ({ key: c.name, label: c.label && c.label !== c.name ? c.label : (i18n.has('model.col.' + c.name) ? t('model.col.' + c.name) : c.name), type: c.type })), rowCount: Math.min(out.rows.length, PREVIEW_ROWS), rowProvider: async (start, count) => out.rows.slice(start, start + count) });
@@ -515,12 +528,32 @@
         try {
           const label = (c) => (c.label && c.label !== c.name ? c.label : (i18n.has('model.col.' + c.name) ? t('model.col.' + c.name) : c.name));
           // A take-off of an IFC model is a quantity list that knows its model and is counted again when the model changes (T6).
-          const meta = out.listOf ? await D.require('analysis/quantity-list').create(out.listOf.modelId, out.listOf.settings, name)
+          const meta = out.listOf ? await D.require('analysis/quantity-list').create(out.listOf.modelId, out.listOf.settings, name, out.listOf.tool)
             : await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: label(c) })), rows: out.rows, description: out.note || '', source: { kind: 'derived' } });
           const msg = t('text.dataset.created', { name: meta.name, rows: i18n.formatNumber(meta.rowCount) });
           shell.log(msg, 'ok');
           ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); } } });
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+      }
+      /**
+       * The schedule's fields: one of the app's schedules to start from, and the definition as JSON to change (the columns with their
+       * short paths); Visa (or Ctrl+Enter) shows it.
+       */
+      function scheduleFields() {
+        if (!s.schedule.text) s.schedule.text = JSON.stringify(schedule.compact(schedule.template(s.schedule.template)), null, 2);
+        const editor = /** @type {any} */ (h('dm-code', { language: 'json', label: t('schedule.definition'), 'data-schedule-definition': '' }));
+        editor.value = s.schedule.text;
+        editor.addEventListener('dm-change', () => { s.schedule.text = editor.value; });
+        editor.addEventListener('dm-run', () => { s.schedule.text = editor.value; run(); });
+        return [
+          h('div', { class: 'dm-row-wrap' },
+            select(t('schedule.template'), Object.keys(schedule.TEMPLATES).map((k) => ({ value: k, label: t('schedule.template.' + k) })), s.schedule.template, (v) => {
+              s.schedule.template = v; s.schedule.text = ''; renderFields(); run();
+            }, { 'data-schedule-template': '', title: t('schedule.template.hint') }),
+            ui.button({ label: t('schedule.run'), icon: 'play', size: 'sm', title: t('schedule.run.hint'), 'data-schedule-run': '', onClick: () => { s.schedule.text = editor.value; run(); } })),
+          h('p', { class: 'dm-help', text: t('schedule.help') }),
+          editor,
+        ];
       }
       function inspector() {
         const ds = selected();

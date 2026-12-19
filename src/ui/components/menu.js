@@ -167,7 +167,8 @@
         if (used <= room + 0.5) return;
         more.hidden = false;
         const reserve = width(more) + gap;
-        for (let i = list.length - 1; i >= 0 && used + reserve > room + 0.5; i--) {
+        // The first tool is the bar's most used and stays, however narrow the bar (a finding of the course rebuilt through the GUI).
+        for (let i = list.length - 1; i >= 1 && used + reserve > room + 0.5; i--) {
           used -= width(list[i]) + (i ? gap : 0);
           list[i].hidden = true;
         }

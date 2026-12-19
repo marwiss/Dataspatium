@@ -990,6 +990,50 @@
         var rings = pl ? profileRings(ref(a[0])) : null;
         return rings ? rings.map(function (r) { return r.map(function (p) { return apply(pl, p); }); }) : null;
       }
+      /** An IfcAxis2Placement3D as its origin and its three axes in its parent's space; null for any other. */
+      function frame3(id) {
+        if (id === null || id === undefined) return { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+        var k = at(id);
+        if (k < 0 || nameOfType(k) !== 'IFCAXIS2PLACEMENT3D') return null;
+        var a = argsOf(f, k);
+        var v3 = function (r, fallback) { var j = at(r); var c = j >= 0 ? argsOf(f, j)[0] : null; return Array.isArray(c) ? [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0] : fallback; };
+        var unit = function (v) { var l = Math.hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+        var z = unit(v3(ref(a[1]), [0, 0, 1]));
+        var r = v3(ref(a[2]), [1, 0, 0]);
+        if (!z) return null;
+        var d = r[0] * z[0] + r[1] * z[1] + r[2] * z[2];
+        var x = unit([r[0] - d * z[0], r[1] - d * z[1], r[2] - d * z[2]]) || unit(Math.abs(z[0]) < 0.9 ? [1 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]] : [-z[1] * z[0], 1 - z[1] * z[1], -z[1] * z[2]]);
+        if (!x) return null;
+        return { o: v3(ref(a[0]), [0, 0, 0]), x: x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z: z };
+      }
+      /**
+       * The outline in plan of a solid extruded in another direction than straight up or down (a covering along a wall, a beam lying):
+       * the convex hull, seen from above, of its profile's corners at both ends of the extrusion; null for a solid it cannot read.
+       */
+      function solidHull(id, depth) {
+        var k = at(id);
+        if (k < 0 || depth > 4) return null;
+        var n = nameOfType(k); var a = argsOf(f, k);
+        if (n === 'IFCBOOLEANCLIPPINGRESULT' || n === 'IFCBOOLEANRESULT') return solidHull(ref(a[1]), depth + 1);
+        if (n !== 'IFCEXTRUDEDAREASOLID') return null;
+        var fr = frame3(ref(a[1]));
+        var dk = at(ref(a[2])); var d = dk >= 0 ? argsOf(f, dk)[0] : null; var len = num(a[3]);
+        var rings = fr && Array.isArray(d) && len !== null ? profileRings(ref(a[0])) : null;
+        if (!rings || !rings[0]) return null;
+        var dl = Math.hypot(Number(d[0]) || 0, Number(d[1]) || 0, Number(d[2]) || 0) || 1;
+        var e = [0, 1].map(function (i) { return ((Number(d[0]) || 0) * fr.x[i] + (Number(d[1]) || 0) * fr.y[i] + (Number(d[2]) || 0) * fr.z[i]) / dl * len; });
+        var pts = [];
+        rings[0].forEach(function (p) {
+          var px = fr.o[0] + p[0] * fr.x[0] + p[1] * fr.y[0]; var py = fr.o[1] + p[0] * fr.x[1] + p[1] * fr.y[1];
+          pts.push([px, py], [px + e[0], py + e[1]]);
+        });
+        // Andrew's monotone chain: the hull counter-clockwise, closed on its first corner.
+        pts.sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; });
+        var cross = function (o, p, q) { return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]); };
+        var half = function (list) { var out = []; list.forEach(function (p) { while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 1e-12) out.pop(); out.push(p); }); out.pop(); return out; };
+        var hull = half(pts).concat(half(pts.slice().reverse()));
+        return hull.length >= 3 ? [hull.concat([hull[0]])] : null;
+      }
 
       // ---- the elements --------------------------------------------------------------------------------------
       rooted.byType.forEach(function (list, t) {
@@ -1029,12 +1073,17 @@
           }
           if (!rings && bodies.length) {
             var all = [];
-            for (var b = 0; b < bodies.length && all; b++) { var got = solidRings(bodies[b], 0); all = got ? all.concat(got) : null; }
+            // A solid extruded sideways (a cladding along its wall, a covering in a slab's tilted plane) by the hull of its two ends.
+            for (var b = 0; b < bodies.length && all; b++) { var got = solidRings(bodies[b], 0) || solidHull(bodies[b], 0); all = got ? all.concat(got) : null; }
             if (all && all.length) { rings = all; from = 'body'; }
           }
           var base = { id: f.ids[k], guid: String(a[0] || ''), type: prettyType(name), name: typeof a[2] === 'string' ? a[2] : '' };
-          if (axis) st.axes.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) });
-          if (rings) st.outlines.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) });
+          // The whole a part is aggregated in (an IfcElementAssembly, a roof, a stair), so that the plan can choose the whole from a
+          // part; a storey or a building aggregating it is no whole.
+          var wk = parent.has(base.id) ? at(parent.get(base.id)) : -1;
+          var whole = wk >= 0 && !STRUCTURE.test(nameOfType(wk)) && !ROOMS.test(nameOfType(wk)) && isProductName(nameOfType(wk)) ? parent.get(base.id) : null;
+          if (axis) st.axes.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) }, whole !== null ? { whole: whole } : {}));
+          if (rings) st.outlines.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) }, whole !== null ? { whole: whole } : {}));
           if (!axis && !rings) st.unread[base.type] = (st.unread[base.type] || 0) + 1;
           // A door or a window, for the drawings' symbols and tags (viz/model-sheets): its frame in the storey's plane (x across the
           // opening, a door opening toward +y), its overall width, its tag and a door's OperationType, its own (IFC4 on) or its type's.

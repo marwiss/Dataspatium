@@ -37,6 +37,21 @@
     (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders) => {
       const { h, t, i18n, replace } = base;
       const LAST_SETTING = 'ai.lastProvider';
+      /**
+       * The core's own words in an error from Python (ifc-model-ops): the last line of a traceback without its exception class, and
+       * the step and the operation it names when it begins "step 2 (delete_elements): …"; null for an error that is no traceback.
+       * @param {string} text @returns {{step: string, tool: string, message: string}|null}
+       */
+      function coreError(text) {
+        const raw = String(text || '');
+        const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+        const last = lines[lines.length - 1] || '';
+        const cls = /^([A-Za-z_][\w.]*(?:Error|Exception)):\s*(.*)$/.exec(last);
+        if (!/Traceback \(most recent call last\)/.test(raw) && !(cls && lines.length > 1)) return null;
+        const message = cls ? cls[2] : last;
+        const step = /^step (\d+)(?: \(([\w]+)\))?:\s*(.*)$/.exec(message);
+        return step ? { step: step[1], tool: step[2] || '', message: step[3] } : { step: '', tool: '', message };
+      }
       const MODES = ['ask', 'change', 'build', 'check'];
       const cssColor = (name) => ((globalThis.getComputedStyle ? getComputedStyle(document.documentElement).getPropertyValue(name) : '') || '').trim() || '#888888';
 
@@ -65,8 +80,20 @@
         const keys = aiProviders.keyWatch(() => provider(), () => render());
         const log = (msg, kind) => { if (shell && shell.log) shell.log(msg, kind || 'ok'); };
         const fail = (err, at) => { s.error = String((err && err.message) || err); s.errorAt = at || 'ai'; log(`AI: ${s.error}`, 'error'); };
-        /** A failure of the change set (preview, approval, proposal): shown in the card Ändringar when that stands apart. */
-        const failChange = (err) => fail(err, 'changes');
+        /**
+         * A failure of the change set (preview, approval, proposal): shown in the card Ändringar when that stands apart. A Python
+         * traceback from the core is shown as the core's own words with the step it names, its operation in plain words and what to
+         * do; the whole traceback goes to the log only.
+         */
+        const failChange = (err) => {
+          const raw = String((err && err.message) || err);
+          const core = coreError(raw);
+          if (!core) { fail(err, 'changes'); return; }
+          log(`AI: ${raw}`, 'error');
+          s.errorAt = 'changes';
+          s.error = core.step ? t('ai.change.err.step', { step: core.step, tool: i18n.has('ai.tool.' + core.tool) ? t('ai.tool.' + core.tool) : core.tool, error: core.message })
+            : t('ai.change.err.core', { error: core.message });
+        };
         const changing = () => s.mode === 'change' || s.mode === 'build' || s.mode === 'check';
         const building = () => s.mode === 'build';
         const checking = () => s.mode === 'check';
@@ -740,6 +767,6 @@
       const edit = aiProviders.edit;
       const questionBox = aiRun.questionBox;
       /** The collisions decided (moved to ui/share/change-proposal, which Dela's Till CDE shares); kept here for its callers. */
-      return { create, manage, edit, controls, questionBox, decideConflicts: changeProposal.decideConflicts };
+      return { create, manage, edit, controls, questionBox, coreError, decideConflicts: changeProposal.decideConflicts };
     });
 })();

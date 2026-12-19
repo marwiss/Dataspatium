@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Exports that follow what a dataset is: places as KML, GPX and GeoPackage, pictures as a contact sheet, a plan as a sheet
- * and its provisions as a document, a comprehensive plan as a delivery (a GeoPackage of several tables, writeGeoPackage), a model's quantities in Excel, its geometry as glTF, a drawing as PDF. Everything is
+ * and its provisions as a document, a comprehensive plan as a delivery (a GeoPackage of several tables, writeGeoPackage), a model's quantities in Excel, its geometry as glTF, a drawing as PDF, a schedule (analysis/schedule) as a PDF table. Everything is
  * made here in the browser. Geometries are written in WGS 84.
  */
 (function () {
@@ -477,7 +477,7 @@
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
     /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
     const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-glb-elements': (id) => viaIfcOpenShell(id, 'glb'), 'model-obj': (id) => viaIfcOpenShell(id, 'obj'),'model-pdf': toDrawingPdf, 'model-drawings': toDrawings, 'model-control-plan': (id) => D.require('io/exporters/control-plan-ifc').toIfc(id) };
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-glb-elements': (id) => viaIfcOpenShell(id, 'glb'), 'model-obj': (id) => viaIfcOpenShell(id, 'obj'),'model-pdf': toDrawingPdf, 'model-drawings': toDrawings, 'model-control-plan': (id) => D.require('io/exporters/control-plan-ifc').toIfc(id), 'schedule-pdf': (id) => D.require('analysis/schedule').pdfOf(id) };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
     /** @param {string} id @param {string} format @param {any} [options] what the format takes (the plan sheet's paper and scale) @returns {Promise<Blob>} */

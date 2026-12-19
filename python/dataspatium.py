@@ -735,6 +735,21 @@ def _plot_export(key, fmt, path, width=7, height=5, dpi=150):
 
 # ---- session setup -----------------------------------------------------------------------------
 
+def _ifcopenshell_version():
+    """IfcOpenShell's version: the WebAssembly wheel's module says 0.0.0, as it is built without one, so the installed wheel's
+    metadata (0.9.1+a963c38, from its name) is read then; empty when neither knows."""
+    import ifcopenshell
+    v = str(getattr(ifcopenshell, "version", "") or "")
+    if v and v != "0.0.0":
+        return v
+    try:
+        import importlib.metadata as _md
+        v = _md.version("ifcopenshell")
+    except Exception:
+        return ""
+    return "" if v == "0.0.0" else v
+
+
 def dm_setup(lang="sv", version=None):
     """Called once by the app after Python has started. lang: sv, da, nb, fi, is or en; version: the app's (src/platform/registry.js),
     which the IFC files the app writes name in their header (_ifc_header)."""
@@ -3749,7 +3764,7 @@ def _ifc_export(in_file, out_file, kind):
         mtl = os.path.splitext(out_file)[0] + ".mtl"
         lines = ["# Dataspatium: %s m subtracted from IFC x, y, z before writing; add them back for map coordinates. "
                  "Y is up: OBJ x, y, z = IFC x, z, -y." % " ".join("%.3f" % x for x in offset),
-                 "# Geometry by IfcOpenShell %s" % getattr(ifcopenshell, "version", ""),
+                 "# Geometry by IfcOpenShell %s" % _ifcopenshell_version(),
                  "mtllib " + os.path.basename(mtl)]
         base = 1
         for e, verts, parts in shapes:
@@ -3787,7 +3802,7 @@ def _ifc_export(in_file, out_file, kind):
             meshes.append({"name": str(e.GlobalId), "primitives": primitives})
             nodes.append({"name": str(e.GlobalId), "mesh": len(meshes) - 1,
                           "extras": {"ifc_class": e.is_a(), "name": str(getattr(e, "Name", "") or ""), "step_id": e.id()}})
-        head = {"asset": {"version": "2.0", "generator": "Dataspatium with IfcOpenShell %s" % getattr(ifcopenshell, "version", "")},
+        head = {"asset": {"version": "2.0", "generator": "Dataspatium with IfcOpenShell %s" % _ifcopenshell_version()},
                 "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes,
                 "materials": [{"name": name, "doubleSided": True, "alphaMode": "BLEND" if a < 1 else "OPAQUE",
                                "pbrMetallicRoughness": {"baseColorFactor": [r, g_, b, a], "metallicFactor": 0.0, "roughnessFactor": 0.9}}
@@ -4132,7 +4147,7 @@ def _ifc_header(model, file_name, new=False, author=None, organization=None):
     name = header.file_name
     name.name = os.path.basename(str(file_name or "")) or "model.ifc"
     name.time_stamp = _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
-    name.preprocessor_version = "Dataspatium %s (IfcOpenShell %s)" % (version, ifcopenshell.version)
+    name.preprocessor_version = "Dataspatium %s (IfcOpenShell %s)" % (version, _ifcopenshell_version() or "?")
     origin = str(name.originating_system or "").strip()
     if new or not origin or origin.startswith("IfcOpenShell") or origin.startswith("Dataspatium"):
         name.originating_system = "Dataspatium - Dataspatium - %s" % version
