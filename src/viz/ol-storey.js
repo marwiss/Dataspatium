@@ -517,6 +517,6 @@
       /** @type {any} */ (el)._dmStorey = api;
       return api;
     }
-    return { create, toPlan, toWorld, draftOf, partOutline, SITE_TOOLS };
+    return { create, frameOf, toPlan, toWorld, draftOf, partOutline, SITE_TOOLS };
   });
 })();

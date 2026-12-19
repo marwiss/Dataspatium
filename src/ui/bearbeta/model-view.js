@@ -540,6 +540,13 @@
         return Number.isFinite(lo[0]) ? { min: lo, max: hi } : null;
       }
       /**
+       * A handle grabbed in 3D (G7, viz/model-handles): the tools open on the wall's storey with Ändpunkter on that end, as in plan.
+       * @param {number} id @param {string} end @param {{storey: any, axis: number[][]}} at
+       */
+      function grab3d(id, end, at) {
+        toggleModelTools((tools) => { const k = storeyKeys().find((x) => x.id === Number(at.storey.id)); tools.setStorey(k ? k.key : String(at.storey.name)); tools.grab(id, at.axis, end); });
+      }
+      /**
        * The storeys' plans read for snapping in 3D (B-139), once, when the tools open in 3D and no storey has been shown in plan; the
        * tools read the storey's segments the first time they snap.
        */
@@ -553,6 +560,8 @@
           if (!ds || ds.id !== id || s.planRead) return;
           s.planRead = read;
           if (modelTools) modelTools.replanned();
+          // The handles of a wall chosen before the plan was read show at once.
+          if (handle) handle.redraw();
         })());
       }
       /**
@@ -1186,6 +1195,8 @@
           host.querySelector('.dm-model-loading')?.remove();
           handle = hd;
           if (modelTools) modelTools.attach();
+          // Handles at the ends of the one wall chosen (G7 in 3D): a drag moves that end as the plan's handle does.
+          D.require('viz/model-handles').create(hd, { plan: () => s.planRead, grab: grab3d, done: (how) => { if (how !== 'held' && modelTools && modelTools.state.tool === 'ends') modelTools.use(''); } });
           const fromViewpoint = !!s.pendingViewpoint;
           if (s.pendingViewpoint) { hd.setViewpoint(s.pendingViewpoint); s.pendingViewpoint = null; }
           if (orthoBtn) orthoBtn.toggleAttribute('active', hd.projection() === 'orthographic');
