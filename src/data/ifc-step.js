@@ -281,8 +281,69 @@
       return { origin: [x, y, z], angle: angle };
     }
 
+    /**
+     * An object placement's full frame in the world along its IfcLocalPlacement chain: its origin and its three axes {o, x, y, z},
+     * in file units, with its tilts and a Z axis turned down kept (a covering under a slab, a part laid in a sloping roof's plane,
+     * which placementFrame's turn about Z alone would draw mirrored or too long in plan). `bent` says whether any placement of the
+     * chain has an Axis other than straight up. Null without a placement or for one the reader cannot follow.
+     * @returns {{o: number[], x: number[], y: number[], z: number[], bent: boolean}|null}
+     */
+    function placementMatrix(f, ref) {
+      if (!ref || ref.r === undefined) return null;
+      var vec = function (r) { var k = r && r.r !== undefined ? f.indexOf[r.r] : -1; var c = k !== undefined && k >= 0 ? argsOf(f, k)[0] : null; return Array.isArray(c) ? [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0] : null; };
+      var unit = function (v) { var l = Math.hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+      var chain = []; var bent = false;
+      for (var depth = 0; ref && ref.r !== undefined && depth < 64; depth++) {
+        var k = f.indexOf[ref.r];
+        if (k === undefined || k < 0 || f.typeNames[f.types[k]] !== 'IFCLOCALPLACEMENT') return null;
+        var a = argsOf(f, k);
+        var pk = a[1] && a[1].r !== undefined ? f.indexOf[a[1].r] : -1;
+        if (pk === undefined || pk < 0) return null;
+        var p = argsOf(f, pk); var two = f.typeNames[f.types[pk]] === 'IFCAXIS2PLACEMENT2D';
+        var z = two ? [0, 0, 1] : unit(vec(p[1]) || [0, 0, 1]);
+        var r = (two ? vec(p[1]) : vec(p[2])) || [1, 0, 0];
+        if (!z) return null;
+        if (Math.abs(z[0]) > 1e-9 || Math.abs(z[1]) > 1e-9 || z[2] < 0) bent = true;
+        var d = r[0] * z[0] + r[1] * z[1] + r[2] * z[2];
+        var x = unit([r[0] - d * z[0], r[1] - d * z[1], r[2] - d * z[2]]) || unit(Math.abs(z[0]) < 0.9 ? [1 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]] : [-z[1] * z[0], 1 - z[1] * z[1], -z[1] * z[2]]);
+        if (!x) return null;
+        chain.push({ o: vec(p[0]) || [0, 0, 0], x: x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z: z });
+        ref = a[0];
+      }
+      // From the outermost placement in: each local frame carried by the frames around it.
+      var m = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+      var turn = function (v) { return [m.x[0] * v[0] + m.y[0] * v[1] + m.z[0] * v[2], m.x[1] * v[0] + m.y[1] * v[1] + m.z[1] * v[2], m.x[2] * v[0] + m.y[2] * v[1] + m.z[2] * v[2]]; };
+      for (var i = chain.length - 1; i >= 0; i--) {
+        var c = chain[i]; var o = turn(c.o);
+        m = { o: [m.o[0] + o[0], m.o[1] + o[1], m.o[2] + o[2]], x: turn(c.x), y: turn(c.y), z: turn(c.z) };
+      }
+      m.bent = bent;
+      return m;
+    }
+
+    /**
+     * The name of the building (IfcBuilding, by IfcRelAggregates) each storey is in, by the storey's STEP id, when the file has more
+     * than one building: then two buildings' storeys of one name are told apart as building/storey, as the modelling tools name
+     * them (ui/bearbeta/model-tools storeyKey), from the whole file and not only from its start. Empty with one building or none.
+     * @returns {Map<number, string>}
+     */
+    function storeyBuildingsOf(f, rooted) {
+      var out = new Map();
+      var buildings = rooted.of('IFCBUILDING');
+      if (buildings.length < 2) return out;
+      var named = new Map();
+      buildings.forEach(function (k) { var n = argsOf(f, k)[2]; if (typeof n === 'string' && n) named.set(f.ids[k], n); });
+      rooted.of('IFCRELAGGREGATES').forEach(function (k) {
+        var a = argsOf(f, k); var from = a[4] && a[4].r !== undefined ? a[4].r : null;
+        if (from === null || !named.has(from) || !Array.isArray(a[5])) return;
+        a[5].forEach(function (v) { if (v && v.r !== undefined) out.set(v.r, named.get(from)); });
+      });
+      return out;
+    }
+
     function summaryOf(f) {
       var rooted = rootedIndex(f);
+      var homes = storeyBuildingsOf(f, rooted);
       var project = rooted.of('IFCPROJECT')[0];
       var site = rooted.of('IFCSITE')[0];
       // An IFC4X3 model of a road, bridge, railway or harbour has a facility in the building's place.
@@ -304,8 +365,10 @@
         var frame = placementFrame(f, a[5]);
         var m = units.factors.LENGTHUNIT;
         var round = function (v) { return Math.round(v * m * 1e6) / 1e6; };
-        return { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? Math.round(z * units.factors.LENGTHUNIT * 1e6) / 1e6 : null,
+        var out = { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? Math.round(z * units.factors.LENGTHUNIT * 1e6) / 1e6 : null,
           frame: frame ? { origin: [round(frame.origin[0]), round(frame.origin[1]), round(frame.origin[2])], angle: Math.round(frame.angle * 1e9) / 1e9 } : null };
+        if (homes.has(f.ids[k])) out.building = homes.get(f.ids[k]);
+        return out;
       });
       storeys.sort(function (a, b) { return (a.elevation === null ? 0 : a.elevation) - (b.elevation === null ? 0 : b.elevation); });
       return {
@@ -865,13 +928,14 @@
         }
       });
       var storeys = new Map();
+      var homes = storeyBuildingsOf(f, rooted);
       rooted.of('IFCBUILDINGSTOREY').forEach(function (k) {
         var a = argsOf(f, k);
         var z = typeof a[9] === 'number' ? a[9] : placementZ(f, a[5]);
         var fr = placementFrame(f, a[5]) || { origin: [0, 0, typeof z === 'number' ? z : 0], angle: 0 };
-        storeys.set(f.ids[k], { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? tidy(z * L) : null,
+        storeys.set(f.ids[k], Object.assign({ id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? tidy(z * L) : null,
           frame: { origin: [tidy(fr.origin[0] * L), tidy(fr.origin[1] * L), tidy(fr.origin[2] * L)], angle: Math.round(fr.angle * 1e9) / 1e9 },
-          own: fr, axes: [], outlines: [], grids: [], fills: [], unread: {} });
+          own: fr, axes: [], outlines: [], grids: [], fills: [], unread: {} }, homes.has(f.ids[k]) ? { building: homes.get(f.ids[k]) } : {}));
       });
       function storeyOf(id) {
         var cur = id;
@@ -1141,8 +1205,13 @@
           var own = placementFrame(f, a[5]) || { origin: [0, 0, 0], angle: 0 };
           // From the element's frame to the storey's plane, in metres.
           var c1 = Math.cos(own.angle); var s1 = Math.sin(own.angle); var c2 = Math.cos(st.own.angle); var s2 = Math.sin(st.own.angle);
+          // A placement tilted or turned upside down (a covering under a slab, a part in a roof's plane) by its full frame, seen
+          // from above, so that it is drawn neither mirrored nor too long; an upright one by its turn about Z, as before.
+          var full = placementMatrix(f, a[5]);
+          if (full && !full.bent) full = null;
           var toPlan = function (p) {
-            var wx = own.origin[0] + c1 * p[0] - s1 * p[1] - st.own.origin[0]; var wy = own.origin[1] + s1 * p[0] + c1 * p[1] - st.own.origin[1];
+            var wx = full ? full.o[0] + full.x[0] * p[0] + full.y[0] * p[1] - st.own.origin[0] : own.origin[0] + c1 * p[0] - s1 * p[1] - st.own.origin[0];
+            var wy = full ? full.o[1] + full.x[1] * p[0] + full.y[1] * p[1] - st.own.origin[1] : own.origin[1] + s1 * p[0] + c1 * p[1] - st.own.origin[1];
             return [tidy((c2 * wx + s2 * wy) * L), tidy((-s2 * wx + c2 * wy) * L)];
           };
           var axis = null; var rings = null; var from = ''; var bodies = [];
@@ -1223,7 +1292,7 @@
         });
       });
       var out = [];
-      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, fills: st.fills, unread: st.unread }); });
+      storeys.forEach(function (st) { out.push(Object.assign({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, fills: st.fills, unread: st.unread }, st.building ? { building: st.building } : {})); });
       out.sort(function (x, y) { return (x.elevation === null ? 0 : x.elevation) - (y.elevation === null ? 0 : y.elevation); });
       return { storeys: out };
     }

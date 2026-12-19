@@ -667,6 +667,44 @@
     return 'ok';
   }, 90000);
 
+  test('storey plan: a covering placed upside down under a slab or tilted in a roof is drawn as it lies, and storeys of two buildings carry their building (the second round)', async (assert) => {
+    const text = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');", "FILE_NAME('under.ifc','2026-12-19T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+      "#1=IFCPROJECT('" + guid(1) + "',$,'Under',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);',
+      "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));', '#12=IFCDIRECTION((0.,0.,1.));',
+      "#5=IFCSITE('" + guid(5) + "',$,'Tomt',$,$,#6,$,$,.ELEMENT.,$,$,$,$,$);", '#6=IFCLOCALPLACEMENT($,#10);',
+      "#7=IFCRELAGGREGATES('" + guid(7) + "',$,$,$,#1,(#5));", "#8=IFCRELAGGREGATES('" + guid(8) + "',$,$,$,#5,(#13,#14));",
+      "#13=IFCBUILDING('" + guid(13) + "',$,'Hus A',$,$,#15,$,$,.ELEMENT.,$,$,$);", '#15=IFCLOCALPLACEMENT(#6,#10);',
+      "#14=IFCBUILDING('" + guid(14) + "',$,'Hus B',$,$,#16,$,$,.ELEMENT.,$,$,$);", '#16=IFCLOCALPLACEMENT(#6,#10);',
+      "#20=IFCBUILDINGSTOREY('" + guid(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,0.);", '#21=IFCLOCALPLACEMENT(#15,#10);',
+      "#22=IFCBUILDINGSTOREY('" + guid(22) + "',$,'Plan 1',$,$,#23,$,$,.ELEMENT.,0.);", '#23=IFCLOCALPLACEMENT(#16,#10);',
+      "#24=IFCRELAGGREGATES('" + guid(24) + "',$,$,$,#13,(#20));", "#26=IFCRELAGGREGATES('" + guid(26) + "',$,$,$,#14,(#22));",
+      // Under a slab: the placement's Z axis points down, so the profile's Y runs to the storey's -Y.
+      "#40=IFCCOVERING('" + guid(40) + "',$,'Under',$,$,#41,#44,$,.INSULATION.);", '#41=IFCLOCALPLACEMENT(#21,#42);', '#42=IFCAXIS2PLACEMENT3D(#11,#43,#46);',
+      '#43=IFCDIRECTION((0.,0.,-1.));', '#46=IFCDIRECTION((1.,0.,0.));',
+      '#44=IFCPRODUCTDEFINITIONSHAPE($,$,(#45));', "#45=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#47));", '#47=IFCEXTRUDEDAREASOLID(#48,#10,#12,0.05);',
+      '#48=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#50);', '#50=IFCPOLYLINE((#51,#52,#53,#54,#51));',
+      '#51=IFCCARTESIANPOINT((0.,0.));', '#52=IFCCARTESIANPOINT((4.,0.));', '#53=IFCCARTESIANPOINT((4.,3.));', '#54=IFCCARTESIANPOINT((0.,3.));',
+      // In a roof's plane at 30°: the profile's Y seen from above is cos 30° as long.
+      "#60=IFCCOVERING('" + guid(60) + "',$,'Lutande',$,$,#61,#64,$,.INSULATION.);", '#61=IFCLOCALPLACEMENT(#21,#62);', '#62=IFCAXIS2PLACEMENT3D(#11,#63,#46);',
+      '#63=IFCDIRECTION((0.,-0.5,0.8660254037844386));', '#64=IFCPRODUCTDEFINITIONSHAPE($,$,(#65));', "#65=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#47));",
+      "#70=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(70) + "',$,$,$,(#40,#60),#20);",
+      'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+    const bytes = new TextEncoder().encode(text);
+    const plan = await step.plan(bytes);
+    const a = plan.storeys.find((x) => x.building === 'Hus A');
+    assert.ok(a, 'the storey in Hus A by its building: ' + JSON.stringify(plan.storeys.map((x) => [x.name, x.building])));
+    assert.deepEqual(plan.storeys.map((x) => x.building).sort(), ['Hus A', 'Hus B'], 'each storey with its building');
+    const ring = (name) => { const o = a.outlines.find((x) => x.name === name); return o ? o.rings[0].map((p) => p.map((v) => Math.round(v * 1000) / 1000 + 0)) : null; };
+    assert.deepEqual(ring('Under'), [[0, 0], [4, 0], [4, -3], [0, -3], [0, 0]], 'upside down: not mirrored over the X axis: ' + JSON.stringify(ring('Under')));
+    assert.deepEqual(ring('Lutande'), [[0, 0], [4, 0], [4, 2.598], [0, 2.598], [0, 0]], 'tilted: as long as it is seen from above: ' + JSON.stringify(ring('Lutande')));
+    const facts = await step.summary(bytes);
+    assert.deepEqual(facts.storeys.map((x) => x.building).sort(), ['Hus A', 'Hus B'], 'the summary\'s storeys too, so that the tools and Vy name them building/storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    assert.deepEqual(facts.storeys.map((x) => tools.storeyKey(x, facts.storeys)).sort(), ['Hus A/Plan 1', 'Hus B/Plan 1'], 'and the tools name them so');
+    const one = await step.summary(new TextEncoder().encode(PLAN));
+    assert.ok(!('building' in one.storeys[0]), 'one building: no building on the storey');
+  });
+
   test('storey plan: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     created.length = 0;
