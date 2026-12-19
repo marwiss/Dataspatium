@@ -745,6 +745,58 @@
     } finally { bar.destroy(); bar.el.remove(); }
   });
 
+  test('model tools: Beklädnad gives the rooms taken a floor or a ceiling and the walls taken cladding, one create_coverings step (K4)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    const { t } = D.require('ui/base');
+    // A plan seen from above, a pixel a decimetre: the room 50 around (2, 2), the wall 42 along y = 0 from x 0 to 6.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? 42 : Math.abs(x - 20) < 5 && Math.abs(y - 20) < 5 ? 50 : null),
+      snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    let marked = [50];
+    let types = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return { ref: 'new-' + steps.length }; }, marked: () => marked, types: () => types });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => steps[steps.length - 1];
+    try {
+      assert.ok(tools.GROUPS[0][1].includes('covering'), 'Beklädnad under Bygg');
+      bar.use('covering');
+      assert.deepEqual(view.picked, [50], 'starts from the marked room');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.covering.pick.space'));
+      assert.ok(!q('[data-model-tools-covering-height]') && !q('[data-model-tools-covering-side]'), 'a floor asks for neither a height nor a side');
+      set(q('[data-model-tools-covering-thickness]'), '0.03');
+      /** @type {any} */ (q('[data-model-tools-covering-make]')).click();
+      assert.deepEqual(last(), ['create_coverings', { ids: [50], predefined_type: 'FLOORING', type: null, thickness: 0.03, height: null, side: null, name: null }], 'a floor in the room: ' + JSON.stringify(last()));
+      assert.deepEqual(view.picked, [], 'let go after');
+      assert.ok(/** @type {any} */ (q('[data-model-tools-covering-make]')).hasAttribute('disabled'), 'nothing chosen: nothing to apply');
+      // A ceiling of a type, 2.4 m above the floor: the type gives the thickness.
+      types = [{ ref: 'new-9', kind: 'covering', name: 'UT-1' }];
+      set(q('[data-model-tools-covering-kind]'), 'CEILING');
+      assert.ok(q('[data-model-tools-covering-height]'), 'a ceiling asks for its height');
+      set(q('[data-model-tools-type]'), 'new-9');
+      assert.ok(!q('[data-model-tools-covering-thickness]'), 'the type gives the thickness');
+      set(q('[data-model-tools-covering-height]'), '2.4');
+      bar.tool.click(20, 20, {});
+      /** @type {any} */ (q('[data-model-tools-covering-make]')).click();
+      assert.deepEqual(last()[1], { ids: [50], predefined_type: 'CEILING', type: 'new-9', thickness: null, height: 2.4, side: null, name: null }, 'a ceiling of the type');
+      // Cladding on the wall, on its left side, named.
+      set(q('[data-model-tools-type]'), '');
+      set(q('[data-model-tools-covering-kind]'), 'CLADDING');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.covering.pick.wall'));
+      set(q('[data-model-tools-covering-side]'), 'left');
+      set(q('[data-model-tools-covering-name]'), 'Panel', 'input');
+      bar.tool.click(30, 0, {});
+      bar.tool.click(20, 20, {});
+      bar.tool.click(20, 20, {});
+      assert.deepEqual(view.picked, [42], 'a second click takes the room out again');
+      /** @type {any} */ (q('[data-model-tools-covering-make]')).click();
+      assert.deepEqual(last()[1], { ids: [42], predefined_type: 'CLADDING', type: null, thickness: 0.03, height: null, side: 'left', name: 'Panel' }, 'cladding on the wall\'s left');
+    } finally { bar.destroy(); bar.el.remove(); }
+  });
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
