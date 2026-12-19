@@ -79,10 +79,11 @@ SV = {
     "define_type_from_element": "Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ).",
     "create_separation_line": "Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement).",
     "create_terrain": "Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN).",
-    "cut_terrain": "Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där.",
+    "cut_terrain": "Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där med en slänt eller ett band runt om.",
     "create_building": "Lägger till ytterligare en byggnad på tomten, med eget läge och egna våningar (IfcBuilding).",
     "create_existing_building": "Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy).",
     "create_property_line": "Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation).",
+    "copy_building": "Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller speglad (IfcBuilding).",
 }
 WORDS = {
     "sv": {

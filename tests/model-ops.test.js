@@ -53,12 +53,14 @@
     const cs = writeTools.create('model-ops');
     // The catalogue's rule for its examples (conventions.examples, ifc-model-ops's check_catalogue.in_change_set): an example that
     // names an element of another model by its GlobalId or STEP id (in id, ids, wall_id, slab_id, to or items' id), takes a type from
-    // a library, or makes rooms is not of the examples' change set, and its refs are not counted. Such an example is called on a
-    // copy of the change set as it stands, so that the refs it names are there but the refs it gives are not kept.
+    // a library, or makes rooms is not of the examples' change set, and its refs are not counted; a name, as copy_building's id may
+    // be, is the change set's (catalogue 1.31.0). Such an example is called on a copy of the change set as it stands, so that the
+    // refs it names are there but the refs it gives are not kept.
     const REF = /^new-[1-9]\d*$/;
+    const GUID = /^[0-9A-Za-z_$]{22}$/;
     const inChangeSet = (o) => {
       const named = ['id', 'wall_id', 'slab_id', 'to'].map((k) => o[k]).concat(o.ids || [], (o.items || []).filter((x) => x && typeof x === 'object').map((x) => x.id));
-      return !(o.tool === 'create_spaces' || (o.library !== undefined && o.library !== null) || named.some((n) => n !== undefined && n !== null && !REF.test(String(n))));
+      return !(o.tool === 'create_spaces' || (o.library !== undefined && o.library !== null) || named.some((n) => Number.isInteger(n) || (typeof n === 'string' && GUID.test(n) && !REF.test(n))));
     };
     const examples = json.operations.flatMap((op) => op.examples.map((example) => ({ name: op.name, example })));
     const steps = [];
@@ -71,7 +73,10 @@
     }
     assert.ok(cs.ops.length < examples.length, 'some examples are not of the change set');
     // The words the wheel gives the parts and rooms are in the person's language, the catalogue's in English.
-    const words = (op) => { const o = { ...op }; for (const key of ['part_names', 'default_name']) if (key in o) o[key] = typeof o[key]; return o; };
+    // A field given as null is one not given, as the core reads it (op.get), and the catalogue's newer examples leave such fields out
+    // (catalogue 1.31.0), while the write tools keep an older operation's every field: the two are compared without their nulls.
+    const bare = (v) => (Array.isArray(v) ? v.map(bare) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, bare(x)])) : v);
+    const words = (op) => { const o = bare(op); for (const key of ['part_names', 'default_name']) if (key in o) o[key] = typeof o[key]; return o; };
     for (const [i, { name, example }] of examples.entries()) assert.deepEqual(conformance.canon(words(steps[i])), conformance.canon(words(example.operation)), `example ${i + 1} (${name})`);
   });
 

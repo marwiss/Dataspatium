@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.30.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.31.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -58,10 +58,11 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
 | [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
 | [`create_terrain`](#createterrain) | Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN). | skapar | en |
-| [`cut_terrain`](#cutterrain) | Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där. | ändrar | – |
+| [`cut_terrain`](#cutterrain) | Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där med en slänt eller ett band runt om. | ändrar | – |
 | [`create_building`](#createbuilding) | Lägger till ytterligare en byggnad på tomten, med eget läge och egna våningar (IfcBuilding). | skapar | en |
 | [`create_existing_building`](#createexistingbuilding) | Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy). | skapar | en |
 | [`create_property_line`](#createpropertyline) | Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation). | skapar | en |
+| [`copy_building`](#copybuilding) | Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller speglad (IfcBuilding). | skapar | en |
 
 ## create_storeys_and_grid
 
@@ -443,11 +444,11 @@ Gränser: `max_terrain_points` 100000, `max_terrain_triangles` 200000, `text_len
 
 ## cut_terrain
 
-Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där.
+Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där med en slänt eller ett band runt om.
 
-Argument: `id` (heltal | text), `outline` (lista med [x, y]), `level` (tal | null).
+Argument: `id` (heltal | text), `outline` (lista med [x, y]), `level` (tal | null), `slope` (tal | null), `margin` (tal | null), `within` (lista med [x, y] | null), `keep` (lista med lista med [x, y] | null).
 
-Gränser: `max_outline` 500.
+Gränser: `max_outline` 500, `max_terrain_slope` 10 ratio, `max_depth` 200 m, `max_keep` 100.
 
 ## create_building
 
@@ -461,9 +462,9 @@ Gränser: `text_length` 200 tecken.
 
 Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy).
 
-Argument: `name` (text), `outline` (lista med [x, y]), `base` (tal | null), `height` (tal | null), `top` (tal | null), `status` (text | null), `building` (sant eller falskt | null).
+Argument: `name` (text), `outline` (lista med [x, y] | null), `base` (tal | null), `height` (tal | null), `top` (tal | null), `status` (text | null), `building` (sant eller falskt | text | heltal | null), `roof` (objekt | null), `mesh` (objekt | null).
 
-Gränser: `text_length` 200 tecken, `max_outline` 500, `max_depth` 200 m.
+Gränser: `text_length` 200 tecken, `max_outline` 500, `max_depth` 200 m, `max_mesh_points` 20000, `max_mesh_triangles` 40000.
 
 ## create_property_line
 
@@ -472,6 +473,14 @@ Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig ba
 Argument: `outline` (lista med [x, y] | null), `points` (lista med [x, y] | null), `kind` (text | null), `name` (text | null), `land_id` (text | null).
 
 Gränser: `text_length` 200 tecken, `max_outline` 500.
+
+## copy_building
+
+Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller speglad (IfcBuilding).
+
+Argument: `id` (heltal | text), `name` (text), `at` ([x, y] | null), `elevation` (tal | null), `rotation` (tal | null), `mirror` (sant eller falskt | null).
+
+Gränser: `text_length` 200 tecken, `max_depth` 200 m.
 
 ## manage_changeset
 
