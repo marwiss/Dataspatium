@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.31.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.32.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -22,7 +22,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
 | [`remove_classification`](#removeclassification) | Tar bort en klass i ett namngivet klassifikationssystem från element eller typer. | ändrar | – |
 | [`assign`](#assign) | Flyttar element till en våning, ger dem ett material eller båda. | ändrar | – |
-| [`set_material`](#setmaterial) | Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för. | ändrar | – |
+| [`set_material`](#setmaterial) | Ger ett material i modellen dess kategori, dess densitet, den resurs i ett bibliotek som det står för, ett nytt namn eller en beskrivning. | ändrar | – |
 | [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId. | ändrar | – |
 | [`transform_elements`](#transformelements) | Flyttar element en sträcka i våningens plan. | ändrar | – |
 | [`delete_elements`](#deleteelements) | Tar bort element med det som hänger på dem. | tar bort | – |
@@ -34,7 +34,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`append_type`](#appendtype) | Hämtar en typ ur ett bibliotek till modellen, med dess ursprung. | skapar | en |
 | [`update_type`](#updatetype) | Uppdaterar en typ i modellen från biblioteket den kom ifrån. | ändrar | – |
 | [`change_type`](#changetype) | Ger element en annan typ av deras klass. | ändrar | – |
-| [`purge_unused`](#purgeunused) | Tar bort typer, materialuppsättningar, material och profiler som inget använder. | tar bort | – |
+| [`purge_unused`](#purgeunused) | Tar bort typer, materialuppsättningar, material, profiler, portar och relationer som inget använder. | tar bort | – |
 | [`rotate_elements`](#rotateelements) | Vrider element kring en lodrät linje i våningens plan. | ändrar | – |
 | [`mirror_elements`](#mirrorelements) | Speglar element på plats i en linje i våningens plan. | ändrar | – |
 | [`copy_elements`](#copyelements) | Kopierar element med en förskjutning i våningens plan. | skapar | en per angiven post |
@@ -63,6 +63,9 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_existing_building`](#createexistingbuilding) | Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy). | skapar | en |
 | [`create_property_line`](#createpropertyline) | Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation). | skapar | en |
 | [`copy_building`](#copybuilding) | Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller speglad (IfcBuilding). | skapar | en |
+| [`remove_psets`](#removepsets) | Tar bort egenskapsuppsättningar med givna namn, som ett programs egna när innehållet står på IFC:s sätt. | tar bort | – |
+| [`tidy_owner_history`](#tidyownerhistory) | Slår ihop likadana ägarhistoriker, program, personer och organisationer, och avidentifierar personerna om så önskas. | ändrar | – |
+| [`tidy_relations`](#tidyrelations) | Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -162,9 +165,9 @@ Gränser: `max_ids` 500, `text_length` 200 tecken.
 
 ## set_material
 
-Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för.
+Ger ett material i modellen dess kategori, dess densitet, den resurs i ett bibliotek som det står för, ett nytt namn eller en beskrivning.
 
-Argument: `material` (text), `category` (text | null), `density` (tal | null), `resource` (objekt | null).
+Argument: `material` (text), `category` (text | null), `density` (tal | null), `resource` (objekt | null), `rename` (text | null), `description` (text | null).
 
 Gränser: `text_length` 200 tecken.
 
@@ -258,7 +261,7 @@ Gränser: `max_ids` 500.
 
 ## purge_unused
 
-Tar bort typer, materialuppsättningar, material och profiler som inget använder.
+Tar bort typer, materialuppsättningar, material, profiler, portar och relationer som inget använder.
 
 Argument: `confirm` (sant eller falskt | null).
 
@@ -481,6 +484,26 @@ Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller 
 Argument: `id` (heltal | text), `name` (text), `at` ([x, y] | null), `elevation` (tal | null), `rotation` (tal | null), `mirror` (sant eller falskt | null).
 
 Gränser: `text_length` 200 tecken, `max_depth` 200 m.
+
+## remove_psets
+
+Tar bort egenskapsuppsättningar med givna namn, som ett programs egna när innehållet står på IFC:s sätt.
+
+Argument: `ids` (lista med heltal | text | null), `psets` (lista med text), `confirm` (sant eller falskt | null).
+
+Gränser: `max_ids` 500, `max_psets` 50, `text_length` 200 tecken.
+
+## tidy_owner_history
+
+Slår ihop likadana ägarhistoriker, program, personer och organisationer, och avidentifierar personerna om så önskas.
+
+Argument: `anonymise` (sant eller falskt | null), `confirm` (sant eller falskt | null).
+
+## tidy_relations
+
+Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet.
+
+Argument: `confirm` (sant eller falskt | null).
 
 ## manage_changeset
 

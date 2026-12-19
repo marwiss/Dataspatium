@@ -21,7 +21,9 @@
  * that deleting its volume takes with it, a shed in the site, and the plot's boundary and building line (B-146). Since core 1.35.0
  * (catalogue 1.31.0) also cut_terrain's slope, margin, within and keep, create_existing_building's roof, mesh and named building,
  * and copy_building: checked, numbered and described here, and with the real Pyodide a pad laid flat with a slope round it within
- * the plot, a neighbour with a gable roof, a garage of a mesh in its building, and a building copied, mirrored. Own test data only.
+ * the plot, a neighbour with a gable roof, a garage of a mesh in its building, and a building copied, mirrored. Since core 1.36.0
+ * (catalogue 1.32.0) also remove_psets, tidy_owner_history, tidy_relations and set_material's rename and description: checked and
+ * described here (tests/ifc-native.test.js applies them with the real Pyodide). Own test data only.
  */
 (function () {
   'use strict';
@@ -1090,6 +1092,70 @@
     assert.equal(guids(again), guids(text), 'the same GlobalIds both times');
     return `neighbour #${byRef['new-2'].id}, garage #${garage}, copy #${byRef['new-4'].id}`;
   }, 900000);
+
+  test('ai class: remove_psets, tidy_owner_history and tidy_relations need confirm as delete_elements does, and set_material takes rename and description, on the step only when given (catalogue 1.32.0)', async (assert) => {
+    const cs = withWall('tidy-1-32');
+    const refused = refusedBy(cs);
+    let ops = cs.ops.length;
+    // The catalogue's examples: without ids off every object, with ids a standard set too; the first a deletion the person confirms.
+    assert.ok(writeTools.call(cs, 'remove_psets', { ids: null, psets: ['SE-ACME-42_Structure', ' SE-ACME-42_Structure '], confirm: true }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'remove_psets', psets: ['SE-ACME-42_Structure'], confirm: true }), 'no ids, each name once');
+    assert.ok(writeTools.call(cs, 'remove_psets', { ids: ['new-1', 12, GUID], psets: ['Pset_WallCommon'], confirm: true }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops + 1]), JSON.stringify({ tool: 'remove_psets', ids: ['new-1', 12, GUID], psets: ['Pset_WallCommon'], confirm: true }), 'a standard set off the objects named');
+    assert.ok(writeTools.call(cs, 'tidy_owner_history', { anonymise: null, confirm: true }).ok && writeTools.call(cs, 'tidy_owner_history', { anonymise: false, confirm: true }).ok && writeTools.call(cs, 'tidy_owner_history', { anonymise: true, confirm: true }).ok);
+    assert.deepEqual(writeTools.toWheel(cs).slice(ops + 2), [{ tool: 'tidy_owner_history', confirm: true }, { tool: 'tidy_owner_history', confirm: true }, { tool: 'tidy_owner_history', anonymise: true, confirm: true }], 'anonymise only when true');
+    assert.ok(writeTools.call(cs, 'tidy_relations', { confirm: true }).ok);
+    assert.equal(writeTools.summary(cs).deletes, 2, 'remove_psets counts as a deletion, the tidying does not');
+    assert.ok(writeTools.DELETES.includes('remove_psets') && writeTools.DELETES.includes('purge_unused') && !writeTools.DELETES.includes('tidy_owner_history'));
+    ops = cs.ops.length;
+    for (const [name, args, words] of [['remove_psets', { psets: ['BBIM_Array'] }, 'needs confirm: true'], ['remove_psets', { psets: ['BBIM_Array'], confirm: 'yes' }, 'needs confirm: true'],
+      ['remove_psets', { psets: [], confirm: true }, 'psets must be a list'], ['remove_psets', { psets: 'BBIM_Array', confirm: true }, 'psets must be a list'], ['remove_psets', { psets: [' '], confirm: true }, 'psets must be a list'],
+      ['remove_psets', { psets: ['x'.repeat(201)], confirm: true }, 'at most 200 characters'], ['remove_psets', { psets: Array.from({ length: 51 }, (_, i) => 'Set' + i), confirm: true }, 'at most 50 property sets'],
+      ['remove_psets', { ids: null, psets: ['EPset_Status', 'Pset_WallCommon', 'Qto_WallBaseQuantities'], confirm: true }, "Pset_WallCommon, Qto_WallBaseQuantities are buildingSMART's standard"],
+      ['remove_psets', { ids: ['new-9'], psets: ['EPset_Status'], confirm: true }, 'not a ref'],
+      ['tidy_owner_history', { anonymise: true }, 'needs confirm: true'], ['tidy_owner_history', { anonymise: 'yes', confirm: true }, 'anonymise is true, false or null'], ['tidy_relations', {}, 'needs confirm: true'],
+      ['set_material', { material: 'Steel S355' }, 'give a category'], ['set_material', { material: 'Steel S355', rename: 'x'.repeat(201) }, 'at most 200 characters'],
+      ['set_material', { material: 'Steel S355', rename: 7 }, 'rename is the material\'s new name'], ['set_material', { material: 'Steel S355', description: 'x'.repeat(201) }, 'at most 200 characters'],
+      ['set_material', { material: 'Steel S355', description: 7 }, 'description is a text']]) {
+      assert.ok(refused(name, args).includes(words), `${name} ${words}: ${refused(name, args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // set_material: the catalogue's example, an empty description that clears, and the older form unchanged.
+    assert.ok(writeTools.call(cs, 'set_material', { material: 'Steel S355', category: null, density: null, resource: null, rename: ' Steel ', description: 'S355J2 to EN 10025-2' }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'set_material', material: 'Steel S355', category: null, density: null, resource: null, rename: 'Steel', description: 'S355J2 to EN 10025-2' }), 'the catalogue\'s example');
+    assert.ok(writeTools.call(cs, 'set_material', { material: 'Steel', description: '' }).ok && cs.ops[ops + 1].description === '' && !('rename' in cs.ops[ops + 1]), 'an empty description clears it');
+    assert.ok(writeTools.call(cs, 'set_material', { material: 'Steel', category: 'steel' }).ok && JSON.stringify(Object.keys(cs.ops[ops + 2])) === JSON.stringify(['tool', 'material', 'category', 'density', 'resource']), 'as before without them');
+    const swapped = writeTools.withGuids([{ tool: 'remove_psets', ids: [12], psets: ['EPset_Status'], confirm: true }, { tool: 'remove_psets', psets: ['BBIM_Array'], confirm: true }], (id) => (id === 12 ? GUID : null));
+    assert.deepEqual(swapped.map((op) => op.ids || null), [[GUID], null], 'the objects named by their GlobalIds for a server');
+    return 'ok';
+  });
+
+  test('ai class: removing sets, tidying and renaming a material are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withWall('tidy-1-32-languages');
+    const calls = [['remove_psets', { ids: ['new-1', 12], psets: ['EPset_Status', 'BBIM_Array'], confirm: true }], ['remove_psets', { psets: ['SE-ACME-42_Structure'], confirm: true }],
+      ['tidy_owner_history', { confirm: true }], ['tidy_owner_history', { anonymise: true, confirm: true }], ['tidy_relations', { confirm: true }],
+      ['set_material', { material: 'Betong C30/37', rename: 'Betong', description: 'C30/37 XC4' }], ['set_material', { material: 'Betong', description: '' }]];
+    for (const [name, args] of calls) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        const say = (key, p) => i18n.t(key, p);
+        assert.ok(lines[0].includes('EPset_Status, BBIM_Array') && lines[0].includes('new-1') && lines[0] !== lines[1], code + ': ' + lines[0]);
+        assert.equal(lines[1], say('ai.change.remove_psets.all', { psets: 'SE-ACME-42_Structure' }), code + ': ' + lines[1]);
+        assert.deepEqual(lines.slice(2, 5), [say('ai.change.tidy_owner_history'), say('ai.change.tidy_owner_history.anonymise'), say('ai.change.tidy_relations')], code);
+        assert.equal(lines[5], say('ai.change.set_material', { material: 'Betong C30/37', facts: say('ai.change.set_material.rename', { name: 'Betong' }) + ', ' + say('ai.change.set_material.description', { description: 'C30/37 XC4' }) }), code + ': ' + lines[5]);
+        assert.equal(lines[6], say('ai.change.set_material', { material: 'Betong', facts: say('ai.change.set_material.nodescription') }), code + ': ' + lines[6]);
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
 
   test('ai class: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});

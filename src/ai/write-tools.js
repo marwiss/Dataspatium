@@ -59,6 +59,11 @@
  * outline and heights, and may name a building of the model or the change set to go into; and copy_building copies a building with
  * its storeys and all in them to another place, turned or mirrored, with a ref. The new fields are on a step only when given, so that
  * older change sets keep their form.
+ * Since catalogue 1.32.0 (core 1.36.0) the fixes for what another program wrote: remove_psets takes property sets of given names off
+ * the objects named, or off every object (never a standard Pset_ or Qto_ set at once), tidy_owner_history merges alike owner
+ * histories, applications and people and with anonymise makes the people the neutral user, and tidy_relations takes a part out of a
+ * spatial container of its own; each needs confirm: true like delete_elements and purge_unused, and remove_psets counts as a deletion.
+ * set_material takes rename and description, so that a specification written into a material's name moves into its description.
  */
 (function () {
   'use strict';
@@ -1698,8 +1703,18 @@
           const density = number(a, 'density', { unit: 'kg/m³', positive: true });
           if (density !== null && density > MAX_DENSITY) throw new Error(`density is kg/m³, at most ${MAX_DENSITY}`);
           const resource = resourceOf(a.resource);
-          if (category === null && density === null && !resource) throw new Error('give a category, a density, a resource or more of them');
-          return { tool: name, material, category, density, resource };  // IfcMaterial.Category, Pset_MaterialCommon.MassDensity, IfcLibraryReference
+          const op = { tool: name, material, category, density, resource };  // IfcMaterial.Category, Pset_MaterialCommon.MassDensity, IfcLibraryReference
+          // A new name and IfcMaterial.Description (catalogue 1.32.0), on the step only when given; an empty description clears it.
+          if (given(a.rename)) {
+            if (typeof a.rename !== 'string' || a.rename.trim().length > TEXT) throw new Error(`rename is the material's new name, at most ${TEXT} characters`);
+            op.rename = a.rename.trim();
+          }
+          if (a.description !== undefined && a.description !== null) {
+            if (typeof a.description !== 'string' || a.description.length > TEXT) throw new Error(`description is a text of at most ${TEXT} characters, or null`);
+            op.description = a.description;
+          }
+          if (category === null && density === null && !resource && op.rename === undefined && op.description === undefined) throw new Error('give a category, a density, a resource, a new name (rename), a description or more of them');
+          return op;
         }
         case 'edit_element': return editOp(cs, a);
         case 'transform_elements': {
@@ -1846,6 +1861,16 @@
           if (a.confirm !== true) throw new Error('purging needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, confirm: true };
         }
+        case 'remove_psets': return removePsetsOp(cs, a);
+        case 'tidy_owner_history': {
+          if (a.confirm !== true) throw new Error('tidying the owner histories needs confirm: true, and only when the person asked for it in this conversation');
+          if (given(a.anonymise) && typeof a.anonymise !== 'boolean') throw new Error('anonymise is true, false or null');
+          return a.anonymise === true ? { tool: name, anonymise: true, confirm: true } : { tool: name, confirm: true };
+        }
+        case 'tidy_relations': {
+          if (a.confirm !== true) throw new Error('tidying the relationships needs confirm: true, and only when the person asked for it in this conversation');
+          return { tool: name, confirm: true };
+        }
         case 'change_class': return changeClassOp(cs, a);
         case 'define_pset_template': return psetTemplateOp(a);
         case 'set_attributes': return attributesOp(cs, a);
@@ -1864,6 +1889,25 @@
         case 'copy_building': return copyBuildingOp(cs, a);
         default: throw new Error(`unknown tool ${name}`);
       }
+    }
+    /**
+     * remove_psets (catalogue 1.32.0): psets the names of 1 to max_psets property sets, ids the objects and types to take them off or
+     * null for every one that has one, which a standard set (Pset_, Qto_) never takes; confirm true, as delete_elements.
+     */
+    function removePsetsOp(cs, a) {
+      if (a.confirm !== true) throw new Error('removing property sets needs confirm: true, and only when the person asked for it in this conversation');
+      if (!Array.isArray(a.psets) || !a.psets.length || a.psets.some((n) => typeof n !== 'string' || !n.trim() || n.length > TEXT)) throw new Error(`psets must be a list of the names of property sets, each at most ${TEXT} characters`);
+      if (a.psets.length > LIMITS.max_psets) throw new Error(`at most ${LIMITS.max_psets} property sets in one step`);
+      const psets = [...new Set(a.psets.map((n) => n.trim()))];
+      const op = { tool: 'remove_psets' };
+      if (given(a.ids)) op.ids = idList(cs, a.ids);
+      else {
+        const standard = psets.filter((n) => /^(Pset_|Qto_)/.test(n));
+        if (standard.length) throw new Error(`${standard.join(', ')} ${standard.length === 1 ? 'is' : 'are'} buildingSMART's standard: name the objects to take ${standard.length === 1 ? 'it' : 'them'} off in ids, never the whole model at once`);
+      }
+      op.psets = psets;
+      op.confirm = true;
+      return op;
     }
     /** A library named by a step: a text of at most library_length characters (the id of a model of the workspace). */
     function libraryOf(a) {
@@ -2018,7 +2062,9 @@
           const r = op.resource;
           const facts = [op.category ? t('ai.change.set_material.category', { category: op.category }) : null,
             op.density !== null && op.density !== undefined ? t('ai.change.set_material.density', { density: fmt(op.density) }) : null,
-            r ? t('ai.change.set_material.resource', { resource: [r.code, r.name].filter(Boolean).join(' '), library: [r.library, r.version].filter(Boolean).join(' ') }) : null];
+            r ? t('ai.change.set_material.resource', { resource: [r.code, r.name].filter(Boolean).join(' '), library: [r.library, r.version].filter(Boolean).join(' ') }) : null,
+            op.rename ? t('ai.change.set_material.rename', { name: op.rename }) : null,
+            op.description !== undefined ? (op.description ? t('ai.change.set_material.description', { description: op.description }) : t('ai.change.set_material.nodescription')) : null];
           return t('ai.change.set_material', { material: op.material, facts: facts.filter(Boolean).join(', ') });
         }
         case 'edit_element': return t('ai.change.edit_element', { id: fmt(op.id), changes: editText(op) });
@@ -2042,6 +2088,9 @@
         case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
         case 'change_type': return t('ai.change.change_type', { ids: idsText(op.ids), type: fmt(op.type) });
         case 'purge_unused': return t('ai.change.purge_unused');
+        case 'remove_psets': return t(op.ids ? 'ai.change.remove_psets' : 'ai.change.remove_psets.all', { psets: op.psets.join(', '), ids: op.ids ? idsText(op.ids) : '' });
+        case 'tidy_owner_history': return t(op.anonymise ? 'ai.change.tidy_owner_history.anonymise' : 'ai.change.tidy_owner_history');
+        case 'tidy_relations': return t('ai.change.tidy_relations');
         case 'rotate_elements': return t('ai.change.rotate_elements', { ids: idsText(op.ids), angle: fmt(op.angle), x: fmt(op.about[0]), y: fmt(op.about[1]) });
         case 'mirror_elements': return t('ai.change.mirror_elements', { ids: idsText(op.ids), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
         case 'copy_elements': {
@@ -2137,7 +2186,9 @@
       }
     }
     /** What a change set holds, in numbers. @param {{ops: any[]}} cs */
-    const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => op.tool === 'delete_elements' || op.tool === 'purge_unused').length });
+    const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => DELETES.includes(op.tool)).length });
+    /** The steps that take something away, which the person confirms again before approval (effect delete, and purge_unused). */
+    const DELETES = ['delete_elements', 'purge_unused', 'remove_psets'];
     /** The operations as the wheel reads them (without the refs the panel shows). @param {{ops: any[]}} cs */
     /**
      * The operations with every element named by its GlobalId where one is known, the STEP id where none is, and the refs as they
@@ -2164,6 +2215,6 @@
     }
     const toWheel = (cs) => cs.ops.map((op) => { const o = Object.assign({}, op); delete o.ref; delete o.refs; return o; });
 
-    return { withGuids, TOOLS, CREATES, MAX_OPS, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, NOT_ELEMENTS, has, create, call, rebase, describe, summary, toWheel, unitIn, partyOp, partyRole };
+    return { withGuids, TOOLS, CREATES, DELETES, MAX_OPS, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, NOT_ELEMENTS, has, create, call, rebase, describe, summary, toWheel, unitIn, partyOp, partyRole };
   });
 })();

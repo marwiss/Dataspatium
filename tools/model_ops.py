@@ -43,7 +43,7 @@ SV = {
     "set_classification": "Klassar element med en klass ur ett namngivet klassifikationssystem.",
     "remove_classification": "Tar bort en klass i ett namngivet klassifikationssystem från element eller typer.",
     "assign": "Flyttar element till en våning, ger dem ett material eller båda.",
-    "set_material": "Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för.",
+    "set_material": "Ger ett material i modellen dess kategori, dess densitet, den resurs i ett bibliotek som det står för, ett nytt namn eller en beskrivning.",
     "edit_element": "Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId.",
     "transform_elements": "Flyttar element en sträcka i våningens plan.",
     "delete_elements": "Tar bort element med det som hänger på dem.",
@@ -55,7 +55,7 @@ SV = {
     "append_type": "Hämtar en typ ur ett bibliotek till modellen, med dess ursprung.",
     "update_type": "Uppdaterar en typ i modellen från biblioteket den kom ifrån.",
     "change_type": "Ger element en annan typ av deras klass.",
-    "purge_unused": "Tar bort typer, materialuppsättningar, material och profiler som inget använder.",
+    "purge_unused": "Tar bort typer, materialuppsättningar, material, profiler, portar och relationer som inget använder.",
     "rotate_elements": "Vrider element kring en lodrät linje i våningens plan.",
     "mirror_elements": "Speglar element på plats i en linje i våningens plan.",
     "copy_elements": "Kopierar element med en förskjutning i våningens plan.",
@@ -84,6 +84,9 @@ SV = {
     "create_existing_building": "Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy).",
     "create_property_line": "Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation).",
     "copy_building": "Kopierar en byggnad med allt i den till ett nytt läge på tomten, vriden eller speglad (IfcBuilding).",
+    "remove_psets": "Tar bort egenskapsuppsättningar med givna namn, som ett programs egna när innehållet står på IFC:s sätt.",
+    "tidy_owner_history": "Slår ihop likadana ägarhistoriker, program, personer och organisationer, och avidentifierar personerna om så önskas.",
+    "tidy_relations": "Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet.",
 }
 WORDS = {
     "sv": {
