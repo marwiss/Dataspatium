@@ -697,6 +697,7 @@
       'src/ui/bearbeta/ai-run.js',
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-panel.js',
+      'src/data/terrain-source.js',
       'src/ui/bearbeta/model-tools.js',
       'src/ui/bearbeta/type-gallery.js',
       'src/ui/bearbeta/type-library-panel.js',

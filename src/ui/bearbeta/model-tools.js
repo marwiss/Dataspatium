@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
+  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'data/terrain-source'], (base, basic, terrainSource) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
     const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure'];
@@ -218,55 +218,10 @@
     const PLOT_KINDS = ['boundary', 'setback'];
     /** The most points a terrain may have (the core's max_terrain_points). */
     const terrainMost = () => (D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_terrain_points) || 100000 : 100000);
-    /**
-     * The terrain model's heights (api/heights `grid`: SWEREF 99 TM, row by row from the north-west, a cell's height at its middle,
-     * NaN where there is none) as create_terrain's arguments in the project's coordinates (Terräng, K5): each cell's middle carried
-     * by `fromTM` (the map conversion turned back, data/plan-underlay) and its height less the map conversion's height (`z0`, the
-     * project's zero above the sea). When the grid's axes stay the project's (SWEREF 99 TM without a turn or a scale) it is a
-     * `grid` whose rows run from the south along +y, as the catalogue reads one; otherwise (a turn, or a local zone whose north is
-     * not the grid's) `points` with two `triangles` a square, each where its three corners have heights, as the core divides a grid.
-     * Null when no height came. @param {{z: ArrayLike<number>, nx: number, ny: number, x0: number, y1: number, cell: number}} g
-     * @param {{z0?: number|null}|null} place @param {(e: number, n: number) => number[]} fromTM
-     * @returns {{grid: {origin: number[], step: number, rows: Array<Array<number|null>>}|null, points: number[][]|null, triangles: number[][]|null, name: null}|null}
-     */
-    function terrainArgs(g, place, fromTM) {
-      const { z, nx, ny, x0, y1, cell } = g;
-      const z0 = place && Number.isFinite(place.z0) ? Number(place.z0) : 0;
-      const height = (i, j) => { const v = Number(z[j * nx + i]); return Number.isFinite(v) ? Math.round((v - z0) * 1000) / 1000 : null; };
-      const at = (i, j) => fromTM(x0 + (i + 0.5) * cell, y1 - (j + 0.5) * cell);
-      let any = false;
-      for (let k = 0; k < nx * ny && !any; k++) any = Number.isFinite(Number(z[k]));
-      if (!any || nx < 2 || ny < 2) return null;
-      // The south-west cell, the south-east and the north-west: the grid's axes in the project, to a millimetre over its extent.
-      const o = at(0, ny - 1); const e = at(nx - 1, ny - 1); const n = at(0, 0);
-      const aligned = Math.abs(e[0] - o[0] - (nx - 1) * cell) < 1e-3 && Math.abs(e[1] - o[1]) < 1e-3 && Math.abs(n[0] - o[0]) < 1e-3 && Math.abs(n[1] - o[1] - (ny - 1) * cell) < 1e-3;
-      if (aligned) {
-        const rows = [];
-        for (let r = 0; r < ny; r++) { const j = ny - 1 - r; const row = []; for (let i = 0; i < nx; i++) row.push(height(i, j)); rows.push(row); }
-        return { grid: { origin: [tidy(o[0]), tidy(o[1])], step: cell, rows }, points: null, triangles: null, name: null };
-      }
-      const index = new Int32Array(nx * ny).fill(-1);
-      const points = [];
-      for (let j = 0; j < ny; j++) {
-        for (let i = 0; i < nx; i++) {
-          const h = height(i, j);
-          if (h === null) continue;
-          const p = at(i, j);
-          index[j * nx + i] = points.length;
-          points.push([tidy(p[0]), tidy(p[1]), h]);
-        }
-      }
-      const triangles = [];
-      for (let j = 0; j + 1 < ny; j++) {
-        for (let i = 0; i + 1 < nx; i++) {
-          // South-west, south-east, north-east and north-west: counter-clockwise seen from above, divided from the south-west.
-          const a = index[(j + 1) * nx + i]; const b = index[(j + 1) * nx + i + 1]; const c = index[j * nx + i + 1]; const d = index[j * nx + i];
-          if (a >= 0 && b >= 0 && c >= 0) triangles.push([a, b, c]);
-          if (a >= 0 && c >= 0 && d >= 0) triangles.push([a, c, d]);
-        }
-      }
-      return triangles.length ? { grid: null, points, triangles, name: null } : null;
-    }
+    /** The most triangles a terrain may have (the core's max_terrain_triangles). */
+    const terrainMostTriangles = () => (D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_terrain_triangles) || 200000 : 200000);
+    /** The terrain model's heights as create_terrain's arguments in the project's coordinates (data/terrain-source gridArgs). */
+    const terrainArgs = terrainSource.gridArgs;
     /**
      * The area Terräng reads, in the project's coordinates [west, south, east, north]: the buildings' extent with a margin around
      * it, or a square of a width given about its middle; about the origin when the extent is not known.
@@ -281,7 +236,7 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][]}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[]}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
@@ -290,7 +245,9 @@
      *   the model's place on the map (data/plan-check `placementOf`, null when it has none), extent: the buildings' box in the
      *   project's coordinates, terrains: the model's terrains (IfcGeographicElement) by id and name, ops: the change set's steps (its
      *   terrains and buildings), buildings: the names of the model's buildings (IfcBuilding), footprints: the footprints of the
-     *   model's existing buildings in the project's plan, which Skär terrängen's Behåll takes beside the change set's own
+     *   model's existing buildings in the project's plan, which Skär terrängen's Behåll takes beside the change set's own, datasets:
+     *   the workspace's datasets' records (Terräng's Källa Datamängd lists those with a surface, points or a terrain,
+     *   data/terrain-source)
      */
     function create(options) {
       const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
@@ -298,7 +255,7 @@
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
         // Skär terrängen's slope or band round the level, the outline it ends at (Inom: '', a boundary's ref or 'drawn') and the
         // outlines whose ground stays (Behåll), in the project's plan, and which of them the next outline drawn or picked gives.
-        terrain: { margin: 30, width: '', cell: 1, busy: false, note: '' },
+        terrain: { margin: 30, width: '', cell: 1, busy: false, note: '', from: 'heights', source: '' },
         cut: { id: '', from: 'draw', level: '', shape: 'none', slope: 0.33, margin: 2, within: '', withinRing: /** @type {number[][]|null} */ (null), keep: /** @type {number[][][]} */ ([]), drawing: '' },
         building: { name: '', elevation: 0, rotation: 0 }, copy: { id: '', name: '', elevation: 0, rotation: 0, mirror: false },
         existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true, roof: 'flat', eaves: '', ridge: 'long' }, plot: { kind: 'boundary', land_id: '', name: '' } };
@@ -1420,6 +1377,40 @@
           D.log('model-tools', err);
         } finally { tr.busy = false; render(); }
       }
+      /** The datasets Terräng's Källa Datamängd can read (data/terrain-source candidates), the model's own left out. */
+      const terrainSources = () => terrainSource.candidates(options.datasets ? options.datasets() || [] : [], options.datasetId ? options.datasetId() : null);
+      /** The dataset chosen, or the first there is; null when there is none. */
+      function chosenSource() { const list = terrainSources(); return list.find((x) => x.id === s.terrain.source) || list[0] || null; }
+      /** A text of data/terrain-source's ({key, params}), its numbers in the app's language. @param {{key: string, params?: Record<string, any>}} x */
+      const worded = (x) => t(x.key, Object.fromEntries(Object.entries(x.params || {}).map(([k, v]) => [k, typeof v === 'number' ? i18n.formatNumber(v) : v])));
+      /**
+       * Hämta ur datamängden (Terräng, K5): the terrain of the dataset chosen, read without the net (data/terrain-source terrainFrom)
+       * over the buildings and the margin, or the width given (all of it when the buildings' extent is not known), and made
+       * create_terrain. What was done to it (local coordinates, the ground only, a grid of the cell) is told beside it, and what stops
+       * it (a dataset in a system and a model off the map, too many points with the cell that would do) as the error.
+       */
+      async function takeTerrain() {
+        const tr = s.terrain;
+        if (tr.busy) return;
+        const chosen = chosenSource();
+        s.error = ''; tr.note = '';
+        if (!chosen) { s.error = t('model.edit.terrain.nodata'); render(); return; }
+        const record = (options.datasets ? options.datasets() || [] : []).find((x) => String(x.id) === chosen.id);
+        tr.busy = true; render();
+        try {
+          await D.ensure(['kontrollera']);
+          const place = options.placement ? await options.placement() : null;
+          const width = numberOf(tr.width);
+          const extent = options.extent ? options.extent() : null;
+          const area = extent || width > 0 ? terrainArea(extent, tr.margin, width > 0 ? width : null) : null;
+          const got = await terrainSource.terrainFrom(record, { place, cell: tr.cell, area, most: terrainMost(), mostTriangles: terrainMostTriangles() });
+          tr.note = got.notes.map(worded).join(' ');
+          add('create_terrain', got.args);
+        } catch (err) {
+          s.error = err && err.key ? worded(err) : String((err && err.message) || err);
+          if (!(err && err.key)) D.log('model-tools', err);
+        } finally { tr.busy = false; render(); }
+      }
       /** A text field of the tool's options, kept as it is typed so that the focus stays. @param {string} label @param {any} obj @param {string} key @param {object} attr */
       const textField = (label, obj, key, attr) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: obj[key], inline: '' }, attr)));
@@ -1438,10 +1429,16 @@
           const tr = s.terrain;
           const cell = /** @type {any} */ (h('dm-input', { label: t('model.edit.terrain.cell'), type: 'number', step: '0.5', min: '0.5', value: String(tr.cell), inline: '', title: t('model.edit.terrain.cell.tip'), 'data-model-tools-terrain-cell': '' }));
           cell.addEventListener('change', () => { const v = Number(cell.value); if (Number.isFinite(v) && v >= 0.5 && v <= 100) tr.cell = v; else cell.value = String(tr.cell); });
-          return [num(t('model.edit.terrain.margin'), tr.margin, { 'data-model-tools-terrain-margin': '', title: t('model.edit.terrain.margin.tip') }, (v) => { tr.margin = v; }, true),
+          const fromSet = tr.from === 'dataset';
+          const list = fromSet ? terrainSources() : [];
+          const chosen = fromSet ? chosenSource() : null;
+          return [basic.select(t('model.edit.terrain.from'), ['heights', 'dataset'].map((v) => ({ value: v, label: t('model.edit.terrain.from.' + v) })), tr.from, (v) => { tr.from = v; tr.note = ''; s.error = ''; render(); }, { inline: '', title: t('model.edit.terrain.from.tip'), 'data-model-tools-terrain-from': '' }),
+            fromSet && list.length ? basic.select(t('model.edit.terrain.dataset'), list.map((x) => ({ value: x.id, label: `${x.name} (${t('model.edit.terrain.kind.' + x.kind)})` })), chosen ? chosen.id : '', (v) => { tr.source = v; tr.note = ''; render(); }, { inline: '', title: t('model.edit.terrain.dataset.tip'), 'data-model-tools-terrain-source': '' }) : null,
+            num(t('model.edit.terrain.margin'), tr.margin, { 'data-model-tools-terrain-margin': '', title: t('model.edit.terrain.margin.tip') }, (v) => { tr.margin = v; }, true),
             optionalNumber(t('model.edit.terrain.width'), tr, 'width', { title: t('model.edit.terrain.width.tip'), 'data-model-tools-terrain-width': '' }),
             cell,
-            basic.button({ label: t(tr.busy ? 'model.edit.terrain.busy' : 'model.edit.terrain.fetch'), icon: 'chart-area', size: 'sm', disabled: tr.busy ? '' : null, title: t('model.edit.terrain.fetch.tip'), 'data-model-tools-terrain-fetch': '', onClick: () => { void fetchTerrain(); } })];
+            fromSet ? basic.button({ label: t(tr.busy ? 'model.edit.terrain.reading' : 'model.edit.terrain.take'), icon: 'chart-area', size: 'sm', disabled: tr.busy || !list.length ? '' : null, title: t('model.edit.terrain.take.tip'), 'data-model-tools-terrain-take': '', onClick: () => { void takeTerrain(); } })
+              : basic.button({ label: t(tr.busy ? 'model.edit.terrain.busy' : 'model.edit.terrain.fetch'), icon: 'chart-area', size: 'sm', disabled: tr.busy ? '' : null, title: t('model.edit.terrain.fetch.tip'), 'data-model-tools-terrain-fetch': '', onClick: () => { void fetchTerrain(); } })];
         }
         if (s.tool === 'cutterrain') {
           const list = terrainsNow();
@@ -1521,7 +1518,11 @@
       }
       /** What to do next with a site's tool, under the view. */
       function siteHint() {
-        if (s.tool === 'terrain') return 'model.edit.terrain.hint';
+        if (s.tool === 'terrain') {
+          if (s.terrain.from !== 'dataset') return 'model.edit.terrain.hint';
+          const chosen = chosenSource();
+          return !chosen ? 'model.edit.terrain.nodata' : chosen.kind === 'ifc' ? 'model.edit.terrain.hint.ifc' : chosen.crs ? 'model.edit.terrain.hint.dataset' : 'model.edit.terrain.hint.local';
+        }
         if (s.tool === 'building') return 'model.edit.building.at';
         if (s.tool === 'copybuilding') return copyable().length ? 'model.edit.copybuilding.at' : 'model.edit.copybuilding.none';
         if (s.tool === 'cutterrain' && s.cut.drawing) return s.cut.from === 'pick' ? 'model.edit.cutterrain.pick.' + s.cut.drawing : s.outline.length >= 3 ? 'model.edit.cutterrain.close.' + s.cut.drawing : s.outline.length ? 'model.edit.site.next' : 'model.edit.cutterrain.first.' + s.cut.drawing;

@@ -12,7 +12,7 @@
  * of types (data/type-library) its types (typesOf), and for Egenskapsmallar its own property set templates (templatesOf). For the Struktur
  * view (data/model-structure) it gives the model's structures by IFC's kinds of relationships (structuresOf). The IFC graph (graphOf, IB-07) and the check against the schema's rules
  * (validateOf) use IFClite's validation, with its schema tables, in a worker of their own.
- * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
+ * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan) and the terrains' face sets (terrainOf); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
  */
 (function () {
@@ -1134,6 +1134,66 @@
     }
 
     /**
+     * The model's terrains (IfcGeographicElement TERRAIN; Modellera's Terräng from another model, K5): each one's triangles from the
+     * items of its 'Body' that are an IfcTriangulatedFaceSet (an IfcTriangulatedIrregularNetwork too) or an IfcPolygonalFaceSet,
+     * whose faces are fanned from their first corner and whose voids are left aside, in metres in the model's world along its
+     * IfcLocalPlacement chain (turned about Z only, as a storey). An item of another kind (a mapped item, a B-rep) is counted in
+     * `unread`, never guessed. Points and triangles are flat: [x, y, z, …] and [i, j, k, …] from 0.
+     */
+    function terrainOf(f) {
+      var rooted = rootedIndex(f);
+      var L = projectUnits(f, rooted.of).factors.LENGTHUNIT || 1;
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var refs = function (v) { return Array.isArray(v) ? v.map(ref).filter(function (x) { return x !== null; }) : []; };
+      var at = function (id) { var k = id === null || id === undefined ? -1 : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
+      var nameOfType = function (k) { return f.typeNames[f.types[k]]; };
+      var ints = function (v) { var x = plain(v); return Array.isArray(x) ? x.map(Number) : []; };
+      var out = []; var unread = 0;
+      rooted.of('IFCGEOGRAPHICELEMENT').forEach(function (k) {
+        var a = argsOf(f, k);
+        if (!a[8] || a[8].e !== 'TERRAIN') return;
+        var fr = placementFrame(f, a[5]) || { origin: [0, 0, 0], angle: 0 };
+        var cos = Math.cos(fr.angle); var sin = Math.sin(fr.angle);
+        var points = []; var triangles = [];
+        /** A face set's corners carried into the world, and its faces as triangles of their indices (from 1, through PnIndex). */
+        var faceSet = function (id) {
+          var j = at(id);
+          if (j < 0) return false;
+          var n = nameOfType(j); var s = argsOf(f, j);
+          var tin = n === 'IFCTRIANGULATEDFACESET' || n === 'IFCTRIANGULATEDIRREGULARNETWORK';
+          if (!tin && n !== 'IFCPOLYGONALFACESET') return false;
+          var lk = at(ref(s[0]));
+          var coords = lk >= 0 ? plain(argsOf(f, lk)[0]) : null;
+          if (!Array.isArray(coords)) return false;
+          var pn = ints(tin ? s[4] : s[3]);
+          var base = points.length / 3;
+          coords.forEach(function (c) {
+            var x = Number(c[0]) || 0; var y = Number(c[1]) || 0; var z = Number(c[2]) || 0;
+            points.push((fr.origin[0] + cos * x - sin * y) * L, (fr.origin[1] + sin * x + cos * y) * L, (fr.origin[2] + z) * L);
+          });
+          var index = function (i) { var p = pn.length ? pn[i - 1] : i; return Number.isInteger(p) && p >= 1 && p <= coords.length ? base + p - 1 : -1; };
+          var fan = function (face) {
+            var ids = face.map(index);
+            for (var q = 1; q + 1 < ids.length; q++) if (ids[0] >= 0 && ids[q] >= 0 && ids[q + 1] >= 0) triangles.push(ids[0], ids[q], ids[q + 1]);
+          };
+          if (tin) (plain(s[3]) || []).forEach(function (t) { if (Array.isArray(t)) fan(t.map(Number)); });
+          else refs(s[2]).forEach(function (fid) { var fk = at(fid); if (fk >= 0) fan(ints(argsOf(f, fk)[0])); });
+          return true;
+        };
+        var shape = at(ref(a[6]));
+        (shape >= 0 ? refs(argsOf(f, shape)[2]) : []).forEach(function (rid) {
+          var rk = at(rid);
+          if (rk < 0) return;
+          var ra = argsOf(f, rk);
+          if (ra[1] && ra[1] !== 'Body') return;
+          refs(ra[3]).forEach(function (item) { if (!faceSet(item)) unread++; });
+        });
+        if (triangles.length) out.push({ id: f.ids[k], name: a[2] || null, points: points, triangles: triangles });
+      });
+      return { terrains: out, unread: unread };
+    }
+
+    /**
      * The properties of the materials, for the material inventory (analysis/inventory): IFC4's IfcMaterialProperties (such as
      * Pset_MaterialCommon with MassDensity), IFC2X3's IfcExtendedMaterialProperties, and the MassDensity of IFC2X3's
      * IfcGeneralMaterialProperties under Pset_MaterialCommon. One row per single or enumerated value: [material id, set, name, value].
@@ -2139,6 +2199,8 @@
           self.postMessage({ id: msg.id, ok: true, result: summaryOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'plan') {
           self.postMessage({ id: msg.id, ok: true, result: planOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'terrain') {
+          self.postMessage({ id: msg.id, ok: true, result: terrainOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'climate') {
           self.postMessage({ id: msg.id, ok: true, result: climateOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'idcheck') {
@@ -2266,6 +2328,17 @@
     async function plan(bytes, options = {}) {
       const copy = bytes.slice().buffer;
       return call({ type: 'plan', bytes: copy }, options.onProgress, [copy]);
+    }
+    /**
+     * The model's terrains (IfcGeographicElement TERRAIN), for Modellera's Terräng from another model (K5): {terrains: [{id, name,
+     * points: [x, y, z, …], triangles: [i, j, k, …]}], unread}, the points in metres in the model's world (its placements, before
+     * any map conversion), the triangles from its face sets (polygons fanned), `unread` the items of a 'Body' it could not read.
+     * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
+     * @returns {Promise<{terrains: Array<{id: number, name: string|null, points: number[], triangles: number[]}>, unread: number}>}
+     */
+    async function terrains(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'terrain', bytes: copy }, options.onProgress, [copy]);
     }
     /**
      * What in an IFC file can be personal data (the review before sharing, data/share-scan): `persons` and `organizations` (with
@@ -2480,6 +2553,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, templates, structures, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
+    return { summary, tables, climate, plan, terrains, personal, classes, types, templates, structures, anchors, controlPlan, graph, validate, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();
