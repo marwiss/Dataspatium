@@ -23,10 +23,9 @@
     let current = null;
 
     /**
-     * @typedef {{id?: string, label: string, icon?: string, hint?: string, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
-     *   (a separator with a label is a heading over the items after it)
-     * `checked` makes the item a toggle (menuitemcheckbox) that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip).
      * @typedef {{id?: string, label: string, icon?: string, hint?: string, tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
+     *   (a separator with a label is a heading over the items after it; `checked` makes the item a toggle (menuitemcheckbox)
+     *   that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip))
      */
     /**
      * Open a menu at an element (below it) or at a point.
