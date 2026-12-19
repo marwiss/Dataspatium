@@ -675,6 +675,7 @@
       'src/viz/ol-storey.js',
       'src/data/underlays.js',
       'src/ui/bearbeta/plan-underlays.js',
+      'src/viz/model-handles.js',
       'src/data/model-status.js',
       'src/data/model-sheet.js',
       'src/ui/bearbeta/model-view.js',

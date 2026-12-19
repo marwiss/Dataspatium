@@ -160,11 +160,18 @@
      reserve (the top bar, the status bar and a view's head above the list). */
   --dm-fill-min-h: 300px;
   --dm-fill-reserve-h: 400px;
+  /* Handles at the ends of an element chosen in the 3D view (G7, viz/model-handles): the square drawn, its edge, and the area
+     round it that takes the pointer (ten pixels each way, as the plan's handles). */
+  --dm-handle-size: 10px;
+  --dm-handle-border: 2px;
+  --dm-handle-hit: 20px;
+  --dm-handle-fill: var(--dm-surface);
+  --dm-handle-stroke: var(--dm-accent);
 }
 /* Touch targets of at least 44 px in the narrow layouts. */
 @media (max-width: 1099px) {
   /* The toggles are 44 px wide here, so a level steps further for the guide lines to run between the levels. */
-  :root { --dm-tree-row-h: 44px; --dm-tree-indent: var(--dm-s-6); }
+  :root { --dm-tree-row-h: 44px; --dm-tree-indent: var(--dm-s-6); --dm-handle-hit: 44px; }
 }
 
 /* Dark theme: explicit choice ... */

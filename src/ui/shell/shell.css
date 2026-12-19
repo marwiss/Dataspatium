@@ -625,6 +625,15 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-pane { position: relative; }
 .dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
 .dm-snap-mark[hidden] { display: none; }
+/* Handles at the ends of the element chosen in 3D (G7, viz/model-handles): a square over the canvas, in an area that takes the
+   pointer; unseen while dragged, when the tools' sketch draws the ends. */
+.dm-model-handles { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.dm-model-handles[data-dragging] { visibility: hidden; }
+.dm-model-handle { position: absolute; width: var(--dm-handle-hit); height: var(--dm-handle-hit); margin: 0; padding: 0; border: 0; background: transparent; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; cursor: move; }
+.dm-model-handle[hidden] { display: none; }
+.dm-model-handle::before { content: ''; position: absolute; left: 50%; top: 50%; width: var(--dm-handle-size); height: var(--dm-handle-size); box-sizing: border-box; transform: translate(-50%, -50%); background: var(--dm-handle-fill); border: var(--dm-handle-border) solid var(--dm-handle-stroke); }
+.dm-model-handle:hover::before, .dm-model-handle:focus-visible::before { background: var(--dm-handle-stroke); }
+.dm-model-handle:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 0; border-radius: var(--dm-radius-sm); }
 .dm-snap-mark-sign { display: block; position: relative; width: 12px; height: 12px; box-sizing: border-box; color: var(--dm-accent); }
 .dm-snap-mark-name { position: absolute; left: calc(100% + var(--dm-s-2)); top: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-regular) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-sans); box-shadow: var(--dm-shadow); }
 .dm-snap-mark-dim { position: absolute; left: calc(100% + var(--dm-s-2)); bottom: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); box-shadow: var(--dm-shadow); }
