@@ -234,6 +234,17 @@
     return start.length + ' scripts at start';
   });
 
+  test('groups: the model view finds the modelling tools\' module in its own group, before the group ai has loaded', (assert) => {
+    const group = (name) => D.groups.list().find((g) => g.name === name) || { needs: [], scripts: [] };
+    const closure = (name, seen = new Set()) => { if (seen.has(name)) return seen; seen.add(name); for (const n of group(name).needs) closure(n, seen); return seen; };
+    const owner = (p) => (D.groups.list().find((g) => g.scripts.includes(p)) || { name: '' }).name;
+    const view = owner('src/ui/bearbeta/model-view.js');
+    // The model view reads the tools' storey keys (Vy) and their commands (Ctrl+K) as it draws; a model opened before the group ai
+    // loaded ahead drew nothing ("Unknown module: ui/bearbeta/model-tools").
+    for (const p of ['src/ui/bearbeta/model-tools.js', 'src/data/terrain-source.js']) assert.ok(closure(view).has(owner(p)), p + ' loads with ' + view + ' (in ' + owner(p) + ')');
+    return view;
+  });
+
   test('groups: the importers are the groups plan and import, and io/import stays at start with the same functions (PLAN 4 step 6)', (assert) => {
     const start = D.groups.start();
     const group = (name) => D.groups.list().find((g) => g.name === name) || { needs: [], scripts: [] };

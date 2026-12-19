@@ -679,6 +679,10 @@
       'src/viz/model-handles.js',
       'src/data/model-status.js',
       'src/data/model-sheet.js',
+      // The modelling tools' module stands with the model view, which reads its storey keys and commands before Modellera is
+      // opened; their AI-side modules come with the group ai when the tools open (D.ensure).
+      'src/data/terrain-source.js',
+      'src/ui/bearbeta/model-tools.js',
       'src/ui/bearbeta/model-view.js',
       'src/ui/bearbeta/proposals-card.js',
       'src/data/media.js',
@@ -703,8 +707,6 @@
       'src/ui/bearbeta/ai-providers.js',
       'src/ai/core-words.js',
       'src/ui/bearbeta/ai-panel.js',
-      'src/data/terrain-source.js',
-      'src/ui/bearbeta/model-tools.js',
       'src/ui/bearbeta/type-gallery.js',
       'src/ui/bearbeta/type-library-panel.js',
       'src/ui/bearbeta/type-maker.js',
@@ -891,7 +893,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261219-1130';
+  const BUILD = 'dataspatium-0.7.0-20261219-1227';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
