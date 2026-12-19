@@ -510,7 +510,7 @@
     /**
      * A schedule of a model: the elements the applicability takes, a row each (or a row per group), with the columns' values.
      * @param {string} modelId @param {any} definition the definition, or its JSON text
-     * @returns {Promise<{columns: Array<{name: string, type: string, label: string}>, rows: any[][], definition: any, elements: number}>}
+     * @returns {Promise<{columns: Array<{name: string, type: string, label: string}>, rows: any[][], definition: any, elements: number, byId: Map<number, any[]>}>}
      */
     async function run(modelId, definition) {
       const def = normalise(definition);
@@ -605,11 +605,12 @@
           default: return null;
         }
       }
-      const out = [];
+      const out = []; const taken = new Map();
       for (let k = 0; k < all.length; k++) {
         const el = all[k];
         if (k && k % 2000 === 0) await new Promise((r) => setTimeout(r, 0));
         if (!applies(el)) continue;
+        taken.set(el.id, out.length);
         out.push(def.columns.map((c, i) => {
           let v = valueOf(el, paths[i], i);
           if (typeof v === 'boolean') v = v ? 'true' : 'false';
@@ -617,7 +618,8 @@
           return round(v);
         }));
       }
-      return Object.assign(shape(def, out), { definition: def, elements: out.length });
+      // `byId`: each element taken (its STEP id) with its values before grouping, for the drawings' rule and labels (viz/model-sheets).
+      return Object.assign(shape(def, out), { definition: def, elements: out.length, byId: new Map(Array.from(taken, ([id, k]) => [id, out[k]])) });
     }
 
     /** Natural order: numbers as numbers, texts with their digits as numbers. */

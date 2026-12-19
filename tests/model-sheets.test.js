@@ -5,7 +5,9 @@
  * named and their areas, the overall measures and the section marks, the north arrow turned to the model's north and the declaration
  * of the model's coordinates instead of a base map; a section with the storeys' levels; the elevations (data/model-elevations) with
  * the near hiding the far and only the edges where a surface turns; the scale chosen to fit A3; and the PDF in Exportera from an IFC
- * model, marked with the file's SHA-256.
+ * model, marked with the file's SHA-256. K7: the definition kept with the model and not in its IFC file (data/model-drawings),
+ * the cut height, the section's line and the view depth, the styles by class, Status and material, the demolition plan, labels from
+ * a chosen path, the chains of measures, the document in the title block and the SVG beside the PDF.
  */
 (function () {
   'use strict';
@@ -200,4 +202,135 @@
       assert.equal((text.match(/\/Type\s*\/Page\b/g) || []).length, 8, 'eight sheets');
     } finally { if (house) await datasets.remove(house.id).catch(() => {}); }
   }, 60000);
+  test('model sheets K7: what is seen is clipped to the view depth, cuts close into rings, chains pass the openings and styles follow Status', async (assert) => {
+    const el = D.require('data/model-elevations');
+    const sheets = await D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
+    const box = (x0, y0, z0, x1, y1, z1) => {
+      const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+      const index = [];
+      for (const f of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [0, 3, 2, 1], [4, 5, 6, 7]]) index.push(f[0], f[1], f[2], f[0], f[2], f[3]);
+      return { positions: v.flat(), index };
+    };
+    const meshes = { batches: [box(0, 0, 0, 8, 10, 6), box(3, 12, 0, 5, 14, 2)], byElement: new Map([[1, [0, 0, 36]], [2, [1, 0, 36]]]) };
+    const same = (x, y, z) => [x, y, z];
+    const ids = (got) => got.elements.map((e) => e.id).sort();
+    assert.deepEqual(ids(await el.elevationAsync(meshes, [1, 2], '-y', same, { near: 11 })), [2], 'beyond Y = 11 only the shed');
+    assert.deepEqual(ids(await el.elevationAsync(meshes, [1, 2], '-y', same, { near: 5, far: 11 })), [1], 'between 5 and 11 only the house');
+    const top = await el.elevationAsync(meshes, [1, 2], 'top', same, { near: -1, far: 0.01 });
+    assert.deepEqual(ids(top), [1, 2], 'from above, what lies between the floor and a cut at 1 m');
+    assert.deepEqual(top.box, [0, 0, 8, 14], 'seen from above the plan is x and y');
+    // A square's sides in any order close into one ring; an open line is left out.
+    const rings = sheets.ringsOf([1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 1, 5, 5, 6, 5]);
+    assert.equal(rings.length, 1); assert.equal(rings[0].length, 4);
+    // Styles: weights by class, ink by Status, dashed when to be demolished, hatched by material; the phases leave out what they should.
+    const inks = { ink: '#000000', new: '#c0392b', demolish: '#e69f00' };
+    const wall = sheets.styleOf({ cls: 'IfcWall', status: 'DEMOLISH', material: 'Betong, Mineralull' }, inks);
+    assert.ok(wall.cut === 0.5 && wall.color === inks.demolish && wall.dash.length === 2 && wall.hatch && wall.hatch.id === 'concrete', JSON.stringify(wall));
+    const door = sheets.styleOf({ cls: 'IfcDoor', status: 'NEW', material: '' }, inks);
+    assert.ok(door.cut === 0.25 && door.color === inks.new && !door.dash.length && !door.hatch, JSON.stringify(door));
+    assert.deepEqual(['NEW', 'EXISTING', 'DEMOLISH', ''].map((status) => [sheets.shows({ status }, 'demolition'), sheets.shows({ status }, 'new'), sheets.shows({ status }, '')]),
+      [[false, true, true], [true, true, true], [true, false, true], [true, true, true]]);
+    // The chain along the side the doors and the window are in (data/ifc-step's plan of the fixture above).
+    const step = (await D.require('data/ifc-step').plan(new TextEncoder().encode(FILLS))).storeys[0];
+    const storey = { name: 'Plan 1', floor: 0, box: [10, 19, 18, 26], walls: [10, 19.9, 18, 19.9, 18, 19.9, 18, 26, 18, 26, 10, 26, 10, 26, 10, 19.9], rooms: [] };
+    const o = sheets.planSheetOf(storey, { facts, step, labels: new Map([[50, 'EI30']]) });
+    assert.deepEqual(o.facts.chains, [{ side: '-y', measures: [1000, 900, 2100, 1600, 400, 1200, 800] }], JSON.stringify(o.facts.chains));
+    assert.deepEqual(o.facts.fills.map((f) => f.label), ['EI30', '', ''], 'the chosen value as the label, nothing where it has none');
+    const flat = D.require('viz/plan-sheet').build(o).pages[0].replace(/[\s  ]|&#160;|&#8239;|&#x202f;|&#xa0;|&nbsp;/gi, '');
+    for (const text of ['EI30', '2100', '1600']) assert.ok(flat.includes(text), 'the sheet says ' + text);
+  });
+
+  test('model sheets K7: a definition kept with the model, not in its IFC file, gives a demolition plan, a styled plan, a chosen section and the SVG', async (assert) => {
+    const fixtures = D.require('tests/fixtures/ifc');
+    const importer = D.require('io/import');
+    const datasets = D.require('data/datasets');
+    const exporter = D.require('io/export');
+    const model = D.require('data/model');
+    const drawings = D.require('data/model-drawings');
+    const components = D.require('platform/components');
+    let house = null;
+    try {
+      // The fixture's house with Status on the walls (the first NEW, the rest EXISTING) and a document for the title block.
+      const text = fixtures.ifcText({ walls: 2, spaces: true, groups: true }).replace('ENDSEC;\nEND-ISO-10303-21;',
+        "#99001=IFCDOCUMENTINFORMATION('A-40-1-101','Plan 1',$,$,$,$,'SHEET','B',$,$,$,'2026-12-19T10:00:00',$,$,$,$,.FINAL.);\nENDSEC;\nEND-ISO-10303-21;");
+      house = await importer.run(new File([text], 'rivningshuset.ifc'), { format: 'model' }, null, 'Rivningshuset');
+      assert.ok(exporter.formatsFor(house).some((f) => f.id === 'model-drawings-svg'), 'SVG offered beside the PDF');
+      const before = await components.sha256Hex((await model.original(house.id)).bytes);
+      assert.equal((await drawings.read(house.id)).drawings.length, 8, 'without a definition: two plans, two sections, four elevations');
+      assert.deepEqual((await drawings.documentsOf(house.id)).map((x) => [x.identification, x.revision, x.status, x.date]), [['A-40-1-101', 'B', 'FINAL', '2026-12-19']]);
+      let wrong = null;
+      try { await drawings.write(house.id, { drawings: [{ kind: 'plan', storey: 'Plan 1', labels: 'storey.Height' }] }); } catch (err) { wrong = err; }
+      assert.ok(wrong, 'a path the schedules do not read is refused');
+      const kept = await drawings.write(house.id, { drawings: [
+        { kind: 'plan', storey: 'Plan 1', cut: 1, labels: 'Name', phase: 'demolition', document: 'A-40-1-101' },
+        { kind: 'plan', storey: 'Plan 1', phase: 'new' },
+        { kind: 'plan', storey: 'Plan 1', include: [{ entity: { name: 'IFCSLAB' } }] },
+        { kind: 'section', id: 'C', axis: 'y', at: 0, depth: 5 },
+        { kind: 'elevation', side: '-y', bogus: 1 },
+        { kind: 'nothing' },
+      ] });
+      assert.equal(kept.drawings.length, 5, 'what is not a drawing is left out');
+      assert.deepEqual(kept.drawings[4], { kind: 'elevation', side: '-y' });
+      assert.deepEqual((await drawings.read(house.id)).drawings, kept.drawings, 'read back as kept');
+      const after = await model.original(house.id);
+      assert.equal(await components.sha256Hex(after.bytes), before, 'the IFC file is the same: no property set or entity of the app');
+      const sheets = await D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
+      const got = await sheets.sheetsOf(await datasets.get(house.id));
+      assert.equal(got.sheets.length, 5);
+      const [demolition, built, slabs, section, front] = got.sheets;
+      assert.ok(built.facts.cut >= 2 && built.facts.marked, 'the plan of what will stand marks the new wall: ' + JSON.stringify(built.facts));
+      assert.ok(demolition.facts.cut === built.facts.cut - 1 && !demolition.facts.marked, 'the demolition plan leaves out the new wall: ' + JSON.stringify(demolition.facts));
+      assert.ok(built.facts.below >= 1, 'what lies below the cut is seen: ' + built.facts.below);
+      assert.equal(slabs.facts.cut, 0, 'the rule takes only the slab, which a cut 1.2 m up does not meet');
+      assert.ok(section.facts.at === 0 && section.facts.cut >= 4 && section.facts.heights.length >= 2, 'the chosen line cuts the walls of both storeys: ' + JSON.stringify(section.facts));
+      assert.equal(front.facts.side, '-y');
+      const build = D.require('viz/plan-sheet').build;
+      const svg0 = build(demolition).pages[0];
+      // The words as the sheet has them, its lines run together (a long text is wrapped).
+      const said = (svg) => svg.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+      const esc = (x) => D.require('platform/text').escapeHtml(x).replace(/\s+/g, '');
+      for (const words of [t('drawing.plan.demolition').toLocaleUpperCase(D.require('ui/i18n').locale()), 'A-40-1-101 Plan 1', t('drawing.doc.revision', { revision: 'B', status: t('drawing.doc.status.final'), date: '2026-12-19' }), t('drawing.decl.phase.demolition')])
+        assert.ok(said(svg0).includes(esc(words)), 'the demolition plan says ' + words);
+      const materials = Array.from((await drawings.elementsOf(house.id)).values()).filter((x) => /wall/i.test(x.cls)).map((x) => x.material);
+      if (materials.some((m) => /betong/i.test(m))) assert.ok(/<pattern/.test(svg0), 'the concrete walls are hatched in the cut');
+      else assert.ok(true, 'the walls\' material: ' + materials.join('; '));
+      const svg1 = build(built).pages[0];
+      const inks = D.require('viz/theme').tokens().drawing;
+      assert.ok(svg1.includes(`stroke="${inks.new}"`), 'the new wall in the ink of the new: ' + inks.new);
+      const { blob, filename } = await exporter.exportDataset(house.id, 'model-drawings-svg');
+      const all = await blob.text();
+      assert.ok(/\.svg$/.test(filename) && all.startsWith('<svg'), filename);
+      assert.equal((all.match(/<svg/g) || []).length, 6, 'five sheets in one SVG');
+      assert.ok(!/id="ps1-/.test(all), 'each sheet\'s ids its own');
+    } finally { if (house) await datasets.remove(house.id).catch(() => {}); }
+  }, 90000);
+  test('model sheets K7: Visualisera shows a drawing of the model with its settings, keeps a change with the model and gives the sheet as SVG', async (assert) => {
+    const fixtures = D.require('tests/fixtures/ifc');
+    const datasets = D.require('data/datasets');
+    const drawings = D.require('data/model-drawings');
+    const waitFor = async (fn, ms, label) => { const t0 = performance.now(); while (!(await fn())) { if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 50)); } };
+    let house = null; let form = null; const host = document.createElement('div');
+    try {
+      house = await D.require('io/import').run(fixtures.ifcFile({ walls: 2, spaces: true }), { format: 'model' }, null, 'Visningshuset');
+      const formMod = await D.ensure(['visualisera'], () => D.require('ui/viz/drawing-form'));
+      const state = { index: 0 };
+      form = formMod.create(house.id, state, {});
+      host.append(form.side, form.preview); document.body.append(host);
+      const img = /** @type {HTMLImageElement} */ (host.querySelector('[data-drawing-preview]'));
+      await waitFor(() => !!img.getAttribute('src'), 60000, 'the preview');
+      assert.ok(host.querySelector('[data-drawing-pick]') && host.querySelector('[data-drawing-cut]') && host.querySelector('[data-drawing-labels]') && host.querySelector('[data-drawing-phase]'), 'a plan\'s settings');
+      const cut = /** @type {any} */ (host.querySelector('[data-drawing-cut]'));
+      cut.value = '1.5'; cut.dispatchEvent(new Event('change'));
+      await waitFor(async () => (await drawings.read(house.id)).drawings[0].cut === 1.5, 30000, 'the cut kept with the model');
+      assert.equal((await drawings.read(house.id)).drawings.length, 8);
+      /** @type {any} */ (host.querySelector('[data-drawing-add]')).click();
+      await waitFor(async () => (await drawings.read(house.id)).drawings.length === 9, 30000, 'the new drawing');
+      assert.equal(state.index, 1, 'the copy is chosen');
+      const blob = await form.blob('svg');
+      assert.ok((await blob.text()).startsWith('<svg'), 'the sheet as SVG');
+    } finally {
+      if (form) form.dispose(); host.remove();
+      if (house) await datasets.remove(house.id).catch(() => {});
+    }
+  }, 120000);
 })();
