@@ -28,7 +28,7 @@
 
         async function activate(s) {
           slots = s;
-          unsubStore = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) renderLeft(); if (changed.includes('openChartId')) takeOpenChart(); });
+          unsubStore = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) renderLeft(); if (changed.includes('openChartId')) takeOpenChart(); if (changed.includes('openModelDrawings')) takeModelDrawings(); });
           unsubCharts = charts.subscribe(async () => { list = await charts.list(); renderLeft(); if (view === 'gallery' && gallery) gallery.update(list); if (view === 'dashboard' && dashView) dashView.reload(); });
           unsubDash = dashboards.subscribe(async () => { dashList = await dashboards.list(); renderLeft(); });
           unsubTheme = uiTheme.onChange(() => { if (view === 'chart' && chart && !isPanel(chart.kind)) schedulePreview(0); if (view === 'chart' && rpanel && rpanel.redraw) rpanel.redraw(); if (view === 'dashboard' && dashView) dashView.reload(); });
@@ -39,6 +39,7 @@
           if (view === 'chart' && chart && !isPanel(chart.kind)) schedulePreview(0);
           takeOpenChart();
           takeOpenDashboard();
+          takeModelDrawings();
         }
         /** A dashboard handed over through the store (Härkomst). */
         async function takeOpenDashboard() {
@@ -55,6 +56,22 @@
           store.set({ openChartId: null });
           const record = await charts.get(id);
           if (record) await openChart(record);
+        }
+        /**
+         * Ritningar from a model's head in Bearbeta (G8, B-143): the model's saved picture that shows its drawings, else a new one
+         * showing them (unsaved), so that its plans, sections and sheets are one press from the model.
+         */
+        async function takeModelDrawings() {
+          const asked = store.get().openModelDrawings;
+          if (!asked || !slots) return;
+          store.set({ openModelDrawings: null });
+          const ds = store.get().datasets.find((d) => d.id === asked.datasetId);
+          if (!ds) return;
+          const saved = (await charts.list()).find((c) => c.kind === 'model' && c.model && c.model.datasetId === ds.id && typeof c.model.drawing === 'number');
+          if (saved) { await openChart(saved); return; }
+          const record = charts.create('model', ds, `${ds.name}: ${t('drawing.title')}`);
+          record.model = { datasetId: ds.id, visible: null, filter: { typ: '', vaning: '', lager: '', search: '' }, view: null, drawing: 0 };
+          await openChart(record, true);
         }
         function deactivate() {
           slots = null;

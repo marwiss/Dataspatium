@@ -6,7 +6,10 @@
  *
  *   const m = menu.open({items: [{id, label, icon?, hint?, disabled?, danger?, onSelect}], anchor?, x?, y?, label?});  m.close();
  *   <dm-menu-button icon="more-horizontal" label="Fler alternativ" icon-only>, with `el.items` an array or a function
- *   menu.overflow(toolbar, moreButton): the toolbar's dm-buttons that do not fit are hidden and listed in moreButton's menu
+ *   menu.overflow(toolbar, moreButton): the toolbar's dm-buttons that do not fit are hidden and listed in moreButton's menu;
+ *   its children marked `data-compact` show only their icon first
+ *   menu.itemsOf(buttons): dm-buttons kept out of sight as a menu's items (a toggle as a ticked item, a dm-menu-button's items
+ *   in its place), so that a group of a view's head is a menu button over the real buttons and their hooks (G8)
  *
  * Keys in a menu: the arrows, Home and End move, Enter and Space choose, a letter jumps, Escape and Tab close; the focus goes
  * back where it was. A press outside, a scroll outside or the window losing focus closes it too. One menu is open at a time.
@@ -22,6 +25,8 @@
     /**
      * @typedef {{id?: string, label: string, icon?: string, hint?: string, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
      *   (a separator with a label is a heading over the items after it)
+     * `checked` makes the item a toggle (menuitemcheckbox) that shows whether it is on; `tip` is its tip (data-tip, ui/tooltip).
+     * @typedef {{id?: string, label: string, icon?: string, hint?: string, tip?: string, checked?: boolean, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
      */
     /**
      * Open a menu at an element (below it) or at a point.
@@ -40,10 +45,11 @@
         if (it.separator && it.label) { el.appendChild(h('div', { class: 'dm-menu-heading', role: 'presentation', 'data-menu-heading': it.id || null, text: it.label })); continue; }
         if (it.separator) { el.appendChild(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
         const b = h('button', {
-          type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : ''), role: 'menuitem', tabindex: '-1',
-          'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null,
+          type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : ''), role: typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1',
+          'aria-checked': typeof it.checked === 'boolean' ? String(it.checked) : null, 'aria-disabled': it.disabled ? 'true' : null, 'data-menu-item': it.id || null, 'data-tip': it.tip || null,
         }, it.icon ? icons.icon(it.icon, 16) : h('span', { class: 'dm-menu-gap', 'aria-hidden': 'true' }),
-        h('span', { class: 'dm-menu-label', text: it.label }), it.hint ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null);
+        h('span', { class: 'dm-menu-label', text: it.label }), it.hint ? h('span', { class: 'dm-menu-hint', text: it.hint }) : null,
+        typeof it.checked === 'boolean' ? h('span', { class: 'dm-menu-check', 'aria-hidden': 'true' }, it.checked ? icons.icon('check', 16) : null) : null);
         b.addEventListener('click', (e) => { e.preventDefault(); choose(it); });
         el.appendChild(b);
         buttons.push(b);
@@ -156,18 +162,28 @@
      */
     function overflow(bar, more) {
       const tools = () => /** @type {any[]} */ (Array.from(bar.querySelectorAll(':scope > dm-button')));
+      // The children that may show only their icon (a group's menu button), and whether this toolbar made them so.
+      const compact = () => /** @type {any[]} */ (Array.from(bar.querySelectorAll(':scope > [data-compact]')));
       function update() {
         const list = tools();
         for (const b of list) b.hidden = false;
+        for (const c of compact()) if (c.hasAttribute('data-compacted')) { c.removeAttribute('icon-only'); c.removeAttribute('data-compacted'); }
         more.hidden = true;
         if (!bar.clientWidth) return;
         const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
-        const width = (el) => el.getBoundingClientRect().width;
+        const width = (el) => (el.hidden ? 0 : el.getBoundingClientRect().width);
         // What else stands in the bar and is never moved (a menu button at its start) takes its room first.
-        const fixed = Array.from(bar.children).filter((el) => el !== more && !list.includes(/** @type {any} */ (el)));
-        const room = bar.clientWidth - fixed.reduce((sum, el) => sum + width(el) + gap, 0);
+        const fixedWidth = () => Array.from(bar.children).filter((el) => el !== more && !list.includes(/** @type {any} */ (el)) && !(/** @type {any} */ (el)).hidden).reduce((sum, el) => sum + width(el) + gap, 0);
+        let room = bar.clientWidth - fixedWidth();
         let used = list.reduce((sum, b, i) => sum + width(b) + (i ? gap : 0), 0);
         if (used <= room + 0.5) return;
+        // First the groups show only their icons, then the buttons from the end go into Fler alternativ.
+        const shrink = compact().filter((c) => !c.hasAttribute('icon-only'));
+        if (shrink.length) {
+          for (const c of shrink) { c.setAttribute('icon-only', ''); c.setAttribute('data-compacted', ''); }
+          room = bar.clientWidth - fixedWidth();
+          if (used <= room + 0.5) return;
+        }
         more.hidden = false;
         const reserve = width(more) + gap;
         // The first tool is the bar's most used and stays, however narrow the bar (a finding of the course rebuilt through the GUI).
@@ -175,16 +191,45 @@
           used -= width(list[i]) + (i ? gap : 0);
           list[i].hidden = true;
         }
+        // Nothing that could move: no Fler alternativ with nothing in it.
+        if (!list.some((b) => b.hidden)) more.hidden = true;
       }
-      more.items = () => tools().filter((b) => b.hidden).map((b) => ({
-        id: b.getAttribute('data-tool') || undefined, label: b.getAttribute('label') || '', icon: b.getAttribute('icon') || undefined,
-        disabled: !!(b.btn && b.btn.disabled), danger: b.getAttribute('variant') === 'danger', onSelect: () => { if (b.btn) b.btn.click(); },
-      }));
+      more.items = () => itemsOf(tools().filter((b) => b.hidden), { all: true });
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => update()) : null;
       if (ro) ro.observe(bar);
       return { update, disconnect: () => { if (ro) ro.disconnect(); } };
     }
 
-    return { open, overflow, current: openMenu, DmMenuButton };
+    /**
+     * Buttons as a menu's items: each dm-button an item that presses it (its tip, enabled and disabled as it is; a button with
+     * `pressed` or `data-toggle` a ticked item, on while it is pressed or `active`), each dm-menu-button its own items in its place
+     * between separators, and a hidden one left out unless `all`. @param {Element[]} buttons @param {{all?: boolean}} [o]
+     * @returns {MenuItem[]}
+     */
+    function itemsOf(buttons, o = {}) {
+      /** @type {MenuItem[]} */
+      const out = [];
+      for (const b of /** @type {any[]} */ (buttons)) {
+        if (!b || (b.hidden && !o.all)) continue;
+        if (b.tagName === 'DM-MENU-BUTTON') {
+          const sub = (typeof b.items === 'function' ? b.items() : (b.items || [])).filter(Boolean);
+          if (!sub.length) continue;
+          if (out.length && !out[out.length - 1].separator) out.push({ separator: true, label: '' });
+          out.push(...sub, { separator: true, label: '' });
+          continue;
+        }
+        const toggle = b.hasAttribute('pressed') || b.hasAttribute('data-toggle');
+        const tip = b.tipText || b.getAttribute('title') || '';
+        out.push({
+          id: b.getAttribute('data-tool') || b.getAttribute('data-menu-id') || undefined, label: b.getAttribute('label') || '', icon: b.getAttribute('icon') || undefined,
+          tip: tip && tip !== b.getAttribute('label') ? tip : undefined, checked: toggle ? b.getAttribute('pressed') === 'true' || b.hasAttribute('active') : undefined,
+          disabled: !!((b.btn && b.btn.disabled) || b.hasAttribute('disabled')), danger: b.getAttribute('variant') === 'danger', onSelect: () => { if (b.btn) b.btn.click(); },
+        });
+      }
+      while (out.length && out[out.length - 1].separator) out.pop();
+      return out;
+    }
+
+    return { open, overflow, itemsOf, current: openMenu, DmMenuButton };
   });
 })();

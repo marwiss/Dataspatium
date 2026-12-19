@@ -391,7 +391,8 @@
       }
       assert.ok(picked, 'a click marks the row in the floating table');
       // The filter narrows the drawing.
-      const typeFilter = Array.from(root.querySelectorAll('[data-model-controls] dm-select'))[0];
+      // The type's filter, after Vy and Färga efter (G8).
+      const typeFilter = root.querySelector(`[data-model-controls] dm-select[aria-label="${t('model.filter.type')}"]`);
       /** @type {any} */ (typeFilter).value = 'IfcSlab';
       typeFilter.dispatchEvent(new Event('change', { bubbles: true }));
       await waitFor(() => canvas.getAttribute('data-model-shown') === '1', 5000, 'one slab shown');

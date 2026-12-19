@@ -790,6 +790,11 @@ body.dm-presenting { overflow: hidden; }
 .dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
 /* The model view's filters and controls, a row of their own between the head and the view. */
 .dm-model-controls { flex: 0 0 auto; flex-wrap: wrap; padding: var(--dm-s-1) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+/* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */
+@media (max-width: 759px) {
+  .dm-model-head :is(dm-button, dm-menu-button) > button, .dm-model-controls :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+  .dm-model-controls select.dm-field { min-height: 44px; }
+}
 /* Struktur (B-144): the building and the tree of one of IFC's structures side by side, the tree's width kept (--dm-split-w). */
 .dm-model-split { flex-direction: row; min-height: 0; }
 .dm-model-split > .dm-model-pane { flex: 1 1 auto; min-width: 0; }

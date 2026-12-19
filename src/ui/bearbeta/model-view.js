@@ -9,7 +9,9 @@
  * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice. The
  * inspector opens an IFC model in FreeCAD or Blender with Bonsai through the bridge, and follows that edit (ui/bearbeta/edit-apps).
  * *Vy* shows a storey in plan instead of the 3D view (viz/ol-storey, phase 2 a): the axes and outlines of the model or of the
- * preview's candidate, selection as in 3D, and the modelling tools on that storey.
+ * preview's candidate, selection as in 3D, and the modelling tools on that storey. The head (G8) shows Modellera, the state of
+ * Ändringar and the groups Visa, Granska and Data; *Färga efter* colours the elements by status, class, storey, material,
+ * classification or issues.
  */
 (function () {
   'use strict';
@@ -30,10 +32,12 @@
       const { ui, shell, store } = ctx;
       // `picked` the elements marked (the last is `selected`), `stack` Utpekade och markerade: every element under Markera's point or
       // in its rectangle ([{id, point}]), `many` Markera flera and `boxMode` Markera med rektangel; `names` the list's words by id.
-      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]), view: '3d', structure: '', structureRead: /** @type {any} */ (null), structureSearch: '', structureOwn: /** @type {number|null} */ (null) };
+      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), colorBy: '', colorLegend: /** @type {any[]} */ ([]), view: '3d', structure: '', structureRead: /** @type {any} */ (null), structureSearch: '', structureOwn: /** @type {number|null} */ (null) };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The head's line of actions kept on one line (ui/menu overflow, G8). */ let headFit = null;
+      /** The head's buttons whose state follows the view (G8): Modellera, the status of Ändringar, and the groups' toggles. */
+      const head = { tools: /** @type {any} */ (null), changes: /** @type {any} */ (null), color: /** @type {any} */ (null), toggles: /** @type {Array<[any, () => boolean]>} */ ([]), groups: /** @type {Array<{id: string, icon: string, label: string, tip: string, buttons: any[]}>} */ ([]) };
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null;
       /**
@@ -87,7 +91,7 @@
       const changesShown = () => !!ai && (!!modelTools || (aiShown && ai.state.mode !== 'ask') || ai.state.changeset.ops.length > 0 || !!ai.state.preview);
       /** Whether the inspector drawn last has the card Ändringar: a change set that empties or fills draws the inspector again. */
       let changesIn = false;
-      function onSessionChange() { drawDraft(); if (slots && ai && changesShown() !== changesIn) renderInspector(); }
+      function onSessionChange() { drawDraft(); syncHead(); if (slots && ai && changesShown() !== changesIn) renderInspector(); }
       /** The panel Jämför versioner, when open. */ let compare = null;
       /** The card Ändringsförslag på servern, for a model fetched from a Dataregium (decision F43 b, step 5). */ let proposals = null;
       /** Whether the BCF issues show: the tier, and for a model from a CDE that server's own tier (platform/tier). */
@@ -120,7 +124,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); s.structure = ''; s.structureRead = null; s.structureSearch = ''; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); s.structure = ''; s.structureRead = null; s.structureSearch = ''; s.colorBy = ''; s.colorLegend = []; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         // The part asked for by the tabs (3D or Struktur, B-144); a drawing has no Struktur.
         { const want = options.subView ? options.subView() : null; if (want === '3d' || want === 'structure') s.view = want; if (isDxf()) s.view = '3d'; }
@@ -204,7 +208,6 @@
             const next = selects[statusAt] || search;
             if (next && next.parentNode) next.parentNode.insertBefore(el, next);
           }).catch(() => { /* a model without the table of properties has no status to offer */ });
-          ghostBtn = ui.button({ label: t('model.filter.ghost'), icon: 'square-dashed', 'icon-only': true, pressed: String(!!s.filter.ghost), title: t('model.filter.ghost.hint'), 'data-model-ghost': '', onClick: () => { s.filter.ghost = !s.filter.ghost; ghostBtn.setAttribute('pressed', String(s.filter.ghost)); applyFilter(); } });
         }
         const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('model.filter.search'), placeholder: t('model.filter.search') }));
         search.value = s.filter.search;
@@ -212,53 +215,82 @@
         host = h('div', { class: dxfView ? 'dm-model-host dm-dxf-host' : 'dm-model-host', 'aria-label': t(dxfView ? 'model.view.dxf' : 'model.view.ifc') });
         planHost = dxfView ? null : h('div', { class: 'dm-model-host dm-model-plan', 'data-model-plan': '', hidden: true });
         // The filtered elements can follow to the other modes.
-        const classify = isDxf() ? null : ui.button({ label: t('model.classify'), icon: 'tag', title: t('model.classify.hint'), onClick: () => classifyShown().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) });
-        const useBtn = ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.hint'), onClick: async () => {
+        const classify = isDxf() ? null : ui.button({ label: t('model.classify'), icon: 'tag', title: t('model.classify.hint'), 'data-menu-id': 'classify', onClick: () => classifyShown().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) });
+        const useBtn = ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.hint'), 'data-menu-id': 'selection', onClick: async () => {
           const made = await D.require('data/selection').setFromWhere(ds.id, whereSql().replace(/^\s*where\s*/i, ''));
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
         } });
         // The view bar under the 3D view and under a DXF drawing; the drawing keeps its own keys (the bar then answers none of them).
         barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: (handle ? handle.marked().length : (s.selected ? 1 : 0)) + (s.boxMode ? 1 : 0) }) });
         // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar. The head
-        // keeps the model's actions on one line, the most used first, and what does not fit goes under Fler alternativ; the filters
-        // and the view's own controls are a row of their own under it (G8, B-141: the view keeps its room).
+        // (G8, as That Open's and Revit's) shows few things always: Modellera and the state of Ändringar; the rest is in three named
+        // groups, each a menu button over its real buttons kept out of sight (ui/menu itemsOf), so that every button keeps its hook, its
+        // state and its tip. Too narrow, the groups show only their icons (ui/menu overflow). The row under it begins with Vy and Färg
+        // efter, then the filters and the view's own controls (B-141: the view keeps its room; beside the title and the tabs the head
+        // has some 200 px at 1400 x 1000).
+        const menuMod = D.require('ui/menu');
+        const fail = (err) => shell.log(String((err && err.message) || err), 'error');
+        /** A button of a group: a toggle carries `pressed`, kept by syncHead from `on`. */
+        const toggle = (o, on) => { const b = ui.button(Object.assign({ pressed: String(!!on()) }, o)); head.toggles.push([b, on]); return b; };
+        head.toggles = [];
+        head.tools = isDxf() ? null : toggle({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: () => toggleModelTools() }, () => !!modelTools);
+        head.changes = isDxf() ? null : ui.button({ label: t('changes.title'), icon: 'list-checks', variant: 'ghost', title: t('model.head.changes.tip'), 'data-model-changes-status': '', onClick: showChanges });
+        if (head.changes) head.changes.hidden = true;
+        head.color = isDxf() ? null : colorSelect();
+        ghostBtn = null; isolateBtn = null; sectionBtn = null; siteBtn = null;
+        if (!isDxf()) {
+          ghostBtn = ui.button({ label: t('model.filter.ghost'), icon: 'square-dashed', pressed: String(!!s.filter.ghost), title: t('model.filter.ghost.hint'), 'data-model-ghost': '', 'data-menu-id': 'ghost', onClick: () => { s.filter.ghost = !s.filter.ghost; ghostBtn.setAttribute('pressed', String(s.filter.ghost)); applyFilter(); } });
+          isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', title: t('model.isolate.hint'), 'data-toggle': '', 'data-model-isolate': '', 'data-menu-id': 'isolate', onClick: () => toggleIsolate().catch(fail) });
+          sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', title: t('model.section.hint'), 'data-toggle': '', 'data-model-section': '', 'data-menu-id': 'section', onClick: toggleSection });
+          siteBtn = ui.button({ label: t('model.site'), icon: 'map', title: t('model.site.hint'), 'data-toggle': '', 'data-model-site-toggle': '', 'data-menu-id': 'site', onClick: toggleSite });
+        }
+        head.groups = [
+          isDxf() ? null : { id: 'view', icon: 'eye', label: t('model.group.view'), tip: t('model.group.view.tip'), buttons: [sectionBtn, isolateBtn, ghostBtn, siteBtn] },
+          isDxf() ? null : { id: 'review', icon: 'circle-check', label: t('model.group.review'), tip: t('model.group.review.tip'), buttons: [
+            bcfShown() ? toggle({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', 'data-menu-id': 'issues', onClick: toggleIssues }, () => !!issues) : null,
+            toggle({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', 'data-menu-id': 'compare', onClick: toggleCompare }, () => !!compare),
+            ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', 'data-menu-id': 'control-point', onClick: () => newControlPoint().catch(fail) }),
+            ui.button({ label: t('model.open.kontrollera'), icon: 'list-checks', title: t('model.open.kontrollera.tip'), 'data-model-open-kontrollera': '', 'data-menu-id': 'kontrollera', onClick: () => { store.set({ selectedId: ds.id }); shell.activate('kontrollera'); } })] },
+          { id: 'data', icon: 'database', label: t('model.group.data'), tip: t('model.group.data.tip'), buttons: [
+            isDxf() ? null : toggle({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', 'data-menu-id': 'ai', onClick: toggleAi }, () => aiShown),
+            isDxf() ? null : toggle({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', 'data-menu-id': 'place', onClick: togglePlacing }, () => !!placing),
+            isDxf() ? null : toggle({ label: t('model.phases.button'), icon: 'list-ordered', title: t('model.phases.button.hint'), 'data-model-phases-toggle': '', 'data-menu-id': 'phases', onClick: togglePhases }, () => !!phasesPanel),
+            isDxf() ? null : ui.button({ label: t('model.plan.underlays'), icon: 'image', title: t('model.head.underlays.tip'), 'data-model-underlays': '', 'data-menu-id': 'underlays', onClick: openUnderlays }),
+            classify, useBtn, isDxf() ? null : sheetMenu(),
+            ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), 'data-menu-id': 'chart', onClick: saveChart }),
+            isDxf() ? null : ui.button({ label: t('model.drawings'), icon: 'file-output', title: t('model.drawings.tip'), 'data-model-drawings': '', 'data-menu-id': 'drawings', onClick: () => { store.set({ selectedId: ds.id, openModelDrawings: { datasetId: ds.id } }); shell.activate('visualisera'); } }),
+            options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', 'data-menu-id': 'actions', onClick: () => options.onActions() }) : null,
+            options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), 'data-menu-id': 'table', onClick: options.onTable })] },
+        ].filter(Boolean).map((g) => Object.assign(g, { buttons: g.buttons.filter(Boolean) }));
+        const groupEls = head.groups.flatMap((g) => {
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: g.label, icon: g.icon, title: g.tip, 'data-compact': '', 'data-model-group': g.id }));
+          btn.items = () => menuMod.itemsOf(g.buttons);
+          // The group's buttons stay in the page, out of sight: their hooks, states and handlers are the menu's.
+          return [btn, h('div', { hidden: true, 'data-model-group-items': g.id }, ...g.buttons)];
+        });
         const more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': true, variant: 'ghost', title: t('common.more'), 'data-model-more': '', hidden: true }));
         const actionsRow = h('div', { class: 'dm-toolbar dm-view-actions dm-view-actions-fit', 'data-model-actions-row': '' },
-          ...[isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: () => toggleModelTools() }),
-            isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
-            isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
-            isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
-            isDxf() ? null : ui.button({ label: t('model.phases.button'), icon: 'list-ordered', title: t('model.phases.button.hint'), 'data-model-phases-toggle': '', onClick: togglePhases }),
-            isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
-            isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
-            classify, useBtn, isDxf() ? null : sheetMenu(),
-            ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
-            options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
-            options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable }),
-            more].filter(Boolean));
+          ...[head.tools, head.changes ? h('span', { class: 'dm-model-head-changes' }, head.changes) : null, ...groupEls, more].filter(Boolean));
         const controlsRow = h('div', { class: 'dm-toolbar dm-model-controls', role: 'group', 'aria-label': t('model.controls'), 'data-model-controls': '' },
-          ...[selects, search, isDxf() ? null : ghostBtn,
+          ...[isDxf() ? null : viewSelect(), head.color, selects, search,
             // Both views fit from their view bar.
             ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
             // Hela vyn and Avmarkera beside it, as the view bar has them in 3D: the plan has no view bar of its own.
             ui.button({ label: t('model.fit.all'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.all.hint'), 'data-model-fit-all': '', onClick: () => { if (plan) plan.fit(); else fitAll(); } }),
             ui.button({ label: t('viewbar.deselect'), icon: 'x', 'icon-only': true, title: t('model.deselect.hint'), 'data-model-deselect': '', onClick: () => { void selectElement(null, 'bar'); } }),
-            isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
-            isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
-            isDxf() ? null : (siteBtn = ui.button({ label: t('model.site'), icon: 'map', 'icon-only': true, title: t('model.site.hint'), 'data-model-site-toggle': '', onClick: toggleSite })),
             isDxf() ? null : (navEl = navSelect()),
-            isDxf() ? null : viewSelect(),
             isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } }))].flat().filter(Boolean));
         if (headFit) headFit.disconnect();
-        headFit = D.require('ui/menu').overflow(actionsRow, more);
+        headFit = menuMod.overflow(actionsRow, more);
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
           head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
-            actions: actionsRow }),
+            actions: actionsRow, attrs: { class: 'dm-model-head', 'data-model-head': '' } }),
           between: [controlsRow],
           body: h('div', { class: 'dm-model-layout dm-center-fill dm-model-split', 'data-model-split': '' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl),
             ...(dxfView ? [] : structureParts())) }));
         showStructure();
         mountTools();
+        syncHead();
         renderInspector();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
       }
@@ -287,10 +319,13 @@
           showLines: (lines) => { if (handle && handle.setLines) handle.setLines(lines || []); },
           png: () => (handle ? handle.png() : ''),
           marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])),
-          setColors: (groups) => { if (handle) handle.setColors(groups || []); },
+          // The issues colour the model only while Färg efter is Ärenden (or nothing), and their own switch moves the choice there.
+          setColors: (groups) => { if (handle && (s.colorBy === 'issues' || !s.colorBy)) handle.setColors(groups || []); },
+          colored: (on) => { if (on || s.colorBy === 'issues') setColorBy(on ? 'issues' : ''); },
           bounds: boundsOf,
           pictures: picturesOf,
         });
+        if (s.colorBy === 'issues') issues.setColored(true);
         issues.start().catch((err) => shell.log(String((err && err.message) || err), 'error'));
       }
       /** The 3D view's camera for BCF: also in the model's own coordinates, so that other clients put it where the view had it. */
@@ -305,15 +340,86 @@
         return controlPlan.newPoint(ctx, ds, { view: bcfView, png: () => (handle ? handle.png() : ''), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])) });
       }
       /**
-       * The elements' status as colours (data/model-status, T5): on, the status groups replace other colours; off, the issues' colours
-       * come back when the panel shows them.
+       * Färg efter (G8, That Open's lenses): the elements coloured by their status (data/model-status, T5), by a column of the element
+       * table (class, storey, material, classification) or by the issues (their panel opens and colours, BCF), with the palette's
+       * colours and a legend in the inspector. Nothing in the model changes. With none, the issues' colours come back when their panel
+       * shows them.
        */
-      async function applyStatus() {
-        if (!s.statusOn) { s.statusLegend = []; if (handle) handle.setColors(issues && issues.currentColors ? issues.currentColors() : []); return; }
-        const out = await modelStatus.of(ds.id);
-        if (!s.statusOn) return;
-        s.statusLegend = out.legend;
-        if (handle) handle.setColors(out.groups);
+      async function applyColors() {
+        const by = s.colorBy; const id = ds && ds.id;
+        if (!by || by === 'issues' || !id || isDxf()) { s.colorLegend = []; if (handle) handle.setColors(issues && issues.currentColors ? issues.currentColors() : []); return; }
+        const out = by === 'status' ? await modelStatus.of(id) : await modelStatus.byColumn(id, /** @type {any} */ (by));
+        if (s.colorBy !== by || !ds || ds.id !== id) return;
+        s.colorLegend = out.legend.map((l) => ({ key: String(/** @type {any} */ (l).status || /** @type {any} */ (l).value), color: l.color, n: l.n, other: !!(/** @type {any} */ (l).other) }));
+        if (handle && !(s.preview && (s.preview.bytes || s.preview.colors))) handle.setColors(out.groups);
+      }
+      /** The choices of Färg efter: Ärenden only where the issues show (platform/tier). */
+      /** The words of a colour mode: Färga efter status keeps its old key. @param {string} by */
+      const colorKey = (by) => (!by ? 'model.color.off' : by === 'status' ? 'model.status.colors' : 'model.color.' + by);
+      const colorChoices = () => ['', 'status', 'class', 'storey', 'material', 'classification'].concat(bcfShown() ? ['issues'] : []);
+      /** Färg efter in the head: one choice among the colour modes. */
+      function colorSelect() {
+        const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.color'), inline: true, title: t('model.color.hint'), 'data-model-color': '' }));
+        sel.options = colorChoices().map((v) => ({ value: v, label: t(colorKey(v)) }));
+        sel.value = s.colorBy;
+        sel.addEventListener('change', () => setColorBy(sel.value));
+        return sel;
+      }
+      /**
+       * A colour mode chosen (from the head, or from the issues panel's own switch): the issues panel opens for Ärenden and stops
+       * colouring for the others; the legend is drawn again. @param {string} by
+       */
+      function setColorBy(by) {
+        const next = colorChoices().includes(by) ? by : '';
+        const was = s.colorBy;
+        s.colorBy = next;
+        if (head.color && head.color.value !== next) head.color.value = next;
+        if (was === 'issues' && next !== 'issues' && issues && issues.state.colored) issues.setColored(false);
+        if (next === 'issues') { if (issues) { if (!issues.state.colored) issues.setColored(true); } else openIssues(); }
+        return applyColors().then(() => renderInspector()).catch((err) => shell.log(String((err && err.message) || err), 'error'));
+      }
+      /** The head's states drawn anew: Modellera and the groups' toggles pressed or not, and the state of Ändringar (G8). */
+      function syncHead() {
+        for (const [b, on] of head.toggles) { const v = String(!!on()); if (b.getAttribute('pressed') !== v) b.setAttribute('pressed', v); }
+        const el = head.changes;
+        if (!el) return;
+        const st = ai && ai.state;
+        const n = st && st.changeset ? st.changeset.ops.length : 0;
+        el.hidden = !n && !(st && st.preview);
+        if (el.hidden) return;
+        const state = st && st.preview ? 'previewed' : 'draft';
+        el.setAttribute('label', t('model.head.changes', { n: i18n.formatNumber(n) }));
+        el.setAttribute('data-model-changes-status', state);
+        el.tipText = t('model.head.changes.' + state);
+        if (el.btn) el.sync();
+      }
+      /** The status of Ändringar pressed: the card shown in the inspector (a sheet in a narrow window opens) and given the focus. */
+      function showChanges() {
+        if (!ai) return;
+        if (shell.showInspector) shell.showInspector();
+        const card = ai.changesEl;
+        if (card && card.isConnected) {
+          card.scrollIntoView({ block: 'nearest' });
+          if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
+          card.focus({ preventScroll: true });
+        }
+      }
+      /** Underlag in the group Data: the line of underlays under the storey in plan opened; in 3D, the plan of the lowest storey first. */
+      async function openUnderlays() {
+        if (!s.plan) {
+          const first = storeyKeys()[0];
+          if (!first) { ui.toast.show(t('model.head.underlays.none'), { kind: 'info' }); return; }
+          await showPlan(first.key);
+        }
+        const btn = /** @type {any} */ (await new Promise((resolve) => {
+          const t0 = performance.now();
+          const look = () => { const b = planHost && planHost.querySelector('[data-plan-underlays-toggle]'); if (b || performance.now() - t0 > 5000) resolve(b); else setTimeout(look, 50); };
+          look();
+        }));
+        if (!btn) return;
+        if (btn.getAttribute('aria-expanded') !== 'true' && btn.btn) btn.btn.click();
+        const now = planHost && planHost.querySelector('[data-plan-underlays-toggle]');
+        if (now) { now.scrollIntoView({ block: 'nearest' }); const b = /** @type {any} */ (now).btn; if (b) b.focus(); }
       }
       /** Detaljnivå: the smallest parts left out by the graphics card (viz/model-draw setDetail, PLAN AJ); null when the model cannot. */
       function detailPart() {
@@ -341,19 +447,19 @@
         const failed = handle && handle.info && handle.info.failed ? handle.info.failed : 0;
         return h('div', { class: 'dm-stack-xs' }, sel, failed ? h('p', { class: 'dm-help dm-xs', 'data-model-geometry-failed': '', text: t('model.geometry.failed', { n: failed }) }) : null);
       }
-      /** The switch Färga efter status and its legend, in the inspector. */
-      function statusPart() {
-        const sw = /** @type {any} */ (h('dm-switch', { label: t('model.status.colors'), 'data-model-status-colors': '' }));
-        sw.checked = s.statusOn;
-        sw.addEventListener('change', () => { s.statusOn = sw.checked; applyStatus().then(() => renderInspector()).catch((err) => shell.log(String((err && err.message) || err), 'error')); });
-        const legend = s.statusOn ? (s.statusLegend.length ? h('ul', { class: 'dm-model-issues-legend dm-row-wrap' }, s.statusLegend.map((l) => {
-          const swatch = h('span', { class: 'dm-legend-swatch' }); swatch.style.background = l.color;
-          return h('li', { class: 'dm-small', 'data-model-status': l.status }, swatch, h('span', { text: `${i18n.has('model.status.' + l.status) ? t('model.status.' + l.status) : l.status} (${i18n.formatNumber(l.n)})` }));
-        })) : h('p', { class: 'dm-help dm-xs', 'data-model-status-none': '', text: t('model.status.none') })) : null;
-        return h('div', { class: 'dm-stack-xs' }, sw, legend);
+      /** The legend of Färg efter in the inspector (G8): a swatch and the count per value; Ärenden has its own in the issues panel. */
+      function colorPart() {
+        if (!s.colorBy || s.colorBy === 'issues') return null;
+        const by = s.colorBy;
+        const labelOf = (l) => (l.other ? t('model.color.other', { n: i18n.formatNumber(Number(l.key)) }) : by === 'status' && i18n.has('model.status.' + l.key) ? t('model.status.' + l.key) : l.key);
+        return h('div', { class: 'dm-stack-xs', 'data-model-color-legend': by }, h('h4', { text: t(colorKey(by)) }),
+          s.colorLegend.length ? h('ul', { class: 'dm-model-issues-legend dm-row-wrap' }, s.colorLegend.map((l) => {
+            const swatch = h('span', { class: 'dm-legend-swatch' }); swatch.style.background = l.color;
+            return h('li', Object.assign({ class: 'dm-small', 'data-model-color-value': l.other ? '' : l.key }, by === 'status' && !l.other ? { 'data-model-status': l.key } : {}), swatch, h('span', { text: `${labelOf(l)} (${i18n.formatNumber(l.n)})` }));
+          })) : h('p', { class: 'dm-help dm-xs', 'data-model-color-none': '', text: t('model.color.none.' + by) }));
       }
       function toggleIssues() {
-        if (issues) { issues.destroy(); issues = null; if (handle) handle.setColors([]); } else openIssues();
+        if (issues) { issues.destroy(); issues = null; if (s.colorBy === 'issues') setColorBy(''); else if (handle && !s.colorBy) handle.setColors([]); } else openIssues();
         renderInspector();
       }
       /**
@@ -365,7 +471,10 @@
         const hadBytes = !!(s.preview && s.preview.bytes);
         s.preview = preview || null;
         if (isDxf() || !host) return;
-        if (!hadBytes && !(preview && preview.bytes)) { if (handle) handle.setColors(preview && preview.colors ? preview.colors : []); return; }
+        if (!hadBytes && !(preview && preview.bytes)) {
+          if (preview && preview.colors) { if (handle) handle.setColors(preview.colors); } else applyColors().catch((err) => D.log('model-view', err));
+          return;
+        }
         if (handle) { handle.destroy(); handle = null; }
         await drawIfc(++seq);
       }
@@ -506,11 +615,23 @@
       function commands() {
         if (!ds || isDxf() || !slots) return [];
         const mt = D.require('ui/bearbeta/model-tools');
-        return mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({
+        const tools = mt.GROUPS.flatMap(([group, names]) => names.map((name) => ({
           id: 'model-tool:' + name, label: t('model.edit.palette', { tool: t('model.edit.tool.' + name) }), hint: t('model.edit.tool.' + name + '.tip'),
           group: t('palette.group.model'), icon: mt.ICONS[name], keywords: [t('model.edit.group.' + group), t('model.edit.tools')],
           run: () => toggleModelTools((tools) => tools.use(name)),
         })));
+        // The head's groups (G8) as commands too, "Visa: Snitt", so that each is found by its name (G9).
+        const menuMod = D.require('ui/menu');
+        const grouped = head.groups.flatMap((g) => menuMod.itemsOf(g.buttons).filter((it) => !it.separator && !it.disabled).map((it, i) => ({
+          id: `model-head:${g.id}:${it.id || i}`, label: t('model.head.palette', { group: g.label, action: it.label }), hint: it.tip || '',
+          group: t('palette.group.model'), icon: it.icon || 'box', keywords: [g.label], run: () => { if (it.onSelect) it.onSelect(); },
+        })));
+        // Välj lika for the element chosen (B-143: Söka's "select all instances" among the actions): the same class, type, material or storey.
+        const similar = s.selected && facts().geometry !== 'server' ? [['class', 'model.similar.class'], ['type', 'model.similar.type'], ['material', 'model.similar.material'], ['container', 'model.similar.container']].map(([by, key]) => ({
+          id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), hint: t('model.similar.tip'),
+          group: t('palette.group.model'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => shell.log(String((err && err.message) || err), 'error')); },
+        })) : [];
+        return tools.concat(grouped, similar);
       }
       /** The tools' strip and options over the view and their prompt under it, in the view's pane (B-139). */
       function mountTools() {
@@ -640,6 +761,7 @@
       /** The panel Jämför versioner, in the inspector; it colours the model or draws the other version through setPreview. */
       function toggleCompare() {
         if (compare) { compare.destroy(); compare = null; } else compare = D.require('ui/bearbeta/model-compare').create(ctx, ds, { preview: setPreview });
+        syncHead();
         renderInspector();
       }
       function setIsolated(ids) {
@@ -1235,9 +1357,8 @@
           host.appendChild(cube);
           cube.addEventListener('dm-view', (ev) => { if (handle) handle.standardView(ev.detail.view); });
           hd.onView((cam) => { cube.orientation = cam.matrixWorldInverse.elements; });
-          // A new drawing of the same model keeps the issue colours the panel chose.
-          if (issues && issues.currentColors) { const groups = issues.currentColors(); if (groups.length) hd.setColors(groups); }
-          if (s.statusOn) applyStatus().catch((err) => shell.log(String((err && err.message) || err), 'error'));
+          // A new drawing of the same model keeps the colours of Färg efter, or those the issues panel chose; a candidate keeps its own.
+          if (!candidate) applyColors().catch((err) => shell.log(String((err && err.message) || err), 'error'));
           s.error = '';
           // A selection made elsewhere shows here: the walls found in Söka, marked in the model.
           const chosen = D.require('data/selection').whereOf(ds.id);
@@ -1395,6 +1516,7 @@
         const my = seq;
         const f = facts();
         const parts = [];
+        syncHead();
         if (editor && editor.id !== s.selected) closeEditor();
         if (batch && (s.picked.length < 2 || batch.ids !== s.picked.map(Number).sort((x, y) => x - y).join(','))) closeBatch();
         if (isDxf()) {
@@ -1427,7 +1549,7 @@
             onClick: () => party.open(ctx, ds).catch((err) => shell.log(String((err && err.message) || err), 'error')) })));
           // Öppna i FreeCAD and Öppna i Bonsai, when the bridge is connected and lets the app open models (--allow-edit).
           if (f.geometry !== 'server') { const edit = editApps.panel(ctx, ds); if (edit) parts.push(edit); }
-          if (f.geometry !== 'server' && !f.points) parts.push(statusPart());
+          { const legend = f.points ? null : colorPart(); if (legend) parts.push(legend); }
           if (!f.points) { const detailSel = detailPart(); if (detailSel) parts.push(detailSel); }
           if (f.geometry !== 'server' && !f.points && /^IFC/i.test(f.schema || '') && !(s.preview && s.preview.bytes)) parts.push(geometryPart());
         }

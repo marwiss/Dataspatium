@@ -191,9 +191,10 @@
         await view.mark(Number(wall.rowid));
         assert.equal((await view.sheetFile('xlsx')).count, 1, 'the marked element alone');
         view.state.picked = [];
-        // The menu Kalkylark beside Använd som urval.
-        const btn = /** @type {any} */ (await waitFor(() => center.querySelector('[data-model-sheet]'), 5000, 'Kalkylark'));
-        assert.ok(btn.querySelector('button').getAttribute('data-tip'), 'the menu has a tip');
+        // Kalkylark's items in the head's group Data, beside Använd som urval (G8).
+        const btn = /** @type {any} */ (await waitFor(() => center.querySelector('[data-model-group="data"]'), 5000, 'Data'));
+        assert.ok(btn.querySelector('button').getAttribute('data-tip'), 'the group has a tip');
+        assert.ok(center.querySelector('[data-model-group-items="data"] [data-model-sheet]'), 'Kalkylark in the group');
         /** @type {HTMLElement} */ (btn.querySelector('button')).click();
         const list = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu'), 3000, 'the menu'));
         for (const item of ['model-sheet-export', 'model-sheet-export-csv', 'model-sheet-import']) assert.ok(list.querySelector(`[data-menu-item="${item}"]`), item);

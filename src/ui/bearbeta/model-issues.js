@@ -38,7 +38,7 @@
     /**
      * @param {any} ctx shell context
      * @param {any} ds the model dataset
-     * @param {{select: (ids: number[], fit: boolean) => void, view?: () => any, png?: () => string, marked?: () => number[], setColors?: (groups: Array<{color: string, ids: number[]}>) => void, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, connectorId?: string, projectId?: string}} hooks
+     * @param {{select: (ids: number[], fit: boolean) => void, view?: () => any, png?: () => string, marked?: () => number[], setColors?: (groups: Array<{color: string, ids: number[]}>) => void, colored?: (on: boolean) => void, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, connectorId?: string, projectId?: string}} hooks
      *   bounds: elements' box in the model's own metres; pictures: pictures of the model from viewpoints (viz/model-draw pictures)
      */
     function create(ctx, ds, hooks) {
@@ -166,6 +166,8 @@
         if (hooks.setColors) hooks.setColors(out.groups);
       }
       const currentColors = () => s.groups.slice();
+      /** The issues' colours on or off from outside (the model view's Färg efter, G8). @param {boolean} on */
+      function setColored(on) { s.colored = !!on; applyColors(); render(); }
       /** Type, name and storey of the model's elements the issues point at. */
       async function elementInfo() {
         const info = new Map();
@@ -569,7 +571,8 @@
           if (hooks.setColors && inModel.length) {
             const sw = /** @type {any} */ (h('dm-switch', { label: t('issues.colors'), title: t('issues.colors.hint'), 'data-issue-colors': '' }));
             sw.checked = s.colored;
-            sw.addEventListener('change', () => { s.colored = sw.checked; applyColors(); render(); });
+            // The model view's Färg efter follows the switch first, so that the colours are let through (G8).
+            sw.addEventListener('change', () => { s.colored = sw.checked; if (hooks.colored) hooks.colored(s.colored); applyColors(); render(); });
             parts.push(h('div', { class: 'dm-row-wrap' }, sw,
               ui.button({ label: t('issues.chart.save'), icon: 'image', size: 'sm', loading: s.busy === 'chart', title: t('issues.chart.save.hint'), 'data-issue-chart': '', onClick: saveChart })));
             if (s.colored && s.legend.length) {
@@ -631,7 +634,7 @@
       }
       function destroy() { alive = false; clearSnapshot(); if (hooks.setColors) hooks.setColors([]); if (hooks.showLines) hooks.showLines([]); }
 
-      return { el, start, load, choose, newTopic, fileTopics, sendDrafts, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
+      return { el, start, load, choose, newTopic, fileTopics, sendDrafts, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, setColored, destroy, state: s };
     }
 
     return { create, badgeKind };

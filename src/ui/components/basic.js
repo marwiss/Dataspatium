@@ -47,7 +47,8 @@
           else { this.labelEl.textContent = label; this.btn.removeAttribute('aria-label'); if (tip) this.btn.setAttribute('data-tip', tip); else this.btn.removeAttribute('data-tip'); }
         } else if (tip) this.btn.setAttribute('data-tip', tip);
         this.btn.removeAttribute('title');
-        if (this.hasFlag('icon-only')) this.labelEl.hidden = true;
+        // A button that shows only its icon for a while (a group in a narrow head, ui/menu overflow) shows its label again after.
+        this.labelEl.hidden = this.hasFlag('icon-only');
       }
       get label() { return this.getAttribute('label') || this.labelEl?.textContent || ''; }
       set label(v) { this.setAttribute('label', v); }
