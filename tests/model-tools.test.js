@@ -997,6 +997,122 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Tak follows an outline drawn, Bjälklag slopes, Trappa rises between two clicks with its railing and Räcke follows a path (B2, catalogue 1.34.0)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('forms');
+    // A plan seen from above, a pixel a decimetre, nothing to pick or snap to.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null,
+      spaceAt: () => null, snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], types: () => [], add: (name, args) => { const out = writeTools.call(cs, name, args); steps.push([name, args, out]); return out; } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => steps[steps.length - 1];
+    const hint = () => q('[data-model-tools-hint]').textContent;
+    const clicks = (...pts) => { for (const [x, y] of pts) bar.tool.click(x, y, {}); };
+    try {
+      assert.ok(['roof', 'stair', 'railing'].every((x) => tools.GROUPS[0][1].includes(x) && tools.ICONS[x]), 'Tak, Trappa and Räcke under Bygg, each with an icon');
+      // Bjälklag with a slope: the outline closed, then two clicks from where its top lies at the storey toward where it rises.
+      bar.use('slab');
+      set(q('[data-model-tools-slope="kind"]'), 'angle');
+      set(q('[data-model-tools-slope="angle"]'), '3');
+      clicks([0, 0], [40, 0], [40, 30], [0, 30], [0, 0]);
+      assert.equal(hint(), t('model.edit.slope.aim.first'), 'the outline waits for its direction');
+      assert.ok(q('[data-model-tools-finish]'), 'Klar lets go of it');
+      clicks([0, 0]);
+      assert.equal(hint(), t('model.edit.slope.aim.second'));
+      clicks([0, 30]);
+      assert.equal(last()[0], 'create_slab');
+      assert.deepEqual([last()[1].outline, last()[1].slope], [[[0, 0], [4, 0], [4, 3], [0, 3]], { direction: 90, angle: 3, rise: null, at: [0, 0] }], 'a slab rising 3° along y from its first corner: ' + JSON.stringify(last()[1]));
+      assert.deepEqual(cs.ops[cs.ops.length - 1].slope, { direction: 90, angle: 3, rise: null, at: [0, 0] }, 'the write tools keep the slope');
+      set(q('[data-model-tools-slope="kind"]'), 'rise');
+      set(q('[data-model-tools-slope="rise"]'), '0.05');
+      set(q('[data-model-tools-slope="dir"]'), 'angle');
+      set(q('[data-model-tools-slope="direction"]'), '180');
+      clicks([100, 0], [140, 0], [140, 30], [100, 0]);
+      assert.deepEqual(last()[1].slope, { direction: 180, angle: null, rise: 0.05, at: null }, 'a rise toward a direction typed, made as the outline closes');
+      set(q('[data-model-tools-slope="kind"]'), 'none');
+      clicks([200, 0], [240, 0], [240, 30], [200, 0]);
+      assert.ok(!('slope' in last()[1]), 'a level slab has no slope');
+      // Tak: a gable roof over the outline with the core's own ridge, then one turned by a direction typed, then one pointed out.
+      bar.use('roof');
+      assert.equal(hint(), t('model.edit.roof.first'));
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcRoof' }));
+      clicks([0, 100], [60, 100], [60, 140]);
+      assert.equal(hint(), t('model.edit.roof.close'));
+      clicks([0, 140], [0, 100]);
+      assert.deepEqual(last().slice(0, 2), ['create_roof', { storey: 'Plan 1', shape: 'gable', outline: [[0, 10], [6, 10], [6, 14], [0, 14]], pitch: 30, overhang: 0.4, thickness: 0.25, ridge: null, base: null, name: null, type: null, direction: null }], 'a gable roof: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-roof="dir"]'), 'angle');
+      set(q('[data-model-tools-roof="direction"]'), '45');
+      set(q('[data-model-tools-roof="base"]'), '2.7');
+      clicks([100, 100], [160, 100], [160, 140], [100, 100]);
+      assert.deepEqual([last()[1].direction, last()[1].base, last()[1].outline.length], [45, 2.7, 3], 'its ridge at 45° over a triangle, the eaves 2.7 m up');
+      assert.equal(cs.ops[cs.ops.length - 1].direction, 45);
+      set(q('[data-model-tools-roof="shape"]'), 'hip');
+      assert.ok(!q('[data-model-tools-roof="dir"]'), 'a hip roof has no direction');
+      clicks([200, 100], [260, 100], [260, 140], [200, 140], [200, 100]);
+      assert.deepEqual([last()[1].shape, last()[1].direction], ['hip', null]);
+      set(q('[data-model-tools-roof="shape"]'), 'shed');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-roof="pitch"]')).value, '10', 'a shed roof starts at 10°');
+      set(q('[data-model-tools-roof="dir"]'), 'pick');
+      clicks([300, 100], [360, 100], [360, 140], [300, 140], [300, 100]);
+      assert.equal(hint(), t('model.edit.roof.aim.first'));
+      clicks([300, 100], [300, 140]);
+      assert.deepEqual([last()[1].shape, last()[1].pitch, last()[1].direction], ['shed', 10, 90], 'a shed roof falling the way pointed out');
+      set(q('[data-model-tools-roof="shape"]'), 'flat');
+      assert.ok(!q('[data-model-tools-roof="pitch"]'), 'a flat roof has no pitch');
+      // Trappa: straight from the first click to the second, the risers found by the core, with handrails on both sides.
+      bar.use('stair');
+      assert.equal(hint(), t('model.edit.stair.first'));
+      assert.ok(!q('[data-model-tools-stair="railheight"]'), 'no railing, no height for it');
+      set(q('[data-model-tools-stair="rail"]'), 'both');
+      set(q('[data-model-tools-stair="max"]'), '0.17');
+      clicks([0, 200]);
+      assert.equal(hint(), t('model.edit.stair.second'));
+      const before = cs.ops.length;
+      clicks([0, 245]);
+      const made = steps.slice(-2);
+      assert.deepEqual(made[0].slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcStair', predefined_type: null, type: null, name: null, at: [0, 20], z: 0, rotation: null, shape: null,
+        stair: { risers: null, riser_height: null, tread_length: null, width: 1, thickness: null, landing: null, turn: null, first: null, angle: null, rise: null, max_riser: 0.17, end: [0, 24.5] }, part_of: null, host: null }], 'a straight stair: ' + JSON.stringify(made[0][1]));
+      assert.deepEqual([made[1][0], made[1][1].ifc_class, made[1][1].part_of, made[1][1].railing], ['create_element', 'IfcRailing', made[0][2].ref, { path: null, height: 0.9, rail: 0.04, spacing: null, panel: null, sides: 'both', inset: 0.05 }], 'its handrails along it: ' + JSON.stringify(made[1][1]));
+      assert.deepEqual(cs.ops.slice(before).map((op) => [op.ifc_class, op.stair ? op.stair.end : null, op.railing ? op.railing.sides : null]), [['IfcStair', [0, 24.5], null], ['IfcRailing', null, 'both']], 'the write tools took both');
+      // Ångra steg takes the railing back with the stair.
+      /** @type {any} */ (q('[data-model-tools-undo]')).click();
+      assert.equal(cs.ops.length, before, 'the stair and its railing went together');
+      // A stair turning a half to the left rises from the first click toward the second.
+      set(q('[data-model-tools-stair="rail"]'), 'none');
+      set(q('[data-model-tools-stair="turn"]'), 'backleft');
+      set(q('[data-model-tools-stair="landing"]'), '1.2');
+      clicks([100, 200]);
+      assert.equal(hint(), t('model.edit.stair.toward'));
+      clicks([140, 200]);
+      assert.deepEqual([last()[1].rotation, last()[1].stair.turn, last()[1].stair.angle, last()[1].stair.end, last()[1].stair.landing], [0, 'left', 180, null, 1.2], 'a half-turn stair: ' + JSON.stringify(last()[1]));
+      // Räcke: along a path; the last point again ends it open, the first again closes it round.
+      bar.use('railing');
+      assert.equal(hint(), t('model.edit.railing.first'));
+      set(q('[data-model-tools-railing="panel"]'), '0.01');
+      clicks([0, 300], [40, 300]);
+      assert.equal(hint(), t('model.edit.railing.next'));
+      clicks([40, 340], [40, 340]);
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, stair: null,
+        railing: { path: [[0, 30], [4, 30], [4, 34]], height: 1.1, rail: 0.05, spacing: 1.2, panel: 0.01 }, part_of: null, host: null }], 'a railing along the path: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-railing="predefined"]'), 'BALUSTRADE');
+      clicks([100, 300], [130, 300], [130, 330]);
+      assert.equal(hint(), t('model.edit.railing.close'));
+      clicks([100, 300]);
+      assert.deepEqual([last()[1].predefined_type, last()[1].railing.path], ['BALUSTRADE', [[10, 30], [13, 30], [13, 33], [10, 30]]], 'closed round');
+      clicks([200, 300], [230, 300]);
+      bar.tool.key(/** @type {any} */ ({ key: 'Enter', preventDefault() {} }));
+      assert.deepEqual(last()[1].railing.path, [[20, 30], [23, 30]], 'Enter ends it open');
+      assert.deepEqual(steps.filter((x) => x[2].error).map((x) => [x[0], x[2].error]), [], 'no step refused');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');

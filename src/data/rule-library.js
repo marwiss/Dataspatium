@@ -21,7 +21,16 @@
  * - in a building with more than ten storeys there is more than one lift (BFS 2024:12 2 kap. 5 § third paragraph), against the
  *   building's lifts: it applies only to such buildings (`when`), and is neither IDS nor an IfcMetric;
  * - the car of a firefighting lift has a free measure of at least 1.1 x 2.1 m (BFS 2024:7 2 kap. 43 §), against the lifts whose
- *   Pset_TransportElementElevator.FireFightingLift is true: the short side at least 1.1 m and (`also`) the long side at least 2.1 m.
+ *   Pset_TransportElementElevator.FireFightingLift is true: the short side at least 1.1 m and (`also`) the long side at least 2.1 m;
+ * - the free height in stairs is at least 2.00 m (BFS 2024:9 2 kap. 25 §), against the least Pset_StairFlightCommon.Headroom of a
+ *   stair's flights;
+ * - openings between the treads of a stair are at most 100 mm (BFS 2024:9 2 kap. 6 §), against the highest riser of its flights:
+ *   a riser no higher than that leaves no larger opening, and above it the opening depends on whether the risers are closed, which
+ *   the model does not say, so a person judges (`soft`: past the limit is to judge, not a failure);
+ * - stairs have handrails on both sides (BFS 2024:9 2 kap. 12 §), against the runs of the railings that are parts of the stair;
+ *   one is enough where a second is not needed, and a handrail may be modelled apart from the stair, so fewer than two is to judge.
+ * The new rules give no measure for a step's rise or going, so no rule tries them; the guards where young children can be
+ * (2 kap. 11 §) are information on the card, since the model does not say where children are.
  * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
  * says so, and every finding is a support, not a decision. Nothing in the model changes.
  */
@@ -45,8 +54,9 @@
      * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule. `unless` names a count in the
      * measures that meets the rule whatever the value (a building's lifts), and `when` the elements the rule applies to (a field over
      * a number: buildings with more than ten storeys), and `also` further measures of the same element that must meet their bounds
-     * too (a lift car's long side); a rule with any of them is not written as IDS or as an IfcMetric.
-     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, when?: {field: string, over: number}, also?: Array<{value: string, min?: number, max?: number}>, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * too (a lift car's long side); a rule with any of them is not written as IDS or as an IfcMetric. `soft` makes a value past the
+     * limit one for a person to judge, where the model may not show all that the section asks (closed risers, a handrail apart).
+     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts'|'stairs', soft?: boolean, value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, when?: {field: string, over: number}, also?: Array<{value: string, min?: number, max?: number}>, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
       { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
@@ -56,6 +66,9 @@
       { id: 'lift-size', measure: 'lifts', value: 'short_side', unit: 'm', property: 8, min: 1.1, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'Hissen ska ha ett fritt utrymme med en kortsida på minst 1 100 mm', written: '2026-12-07' },
       { id: 'lifts-tall', measure: 'buildings', value: 'lifts', unit: 'count', property: 8, min: 2, when: { field: 'storeys', over: 10 }, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'I en byggnad som har fler än tio plan ska byggnadens användare ha tillgång till mer än en personhiss', written: '2026-12-07' },
       { id: 'firelift-car', measure: 'lifts', value: 'short_side', unit: 'm', property: 2, min: 1.1, also: [{ value: 'long_side', min: 2.1 }], when: { field: 'firefighting', over: 0 }, regulation: BFS_2024_7, paragraph: '2-43', section: '2 kap. 43 §', quote: 'Hisskorg i räddningshiss ska ha ett fritt mått på minst 1,1 x 2,1 meter', written: '2026-12-07' },
+      { id: 'stair-headroom', measure: 'stairs', value: 'headroom', unit: 'm', property: 4, min: 2, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter i utrymningspassager, trappor', written: '2026-12-19' },
+      { id: 'stair-openings', measure: 'stairs', value: 'riser_height', unit: 'm', property: 4, max: 0.1, soft: true, regulation: BFS_2024_9, paragraph: '2-6', section: '2 kap. 6 §', quote: 'Öppningar mellan plansteg i trappor ska vara högst 100 mm', written: '2026-12-19' },
+      { id: 'stair-handrails', measure: 'stairs', value: 'handrails', unit: 'count', property: 4, min: 2, soft: true, regulation: BFS_2024_9, paragraph: '2-12', section: '2 kap. 12 §', quote: 'Trappor och ramper ska ha ledstänger på båda sidor som stöd för balansen', written: '2026-12-19' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -67,8 +80,9 @@
       if (rule.unless && element && Number(element[rule.unless]) > 0) return 'ok';
       if (v === null || v === undefined || !Number.isFinite(Number(v))) return 'unknown';
       const x = Number(v);
-      if (rule.max !== undefined) return x > rule.max + TOLERANCE ? 'fail' : 'ok';
-      if (rule.min !== undefined && x < rule.min - TOLERANCE) return 'fail';
+      const past = rule.soft ? 'warn' : 'fail';
+      if (rule.max !== undefined) return x > rule.max + TOLERANCE ? past : 'ok';
+      if (rule.min !== undefined && x < rule.min - TOLERANCE) return past;
       if (rule.judge !== undefined && x < rule.judge - TOLERANCE) return 'warn';
       return 'ok';
     }
@@ -85,7 +99,7 @@
     /**
      * The rules tried on a model's measures: per rule its status (the worst of its elements; `none` when the model has nothing it
      * applies to), the count per status and the elements, worst first.
-     * @param {{ramps?: any[], doors?: any[], buildings?: any[], lifts?: any[]}} measures the wheel's answer
+     * @param {{ramps?: any[], doors?: any[], buildings?: any[], lifts?: any[], stairs?: any[]}} measures the wheel's answer
      * @returns {Array<{rule: any, status: string, counts: Record<string, number>, items: Array<{guid: string, label: string, value: number|null, status: string}>}>}
      */
     function evaluate(measures) {
@@ -140,8 +154,9 @@
       const key = sectionKey(ref.paragraph);
       const found = RULES.filter((r) => r.regulation.forfattning === String(ref.regulation).trim() && sectionKey(r.paragraph) === key);
       if (found.length > 1 && text) {
+        // The longest quote that stands in the text: a stair's free height quotes more of 2 kap. 25 § than a door's.
         const said = words(text);
-        const by = found.find((r) => said.includes(words(r.quote)));
+        const by = found.filter((r) => said.includes(words(r.quote))).sort((a, b) => b.quote.length - a.quote.length)[0];
         if (by) return by;
       }
       return found[0] || null;

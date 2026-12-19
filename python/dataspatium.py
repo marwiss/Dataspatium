@@ -4267,7 +4267,11 @@ def _ifc_rule_measures(model):
     its building area (`footprint`, Qto_BuildingBaseQuantities.FootPrintArea in m²), OccupancyType and FireProtectionClass of
     Pset_BuildingCommon; and per lift the shorter of Pset_TransportElementElevator's ClearWidth
     and ClearDepth (`short_side`), the longer (`long_side`) and whether it is a firefighting lift (`firefighting`, 1 when
-    FireFightingLift is true). A value the model does not give is None; nothing is guessed from the geometry."""
+    FireFightingLift is true); per stair (IfcStair) the least Headroom of its flights' Pset_StairFlightCommon (`headroom`), their
+    highest RiserHeight (`riser_height`, Pset_StairCommon's where the flights lack it) and its handrails (`handrails`): per railing
+    among the stair's parts the curves of its 'Axis' representation (a railing along both sides of a stair is one IfcRailing with
+    one walking line per side, as create_element makes it), at least one. A value the model does not give is None; nothing is
+    guessed from the geometry."""
     import math
     import ifcopenshell.util.element
     import ifcopenshell.util.unit
@@ -4368,7 +4372,41 @@ def _ifc_rule_measures(model):
                           "footprint": round(foot * area, 2) if foot is not None else None,
                           "occupancy": str(common.get("OccupancyType") or "") or None,
                           "fire_class": str(common.get("FireProtectionClass") or "") or None})
-    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings, "lifts": cars}
+    def parts(e, seen=0):
+        out = []
+        for rel in getattr(e, "IsDecomposedBy", None) or []:
+            for p in rel.RelatedObjects or []:
+                out.append(p)
+                if seen < 5:
+                    out += parts(p, seen + 1)
+        return out
+
+    def runs(railing):
+        n = 0
+        for rep in getattr(getattr(railing, "Representation", None), "Representations", None) or []:
+            if rep.RepresentationIdentifier == "Axis":
+                n += sum(1 for item in rep.Items or [] if item.is_a("IfcCurve"))
+        return max(1, n)
+
+    stairs = []
+    for stair in model.by_type("IfcStair"):
+        inside = parts(stair)
+        flights = [p for p in inside if p.is_a("IfcStairFlight")]
+        common = ifcopenshell.util.element.get_pset(stair, "Pset_StairCommon") or {}
+        heads, risers = [], []
+        for f in flights:
+            ps = ifcopenshell.util.element.get_pset(f, "Pset_StairFlightCommon") or {}
+            if number(ps.get("Headroom")) is not None:
+                heads.append(number(ps.get("Headroom")))
+            if number(ps.get("RiserHeight")) is not None:
+                risers.append(number(ps.get("RiserHeight")))
+        if not risers and number(common.get("RiserHeight")) is not None:
+            risers.append(number(common.get("RiserHeight")))
+        stairs.append({"guid": stair.GlobalId, "label": label(stair), "flights": len(flights),
+                       "headroom": round(min(heads) * length, 4) if heads else None,
+                       "riser_height": round(max(risers) * length, 4) if risers else None,
+                       "handrails": sum(runs(p) for p in inside if p.is_a("IfcRailing"))})
+    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings, "lifts": cars, "stairs": stairs}
 
 
 def _ifc_rule_measures_file(in_file, out_file):

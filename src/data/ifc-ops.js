@@ -260,13 +260,14 @@
     }
     /**
      * What the rule library measures in the model (data/rule-library, the card Regler med paragraf; the wheel's
-     * `_ifc_rule_measures`): the ramp flights' slopes and clear widths and the doors' widths and heights, in metres. Python starts as
-     * for basicsOf; the dataset is untouched. @param {string} datasetId @returns {Promise<{ramps: any[], doors: any[]}>}
+     * `_ifc_rule_measures`): the ramp flights' slopes and clear widths, the doors' widths and heights, the buildings, the lifts and
+     * the stairs' headroom, risers and handrails, in metres. Python starts as for basicsOf; the dataset is untouched.
+     * @param {string} datasetId @returns {Promise<{ramps: any[], doors: any[], buildings?: any[], lifts?: any[], stairs?: any[]}>}
      */
     async function ruleMeasuresOf(datasetId) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      return (await (await bridge()).runIfcRuleMeasures(await handle.engine.export())) || { ramps: [], doors: [], buildings: [], lifts: [] };
+      return (await (await bridge()).runIfcRuleMeasures(await handle.engine.export())) || { ramps: [], doors: [], buildings: [], lifts: [], stairs: [] };
     }
     /**
      * The measures edit_element reads of elements, for the read tool get_parameters (python/ `_ChangeSet.parameters`): per element

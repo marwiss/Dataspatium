@@ -8,6 +8,8 @@
  * says that it is a support and that a person says which doors and ramps a section applies to. *Som IDS-fil* makes the rules an IDS
  * dataset (data/rule-library toIds), one specification per rule named by its section, and *Gör kontrollpunkter* makes a control
  * point per rule that found elements (data/control-plan fromRules). Nothing in the model's file changes, except on *Skriv i modellen*.
+ * With stairs in the model the card adds what BFS 2024:9 2 kap. 11 § asks of guards where young children can be, as information:
+ * the model does not say where children are.
  * *Byggnadsklass* (PLAN 30 c) gives each building its class Br0–Br3 of the fire rules (data/fire-class) from its storeys above and
  * below ground and its building area as the wheel reads them, which the person can change, and from what the person says: whether
  * it is a one- or two-dwelling house or a complementary building to one, whether people stay on the top storey, and how many
@@ -165,6 +167,8 @@
           st.ids && st.ids.id ? h('p', { class: 'dm-help dm-xs', 'data-rules-ids-done': st.ids.id, text: t('rulelib.ids.done', { name: st.ids.name }) }) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-rules-error': '', text: st.error }) : null,
           st.results ? st.results.map(rulePart) : null,
+          // The guards where young children can be (2 kap. 11 §): information when the model has stairs, never a finding.
+          st.results && st.results.some((r) => r.rule.measure === 'stairs' && r.items.length) ? h('p', { class: 'dm-help dm-xs', 'data-rules-guards': '', text: t('rulelib.stairs.guards') }) : null,
           classPart(),
           st.results && st.results.some((r) => r.items.length) ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.points'), icon: 'square-check', size: 'sm', variant: 'ghost',
             loading: !!(st.points && st.points.busy), title: t('rulelib.points.hint'), 'data-rules-points': '', onClick: toPoints })) : null,
