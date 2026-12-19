@@ -23,7 +23,9 @@
  * and copy_building: checked, numbered and described here, and with the real Pyodide a pad laid flat with a slope round it within
  * the plot, a neighbour with a gable roof, a garage of a mesh in its building, and a building copied, mirrored. Since core 1.36.0
  * (catalogue 1.32.0) also remove_psets, tidy_owner_history, tidy_relations and set_material's rename and description: checked and
- * described here (tests/ifc-native.test.js applies them with the real Pyodide). Own test data only.
+ * described here (tests/ifc-native.test.js applies them with the real Pyodide). Since core 1.37.0 (catalogue 1.33.0) also
+ * create_drawing, update_drawing, remove_drawing and set_material_style: checked, rebased, named by GlobalIds and described here
+ * (tests/model-sheets.test.js writes the app's drawings with the real Pyodide). Own test data only.
  */
 (function () {
   'use strict';
@@ -1150,6 +1152,91 @@
         assert.deepEqual(lines.slice(2, 5), [say('ai.change.tidy_owner_history'), say('ai.change.tidy_owner_history.anonymise'), say('ai.change.tidy_relations')], code);
         assert.equal(lines[5], say('ai.change.set_material', { material: 'Betong C30/37', facts: say('ai.change.set_material.rename', { name: 'Betong' }) + ', ' + say('ai.change.set_material.description', { description: 'C30/37 XC4' }) }), code + ': ' + lines[5]);
         assert.equal(lines[6], say('ai.change.set_material', { material: 'Betong', facts: say('ai.change.set_material.nodescription') }), code + ': ' + lines[6]);
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: create_drawing, update_drawing, remove_drawing and set_material_style are checked as the core checks them, a drawing\'s members and labels name elements as ids do (catalogue 1.33.0)', async (assert) => {
+    const cs = withWall('drawings-1-33');
+    const refused = refusedBy(cs);
+    const camera = { location: [2, 0, 1.2], axis: [0, 0, -1], ref_direction: [1, 0, 0] };
+    const volume = { width: 8, height: 6, near: 0, far: 1.2 };
+    const plan = { name: 'Plan 1, 1:100', identification: null, target_view: 'plan_view', target_scale: 100, camera, volume, storey: 'Plan 1', members: null,
+      labels: [{ element: 'new-1', text: 'V1', position: [2, -0.5, 1.2], extent: [0.4, 0.25] }, { text: 'Norr', position: [2, 3, 1.2], extent: [0.6, 0.25] }],
+      sheet: { identification: 'A-40-1-101', name: 'Planer', revision: 'A', status: 'draft' } };
+    const made = writeTools.call(cs, 'create_drawing', plan);
+    assert.ok(made.ok && made.ref === 'new-2', 'a drawing has a ref: ' + JSON.stringify(made));
+    assert.deepEqual(writeTools.toWheel(cs)[2], { tool: 'create_drawing', name: 'Plan 1, 1:100', target_view: 'PLAN_VIEW', target_scale: 100, camera, volume, storey: 'Plan 1',
+      labels: [{ element: 'new-1', text: 'V1', position: [2, -0.5, 1.2], extent: [0.4, 0.25] }, { text: 'Norr', position: [2, 3, 1.2], extent: [0.6, 0.25] }],
+      sheet: { identification: 'A-40-1-101', name: 'Planer', revision: 'A', status: 'DRAFT' } }, 'only what is given, the view and status in capitals');
+    assert.ok(writeTools.CREATES.includes('create_drawing') && writeTools.DELETES.includes('remove_drawing'), 'a create, and its removal a deletion');
+    assert.ok(writeTools.call(cs, 'update_drawing', { id: 'new-2', target_scale: 50, members: [], labels: [] }).ok);
+    assert.deepEqual(writeTools.toWheel(cs)[3], { tool: 'update_drawing', id: 'new-2', target_scale: 50, members: [], labels: [] }, '[] removes the members and the labels');
+    assert.ok(writeTools.call(cs, 'update_drawing', { id: 'Plan 1, 1:100', name: 'Plan 1', members: ['new-1', 12, 'new-1'] }).ok && JSON.stringify(cs.ops[4].members) === JSON.stringify(['new-1', 12]), 'by its name, each member once');
+    assert.ok(writeTools.call(cs, 'remove_drawing', { id: GUID, confirm: true }).ok);
+    assert.equal(writeTools.summary(cs).deletes, 1, 'removing a drawing is a deletion the person confirms again');
+    assert.ok(writeTools.call(cs, 'set_material_style', { material: 'Betong', target_view: null, target_scale: null, curve: { colour: '#000000', width: 0.5 }, hatching: [{ angle: 45, spacing: 1.6, colour: '#000000', width: 0.13 }], fill: null, remove: null }).ok);
+    assert.deepEqual(writeTools.toWheel(cs)[6], { tool: 'set_material_style', material: 'Betong', curve: { colour: '#000000', width: 0.5 }, hatching: [{ angle: 45, spacing: 1.6, colour: '#000000', width: 0.13 }] }, 'only what is given');
+    assert.ok(writeTools.call(cs, 'set_material_style', { material: 'Betong', target_view: 'SECTION_VIEW', target_scale: 50, remove: true }).ok && cs.ops[7].remove === true);
+    const ops = cs.ops.length;
+    for (const [name, args, words] of [
+      ['create_drawing', Object.assign({}, plan, { name: 'plan 1, 1:100' }), 'makes a drawing named'], ['create_drawing', Object.assign({}, plan, { name: 'A/B' }), 'slash'],
+      ['create_drawing', Object.assign({}, plan, { name: null }), 'name is required'], ['create_drawing', Object.assign({}, plan, { name: 'X', target_view: 'TOP_VIEW' }), 'target_view must be'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', target_scale: 0 }), 'target_scale'], ['create_drawing', Object.assign({}, plan, { name: 'X', target_scale: 200000 }), 'target_scale'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', camera: null }), 'camera is required'], ['create_drawing', Object.assign({}, plan, { name: 'X', camera: { location: [0, 0, 0], axis: [0, 0, 0], ref_direction: [1, 0, 0] } }), 'must not be [0, 0, 0]'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', camera: { location: [0, 0, 0], axis: [0, 0, -1], ref_direction: [0, 0, 2] } }), 'along the view direction'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', volume: { width: 8, height: 6, near: 2, far: 1 } }), 'volume.far more than near'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', volume: { width: 20000, height: 6, near: 0, far: 1 } }), 'at most 10000 m'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', labels: [{ text: ' ', position: [0, 0, 0], extent: [1, 1] }] }), 'text is required'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', labels: [{ text: 'a', position: [0, 0], extent: [1, 1] }] }), 'position must be [x, y, z]'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', labels: [{ text: 'a', position: [0, 0, 0], extent: [1, 0] }] }), 'extent must be'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', labels: [{ element: 'new-9', text: 'a', position: [0, 0, 0], extent: [1, 1] }] }), 'not a ref'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', labels: [{ element: 'new-2', text: 'a', position: [0, 0, 0], extent: [1, 1] }] }), 'is a drawing'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', members: ['new-2'] }), 'is a drawing'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', sheet: { identification: 'A', name: 'B', status: 'DONE' } }), 'sheet.status must be'],
+      ['create_drawing', Object.assign({}, plan, { name: 'X', sheet: { identification: 'A' } }), 'name is required'],
+      ['update_drawing', { id: 'new-2' }, 'nothing to change'], ['update_drawing', { id: 'new-1', target_scale: 50 }, 'not a drawing'], ['update_drawing', { id: null, target_scale: 50 }, 'id names the drawing'],
+      ['remove_drawing', { id: 'new-2' }, 'needs confirm: true'], ['remove_drawing', { id: 'new-1', confirm: true }, 'not a drawing'],
+      ['set_material_style', { material: 'Betong' }, 'give curve, hatching or fill'], ['set_material_style', { material: 'Betong', target_scale: 50, fill: '#ffffff' }, 'target_scale needs a target_view'],
+      ['set_material_style', { material: 'Betong', fill: 'red' }, 'colour #rrggbb'], ['set_material_style', { material: 'Betong', curve: { colour: '#000000', width: 11 } }, 'at most 10'],
+      ['set_material_style', { material: 'Betong', hatching: Array.from({ length: 5 }, () => ({ angle: 0, spacing: 1, colour: '#000000', width: 0.1 })) }, 'at most four'],
+      ['set_material_style', { material: 'Betong', remove: true, fill: '#ffffff' }, 'leave curve, hatching and fill null'], ['set_material_style', { material: null, fill: '#ffffff' }, 'material is required']]) {
+      assert.ok(refused(name, args).includes(words), `${name} ${words}: ${refused(name, args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // Steps made elsewhere (Python, the drawing form) count their refs from their own first step: members and labels' elements too.
+    const moved = writeTools.rebase({ id: 'new-1', members: ['new-1', 12], labels: [{ element: 'new-2', text: 'a', position: [0, 0, 0], extent: [1, 1] }, { text: 'b', position: [0, 0, 0], extent: [1, 1] }] }, 3);
+    assert.deepEqual([moved.id, moved.members, moved.labels.map((l) => l.element)], ['new-4', ['new-4', 12], ['new-5', undefined]], 'rebased');
+    const swapped = writeTools.withGuids([{ tool: 'update_drawing', id: 12, members: [12, 'new-1'], labels: [{ element: 12, text: 'a', position: [0, 0, 0], extent: [1, 1] }, { text: 'b', position: [0, 0, 0], extent: [1, 1] }] }], (id) => (id === 12 ? GUID : null));
+    assert.deepEqual([swapped[0].id, swapped[0].members, swapped[0].labels.map((l) => l.element)], [GUID, [GUID, 'new-1'], [GUID, undefined]], 'named by their GlobalIds for a server');
+    return 'ok';
+  });
+
+  test('ai class: drawings and a material\'s style are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withWall('drawings-1-33-languages');
+    const camera = { location: [2, 0, 1.2], axis: [0, 0, -1], ref_direction: [1, 0, 0] };
+    const calls = [['create_drawing', { name: 'Plan 1', target_view: 'PLAN_VIEW', target_scale: 100, camera, volume: { width: 8, height: 6, near: 0, far: 1.2 }, storey: 'Plan 1', labels: [{ element: 'new-1', text: 'V1', position: [2, -0.5, 1.2], extent: [0.4, 0.25] }], sheet: { identification: 'A-101', name: 'Planer' } }],
+      ['update_drawing', { id: 'new-2', name: 'Plan 1 rivning', members: [], labels: [] }], ['remove_drawing', { id: 'new-2', confirm: true }],
+      ['set_material_style', { material: 'Betong', curve: { colour: '#000000', width: 0.5 }, hatching: [{ angle: 45, spacing: 1.6, colour: '#000000', width: 0.13 }] }],
+      ['set_material_style', { material: 'Betong', target_view: 'SECTION_VIEW', target_scale: 50, remove: true }]];
+    for (const [name, args] of calls) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        const say = (key, p) => i18n.t(key, p);
+        assert.ok(lines[0].startsWith('new-2 ') && lines[0].includes('1:100') && lines[0].includes('A-101 Planer') && lines[0].includes(say('ai.change.drawing.labels', { n: 1 })), code + ': ' + lines[0]);
+        assert.ok(lines[1].includes('Plan 1 rivning') && lines[1].includes(say('ai.change.drawing.members.none')) && lines[1].includes(say('ai.change.drawing.labels.none')), code + ': ' + lines[1]);
+        assert.equal(lines[2], say('ai.change.remove_drawing', { id: 'new-2' }));
+        assert.ok(lines[3].includes('Betong') && lines[3].includes(say('ai.change.set_material_style.every')) && lines[3].includes('0.5 mm'), code + ': ' + lines[3]);
+        assert.ok(lines[4].includes('1:50') && lines[4].includes(say('ai.change.drawing.view.section_view')), code + ': ' + lines[4]);
         seen.push(lines.join(' | '));
       }
       assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));

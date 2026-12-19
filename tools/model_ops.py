@@ -87,6 +87,10 @@ SV = {
     "remove_psets": "Tar bort egenskapsuppsättningar med givna namn, som ett programs egna när innehållet står på IFC:s sätt.",
     "tidy_owner_history": "Slår ihop likadana ägarhistoriker, program, personer och organisationer, och avidentifierar personerna om så önskas.",
     "tidy_relations": "Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet.",
+    "create_drawing": "Lagrar en plan, sektion eller fasad i modellen på IFC:s sätt: kamera, vyvolym, skala, etiketter och ritningsblad.",
+    "update_drawing": "Ändrar en ritning på plats med samma GlobalId: namn, vy, skala, kamera, volym, våning, element, etiketter eller blad.",
+    "remove_drawing": "Tar bort en ritning med dess etiketter, grupp, dokument och plats på ett blad; elementen den visar står kvar.",
+    "set_material_style": "Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffering och fyllnad.",
 }
 WORDS = {
     "sv": {

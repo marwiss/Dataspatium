@@ -64,6 +64,10 @@
  * histories, applications and people and with anonymise makes the people the neutral user, and tidy_relations takes a part out of a
  * spatial container of its own; each needs confirm: true like delete_elements and purge_unused, and remove_psets counts as a deletion.
  * set_material takes rename and description, so that a specification written into a material's name moves into its description.
+ * Since catalogue 1.33.0 (core 1.37.0) the drawings as IFC holds them: create_drawing stores a plan, section or elevation with its
+ * camera, view volume, scale, labels and sheet, with a ref; update_drawing changes one in place and remove_drawing removes one (confirm
+ * true, a deletion); set_material_style gives a material its outline, hatching and fill where a drawing cuts it. A drawing's
+ * members and its labels' elements name elements by id, GlobalId or ref, as ids do (rebase, withGuids).
  */
 (function () {
   'use strict';
@@ -78,7 +82,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building', 'create_drawing'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     /**
      * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
@@ -150,7 +154,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to', 'building'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to', 'building', 'members'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -163,6 +167,7 @@
       for (const key of REF_KEYS) if (key in out) out[key] = Array.isArray(out[key]) ? out[key].map(shift) : shift(out[key]);
       if (Array.isArray(out.designations)) out.designations = out.designations.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: shift(d.id) }) : d));  // set_reference_designation's
       if (Array.isArray(out.items)) out.items = out.items.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: shift(d.id) }) : d));  // set_attributes's
+      if (Array.isArray(out.labels)) out.labels = out.labels.map((d) => (d && typeof d === 'object' && 'element' in d ? Object.assign({}, d, { element: shift(d.element) }) : d));  // a drawing's
       return out;
     }
     const err = (message) => ({ error: message });
@@ -1887,8 +1892,185 @@
         case 'create_existing_building': return existingBuildingOp(cs, a);
         case 'create_property_line': return propertyLineOp(a);
         case 'copy_building': return copyBuildingOp(cs, a);
+        case 'create_drawing': return drawingOp(cs, a, false);
+        case 'update_drawing': return drawingOp(cs, a, true);
+        case 'remove_drawing': {
+          const id = drawingId(cs, a.id);
+          if (a.confirm !== true) throw new Error('removing a drawing needs confirm: true, and only when the person asked for it in this conversation');
+          return { tool: name, id, confirm: true };
+        }
+        case 'set_material_style': return materialStyleOp(a);
         default: throw new Error(`unknown tool ${name}`);
       }
+    }
+    const DRAWING_VIEWS = ENUMS.drawing_views;
+    const DOCUMENT_STATUSES = ENUMS.document_statuses;
+    /** Three numbers [x, y, z]. */
+    function vector3(v, key) {
+      if (!Array.isArray(v) || v.length !== 3 || v.some((x) => !finite(x))) throw new Error(`${key} must be [x, y, z] in metres`);
+      return [v[0], v[1], v[2]];
+    }
+    /** A drawing's view (target_view): one of DRAWING_VIEWS, in capitals. */
+    function viewOf(v) {
+      const view = String(v).trim().toUpperCase();
+      if (!DRAWING_VIEWS.includes(view)) throw new Error(`target_view must be ${either(DRAWING_VIEWS)}`);
+      return view;
+    }
+    /** A scale's denominator (target_scale): more than 0 and at most max_drawing_scale (100 for 1:100, 0.5 for 2:1). */
+    function scaleOf(v) {
+      if (!finite(v) || v <= 0 || v > LIMITS.max_drawing_scale) throw new Error(`target_scale is the scale's denominator, more than 0 and at most ${LIMITS.max_drawing_scale} (100 for 1:100)`);
+      return v;
+    }
+    /** A drawing's camera: location, axis (the view direction, not 0) and ref_direction (the drawing's right, not along the axis). */
+    function cameraOf(v) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join() !== 'axis,location,ref_direction') throw new Error('camera must be {location: [x, y, z], axis: [x, y, z] (the view direction), ref_direction: [x, y, z] (the drawing\'s right)}');
+      const location = vector3(v.location, 'camera.location'); const axis = vector3(v.axis, 'camera.axis'); const ref = vector3(v.ref_direction, 'camera.ref_direction');
+      const len = Math.hypot(...axis);
+      if (len < 1e-9) throw new Error('camera.axis, the view direction, must not be [0, 0, 0]');
+      const along = (ref[0] * axis[0] + ref[1] * axis[1] + ref[2] * axis[2]) / len;
+      const rest = Math.sqrt(Math.max(0, ref[0] ** 2 + ref[1] ** 2 + ref[2] ** 2 - along * along));
+      if (rest < 1e-6 * Math.max(1, Math.hypot(...ref))) throw new Error('camera.ref_direction, the drawing\'s right, must not be [0, 0, 0] or along the view direction');
+      return { location, axis, ref_direction: ref };
+    }
+    /** A drawing's view volume: width and height more than 0, near 0 or more, far more than near, each at most max_drawing_extent. */
+    function volumeOf(v) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join() !== 'far,height,near,width') throw new Error('volume must be {width, height, near, far} in metres');
+      const most = LIMITS.max_drawing_extent;
+      for (const k of ['width', 'height', 'near', 'far']) if (!finite(v[k])) throw new Error(`volume.${k} must be a number (metres)`);
+      if (v.width <= 0 || v.height <= 0) throw new Error('volume.width and volume.height must be greater than zero');
+      if (v.near < 0 || v.far <= v.near) throw new Error('volume.near must be 0 or more and volume.far more than near: the view volume lies from near to far in front of the camera');
+      if (Math.max(v.width, v.height, v.far) > most) throw new Error(`a view volume is at most ${fmt(most)} m wide, high and far`);
+      return { width: v.width, height: v.height, near: v.near, far: v.far };
+    }
+    /** A drawing's name: required for create_drawing, without a slash, not one this change set gives another drawing. */
+    function drawingName(cs, v, self) {
+      const name = given(v) ? String(v).trim() : '';
+      if (!name) throw new Error('name is required: the drawing\'s name, unique among the model\'s drawings');
+      if (name.length > TEXT) throw new Error(`name is at most ${TEXT} characters`);
+      if (name.includes('/')) throw new Error('name must not have a slash');
+      if (cs.ops.some((op) => op !== self && op.tool === 'create_drawing' && String(op.name).toLowerCase() === name.toLowerCase())) throw new Error(`this change set makes a drawing named ${name} already; give another name, or change that one with update_drawing`);
+      return name;
+    }
+    /** update_drawing's and remove_drawing's id: a drawing's id, GlobalId, a ref of create_drawing, or its name. */
+    function drawingId(cs, v) {
+      if (!given(v) || typeof v === 'boolean') throw new Error('id names the drawing: its ref, GlobalId, id or name');
+      if (Number.isInteger(v) || (typeof v === 'string' && (REF.test(v.trim()) || /^\d+$/.test(v.trim())))) {
+        const id = idOrRef(cs, typeof v === 'string' ? v.trim() : v, 'id');
+        const tool = madeBy(cs, id);
+        if (tool && tool !== 'create_drawing') throw new Error(`id ${id} is not a drawing; give the ref of a create_drawing step, or a drawing's GlobalId, id or name`);
+        return id;
+      }
+      if (typeof v !== 'string' || v.trim().length > TEXT) throw new Error(`id is a drawing's ref, GlobalId, id or name of at most ${TEXT} characters`);
+      return v.trim();
+    }
+    /** An element a drawing shows or a label names: an id, GlobalId or ref, never a drawing of this change set. */
+    function drawingElement(cs, x, key) {
+      const id = idOrRef(cs, x, key);
+      if (madeBy(cs, id) === 'create_drawing') throw new Error(`${key}: ${id} is a drawing; a drawing shows and labels elements`);
+      return id;
+    }
+    /** A drawing's labels: at most max_labels {element (or null), text, position [x, y, z], extent [width, height]}. */
+    function labelsOf(cs, v) {
+      if (!Array.isArray(v)) throw new Error('labels must be a list of {element, text, position, extent}, or null');
+      if (v.length > LIMITS.max_labels) throw new Error(`a drawing has at most ${LIMITS.max_labels} labels`);
+      const most = LIMITS.max_drawing_extent;
+      return v.map((x, i) => {
+        const key = `labels[${i}]`;
+        if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).some((k) => !['element', 'text', 'position', 'extent'].includes(k))) throw new Error(`${key} must be {element, text, position: [x, y, z], extent: [width, height]}`);
+        const text = given(x.text) ? String(x.text) : '';
+        if (!text.trim() || text.length > TEXT) throw new Error(`${key}.text is required, at most ${TEXT} characters`);
+        const extent = x.extent;
+        if (!Array.isArray(extent) || extent.length !== 2 || extent.some((e) => !finite(e) || e <= 0 || e > most)) throw new Error(`${key}.extent must be [width, height] in metres, each more than 0 and at most ${fmt(most)}`);
+        const out = { element: null, text, position: vector3(x.position, key + '.position'), extent: [extent[0], extent[1]] };
+        if (given(x.element)) out.element = drawingElement(cs, x.element, key + '.element');
+        else delete out.element;
+        return out;
+      });
+    }
+    /** A drawing's sheet: {identification, name, revision, status}, the last two text or null. */
+    function drawingSheetOf(v) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => !['identification', 'name', 'revision', 'status'].includes(k))) throw new Error('sheet must be {identification, name, revision, status}, or null');
+      const out = { identification: text(v, 'identification', { required: true }), name: text(v, 'name', { required: true }), revision: text(v, 'revision'), status: null };
+      if (given(v.status)) {
+        const status = String(v.status).trim().toUpperCase();
+        if (!DOCUMENT_STATUSES.includes(status)) throw new Error(`sheet.status must be ${either(DOCUMENT_STATUSES)}, or null`);
+        out.status = status;
+      }
+      return out;
+    }
+    /**
+     * create_drawing and update_drawing (catalogue 1.33.0): name (drawingName), identification a text or null, target_view one of
+     * DRAWING_VIEWS, target_scale (scaleOf), camera (cameraOf), volume (volumeOf), storey a name or null, members ids or refs, labels
+     * (labelsOf), sheet (drawingSheetOf). create_drawing needs the first five besides identification; update_drawing takes id and at
+     * least one of the others. A field is on the step only when given, as the catalogue's examples; members and labels may be [] on
+     * update_drawing, which removes them. IFC2X3 is the core's to refuse.
+     * @param {{ops: any[], refs: number}} cs @param {any} a @param {boolean} update
+     */
+    function drawingOp(cs, a, update) {
+      const op = update ? { tool: 'update_drawing', id: drawingId(cs, a.id) } : { tool: 'create_drawing' };
+      if (!update || given(a.name)) op.name = drawingName(cs, a.name, null);
+      if (given(a.identification)) op.identification = text(a, 'identification');
+      for (const key of ['target_view', 'target_scale', 'camera', 'volume']) if (!update && !given(a[key])) throw new Error(`${key} is required`);
+      if (given(a.target_view)) op.target_view = viewOf(a.target_view);
+      if (given(a.target_scale)) op.target_scale = scaleOf(a.target_scale);
+      if (given(a.camera)) op.camera = cameraOf(a.camera);
+      if (given(a.volume)) op.volume = volumeOf(a.volume);
+      if (given(a.storey)) op.storey = text(a, 'storey');
+      if (a.members !== undefined && a.members !== null) {
+        if (!Array.isArray(a.members)) throw new Error('members must be a list of element ids or refs, or null');
+        if (a.members.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} members`);
+        op.members = [...new Set(a.members.map((x) => drawingElement(cs, x, 'members')))];
+      }
+      if (a.labels !== undefined && a.labels !== null) op.labels = labelsOf(cs, a.labels);
+      if (given(a.sheet)) op.sheet = drawingSheetOf(a.sheet);
+      if (update && Object.keys(op).length === 2) throw new Error('nothing to change: give at least one of name, identification, target_view, target_scale, camera, volume, storey, members, labels and sheet');
+      return op;
+    }
+    /** A colour #rrggbb. */
+    function colourOf(v, key) {
+      if (typeof v !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(v)) throw new Error(`${key} must be a colour #rrggbb`);
+      return v;
+    }
+    /** A line's width in millimetres on the sheet: more than 0, at most 10. */
+    function lineWidthOf(v, key) {
+      if (!finite(v) || v <= 0 || v > 10) throw new Error(`${key} is millimetres on the sheet, more than 0 and at most 10`);
+      return v;
+    }
+    /**
+     * set_material_style (catalogue 1.33.0): material a name, target_view one of DRAWING_VIEWS or null (every view), target_scale only
+     * with a view; curve {colour, width}, hatching at most four {angle, spacing, colour, width} and fill a colour, at least one of
+     * them, or remove true with none of them. Only what is given is on the step, as the catalogue's examples.
+     * @param {any} a
+     */
+    function materialStyleOp(a) {
+      const op = { tool: 'set_material_style', material: text(a, 'material', { required: true }) };
+      if (given(a.target_view)) op.target_view = viewOf(a.target_view);
+      if (given(a.target_scale)) {
+        if (!op.target_view) throw new Error('target_scale needs a target_view');
+        op.target_scale = scaleOf(a.target_scale);
+      }
+      if (given(a.curve)) {
+        if (typeof a.curve !== 'object' || Array.isArray(a.curve) || Object.keys(a.curve).sort().join() !== 'colour,width') throw new Error('curve must be {colour: #rrggbb, width: millimetres}');
+        op.curve = { colour: colourOf(a.curve.colour, 'curve.colour'), width: lineWidthOf(a.curve.width, 'curve.width') };
+      }
+      if (given(a.hatching)) {
+        if (!Array.isArray(a.hatching) || a.hatching.length > 4) throw new Error('hatching must be a list of at most four {angle, spacing, colour, width}');
+        op.hatching = a.hatching.map((x, i) => {
+          const key = `hatching[${i}]`;
+          if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).sort().join() !== 'angle,colour,spacing,width') throw new Error(`${key} must be {angle, spacing, colour, width}`);
+          if (!finite(x.angle) || Math.abs(x.angle) > 180) throw new Error(`${key}.angle is degrees from -180 to 180`);
+          if (!finite(x.spacing) || x.spacing <= 0 || x.spacing > 100) throw new Error(`${key}.spacing is millimetres on the sheet, more than 0 and at most 100`);
+          return { angle: x.angle, spacing: x.spacing, colour: colourOf(x.colour, key + '.colour'), width: lineWidthOf(x.width, key + '.width') };
+        });
+      }
+      if (given(a.fill)) op.fill = colourOf(a.fill, 'fill');
+      if (given(a.remove) && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
+      const styled = op.curve || (op.hatching && op.hatching.length) || op.fill;
+      if (a.remove === true) {
+        if (op.curve || op.hatching || op.fill) throw new Error('remove takes the style off: leave curve, hatching and fill null');
+        op.remove = true;
+      } else if (!styled) throw new Error('give curve, hatching or fill, or remove true');
+      return op;
     }
     /**
      * remove_psets (catalogue 1.32.0): psets the names of 1 to max_psets property sets, ids the objects and types to take them off or
@@ -2182,13 +2364,31 @@
           return t('ai.change.create_property_line.' + (op.kind === 'setback' ? 'setback' : 'boundary'), { ref: op.ref || '', name: op.name ? ' ' + op.name : '', shape })
             + (op.land_id ? t('ai.change.create_property_line.land', { land: op.land_id }) : '');
         }
+        case 'create_drawing':
+        case 'update_drawing': {
+          const facts = [op.target_view ? t('ai.change.drawing.view.' + op.target_view.toLowerCase()) : null, op.target_scale ? t('ai.change.drawing.scale', { scale: fmt(op.target_scale) }) : null,
+            op.camera ? t('ai.change.drawing.camera') : null, op.storey ? t('ai.change.drawing.storey', { storey: op.storey }) : null,
+            op.labels ? t(op.labels.length ? 'ai.change.drawing.labels' : 'ai.change.drawing.labels.none', { n: op.labels.length }) : null,
+            op.members ? t(op.members.length ? 'ai.change.drawing.members' : 'ai.change.drawing.members.none', { n: op.members.length }) : null,
+            op.sheet ? t('ai.change.drawing.sheet', { sheet: [op.sheet.identification, op.sheet.name].join(' ') }) : null].filter(Boolean).join(', ');
+          return op.tool === 'create_drawing' ? t('ai.change.create_drawing', { ref: op.ref || '', name: op.name, facts })
+            : t('ai.change.update_drawing', { id: fmt(op.id), name: op.name ? t('ai.change.drawing.rename', { name: op.name }) : '', facts });
+        }
+        case 'remove_drawing': return t('ai.change.remove_drawing', { id: fmt(op.id) });
+        case 'set_material_style': {
+          const where = op.target_view ? t('ai.change.drawing.view.' + op.target_view.toLowerCase()) + (op.target_scale ? ' ' + t('ai.change.drawing.scale', { scale: fmt(op.target_scale) }) : '') : t('ai.change.set_material_style.every');
+          if (op.remove) return t('ai.change.set_material_style.remove', { material: op.material, where });
+          const facts = [op.curve ? t('ai.change.set_material_style.curve', { width: fmt(op.curve.width) }) : null,
+            op.hatching && op.hatching.length ? t('ai.change.set_material_style.hatching', { n: op.hatching.length }) : null, op.fill ? t('ai.change.set_material_style.fill', { fill: op.fill }) : null].filter(Boolean).join(', ');
+          return t('ai.change.set_material_style', { material: op.material, where, facts });
+        }
         default: return String(op.tool);
       }
     }
     /** What a change set holds, in numbers. @param {{ops: any[]}} cs */
     const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => DELETES.includes(op.tool)).length });
     /** The steps that take something away, which the person confirms again before approval (effect delete, and purge_unused). */
-    const DELETES = ['delete_elements', 'purge_unused', 'remove_psets'];
+    const DELETES = ['delete_elements', 'purge_unused', 'remove_psets', 'remove_drawing'];
     /** The operations as the wheel reads them (without the refs the panel shows). @param {{ops: any[]}} cs */
     /**
      * The operations with every element named by its GlobalId where one is known, the STEP id where none is, and the refs as they
@@ -2207,6 +2407,9 @@
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         if (Array.isArray(o.items)) o.items = o.items.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_attributes's
+        // A drawing's members and its labels' elements (catalogue 1.33.0).
+        if (Array.isArray(o.members)) o.members = o.members.map(swap);
+        if (Array.isArray(o.labels)) o.labels = o.labels.map((d) => (d.element !== undefined && d.element !== null ? Object.assign({}, d, { element: swap(d.element) }) : d));
         // assembly: array_elements's; to: align_walls's and extend_walls's; building: create_storeys_and_grid's (swap leaves a name, and
         // create_existing_building's true or false, as they are).
         for (const key of ['part_of', 'host', 'assembly', 'to', 'building']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);

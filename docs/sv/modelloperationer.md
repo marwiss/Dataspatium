@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.32.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.33.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -66,6 +66,10 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`remove_psets`](#removepsets) | Tar bort egenskapsuppsättningar med givna namn, som ett programs egna när innehållet står på IFC:s sätt. | tar bort | – |
 | [`tidy_owner_history`](#tidyownerhistory) | Slår ihop likadana ägarhistoriker, program, personer och organisationer, och avidentifierar personerna om så önskas. | ändrar | – |
 | [`tidy_relations`](#tidyrelations) | Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet. | ändrar | – |
+| [`create_drawing`](#createdrawing) | Lagrar en plan, sektion eller fasad i modellen på IFC:s sätt: kamera, vyvolym, skala, etiketter och ritningsblad. | skapar | en |
+| [`update_drawing`](#updatedrawing) | Ändrar en ritning på plats med samma GlobalId: namn, vy, skala, kamera, volym, våning, element, etiketter eller blad. | ändrar | – |
+| [`remove_drawing`](#removedrawing) | Tar bort en ritning med dess etiketter, grupp, dokument och plats på ett blad; elementen den visar står kvar. | tar bort | – |
+| [`set_material_style`](#setmaterialstyle) | Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffering och fyllnad. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -504,6 +508,36 @@ Argument: `anonymise` (sant eller falskt | null), `confirm` (sant eller falskt |
 Tar ut delar av ett element ur en egen rumslig behållare, eftersom IFC håller en del i sin helhet.
 
 Argument: `confirm` (sant eller falskt | null).
+
+## create_drawing
+
+Lagrar en plan, sektion eller fasad i modellen på IFC:s sätt: kamera, vyvolym, skala, etiketter och ritningsblad.
+
+Argument: `name` (text | null), `identification` (text | null), `target_view` (text | null), `target_scale` (tal | null), `camera` (objekt | null), `volume` (objekt | null), `storey` (text | null), `members` (lista med heltal | text | null), `labels` (lista med objekt | null), `sheet` (objekt | null).
+
+Gränser: `max_drawing_scale` 100000 ratio, `max_drawing_extent` 10000 m, `max_labels` 500, `max_ids` 500, `text_length` 200 tecken.
+
+## update_drawing
+
+Ändrar en ritning på plats med samma GlobalId: namn, vy, skala, kamera, volym, våning, element, etiketter eller blad.
+
+Argument: `id` (heltal | text | null), `name` (text | null), `identification` (text | null), `target_view` (text | null), `target_scale` (tal | null), `camera` (objekt | null), `volume` (objekt | null), `storey` (text | null), `members` (lista med heltal | text | null), `labels` (lista med objekt | null), `sheet` (objekt | null).
+
+Gränser: `max_drawing_scale` 100000 ratio, `max_drawing_extent` 10000 m, `max_labels` 500, `max_ids` 500, `text_length` 200 tecken.
+
+## remove_drawing
+
+Tar bort en ritning med dess etiketter, grupp, dokument och plats på ett blad; elementen den visar står kvar.
+
+Argument: `id` (heltal | text), `confirm` (sant eller falskt | null).
+
+## set_material_style
+
+Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffering och fyllnad.
+
+Argument: `material` (text | null), `target_view` (text | null), `target_scale` (tal | null), `curve` (objekt | null), `hatching` (lista med objekt | null), `fill` (text | null), `remove` (sant eller falskt | null).
+
+Gränser: `max_drawing_scale` 100000 ratio, `text_length` 200 tecken.
 
 ## manage_changeset
 
