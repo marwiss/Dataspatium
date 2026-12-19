@@ -156,12 +156,10 @@
 
     /**
      * Keep a toolbar on one line: the dm-buttons that do not fit are hidden, and `more` (a dm-menu-button at its end) lists
-     * them, enabled and disabled as they are. Measures again when the toolbar changes size. With `keepMin` the toolbar's min-width
-     * is the width it needs at its most compact (its groups as icons, only its first tool and Fler alternativ), so that the items
-     * beside it in a head give way before it, rather than it spilling over them.
-     * @param {HTMLElement} bar @param {any} more @param {{keepMin?: boolean}} [o] @returns {{update: () => void, disconnect: () => void}}
+     * them, enabled and disabled as they are. Measures again when the toolbar changes size.
+     * @param {HTMLElement} bar @param {any} more @returns {{update: () => void, disconnect: () => void}}
      */
-    function overflow(bar, more, o = {}) {
+    function overflow(bar, more) {
       const tools = () => /** @type {any[]} */ (Array.from(bar.querySelectorAll(':scope > dm-button')));
       // The children that may show only their icon (a group's menu button), and whether this toolbar made them so.
       const compact = () => /** @type {any[]} */ (Array.from(bar.querySelectorAll(':scope > [data-compact]')));
@@ -170,7 +168,6 @@
         for (const b of list) b.hidden = false;
         for (const c of compact()) if (c.hasAttribute('data-compacted')) { c.removeAttribute('icon-only'); c.removeAttribute('data-compacted'); }
         more.hidden = true;
-        if (o.keepMin) bar.style.minWidth = least(list) + 'px';
         if (!bar.clientWidth) return;
         const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
         const width = (el) => (el.hidden ? 0 : el.getBoundingClientRect().width);
@@ -195,23 +192,6 @@
         }
         // Nothing that could move: no Fler alternativ with nothing in it.
         if (!list.some((b) => b.hidden)) more.hidden = true;
-      }
-      /** The toolbar's width at its most compact, measured with its children set so for a moment. @param {any[]} list */
-      function least(list) {
-        const shrink = compact().filter((c) => !c.hasAttribute('icon-only'));
-        for (const c of shrink) c.setAttribute('icon-only', '');
-        list.forEach((b, i) => { b.hidden = i > 0; });
-        more.hidden = list.length < 2;
-        const cs = getComputedStyle(bar);
-        const gap = parseFloat(cs.columnGap) || 0;
-        // Only the children that take part in the layout (a hidden one has no box) take room and a gap.
-        const kids = Array.from(bar.children).filter((el) => el.getClientRects().length > 0);
-        const sum = kids.reduce((n, el) => n + el.getBoundingClientRect().width, 0) + gap * Math.max(0, kids.length - 1);
-        const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((n, k) => n + (parseFloat(cs[k]) || 0), 0);
-        for (const c of shrink) c.removeAttribute('icon-only');
-        for (const b of list) b.hidden = false;
-        more.hidden = true;
-        return Math.ceil(sum + edges);
       }
       more.items = () => itemsOf(tools().filter((b) => b.hidden), { all: true });
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => update()) : null;

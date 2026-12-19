@@ -48,6 +48,24 @@
     return new File([doc.output('arraybuffer')], 'ritningar.pdf', { type: 'application/pdf' });
   }
 
+  /**
+   * The model view's storey in plan, used as the select Vy was: the bar's storey menu chooses the storey and the tab 2D shows it
+   * (F586 a); the value '' is the tab 3D. @param {Element} root
+   */
+  function storeyView(root) {
+    let value = '';
+    const menu = () => /** @type {any} */ (root.querySelector('[data-model-tools-storey]'));
+    return {
+      get options() { const m = menu(); return [{ value: '', label: '3D' }].concat(m ? m.items().filter((x) => !x.separator && x.id !== 'new').map((x) => ({ value: x.id, label: x.id })) : []); },
+      get value() { return value; },
+      set value(v) { value = v; },
+      dispatchEvent() {
+        if (value) menu().items().find((x) => x.id === value).onSelect();
+        root.querySelector('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: value ? 'model:2d' : 'model:3d' } }));
+        return true;
+      },
+    };
+  }
   test('underlays: a placement, two points, the units and the form of _meta.underlays', async (assert) => {
     await bearbeta();
     const u = D.require('data/underlays');
@@ -232,7 +250,8 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === drawing.id), 5000, 'datasets in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));

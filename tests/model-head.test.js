@@ -1,10 +1,12 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests of the model view's head (G8, as That Open's and Revit's): few things always shown (Modellera and the state of Ändringar,
- * with Vy and Färg efter first in the row under it) and the rest in the named groups Visa, Granska and Data, each a menu over the real buttons, which keep their hooks,
- * states and tips; the keys of the menus; Färg efter (That Open's lenses) by status, class and the rest with a legend; Ritningar into
- * Visualisera; the status of Ändringar; and the groups' actions in the command palette. Own test data (tests/fixtures/ifc-fixture.js).
+ * Tests of the model view's head, bar and inspector (F585 d, F586 a, B-150, B-151): the head has only the name, its count and the
+ * tabs 3D, 2D, Tabell and Struktur; the view bar has the modelling tools at its start (no Modellera), the navigation in the middle
+ * and the menus Visa, Granska and Data at its end, each a menu over the real buttons, which keep their hooks, states and tips; the
+ * inspector has Fråga AI on top and the folding sections Visning och filter (Färga efter by status, class and the rest with a
+ * legend), Modellen, Klass och egenskaper and Detaljnivå och geometri; Ritningar into Visualisera; Ändringar with steps; and the
+ * menus' actions in the command palette. Own test data (tests/fixtures/ifc-fixture.js).
  */
 (function () {
   'use strict';
@@ -28,13 +30,13 @@
   }
   const closeMenu = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
   /**
-   * The head's tabs each whole and on top where they stand (none under the actions), and the actions beside or under the tabs;
-   * a title that ends in an ellipsis without its count and with the whole name as its tip (B-144). @param {any} assert
-   * @param {HTMLElement} head @param {string} name
+   * The head's four tabs each whole and on top where they stand, nothing else in it but the title (F586 a), and a title that ends in
+   * an ellipsis without its count and with the whole name as its tip (B-144). @param {any} assert @param {HTMLElement} head
+   * @param {string} name
    */
   function checkTabs(assert, head, name) {
     const tabs = Array.from(head.querySelectorAll('[role="tab"]'));
-    assert.equal(tabs.length, 3, 'the tabs 3D, Tabell and Struktur');
+    assert.deepEqual(tabs.map((x) => x.textContent.trim()), [t('bearbeta.tab.model'), t('model.tab.2d'), t('bearbeta.tab.table'), t('model.structure.tab')], 'the tabs 3D, 2D, Tabell and Struktur');
     const hr = head.getBoundingClientRect();
     for (const tab of tabs) {
       const r = tab.getBoundingClientRect();
@@ -42,10 +44,7 @@
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       assert.ok(hit && hit.closest('[role="tab"]') === tab, `the tab ${tab.textContent} seen, not covered (${hit && hit.tagName} at ${innerWidth} px)`);
     }
-    const wrap = /** @type {HTMLElement} */ (tabs[0].closest('.dm-view-tabs-wrap'));
-    const row = /** @type {HTMLElement} */ (head.querySelector('[data-model-actions-row]'));
-    const w = wrap.getBoundingClientRect(); const a = row.getBoundingClientRect();
-    assert.ok(a.left >= w.right - 0.5 || a.top >= w.bottom - 0.5, `the actions beside or under the tabs: tabs ${Math.round(w.left)}-${Math.round(w.right)}, actions from ${Math.round(a.left)}`);
+    assert.equal(head.querySelectorAll('dm-button, dm-menu-button, dm-select, dm-input').length, 0, 'no buttons, menus or fields in the head');
     const nameEl = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate'));
     const badge = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title dm-badge'));
     if (nameEl.scrollWidth > nameEl.clientWidth + 1) assert.ok(badge.hidden && nameEl.getAttribute('data-tip') === name, 'a name cut short: no count, the whole name as its tip');
@@ -56,7 +55,7 @@
     return D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2, groups: true }), { format: 'model' }, null, name);
   }
 
-  test('model head: Modellera always, Vy and Färg efter first under it, the rest in Visa, Granska and Data over the real buttons, by mouse and keys', async (assert) => {
+  test('model head: only the name and the tabs; the tools, the navigation and Visa, Granska and Data in the bar, the fields in the inspector, by mouse and keys', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`;
     document.body.appendChild(root);
@@ -70,36 +69,46 @@
       shell.activate('bearbeta');
       await waitFor(() => root.querySelector('.dm-model-host dm-viewcube'), 30000, 'the 3D view');
       const head = /** @type {HTMLElement} */ (root.querySelector('[data-model-head]'));
-      const row = /** @type {HTMLElement} */ (head.querySelector('[data-model-actions-row]'));
+      const bar = /** @type {HTMLElement} */ (root.querySelector('dm-view-bar[data-sides]'));
       await wait(300);
-      // The head's parts and their widths, in the log, to see the layout at each width.
+      // The bar's parts and their widths, in the log, to see the layout at each width.
       const box = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; };
-      console.log(`DATASPATIUM-LOG: model head at ${innerWidth}: head ${box(head)}, title ${box(head.children[0])}, ` + Array.from(row.children).filter((el) => !(/** @type {any} */ (el)).hidden).map((el) => `${el.tagName.toLowerCase()}${el.getAttribute('data-model-group') ? '=' + el.getAttribute('data-model-group') : ''} ${box(el)}`).join(', ') + ` (row ${row.scrollWidth}/${row.clientWidth})`);
-      // The three tabs whole beside a short title, also with both panels at 1400 px (B-144).
+      console.log(`DATASPATIUM-LOG: model bar at ${innerWidth}: head ${box(head)}, bar ${box(bar)} (${bar.scrollWidth}/${bar.clientWidth}), ` + Array.from(bar.children).filter((el) => !(/** @type {any} */ (el)).hidden).map((el) => `${el.tagName.toLowerCase()}.${el.className || el.getAttribute('data-view-tool') || ''} ${box(el)}`).join(', '));
+      // The head: the title and the four tabs, nothing else (F586 a).
       checkTabs(assert, head, 'AC20-Huvudhuset (KIT)');
-      // Few things always: Modellera, Vy, Färg efter and the three groups; the status of Ändringar only with steps.
-      const shown = Array.from(row.querySelectorAll(':scope > dm-button, :scope > dm-menu-button, :scope > dm-select, :scope > span > dm-button')).filter((el) => !(/** @type {any} */ (el)).hidden && !(/** @type {any} */ (el)).closest('[hidden]'));
-      const names = shown.map((el) => Array.from(el.attributes).map((a) => a.name).find((n) => n.startsWith('data-model-')) + (el.getAttribute('data-model-group') ? '=' + el.getAttribute('data-model-group') : ''));
-      assert.deepEqual(names, ['data-model-tools-toggle', 'data-model-group=view', 'data-model-group=review', 'data-model-group=data'], 'the head: ' + names.join(', '));
-      // Vy and Färg efter begin the row under it, before the filters.
-      const controls = /** @type {HTMLElement} */ (root.querySelector('[data-model-controls]'));
-      assert.deepEqual(Array.from(controls.children).slice(0, 2).map((el) => el.hasAttribute('data-model-view') ? 'view' : el.hasAttribute('data-model-color') ? 'color' : el.tagName), ['view', 'color'], 'Vy and Färg efter first');
-      for (const el of [controls.children[0], controls.children[1]]) assert.ok(el.getBoundingClientRect().width > 60, 'shown whole: ' + el.getBoundingClientRect().width);
-      assert.ok(Array.from(row.querySelectorAll('[data-model-group-items]')).every((el) => /** @type {any} */ (el).hidden), 'the groups\' buttons out of sight');
-      assert.ok(root.querySelector('[data-model-changes-status]').hidden, 'no steps, no status of Ändringar');
-      // The row keeps to its line at this width (the groups show only their icons when they must).
-      assert.ok(row.scrollWidth <= row.clientWidth + 1, `the head fits: ${row.scrollWidth} of ${row.clientWidth} at ${innerWidth} px`);
-      // Below 760 px every target in the head and the row under it is 44 px (CLAUDE.md, the narrow layouts).
-      if (innerWidth < 760) {
-        for (const el of shown) assert.ok(el.getBoundingClientRect().height >= 44 - 0.5, 'a touch target of 44 px: ' + el.tagName + ' ' + el.getBoundingClientRect().height);
-        for (const el of root.querySelectorAll('[data-model-controls] dm-button > button, [data-model-controls] select')) if (/** @type {HTMLElement} */ (el).offsetParent) assert.ok(el.getBoundingClientRect().height >= 44 - 0.5, 'a control of 44 px: ' + el.getBoundingClientRect().height);
+      assert.ok(!root.querySelector('[data-model-tools-toggle]') && !root.querySelector('[data-model-view]') && !root.querySelector('[data-model-changes-status]'), 'no Modellera, no Vy, no status of Ändringar');
+      // The bar: the tools first, the navigation, the menus last; all symbols with tips, on one line.
+      const lead = /** @type {HTMLElement} */ (bar.querySelector('.dm-view-bar-lead'));
+      const trail = /** @type {HTMLElement} */ (bar.querySelector('.dm-view-bar-trail'));
+      for (const sel of ['[data-model-tools-group="build"]', '[data-model-tools-group="modify"]', '[data-model-tool="measure"]', '[data-model-tools-snapping]', '[data-model-tools-undo]', '[data-model-tools-redo]', '[data-model-tools-storey]']) assert.ok(lead.querySelector(sel), 'the tools have ' + sel);
+      assert.deepEqual(Array.from(trail.querySelectorAll(':scope > dm-menu-button')).map((el) => el.getAttribute('data-model-group')), ['view', 'review', 'data'], 'Visa, Granska and Data at the end');
+      assert.ok(Array.from(trail.querySelectorAll('[data-model-group-items]')).every((el) => /** @type {any} */ (el).hidden), 'the groups\' buttons out of sight');
+      const nav = /** @type {HTMLElement} */ (bar.querySelector('[data-view-tool="select"]'));
+      assert.ok(lead.getBoundingClientRect().right <= nav.getBoundingClientRect().left + 0.5 && nav.getBoundingClientRect().right <= trail.getBoundingClientRect().left + 0.5, 'tools, navigation, menus from left to right');
+      const shown = Array.from(bar.querySelectorAll(':is(dm-button, dm-menu-button)')).filter((el) => !(/** @type {any} */ (el)).hidden && !el.closest('[hidden]'));
+      for (const el of shown) {
+        const b = /** @type {HTMLElement} */ (el.querySelector('button'));
+        assert.ok(el.hasAttribute('icon-only') && b.getAttribute('aria-label') && (b.getAttribute('data-tip') || b.getAttribute('title')), 'a symbol with a name and a tip: ' + (b.getAttribute('aria-label') || el.outerHTML.slice(0, 80)));
       }
+      assert.ok(bar.scrollWidth <= bar.clientWidth + 1, `the bar fits: ${bar.scrollWidth} of ${bar.clientWidth} at ${innerWidth} px`);
+      // Below 760 px every target in the bar is 44 px (CLAUDE.md, the narrow layouts).
+      if (innerWidth < 760) for (const el of shown) assert.ok(el.getBoundingClientRect().height >= 44 - 0.5, 'a touch target of 44 px: ' + el.tagName + ' ' + el.getBoundingClientRect().height);
       for (const g of ['view', 'review', 'data']) assert.ok(root.querySelector(`[data-model-group="${g}"] button`).getAttribute('data-tip'), g + ' has a tip');
+      // The inspector: Fråga AI on top, then the sections; Färga efter and the filters in Visning och filter (F585 d, B-150).
+      const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right') || root);
+      await waitFor(() => right.querySelector('[data-model-inspector-section="element"]'), 5000, 'the sections');
+      assert.ok(right.querySelector('[data-model-ai-row]') && right.querySelector('[data-model-ai-row]') === right.querySelector('[data-model-ai-row], [data-model-inspector-section]'), 'Fråga AI first');
+      assert.deepEqual(Array.from(right.querySelectorAll('[data-model-inspector-section]')).map((x) => x.getAttribute('data-model-inspector-section')).slice(0, 3), ['view', 'model', 'element'], 'Visning och filter, Modellen, Klass och egenskaper');
+      const controls = /** @type {HTMLElement} */ (right.querySelector('[data-model-inspector-section="view"] [data-model-controls]'));
+      assert.ok(controls && controls.firstElementChild && controls.firstElementChild.hasAttribute('data-model-color'), 'Färga efter first among the filters');
+      // No running text between the sections (B-151): the inspector's own paragraphs stand inside a section.
+      const loose = Array.from(right.querySelectorAll(':scope > p, :scope > .dm-help'));
+      assert.equal(loose.length, 0, 'no text between the sections: ' + loose.map((x) => x.textContent).join(' | '));
       // Visa: the toggles as ticked items with tips; a press goes to the real button.
       let menu = await openGroup(root, 'view');
       const ids = (m) => Array.from(m.querySelectorAll('[data-menu-item]')).map((x) => x.getAttribute('data-menu-item'));
-      assert.deepEqual(ids(menu), ['section', 'isolate', 'ghost', 'site'], 'Visa');
-      assert.ok(Array.from(menu.querySelectorAll('[data-menu-item]')).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'false' && x.getAttribute('data-tip')), 'toggles, off, with tips');
+      assert.deepEqual(ids(menu), ['zoom-marked', 'section', 'isolate', 'ghost', 'site', 'ortho', 'nav-orbit', 'nav-walk', 'nav-fly', 'loose'], 'Visa');
+      assert.ok(['section', 'isolate', 'ghost', 'site', 'ortho'].map((x) => menu.querySelector(`[data-menu-item="${x}"]`)).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'false' && x.getAttribute('data-tip')), 'toggles, off, with tips');
       if (innerWidth < 1100) assert.ok(menu.querySelector('[data-menu-item]').getBoundingClientRect().height >= 44 - 0.5, 'menu items of 44 px');
       /** @type {HTMLElement} */ (menu.querySelector('[data-menu-item="ghost"]')).click();
       await waitFor(() => root.querySelector('[data-model-ghost] button').getAttribute('aria-pressed') === 'true', 3000, 'Genomskinligt on');
@@ -111,9 +120,9 @@
       viewBtn.focus();
       viewBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
       menu = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu'), 3000, 'the menu by keys'));
-      assert.equal(document.activeElement && document.activeElement.getAttribute('data-menu-item'), 'section', 'the focus on the first item');
+      assert.equal(document.activeElement && document.activeElement.getAttribute('data-menu-item'), 'zoom-marked', 'the focus on the first item');
       menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-      assert.equal(document.activeElement && document.activeElement.getAttribute('data-menu-item'), 'isolate', 'the arrow moves');
+      assert.equal(document.activeElement && document.activeElement.getAttribute('data-menu-item'), 'section', 'the arrow moves');
       menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       assert.ok(!document.querySelector('.dm-menu') && document.activeElement === viewBtn, 'Escape closes and gives the focus back');
       // Granska: Jämför versioner as a toggle that opens its panel; the link to Kontrollera.
@@ -127,7 +136,8 @@
       await waitFor(() => root.querySelector('[data-model-compare-toggle]').getAttribute('pressed') === 'false', 3000, 'Jämför versioner closed');
       // Data: Kalkylark's own items in its place, between separators, and Ritningar.
       menu = await openGroup(root, 'data');
-      for (const x of ['ai', 'place', 'phases', 'underlays', 'classify', 'selection', 'model-sheet-export', 'model-sheet-export-csv', 'model-sheet-import', 'chart', 'drawings', 'actions']) assert.ok(ids(menu).includes(x), 'Data has ' + x + ': ' + ids(menu).join(', '));
+      assert.ok(!ids(menu).includes('ai'), 'Fråga AI is the inspector\'s (B-150)');
+      for (const x of ['place', 'phases', 'underlays', 'classify', 'selection', 'model-sheet-export', 'model-sheet-export-csv', 'model-sheet-import', 'chart', 'drawings', 'actions']) assert.ok(ids(menu).includes(x), 'Data has ' + x + ': ' + ids(menu).join(', '));
       assert.ok(menu.querySelectorAll('.dm-menu-sep').length >= 2, 'Kalkylark between separators');
       closeMenu();
       // Färg efter: by class, by status, and none, each with its legend in the inspector.
@@ -156,7 +166,7 @@
     }
   }, 180000);
 
-  test('model head: the three tabs whole with a long title, the title cut short before the head takes two rows', async (assert) => {
+  test('model head: the four tabs whole with a long title, the title cut short before the head takes two rows', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`;
     document.body.appendChild(root);
@@ -180,8 +190,6 @@
       // At 1400 px with both panels the title keeps its row with the tabs (the view keeps its height); narrower it has a row of its own.
       if (innerWidth >= 1400) assert.ok(Math.abs(title.top + title.height / 2 - (tabs.top + tabs.height / 2)) < 4, 'one row at ' + innerWidth);
       assert.ok(title.width >= 100, 'the title keeps some room: ' + Math.round(title.width));
-      const row = /** @type {HTMLElement} */ (head.querySelector('[data-model-actions-row]'));
-      assert.ok(row.scrollWidth <= row.clientWidth + 1, `the actions fit: ${row.scrollWidth} of ${row.clientWidth}`);
       return 'ok';
     } finally {
       root.remove();
@@ -189,7 +197,7 @@
     }
   }, 120000);
 
-  test('model head: the status of Ändringar follows the change set and shows its card, and the groups are commands', async (assert) => {
+  test('model head: steps handed over show Ändringar on top of the inspector with its words as a tip, and the menus are commands', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
     document.body.appendChild(root);
@@ -203,13 +211,12 @@
       // Steps handed over as other modes hand theirs (Analysera, Kontrollera, Visualisera).
       shell.store.set({ selectedId: meta.id, openModelAi: { datasetId: meta.id, mode: 'change', steps: [{ tool: 'set_status', args: { ids: [Number(wall.id)], status: 'NEW' } }] } });
       shell.activate('bearbeta');
-      const status = /** @type {any} */ (await waitFor(() => { const el = root.querySelector('[data-model-changes-status]'); return el && !el.hidden && el; }, 20000, 'the status of Ändringar'));
-      assert.equal(status.getAttribute('data-model-changes-status'), 'draft', 'not previewed');
-      assert.ok(status.textContent.includes('1'), 'one step: ' + status.textContent);
-      assert.ok(status.querySelector('button').getAttribute('data-tip'), 'with a tip');
-      press(status);
-      const card = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-changes-panel]'), 3000, 'the card'));
-      assert.ok(document.activeElement === card, 'the card has the focus');
+      const card = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-right [data-changes-panel] [data-ai-changes] li'), 20000, 'the card Ändringar with its step')).closest('[data-changes-panel]');
+      const heading = /** @type {HTMLElement} */ (card.querySelector('[data-changes-heading]'));
+      assert.ok((heading.getAttribute('title') || heading.getAttribute('data-tip') || '').includes(t('changes.hint')), 'what Ändringar is, as the heading\'s tip (B-151)');
+      assert.ok(!card.textContent.includes(t('changes.hint')) && !card.textContent.includes(t('ai.change.python')), 'no running text in the card');
+      const first = /** @type {HTMLElement} */ (root.querySelector('.dm-right [data-model-inspector-section]'));
+      assert.ok(card.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING, 'Ändringar over the sections');
       // The groups' actions are commands of the palette (G9), "Visa: Snitt".
       const view = D.require('ui/bearbeta/model-view').create(shell.ctx, { onTable() {} });
       const host = document.createElement('div');
@@ -234,8 +241,8 @@
         const walls = (await D.require('data/model').rowsOf(meta.id, "select count(*) as n from data where typ = 'IfcWall'"))[0].n;
         await waitFor(() => view.state.picked.length === Number(walls), 5000, 'every wall marked');
         // Färg efter from the view: the class colours the walls, the legend counts them.
-        /** @type {any} */ (center.querySelector('[data-model-color]')).value = 'storey';
-        center.querySelector('[data-model-color]').dispatchEvent(new Event('change'));
+        /** @type {any} */ (right.querySelector('[data-model-color]')).value = 'storey';
+        right.querySelector('[data-model-color]').dispatchEvent(new Event('change'));
         await waitFor(() => right.querySelector('[data-model-color-legend="storey"] li'), 8000, 'the legend by storey');
         assert.equal(view.state.colorBy, 'storey', 'the choice kept');
       } finally { view.destroy(); host.remove(); }

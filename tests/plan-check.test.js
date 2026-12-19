@@ -54,6 +54,24 @@
   const place = (z0) => ({ toTM: (x, y) => [E0 + x, N0 + y], z0 });
   const status = (res, check, id) => { const f = res.findings.find((x) => x.check === check && (!id || (x.rows[0] && x.rows[0].objektid === id))); return f ? f.status : 'none'; };
 
+  /**
+   * The model view's storey in plan, used as the select Vy was: the bar's storey menu chooses the storey and the tab 2D shows it
+   * (F586 a); the value '' is the tab 3D. @param {Element} root
+   */
+  function storeyView(root) {
+    let value = '';
+    const menu = () => /** @type {any} */ (root.querySelector('[data-model-tools-storey]'));
+    return {
+      get options() { const m = menu(); return [{ value: '', label: '3D' }].concat(m ? m.items().filter((x) => !x.separator && x.id !== 'new').map((x) => ({ value: x.id, label: x.id })) : []); },
+      get value() { return value; },
+      set value(v) { value = v; },
+      dispatchEvent() {
+        if (value) menu().items().find((x) => x.id === value).onSelect();
+        root.querySelector('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: value ? 'model:2d' : 'model:3d' } }));
+        return true;
+      },
+    };
+  }
   test('plan check: the model\'s place from IfcMapConversion (turned and scaled) or IfcSite, the convex hull and the building drawn from above', async (assert) => {
     const pc = D.require('data/plan-check');
     const conv = (a, b, h) => `#1=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#2=IFCMAPCONVERSION(#9,#1,${E0}.,${N0}.,${h},${a},${b},1.);`;
@@ -655,7 +673,8 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       // A render may replace the plan's element while it is drawn: always read the plan shown now.
@@ -750,7 +769,8 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       const meterEl = /** @type {any} */ (await waitFor(() => { const el = root.querySelector('[data-model-plan-meter]'); return el && el._dmMeter ? el : null; }, 60000, 'the meter'));
@@ -1044,7 +1064,8 @@
       await waitFor(() => [meta.id, p.id, parcels.id].every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'all in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
       sel.value = 'Plan 1';
       sel.dispatchEvent(new Event('change'));
       const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));

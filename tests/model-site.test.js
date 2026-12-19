@@ -153,7 +153,7 @@
       assert.deepEqual(last(), ['create_building', { name: 'Garage', long_name: null, description: null, at: [120, 52], elevation: -0.3, rotation: 90 }], 'a building at the click, in the project: ' + JSON.stringify(last()));
       assert.equal(cs.ops.length, 1, 'the write tools took it: ' + error());
       // Ny våning: the change set's building is offered beside the model's, and the storey goes into it, in its plane.
-      /** @type {any} */ (q('[data-model-tools-storey-new]')).querySelector('button').click();
+      /** @type {any} */ (q('[data-model-tools-storey]')).items().find((x) => x.id === 'new').onSelect();
       const into = /** @type {any} */ (q('[data-model-tools-storey-building]'));
       assert.ok(into, 'two buildings: Byggnad is asked');
       assert.equal(into.value, 'new-1', 'the new building chosen');
@@ -354,7 +354,7 @@
       assert.deepEqual(last()[1], { id: 'new-4', name: 'Garage 2', at: [130, 50], elevation: -0.4, rotation: 0, mirror: false }, 'the garage copied');
       assert.deepEqual(writeTools.toWheel(cs)[cs.ops.length - 1], { tool: 'copy_building', id: 'new-4', name: 'Garage 2', at: [130, 50], elevation: -0.4 }, 'no turn and no mirror on the step');
       // Ny våning goes into a copy too.
-      press('[data-model-tools-storey-new]');
+      /** @type {any} */ (q('[data-model-tools-storey]')).items().find((x) => x.id === 'new').onSelect();
       const into = Array.from(/** @type {any} */ (q('[data-model-tools-storey-building]')).options || []).map((o) => o.value);
       assert.ok(into.includes('new-5') && into.includes('new-6'), 'the copies offered for a storey: ' + JSON.stringify(into));
     } finally { bar.destroy(); bar.el.remove(); }
@@ -417,7 +417,7 @@
       set(q('[data-model-tools-building-name]'), 'Garage', 'input');
       bar.tool.click(300, 0, {});
       assert.equal(cs.ops.length, 1, 'the garage: ' + error());
-      /** @type {any} */ (q('[data-model-tools-storey-new]')).querySelector('button').click();
+      /** @type {any} */ (q('[data-model-tools-storey]')).items().find((x) => x.id === 'new').onSelect();
       set(q('[data-model-tools-storey-name]'), 'Plan 1');
       set(q('[data-model-tools-storey-building]'), '');
       /** @type {any} */ (q('[data-model-tools-storey-add]')).querySelector('button').click();
@@ -427,13 +427,13 @@
       /** @type {any} */ (q('[data-model-tools-storey-add]')).querySelector('button').click();
       assert.deepEqual(last(), ['create_storeys_and_grid', { storeys: [{ name: 'Plan 1', elevation: 0 }], grid: null, building: 'new-1' }], 'the garage may have one');
       assert.equal(cs.ops.length, 2, 'the write tools took it: ' + error());
-      const options = Array.from(/** @type {any} */ (q('[data-model-tools-storey]')).options || []).map((o) => o.value);
+      const options = /** @type {any} */ (q('[data-model-tools-storey]')).items().filter((o) => !o.separator && o.id !== 'new').map((o) => o.id);
       assert.deepEqual(options, ['Huset/Plan 1', 'Garage/Plan 1'], 'both named building/storey: ' + JSON.stringify(options));
       assert.equal(bar.state.storey, 'Garage/Plan 1', 'the tools model on the new one');
       bar.use('wall');
       bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
       assert.equal(last()[0] === 'create_wall' && last()[1].storey, 'Garage/Plan 1', 'a wall on the garage\'s storey, by building/storey');
-      set(q('[data-model-tools-storey]'), 'Huset/Plan 1');
+      /** @type {any} */ (q('[data-model-tools-storey]')).items().find((x) => x.id === 'Huset/Plan 1').onSelect();
       bar.use('wall'); bar.use('wall');
       bar.tool.click(0, 50, {}); bar.tool.click(40, 50, {});
       assert.equal(last()[1].storey, 'Huset/Plan 1', 'and on the house\'s');

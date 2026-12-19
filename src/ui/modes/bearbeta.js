@@ -120,7 +120,9 @@
             overlays,
             onTable: () => { closeLoose(); showTable = true; const d = current(); if (d) renderMain(d); },
             // The tabs for the view and the table in the view's head (F506 a), and the row marked in either.
-            tabs: () => viewTabs(viewId),
+            tabs: (o) => viewTabs(viewId, o),
+            // Lossa from the view's own menu (the model view, F585 d); nothing when the table floats already.
+            onLoose: () => loosen(viewId),
             subView: () => { const v = pendingSub[viewId] || null; delete pendingSub[viewId]; return v; },
             marked: (datasetId) => (marked && marked.datasetId === datasetId ? marked.rowid : null),
             onMark: (rowid) => markFromView(rowid),
@@ -251,11 +253,13 @@
       // ---- the view and the table as tabs (F506 a) ----
       /**
        * The tabs in the head of the view and of the table: the kind's own view (3D, Karta, Plan …), the map where a collection is
-       * shown on one, and Tabell; Lossa beside them puts the table in a floating panel over the view (not under 1100 px).
+       * shown on one, and Tabell; Lossa beside them puts the table in a floating panel over the view (not under 1100 px), unless the
+       * view has it in a menu of its own (`loose: false`, the model view).
        * @param {string|null} own the view shown, or the one the dataset has besides the table
+       * @param {{loose?: boolean}} [o]
        * @returns {HTMLElement|null}
        */
-      function viewTabs(own) {
+      function viewTabs(own, o = {}) {
         const ds = current();
         if (!ds || !own) return null;
         const kindOwn = kinds.ownView(ds);
@@ -292,9 +296,9 @@
           viewId = id; showTable = false;
           renderMain(d);
         });
-        const lossa = loose ? null : ui.button({ label: t('bearbeta.loose'), icon: 'external-link', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('bearbeta.loose.hint'), 'data-table-loose': '', onClick: () => loosen(own) });
+        const lossa = loose || o.loose === false ? null : ui.button({ label: t('bearbeta.loose'), icon: 'external-link', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('bearbeta.loose.hint'), 'data-table-loose': '', onClick: () => loosen(own) });
         const wrap = h('div', { class: 'dm-view-tabs-wrap' }, tabs, lossa);
-        tabsShown = { el: wrap, own };
+        tabsShown = { el: wrap, own, o };
         return wrap;
       }
       /** The parts a view shows as tabs of their own (`subViews` of its module), or null. @param {string} id @param {any} ds */
@@ -312,7 +316,7 @@
       /** The tabs drawn anew where they stand, without drawing the view again (Lossa opened or closed over it). */
       function redrawTabs() {
         const was = tabsShown;
-        if (was && was.el.isConnected) { const next = viewTabs(was.own); if (next) was.el.replaceWith(next); }
+        if (was && was.el.isConnected) { const next = viewTabs(was.own, was.o); if (next) was.el.replaceWith(next); }
       }
       /** Lossa: the view in the workspace and the table over it in a floating panel; closed, the table is a tab again. */
       function loosen(own) {

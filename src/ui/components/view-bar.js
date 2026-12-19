@@ -22,6 +22,9 @@
  * undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). They
  * follow the choice tools, in groups of their own; where the window is narrow (under 1100 px) they gather in the menu
  * *Redigera*, so that the navigation stays in view. `toolAttrs` gives a tool's button attributes of the view's own.
+ *
+ * A view with tools and menus of its own (F585 d, the model view) gives them as `lead` and `trail`: its tools at the start, the
+ * navigation in the middle, its menus at the end, on one line, with what does not fit in Fler alternativ.
  */
 (function () {
   'use strict';
@@ -75,6 +78,8 @@
       { id: 'undo', icon: 'undo-2', key: 'Ctrl+Z', match: (e) => !e.shiftKey && (e.key === 'z' || e.key === 'Z'), group: 'history', ctrl: true },
       { id: 'redo', icon: 'redo-2', key: 'Ctrl+Y', match: (e) => e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')), group: 'history', ctrl: true },
     ];
+    /** The navigation's buttons in the order they go into Fler alternativ when a view's own tools and menus leave too little room. */
+    const FOLD_ORDER = ['panUp', 'panDown', 'panLeft', 'panRight', 'rotateBack', 'rotate', 'zoomOut', 'zoomIn', 'selectMany', 'selectBox', 'fit', 'deselect'];
     /** The groups of the edit tools, gathered in the menu *Redigera* where the window is narrow. */
     const EDIT_GROUPS = new Set(['draw', 'shape', 'snap', 'history']);
     const NARROW = '(max-width: 1099px)';
@@ -93,13 +98,22 @@
         }
         this.render();
       }
-      disconnectedCallback() { this.listen(null); if (this._media) { this._media.removeEventListener('change', this._onMedia); this._media = null; } }
+      disconnectedCallback() { this.listen(null); if (this._fit) { this._fit.disconnect(); this._fit = null; } if (this._media) { this._media.removeEventListener('change', this._onMedia); this._media = null; } }
       /** The view's own attributes for a tool's button ({id: {attr: value}}). @param {Record<string, Record<string, string>>} map */
       set toolAttrs(map) { this._toolAttrs = map || {}; if (this.built) this.render(); }
       get toolAttrs() { return this._toolAttrs || {}; }
       /** @param {Record<string, Function>} map the callbacks the view has */
       set actions(map) { this._actions = map || {}; if (this.built) this.render(); }
       get actions() { return this._actions || {}; }
+      /**
+       * The view's own tools at the bar's start (F585 d: a model's Bygg, Ändra, Mät …), kept whole; the navigation follows in the
+       * middle. @param {Element[]|null} nodes
+       */
+      set lead(nodes) { this._lead = nodes && nodes.length ? nodes : null; if (this.built) this.render(); }
+      get lead() { return this._lead || null; }
+      /** The view's menus at the bar's end (Visa, Granska, Data), kept whole. @param {Element[]|null} nodes */
+      set trail(nodes) { this._trail = nodes && nodes.length ? nodes : null; if (this.built) this.render(); }
+      get trail() { return this._trail || null; }
       /** The element whose keys the bar answers (the map), besides its own. @param {HTMLElement|null} el */
       set target(el) { this.listen(el); }
       /** @param {() => any} fn */
@@ -141,9 +155,63 @@
           if (group) nodes.push(h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }));
           nodes.push(more);
         }
+        this.renderSides(nodes);
         base.replace(this, nodes);
-        this.hidden = !tools.length;
+        this.hidden = !tools.length && !this._lead && !this._trail;
         this.sync();
+        if (this._fit) this._fit.update();
+      }
+      /**
+       * A view with tools and menus of its own (F585 d): its tools at the start, the navigation in the middle and its menus at the
+       * end, on one line. What does not fit goes into Fler alternativ: the navigation's buttons first, the arrows before the rest
+       * (FOLD_ORDER; Markera stays), then the view's tools marked `data-bar-overflow`, from the end; its other tools and its menus
+       * stay (fitSides).
+       * @param {any[]} nodes the navigation, changed in place
+       */
+      renderSides(nodes) {
+        const sides = !!(this._lead || this._trail);
+        this.toggleAttribute('data-sides', sides);
+        if (!sides) { if (this._fit) { this._fit.disconnect(); this._fit = null; } return; }
+        if (!this._more) {
+          this._more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': '', variant: 'ghost', size: 'sm', title: t('common.more'), 'data-view-bar-more': '', hidden: true }));
+          this._more.items = () => menu.itemsOf(this._folded || [], { all: true });
+        }
+        const lead = h('div', { class: 'dm-view-bar-lead', role: 'group' }, ...(this._lead || []));
+        const trail = h('div', { class: 'dm-view-bar-trail', role: 'group' }, ...(this._trail || []));
+        nodes.unshift(lead);
+        nodes.push(this._more, trail);
+        if (this._fit) this._fit.disconnect();
+        // The bar's width, and the tools' and menus' own (a tool chosen, Klar shown), measure it again.
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.fitSides()) : null;
+        if (ro) { ro.observe(this); ro.observe(lead); ro.observe(trail); }
+        this._fit = { update: () => this.fitSides(), disconnect: () => { if (ro) ro.disconnect(); } };
+      }
+      /** Hides what does not fit on the bar's line and lists it in Fler alternativ, in the bar's order. */
+      fitSides() {
+        const more = this._more;
+        if (!more || !this.hasAttribute('data-sides')) return;
+        const nav = /** @type {any[]} */ (Array.from(this.querySelectorAll(':scope > dm-button, :scope > dm-menu-button:not([data-view-bar-more])')));
+        const rank = (el) => FOLD_ORDER.indexOf(el.getAttribute('data-view-tool') || '');
+        const folding = nav.filter((el) => el.getAttribute('data-view-tool') !== 'select').sort((a, b) => rank(a) - rank(b));
+        const lead = /** @type {any[]} */ (Array.from(this.querySelectorAll('.dm-view-bar-lead [data-bar-overflow]')));
+        const seps = /** @type {any[]} */ (Array.from(this.querySelectorAll(':scope > .dm-view-bar-sep')));
+        for (const el of lead.concat(nav, seps)) el.hidden = false;
+        more.hidden = true;
+        this._folded = [];
+        if (!this.clientWidth) return;
+        const over = () => this.scrollWidth > this.clientWidth + 0.5;
+        if (!over()) return;
+        more.hidden = false;
+        for (const el of folding.concat(lead.slice().reverse())) { if (!over()) break; el.hidden = true; }
+        this._folded = lead.concat(nav).filter((el) => el.hidden);
+        if (!this._folded.length) more.hidden = true;
+        // A separator stands only between two groups that still show a button.
+        let shown = false;
+        for (const el of /** @type {any[]} */ (Array.from(this.children))) {
+          if (el.classList.contains('dm-view-bar-sep')) { el.hidden = !shown; if (shown) shown = false; continue; }
+          if (el.tagName === 'DM-BUTTON' && !el.hidden) shown = true;
+          if (el === more || el.classList.contains('dm-view-bar-trail')) break;
+        }
       }
       /** Run an action and show the state it leaves. @param {string} id */
       run(id) {
@@ -228,12 +296,14 @@
     }
     /**
      * A view bar for a view: `actions` its callbacks, `target` the element whose keys it answers, `state` its mode and choice.
-     * @param {{actions: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string, toolAttrs?: Record<string, Record<string, string>>}} o
+     * @param {{actions: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string, toolAttrs?: Record<string, Record<string, string>>, lead?: Element[], trail?: Element[]}} o
      * @returns {any} the dm-view-bar element
      */
     function create(o) {
       const el = /** @type {any} */ (h('dm-view-bar', { 'aria-label': o.label || null }));
       if (o.toolAttrs) el._toolAttrs = o.toolAttrs;
+      if (o.lead && o.lead.length) el._lead = o.lead;
+      if (o.trail && o.trail.length) el._trail = o.trail;
       el.actions = o.actions;
       if (o.state) el._state = o.state;
       if (o.target) el.target = o.target;

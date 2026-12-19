@@ -430,7 +430,8 @@
     const q = (sel) => bar.el.querySelector(sel);
     const set = (el, v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); };
     try {
-      q('[data-model-tools-storey-new]').click();
+      // Ny våning, the storey menu's last item.
+      q('[data-model-tools-storey]').items().find((x) => x.id === 'new').onSelect();
       q('[data-model-tools-storey-add]').click();
       assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.storey.noname'), 'a storey needs a name');
       set(q('[data-model-tools-storey-name]'), 'Källare');
@@ -440,8 +441,9 @@
       assert.ok(made && made.storeys.length === 1 && made.storeys[0].name === 'Källare' && made.storeys[0].elevation === -2.66, JSON.stringify(made));
       assert.equal(bar.state.storey, 'Källare', 'the tools model on the new storey');
       assert.ok(!q('[data-model-tools-storey-name]'), 'the row closes');
-      const option = Array.from(q('[data-model-tools-storey]').options).find((o) => o.value === 'Källare');
+      const option = q('[data-model-tools-storey]').items().find((o) => o.id === 'Källare');
       assert.equal(option && option.label, t('model.edit.storey.planned', { name: 'Källare' }), 'marked new');
+      assert.ok(option.checked && q('[data-model-tools-storey]').getAttribute('data-model-tools-storey') === 'Källare', 'and ticked, the menu\'s value');
       q('[data-model-tools-maker-toggle]').click();
       const maker = () => q('[data-type-maker]');
       assert.ok(maker(), 'Ny typ opens');
@@ -599,6 +601,20 @@
       assert.equal(cs.ops.length, 0, 'Ctrl+Z twice takes both back');
       assert.deepEqual(bar.state.chain, [[0, 0]], 'and the chain to its first point');
       assert.equal(cs.refs, 0, 'with their refs');
+      // Gör om (F585 d): Ctrl+Y makes the last step taken back again, with its ref, and the button stands off with nothing to redo.
+      const ctrlY = () => bar.tool.key({ key: 'y', ctrlKey: true, preventDefault() {} });
+      ctrlY();
+      assert.deepEqual([cs.ops.length, cs.ops[0].ref, cs.ops[0].start, cs.ops[0].end], [1, 'new-1', [0, 0], [4, 0]], 'Gör om makes the first wall again');
+      bar.el.querySelector('[data-model-tools-redo]').querySelector('button').click();
+      assert.equal(cs.ops.length, 2, 'and the button the second');
+      assert.ok(bar.el.querySelector('[data-model-tools-redo]').hasAttribute('disabled'), 'nothing more to redo');
+      ctrlZ(); ctrlZ();
+      assert.deepEqual([cs.ops.length, bar.state.chain], [0, [[0, 0]]], 'taken back again');
+      bar.tool.click(0, 30, {});
+      assert.equal(cs.ops.length, 1, 'a new step');
+      assert.ok(bar.el.querySelector('[data-model-tools-redo]').hasAttribute('disabled'), 'a new step lets go of what Gör om had');
+      ctrlZ();
+      assert.deepEqual([cs.ops.length, bar.state.chain], [0, [[0, 0]]], 'and back to the first point');
       ctrlZ();
       assert.equal(bar.el.querySelector('[data-model-tools-error]').textContent, D.require('ui/i18n').t('model.edit.undo.none'), 'nothing left to undo');
       // A step the tools did not make goes too, and leaves the chain as it is.
@@ -2015,10 +2031,10 @@
       bar.tool.click(32.3, 1, {});
       assert.deepEqual([last().offset, last().name], [2.7, null], 'empty: where clicked, on the grid, and no name');
 
-      // The options row (7): it wraps instead of scrolling, and its fields keep room for their values.
+      // The options (7, F585 d): in the inspector the fields stand one under the other instead of scrolling, and keep room for their values.
       bar.use('wall');
       const row = /** @type {HTMLElement} */ (q('[data-model-tools-fields]'));
-      assert.equal(getComputedStyle(row).flexWrap, 'wrap', 'the row wraps');
+      assert.equal(getComputedStyle(row).flexDirection, 'column', 'the fields one under the other');
       const token = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
       assert.ok(token('--dm-tool-select-min-w') > 0 && token('--dm-tool-field-min-w') > 0, 'the widths are tokens');
       assert.ok(parseFloat(getComputedStyle(q('[data-model-tools-line] .dm-field')).minWidth) >= token('--dm-tool-select-min-w'), 'a select keeps its least width');
@@ -2150,20 +2166,21 @@
       back();
       assert.deepEqual([bar.state.outline.length, hint()], [2, t('model.edit.slab.next')], 'Backspace takes its last corner');
       bar.finish();
-      // A line under each field of the options row, of every tool.
+      // Each field of every tool's options says what it is for in its tip, with no line of text under it (B-151).
       bar.state.exact = true;
       const missing = [];
+      const tipOf = (f) => f.getAttribute('title') || f.getAttribute('data-tip') || '';
       for (const name of tools.TOOLS) {
         try { if (bar.state.tool !== name) bar.use(name); } catch (err) { missing.push(name + ': ' + err.message); continue; }
         for (const f of /** @type {HTMLElement[]} */ (Array.from(bar.el.querySelectorAll('[data-model-tools-options] dm-input[inline], [data-model-tools-options] dm-select[inline]')))) {
-          if (!f.getAttribute('help')) missing.push(name + ': ' + (Array.from(f.attributes).find((a) => a.name.startsWith('data-model-tools-')) || { name: f.getAttribute('label') }).name);
+          if (!tipOf(f) || f.getAttribute('help')) missing.push(name + ': ' + (Array.from(f.attributes).find((a) => a.name.startsWith('data-model-tools-')) || { name: f.getAttribute('label') }).name);
         }
       }
-      assert.deepEqual(missing, [], 'every field explained');
+      assert.deepEqual(missing, [], 'every field explained in its tip');
       bar.use('wall');
       const thick = /** @type {any} */ (q('[data-model-tools-thickness]'));
-      assert.equal(thick.querySelector('.dm-help').textContent, t('model.edit.help.thickness'), 'shown under the field');
-      assert.ok(thick.getAttribute('title'), 'and kept as its tip');
+      assert.equal(tipOf(thick), t('model.edit.help.thickness'), 'the field\'s own text as its tip');
+      assert.ok(!thick.querySelector('.dm-help:not([hidden])') || !thick.querySelector('.dm-help').textContent, 'no line under the field');
       // The core's errors in the app's words, the names kept; an error it does not know as the core wrote it.
       const words = D.require('ai/core-words');
       assert.equal(words.wordsOf("no storey named 'Plan 9'; the storeys are Plan 1, Plan 2"), t('core.err.nostorey', { storey: 'Plan 9', storeys: 'Plan 1, Plan 2' }));

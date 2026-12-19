@@ -420,5 +420,37 @@ dm-view-bar[hidden] { display: none; }
 .dm-view-bar-sep { width: 1px; align-self: stretch; margin: var(--dm-s-1); background: var(--dm-border); }
 /* any-pointer: also a laptop with a touch screen, whose primary pointer is the mouse (B-98). */
 @media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar dm-button > button { min-width: 44px; min-height: 44px; } }
+/* A view's own tools at the bar's start and its menus at its end, the navigation between them, on one line (F585 d). */
+dm-view-bar[data-sides] { flex-wrap: nowrap; }
+.dm-view-bar-lead, .dm-view-bar-trail { display: flex; align-items: center; gap: var(--dm-s-1); flex: none; }
+.dm-view-bar-lead { margin-inline-end: auto; }
+.dm-view-bar-trail { margin-inline-start: auto; }
+@media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar dm-menu-button > button { min-width: 44px; min-height: 44px; } }
+
+/* The model view (ui/bearbeta/model-view, F585 d): the tools in the bar, the line over it, the tool's options in the inspector. */
+.dm-model-tools-strip, .dm-model-tools-group { display: flex; align-items: center; gap: var(--dm-s-1); }
+.dm-model-tools-group + .dm-model-tools-group { margin-left: var(--dm-s-1); padding-left: var(--dm-s-2); border-left: 1px solid var(--dm-border); }
+.dm-model-hint-line { flex: none; min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); font-size: var(--dm-text-xs); }
+.dm-model-hint-line[hidden] { display: none; }
+.dm-model-hint { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; white-space: nowrap; overflow: hidden; }
+.dm-model-hint > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dm-model-hint > span:empty { display: none; }
+.dm-model-hint-tool { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: none; }
+.dm-model-hint-step { color: var(--dm-text); }
+.dm-model-hint-snap { margin-left: auto; flex: none; color: var(--dm-accent); }
+.dm-model-hint-lock { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
+.dm-model-tool-panel { display: flex; flex-direction: column; gap: var(--dm-s-2); padding-bottom: var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-model-tool-heading { margin: 0; text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--dm-text-xs); }
+.dm-model-tool-options[hidden] { display: none; }
+.dm-model-tool-fields { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-model-tool-fields > :is(dm-input, dm-select)[inline] { display: grid; grid-template-columns: var(--dm-tool-label-w) minmax(0, 1fr); }
+.dm-model-tool-fields > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
+.dm-model-tool-fields > .dm-row-wrap { flex-wrap: wrap; }
+.dm-model-tool-options :is(dm-input, dm-select)[inline] .dm-field { min-width: var(--dm-tool-field-min-w); }
+.dm-model-tool-options :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
+.dm-model-ai-row { justify-content: flex-start; }
+.dm-model-tool-dock { flex: none; max-height: var(--dm-tool-dock-max-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-model-tool-dock[hidden] { display: none; }
+@media (max-width: 759px), (any-pointer: coarse) { .dm-model-tool-dock :is(dm-button, dm-menu-button) > button, .dm-model-tool-dock .dm-field { min-height: 44px; } }
 /* The 3D view while a modelling tool takes the clicks (ui/bearbeta/model-tools). */
 canvas[data-drawing] { cursor: crosshair; }

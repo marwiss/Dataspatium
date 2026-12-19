@@ -54,6 +54,24 @@
     "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(90) + "',$,$,$,(#30,#40,#60,#100),#20);", "#91=IFCRELAGGREGATES('" + guid(91) + "',$,$,$,#20,(#80));",
     'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
 
+  /**
+   * The model view's storey in plan, used as the select Vy was: the bar's storey menu chooses the storey and the tab 2D shows it
+   * (F586 a); the value '' is the tab 3D. @param {Element} root
+   */
+  function storeyView(root) {
+    let value = '';
+    const menu = () => /** @type {any} */ (root.querySelector('[data-model-tools-storey]'));
+    return {
+      get options() { const m = menu(); return [{ value: '', label: '3D' }].concat(m ? m.items().filter((x) => !x.separator && x.id !== 'new').map((x) => ({ value: x.id, label: x.id })) : []); },
+      get value() { return value; },
+      set value(v) { value = v; },
+      dispatchEvent() {
+        if (value) menu().items().find((x) => x.id === value).onSelect();
+        root.querySelector('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: value ? 'model:2d' : 'model:3d' } }));
+        return true;
+      },
+    };
+  }
   test('storey plan: axes and outlines in the storey\'s own plane, from a polyline, a trimmed line, a footprint and a body', async (assert) => {
     const plan = await step.plan(new TextEncoder().encode(PLAN));
     assert.equal(plan.storeys.length, 1);
@@ -291,7 +309,7 @@
     } finally { view.destroy(); el.remove(); }
   }, 30000);
 
-  test('storey plan: Vy in Bearbeta shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
+  test('storey plan: 2D in Bearbeta shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
     document.body.appendChild(root);
@@ -304,13 +322,14 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
-      assert.deepEqual(sel.options.map((o) => o.label), [t('model.plan.3d'), 'Plan 1', 'Plan 2'], '3D and the storeys');
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
+      assert.deepEqual(sel.options.map((o) => o.value), ['', 'Plan 1', 'Plan 2'], '3D and the storeys');
       await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
       // The tabs 3D, Tabell and Struktur (B-144): Struktur shows the spatial structure as a tree beside the building, and a storey
       // chosen in it marks its elements.
       const viewTabs = /** @type {any} */ (root.querySelector('[data-view-tabs]'));
-      assert.deepEqual(viewTabs.tabs.map((x) => x.id), ['model:3d', 'table', 'model:structure'], '3D, Tabell, Struktur');
+      assert.deepEqual(viewTabs.tabs.map((x) => x.id), ['model:3d', 'model:2d', 'table', 'model:structure'], '3D, 2D, Tabell, Struktur');
       viewTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:structure' } }));
       const choose = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-structure] [data-model-structure-choose]'), 30000, 'the structures read'));
       assert.equal(choose.value, 'spatial', 'the spatial structure first');
@@ -343,14 +362,13 @@
       const lacks = await waitFor(() => root.querySelector('[data-model-requirements]'), 8000, 'what the wall lacks');
       assert.equal(lacks.getAttribute('data-model-requirements'), '1');
       assert.ok(lacks.textContent.includes('Väggar har brandklass: Pset_WallCommon.FireRating – Egenskapen saknas') && lacks.textContent.includes('krav.ids'), lacks.textContent);
-      // Modellera works in the plan: two clicks are a wall on Plan 1, in the storey's plane on the grid.
-      root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
-      const build = await waitFor(() => root.querySelector('[data-model-pane] [data-model-tools-group="build"]'), 30000, 'the modelling tools over the view');
-      assert.equal(/** @type {any} */ (root.querySelector('[data-model-tools-storey]')).value, 'Plan 1', 'the tools model on the storey shown');
+      // The tools work in the plan, always in the view bar (F585 d, no Modellera): two clicks are a wall on Plan 1, in the storey's
+      // plane on the grid.
+      const build = await waitFor(() => root.querySelector('dm-view-bar [data-model-tools-group="build"]'), 30000, 'the modelling tools in the bar');
+      assert.equal(root.querySelector('[data-model-tools-storey]').getAttribute('data-model-tools-storey'), 'Plan 1', 'the tools model on the storey shown');
       assert.ok(/** @type {any} */ (build).items().some((x) => x.id === 'wall'), 'Vägg under Bygg');
-      // Closed again, the command palette (Ctrl+K, G9) opens them with Vägg chosen.
-      root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
-      await waitFor(() => !root.querySelector('[data-model-pane] [data-model-tools-group="build"]'), 5000, 'the tools closed');
+      assert.ok(!root.querySelector('[data-model-tools-toggle]') && !root.querySelector('[data-changes-panel]'), 'no Modellera, and no Ändringar before a step');
+      // The command palette (Ctrl+K, G9) chooses Vägg.
       const cmds = await shell.palette.collect();
       assert.deepEqual(cmds.filter((c) => String(c.id).startsWith('model-tool:')).length, D.require('ui/bearbeta/model-tools').GROUPS.reduce((n, g) => n + g[1].length, 0), 'a command per tool');
       cmds.find((c) => c.id === 'model-tool:wall').run();
@@ -373,7 +391,7 @@
       cmds.find((c) => c.id === 'model-tool:wall').run();
       await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 5000, 'Vägg chosen again');
       // The step is in the card Ändringar, which needs no AI (F191 a): Fråga AI shows the AI beside it, and closing it leaves the step.
-      assert.ok(!root.querySelector('[data-ai-panel]'), 'Modellera opens without the AI');
+      assert.ok(!root.querySelector('[data-ai-panel]'), 'the first step opens Ändringar without the AI');
       assert.ok(root.querySelector('[data-changes-panel] [data-ai-changes]'), 'the steps in the card Ändringar');
       assert.ok(root.querySelector('[data-changes-panel]').textContent.includes(t('changes.title')), 'the card is called Ändringar');
       root.querySelector('[data-model-ai-toggle]').querySelector('button').click();
@@ -643,7 +661,8 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu');
+      const sel = /** @type {any} */ (storeyView(root));
       await waitFor(() => sel.options.some((o) => o.value === 'Hus B/Plan 1'), 10000, 'the buildings read');
       assert.deepEqual(sel.options.map((o) => o.label).slice(1).sort(), ['Hus A/Plan 1', 'Hus B/Plan 1'], 'each storey by its building: ' + JSON.stringify(sel.options.map((o) => o.label)));
       sel.value = 'Hus B/Plan 1';

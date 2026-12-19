@@ -287,8 +287,9 @@
     }
 
     /**
-     * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[], actions?: {plan?: (storey: string) => any, batch?: () => void, phases?: () => void}}} options
+     * The modelling tools for one model view: their symbols in the view bar (`strip`), the tool's options in the inspector (`el`),
+     * the line at the bottom of the view (`prompt`, mount) and the types and templates (`library`).
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, onTool?: (tool: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[], actions?: {plan?: (storey: string) => any, batch?: () => void, phases?: () => void}}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar, by its key (storeyKey; the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
@@ -300,10 +301,11 @@
      *   model's existing buildings in the project's plan, which Skär terrängen's Behåll takes beside the change set's own, datasets:
      *   the workspace's datasets' records (Terräng's Källa Datamängd lists those with a surface, points or a terrain,
      *   data/terrain-source); actions: what the menus open in the model view (the second round): `plan` shows a storey in plan by
-     *   its key (a tool that needs the plan, chosen in 3D), `batch` Ändra de markerade and `phases` Faser
+     *   its key (a tool that needs the plan, chosen in 3D), `batch` Ändra de markerade and `phases` Faser; onTool: a tool chosen
+     *   or let go, or Ny våning's form opened or closed (the view moves the options into the inspector and folds its sections)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', roof: '', railing: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', roof: '', railing: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, moreOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
         // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
         // Skär terrängen's slope or band round the level, the outline it ends at (Inom: '', a boundary's ref or 'drawn') and the
@@ -327,16 +329,20 @@
       /** How many marked elements on other storeys the last tool chosen or storey changed let go of, for the prompt. */
       let dropped = 0;
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
-      /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
-      const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
-      const optionsEl = h('div', { class: 'dm-model-tooloptions dm-stack-sm', 'data-model-tools-options': '' });
-      const promptEl = h('div', { class: 'dm-model-toolprompt', 'data-model-tools-prompt': '' });
-      /** Over the view: the strip and the options in the flow, the prompt floating just under them over the view, so it takes no room. */
-      const head = h('div', { class: 'dm-model-toolhead', 'data-model-tools-head': '' }, strip, optionsEl, promptEl);
-      /** Whether the strip, the options and the prompt are over the view (mount) or in `el` with the rest. */
+      /**
+       * The tools as symbols for the view bar (F585 d), the options of the tool chosen for the inspector, the line at the bottom of
+       * the view that says what to do next, and the types and templates (`library`) for the inspector's Klass och egenskaper.
+       */
+      const strip = h('div', { class: 'dm-model-tools-strip', 'data-model-tools-strip': '' });
+      const optionsEl = h('div', { class: 'dm-model-tool-options dm-stack-sm', 'data-model-tools-options': '' });
+      const promptEl = h('div', { class: 'dm-model-hint-line', 'data-model-tools-prompt': '' });
+      const libraryEl = h('div', { class: 'dm-stack-sm', 'data-model-tools-library': '' });
+      /** Whether the line is in the view's pane (mount) and the strip in the view bar, or all is in `el`. */
       let mounted = false;
+      /** The steps Ångra took back that Gör om can make again, each a group made together ({name, args}), the last taken first. */
+      const redone = /** @type {Array<Array<{name: string, args: any}>>} */ ([]);
       /** The first element of the tools that matches, wherever it is drawn. @param {string} sel @returns {any} */
-      const find = (sel) => el.querySelector(sel) || (mounted ? strip.querySelector(sel) || optionsEl.querySelector(sel) || promptEl.querySelector(sel) : null);
+      const find = (sel) => el.querySelector(sel) || (mounted ? strip.querySelector(sel) || optionsEl.querySelector(sel) || promptEl.querySelector(sel) || libraryEl.querySelector(sel) : null);
       /** Fästning: on or off (F3) and the kinds that count, kept between sessions. */
       const snapping = snapPrefs();
       /**
@@ -675,11 +681,18 @@
         const out = options.add(name, args) || {};
         s.error = out.error ? wordsOf(String(out.error)) : '';
         lastRef = out.error ? null : out.ref || null;
-        if (!out.error && out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(name) ? args.start : null, end: CHAINED.includes(name) ? args.end : null });
+        if (!out.error && redone.length) {
+          // A new step lets go of what Gör om had, and its button stands off at once.
+          redone.length = 0;
+          const btn = strip.querySelector('[data-model-tools-redo]');
+          if (btn) btn.setAttribute('disabled', '');
+        }
+        if (!out.error && out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(name) ? args.start : null, end: CHAINED.includes(name) ? args.end : null, name, args });
         if (!out.error && out.ref && /^create_/.test(name) && CLASSES[s.tool] && s.cls.system.trim() && s.cls.name.trim()) {
-          const c = options.add('set_classification', { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() }) || {};
+          const cls = { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() };
+          const c = options.add('set_classification', cls) || {};
           if (c.error) s.error = wordsOf(String(c.error));
-          else if (c.description) s.made.push({ description: String(c.description), start: null, end: null, classifies: true });
+          else if (c.description) s.made.push({ description: String(c.description), start: null, end: null, classifies: true, name: 'set_classification', args: cls });
         }
         if (options.onChange) options.onChange();
         return !out.error;
@@ -695,21 +708,42 @@
         s.error = '';
         const top = s.made[s.made.length - 1];
         let mine = null;
+        /** The steps of this group taken back, the last first, for Gör om. */
+        const gone = [];
         if (top && top.description === out.removed) {
           mine = s.made.pop();
+          gone.push(mine);
           while (mine && mine.classifies) {
             // The class (or a stair's railing) went; the element it was given with goes too.
             const again = options.add('manage_changeset', { action: 'remove_last' }) || {};
             const made = s.made[s.made.length - 1];
             mine = !again.error && made && made.description === again.removed ? s.made.pop() : null;
+            if (mine) gone.push(mine);
           }
         }
+        // A step made here can be made again (Gör om); one the AI or Python made cannot, and then nothing is kept.
+        if (mine && gone.every((x) => x.name)) redone.push(gone.reverse().map((x) => ({ name: x.name, args: x.args })));
+        else redone.length = 0;
         const last = s.chain[s.chain.length - 1];
         if (mine && mine.end && last && last[0] === mine.end[0] && last[1] === mine.end[1]) {
           s.chain.pop();
           const i = s.drawn.findIndex((p) => p === mine.start);
           if (i >= 0) s.drawn.splice(i, 1);
           if (!s.chain.length) s.chain.push(mine.start);
+        }
+        if (options.onChange) options.onChange();
+        drawSketch();
+        render();
+      }
+      /** Gör om: the steps Ångra took back last made again, in their order (Ctrl+Y or Ctrl+Shift+Z). */
+      function redo() {
+        const group = redone.pop();
+        if (!group) { s.error = t('model.edit.redo.none'); render(); return; }
+        s.error = '';
+        for (const step of group) {
+          const out = options.add(step.name, step.args) || {};
+          if (out.error) { s.error = wordsOf(String(out.error)); redone.length = 0; break; }
+          if (out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(step.name) ? step.args.start : null, end: CHAINED.includes(step.name) ? step.args.end : null, classifies: step.name === 'set_classification', name: step.name, args: step.args });
         }
         if (options.onChange) options.onChange();
         drawSketch();
@@ -796,6 +830,7 @@
           else if (ev.key === 'Enter' && s.tool === 'railing' && s.chain.length >= 2) { ev.preventDefault(); railingLine(false); drawSketch(); render(); }
           else if (ev.key === 'F3') { ev.preventDefault(); toggleSnapping(); }
           else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
+          else if ((ev.ctrlKey || ev.metaKey) && (String(ev.key).toLowerCase() === 'y' || (ev.shiftKey && String(ev.key).toLowerCase() === 'z'))) { ev.preventDefault(); redo(); }
         },
       };
       /**
@@ -1286,6 +1321,7 @@
         if (view && view.setTool) view.setTool(next ? tool : null);
         if ((next === 'assembly' || next === 'covering') && view && view.select) view.select(s.group);
         render();
+        if (options.onTool) options.onTool(s.tool);
       }
       /**
        * A handle grabbed at an end of a wall in plan (G7): Ändpunkter with that wall and that end taken, so that the next point given,
@@ -1304,6 +1340,7 @@
         if (view && view.select) view.select([id]);
         drawSketch();
         render();
+        if (options.onTool) options.onTool(s.tool);
         return true;
       }
       /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter). */
@@ -1990,11 +2027,31 @@
         const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.storey.name'), value: s.newStorey.name, inline: '', 'data-model-tools-storey-name': '' }));
         name.addEventListener('change', () => { s.newStorey.name = String(name.value || ''); });
         const buildings = buildingsNow();
-        return h('div', { class: 'dm-stack-sm', 'data-model-tools-storey-form': '' }, h('h4', { text: t('model.edit.storey.new') }), h('div', { class: 'dm-row-wrap' }, name,
+        return h('div', { class: 'dm-stack-sm', 'data-model-tools-storey-form': '' },
+          h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', title: t('model.edit.storey.new.tip'), text: t('model.edit.storey.new') }),
+            basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.storey.close.tip'), 'data-model-tools-storey-new': '', onClick: () => toggleStoreyForm() })),
+          h('div', { class: 'dm-row-wrap' }, name,
           buildings.length > 1 ? basic.select(t('model.edit.storey.building'), buildings, buildings.some((x) => x.value === s.newStorey.building) ? s.newStorey.building : '', (v) => { s.newStorey.building = v; }, { inline: '', title: t('model.edit.storey.building.tip'), 'data-model-tools-storey-building': '' }) : null,
           num(t('model.edit.storey.elevation'), s.newStorey.elevation, { 'data-model-tools-storey-elevation': '', title: t('model.edit.storey.elevation.tip') }, (v) => { s.newStorey.elevation = v; }, 'signed'),
           basic.button({ label: t('model.edit.storey.add'), icon: 'plus', size: 'sm', title: t('model.edit.storey.add.tip'), 'data-model-tools-storey-add': '', onClick: addStorey })));
       };
+      /** Ny våning's form opened or closed (the storey menu's last item), in the inspector over the tool's options. */
+      function toggleStoreyForm() { s.storeyOpen = !s.storeyOpen; render(); if (options.onTool) options.onTool(s.tool); }
+      /** A storey chosen in the storey menu: the chain ends, the marked on other storeys go, and the plan follows. @param {string} v */
+      function chooseStorey(v) { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(keyOf(/** @type {any} */ (storey()))); }
+      /**
+       * The storey in the view bar (F585 d): a menu of the model's storeys and the change set's own, the one modelled on ticked, and
+       * Ny våning; its value (`data-model-tools-storey`) is the storey's key.
+       */
+      function storeyMenu() {
+        const list = storeys();
+        const now = storey() ? keyOf(storey()) : s.storey;
+        const label = list.length ? t('model.edit.storey.now', { name: now }) : t('model.edit.nostorey.short');
+        const btn = /** @type {any} */ (h('dm-menu-button', { label, icon: 'layers', 'icon-only': true, size: 'sm', variant: 'ghost', title: label, 'data-model-tools-storey': now || '', 'data-bar-overflow': '' }));
+        btn.items = () => list.map((x) => ({ id: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x), icon: 'layers', checked: keyOf(x) === now, onSelect: () => chooseStorey(keyOf(x)) }))
+          .concat(list.length ? [{ separator: true, label: '' }] : [], [{ id: 'new', label: t('model.edit.storey.new'), icon: 'plus', tip: t('model.edit.storey.new.tip'), checked: s.storeyOpen, onSelect: toggleStoreyForm }]);
+        return btn;
+      }
       /** The change set's types of a kind (define_type steps), for Typ: wall, slab, door or window. @param {string} kind */
       const typesOf = (kind) => (options.types ? options.types() : []).filter((x) => x && x.kind === kind && x.ref);
       /** A type under Typ: a type of the change set with its ref, a type of the model (`model`, its ref a GlobalId) by its name. @param {any} x */
@@ -2010,7 +2067,7 @@
        * pixels whatever the zoom.
        */
       function snapRow() {
-        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off' }));
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.snap.title'), icon: 'magnet', 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(snapping.on), title: t('model.edit.snap.toggle.tip'), 'data-model-tools-snapping': snapping.on ? 'on' : 'off', 'data-bar-overflow': '' }));
         btn.items = snapItems;
         return btn;
       }
@@ -2081,26 +2138,29 @@
         return out.filter(Boolean);
       }
       /**
-       * The status card over the view (That Open's, G1, the second round): the tool's icon and name, the step it is at, the keys that
-       * count now and the choices made, then what the point snapped to, the length typed, the measure and an error, each on its line;
-       * with no tool, what to do first. Drawn alone as a key or the pointer changes the step, so that a field keeps its focus.
+       * The line at the bottom of the view (F585 d, That Open's status line): the tool's icon and name, the lock, the step it is at,
+       * the keys that count now, what is typed, the measure, an error and, at the end, what the point snapped to; the choices made
+       * are its tip. With no tool it shows only an error. Drawn alone as a key or the pointer changes the step, so a field keeps
+       * its focus.
        */
       function showCard() {
         const step = stepKey();
         const keys = keysKey();
         const picked = choices();
-        replace(promptEl, h('div', { class: 'dm-model-toolcard', 'data-model-tools-card': s.tool || 'none', role: 'status', 'aria-live': 'polite' },
-          s.tool ? h('div', { class: 'dm-model-toolcard-head' }, icons.icon(ICONS[s.tool], 14), h('strong', { text: t('model.edit.tool.' + s.tool) }),
-            locking() ? h('span', { class: 'dm-model-toolcard-lock', 'data-model-tools-lock': s.lock.length !== null ? 'length' : 'angle' }, icons.icon('lock', 12), document.createTextNode(lockText())) : null) : null,
-          h('p', { class: 'dm-model-toolcard-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, text: t(step) }),
-          keys ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-keys': keys, text: t(keys) }) : null,
-          picked.length ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-choices': '', text: picked.join(' · ') }) : null,
-          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
-          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint.' + s.field, { value: s.typed }) : '' }) : null,
-          s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
-          s.tool === 'terrain' && s.terrain.note ? h('p', { class: 'dm-warn dm-xs', 'data-model-tools-terrain-note': '', text: s.terrain.note }) : null,
-          dropped > 0 ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-dropped': String(dropped), text: t('model.edit.marked.dropped', { n: dropped }) }) : null,
-          s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null));
+        // In the view the line shows only while a tool works or something went wrong; the choices stand in the inspector (and its tip).
+        promptEl.hidden = mounted && !s.tool && !s.error;
+        replace(promptEl, h('div', Object.assign({ class: 'dm-model-hint', 'data-model-tools-card': s.tool || 'none', role: 'status', 'aria-live': 'polite' }, picked.length ? { 'data-tip': picked.join(' · ') } : {}),
+          s.tool ? h('span', { class: 'dm-model-hint-tool' }, icons.icon(ICONS[s.tool], 14), h('strong', { text: t('model.edit.tool.' + s.tool) })) : null,
+          locking() ? h('span', { class: 'dm-model-hint-lock', 'data-model-tools-lock': s.lock.length !== null ? 'length' : 'angle' }, icons.icon('lock', 12), document.createTextNode(lockText())) : null,
+          h('span', { class: 'dm-model-hint-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, text: t(step) }),
+          keys ? h('span', { class: 'dm-help', 'data-model-tools-keys': keys, text: t(keys) }) : null,
+          picked.length ? h('span', { hidden: true, 'data-model-tools-choices': '', text: picked.join(' · ') }) : null,
+          POINTED.includes(s.tool) ? h('span', { class: 'dm-model-hint-typed', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint.' + s.field, { value: s.typed }) : '' }) : null,
+          s.tool === 'measure' ? h('span', { class: 'dm-model-hint-measure', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
+          s.tool === 'terrain' && s.terrain.note ? h('span', { class: 'dm-warn', 'data-model-tools-terrain-note': '', text: s.terrain.note }) : null,
+          dropped > 0 ? h('span', { class: 'dm-help', 'data-model-tools-dropped': String(dropped), text: t('model.edit.marked.dropped', { n: dropped }) }) : null,
+          s.error ? h('span', { class: 'dm-error', 'data-model-tools-error': '', text: s.error }) : null,
+          POINTED.includes(s.tool) ? h('span', { class: 'dm-model-hint-snap', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null));
         showMeasure();
       }
       /** The lock beside the tool's name: the length and the angle locked. */
@@ -2108,20 +2168,15 @@
         return [s.lock.length !== null ? `${i18n.formatNumber(s.lock.length)} m` : '', s.lock.angle !== null ? `${i18n.formatNumber(s.lock.angle)}°` : ''].filter(Boolean).join(' · ');
       }
       /**
-       * A line under each field of the options row that says what it is for (the second round): the field's own text
-       * (`model.edit.help.<attribute>[.<value>]`, by its first data-model-tools attribute), else the first sentence of its tip;
-       * the whole tip stays on the field. @param {HTMLElement} root
+       * What each field of the tool's options is for, as its tip (B-151: no running text in the inspector): the field's own tip, else
+       * its text `model.edit.help.<attribute>[.<value>]` by its first data-model-tools attribute. @param {HTMLElement} root
        */
       function explain(root) {
         for (const f of /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll('dm-input[inline], dm-select[inline]')))) {
-          if (f.hasAttribute('help') || f.hasAttribute('data-model-tools-storey')) continue;
+          if (f.hasAttribute('title')) continue;
           const a = Array.from(f.attributes).find((x) => x.name.startsWith('data-model-tools-'));
           const key = a ? `model.edit.help.${a.name.slice('data-model-tools-'.length)}${a.value ? '.' + a.value : ''}` : '';
-          const tip = f.getAttribute('title') || '';
-          const text = key && i18n.has(key) ? t(key) : (/^(.+?[.!?])(\s|$)/.exec(tip) || [tip, tip])[1];
-          if (!text) continue;
-          f.setAttribute('help', text);
-          if (!tip) f.setAttribute('title', text);
+          if (key && i18n.has(key)) f.setAttribute('title', t(key));
         }
       }
       /** Whether the view shows a plan (it has walls' axes), false in 3D, null with no view. */
@@ -2171,35 +2226,36 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = typable() ? s.types[s.tool] : '';
-        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
+        const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, 'data-bar-overflow': '', onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
-        // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
-        // storey, in one short row so that the view keeps its room, also on a tablet.
+        // The tools in the view bar (F585 d, the third round): Bygg and Ändra as menus in named sections, Mät, the tool chosen,
+        // Fästning, Klar while a chain or a choice waits, Ångra and Gör om, and the storey; all as symbols with their names in the tips.
         const groupButton = (group, sections) => {
           const names = sections.flatMap(([, list]) => list);
-          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), icon: GROUP_ICONS[group], size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
+          const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), icon: GROUP_ICONS[group], 'icon-only': true, size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
           btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map(menuItem)));
           return btn;
         };
+        const waiting = s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair') && s.base) || s.aim;
         replace(strip,
-          h('div', { class: 'dm-model-toolgroup', role: 'group', 'aria-label': t('model.edit.tools') },
+          h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.tools') },
             ...MENUS.map(([group, sections]) => (sections.length > 1 ? groupButton(group, sections) : toolButton(sections[0][1][0]))),
-            s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, onClick: () => use(s.tool) }) : null),
-          h('div', { class: 'dm-model-toolgroup' },
-            basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
-            s.chain.length || s.picked !== null || s.measure.length || s.outline.length || ((s.tool === 'beam' || s.tool === 'stair') && s.base) || s.aim ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
-          list.length ? h('div', { class: 'dm-model-toolgroup' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x) })), storey() ? keyOf(storey()) : s.storey, (v) => { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(keyOf(storey())); }, { inline: '', 'data-model-tools-storey': '' }),
-            basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
-            : h('div', { class: 'dm-model-toolgroup' }, h('span', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
-              basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })));
-        // The options of the tool chosen, in a row under the strip (the options bar of the CAD programs): what it makes and how.
-        optionsEl.hidden = !s.tool;
-        replace(optionsEl, s.tool ? h('div', { class: 'dm-row-wrap', 'data-model-tools-fields': s.tool },
-          h('strong', { class: 'dm-model-tooloptions-name', text: t('model.edit.tool.' + s.tool) }),
+            s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], 'icon-only': true, size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, 'data-bar-overflow': '', onClick: () => use(s.tool) }) : null,
+            snapRow(),
+            waiting ? basic.button({ label: t('model.edit.finish'), icon: 'check', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', 'data-bar-overflow': '', onClick: finish }) : null),
+          h('div', { class: 'dm-model-tools-group', role: 'group', 'aria-label': t('model.edit.history') },
+            basic.button({ label: t('model.edit.undo'), icon: 'undo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', 'data-bar-overflow': '', onClick: undo }),
+            basic.button({ label: t('model.edit.redo'), icon: 'redo-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.edit.redo.tip'), disabled: redone.length ? null : '', 'data-model-tools-redo': '', 'data-bar-overflow': '', onClick: redo }),
+            storeyMenu()));
+        // The tool's own options in the inspector (F585 d): what it makes and how, the choices used most first and the rest under
+        // Fler alternativ (a wall's base, the grid, exact input, its properties and class).
+        const wall = s.tool === 'wall';
+        const primary = s.tool ? [
           typable() && typesOf(s.tool).length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(typesOf(s.tool).map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed, (v) => { s.types[s.tool] = v; delete lost[s.tool]; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
-          s.tool === 'wall' && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
+          wall && !typed ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
           s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
+          wall ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
+          wall ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
           ...(s.tool === 'slab' ? slopeFields() : []),
           ...(s.tool === 'roof' ? roofFields(!!typed) : []),
           ...(s.tool === 'stair' ? stairFields() : []),
@@ -2220,38 +2276,49 @@
           ...(s.tool === 'beam' ? beamFields() : []),
           ...(s.tool === 'column' ? columnFields() : []),
           ...(SITE.includes(s.tool) ? siteFields() : []),
-          s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
-          s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
-          s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
           s.tool === 'align' ? basic.select(t('model.edit.align.side'), ['left', 'centre', 'right'].map((v) => ({ value: v, label: t('model.edit.align.side.' + v) })), s.side, (v) => { s.side = v; }, { inline: '', 'data-model-tools-side': '' }) : null,
           s.tool === 'footing' && footingTypes().length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(footingTypes().map((x) => ({ value: x.ref, label: typeLabel(x) }))), s.types.footing, (v) => { s.types.footing = v; delete lost.footing; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
           ...(s.tool === 'footing' && !s.types.footing ? ['width', 'depth'].map((key) => num(t('model.edit.footing.' + key), s.footing[key], { 'data-model-tools-footing': key }, (v) => { s.footing[key] = v; })) : []),
+        ].filter(Boolean) : [];
+        const exact = s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null);
+        const more = s.tool ? [
+          wall ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
           list.length ? basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }) : null,
-          POINTED.includes(s.tool) ? snapRow() : null,
-          POINTED.includes(s.tool) ? toggle('exact', 'model.edit.exact', 'ruler', 'model.edit.exact.tip', 'data-model-tools-exact-toggle') : null) : null,
-          s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null) ? exactRow() : null);
+          POINTED.includes(s.tool) ? toggle('exact', 'model.edit.exact', 'ruler', 'model.edit.exact.tip', 'data-model-tools-exact-toggle', () => { s.exact = !s.exact; if (s.exact) s.moreOpen = true; render(); }) : null,
+          exact ? exactRow() : null,
+          s.tool === 'wall' || s.tool === 'slab' ? toggle('propsOpen', 'model.edit.props', 'list', 'model.edit.props.tip', 'data-model-tools-props-toggle') : null,
+          (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
+          CLASSES[s.tool] ? toggle('clsOpen', 'model.edit.class', 'tag', 'model.edit.class.tip', 'data-model-tools-class-toggle') : null,
+          CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-model-tool-fields' }, clsField('system'), clsField('code'), clsField('name')) : null,
+        ].filter(Boolean) : [];
+        optionsEl.hidden = !s.tool;
+        let moreEl = null;
+        if (more.length) {
+          moreEl = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', 'data-model-tools-more': '', open: s.moreOpen ? true : null }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-model-tool-fields' }, ...more)));
+          moreEl.addEventListener('toggle', () => { s.moreOpen = moreEl.open; });
+        }
+        replace(optionsEl, s.tool ? h('div', { class: 'dm-model-tool-fields', 'data-model-tools-fields': s.tool }, ...primary) : null, moreEl);
         explain(optionsEl);
-        // The status card over the view (That Open's, G1): the tool, what to do now, the keys that count now and the choices made.
+        // The line at the bottom of the view (F585 d): the tool, what to do now, the keys that count, the lock and the length.
         showCard();
-        // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
-        const panels = [
-          h('h4', { 'data-model-tools-heading': s.tool || '', text: t(s.tool && CLASSES[s.tool] ? 'model.edit.new.' + s.tool : 'model.edit.tools') }),
-          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': classNow(), text: createsText() }) : null,
+        // The tool's head in the inspector: what it makes on which storey ("Ny vägg · Plan 1"), and the IFC class it creates.
+        const st = storey();
+        const heading = s.tool ? h('h4', { class: 'dm-model-tool-heading', 'data-model-tools-heading': s.tool, title: t('model.edit.tool.' + s.tool + '.tip'),
+          text: [t(CLASSES[s.tool] ? 'model.edit.new.' + s.tool : 'model.edit.tool.' + s.tool), st && s.tool !== 'measure' && !SITE.includes(s.tool) ? keyOf(st) : ''].filter(Boolean).join(' · ') }) : null;
+        const creates = CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': classNow(), text: createsText() }) : null;
+        // The model's types, the types made and the templates, wherever the view puts them (the inspector's Klass och egenskaper).
+        replace(libraryEl,
           h('div', { class: 'dm-row-wrap' },
-            s.tool === 'wall' || s.tool === 'slab' ? toggle('propsOpen', 'model.edit.props', 'list', 'model.edit.props.tip', 'data-model-tools-props-toggle') : null,
-            CLASSES[s.tool] ? toggle('clsOpen', 'model.edit.class', 'tag', 'model.edit.class.tip', 'data-model-tools-class-toggle') : null,
             options.types ? toggle('makerOpen', 'model.typemaker.open', 'layers', 'model.typemaker.open.tip', 'data-model-tools-maker-toggle') : null,
             options.datasetId ? toggle('typesOpen', 'model.types.open', 'package', 'model.types.open.tip', 'data-model-tools-types-toggle') : null,
             toggle('templatesOpen', 'model.psettemplate.open', 'list-checks', 'model.psettemplate.open.tip', 'data-model-tools-templates-toggle', () => { s.templatesOpen = !s.templatesOpen; if (s.templatesOpen && templates) void templates.load(); render(); })),
-          s.storeyOpen ? storeyRow() : null,
           s.makerOpen ? makerPanel() : null,
-          (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
-          CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.typesOpen ? typesPanel() : null,
-          s.templatesOpen ? templatesPanel() : null];
-        // Over the view when mounted there; else all in one (a test, a page without the view's pane).
-        if (mounted) replace(el, ...panels);
-        else replace(el, strip, optionsEl, promptEl, ...panels);
+          s.templatesOpen ? templatesPanel() : null);
+        const storeyForm = s.storeyOpen ? storeyRow() : null;
+        // Mounted, the strip is the view bar's and the line the view's; else all in one (a test, a page without the view's pane).
+        if (mounted) replace(el, heading, creates, optionsEl, storeyForm);
+        else replace(el, strip, heading, creates, optionsEl, promptEl, storeyForm, libraryEl);
         showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
@@ -2259,19 +2326,21 @@
       /** The storey's plan was read anew (another version, a preview): its segments are read again for snapping in 3D. */
       function replanned() { planSegments = null; }
       /**
-       * Puts the strip and the options at the top of the view's pane, the prompt floating under them over the view; the inspector
-       * keeps the rest. @param {HTMLElement} pane
+       * Puts the line that says what to do next at the bottom of the view's pane (F585 d); the view bar takes the strip and the
+       * inspector `el` and `library`. @param {HTMLElement} pane
        */
       function mount(pane) {
         if (!pane) return;
         mounted = true;
-        head.append(strip, optionsEl, promptEl);
-        pane.prepend(head);
+        // Just above the view's bar while it lies in the pane; at the pane's foot when the bar went to the shell's tool row.
+        pane.insertBefore(promptEl, pane.querySelector(':scope > dm-view-bar'));
         render();
       }
-      function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) head.remove(); }
+      function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) { promptEl.remove(); strip.remove(); } }
       render();
-      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind, menuItem };
+      return { el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, redo, measureLines, snapping, toggleSnapping, toggleKind, menuItem, storeyMenu,
+        /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
+        active: () => !!s.tool || s.storeyOpen };
     }
     /**
      * How the steps name a storey (K5): its name, or building/storey where a storey of another building has the same name, as the

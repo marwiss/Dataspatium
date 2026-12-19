@@ -639,8 +639,8 @@
           const byStep = new Map(records.filter((r) => Number(r.step) > 0).map((r) => [Number(r.step), r]));
           const after = records.filter((r) => Number(r.step) === 0).pop();
           return h('div', { class: 'dm-stack-sm', 'data-ai-changeset': '' },
-            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t(apart ? 'changes.title' : 'ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
-            apart ? h('p', { class: 'dm-help dm-xs', text: t('changes.hint') }) : null,
+            // Apart (the model view's inspector, B-151) what Ändringar is and that Python previews them are the heading's tip.
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', title: apart ? `${t('changes.hint')} ${t('ai.change.python')}` : null, 'data-changes-heading': apart ? '' : null, text: t(apart ? 'changes.title' : 'ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
             apart && s.error && s.errorAt === 'changes' ? h('p', { class: 'dm-error', 'data-changes-error': '', text: s.error }) : null,
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op, i) => h('li', { class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               h('span', { text: writeTools.describe(op) }), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
@@ -664,7 +664,7 @@
               serverProposal && s.canPropose === false ? h('p', { class: 'dm-help dm-xs', 'data-ai-propose-role': '', text: t('ai.change.propose.role.none') }) : null,
               serverProposal && s.canPropose !== false ? basic.button({ label: t('ai.change.propose'), icon: 'share-2', size: 'sm', loading: s.proposing, disabled: !(proposal.changes.length || (s.opsForm && cs.ops.length) || asFile(proposal)) || s.busy || !!s.proposed, title: t('ai.change.propose.hint'), 'data-ai-propose': '', onClick: () => proposeNow() }) : null,
               basic.button({ label: t('ai.change.reject'), icon: 'x', size: 'sm', variant: 'ghost', disabled: !cs.ops.length || s.busy, title: t('ai.change.reject.hint'), 'data-ai-reject': '', onClick: rejectNow })),
-            h('p', { class: 'dm-help dm-xs', text: t('ai.change.python') }));
+            apart ? null : h('p', { class: 'dm-help dm-xs', text: t('ai.change.python') }));
         }
         function render() {
           if (options.onChange) options.onChange(s.changeset);
