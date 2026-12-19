@@ -4,9 +4,9 @@ ifc-model-ops's core in Dataspatium
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
 (https://github.com/marwiss/ifc-model-ops), copied unchanged, byte for byte:
 
-  commit   09a46447cc379950791dcc094158f2cdd4841b22 (branch k6, to be tagged v1.34.0)
+  commit   e486dcc3d8740afae32bc512d80177fd64d76ee4 (branch k6, to be tagged v1.34.0)
   version  1.34.0 (__version__), the catalogue model-ops.json 1.30.0
-  SHA-256  7f0e1bb83c496173c045d853036a9a819b4e2ab2c9b15fe1301cd2aa82895666
+  SHA-256  c4bdea316ffb92cf9c259dc903c4fcfa8c7b0265d09f42b3d57b789f19a44acc
 
 ifc-model-ops is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later with additional terms
 under section 7, and its copyright holder lets Dataspatium use its copy under Dataspatium's own licence (the repository's README,
@@ -29,7 +29,7 @@ tests/python.test.js):
   git -C <checkout> show <commit>:conformance/provhuset.json > python/ifc-model-ops/conformance/provhuset.json
 
 model-ops.json is the catalogue of the operations, the file model-ops.json of the same commit, copied unchanged in the same way
-(catalogue 1.30.0; SHA-256 992a35cbbe5154ae37be7c6f15087f9a5ed89e5a0088274fef1d2e4adeb2229b). tools/model_ops.py writes
+(catalogue 1.30.0; SHA-256 202ea24f0c237b342f1fe5bd21ba90888262f1e96162f126fceb6fc1664cbe93). tools/model_ops.py writes
 src/ai/model-ops.js from it, from which the AI's write tools take their tools, limits and value lists (tests/model-ops.test.js):
 
   git -C <checkout> show <commit>:model-ops.json > python/ifc-model-ops/model-ops.json
