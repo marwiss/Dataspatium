@@ -13,14 +13,16 @@
     const guid = (n) => ('0Dataspatium' + String(n).padStart(10, '0')).slice(0, 22);
 
     /**
-     * The IFC text. @param {{walls?: number, name?: string, classes?: boolean, far?: boolean, persons?: boolean, party?: boolean|'contact'}} [options] walls per storey (at least 2);
+     * The IFC text. @param {{walls?: number, name?: string, classes?: boolean, far?: boolean, persons?: boolean, party?: boolean|'contact', spaces?: boolean, groups?: boolean, doors?: number}} [options] walls per storey (at least 2);
      * classes adds a proxy, a USERDEFINED covering without ObjectType and furniture outside the spatial structure on the first storey;
      * persons gives made-up people for the review before sharing: the header's author, organisation and authorisation, a person with
      * a home address, e-mail and phone as the owner, an organisation with its own address, an actor and an occupant (other people),
      * an e-mail address in a wall's description and an identity number in a property of the type; party gives the model a responsible
      * party (an organisation with its role assigned to the project; 'contact' with a contact at it); far gives a small proxy 80 m from the building; spaces gives each storey a room
      * of 4 × 3 m north of the first wall (101 Kök and 201 Sovrum, 2.5 m high) and the site a place on earth (63°49'30" N, 20°15'46" E,
-     * 12 m above sea level), for the placement of a photo
+     * 12 m above sea level), for the placement of a photo; doors (a number) gives the door on the first storey a Pset_DoorCommon with
+     * FireRating EI60 and that many doors on the second (D21 …, 1000 × 2100 mm) of a door type whose Pset_DoorCommon says EI30, and with
+     * spaces each storey's doors bound its room (IfcRelSpaceBoundary), for the schedules (K6)
      */
     function ifcText(options = {}) {
       const walls = Math.max(2, options.walls || 2);
@@ -102,8 +104,12 @@
       const usage = add(`IFCMATERIALLAYERSETUSAGE(#${layers},.AXIS2.,.POSITIVE.,0.,$)`);
       const code = add("IFCCLASSIFICATIONREFERENCE($,'B123',\"Bärande vägg\",$,$,$)".replace(/"/g, "'"));
       const allWalls = [];
+      // For the schedules: a door type with its own fire rating, which its doors inherit.
+      const doorType = options.doors ? add(`IFCDOORTYPE('${G()}',#${owner},'D 10x21',$,$,(#${add(`IFCPROPERTYSET('${G()}',#${owner},'Pset_DoorCommon',$,(#${add("IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('EI30'),$)")}))`)}),$,$,$,.DOOR.,.SINGLE_SWING_LEFT.,$,$)`) : 0;
+      const typedDoors = [];
       storeys.forEach((storey, si) => {
         const contained = [];
+        const doorsHere = [];
         for (let w = 0; w < walls; w++) {
           const s = solid(4000, 200, 2500);
           if (w === 0) colored(s, 0.8, 0.2, 0.2);
@@ -120,8 +126,9 @@
           contained.push(slab);
           add(`IFCRELASSOCIATESMATERIAL('${G()}',#${owner},$,$,(#${slab}),#${material})`);
           const door = add(`IFCDOOR('${G()}',#${owner},'Dörr 1',$,$,#${placeAt(0, 0, 0, storeyPl[0])},$,'D1',2100.,900.,.DOOR.,$,$)`);
-          contained.push(door);
+          contained.push(door); doorsHere.push(door);
           add(`IFCRELASSOCIATESCLASSIFICATION('${G()}',#${owner},$,$,(#${door}),#${code})`);
+          if (options.doors) add(`IFCRELDEFINESBYPROPERTIES('${G()}',#${owner},$,$,(#${door}),#${add(`IFCPROPERTYSET('${G()}',#${owner},'Pset_DoorCommon',$,(#${add("IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('EI60'),$)")}))`)})`);
           if (options.far) {
             // A small proxy 80 m east and 60 m north of the building, as a site's marker far from the house.
             contained.push(add(`IFCBUILDINGELEMENTPROXY('${G()}',#${owner},'Markor',$,$,#${placeAt(80000, 60000, 0, storeyPl[0])},#${shapeOf(solid(500, 500, 500))},'F1',$)`));
@@ -134,13 +141,21 @@
             add(`IFCFURNITURE('${G()}',#${owner},'L\\X2\\00F6\\X0\\s stol',$,$,#${placeAt(1000, 1000, 0, storeyPl[0])},$,'M1',$)`);
           }
         }
+        if (options.doors && si === 1) {
+          for (let d = 0; d < options.doors; d++) {
+            const door = add(`IFCDOOR('${G()}',#${owner},'D\\X2\\00F6\\X0\\rr 2.${d + 1}',$,$,#${placeAt(d * 1200, 0, 0, storeyPl[1])},$,'D2${d + 1}',2100.,1000.,.DOOR.,$,$)`);
+            contained.push(door); doorsHere.push(door); typedDoors.push(door);
+          }
+        }
         add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${G()}',#${owner},$,$,(${contained.map((c) => '#' + c).join(',')}),#${storey})`);
         if (options.spaces) {
           const room = add(`IFCSPACE('${G()}',#${owner},'${si + 1}01',$,$,#${placeAt(0, 2000, 0, storeyPl[si])},#${shapeOf(solid(4000, 3000, 2500))},'${si ? 'Sovrum' : 'K\\X2\\00F6\\X0\\k'}',.ELEMENT.,.SPACE.,$)`);
           add(`IFCRELAGGREGATES('${G()}',#${owner},$,$,#${storey},(#${room}))`);
+          if (options.doors) for (const door of doorsHere) add(`IFCRELSPACEBOUNDARY('${G()}',#${owner},$,$,#${room},#${door},$,.PHYSICAL.,.INTERNAL.)`);
         }
       });
       add(`IFCRELDEFINESBYTYPE('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${wallType})`);
+      if (typedDoors.length) add(`IFCRELDEFINESBYTYPE('${G()}',#${owner},$,$,(${typedDoors.map((c) => '#' + c).join(',')}),#${doorType})`);
       add(`IFCRELASSOCIATESMATERIAL('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${usage})`);
       if (options.groups) {
         // For the model view's filters (PLAN 25 T1): the first wall of each storey in a system, every wall with a party, and
