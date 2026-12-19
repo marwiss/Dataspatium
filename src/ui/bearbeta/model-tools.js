@@ -3,10 +3,10 @@
 /**
  * Modelling with the mouse in the 3D view of an IFC model (AD, B-107), or on a storey in plan (viz/ol-storey, phase 2 a): create
  * walls, move, copy, turn and mirror elements (the marked ones, when the one clicked is among them; fas 4), drag a wall's end in plan,
- * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make a type of an element and delete one, with snapping to the grid, to the points already drawn, to the corners of the
+ * split, merge, flip, align and extend walls and put footings under them (K1, PLAN.md item 15 b), give rooms floors and ceilings and walls cladding (K4), cut openings in slabs, bound rooms with separation lines, make a type of an element and delete one, and on the site (K5) lay the ground from the terrain model, cut it under a building, add buildings, existing buildings and the plot's lines, with snapping to the grid, to the points already drawn, to the corners of the
  * element under the pointer in 3D and in plan to the ends, crossings and middles of the axes and outlines, the foot of a
  * perpendicular and a point on a line (phase 2 c), and Shift to keep a line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
- * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, define_type_from_element, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
+ * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, split_wall, merge_walls, align_walls, extend_walls, create_footings, create_coverings, create_slab_opening, create_separation_line, define_type_from_element, delete_elements, create_terrain, cut_terrain, create_building, create_existing_building, create_property_line), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
  * and one made by the AI are the same thing in the model, in the recipe and on the server.
  *
  * Coordinates: the 3D view gives a ray in the model's own coordinates (viz/model-draw `rayIfc`); it meets the storey's plane at
@@ -19,13 +19,19 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'assembly', 'totype', 'delete', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'existing', 'propertyline', 'measure'];
+    /**
+     * The site's tools (Plats, K5, core 1.34.0): the ground from the terrain model, the ground cut under an outline, a building of
+     * its own, a building that stands already and the plot's lines. Their points are the project's: the storey's plane turned back
+     * into the world (fromStorey), x and y.
+     */
+    const SITE = ['terrain', 'cutterrain', 'building', 'existing', 'propertyline'];
     /** The wall tools (K1, PLAN.md item 15 b): they take walls by clicks, and Dela then a point on the wall. */
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
     /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'slabhole', 'footing', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['measure', ['measure']]];
+    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'slabhole', 'footing', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['site', SITE], ['measure', ['measure']]];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -55,11 +61,11 @@
       return out;
     }
     /** The icons of the groups' menus. */
-    const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
+    const GROUP_ICONS = { build: 'building-2', modify: 'pencil', site: 'map', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
+    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'existing', 'propertyline'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', totype: 'package', delete: 'trash-2', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', totype: 'package', delete: 'trash-2', terrain: 'chart-area', cutterrain: 'scissors', building: 'building-2', existing: 'box', propertyline: 'route', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
@@ -188,16 +194,88 @@
       return { at: [tidy(round(q[0], grid)), tidy(round(q[1], grid))], kind: 'grid' };
     }
 
+    /** Fastighetsgräns's kinds (create_property_line): the plot's boundary and a setback line (Byggnadslinje). */
+    const PLOT_KINDS = ['boundary', 'setback'];
+    /** The most points a terrain may have (the core's max_terrain_points). */
+    const terrainMost = () => (D.has('ai/model-ops') ? Number(D.require('ai/model-ops').LIMITS.max_terrain_points) || 100000 : 100000);
+    /**
+     * The terrain model's heights (api/heights `grid`: SWEREF 99 TM, row by row from the north-west, a cell's height at its middle,
+     * NaN where there is none) as create_terrain's arguments in the project's coordinates (Terräng, K5): each cell's middle carried
+     * by `fromTM` (the map conversion turned back, data/plan-underlay) and its height less the map conversion's height (`z0`, the
+     * project's zero above the sea). When the grid's axes stay the project's (SWEREF 99 TM without a turn or a scale) it is a
+     * `grid` whose rows run from the south along +y, as the catalogue reads one; otherwise (a turn, or a local zone whose north is
+     * not the grid's) `points` with two `triangles` a square, each where its three corners have heights, as the core divides a grid.
+     * Null when no height came. @param {{z: ArrayLike<number>, nx: number, ny: number, x0: number, y1: number, cell: number}} g
+     * @param {{z0?: number|null}|null} place @param {(e: number, n: number) => number[]} fromTM
+     * @returns {{grid: {origin: number[], step: number, rows: Array<Array<number|null>>}|null, points: number[][]|null, triangles: number[][]|null, name: null}|null}
+     */
+    function terrainArgs(g, place, fromTM) {
+      const { z, nx, ny, x0, y1, cell } = g;
+      const z0 = place && Number.isFinite(place.z0) ? Number(place.z0) : 0;
+      const height = (i, j) => { const v = Number(z[j * nx + i]); return Number.isFinite(v) ? Math.round((v - z0) * 1000) / 1000 : null; };
+      const at = (i, j) => fromTM(x0 + (i + 0.5) * cell, y1 - (j + 0.5) * cell);
+      let any = false;
+      for (let k = 0; k < nx * ny && !any; k++) any = Number.isFinite(Number(z[k]));
+      if (!any || nx < 2 || ny < 2) return null;
+      // The south-west cell, the south-east and the north-west: the grid's axes in the project, to a millimetre over its extent.
+      const o = at(0, ny - 1); const e = at(nx - 1, ny - 1); const n = at(0, 0);
+      const aligned = Math.abs(e[0] - o[0] - (nx - 1) * cell) < 1e-3 && Math.abs(e[1] - o[1]) < 1e-3 && Math.abs(n[0] - o[0]) < 1e-3 && Math.abs(n[1] - o[1] - (ny - 1) * cell) < 1e-3;
+      if (aligned) {
+        const rows = [];
+        for (let r = 0; r < ny; r++) { const j = ny - 1 - r; const row = []; for (let i = 0; i < nx; i++) row.push(height(i, j)); rows.push(row); }
+        return { grid: { origin: [tidy(o[0]), tidy(o[1])], step: cell, rows }, points: null, triangles: null, name: null };
+      }
+      const index = new Int32Array(nx * ny).fill(-1);
+      const points = [];
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const h = height(i, j);
+          if (h === null) continue;
+          const p = at(i, j);
+          index[j * nx + i] = points.length;
+          points.push([tidy(p[0]), tidy(p[1]), h]);
+        }
+      }
+      const triangles = [];
+      for (let j = 0; j + 1 < ny; j++) {
+        for (let i = 0; i + 1 < nx; i++) {
+          // South-west, south-east, north-east and north-west: counter-clockwise seen from above, divided from the south-west.
+          const a = index[(j + 1) * nx + i]; const b = index[(j + 1) * nx + i + 1]; const c = index[j * nx + i + 1]; const d = index[j * nx + i];
+          if (a >= 0 && b >= 0 && c >= 0) triangles.push([a, b, c]);
+          if (a >= 0 && c >= 0 && d >= 0) triangles.push([a, c, d]);
+        }
+      }
+      return triangles.length ? { grid: null, points, triangles, name: null } : null;
+    }
+    /**
+     * The area Terräng reads, in the project's coordinates [west, south, east, north]: the buildings' extent with a margin around
+     * it, or a square of a width given about its middle; about the origin when the extent is not known.
+     * @param {{min: number[], max: number[]}|null} extent @param {number} margin @param {number|null} width
+     */
+    function terrainArea(extent, margin, width) {
+      const lo = extent && extent.min ? extent.min : [0, 0]; const hi = extent && extent.max ? extent.max : [0, 0];
+      if (width > 0) { const cx = (lo[0] + hi[0]) / 2; const cy = (lo[1] + hi[1]) / 2; return [cx - width / 2, cy - width / 2, cx + width / 2, cy + width / 2]; }
+      const m = Math.max(0, Number(margin) || 0);
+      return [lo[0] - m, lo[1] - m, hi[0] + m, hi[1] + m];
+    }
+
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[]}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
-     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
+     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D; the site's
+     *   tools (K5): placement: the model's place on the map (data/plan-check `placementOf`, null when it has none), extent: the
+     *   buildings' box in the project's coordinates, terrains: the model's terrains (IfcGeographicElement) by id and name, ops: the
+     *   change set's steps (its terrains and buildings), buildings: the names of the model's buildings (IfcBuilding)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
+        // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
+        // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
+        terrain: { margin: 30, width: '', cell: 1, busy: false }, cut: { id: '', from: 'draw', level: '' }, building: { name: '', elevation: 0, rotation: 0 },
+        existing: { name: '', height: 6, top: '', base: '', status: 'EXISTING', own: true }, plot: { kind: 'boundary', land_id: '', name: '' } };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -221,6 +299,10 @@
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
       const frame = () => frameOf(storey());
+      /** The ref of the last step made here (Ny byggnad's building, for Ny våning). @type {string|null} */
+      let lastRef = null;
+      /** A point of the storey's plane in the project's coordinates [x, y], as the site's steps take them (K5). @param {number[]} q */
+      const world = (q) => { const p = fromStorey(frame(), q); return [tidy(p[0]), tidy(p[1])]; };
 
       /**
        * How near, in metres on the storey's plane, REACH_PX pixels are at a point of the canvas: the reach follows the zoom, as in the
@@ -435,6 +517,7 @@
       function add(name, args) {
         const out = options.add(name, args) || {};
         s.error = out.error ? String(out.error) : '';
+        lastRef = out.error ? null : out.ref || null;
         if (!out.error && out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(name) ? args.start : null, end: CHAINED.includes(name) ? args.end : null });
         if (!out.error && out.ref && /^create_/.test(name) && CLASSES[s.tool] && s.cls.system.trim() && s.cls.name.trim()) {
           const c = options.add('set_classification', { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() }) || {};
@@ -514,7 +597,8 @@
             drawSketch(); render();
             return;
           }
-          if (s.tool === 'totype') return;
+          if (s.tool === 'totype' || s.tool === 'terrain') return;
+          if (s.tool === 'cutterrain' && cutClick(view, x, y)) { drawSketch(); render(); return; }
           if (s.tool === 'ends' && s.picked === null) {
             if (!view || !view.axisOf) { s.error = t('model.edit.ends.plan'); render(); return; }
             const id = view.pickAt ? view.pickAt(x, y) : null;
@@ -546,6 +630,7 @@
             return;
           }
           if (ev.key === 'Escape') { ev.preventDefault(); if (s.tool === 'measure') s.measure = []; finish(); }
+          else if (ev.key === 'Enter' && s.tool === 'propertyline' && s.chain.length >= 2) { ev.preventDefault(); plotLine(false); drawSketch(); render(); }
           else if (ev.key === 'F3') { ev.preventDefault(); toggleSnapping(); }
           else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
         },
@@ -592,6 +677,34 @@
             const last = s.outline[s.outline.length - 1];
             if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
           }
+        } else if (s.tool === 'cutterrain' || s.tool === 'existing') {
+          // Skär terrängen and Befintlig byggnad: an outline closed on its first corner, as a slab's; what is missing keeps it.
+          const first = s.outline[0];
+          if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
+            const missing = s.tool === 'cutterrain' ? (chosenTerrain() ? '' : t('model.edit.cutterrain.choose')) : existingMissing();
+            if (missing) { s.error = missing; render(); return; }
+            if (s.tool === 'cutterrain' ? cutTerrain(s.outline) : existingBuilding(s.outline)) s.drawn.push(...s.outline);
+            s.outline = [];
+          } else {
+            const last = s.outline[s.outline.length - 1];
+            if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
+          }
+        } else if (s.tool === 'building') {
+          // Ny byggnad: the click is the building's origin in the project's plan.
+          const b = s.building; const name = b.name.trim();
+          if (!name) s.error = t('model.edit.building.noname');
+          else if (name.includes('/')) s.error = t('model.edit.building.slash');
+          else if (add('create_building', { name, long_name: null, description: null, at: world(q), elevation: b.elevation, rotation: b.rotation })) {
+            s.drawn.push(q); b.name = '';
+            // Ny våning goes into the new building, until another is chosen.
+            if (lastRef) s.newStorey.building = lastRef;
+          }
+        } else if (s.tool === 'propertyline') {
+          // Fastighetsgräns: the first point again closes the line round the plot; the last again (a double click) ends it open.
+          const first = s.chain[0]; const last = s.chain[s.chain.length - 1];
+          if (first && s.chain.length >= 3 && first[0] === q[0] && first[1] === q[1]) plotLine(true);
+          else if (last && s.chain.length >= 2 && last[0] === q[0] && last[1] === q[1]) plotLine(false);
+          else if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
         } else if (s.tool === 'measure') {
           s.measure.push(q);
         } else if (s.tool === 'slab') {
@@ -709,7 +822,7 @@
         if (s.tool === 'ends' && s.end && s.axis) return s.end === 'start' ? s.axis[s.axis.length - 1] : s.axis[0];
         return lastPoint();
       }
-      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' ? s.outline[s.outline.length - 1] || null : null; }
+      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' || s.tool === 'propertyline' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' || s.tool === 'cutterrain' || s.tool === 'existing' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -796,6 +909,7 @@
       }
       function finish() {
         if (s.tool === 'wall' && s.line !== 'centre' && s.chain.length >= 2) faceWalls(false);
+        if (s.tool === 'propertyline' && s.chain.length >= 2) plotLine(false);
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
         s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = []; s.typed = '';
@@ -945,6 +1059,189 @@
           render();
         } })];
       }
+      // ---- the site (Plats, K5) -------------------------------------------------------------------------------------------
+      /** The change set's steps (its terrains and buildings). */
+      const opsNow = () => (options.ops ? options.ops() || [] : []);
+      /** The terrains Skär terrängen can cut: the model's (IfcGeographicElement) and the change set's own (create_terrain refs). */
+      const terrainsNow = () => (options.terrains ? options.terrains() || [] : []).map((x) => ({ id: x.id, name: x.name || null, planned: false }))
+        .concat(opsNow().filter((op) => op && op.tool === 'create_terrain' && op.ref).map((op) => ({ id: op.ref, name: op.name || null, planned: true })));
+      /** The terrain to cut: the one chosen, or the only one there is; null when there is none, or several and none chosen. */
+      function chosenTerrain() {
+        const list = terrainsNow();
+        return list.find((x) => String(x.id) === s.cut.id) || (list.length === 1 ? list[0] : null);
+      }
+      /**
+       * The buildings Ny våning can put a storey in (K5): the model's by name, the first as '' (create_storeys_and_grid's default),
+       * then the change set's own by their refs. @returns {Array<{value: string, label: string}>}
+       */
+      function buildingsNow() {
+        const model = (options.buildings ? options.buildings() || [] : []).filter(Boolean).map((name, i) => ({ value: i === 0 ? '' : String(name), label: String(name) }));
+        if (!model.length) model.push({ value: '', label: t('model.edit.storey.building.first') });
+        return model.concat(opsNow().filter((op) => op && op.tool === 'create_building' && op.ref).map((op) => ({ value: String(op.ref), label: t('model.edit.storey.planned', { name: op.name }) })));
+      }
+      /**
+       * A click of Skär terrängen that is not a corner: a terrain clicked (in 3D) while none is chosen is chosen; with Kontur Ta från
+       * element the element clicked gives its footprint, its outline in plan (viz/ol-storey `outlineOf`), and the cut is made. True
+       * when the click was taken. @param {any} view @param {number} x @param {number} y
+       */
+      function cutClick(view, x, y) {
+        const id = view && view.pickAt ? view.pickAt(x, y) : null;
+        if (id !== null && id !== undefined && !chosenTerrain() && !s.outline.length) {
+          const hit = terrainsNow().find((tr) => String(tr.id) === String(id));
+          if (hit) { s.cut.id = String(hit.id); s.error = ''; return true; }
+        }
+        if (s.cut.from !== 'pick') return false;
+        if (id === null || id === undefined) return true;
+        if (!chosenTerrain()) { s.error = t('model.edit.cutterrain.choose'); return true; }
+        if (!view.outlineOf) { s.error = t('model.edit.cutterrain.plan'); return true; }
+        const ring = view.outlineOf(id);
+        if (!ring || ring.length < 3) { s.error = t('model.edit.cutterrain.noshape'); return true; }
+        cutTerrain(ring.map((q) => [q[0], q[1]]));
+        return true;
+      }
+      /** cut_terrain under an outline in the storey's plane: the ground taken away, or laid flat at Nivå. @param {number[][]} outline */
+      function cutTerrain(outline) {
+        const target = chosenTerrain();
+        if (!target) { s.error = t('model.edit.cutterrain.choose'); return false; }
+        const level = numberOf(s.cut.level);
+        return add('cut_terrain', { id: target.id, outline: outline.map(world), level: Number.isFinite(level) ? level : null });
+      }
+      /** What Befintlig byggnad lacks before its outline closes: a name, without a slash when it is a building of its own. */
+      function existingMissing() {
+        const name = s.existing.name.trim();
+        if (!name) return t('model.edit.existing.noname');
+        if (s.existing.own && name.includes('/')) return t('model.edit.building.slash');
+        return '';
+      }
+      /**
+       * create_existing_building of an outline in the storey's plane: Höjd, or Överkant when it is given; Underkant empty is the
+       * terrain's (null); the status and whether it is a building of its own. @param {number[][]} outline
+       */
+      function existingBuilding(outline) {
+        const e = s.existing;
+        const top = numberOf(e.top); const base = numberOf(e.base);
+        return add('create_existing_building', { name: e.name.trim(), outline: outline.map(world), base: Number.isFinite(base) ? base : null,
+          height: Number.isFinite(top) ? null : e.height, top: Number.isFinite(top) ? top : null, status: e.status || null, building: !!e.own });
+      }
+      /** create_property_line of the points clicked: closed round the plot (outline) or open (points). @param {boolean} closed */
+      function plotLine(closed) {
+        const pts = s.chain.map(world);
+        const p = s.plot;
+        if (add('create_property_line', { outline: closed ? pts : null, points: closed ? null : pts, kind: p.kind, name: p.name.trim() || null, land_id: p.land_id.trim() || null })) s.drawn.push(...s.chain);
+        s.chain = [];
+      }
+      /**
+       * Hämta ur höjdmodellen (Terräng, K5): the terrain model's heights (api/heights `grid`, which asks for its consent and key on
+       * this press) over the buildings and the margin, or the width given, carried into the project by the model's map conversion
+       * (terrainArgs) and made create_terrain. A model without one is told to be placed on the map first; an area of more points than
+       * the core takes is told before anything is fetched, with the cell that would do.
+       */
+      async function fetchTerrain() {
+        const tr = s.terrain;
+        if (tr.busy) return;
+        s.error = '';
+        tr.busy = true; render();
+        try {
+          const place = options.placement ? await options.placement() : null;
+          if (!place || place.from !== 'map' || typeof place.toTM !== 'function') { s.error = t('model.edit.terrain.noplace'); return; }
+          const [planUnderlay, geo] = await D.ensure(['kontrollera'], () => [D.require('data/plan-underlay'), D.require('data/geo')]);
+          const fromTM = planUnderlay.fromTMOf(place);
+          if (!fromTM) { s.error = t('model.edit.terrain.noplace'); return; }
+          const width = numberOf(tr.width);
+          const area = terrainArea(options.extent ? options.extent() : null, tr.margin, width > 0 ? width : null);
+          const corners = [[area[0], area[1]], [area[2], area[1]], [area[2], area[3]], [area[0], area[3]]].map((c) => place.toTM(c[0], c[1]));
+          const e0 = Math.min(...corners.map((c) => c[0])); const e1 = Math.max(...corners.map((c) => c[0]));
+          const n0 = Math.min(...corners.map((c) => c[1])); const n1 = Math.max(...corners.map((c) => c[1]));
+          const most = terrainMost();
+          const count = (Math.ceil((e1 - e0) / tr.cell) + 1) * (Math.ceil((n1 - n0) / tr.cell) + 1);
+          if (count > most) {
+            const cell = Math.ceil(Math.sqrt(((e1 - e0) * (n1 - n0)) / (most * 0.9)) * 10) / 10;
+            s.error = t('model.edit.terrain.big', { n: i18n.formatNumber(count), most: i18n.formatNumber(most), cell: i18n.formatNumber(Math.max(cell, tr.cell + 0.5)) });
+            return;
+          }
+          const ll = [[e0, n0], [e1, n0], [e1, n1], [e0, n1]].map((c) => geo.swerefToWgs84(c[0], c[1]));
+          const box = [Math.min(...ll.map((c) => c[0])), Math.min(...ll.map((c) => c[1])), Math.max(...ll.map((c) => c[0])), Math.max(...ll.map((c) => c[1]))];
+          const heights = await D.ensure(['api'], () => D.require('api/heights'));
+          const grid = await heights.grid(box, { cell: tr.cell, ask: true });
+          if (grid.nx * grid.ny > most) { s.error = t('model.edit.terrain.big', { n: i18n.formatNumber(grid.nx * grid.ny), most: i18n.formatNumber(most), cell: i18n.formatNumber(tr.cell * 2) }); return; }
+          const args = terrainArgs(grid, place, fromTM);
+          if (!args) { s.error = t('model.edit.terrain.none'); return; }
+          add('create_terrain', args);
+        } catch (err) {
+          s.error = String((err && err.message) || err);
+          D.log('model-tools', err);
+        } finally { tr.busy = false; render(); }
+      }
+      /** A text field of the site's tools, kept as typed. @param {string} label @param {any} obj @param {string} key @param {any} attr */
+      const textField = (label, obj, key, attr) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: obj[key], inline: '' }, attr)));
+        input.addEventListener('input', () => { obj[key] = String(input.value || ''); });
+        return input;
+      };
+      /** A number that may be left empty (Nivå, Överkant, Underkant, Bredd), kept as typed when it is a number or empty. */
+      const optionalNumber = (label, obj, key, attr) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, inputmode: 'decimal', value: obj[key], inline: '' }, attr)));
+        input.addEventListener('change', () => { const v = String(input.value || '').trim(); if (!v || Number.isFinite(numberOf(v))) { obj[key] = v; input.error = ''; } else input.error = t('model.edit.exact.err.number'); });
+        return input;
+      };
+      /** The options of the site's tools (K5). @returns {Array<HTMLElement|null>} */
+      function siteFields() {
+        if (s.tool === 'terrain') {
+          const tr = s.terrain;
+          const cell = /** @type {any} */ (h('dm-input', { label: t('model.edit.terrain.cell'), type: 'number', step: '0.5', min: '0.5', value: String(tr.cell), inline: '', title: t('model.edit.terrain.cell.tip'), 'data-model-tools-terrain-cell': '' }));
+          cell.addEventListener('change', () => { const v = Number(cell.value); if (Number.isFinite(v) && v >= 0.5 && v <= 100) tr.cell = v; else cell.value = String(tr.cell); });
+          return [num(t('model.edit.terrain.margin'), tr.margin, { 'data-model-tools-terrain-margin': '', title: t('model.edit.terrain.margin.tip') }, (v) => { tr.margin = v; }, true),
+            optionalNumber(t('model.edit.terrain.width'), tr, 'width', { title: t('model.edit.terrain.width.tip'), 'data-model-tools-terrain-width': '' }),
+            cell,
+            basic.button({ label: t(tr.busy ? 'model.edit.terrain.busy' : 'model.edit.terrain.fetch'), icon: 'chart-area', size: 'sm', disabled: tr.busy ? '' : null, title: t('model.edit.terrain.fetch.tip'), 'data-model-tools-terrain-fetch': '', onClick: () => { void fetchTerrain(); } })];
+        }
+        if (s.tool === 'cutterrain') {
+          const list = terrainsNow();
+          const chosen = chosenTerrain();
+          const label = (x) => (x.name ? `${x.name} (${x.planned ? x.id : '#' + x.id})` : x.planned ? x.id : '#' + x.id);
+          return [list.length ? basic.select(t('model.edit.cutterrain.terrain'), (list.length > 1 ? [{ value: '', label: t('model.edit.cutterrain.terrain.none') }] : []).concat(list.map((x) => ({ value: String(x.id), label: label(x) }))), chosen ? String(chosen.id) : '', (v) => { s.cut.id = v; render(); }, { inline: '', 'data-model-tools-cut-terrain': '' })
+            : h('span', { class: 'dm-help dm-xs', 'data-model-tools-cut-terrain': '', text: t('model.edit.cutterrain.none') }),
+          basic.select(t('model.edit.cutterrain.from'), ['draw', 'pick'].map((v) => ({ value: v, label: t('model.edit.cutterrain.from.' + v) })), s.cut.from, (v) => { s.outline = []; s.cut.from = v; drawSketch(); render(); }, { inline: '', title: t('model.edit.cutterrain.from.tip'), 'data-model-tools-cut-from': '' }),
+          optionalNumber(t('model.edit.cutterrain.level'), s.cut, 'level', { title: t('model.edit.cutterrain.level.tip'), 'data-model-tools-cut-level': '' })];
+        }
+        if (s.tool === 'building') {
+          const b = s.building;
+          return [textField(t('model.edit.building.name'), b, 'name', { 'data-model-tools-building-name': '' }),
+            num(t('model.edit.building.elevation'), b.elevation, { 'data-model-tools-building-elevation': '', title: t('model.edit.building.elevation.tip') }, (v) => { b.elevation = v; }, 'signed'),
+            num(t('model.edit.building.rotation'), b.rotation, { step: '5', 'data-model-tools-building-rotation': '', title: t('model.edit.building.rotation.tip') }, (v) => { b.rotation = v; }, 'signed')];
+        }
+        if (s.tool === 'existing') {
+          const e = s.existing;
+          const own = /** @type {any} */ (h('dm-switch', { label: t('model.edit.existing.own'), title: t('model.edit.existing.own.tip'), 'data-model-tools-existing-own': '' }));
+          own.checked = e.own;
+          own.addEventListener('change', () => { e.own = !!own.checked; });
+          return [textField(t('model.edit.existing.name'), e, 'name', { 'data-model-tools-existing-name': '' }),
+            num(t('model.edit.height'), e.height, { 'data-model-tools-existing-height': '', title: t('model.edit.existing.height.tip') }, (v) => { e.height = v; }),
+            optionalNumber(t('model.edit.existing.top'), e, 'top', { title: t('model.edit.existing.top.tip'), 'data-model-tools-existing-top': '' }),
+            optionalNumber(t('model.edit.existing.base'), e, 'base', { title: t('model.edit.existing.base.tip'), 'data-model-tools-existing-base': '' }),
+            basic.select(t('model.edit.props.status'), statuses().map((v) => ({ value: v, label: t('model.edit.props.status.' + v) })), e.status, (v) => { e.status = v; }, { inline: '', 'data-model-tools-existing-status': '' }),
+            own];
+        }
+        if (s.tool === 'propertyline') {
+          const p = s.plot;
+          return [basic.select(t('model.edit.propertyline.kind'), PLOT_KINDS.map((v) => ({ value: v, label: t('model.edit.propertyline.kind.' + v) })), p.kind, (v) => { p.kind = v; }, { inline: '', 'data-model-tools-plot-kind': '' }),
+            textField(t('model.edit.propertyline.land_id'), p, 'land_id', { title: t('model.edit.propertyline.land_id.tip'), 'data-model-tools-plot-land': '' }),
+            textField(t('model.edit.propertyline.name'), p, 'name', { 'data-model-tools-plot-name': '' })];
+        }
+        return [];
+      }
+      /** What to do next with a site's tool, under the view. */
+      function siteHint() {
+        if (s.tool === 'terrain') return 'model.edit.terrain.hint';
+        if (s.tool === 'building') return 'model.edit.building.at';
+        if (s.tool === 'propertyline') return s.chain.length >= 3 ? 'model.edit.propertyline.close' : s.chain.length ? 'model.edit.propertyline.next' : 'model.edit.propertyline.first';
+        if (s.tool === 'cutterrain') {
+          if (!terrainsNow().length) return 'model.edit.cutterrain.none';
+          if (!chosenTerrain()) return 'model.edit.cutterrain.choose';
+          if (s.cut.from === 'pick') return 'model.edit.cutterrain.pick';
+        }
+        return s.outline.length >= 3 ? `model.edit.${s.tool}.close` : s.outline.length ? 'model.edit.site.next' : 'model.edit.site.first';
+      }
       /** A number field in metres: above zero, from zero with zero true, or of either sign with zero 'signed' (a wall's base). */
       const num = (label, value, attr, onSet, zero = /** @type {boolean|string} */ (false)) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', value: String(value), inline: '' }, zero === 'signed' ? {} : { min: zero ? '0' : '0.01' }, attr)));
@@ -1027,15 +1324,19 @@
         const name = s.newStorey.name.trim();
         if (!name) { s.error = t('model.edit.storey.noname'); render(); return; }
         if (storeys().some((x) => x.name === name)) { s.error = t('model.edit.storey.twin', { name }); render(); return; }
-        if (add('create_storeys_and_grid', { storeys: [{ name, elevation: s.newStorey.elevation }], grid: null })) {
-          finish(); s.storey = name; s.storeyOpen = false; s.newStorey = { name: '', elevation: 0 };
+        // The building the storey goes into, when the model or the change set has more than one (K5); none: the first.
+        const into = buildingsNow().find((x) => x.value === s.newStorey.building);
+        if (add('create_storeys_and_grid', Object.assign({ storeys: [{ name, elevation: s.newStorey.elevation }], grid: null }, into && into.value ? { building: into.value } : {}))) {
+          finish(); s.storey = name; s.storeyOpen = false; s.newStorey = { name: '', elevation: 0, building: s.newStorey.building };
         }
         render();
       }
       const storeyRow = () => {
         const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.storey.name'), value: s.newStorey.name, inline: '', 'data-model-tools-storey-name': '' }));
         name.addEventListener('change', () => { s.newStorey.name = String(name.value || ''); });
+        const buildings = buildingsNow();
         return h('div', { class: 'dm-stack-sm', 'data-model-tools-storey-form': '' }, h('h4', { text: t('model.edit.storey.new') }), h('div', { class: 'dm-row-wrap' }, name,
+          buildings.length > 1 ? basic.select(t('model.edit.storey.building'), buildings, buildings.some((x) => x.value === s.newStorey.building) ? s.newStorey.building : '', (v) => { s.newStorey.building = v; }, { inline: '', title: t('model.edit.storey.building.tip'), 'data-model-tools-storey-building': '' }) : null,
           num(t('model.edit.storey.elevation'), s.newStorey.elevation, { 'data-model-tools-storey-elevation': '', title: t('model.edit.storey.elevation.tip') }, (v) => { s.newStorey.elevation = v; }, 'signed'),
           basic.button({ label: t('model.edit.storey.add'), icon: 'plus', size: 'sm', title: t('model.edit.storey.add.tip'), 'data-model-tools-storey-add': '', onClick: addStorey })));
       };
@@ -1076,7 +1377,7 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
-        const hint = s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
+        const hint = SITE.includes(s.tool) ? siteHint() : s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
           : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
           : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
           : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name') : 'model.edit.none';
@@ -1118,6 +1419,7 @@
           s.tool === 'slabhole' && s.slabhole.depth > 0 ? basic.select(t('model.edit.covering.face'), ['top', 'bottom'].map((v) => ({ value: v, label: t('model.edit.covering.face.' + v) })), s.slabhole.side, (v) => { s.slabhole.side = v; }, { inline: '', title: t('model.edit.slabhole.side.tip'), 'data-model-tools-slabhole-side': '' }) : null,
           s.tool === 'copy' ? angleField() : null,
           ...(s.tool === 'totype' ? typeFields() : []),
+          ...(SITE.includes(s.tool) ? siteFields() : []),
           s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
           s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
           s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,
@@ -1184,11 +1486,18 @@
       const out = list.slice();
       for (const op of ops || []) {
         if (!op || op.tool !== 'create_storeys_and_grid') continue;
-        for (const x of op.storeys || []) if (x && x.name && !out.some((y) => y && y.name === x.name)) out.push({ name: x.name, elevation: Number(x.elevation) || 0, planned: true });
+        // A storey of a building the change set makes (K5) lies in that building's plane: at its place, turned with it.
+        const b = op.building !== undefined && op.building !== null ? (ops || []).find((x) => x && x.tool === 'create_building' && (x.ref === op.building || x.name === op.building)) : null;
+        for (const x of op.storeys || []) {
+          if (!x || !x.name || out.some((y) => y && y.name === x.name)) continue;
+          const elevation = Number(x.elevation) || 0;
+          const frame = b ? { origin: [Number(b.at && b.at[0]) || 0, Number(b.at && b.at[1]) || 0, (Number(b.elevation) || 0) + elevation], angle: (Number(b.rotation) || 0) * Math.PI / 180 } : null;
+          out.push(Object.assign({ name: x.name, elevation, planned: true }, frame ? { frame, building: b.name } : {}));
+        }
       }
       return out;
     }
 
-    return { create, withPlanned, snap, axisOfFace, LINES, GROUPS, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
+    return { create, withPlanned, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
   });
 })();

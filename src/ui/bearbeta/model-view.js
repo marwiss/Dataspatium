@@ -121,8 +121,8 @@
         ds = dataset;
         // The part asked for by the tabs (3D or Struktur, B-144); a drawing has no Struktur.
         { const want = options.subView ? options.subView() : null; if (want === '3d' || want === 'structure') s.view = want; if (isDxf()) s.view = '3d'; }
-        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTypesFor = dataset.id; }
-        if (modelTools) loadModelTypes();
+        if (modelTypesFor !== dataset.id) { modelTypes = []; modelTerrains = []; modelBuildings = null; modelTypesFor = dataset.id; }
+        if (modelTools) { loadModelTypes(); loadModelSite(); }
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
         const askedIssues = ctx.store.get().openModelIssues;
@@ -377,6 +377,31 @@
       /** The model's own types (data/type-library), for the modelling tools beside the change set's: a type made and approved stays to choose. */
       let modelTypes = /** @type {any[]} */ ([]);
       let modelTypesFor = '';
+      /** The model's terrains (IfcGeographicElement) and the names of its buildings (IfcBuilding), for the site's tools (K5). */
+      let modelTerrains = /** @type {Array<{id: number, name: string|null}>} */ ([]);
+      let modelBuildings = /** @type {string[]|null} */ (null);
+      /** The model's file as text, its start (HEAD bytes), for its place on the map and its buildings. */
+      async function modelHead() {
+        const file = ds ? await model.original(ds.id) : null;
+        return file && file.bytes ? new TextDecoder('latin1').decode(file.bytes.subarray(0, Math.min(file.bytes.length, HEAD))) : '';
+      }
+      /**
+       * The model's terrains and buildings read for the site's tools (K5): Skär terrängen lists the terrains, Ny våning the
+       * buildings when there are more than one. The tools are drawn again when they change.
+       */
+      function loadModelSite() {
+        if (!ds || isDxf()) return;
+        const id = ds.id;
+        quietly((async () => {
+          const rows = await model.rowsOf(id, "select id, namn from data where typ = 'IfcGeographicElement'");
+          const text = await modelHead();
+          if (!ds || ds.id !== id) return;
+          modelTerrains = rows.map((r) => ({ id: Number(r.id), name: r.namn ? String(r.namn) : null }));
+          // IfcBuilding's Name is its third attribute; a building without one is left out.
+          modelBuildings = Array.from(text.matchAll(/=\s*IFCBUILDING\s*\(\s*'[^']*'\s*,\s*[^,]*,\s*'((?:[^']|'')*)'/gi), (m) => m[1].replace(/''/g, "'"));
+          if (modelTools) modelTools.render();
+        })());
+      }
       /** Reads the model's types again while the tools are open (the library caches them by version, and a large model is read only then) and draws the tools again when they changed. */
       function loadModelTypes() {
         if (!ds || isDxf() || !D.has('data/type-library')) return;
@@ -428,12 +453,17 @@
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
             datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])), onFetch: () => ctx.shell.activate('inhamta'),
             overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
-            planOf: (name) => ((s.planRead && s.planRead.storeys) || []).find((x) => x.name === name) || null });
+            planOf: (name) => ((s.planRead && s.planRead.storeys) || []).find((x) => x.name === name) || null,
+            // The site's tools (K5): the place on the map read anew on each use (an approved Placera på kartan counts at once).
+            placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return planCheck.placementOf(await modelHead()); },
+            extent: siteExtent, terrains: () => modelTerrains, ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
+            buildings: () => modelBuildings || (facts().building ? [facts().building] : []) });
           if (s.plan) modelTools.setStorey(s.plan);
           mountTools();
           modelTools.attach();
           readPlanForSnapping();
           loadModelTypes();
+          loadModelSite();
           renderInspector();
           if (then) then(modelTools);
         }).catch((err) => ctx.shell.partFailed(err));
@@ -456,6 +486,22 @@
       function mountTools() {
         const pane = slots ? slots.center.querySelector('[data-model-pane]') : null;
         if (modelTools && pane && !isDxf() && modelTools.strip.parentElement !== pane) modelTools.mount(/** @type {HTMLElement} */ (pane));
+      }
+      /**
+       * The buildings' box in the project's coordinates for Terräng (K5): the 3D view's, else the outlines and axes of the storeys'
+       * plans carried into the world by their planes; null when neither is read. @returns {{min: number[], max: number[]}|null}
+       */
+      function siteExtent() {
+        const b = handle && handle.boundsIfc ? handle.boundsIfc(null) : null;
+        if (b && b.min && b.max && b.min.every(Number.isFinite) && b.max.every(Number.isFinite)) return b;
+        const mt = D.require('ui/bearbeta/model-tools');
+        const lo = [Infinity, Infinity]; const hi = [-Infinity, -Infinity];
+        for (const st of (s.planRead && s.planRead.storeys) || []) {
+          const f = mt.frameOf(st);
+          const pts = (st.outlines || []).flatMap((o) => (o.rings || []).flat()).concat((st.axes || []).flatMap((a) => a.pts || []));
+          for (const q of pts) { const p = mt.fromStorey(f, q); lo[0] = Math.min(lo[0], p[0]); lo[1] = Math.min(lo[1], p[1]); hi[0] = Math.max(hi[0], p[0]); hi[1] = Math.max(hi[1], p[1]); }
+        }
+        return Number.isFinite(lo[0]) ? { min: lo, max: hi } : null;
       }
       /**
        * The storeys' plans read for snapping in 3D (B-139), once, when the tools open in 3D and no storey has been shown in plan; the
@@ -757,8 +803,12 @@
         const storeys = (facts().storeys || []).filter((x) => x && x.name);
         const lowest = storeys.slice().sort((a, b) => (Number(a.elevation) || 0) - (Number(b.elevation) || 0))[0];
         const on = (op) => (op.storey || (lowest && lowest.name)) === plan.name;
+        // The site's steps (K5) lie in the project's plan, under every storey: existing buildings, property lines and cuts.
+        const flat = (pts) => pts.map((p) => plan.toPlan([Number(p[0]) || 0, Number(p[1]) || 0, 0]));
+        const site = ops.filter((op) => ['create_existing_building', 'create_property_line', 'cut_terrain'].includes(op.tool))
+          .map((op) => (Array.isArray(op.outline) && op.outline.length >= 3 ? { outline: flat(op.outline), site: true, ref: op.ref || null } : Array.isArray(op.points) && op.points.length >= 2 ? { line: flat(op.points), site: true, ref: op.ref || null } : null)).filter(Boolean);
         plan.setDraft(ops.filter((op) => on(op) && ((op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) || (op.tool === 'create_slab' && Array.isArray(op.outline))))
-          .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })));
+          .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })).concat(site));
         if (s.under) measureSoon();
       }
       /** Planen på platsen: on and off, in the 3D view. */

@@ -225,17 +225,19 @@
        * The walls and slabs of the change set not yet previewed (phase 2 b and e), in the storey's plane: a wall's axis and, when it
        * has a width, the band of that width along it, joined at its corners to the next wall's as the change set will join them
        * (viz/plan-snap `bands`, G6); a slab's outline. Their lines snap as the model's do, and a click on a wall's
-       * axis or band finds it by its step's ref (draftAt).
-       * @param {Array<{pts?: number[][], width?: number, outline?: number[][], ref?: string|null}>} items
+       * axis or band finds it by its step's ref (draftAt). The site's steps (K5) come as `site` items: an outline (an existing
+       * building, a closed property line, a cut) or an open `line` (a setback), drawn and snapped to as the others, never walls.
+       * @param {Array<{pts?: number[][], width?: number, outline?: number[][], line?: number[][], site?: boolean, ref?: string|null}>} items
        */
       function setDraft(items) {
         draft.clear();
-        const add = (geometry, item, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); if (wall) ft.set('dmAxis', wall); draft.addFeature(ft); };
-        const walls = (items || []).filter((item) => !(Array.isArray(item.outline) && item.outline.length >= 3));
+        const add = (geometry, item, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); if (wall) ft.set('dmAxis', wall); if (item.site) ft.set('dmSite', true); draft.addFeature(ft); };
+        const walls = (items || []).filter((item) => !(Array.isArray(item.outline) && item.outline.length >= 3) && !item.site);
         // The bands with their corners joined as the walls' join will make them (G6).
         const rings = planSnap.bands(walls.map((item) => ({ pts: item.pts || [], width: Number(item.width) || 0 })));
         for (const item of items || []) {
           if (Array.isArray(item.outline) && item.outline.length >= 3) { add(new ol.geom.Polygon([item.outline.concat([item.outline[0]])]), item, null); continue; }
+          if (item.site) { if (Array.isArray(item.line) && item.line.length >= 2) add(new ol.geom.LineString(item.line), item, null); continue; }
           const [a, b] = item.pts || [];
           if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
           add(new ol.geom.LineString([a, b]), item, [a, b]);
@@ -293,10 +295,29 @@
         const ft = axes.getFeatures().find((f) => f.get('dmId') === id);
         return ft ? ft.getGeometry().getCoordinates() : null;
       }
+      /**
+       * An element's footprint in the storey's plane: the outer ring of its largest outline, without the closing corner (Skär
+       * terrängen's Ta från element, K5); null when it has none drawn. @param {number} id @returns {number[][]|null}
+       */
+      function outlineOf(id) {
+        let best = null; let area = -1;
+        for (const ft of outlines.getFeatures()) {
+          if (ft.get('dmId') !== id) continue;
+          const g = ft.getGeometry();
+          const a = g.getArea ? g.getArea() : 0;
+          if (a > area) { area = a; best = g.getCoordinates()[0] || null; }
+        }
+        if (!best) return null;
+        const ring = best.map((p) => [p[0], p[1]]);
+        if (ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring.pop();
+        return ring.length >= 3 ? ring : null;
+      }
       /** How many walls the draft shows. */
-      const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString').length;
+      const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString' && !ft.get('dmSite')).length;
       /** How many slabs the draft shows. */
-      const draftedSlabs = () => draft.getFeatures().filter((ft) => !ft.get('dmAxis')).length;
+      const draftedSlabs = () => draft.getFeatures().filter((ft) => !ft.get('dmAxis') && !ft.get('dmSite')).length;
+      /** How many of the site's steps the draft shows (K5). */
+      const draftedSite = () => draft.getFeatures().filter((ft) => ft.get('dmSite')).length;
       /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][], guides?: number[][][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
@@ -339,7 +360,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, spaceAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftedSite, draftAt, axisOf, outlineOf, gridNear, setUnderlay, underlaid, setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;
