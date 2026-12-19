@@ -206,7 +206,7 @@
       input.value = '(\\d{3}) ?(\\d{2})';
       input.querySelector('input').dispatchEvent(new Event('input', { bubbles: true }));
       await waitFor(() => root.querySelectorAll('.dm-regex-preview mark.dm-regex-hit').length === 2, 5000, 'two values marked');
-      assert.ok(/2/.test(root.querySelector('[role="status"]').textContent), 'summary counts the matches');
+      assert.ok(/2/.test(root.querySelector('.dm-center [role="status"]').textContent), 'summary counts the matches');
       // Library: a click puts the pattern in the field.
       const lib = Array.from(root.querySelectorAll('.dm-list-item')).find((b) => b.textContent.includes(t('regex.lib.iso_date')));
       assert.ok(lib, 'library item');

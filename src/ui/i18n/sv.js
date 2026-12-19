@@ -5645,7 +5645,7 @@
     'flows.new': 'Nytt flöde',
     'flows.untitled': 'Flöde utan namn',
     'flows.run': 'Kör',
-    'flows.run.hint': 'Kör flödets steg i ordning. Du ser förloppet i statusraden och resultatet i loggen.',
+    'flows.run.hint': 'Kör flödets steg i ordning. Du ser förloppet under aktivitetssymbolen överst och resultatet i loggen.',
     'flows.cancel': 'Stoppa',
     'flows.cancel.hint': 'Stoppar flödet före nästa steg eller nästa varv',
     'flows.fetch': 'Hämta resultatet',

@@ -5623,7 +5623,7 @@
     'flows.new': 'New flow',
     'flows.untitled': 'Unnamed flow',
     'flows.run': 'Run',
-    'flows.run.hint': 'Runs the flow\'s steps in order. The progress shows in the status bar and the result in the log.',
+    'flows.run.hint': 'Runs the flow\'s steps in order. The progress shows under the activity symbol at the top and the result in the log.',
     'flows.cancel': 'Stop',
     'flows.cancel.hint': 'Stops the flow before its next step or round',
     'flows.fetch': 'Download the result',
