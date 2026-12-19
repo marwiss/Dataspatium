@@ -1,21 +1,22 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Ändra de markerade (PLAN 30 c, F197 b's "beslut för många element på en gång"): the status (Rivs, Behålls as befintlig, ny,
- * tillfällig) and a hazardous substance for every element marked in the model view, as steps of the change set, the card Ändringar.
- * As *Ändra* for one element, the status goes in the Status of the element's common set (Pset_WallCommon …) and the substance in
- * Pset_Risk's RiskType with NatureOfRisk, but only where IfcOpenShell's templates for the element's class offer them (the common
- * set with Status as a choice; Pset_Risk with RiskType as a choice, which is IFC 4.3): Python reads the templates of one element per
- * class when the editor opens. One step per class and set, with all the class's marked elements; the elements whose class has no such
- * set are counted and said, never given a set of the app's own. The steps go in whole or not at all.
+ * Ändra de markerade (PLAN 30 c, F197 b's "beslut för många element på en gång"; B3): the status (Ny, Befintlig, Rivs, Tillfällig,
+ * Annan, Okänd or Ingen: IFC's PEnum_ElementStatus) and a hazardous substance for every element marked in the model view, as steps
+ * of the change set, the card Ändringar. The status is one set_status step (ifc-model-ops catalogue 1.35.0) for all the marked
+ * elements whose class has a common set with Status (Pset_WallCommon …, or Pset_<Class>TypeCommon for distribution elements and
+ * furniture), which the core writes in each element's own set; the substance goes in Pset_Risk's RiskType with NatureOfRisk, one
+ * step per class. Both only where IfcOpenShell's templates for the element's class offer them (Status as a choice; Pset_Risk with
+ * RiskType as a choice, which is IFC 4.3): Python reads the templates of one element per class when the editor opens. The elements
+ * whose class has no such set are counted and said, never given a set of the app's own. The steps go in whole or not at all.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/elements-batch', ['ui/base', 'ui/basic', 'data/ifc-ops'], (base, basic, ifcOps) => {
     const { h, t, i18n, replace } = base;
-    /** The statuses offered, as *Ändra* names them in words. */
-    const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
+    /** The statuses offered (PEnum_ElementStatus, as set_status takes them), as *Ändra* names them in words. */
+    const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY', 'OTHER', 'NOTKNOWN', 'UNSET'];
     /** Pset_Risk's RiskType values for a substance in the material, in the app's order (as element-edit). */
     const SUBSTANCES = ['ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS', 'HAZARDOUSDUST', 'SILICADUST', 'MATERIALEFFECTS'];
 
@@ -26,21 +27,21 @@
     const valuesOf = (tpl, name) => { const p = tpl && tpl.properties.find((x) => x.name === name); return p && Array.isArray(p.values) ? p.values : []; };
 
     /**
-     * The steps for the marked elements: per class the status in its common set and the substance in Pset_Risk, where its
-     * templates have them, and the elements left out of each.
+     * The steps for the marked elements: the status as one set_status step for the elements whose class's templates have it, and
+     * per class the substance in Pset_Risk, and the elements left out of each.
      * @param {Array<{id: number, typ: string}>} elements @param {Record<string, any[]>} templatesByClass
      * @param {{status?: string, hazard?: string, text?: string}} chosen
      * @returns {{steps: Array<{tool: string, args: any}>, noStatus: number, noHazard: number}}
      */
     function stepsFor(elements, templatesByClass, chosen) {
-      const steps = []; let noStatus = 0; let noHazard = 0;
+      const steps = []; let noStatus = 0; let noHazard = 0; const statused = [];
       const byClass = new Map();
       for (const e of elements) { const k = String(e.typ || ''); if (!byClass.has(k)) byClass.set(k, []); byClass.get(k).push(Number(e.id)); }
       for (const [cls, ids] of byClass) {
         const templates = templatesByClass[cls] || [];
         if (chosen.status) {
           const c = commonOf(templates);
-          if (c && valuesOf(c, 'Status').includes(chosen.status)) steps.push({ tool: 'set_properties', args: { ids, pset: c.name, properties: [{ name: 'Status', value: chosen.status }] } });
+          if (c && valuesOf(c, 'Status').includes(chosen.status)) statused.push(...ids);
           else noStatus += ids.length;
         }
         if (chosen.hazard) {
@@ -53,6 +54,7 @@
           } else noHazard += ids.length;
         }
       }
+      if (statused.length) steps.unshift({ tool: 'set_status', args: { ids: statused, status: chosen.status } });
       return { steps, noStatus, noHazard };
     }
 

@@ -5,7 +5,8 @@
  * settings and a preview of its sheet (viz/model-sheets), drawn again shortly after a setting changes. A plan has its storey, cut
  * height, view depth and the doors' and windows' label (an attribute or a property, by its path); a section its letter, direction,
  * line and view depth; an elevation its side; each its phase after Pset_*Common.Status (everything, a demolition plan or what
- * will stand) and the model's document (IfcDocumentInformation) that fills the title block; under *Fler alternativ* the rule, as
+ * will stand), the phases of the work whose elements alone it shows (B3: the model's IfcTask, when it has any) and the model's
+ * document (IfcDocumentInformation) that fills the title block; under *Fler alternativ* the rule, as
  * IDS's applicability. The settings are kept in the model dataset's file, not in the IFC file; *Ny ritning* adds a copy of the
  * drawing and *Ta bort* removes it. The sheet is out as SVG or PDF through the chart's export; Exportera gives them all.
  * B-147: *Skriv ritningarna i modellen* turns the definition into steps (viz/model-sheets' ifcStepsOf: create_drawing for a drawing
@@ -42,7 +43,7 @@
       const img = /** @type {HTMLImageElement} */ (h('img', { class: 'dm-sheet-preview', alt: t('drawing.form.preview'), 'data-drawing-preview': '' }));
       const about = h('p', { class: 'dm-help dm-small', 'data-drawing-about': '' });
       const preview = h('div', { class: 'dm-stack-sm' }, img, about);
-      let def = null; let storeys = []; let docs = []; let url = ''; let timer = 0; let turn = 0; let gone = false; let built = null; let writing = false;
+      let def = null; let storeys = []; let docs = []; let phases = []; let url = ''; let timer = 0; let turn = 0; let gone = false; let built = null; let writing = false;
       const sheets = () => D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
 
       const number = (label, value, set, attrs = {}) => {
@@ -59,6 +60,17 @@
       };
       const choose = (label, opts, value, set, attrs = {}) => basic.select(label, opts, value, (v) => { set(v); later(true); }, attrs);
 
+      /** Faser (B3): a box per phase of the model; the drawing shows only the elements of those ticked. @param {any} d */
+      function phasesField(d) {
+        const chosen = new Set(d.phases || []);
+        return h('fieldset', { class: 'dm-stack-xs', 'data-drawing-phases': '' },
+          h('legend', { class: 'dm-small', text: t('drawing.form.phases') }),
+          phases.map((p) => h('label', { class: 'dm-check' },
+            h('input', { type: 'checkbox', checked: chosen.has(p.name) ? true : null, 'data-drawing-phase-name': p.name,
+              onchange: (ev) => { if (ev.target.checked) chosen.add(p.name); else chosen.delete(p.name); d.phases = chosen.size ? phases.map((x) => x.name).filter((n) => chosen.has(n)) : undefined; later(true); } }),
+            h('span', { text: [p.identification, p.name, p.type ? `(${t('model.phase.type.' + p.type)})` : ''].filter(Boolean).join(' ') }))),
+          h('p', { class: 'dm-help dm-xs', text: t('drawing.form.phases.help') }));
+      }
       function render() {
         const d = def.drawings[state.index] || def.drawings[0];
         if (!d) { replace(side); return; }
@@ -80,6 +92,7 @@
         }
         fields.push(choose(t('drawing.form.phase'), drawings.PHASES.map((p) => ({ value: p, label: t('drawing.form.phase.' + (p || 'all')) })), d.phase || '', (v) => { d.phase = v || undefined; },
           { help: t('drawing.form.phase.help'), 'data-drawing-phase': '' }));
+        if (phases.length) fields.push(phasesField(d));
         if (docs.length) {
           fields.push(choose(t('drawing.form.document'), [{ value: '', label: t('drawing.form.document.none') }].concat(docs.map((x) => ({ value: x.identification, label: [x.identification, x.name].filter(Boolean).join(' ') }))),
             d.document || '', (v) => { d.document = v || undefined; }, { 'data-drawing-document': '' }));
@@ -165,6 +178,7 @@
           const meta = await datasets.get(id);
           storeys = ((meta && meta.model && meta.model.storeys) || []).map((s) => String(s.name));
           docs = await drawings.documentsOf(id);
+          phases = (await drawings.phasesOf(id)).filter((p, i, all) => all.findIndex((x) => x.name === p.name) === i);
           if (gone) return;
           if (!(state.index >= 0 && state.index < def.drawings.length)) state.index = 0;
           render();

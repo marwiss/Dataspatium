@@ -33,11 +33,11 @@ SV = {
     "create_storeys_and_grid": "Lägger till våningar, ett rektangulärt rutnät eller båda.",
     "define_type": "Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader.",
     "create_wall": "Lägger till en rak vägg längs en axel på en våning.",
-    "create_slab": "Lägger till ett bjälklag med en kontur på en våning.",
-    "create_roof": "Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel.",
+    "create_slab": "Lägger till ett bjälklag med en kontur på en våning, plant eller med lutning.",
+    "create_roof": "Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel eller en kontur.",
     "create_dormer": "Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster.",
     "create_opening": "Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom.",
-    "create_element": "Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.",
+    "create_element": "Lägger till en byggdel utan eget verktyg, en trappa, en rak ramp, ett räcke eller en glasfasad.",
     "create_spaces": "Gör rummen som väggarna omsluter till utrymmen (IfcSpace).",
     "set_properties": "Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer.",
     "set_classification": "Klassar element med en klass ur ett namngivet klassifikationssystem.",
@@ -91,6 +91,10 @@ SV = {
     "update_drawing": "Ändrar en ritning på plats med samma GlobalId: namn, vy, skala, kamera, volym, våning, element, etiketter eller blad.",
     "remove_drawing": "Tar bort en ritning med dess etiketter, grupp, dokument och plats på ett blad; elementen den visar står kvar.",
     "set_material_style": "Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffering och fyllnad.",
+    "set_status": "Markerar element som nya, befintliga, rivs eller tillfälliga, i varje elements egen gemensamma egenskapsuppsättning.",
+    "create_phase": "Skapar en fas i arbetet, som rivningen före en ombyggnad, som en aktivitet i projektets tidplan.",
+    "assign_phase": "Ger element till en fas, den som bygger eller river dem, eller tar ut dem ur den.",
+    "remove_phase": "Tar bort en fas med dess datum, ordningsföljd och tilldelningar; elementen står kvar.",
 }
 WORDS = {
     "sv": {

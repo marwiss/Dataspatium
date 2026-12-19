@@ -68,6 +68,8 @@
       /** Ändra de markerade (ui/bearbeta/elements-batch, PLAN 30 c), when open: status and substance for the marked elements. */ /** @type {any} */ let batch = null;
       const closeBatch = () => { if (batch) { batch.destroy(); batch = null; } };
       /** Placera på kartan (ui/bearbeta/place-map, phase 3 c), when open: its step set_site goes into Ändringar. */ let placing = null;
+      /** Faser (ui/bearbeta/phases-panel, B3), when open: its steps go into Ändringar. */ let phasesPanel = null;
+      const closePhases = () => { if (phasesPanel) { phasesPanel.destroy(); phasesPanel = null; } };
       const closePlacing = () => { if (placing) { placing.destroy(); placing = null; } };
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
       const closeSession = () => { if (ai) { ai.destroy(); ai = null; } aiShown = false; };
@@ -226,6 +228,7 @@
             isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
             isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
             isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
+            isDxf() ? null : ui.button({ label: t('model.phases.button'), icon: 'list-ordered', title: t('model.phases.button.hint'), 'data-model-phases-toggle': '', onClick: togglePhases }),
             isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
             isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
             classify, useBtn, isDxf() ? null : sheetMenu(),
@@ -589,6 +592,22 @@
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closeBatch(); renderInspector(); } });
           batch.ids = ids.slice().sort((x, y) => x - y).join(',');
+          renderInspector();
+        }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /**
+       * Faser (B3): the model's phases in the inspector, read by Python, with the marked elements (or the one chosen) to give them;
+       * its steps go into Ändringar.
+       */
+      function togglePhases() {
+        if (phasesPanel) { closePhases(); dropSession(); renderInspector(); return; }
+        D.ensure(['ai'], () => {
+          if (!slots || !ds || phasesPanel) return;
+          phasesPanel = D.require('ui/bearbeta/phases-panel').create({ datasetId: ds.id,
+            picked: () => (s.picked.length ? s.picked : s.selected !== null && s.selected !== undefined ? [s.selected] : []).map(Number),
+            add: (name, args) => session('change').add(name, args),
+            pending: () => (ai && ai.state ? ai.state.changeset.ops : []),
+            onDone: () => renderInspector() });
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -1424,6 +1443,7 @@
         if (modelTools && !isDxf()) parts.unshift(modelTools.el);
         if (compare) parts.unshift(compare.el);
         if (placing && !isDxf()) parts.unshift(placing.el);
+        if (phasesPanel && !isDxf()) parts.unshift(phasesPanel.el);
         if (issues) parts.unshift(issues.el);
         if (listed) parts.push(listed);
         if (selected) {

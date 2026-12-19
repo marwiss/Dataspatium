@@ -68,6 +68,13 @@
       }
       return [place(-hx, -hy), place(hx, -hy), place(hx, hy), place(-hx, hy)];
     }
+    /** The band `width` wide centred on the line from a to b, as four corners; null for a line of no length. @param {number[]} a @param {number[]} b @param {number} width */
+    function band(a, b, width) {
+      const dx = Number(b[0]) - Number(a[0]); const dy = Number(b[1]) - Number(a[1]); const l = Math.hypot(dx, dy);
+      if (!(l > 0)) return null;
+      const n = [-dy / l * width / 2, dx / l * width / 2];
+      return [[tidy(a[0] + n[0]), tidy(a[1] + n[1])], [tidy(b[0] + n[0]), tidy(b[1] + n[1])], [tidy(b[0] - n[0]), tidy(b[1] - n[1])], [tidy(a[0] - n[0]), tidy(a[1] - n[1])]];
+    }
     /**
      * What a step of the change set draws in the plan before the core previews it (phase 2 b): a wall by its axis and thickness, a
      * slab by its outline, an element of create_element by its footprint (partOutline; a part of a whole is left out, since it is
@@ -87,7 +94,14 @@
         return [];
       }
       if (op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) return [{ pts: [op.start, op.end], width: Number(op.thickness) || 0, ref }];
-      if (op.tool === 'create_slab' && Array.isArray(op.outline)) return [{ outline: op.outline, ref }];
+      if ((op.tool === 'create_slab' || op.tool === 'create_roof') && Array.isArray(op.outline)) return [{ outline: op.outline, ref }];
+      // A straight stair from at to its end (core 1.38.0) as its flight's band, and a railing along a path as a band per run; a
+      // turning stair and a railing along a stair wait for the core's preview, which alone knows their flights.
+      if (op.tool === 'create_element' && op.stair && Array.isArray(op.at) && Array.isArray(op.stair.end)) { const b = band(op.at, op.stair.end, Number(op.stair.width) || 1); return b ? [{ part: b, ref }] : []; }
+      if (op.tool === 'create_element' && op.railing && Array.isArray(op.railing.path)) {
+        const w = Math.max(Number(op.railing.rail) || 0, 0.05); const p = op.railing.path;
+        return p.slice(1).map((q, i) => band(p[i], q, w)).filter(Boolean).map((b) => ({ part: b, ref }));
+      }
       if (op.tool === 'create_element' && !op.part_of) { const part = partOutline(op); return part ? [{ part, ref }] : []; }
       if (op.tool === 'create_spaces' && Array.isArray(op.rooms)) {
         return op.rooms.map((r, i) => (r && Array.isArray(r.at) ? { point: [Number(r.at[0]), Number(r.at[1])], label: String(r.number || r.name || ''), ref: (op.refs || [])[i] || null } : null)).filter(Boolean);

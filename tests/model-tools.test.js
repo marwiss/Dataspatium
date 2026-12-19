@@ -997,6 +997,122 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Tak follows an outline drawn, Bjälklag slopes, Trappa rises between two clicks with its railing and Räcke follows a path (B2, catalogue 1.34.0)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('forms');
+    // A plan seen from above, a pixel a decimetre, nothing to pick or snap to.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null,
+      spaceAt: () => null, snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], types: () => [], add: (name, args) => { const out = writeTools.call(cs, name, args); steps.push([name, args, out]); return out; } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => steps[steps.length - 1];
+    const hint = () => q('[data-model-tools-hint]').textContent;
+    const clicks = (...pts) => { for (const [x, y] of pts) bar.tool.click(x, y, {}); };
+    try {
+      assert.ok(['roof', 'stair', 'railing'].every((x) => tools.GROUPS[0][1].includes(x) && tools.ICONS[x]), 'Tak, Trappa and Räcke under Bygg, each with an icon');
+      // Bjälklag with a slope: the outline closed, then two clicks from where its top lies at the storey toward where it rises.
+      bar.use('slab');
+      set(q('[data-model-tools-slope="kind"]'), 'angle');
+      set(q('[data-model-tools-slope="angle"]'), '3');
+      clicks([0, 0], [40, 0], [40, 30], [0, 30], [0, 0]);
+      assert.equal(hint(), t('model.edit.slope.aim.first'), 'the outline waits for its direction');
+      assert.ok(q('[data-model-tools-finish]'), 'Klar lets go of it');
+      clicks([0, 0]);
+      assert.equal(hint(), t('model.edit.slope.aim.second'));
+      clicks([0, 30]);
+      assert.equal(last()[0], 'create_slab');
+      assert.deepEqual([last()[1].outline, last()[1].slope], [[[0, 0], [4, 0], [4, 3], [0, 3]], { direction: 90, angle: 3, rise: null, at: [0, 0] }], 'a slab rising 3° along y from its first corner: ' + JSON.stringify(last()[1]));
+      assert.deepEqual(cs.ops[cs.ops.length - 1].slope, { direction: 90, angle: 3, rise: null, at: [0, 0] }, 'the write tools keep the slope');
+      set(q('[data-model-tools-slope="kind"]'), 'rise');
+      set(q('[data-model-tools-slope="rise"]'), '0.05');
+      set(q('[data-model-tools-slope="dir"]'), 'angle');
+      set(q('[data-model-tools-slope="direction"]'), '180');
+      clicks([100, 0], [140, 0], [140, 30], [100, 0]);
+      assert.deepEqual(last()[1].slope, { direction: 180, angle: null, rise: 0.05, at: null }, 'a rise toward a direction typed, made as the outline closes');
+      set(q('[data-model-tools-slope="kind"]'), 'none');
+      clicks([200, 0], [240, 0], [240, 30], [200, 0]);
+      assert.ok(!('slope' in last()[1]), 'a level slab has no slope');
+      // Tak: a gable roof over the outline with the core's own ridge, then one turned by a direction typed, then one pointed out.
+      bar.use('roof');
+      assert.equal(hint(), t('model.edit.roof.first'));
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcRoof' }));
+      clicks([0, 100], [60, 100], [60, 140]);
+      assert.equal(hint(), t('model.edit.roof.close'));
+      clicks([0, 140], [0, 100]);
+      assert.deepEqual(last().slice(0, 2), ['create_roof', { storey: 'Plan 1', shape: 'gable', outline: [[0, 10], [6, 10], [6, 14], [0, 14]], pitch: 30, overhang: 0.4, thickness: 0.25, ridge: null, base: null, name: null, type: null, direction: null }], 'a gable roof: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-roof="dir"]'), 'angle');
+      set(q('[data-model-tools-roof="direction"]'), '45');
+      set(q('[data-model-tools-roof="base"]'), '2.7');
+      clicks([100, 100], [160, 100], [160, 140], [100, 100]);
+      assert.deepEqual([last()[1].direction, last()[1].base, last()[1].outline.length], [45, 2.7, 3], 'its ridge at 45° over a triangle, the eaves 2.7 m up');
+      assert.equal(cs.ops[cs.ops.length - 1].direction, 45);
+      set(q('[data-model-tools-roof="shape"]'), 'hip');
+      assert.ok(!q('[data-model-tools-roof="dir"]'), 'a hip roof has no direction');
+      clicks([200, 100], [260, 100], [260, 140], [200, 140], [200, 100]);
+      assert.deepEqual([last()[1].shape, last()[1].direction], ['hip', null]);
+      set(q('[data-model-tools-roof="shape"]'), 'shed');
+      assert.equal(/** @type {any} */ (q('[data-model-tools-roof="pitch"]')).value, '10', 'a shed roof starts at 10°');
+      set(q('[data-model-tools-roof="dir"]'), 'pick');
+      clicks([300, 100], [360, 100], [360, 140], [300, 140], [300, 100]);
+      assert.equal(hint(), t('model.edit.roof.aim.first'));
+      clicks([300, 100], [300, 140]);
+      assert.deepEqual([last()[1].shape, last()[1].pitch, last()[1].direction], ['shed', 10, 90], 'a shed roof falling the way pointed out');
+      set(q('[data-model-tools-roof="shape"]'), 'flat');
+      assert.ok(!q('[data-model-tools-roof="pitch"]'), 'a flat roof has no pitch');
+      // Trappa: straight from the first click to the second, the risers found by the core, with handrails on both sides.
+      bar.use('stair');
+      assert.equal(hint(), t('model.edit.stair.first'));
+      assert.ok(!q('[data-model-tools-stair="railheight"]'), 'no railing, no height for it');
+      set(q('[data-model-tools-stair="rail"]'), 'both');
+      set(q('[data-model-tools-stair="max"]'), '0.17');
+      clicks([0, 200]);
+      assert.equal(hint(), t('model.edit.stair.second'));
+      const before = cs.ops.length;
+      clicks([0, 245]);
+      const made = steps.slice(-2);
+      assert.deepEqual(made[0].slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcStair', predefined_type: null, type: null, name: null, at: [0, 20], z: 0, rotation: null, shape: null,
+        stair: { risers: null, riser_height: null, tread_length: null, width: 1, thickness: null, landing: null, turn: null, first: null, angle: null, rise: null, max_riser: 0.17, end: [0, 24.5] }, part_of: null, host: null }], 'a straight stair: ' + JSON.stringify(made[0][1]));
+      assert.deepEqual([made[1][0], made[1][1].ifc_class, made[1][1].part_of, made[1][1].railing], ['create_element', 'IfcRailing', made[0][2].ref, { path: null, height: 0.9, rail: 0.04, spacing: null, panel: null, sides: 'both', inset: 0.05 }], 'its handrails along it: ' + JSON.stringify(made[1][1]));
+      assert.deepEqual(cs.ops.slice(before).map((op) => [op.ifc_class, op.stair ? op.stair.end : null, op.railing ? op.railing.sides : null]), [['IfcStair', [0, 24.5], null], ['IfcRailing', null, 'both']], 'the write tools took both');
+      // Ångra steg takes the railing back with the stair.
+      /** @type {any} */ (q('[data-model-tools-undo]')).click();
+      assert.equal(cs.ops.length, before, 'the stair and its railing went together');
+      // A stair turning a half to the left rises from the first click toward the second.
+      set(q('[data-model-tools-stair="rail"]'), 'none');
+      set(q('[data-model-tools-stair="turn"]'), 'backleft');
+      set(q('[data-model-tools-stair="landing"]'), '1.2');
+      clicks([100, 200]);
+      assert.equal(hint(), t('model.edit.stair.toward'));
+      clicks([140, 200]);
+      assert.deepEqual([last()[1].rotation, last()[1].stair.turn, last()[1].stair.angle, last()[1].stair.end, last()[1].stair.landing], [0, 'left', 180, null, 1.2], 'a half-turn stair: ' + JSON.stringify(last()[1]));
+      // Räcke: along a path; the last point again ends it open, the first again closes it round.
+      bar.use('railing');
+      assert.equal(hint(), t('model.edit.railing.first'));
+      set(q('[data-model-tools-railing="panel"]'), '0.01');
+      clicks([0, 300], [40, 300]);
+      assert.equal(hint(), t('model.edit.railing.next'));
+      clicks([40, 340], [40, 340]);
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', type: null, name: null, at: null, z: 0, rotation: null, shape: null, stair: null,
+        railing: { path: [[0, 30], [4, 30], [4, 34]], height: 1.1, rail: 0.05, spacing: 1.2, panel: 0.01 }, part_of: null, host: null }], 'a railing along the path: ' + JSON.stringify(last()[1]));
+      set(q('[data-model-tools-railing="predefined"]'), 'BALUSTRADE');
+      clicks([100, 300], [130, 300], [130, 330]);
+      assert.equal(hint(), t('model.edit.railing.close'));
+      clicks([100, 300]);
+      assert.deepEqual([last()[1].predefined_type, last()[1].railing.path], ['BALUSTRADE', [[10, 30], [13, 30], [13, 33], [10, 30]]], 'closed round');
+      clicks([200, 300], [230, 300]);
+      bar.tool.key(/** @type {any} */ ({ key: 'Enter', preventDefault() {} }));
+      assert.deepEqual(last()[1].railing.path, [[20, 30], [23, 30]], 'Enter ends it open');
+      assert.deepEqual(steps.filter((x) => x[2].error).map((x) => [x[0], x[2].error]), [], 'no step refused');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
@@ -1326,7 +1442,7 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
-  test('Ändra de markerade: status and substance for many elements, one step per class and set, only where the templates have them (PLAN 30 c)', async (assert) => {
+  test('Ändra de markerade: status for many elements in one set_status step (B3) and a substance per class and set, only where the templates have them (PLAN 30 c)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;
     const ifcOps = D.require('data/ifc-ops');
@@ -1350,13 +1466,16 @@
       const a = await open();
       assert.deepEqual(asked, [1, 3, 4], 'one element per class read');
       assert.ok(a.el.querySelector('[data-model-batch-status]') && a.el.querySelector('[data-model-batch-hazard]'), 'status, and the substance since a class has Pset_Risk');
+      const all7 = { name: 'Pset_WallCommon', properties: [{ name: 'Status', kind: 'enum', values: ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY', 'OTHER', 'NOTKNOWN', 'UNSET'] }] };
+      assert.deepEqual(batch.stepsFor([{ id: 7, typ: 'IfcWall' }, { id: 8, typ: 'IfcSpace' }], { IfcWall: [all7], IfcSpace: [] }, { status: 'NOTKNOWN' }),
+        { steps: [{ tool: 'set_status', args: { ids: [7], status: 'NOTKNOWN' } }], noStatus: 1, noHazard: 0 }, 'any of IFC\'s seven statuses, where the class has it');
       assert.equal(await a.apply(), 0, 'nothing chosen');
       assert.equal(a.state.error, t('model.batch.err.none'));
       a.state.status = 'DEMOLISH'; a.state.hazard = 'ASBESTOSEFFECTS'; a.state.text = 'Asbest i fogarna';
-      assert.equal(await a.apply(), 3, 'Rivs on walls and slabs, asbestos on the walls');
-      assert.equal(done, 3);
-      assert.deepEqual(ops().map((o) => [o.ids, o.pset, o.properties]), [
-        [[1, 2], 'Pset_WallCommon', { Status: 'DEMOLISH' }], [[1, 2], 'Pset_Risk', { RiskType: 'ASBESTOSEFFECTS', NatureOfRisk: 'Asbest i fogarna' }], [[3], 'Pset_SlabCommon', { Status: 'DEMOLISH' }]]);
+      assert.equal(await a.apply(), 2, 'Rivs on walls and slabs in one step, asbestos on the walls');
+      assert.equal(done, 2);
+      assert.deepEqual(ops().map((o) => [o.tool, o.ids, o.status || o.pset, o.properties || null]), [
+        ['set_status', [1, 2, 3], 'DEMOLISH', null], ['set_properties', [1, 2], 'Pset_Risk', { RiskType: 'ASBESTOSEFFECTS', NatureOfRisk: 'Asbest i fogarna' }]]);
       assert.equal(a.state.left, `${t('model.batch.noStatus.one')} ${t('model.batch.noHazard', { n: 2 })}`, 'the elements left out are said');
       // A substance no class's template has adds nothing, and a text without a substance is refused.
       const b = await open();
@@ -1370,9 +1489,117 @@
       TEMPLATES[1] = [common('Pset_WallCommon')];
       const c = await open();
       assert.ok(!c.el.querySelector('[data-model-batch-hazard]') && c.el.querySelector('[data-model-batch-no-risk]'), 'said why there is no substance');
-      assert.equal(ops().length, 3, 'nothing more added');
+      assert.equal(ops().length, 2, 'nothing more added');
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
+
+  test('Faser: the model\'s phases and those of the change set, a new phase with its days, the marked given and taken out, and one removed when confirmed (B3)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const writeTools = D.require('ai/write-tools');
+    const real = ifcOps.phasesOf;
+    // Python is stubbed: one schedule with a demolition of two elements.
+    const FACTS = { schedules: [{ id: '2Sched0000000000000001', name: 'Ombyggnad', phases: ['3Phase0000000000000001'] }],
+      phases: [{ id: '3Phase0000000000000001', name: 'Rivning', identification: 'E1', predefined_type: 'DEMOLITION', schedule: '2Sched0000000000000001', parent: null, start: '2027-03-01', finish: '2027-03-31', after: [], elements: ['1aaaaaaaaaaaaaaaaaaaaa', '1bbbbbbbbbbbbbbbbbbbbb'] }],
+      elements: {} };
+    ifcOps.phasesOf = async () => JSON.parse(JSON.stringify(FACTS));
+    const cs = writeTools.create('phases');
+    let picked = [];
+    const asked = [];
+    const settled = (p) => new Promise((resolve) => { const tick = () => (p.state.loading ? setTimeout(tick, 20) : resolve(p)); tick(); });
+    const panel = await settled(D.require('ui/bearbeta/phases-panel').create({ datasetId: 'phases', picked: () => picked, add: (name, args) => writeTools.call(cs, name, args), pending: () => cs.ops,
+      confirm: async (text) => { asked.push(text); return asked.length > 1; } }));
+    document.body.appendChild(panel.el);
+    const q = (sel) => panel.el.querySelector(sel);
+    const set = (el, value) => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+    try {
+      const first = q('[data-model-phase="3Phase0000000000000001"]');
+      assert.ok(first && first.textContent.includes('Rivning') && first.textContent.includes('E1') && first.textContent.includes(t('model.phase.type.DEMOLITION')) && first.textContent.includes('2027-03-01 – 2027-03-31')
+        && first.textContent.includes(t('model.phases.elements', { n: 2 })), 'the phase with its facts: ' + (first && first.textContent));
+      // Ny fas: a name first, days in order, then a create_phase step after the demolition.
+      /** @type {any} */ (q('[data-model-phases-make]')).click();
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(q('[data-model-phases-error]').textContent, t('model.phases.err.name'));
+      set(q('[data-model-phases-field="name"]'), 'Nybyggnad');
+      set(q('[data-model-phases-field="start"]'), '2027-05-01');
+      set(q('[data-model-phases-field="finish"]'), '2027-04-01');
+      assert.equal(await panel.make(), false);
+      assert.equal(q('[data-model-phases-error]').textContent, t('model.phases.err.order'));
+      set(q('[data-model-phases-field="finish"]'), '2027-09-30');
+      set(q('[data-model-phases-field="identification"]'), 'N1');
+      set(q('[data-model-phases-field="type"]'), 'CONSTRUCTION');
+      set(q('[data-model-phases-field="after"]'), '3Phase0000000000000001');
+      assert.equal(await panel.make(), true);
+      const op = cs.ops[0];
+      assert.deepEqual([op.tool, op.name, op.identification, op.schedule, op.predefined_type, op.start, op.finish, op.sequence_after, op.ref], ['create_phase', 'Nybyggnad', 'N1', null, 'CONSTRUCTION', '2027-05-01', '2027-09-30', '3Phase0000000000000001', 'new-1'], 'the step: ' + JSON.stringify(op));
+      const made = q('[data-model-phase="new-1"]');
+      assert.ok(made && made.getAttribute('data-model-phase-pending') === 'true' && made.textContent.includes(t('model.phases.pending')) && !made.querySelector('[data-model-phase-remove]'), 'the new phase from the change set, removed by Ångra steg, not here');
+      assert.equal(/** @type {any} */ (q('[data-model-phases-field="name"]')).value, '', 'the form empties');
+      // Ge markerade: nothing marked is refused; then the marked to the new phase and out of the demolition.
+      assert.equal(await panel.assign('new-1'), false);
+      assert.equal(q('[data-model-phases-error]').textContent, t('model.phases.err.none'));
+      picked = [12, 13];
+      /** @type {any} */ (q('[data-model-phase-give="new-1"]')).click();
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(await panel.assign('3Phase0000000000000001', true), true);
+      assert.deepEqual(cs.ops.slice(1).map((o) => [o.tool, o.ids, o.phase, o.remove || false]), [['assign_phase', [12, 13], 'new-1', false], ['assign_phase', [12, 13], '3Phase0000000000000001', true]]);
+      assert.equal(q('[data-model-phases-note]').textContent, t('model.phases.left', { n: 2, name: 'Rivning' }));
+      // Ta bort: not without the person's yes; with it, a remove_phase step that the approval confirms again.
+      assert.equal(await panel.drop('3Phase0000000000000001'), false, 'not confirmed');
+      assert.ok(asked[0].includes('Rivning'));
+      assert.equal(await panel.drop('3Phase0000000000000001'), true);
+      assert.deepEqual([cs.ops[3].tool, cs.ops[3].id, cs.ops[3].confirm], ['remove_phase', '3Phase0000000000000001', true]);
+      assert.equal(writeTools.summary(cs).deletes, 1, 'a deletion the person confirms again before approval');
+      assert.deepEqual(cs.ops.map((o) => o.error || null).filter(Boolean), [], 'the write tools took every step');
+    } finally { ifcOps.phasesOf = real; panel.destroy(); }
+  }, 30000);
+
+  test('Faser: Python reads the phases and statuses of a model (the core\'s phase_facts), and the native report finds a status of a type\'s common set', async (assert) => {
+    const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
+    const catalog = D.require('engines/python/catalog');
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const { bridge } = D.require('data/python-bridge');
+    await bridge.start();
+    const code = [
+      'import json, ifcopenshell, ifcopenshell.api, dataspatium, ifc_model_ops',
+      'm = ifc_model_ops.new_model(schema="IFC4")',
+      'cs = dataspatium._ChangeSet(m)',
+      'cs.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},',
+      '  {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 3, "name": "W1"},',
+      '  {"tool": "create_phase", "name": "Rivning", "identification": "E1", "description": None, "schedule": "Ombyggnad", "predefined_type": "DEMOLITION", "start": "2027-03-01", "finish": "2027-03-31", "sequence_after": None},',
+      '  {"tool": "assign_phase", "ids": ["new-1"], "phase": "new-2"}, {"tool": "set_status", "ids": ["new-1"], "status": "DEMOLISH"}])',
+      'facts = cs.phase_facts()',
+      'print("PHASES", json.dumps([[p["name"], p["identification"], p["predefined_type"], p["start"], p["finish"], len(p["elements"])] for p in facts["phases"]] + [sorted(v["status"] for v in facts["elements"].values())]))',
+      // A piece of furniture with a status of its own set: the report writes it where the core's status_set finds it.
+      'f = ifcopenshell.api.run("root.create_entity", m, ifc_class="IfcFurniture", name="Bord")',
+      'ps = ifcopenshell.api.run("pset.add_pset", m, product=f, name="EPset_Status")',
+      'ifcopenshell.api.run("pset.edit_pset", m, pset=ps, properties={"Status": "Befintlig"})',
+      'where = dataspatium._ChangeSet(m).status_set(f)',
+      'steps = [s for s in dataspatium._ifc_native_report(m)["steps"] if s["tool"] in ("set_status", "set_properties") and f.GlobalId in s["args"]["ids"]]',
+      'print("NATIVE", json.dumps([where, steps]))',
+    ].join('\n');
+    const out = await bridge.run(code);
+    const text = out.entries.filter((e) => e.kind === 'stdout').map((e) => e.text).join('');
+    const line = (tag) => text.split('\n').find((l) => l.startsWith(tag + ' '));
+    assert.ok(line('PHASES') && line('NATIVE'), 'read: ' + JSON.stringify(out.entries.map((e) => (e.text || '').slice(0, 600))));
+    assert.deepEqual(JSON.parse(line('PHASES').slice(7)), [['Rivning', 'E1', 'DEMOLITION', '2027-03-01', '2027-03-31', 1], ['DEMOLISH']], 'the phase with its days and element, and the element\'s status');
+    const [where, steps] = JSON.parse(line('NATIVE').slice(7));
+    if (where && /TypeCommon$/.test(where)) assert.deepEqual(steps.map((s) => [s.tool, s.args.status]), [['set_status', 'EXISTING']], 'a status in ' + where + ' is written by set_status');
+    else if (where) assert.deepEqual(steps.map((s) => [s.tool, s.args.pset]), [['set_properties', where]], 'a status in ' + where);
+    else assert.deepEqual(steps, [], 'no set holds a status of furniture in IFC4');
+    // The panel's reader on a model dataset: a phase another program wrote, read from the dataset's file.
+    const base = fixtures.ifcText({ walls: 2 });
+    const w1 = Number(/#(\d+)=IFCWALL\(/.exec(base)[1]);
+    const text2 = base.replace('ENDSEC;\nEND-ISO-10303-21;', ["#99101=IFCTASK('0PhaseTaskDemolition01',$,'Rivning',$,$,'E1',$,$,$,.F.,$,$,.DEMOLITION.);",
+      `#99102=IFCRELASSIGNSTOPROCESS('0PhaseAssignDemolitio1',$,$,$,(#${w1}),$,#99101,$);`, 'ENDSEC;', 'END-ISO-10303-21;'].join('\n'));
+    const own = await importer.run(new File([text2], 'faser.ifc'), { format: 'model' }, null, 'Faser');
+    try {
+      const facts = await D.require('data/ifc-ops').phasesOf(own.id);
+      assert.deepEqual(facts.phases.map((p) => [p.id, p.name, p.identification, p.predefined_type, p.elements.length]), [['0PhaseTaskDemolition01', 'Rivning', 'E1', 'DEMOLITION', 1]], 'read from the dataset: ' + JSON.stringify(facts).slice(0, 400));
+    } finally { await datasets.remove(own.id).catch(() => {}); }
+    return 'ok: ' + (where || 'none');
+  }, 600000);
 
   test('Ändra in the inspector: Karm och bågar of a typed door changes its type by edit_fill_type, only what differs (core 1.12.0, PLAN 25.11)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));

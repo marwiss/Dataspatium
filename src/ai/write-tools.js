@@ -68,6 +68,12 @@
  * camera, view volume, scale, labels and sheet, with a ref; update_drawing changes one in place and remove_drawing removes one (confirm
  * true, a deletion); set_material_style gives a material its outline, hatching and fill where a drawing cuts it. A drawing's
  * members and its labels' elements name elements by id, GlobalId or ref, as ids do (rebase, withGuids).
+ * Since catalogue 1.34.0 (core 1.38.0) a stair is found from its rise (stair.rise, max_riser and end, risers, riser_height and
+ * tread_length null), a railing with path null follows a stair it is part_of (sides, inset), create_slab takes a slope and
+ * create_roof a direction, and follows an outline that is not a rectangle (the answer's note says when it covers the bounding box).
+ * Since catalogue 1.35.0 (core 1.39.0) renovation: set_status marks elements NEW, EXISTING, DEMOLISH … in their own common set,
+ * create_phase makes a phase of the work with a ref, assign_phase gives it elements (or takes them out), and remove_phase removes
+ * one (confirm true, a deletion); a phase is named by its ref, GlobalId, id or name (phase, sequence_after: rebase, withGuids).
  */
 (function () {
   'use strict';
@@ -82,7 +88,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building', 'create_drawing'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building', 'create_drawing', 'create_phase'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     /**
      * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
@@ -154,7 +160,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to', 'building', 'members'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to', 'building', 'members', 'phase', 'sequence_after'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -276,6 +282,18 @@
       const side = (v, lo, hi) => (Math.abs(v - lo) < 1e-3 ? 'lo' : Math.abs(v - hi) < 1e-3 ? 'hi' : '');
       const hit = new Set(p.map((q) => side(q[0], x0, x1) + ',' + side(q[1], y0, y1)));
       return hit.size === 4 && Array.from(hit).every((k) => !k.startsWith(',') && !k.endsWith(','));
+    }
+    /** Whether [x, y] corners make a convex outline: every turn the same way, straight runs allowed. @param {number[][]} pts */
+    function convex(pts) {
+      let sign = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [p, q, r] = [pts[i], pts[(i + 1) % pts.length], pts[(i + 2) % pts.length]];
+        const cross = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
+        if (Math.abs(cross) < 1e-9) continue;
+        if (sign && Math.sign(cross) !== sign) return false;
+        sign = Math.sign(cross);
+      }
+      return true;
     }
     /** The total of a type's layers in metres. @param {Array<{thickness: number}>} layers */
     const layersThickness = (layers) => Math.round(layers.reduce((s, l) => s + l.thickness, 0) * 1e6) / 1e6;
@@ -628,15 +646,66 @@
       if (profile === 'rectangle' || profile === 'circle') out.section = given(s.section) ? String(s.section).trim().slice(0, 60) || null : null;
       return out;
     }
-    /** create_element's stair, checked: the flight of a straight stair. @param {any} s */
+    /**
+     * create_slab's slope (catalogue 1.34.0), checked as the core's slab_slope: direction the way it rises in degrees counter-clockwise
+     * from x; angle in degrees (at most slab_max_slope) or rise the metres its top rises across the outline in that direction, one of
+     * the two; at the [x, y] point where its top lies at the storey, or null for the outline's lowest corner. Every field stays on
+     * the step, null when not given, as the catalogue's example. @param {any} v @param {number[][]|null} outline
+     */
+    function slopeOf(v, outline) {
+      if (typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some((k) => !['direction', 'angle', 'rise', 'at'].includes(k))) throw new Error('slope must be {direction, angle, rise, at}, or null for a level slab');
+      const num = (key, options) => { try { return number(v, key, options); } catch (e) { throw new Error('slope.' + String((e && e.message) || e)); } };
+      const direction = num('direction', { required: true, unit: 'degrees' });
+      const angle = num('angle', { positive: true, unit: 'degrees' });
+      const rise = num('rise', { positive: true });
+      if ((angle === null) === (rise === null)) throw new Error('give slope.angle (degrees) or slope.rise (metres across the outline), one of the two');
+      let steep = angle;
+      if (rise !== null && outline) {
+        const d = [Math.cos(direction * Math.PI / 180), Math.sin(direction * Math.PI / 180)];
+        const along = outline.map((p) => p[0] * d[0] + p[1] * d[1]);
+        steep = Math.atan2(rise, Math.max(...along) - Math.min(...along)) * 180 / Math.PI;
+      }
+      if (steep !== null && steep > LIMITS.slab_max_slope) throw new Error(`a slab slopes at most ${LIMITS.slab_max_slope} degrees, not ${fmt(Math.round(steep * 100) / 100)}; a steeper one is a wall or a roof`);
+      return { direction, angle, rise, at: given(v.at) ? point(v.at, 'slope.at') : null };
+    }
+    /**
+     * create_element's stair, checked: the flight of a straight stair. Since catalogue 1.34.0 risers, riser_height and tread_length
+     * may be null, found by the core from rise (null: up to the storey above, which only the core knows), max_riser (only with risers
+     * and riser_height null) and end (a straight stair's top, checked against at in create_element); rise, max_riser and end are on
+     * the step only when given, so that older change sets keep their form. What needs the storey's height is the core's to check.
+     * @param {any} s
+     */
     function stairOf(s) {
       if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('an IfcStair needs stair: {risers, riser_height, tread_length, width, thickness, landing}');
       const num = (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('stair.' + String((e && e.message) || e)); } };
-      if (!Number.isInteger(s.risers) || s.risers < 2 || s.risers > MAX_RISERS) throw new Error(`stair.risers must be a whole number from 2 to ${MAX_RISERS}`);
-      const riser = num('riser_height', { required: true, positive: true });
-      const out = { risers: s.risers, riser_height: riser, tread_length: num('tread_length', { required: true, positive: true }), width: num('width', { fallback: 1, positive: true }),
-        thickness: num('thickness', { fallback: Math.max(0.2, riser), positive: true }), landing: num('landing', { positive: true }) };
-      if (out.thickness < riser - 1e-9) throw new Error(`stair.thickness ${fmt(out.thickness)} m (the waist at right angles to the slope) must be at least the riser height, ${fmt(riser)} m`);
+      const risers = given(s.risers) ? s.risers : null;
+      if (risers !== null && (!Number.isInteger(risers) || risers < 2 || risers > MAX_RISERS)) throw new Error(`stair.risers must be a whole number from 2 to ${MAX_RISERS}, or null to find them from the rise`);
+      const riserGiven = num('riser_height', { positive: true });
+      let riser = riserGiven;
+      const rise = num('rise', { positive: true });
+      const most = num('max_riser', { positive: true });
+      if (most !== null && (risers !== null || riser !== null)) throw new Error('stair.max_riser chooses the risers when risers and riser_height are null; leave it null');
+      const tread = num('tread_length', { positive: true });
+      if (risers !== null && riser !== null) {
+        if (rise !== null && Math.abs(rise - risers * riser) > 0.001) throw new Error(`stair.rise ${fmt(rise)} m is not risers × riser_height (${risers} × ${fmt(riser)} = ${fmt(Math.round(risers * riser * 1000) / 1000)} m); give two of the three`);
+      } else if (rise !== null && risers !== null) riser = rise / risers;
+      else if (rise !== null && riser !== null) {
+        const n = Math.max(1, Math.round(rise / riser));
+        if (Math.abs(n * riser - rise) > 0.001) throw new Error(`stair.riser_height ${fmt(riser)} m does not divide the rise ${fmt(rise)} m into whole risers; give risers or max_riser`);
+        if (n < 2 || n > MAX_RISERS) throw new Error(`the stair would have ${n} risers; from 2 to ${MAX_RISERS}`);
+      } else if (rise !== null) {
+        const n = Math.ceil(rise / (most === null ? 0.18 : most) - 1e-9);
+        if (n < 2 || n > MAX_RISERS) throw new Error(`the stair would have ${n} risers to rise ${fmt(rise)} m; from 2 to ${MAX_RISERS}`);
+        riser = rise / n;
+      }
+      // The waist defaults to 0.2 m, or the riser where it is higher: the highest a riser found from the rise may be when none is known.
+      const highest = riser !== null ? riser : most !== null ? most : 0.18;
+      const out = { risers, riser_height: riserGiven, tread_length: tread, width: num('width', { fallback: 1, positive: true }),
+        thickness: num('thickness', { fallback: Math.max(0.2, highest), positive: true }), landing: num('landing', { positive: true }) };
+      if (riser !== null && out.thickness < riser - 1e-9) throw new Error(`stair.thickness ${fmt(out.thickness)} m (the waist at right angles to the slope) must be at least the riser height, ${fmt(Math.round(riser * 1000) / 1000)} m`);
+      if (rise !== null) out.rise = rise;
+      if (most !== null) out.max_riser = most;
+      if (given(s.end)) out.end = point(s.end, 'stair.end');
       // Only a quarter-turn stair carries turn and first (additive, catalogue 1.13.0).
       const turn = given(s.turn) ? String(s.turn).trim().toLowerCase() || null : null;
       if (turn !== null && turn !== 'left' && turn !== 'right') throw new Error('stair.turn must be left, right or null (straight)');
@@ -645,10 +714,12 @@
         if (given(s.angle)) throw new Error('stair.angle is how far the stair turns; leave it null for a straight stair');
         return out;
       }
+      if (out.end) throw new Error('stair.end is for a straight stair; a stair that turns takes at and rotation');
       // A half-turn stair turns 180 degrees (additive, catalogue 1.16.0); 90, the default, is kept as null.
       if (given(s.angle) && s.angle !== 90 && s.angle !== 180) throw new Error('stair.angle must be 90 (a quarter turn), 180 (a half turn) or null');
-      const first = given(s.first) ? s.first : Math.floor(s.risers / 2);
-      if (!Number.isInteger(first) || first < 2 || first > s.risers - 2) throw new Error(`stair.first must be a whole number from 2 to ${s.risers - 2}, so that each flight has at least two risers`);
+      // The risers before the turn: half of them when known; else the core takes half of those it finds.
+      const first = given(s.first) ? s.first : risers !== null ? Math.floor(risers / 2) : null;
+      if (first !== null && (!Number.isInteger(first) || first < 2 || (risers !== null && first > risers - 2))) throw new Error(`stair.first must be a whole number from 2${risers !== null ? ' to ' + (risers - 2) : ''}, so that each flight has at least two risers`);
       return Object.assign(out, { turn, first }, s.angle === 180 ? { angle: 180 } : {});
     }
     /** create_element's ramp, checked: the flight of a straight ramp (catalogue 1.9.0). @param {any} s */
@@ -662,15 +733,32 @@
       return out;
     }
     /** create_element's railing, checked: an IfcRailing along an edge, as the core's element_railing (catalogue 1.12.0). @param {any} s */
+    /**
+     * Since catalogue 1.34.0 path may be null for a railing along a stair (part_of, checked in create_element): sides left, right or
+     * both (the default) as the stair rises, and inset the metres from the flight's side to the rail's centre (default 0.05); both
+     * are on the step only then, as the catalogue's example has them.
+     */
     function railingOf(s) {
       if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('an IfcRailing along an edge needs railing: {path, height, rail, spacing, panel}');
       const num = (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('railing.' + String((e && e.message) || e)); } };
-      if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length > MAX_OUTLINE) throw new Error(`railing.path must be two to ${MAX_OUTLINE} [x, y] points in metres in the storey's plane`);
-      const path = s.path.map((p) => point(p, 'railing.path'));
-      path.forEach((p, i) => { const q = path[i + 1]; if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) throw new Error(`railing.path's points ${i + 1} and ${i + 2} are the same; give each corner once`); });
-      const last = path[path.length - 1];
-      if (path[0][0] === last[0] && path[0][1] === last[1] && path.length < 4) throw new Error('a closed railing.path needs at least three corners and its first point again at the end');
+      let path = null;
+      let along = null;
+      if (s.path === null || s.path === undefined) {
+        const sides = given(s.sides) ? String(s.sides).trim().toLowerCase() : 'both';
+        if (!['left', 'right', 'both'].includes(sides)) throw new Error('railing.sides must be left, right or both (the default) of the stair, seen as it rises');
+        const inset = num('inset', { fallback: 0.05 });
+        if (inset < 0) throw new Error('railing.inset must be zero or more (metres from the flight\'s side to the rail\'s centre)');
+        along = { sides, inset };
+      } else {
+        if (given(s.sides) || given(s.inset)) throw new Error('railing.sides and railing.inset are for a railing along a stair, with path null');
+        if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length > MAX_OUTLINE) throw new Error(`railing.path must be two to ${MAX_OUTLINE} [x, y] points in metres in the storey's plane, or null along a stair (part_of)`);
+        path = s.path.map((p) => point(p, 'railing.path'));
+        path.forEach((p, i) => { const q = path[i + 1]; if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) throw new Error(`railing.path's points ${i + 1} and ${i + 2} are the same; give each corner once`); });
+        const last = path[path.length - 1];
+        if (path[0][0] === last[0] && path[0][1] === last[1] && path.length < 4) throw new Error('a closed railing.path needs at least three corners and its first point again at the end');
+      }
       const out = { path, height: num('height', { fallback: 1.1, positive: true }), rail: num('rail', { fallback: 0.05, positive: true }), spacing: num('spacing', { fallback: 1.2, positive: true }), panel: num('panel', { positive: true }) };
+      if (along) Object.assign(out, along);
       if (out.height > MAX_RAILING_HEIGHT) throw new Error(`railing.height is at most ${MAX_RAILING_HEIGHT} m`);
       if (2 * out.rail >= out.height) throw new Error(`railing.rail ${fmt(out.rail)} m must be less than half the height, ${fmt(out.height)} m`);
       if (out.spacing < out.rail) throw new Error(`railing.spacing ${fmt(out.spacing)} m must be at least the rail's width, ${fmt(out.rail)} m`);
@@ -1486,6 +1574,18 @@
             if (given(a.part_of) || given(a.host)) throw new Error('a stair is not part_of another element and covers nothing, so part_of and host must be null');
             op.at = point(a.at, 'at');
             op.stair = stairOf(a.stair);
+            if (op.stair.end) {
+              // A straight stair from at to end (catalogue 1.34.0): it rises toward end, so rotation is null or that direction.
+              const [ex, ey] = op.stair.end;
+              const run = Math.hypot(ex - op.at[0], ey - op.at[1]);
+              if (run < 0.1) throw new Error('stair.end must lie at least 0.1 m from at');
+              const toward = Math.atan2(ey - op.at[1], ex - op.at[0]) * 180 / Math.PI;
+              if (given(a.rotation) && Math.abs((((a.rotation - toward) % 360) + 540) % 360 - 180) > 0.01) throw new Error(`rotation ${fmt(a.rotation)} degrees is not the direction from at to stair.end (${fmt(Math.round((((toward % 360) + 360) % 360) * 100) / 100)} degrees); leave rotation null`);
+              op.rotation = given(a.rotation) ? a.rotation : null;
+              const s = op.stair;
+              const n = s.risers !== null ? s.risers : s.rise !== null && s.rise !== undefined && s.riser_height !== null ? Math.round(s.rise / s.riser_height) : null;
+              if (s.tread_length !== null && n !== null && Math.abs((n - 1) * s.tread_length - run) > 0.001) throw new Error(`stair.end lies ${fmt(Math.round(run * 1000) / 1000)} m from at, but ${n - 1} treads of ${fmt(s.tread_length)} m run ${fmt(Math.round((n - 1) * s.tread_length * 1000) / 1000)} m; leave tread_length null to fit them`);
+            }
             const shape = !op.stair.turn ? 'STRAIGHT_RUN_STAIR' : op.stair.angle === 180 ? 'HALF_TURN_STAIR' : 'QUARTER_TURN_STAIR';
             if (predefined && predefined !== shape) throw new Error(`create_element makes straight stairs of one flight and, with stair.turn, quarter-turn and half-turn stairs of two: predefined_type ${shape} or null`);
             return op;
@@ -1510,6 +1610,15 @@
             op.rotation = 0;
             op.railing = railingOf(a.railing);
             if (given(a.part_of)) op.part_of = wholeRef(cs, a.part_of, 'part_of', ['create_element', 'create_roof']);
+            if (op.railing.path === null) {
+              // Along a stair (catalogue 1.34.0): a part of it that follows its flights, so no z or rotation of its own.
+              if (!op.part_of) throw new Error('railing.path is null only for a railing along a stair: give part_of the stair, or give the path');
+              const whole = stepOf(cs, op.part_of);
+              if (whole && whole.ifc_class !== 'IfcStair') throw new Error(`part_of ${op.part_of} is a ${whole.ifc_class || whole.tool}; a railing with path null follows a stair`);
+              if (given(a.z) && a.z !== 0) throw new Error('a railing along a stair follows its flights, so z must be null or 0');
+              if (whole && whole.stair && op.railing.inset >= whole.stair.width / 2) throw new Error(`railing.inset ${fmt(op.railing.inset)} m must be less than half the flight's width, ${fmt(whole.stair.width)} m`);
+              Object.assign(op, { z: null, rotation: null });
+            }
             return op;
           }
           op.shape = shapeOf(a.shape, typed);
@@ -1540,7 +1649,9 @@
           const typed = typeOf(cs, a, 'slab', name);
           const op = { tool: name, storey: text(a, 'storey'), outline, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.25, positive: true }), name: text(a, 'name') };
           if (typed) op.type = typed.ref;
-          return common(a, op, true);
+          common(a, op, true);
+          if (given(a.slope)) op.slope = slopeOf(a.slope, outline);
+          return op;
         }
         case 'create_roof': {
           const shape = given(a.shape) ? String(a.shape).toLowerCase() : '';
@@ -1557,9 +1668,14 @@
           if (overhang < 0) throw new Error('overhang must be zero or more (metres)');
           const ridge = given(a.ridge) ? String(a.ridge).toLowerCase() || null : null;
           if (ridge && ridge !== 'x' && ridge !== 'y') throw new Error('ridge must be x, y or null');
+          // direction (catalogue 1.34.0): a gable's ridge or the way a shed roof falls, degrees counter-clockwise from x, instead of ridge.
+          const direction = number(a, 'direction', { unit: 'degrees' });
+          if (direction !== null && ridge) throw new Error('give ridge or direction, not both');
+          if (direction !== null && shape !== 'gable' && shape !== 'shed') throw new Error(`direction is a gable's ridge or the way a shed roof falls; leave it null for a ${shape} roof`);
           const typed = typeOf(cs, a, 'roof', name);
           const op = { tool: name, storey: text(a, 'storey'), shape, outline, pitch, overhang, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.25, positive: true }), ridge: shape === 'gable' || shape === 'shed' || shape === 'gambrel' ? ridge : null, base: number(a, 'base'), name: text(a, 'name') };
           if (typed) op.type = typed.ref;
+          if (direction !== null) op.direction = direction;
           if (tiered) {
             // Only a gambrel or mansard roof carries lower_pitch and break (additive, catalogue 1.14.0); the core takes a third of
             // half the span as the break when it is null, since only it knows the walls' extent.
@@ -1900,8 +2016,85 @@
           return { tool: name, id, confirm: true };
         }
         case 'set_material_style': return materialStyleOp(a);
+        case 'set_status': {
+          const status = given(a.status) ? String(a.status).trim().toUpperCase() : '';
+          if (!ELEMENT_STATUSES.includes(status)) throw new Error(`status must be ${either(ELEMENT_STATUSES)} (IFC's PEnum_ElementStatus)`);
+          const ids = idList(cs, a.ids);
+          for (const id of ids) {
+            const tool = madeBy(cs, id);
+            if (tool && (TYPE_STEPS.includes(tool) || NOT_STATUSED.includes(tool))) throw new Error(`${id} is made by ${tool}: a status is an element's own, and ${TYPE_STEPS.includes(tool) ? 'a type stands for elements of every status' : 'it has no common set with Status'}`);
+          }
+          return { tool: name, ids: [...new Set(ids)], status };
+        }
+        case 'create_phase': return phaseOp(cs, a);
+        case 'assign_phase': {
+          const ids = idList(cs, a.ids);
+          for (const id of ids) {
+            const tool = madeBy(cs, id);
+            if (tool && (TYPE_STEPS.includes(tool) || tool === 'create_phase' || tool === 'create_drawing')) throw new Error(`${id} is made by ${tool}; a phase builds or takes down elements, never types, phases or drawings`);
+          }
+          const op = { tool: name, ids: [...new Set(ids)], phase: phaseId(cs, a.phase, 'phase') };
+          if (given(a.remove) && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
+          if (a.remove === true) op.remove = true;
+          return op;
+        }
+        case 'remove_phase': {
+          const id = phaseId(cs, a.id, 'id');
+          if (a.confirm !== true) throw new Error('removing a phase needs confirm: true, and only when the person asked for it in this conversation');
+          return { tool: name, id, confirm: true };
+        }
         default: throw new Error(`unknown tool ${name}`);
       }
+    }
+    /** set_status's values, IFC's PEnum_ElementStatus (catalogue 1.35.0), and create_phase's IfcTaskTypeEnum without USERDEFINED. */
+    const ELEMENT_STATUSES = ENUMS.element_statuses;
+    const TASK_TYPES = ENUMS.task_types;
+    /** The steps whose refs have no common set with Status: spaces, drawings, phases, buildings and the lines of a plot. */
+    const NOT_STATUSED = ['create_spaces', 'create_drawing', 'create_phase', 'create_building', 'copy_building', 'create_property_line'];
+    /** A day YYYY-MM-DD that is one of the calendar's. @param {any} v @param {string} key */
+    function dayOf(v, key) {
+      if (!given(v)) return null;
+      const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim()) : null;
+      const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+      if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) throw new Error(`${key} is a day, YYYY-MM-DD, or null`);
+      return v.trim();
+    }
+    /** assign_phase's phase, remove_phase's id and create_phase's sequence_after: a phase's GlobalId, id, ref of create_phase or name. */
+    function phaseId(cs, v, key) {
+      if (!given(v) || typeof v === 'boolean') throw new Error(`${key} names the phase: its ref, GlobalId, id or name`);
+      if (Number.isInteger(v) || (typeof v === 'string' && (REF.test(v.trim()) || /^\d+$/.test(v.trim())))) {
+        const id = idOrRef(cs, typeof v === 'string' ? v.trim() : v, key);
+        const tool = madeBy(cs, id);
+        if (tool && tool !== 'create_phase') throw new Error(`${key} ${id} is not a phase; give the ref of a create_phase step, or a phase's GlobalId, id or name`);
+        return id;
+      }
+      if (typeof v !== 'string' || v.trim().length > TEXT) throw new Error(`${key} is a phase's ref, GlobalId, id or name of at most ${TEXT} characters`);
+      return v.trim();
+    }
+    /**
+     * create_phase (catalogue 1.35.0): name required, not one this change set gives another phase of the same schedule;
+     * identification, description and schedule texts or null; predefined_type one of TASK_TYPES (NOTDEFINED for none); start and
+     * finish days, finish not before start; sequence_after the phase it follows. Only what is given is on the step, as the
+     * catalogue's examples. IFC2X3, and IFC4's missing task types, are the core's to refuse.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function phaseOp(cs, a) {
+      const name = given(a.name) ? String(a.name).trim() : '';
+      if (!name) throw new Error('name is required: the phase\'s name, such as Demolition or Stage 1');
+      if (name.length > TEXT) throw new Error(`name is at most ${TEXT} characters`);
+      const type = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() : '';
+      if (!TASK_TYPES.includes(type)) throw new Error(`predefined_type must be ${either(TASK_TYPES)}`);
+      const op = { tool: 'create_phase', name };
+      for (const key of ['identification', 'description', 'schedule']) if (given(a[key])) op[key] = text(a, key).trim();
+      op.predefined_type = type;
+      const schedule = (op.schedule || '').toLowerCase();
+      if (cs.ops.some((o) => o.tool === 'create_phase' && (o.schedule || '').toLowerCase() === schedule && o.name.toLowerCase() === name.toLowerCase())) throw new Error(`this change set makes a phase named ${name} in that schedule already; a schedule takes one phase of a name`);
+      const start = dayOf(a.start, 'start'); const finish = dayOf(a.finish, 'finish');
+      if (start && finish && finish < start) throw new Error(`finish ${finish} is before start ${start}`);
+      if (start) op.start = start;
+      if (finish) op.finish = finish;
+      if (given(a.sequence_after)) op.sequence_after = phaseId(cs, a.sequence_after, 'sequence_after');
+      return op;
     }
     const DRAWING_VIEWS = ENUMS.drawing_views;
     const DOCUMENT_STATUSES = ENUMS.document_statuses;
@@ -2133,9 +2326,10 @@
       const out = { ok: true, step: cs.ops.length, description: describe(op) };
       if (op.ref) out.ref = op.ref;
       if (op.refs && op.refs.length) out.refs = op.refs;
-      if (op.tool === 'create_roof' && op.outline && !rectangular(op.outline)) {
+      // Since catalogue 1.34.0 flat and shed roofs follow any outline, gable and hip roofs a convex one; the others cover its bounding box.
+      if (op.tool === 'create_roof' && op.outline && !rectangular(op.outline) && !(op.shape === 'flat' || op.shape === 'shed' || ((op.shape === 'gable' || op.shape === 'hip') && convex(op.outline)))) {
         const b = bounds(op.outline);
-        out.note = `the outline is not a rectangle along x and y (${op.outline.length} corners), so for now the roof covers its bounding box: ${fmt(b[2] - b[0])} × ${fmt(b[3] - b[1])} m from (${fmt(b[0])}, ${fmt(b[1])})`;
+        out.note = `a ${op.shape} roof follows ${op.shape === 'gable' || op.shape === 'hip' ? 'a convex outline' : 'only a rectangle along x and y'}, so this one covers the outline's bounding box: ${fmt(b[2] - b[0])} × ${fmt(b[3] - b[1])} m from (${fmt(b[0])}, ${fmt(b[1])}); make one roof for each rectangle of it`;
       }
       // The guidance's naming for a set of the project's own, in set_properties and in define_pset_template's template alike.
       const advice = op.tool === 'set_properties' ? ownSetAdvice(op)
@@ -2178,6 +2372,16 @@
       const own = op.transom_width && (op.transom_width !== op.member_width || op.transom_depth !== op.member_depth);
       return own ? t('ai.change.define_type.curtain.own', { ...sizes, transom_width: fmt(op.transom_width), transom_depth: fmt(op.transom_depth) }) : t('ai.change.define_type.curtain', sizes);
     }
+    /** A stair whose risers or treads the core finds (catalogue 1.34.0): its width, rise and highest riser, and where it goes. @param {any} op */
+    function stairFoundText(op) {
+      const s = op.stair;
+      const rise = s.rise !== undefined && s.rise !== null ? t('ai.change.stair.rise', { rise: fmt(s.rise) }) : t('ai.change.stair.rise.storey');
+      const risers = s.risers !== null ? t('ai.change.stair.risers', { n: s.risers }) : s.riser_height !== null ? t('ai.change.stair.riser', { riser: fmt(s.riser_height) })
+        : t('ai.change.stair.max_riser', { riser: fmt(s.max_riser !== undefined && s.max_riser !== null ? s.max_riser : 0.18) });
+      const where = s.end ? t('ai.change.stair.end', { x: fmt(s.end[0]), y: fmt(s.end[1]) }) : t('ai.change.stair.direction', { rotation: fmt(op.rotation) });
+      return t(s.turn ? 'ai.change.stair.found.quarter' : 'ai.change.stair.found', { width: fmt(s.width), rise, risers, tread: s.tread_length !== null ? t('ai.change.stair.tread', { tread: fmt(s.tread_length) }) : '', where })
+        + (s.turn ? t((s.angle === 180 ? 'ai.change.stair.back.' : 'ai.change.stair.turn.') + s.turn, { first: s.first !== null ? fmt(s.first) : '–' }) : '') + (s.landing ? t('ai.change.stair.landing', { landing: fmt(s.landing) }) : '');
+    }
     function describe(op) {
       switch (op.tool) {
         case 'create_storeys_and_grid': return t('ai.change.create_storeys_and_grid', { storeys: (op.storeys || []).map((s) => `${s.name}${s.description ? ` – ${s.description}` : ''} (${fmt(s.elevation)} m)`).join(', ') || '–', grid: op.grid ? t('ai.change.grid', { x: fmt(op.grid.x_spacing), y: fmt(op.grid.y_spacing), nx: fmt(op.grid.x_count), ny: fmt(op.grid.y_count) }) : '' })
@@ -2200,11 +2404,15 @@
           const grid = c ? curtainGrid(c) : null;
           const body = c
             ? t('ai.change.curtain', { x1: fmt(c.start[0]), y1: fmt(c.start[1]), x2: fmt(c.end[0]), y2: fmt(c.end[1]), height: fmt(c.height), bays: fmt(grid[0]), rows: fmt(grid[1]) }) + (c.base ? t('ai.change.curtain.base', { base: fmt(c.base) }) : '')
+            : op.railing && op.railing.path === null
+            ? t('ai.change.railing.stair', { sides: t('ai.change.railing.sides.' + op.railing.sides), height: fmt(op.railing.height), inset: fmt(op.railing.inset) }) + (op.railing.panel ? t('ai.change.railing.panel', { panel: fmt(op.railing.panel * 1000) }) : '')
             : op.railing
             ? t('ai.change.railing', { n: String(op.railing.path.length), length: fmt(Math.round(op.railing.path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - op.railing.path[i][0], p[1] - op.railing.path[i][1]), 0) * 1000) / 1000),
               height: fmt(op.railing.height), spacing: fmt(op.railing.spacing) }) + (op.railing.panel ? t('ai.change.railing.panel', { panel: fmt(op.railing.panel * 1000) }) : '')
             : op.ramp
             ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
+            : op.stair && (op.stair.risers === null || op.stair.riser_height === null || op.stair.tread_length === null)
+            ? stairFoundText(op)
             : op.stair
             ? t(op.stair.turn ? 'ai.change.stair.quarter' : 'ai.change.stair', { risers: fmt(op.stair.risers), riser: fmt(op.stair.riser_height), tread: fmt(op.stair.tread_length), width: fmt(op.stair.width), rotation: fmt(op.rotation) })
               + (op.stair.turn ? t((op.stair.angle === 180 ? 'ai.change.stair.back.' : 'ai.change.stair.turn.') + op.stair.turn, { first: fmt(op.stair.first) }) : '') + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
@@ -2214,11 +2422,13 @@
             + typedText(op) + (op.part_of ? t('ai.change.part_of', { whole: fmt(op.part_of) }) : '') + (op.host ? t('ai.change.host', { host: fmt(op.host) }) : '');
         }
         case 'create_wall': return t('ai.change.create_wall', { ref: op.ref || '', name: op.name || '', storey: op.storey || t('ai.change.storey.lowest'), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]), thickness: thick(op), height: fmt(op.height) }) + typedText(op) + (op.partition ? t('ai.change.wall.partition') : '') + commonText(op);
-        case 'create_slab': return t('ai.change.create_slab', { ref: op.ref || '', name: op.name || '', storey: op.storey || t('ai.change.storey.lowest'), thickness: thick(op), outline: op.outline ? t('ai.change.outline.points', { n: String(op.outline.length) }) : t('ai.change.outline.grid') }) + typedText(op) + commonText(op);
+        case 'create_slab': return t('ai.change.create_slab', { ref: op.ref || '', name: op.name || '', storey: op.storey || t('ai.change.storey.lowest'), thickness: thick(op), outline: op.outline ? t('ai.change.outline.points', { n: String(op.outline.length) }) : t('ai.change.outline.grid') }) + typedText(op) + commonText(op)
+          + (op.slope ? t(op.slope.angle !== null ? 'ai.change.slab.slope.angle' : 'ai.change.slab.slope.rise', { angle: fmt(op.slope.angle), rise: fmt(op.slope.rise), direction: fmt(op.slope.direction) }) : '');
         case 'create_roof': {
           const b = op.outline ? bounds(op.outline) : null;
           return t('ai.change.create_roof', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.top'), shape: t('ai.change.roof.' + op.shape), pitch: op.shape === 'flat' ? '' : ` ${fmt(op.pitch)}°` + (op.lower_pitch ? t('ai.change.roof.lower', { lower: fmt(op.lower_pitch), break: op.break ? fmt(op.break) : '–' }) : ''),
-            extent: b ? t('ai.change.roof.size', { x: fmt(b[2] - b[0]), y: fmt(b[3] - b[1]) }) : t('ai.change.roof.walls'), overhang: op.overhang ? t('ai.change.roof.overhang', { overhang: fmt(op.overhang) }) : '' }) + typedText(op) + commonText(op);
+            extent: b ? t('ai.change.roof.size', { x: fmt(b[2] - b[0]), y: fmt(b[3] - b[1]) }) : t('ai.change.roof.walls'), overhang: op.overhang ? t('ai.change.roof.overhang', { overhang: fmt(op.overhang) }) : '' }) + typedText(op) + commonText(op)
+            + (op.direction !== undefined && op.direction !== null ? t('ai.change.roof.direction.' + op.shape, { direction: fmt(op.direction) }) : '');
         }
         case 'create_dormer': return t('ai.change.create_dormer', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', roof: fmt(op.roof_id), shape: t('ai.change.dormer.' + op.shape), side: op.side,
           width: fmt(op.width), height: fmt(op.height), pitch: fmt(op.pitch) }) + (op.window_width ? t('ai.change.dormer.window', { width: fmt(op.window_width) }) : '') + commonText(op);
@@ -2375,6 +2585,14 @@
             : t('ai.change.update_drawing', { id: fmt(op.id), name: op.name ? t('ai.change.drawing.rename', { name: op.name }) : '', facts });
         }
         case 'remove_drawing': return t('ai.change.remove_drawing', { id: fmt(op.id) });
+        case 'set_status': return t('ai.change.set_status', { n: op.ids.length, ids: idsText(op.ids), status: t('model.edit.props.status.' + op.status) });
+        case 'create_phase': {
+          const facts = [op.identification || null, t('model.phase.type.' + op.predefined_type), op.start || op.finish ? t('ai.change.phase.days', { start: op.start || '–', finish: op.finish || '–' }) : null,
+            op.schedule ? t('ai.change.phase.schedule', { schedule: op.schedule }) : null, op.sequence_after ? t('ai.change.phase.after', { phase: fmt(op.sequence_after) }) : null].filter(Boolean).join(', ');
+          return t('ai.change.create_phase', { ref: op.ref || '', name: op.name, facts });
+        }
+        case 'assign_phase': return t(op.remove ? 'ai.change.assign_phase.remove' : 'ai.change.assign_phase', { n: op.ids.length, ids: idsText(op.ids), phase: fmt(op.phase) });
+        case 'remove_phase': return t('ai.change.remove_phase', { id: fmt(op.id) });
         case 'set_material_style': {
           const where = op.target_view ? t('ai.change.drawing.view.' + op.target_view.toLowerCase()) + (op.target_scale ? ' ' + t('ai.change.drawing.scale', { scale: fmt(op.target_scale) }) : '') : t('ai.change.set_material_style.every');
           if (op.remove) return t('ai.change.set_material_style.remove', { material: op.material, where });
@@ -2388,7 +2606,7 @@
     /** What a change set holds, in numbers. @param {{ops: any[]}} cs */
     const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => DELETES.includes(op.tool)).length });
     /** The steps that take something away, which the person confirms again before approval (effect delete, and purge_unused). */
-    const DELETES = ['delete_elements', 'purge_unused', 'remove_psets', 'remove_drawing'];
+    const DELETES = ['delete_elements', 'purge_unused', 'remove_psets', 'remove_drawing', 'remove_phase'];
     /** The operations as the wheel reads them (without the refs the panel shows). @param {{ops: any[]}} cs */
     /**
      * The operations with every element named by its GlobalId where one is known, the STEP id where none is, and the refs as they
@@ -2411,8 +2629,8 @@
         if (Array.isArray(o.members)) o.members = o.members.map(swap);
         if (Array.isArray(o.labels)) o.labels = o.labels.map((d) => (d.element !== undefined && d.element !== null ? Object.assign({}, d, { element: swap(d.element) }) : d));
         // assembly: array_elements's; to: align_walls's and extend_walls's; building: create_storeys_and_grid's (swap leaves a name, and
-        // create_existing_building's true or false, as they are).
-        for (const key of ['part_of', 'host', 'assembly', 'to', 'building']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
+        // create_existing_building's true or false, as they are); phase: assign_phase's, sequence_after: create_phase's (catalogue 1.35.0).
+        for (const key of ['part_of', 'host', 'assembly', 'to', 'building', 'phase', 'sequence_after']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         return o;
       });
     }

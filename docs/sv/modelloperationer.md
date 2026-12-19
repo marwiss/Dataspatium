@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.33.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.35.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -13,10 +13,10 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_storeys_and_grid`](#createstoreysandgrid) | Lägger till våningar, ett rektangulärt rutnät eller båda. | skapar | – |
 | [`define_type`](#definetype) | Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader. | skapar | en |
 | [`create_wall`](#createwall) | Lägger till en rak vägg längs en axel på en våning. | skapar | en |
-| [`create_slab`](#createslab) | Lägger till ett bjälklag med en kontur på en våning. | skapar | en |
-| [`create_roof`](#createroof) | Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel. | skapar | en |
+| [`create_slab`](#createslab) | Lägger till ett bjälklag med en kontur på en våning, plant eller med lutning. | skapar | en |
+| [`create_roof`](#createroof) | Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel eller en kontur. | skapar | en |
 | [`create_opening`](#createopening) | Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom. | skapar | en |
-| [`create_element`](#createelement) | Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad. | skapar | en |
+| [`create_element`](#createelement) | Lägger till en byggdel utan eget verktyg, en trappa, en rak ramp, ett räcke eller en glasfasad. | skapar | en |
 | [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angiven post |
 | [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
@@ -70,6 +70,10 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`update_drawing`](#updatedrawing) | Ändrar en ritning på plats med samma GlobalId: namn, vy, skala, kamera, volym, våning, element, etiketter eller blad. | ändrar | – |
 | [`remove_drawing`](#removedrawing) | Tar bort en ritning med dess etiketter, grupp, dokument och plats på ett blad; elementen den visar står kvar. | tar bort | – |
 | [`set_material_style`](#setmaterialstyle) | Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffering och fyllnad. | ändrar | – |
+| [`set_status`](#setstatus) | Markerar element som nya, befintliga, rivs eller tillfälliga, i varje elements egen gemensamma egenskapsuppsättning. | ändrar | – |
+| [`create_phase`](#createphase) | Skapar en fas i arbetet, som rivningen före en ombyggnad, som en aktivitet i projektets tidplan. | skapar | en |
+| [`assign_phase`](#assignphase) | Ger element till en fas, den som bygger eller river dem, eller tar ut dem ur den. | ändrar | – |
+| [`remove_phase`](#removephase) | Tar bort en fas med dess datum, ordningsföljd och tilldelningar; elementen står kvar. | tar bort | – |
 
 ## create_storeys_and_grid
 
@@ -97,17 +101,17 @@ Gränser: `text_length` 200 tecken, `min_wall_length` 0,01 m, `type_tolerance` 0
 
 ## create_slab
 
-Lägger till ett bjälklag med en kontur på en våning.
+Lägger till ett bjälklag med en kontur på en våning, plant eller med lutning.
 
-Argument: `storey` (text | null), `outline` (lista med [x, y] | null), `thickness` (tal | null), `name` (text | null), `type` (heltal | text | null), `load_bearing` (sant eller falskt | null), `status` (text | null).
+Argument: `storey` (text | null), `outline` (lista med [x, y] | null), `thickness` (tal | null), `name` (text | null), `type` (heltal | text | null), `load_bearing` (sant eller falskt | null), `status` (text | null), `slope` (objekt | null).
 
-Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `type_tolerance` 0,0005 m.
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `type_tolerance` 0,0005 m, `slab_max_slope` 60°.
 
 ## create_roof
 
-Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel.
+Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel eller en kontur.
 
-Argument: `storey` (text | null), `shape` (text), `outline` (lista med [x, y] | null), `pitch` (tal | null), `overhang` (tal | null), `thickness` (tal | null), `ridge` (text | null), `base` (tal | null), `name` (text | null), `type` (heltal | text | null), `status` (text | null), `lower_pitch` (tal | null), `break` (tal | null).
+Argument: `storey` (text | null), `shape` (text), `outline` (lista med [x, y] | null), `pitch` (tal | null), `overhang` (tal | null), `thickness` (tal | null), `ridge` (text | null), `base` (tal | null), `name` (text | null), `type` (heltal | text | null), `status` (text | null), `lower_pitch` (tal | null), `break` (tal | null), `direction` (tal | null).
 
 Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `roof_max_pitch` 75°, `roof_min_span` 0,1 m, `type_tolerance` 0,0005 m.
 
@@ -121,7 +125,7 @@ Gränser: `text_length` 200 tecken, `type_tolerance` 0,0005 m.
 
 ## create_element
 
-Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.
+Lägger till en byggdel utan eget verktyg, en trappa, en rak ramp, ett räcke eller en glasfasad.
 
 Argument: `storey` (text | null), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `type` (heltal | text | null), `name` (text | null), `at` ([x, y] | null), `z` (tal | null), `rotation` (tal | null), `shape` (objekt | null), `stair` (objekt | null), `curtain` (objekt | null), `ramp` (objekt | null), `railing` (objekt | null), `part_of` (heltal | text | null), `host` (heltal | text | null).
 
@@ -538,6 +542,38 @@ Ger ett material hur en ritning ritar det där det skärs: konturlinje, skraffer
 Argument: `material` (text | null), `target_view` (text | null), `target_scale` (tal | null), `curve` (objekt | null), `hatching` (lista med objekt | null), `fill` (text | null), `remove` (sant eller falskt | null).
 
 Gränser: `max_drawing_scale` 100000 ratio, `text_length` 200 tecken.
+
+## set_status
+
+Markerar element som nya, befintliga, rivs eller tillfälliga, i varje elements egen gemensamma egenskapsuppsättning.
+
+Argument: `ids` (lista med heltal | text), `status` (text).
+
+Gränser: `max_ids` 500.
+
+## create_phase
+
+Skapar en fas i arbetet, som rivningen före en ombyggnad, som en aktivitet i projektets tidplan.
+
+Argument: `name` (text), `identification` (text | null), `description` (text | null), `schedule` (text | null), `predefined_type` (text), `start` (text | null), `finish` (text | null), `sequence_after` (heltal | text | null).
+
+Gränser: `text_length` 200 tecken.
+
+## assign_phase
+
+Ger element till en fas, den som bygger eller river dem, eller tar ut dem ur den.
+
+Argument: `ids` (lista med heltal | text), `phase` (heltal | text), `remove` (sant eller falskt | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## remove_phase
+
+Tar bort en fas med dess datum, ordningsföljd och tilldelningar; elementen står kvar.
+
+Argument: `id` (heltal | text), `confirm` (sant eller falskt | null).
+
+Gränser: `text_length` 200 tecken.
 
 ## manage_changeset
 
