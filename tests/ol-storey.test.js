@@ -156,7 +156,7 @@
         const again = dragView.handlesShown()[1].pixel;
         ev('pointerdown', again); ev('pointerup', again); ev('click', again);
         assert.equal(steps.length, n + 1, 'a press let go where it was makes no step, and its click does not either');
-        assert.notEqual(ev('pointerdown', dragView.pixelOf([2, 8])), false, 'a press away from the handles is the map\'s');
+        assert.ok(ev('pointerdown', dragView.pixelOf([2, 8])) !== false, 'a press away from the handles is the map\'s');
       } finally { dragBar.destroy(); dragView.destroy(); el2.remove(); }
       // A room is drawn by its edge: inside it the slab under it is picked, but Beklädnad's floor takes the room (K4).
       const inside = view.pixelOf([3, 2]);
