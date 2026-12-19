@@ -788,6 +788,12 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 /* A head's actions kept on one line beside the title (G8): what does not fit goes under Fler alternativ (ui/menu overflow). */
 .dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+/* The model view's head (B-144): the tabs always whole; the title takes the room up to its whole width (its count first to go, then
+   an ellipsis) and the actions the rest, at least their compact width (ui/menu overflow keepMin); below the title's least width the
+   head takes two rows, the title on the first. */
+.dm-model-head > .dm-view-title { flex: 100 1 var(--dm-view-title-min-w); max-width: max-content; }
+.dm-model-head > .dm-view-title > dm-badge { flex: 0 0 auto; }
+.dm-model-head > .dm-view-tabs-wrap { flex: 0 0 auto; }
 /* The model view's filters and controls, a row of their own between the head and the view. */
 .dm-model-controls { flex: 0 0 auto; flex-wrap: wrap; padding: var(--dm-s-1) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 /* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */

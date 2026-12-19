@@ -14,6 +14,43 @@
   const over = (el) => el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
   const out = (el) => el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
 
+  test('tooltips: a menu item\'s tip lies beside the menu, to the right or to the left, never over its items, also when reached by the arrows', async (assert) => {
+    if (document.activeElement && document.activeElement !== document.body) /** @type {any} */ (document.activeElement).blur();
+    tooltip.install();
+    const menu = D.require('ui/menu');
+    const long = 'Skär modellen med en snittlåda eller vid en våning; snittet följer med diagram och viewpoints';
+    const items = [{ id: 'a', label: 'Snitt', tip: long }, { id: 'b', label: 'Isolera', tip: long }, { id: 'c', label: 'Genomskinligt', tip: long }];
+    const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+    // An anchor at the left (room to the right) and at the right edge (room only to the left), as the head's groups.
+    for (const side of ['left', 'right']) {
+      const anchor = h('button', { type: 'button', text: 'Visa' });
+      anchor.style.cssText = `position:fixed; top:80px; ${side}:8px;`;
+      document.body.appendChild(anchor);
+      let m = null;
+      try {
+        anchor.focus();
+        m = menu.open({ items, anchor });
+        const box = m.el.getBoundingClientRect();
+        // The menu gives its first item the focus when it opens: its tip at once, beside the menu.
+        const first = /** @type {HTMLElement} */ (m.el.querySelector('[data-menu-item="a"]'));
+        first.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        assert.ok(tip() && !tip().hidden && tip().textContent === long, side + ': the first item\'s tip shown');
+        let r = tip().getBoundingClientRect();
+        assert.ok(apart(r, box), `${side}: the tip beside the menu, not over it: tip ${Math.round(r.left)}-${Math.round(r.right)}, menu ${Math.round(box.left)}-${Math.round(box.right)}`);
+        assert.ok(side === 'left' ? r.left >= box.right : r.right <= box.left, side + ': on the side with room');
+        assert.ok(Math.abs(r.top - first.getBoundingClientRect().top) < 1, side + ': level with the item');
+        // The arrow down moves to the next item, whose tip shows the same way.
+        m.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        const second = /** @type {HTMLElement} */ (m.el.querySelector('[data-menu-item="b"]'));
+        second.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        assert.ok(!tip().hidden && tip().getAttribute('id') === tooltip.ID && second.getAttribute('aria-describedby') === tooltip.ID, side + ': the second item\'s tip by the arrow');
+        r = tip().getBoundingClientRect();
+        assert.ok(apart(r, box) && Math.abs(r.top - second.getBoundingClientRect().top) < 1, side + ': beside the menu, level with the second item');
+      } finally { if (m) m.close(false); tooltip.hide(); anchor.remove(); }
+    }
+    return 'ok';
+  });
+
   test('tooltips: an icon-only button shows its label after a hover delay, at once on focus, and hides on pointer out and Escape', async (assert) => {
     // A focus left by an earlier test would show its own tooltip on every redraw.
     if (document.activeElement && document.activeElement !== document.body) /** @type {any} */ (document.activeElement).blur();

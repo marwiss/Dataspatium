@@ -147,6 +147,8 @@
   --dm-tool-field-min-w: 80px;
   --dm-tool-select-min-w: 136px;
   --dm-tool-card-max-w: 380px;
+  /* A view's head (the model view's): the least width of the title beside the tabs and the actions before the head takes two rows. */
+  --dm-view-title-min-w: 160px;
   --dm-z-sheet: 40;
   --dm-floating-max-h: 640px;
   --dm-z-drawer: 10;

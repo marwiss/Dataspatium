@@ -102,6 +102,28 @@
       const facts = () => (ds && ds.model) || {};
       const fmt = (v, digits = 2) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * Math.pow(10, digits)) / Math.pow(10, digits)) : String(v === null || v === undefined ? '' : v));
 
+      /**
+       * The head's title where the room is short: the count beside the name only while the name is whole, and the whole name as the
+       * tip of a name that ends in an ellipsis. Measured again when the head changes size. @param {HTMLElement} headEl
+       * @param {string} name @returns {{disconnect: () => void}}
+       */
+      function fitTitle(headEl, name) {
+        const title = headEl.querySelector('.dm-view-title');
+        const nameEl = title && /** @type {HTMLElement|null} */ (title.querySelector('.dm-truncate'));
+        const badges = title ? /** @type {HTMLElement[]} */ (Array.from(title.querySelectorAll('dm-badge'))) : [];
+        if (!nameEl) return { disconnect() {} };
+        const cut = () => nameEl.scrollWidth > nameEl.clientWidth + 1;
+        const fit = () => {
+          for (const b of badges) b.hidden = false;
+          if (cut()) for (const b of badges) b.hidden = true;
+          if (cut()) nameEl.setAttribute('data-tip', name); else nameEl.removeAttribute('data-tip');
+        };
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+        // The head for its width, the title for the room the actions leave it (the status of Ändringar comes and goes).
+        if (ro) { ro.observe(headEl); if (title) ro.observe(title); }
+        return { disconnect: () => { if (ro) ro.disconnect(); } };
+      }
+
       function destroy() {
         seq++;
         clearTimeout(searchTimer); clearTimeout(meterTimer); meterEl = null;
@@ -281,10 +303,14 @@
             isDxf() ? null : (navEl = navSelect()),
             isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } }))].flat().filter(Boolean));
         if (headFit) headFit.disconnect();
-        headFit = menuMod.overflow(actionsRow, more);
+        // The actions keep their compact width, so that the title gives way (an ellipsis, then no count) and the tabs stay whole (B-144).
+        const actionsFit = menuMod.overflow(actionsRow, more, { keepMin: true });
+        const headEl = viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
+          actions: actionsRow, attrs: { class: 'dm-model-head', 'data-model-head': '' } });
+        const titleFit = fitTitle(headEl, dataset.name);
+        headFit = { disconnect: () => { actionsFit.disconnect(); titleFit.disconnect(); } };
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
-          head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
-            actions: actionsRow, attrs: { class: 'dm-model-head', 'data-model-head': '' } }),
+          head: headEl,
           between: [controlsRow],
           body: h('div', { class: 'dm-model-layout dm-center-fill dm-model-split', 'data-model-split': '' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl),
             ...(dxfView ? [] : structureParts())) }));

@@ -27,6 +27,30 @@
     return /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('.dm-menu'), 3000, 'the menu ' + id));
   }
   const closeMenu = () => { const m = D.require('ui/menu').current(); if (m) m.close(false); };
+  /**
+   * The head's tabs each whole and on top where they stand (none under the actions), and the actions beside or under the tabs;
+   * a title that ends in an ellipsis without its count and with the whole name as its tip (B-144). @param {any} assert
+   * @param {HTMLElement} head @param {string} name
+   */
+  function checkTabs(assert, head, name) {
+    const tabs = Array.from(head.querySelectorAll('[role="tab"]'));
+    assert.equal(tabs.length, 3, 'the tabs 3D, Tabell and Struktur');
+    const hr = head.getBoundingClientRect();
+    for (const tab of tabs) {
+      const r = tab.getBoundingClientRect();
+      assert.ok(r.width > 20 && r.left >= hr.left - 0.5 && r.right <= hr.right + 0.5, 'a tab inside the head: ' + tab.textContent);
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      assert.ok(hit && hit.closest('[role="tab"]') === tab, `the tab ${tab.textContent} seen, not covered (${hit && hit.tagName} at ${innerWidth} px)`);
+    }
+    const wrap = /** @type {HTMLElement} */ (tabs[0].closest('.dm-view-tabs-wrap'));
+    const row = /** @type {HTMLElement} */ (head.querySelector('[data-model-actions-row]'));
+    const w = wrap.getBoundingClientRect(); const a = row.getBoundingClientRect();
+    assert.ok(a.left >= w.right - 0.5 || a.top >= w.bottom - 0.5, `the actions beside or under the tabs: tabs ${Math.round(w.left)}-${Math.round(w.right)}, actions from ${Math.round(a.left)}`);
+    const nameEl = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate'));
+    const badge = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title dm-badge'));
+    if (nameEl.scrollWidth > nameEl.clientWidth + 1) assert.ok(badge.hidden && nameEl.getAttribute('data-tip') === name, 'a name cut short: no count, the whole name as its tip');
+    else assert.ok(!nameEl.hasAttribute('data-tip'), 'a whole name, no tip');
+  }
   /** The model with storeys and status (the fixture's groups), imported. */
   async function theModel(name) {
     return D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2, groups: true }), { format: 'model' }, null, name);
@@ -40,7 +64,7 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      meta = await theModel('Huvudhuset');
+      meta = await theModel('AC20-Huvudhuset (KIT)');
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
@@ -51,6 +75,8 @@
       // The head's parts and their widths, in the log, to see the layout at each width.
       const box = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; };
       console.log(`DATASPATIUM-LOG: model head at ${innerWidth}: head ${box(head)}, title ${box(head.children[0])}, ` + Array.from(row.children).filter((el) => !(/** @type {any} */ (el)).hidden).map((el) => `${el.tagName.toLowerCase()}${el.getAttribute('data-model-group') ? '=' + el.getAttribute('data-model-group') : ''} ${box(el)}`).join(', ') + ` (row ${row.scrollWidth}/${row.clientWidth})`);
+      // The three tabs whole beside a short title, also with both panels at 1400 px (B-144).
+      checkTabs(assert, head, 'AC20-Huvudhuset (KIT)');
       // Few things always: Modellera, Vy, Färg efter and the three groups; the status of Ändringar only with steps.
       const shown = Array.from(row.querySelectorAll(':scope > dm-button, :scope > dm-menu-button, :scope > dm-select, :scope > span > dm-button')).filter((el) => !(/** @type {any} */ (el)).hidden && !(/** @type {any} */ (el)).closest('[hidden]'));
       const names = shown.map((el) => Array.from(el.attributes).map((a) => a.name).find((n) => n.startsWith('data-model-')) + (el.getAttribute('data-model-group') ? '=' + el.getAttribute('data-model-group') : ''));
@@ -129,6 +155,39 @@
       if (meta) await D.require('data/datasets').remove(meta.id).catch(() => {});
     }
   }, 180000);
+
+  test('model head: the three tabs whole with a long title, the title cut short before the head takes two rows', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`;
+    document.body.appendChild(root);
+    let meta = null;
+    const name = 'Ett bostadshus i trä med ett mycket långt namn, arkitektur (IFC4, 11 MB)';
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      meta = await theModel(name);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      await waitFor(() => root.querySelector('.dm-model-host dm-viewcube'), 30000, 'the 3D view');
+      const head = /** @type {HTMLElement} */ (root.querySelector('[data-model-head]'));
+      await wait(300);
+      checkTabs(assert, head, name);
+      const nameEl = /** @type {HTMLElement} */ (head.querySelector('.dm-view-title .dm-truncate'));
+      assert.ok(nameEl.scrollWidth > nameEl.clientWidth + 1, 'the long name cut short');
+      const title = head.querySelector('.dm-view-title').getBoundingClientRect();
+      const tabs = head.querySelector('.dm-view-tabs-wrap').getBoundingClientRect();
+      // At 1400 px with both panels the title keeps its row with the tabs (the view keeps its height); narrower it has a row of its own.
+      if (innerWidth >= 1400) assert.ok(Math.abs(title.top + title.height / 2 - (tabs.top + tabs.height / 2)) < 4, 'one row at ' + innerWidth);
+      assert.ok(title.width >= 100, 'the title keeps some room: ' + Math.round(title.width));
+      const row = /** @type {HTMLElement} */ (head.querySelector('[data-model-actions-row]'));
+      assert.ok(row.scrollWidth <= row.clientWidth + 1, `the actions fit: ${row.scrollWidth} of ${row.clientWidth}`);
+      return 'ok';
+    } finally {
+      root.remove();
+      if (meta) await D.require('data/datasets').remove(meta.id).catch(() => {});
+    }
+  }, 120000);
 
   test('model head: the status of Ändringar follows the change set and shows its card, and the groups are commands', async (assert) => {
     const root = document.createElement('div');

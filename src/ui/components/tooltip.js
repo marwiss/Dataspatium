@@ -3,7 +3,8 @@
 /**
  * Tooltips: one floating element for the whole page. Any element with `data-tip` (or a `title`, which is
  * turned into `data-tip` the first time it is pointed at, so that the browser's own tooltip never shows twice)
- * gets the text after 400 ms of hovering, at once on keyboard focus, and after a long press on touch screens.
+ * gets the text after 400 ms of hovering, at once on keyboard focus, and after a long press on touch screens. A menu's item has
+ * its tip beside the menu, so that the tip of the item the menu gives the focus when it opens never covers the items under it.
  * The tooltip is never the only carrier of information: icon-only buttons keep their aria-label, and an element
  * whose title was its only name gets that text as aria-label when the title is converted.
  */
@@ -59,10 +60,24 @@
       const r = target.getBoundingClientRect();
       const tr = tip.getBoundingClientRect();
       const margin = 8;
+      const gap = 6;
       let left = r.left + r.width / 2 - tr.width / 2;
       left = Math.max(margin, Math.min(window.innerWidth - margin - tr.width, left));
-      let top = r.bottom + 6;
-      if (top + tr.height > window.innerHeight - margin) top = r.top - tr.height - 6;
+      let top = r.bottom + gap;
+      if (top + tr.height > window.innerHeight - margin) top = r.top - tr.height - gap;
+      // A menu's item: beside the menu, level with the item (to the right, or to the left where there is no room), never over the
+      // items under it; where neither side has room, under the menu or over it.
+      const menu = target.closest('.dm-menu');
+      if (menu) {
+        const m = menu.getBoundingClientRect();
+        const inside = (y) => Math.max(margin, Math.min(window.innerHeight - margin - tr.height, y));
+        if (m.right + gap + tr.width <= window.innerWidth - margin) { left = m.right + gap; top = inside(r.top); }
+        else if (m.left - gap - tr.width >= margin) { left = m.left - gap - tr.width; top = inside(r.top); }
+        else {
+          left = Math.max(margin, Math.min(window.innerWidth - margin - tr.width, m.left));
+          top = m.bottom + gap + tr.height <= window.innerHeight - margin ? m.bottom + gap : m.top - tr.height - gap;
+        }
+      }
       tip.style.left = Math.round(left) + 'px';
       tip.style.top = Math.round(Math.max(margin, top)) + 'px';
       if (current && current !== target) current.removeAttribute('aria-describedby');
