@@ -9,7 +9,9 @@
  * element's own PredefinedType and ObjectType, and the class search on a class's name gives all its values. Since core 1.31.0
  * (catalogue 1.27.0) also create_assembly, remove_assembly, array_elements and create_opening's depth (a recess): checked,
  * numbered and described here, and with the real Pyodide made into an IfcElementAssembly with its type, a row of copies in it,
- * a dissolved assembly and an IfcOpeningElement RECESS. Own test data only.
+ * a dissolved assembly and an IfcOpeningElement RECESS. Since core 1.32.0 (catalogue 1.28.0) also create_coverings: checked,
+ * numbered and described here, and with the real Pyodide a room's flooring and ceiling and a wall's cladding, which deleting the
+ * room and the wall take with them. Own test data only.
  */
 (function () {
   'use strict';
@@ -354,6 +356,124 @@
     const recess = text.match(/^#\d+=IFCOPENINGELEMENT\([^;]*;/gm) || [];
     assert.ok(recess.some((line) => line.includes('.RECESS.')), 'a recess: ' + recess.join(' | '));
     return `${studs.length} studs in assembly #${assembly && assembly[1]}, ${recess.length} opening(s)`;
+  }, 900000);
+
+  /** A change set with one wall (new-1), a room (new-2) and a flooring type (new-3), for create_coverings. */
+  function withRoom(id) {
+    const cs = withWall(id);
+    writeTools.call(cs, 'create_spaces', { storey: 'Plan 1', rooms: [{ at: [2, 1], index: null, name: 'Rum', long_name: null }], height: null });
+    writeTools.call(cs, 'define_type', { kind: 'covering', name: 'Parkett', layers: [{ material: 'Ek', thickness: 0.014, category: 'wood', role: null }], predefined_type: 'FLOORING' });
+    return cs;
+  }
+
+  test('ai class: create_coverings keeps every field, a ref per space or wall, the kind from the type, and refuses what the core refuses (catalogue 1.28.0)', async (assert) => {
+    const cs = withRoom('covering-check');
+    const refused = refusedBy(cs);
+    assert.equal(cs.refs, 3, 'the wall, the room and the type');
+    const floor = writeTools.call(cs, 'create_coverings', { ids: ['new-2'], predefined_type: null, type: 'new-3', thickness: null, height: null, side: null, name: null });
+    assert.ok(floor.ok && !floor.ref, JSON.stringify(floor));
+    assert.deepEqual(floor.refs, ['new-4'], 'a ref per space');
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[4]), JSON.stringify({ tool: 'create_coverings', ids: ['new-2'], predefined_type: null, type: 'new-3', thickness: null, height: null, side: null, name: null }), 'nulls for what is not given');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-2'], predefined_type: 'flooring', type: 'new-3', thickness: 0.014 }).ok, 'the layers\' thickness, and the type\'s kind in small letters');
+    const ceiling = writeTools.call(cs, 'create_coverings', { ids: ['new-2', GUID], predefined_type: 'CEILING', thickness: 0.013, height: 2.4, name: 'Gips' });
+    assert.deepEqual(ceiling.refs, ['new-6', 'new-7'], 'one ref each, in their order');
+    const cladding = writeTools.call(cs, 'create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.022, side: 'Right' });
+    assert.ok(cladding.ok, JSON.stringify(cladding));
+    assert.equal(JSON.stringify(cs.ops[7]), JSON.stringify({ tool: 'create_coverings', ids: ['new-1'], predefined_type: 'CLADDING', type: null, thickness: 0.022, height: null, side: 'right', name: null, refs: ['new-8'] }), 'side in small letters');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: [12], type: GUID }).ok, 'a type of the model: the core checks its kind and layers');
+    const ops = cs.ops.length;
+    writeTools.call(cs, 'define_type', { kind: 'wall', name: 'Vägg', layers: [{ material: 'Betong', thickness: 0.2, category: 'concrete', role: null }], predefined_type: null });  // new-10
+    writeTools.call(cs, 'define_type', { kind: 'covering', name: 'Beklädnad', layers: [{ material: 'Gips', thickness: 0.013, category: 'gypsum', role: null }], predefined_type: null });  // new-11
+    for (const [args, words] of [[{ ids: [] }, 'ids'], [{ ids: [12], predefined_type: 'ROOFING', thickness: 0.01 }, 'predefined_type must be FLOORING, CEILING or CLADDING'],
+      [{ ids: [12], thickness: 0.01 }, 'predefined_type is required'], [{ ids: [12], predefined_type: 'FLOORING' }, 'thickness is required'],
+      [{ ids: [12], predefined_type: 'FLOORING', thickness: 6 }, 'at most 5'], [{ ids: [12], predefined_type: 'FLOORING', thickness: 0 }, 'greater than zero'],
+      [{ ids: [12], predefined_type: 'FLOORING', thickness: 0.02, height: 1 }, 'a flooring lies'], [{ ids: [12], predefined_type: 'CEILING', thickness: 0.02, height: 201 }, 'at most 200'],
+      [{ ids: [12], predefined_type: 'CEILING', thickness: 0.02, side: 'left' }, 'CLADDING only'], [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.02, side: 'up' }, 'side must be left or right'],
+      [{ ids: [12, '12'], predefined_type: 'FLOORING', thickness: 0.02 }, 'twice'], [{ ids: ['new-2'], predefined_type: 'CLADDING', thickness: 0.02 }, 'new-2 is a space'],
+      [{ ids: ['new-1'], predefined_type: 'CEILING', thickness: 0.02 }, 'new-1 is a wall'], [{ ids: [12], type: 'new-1' }, 'is not a type'],
+      [{ ids: [12], type: 'new-10' }, 'takes a covering type'], [{ ids: [12], type: 'new-3', predefined_type: 'CEILING' }, 'a covering of FLOORING, not CEILING'],
+      [{ ids: [12], type: 'new-3', thickness: 0.02 }, 'differs from the 0.014 m'], [{ ids: [12], type: 'new-11' }, 'is NOTDEFINED'],
+      [{ ids: [12], predefined_type: 'FLOORING', thickness: 0.02, type: 'new-99' }, 'not a ref'], [{ ids: Array.from({ length: 501 }, (_, i) => i + 1), predefined_type: 'FLOORING', thickness: 0.02 }, 'at most 500']]) {
+      assert.ok(refused('create_coverings', args).includes(words), `${words}: ${refused('create_coverings', args)}`);
+    }
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: [12], type: 'new-11', predefined_type: 'CEILING' }).ok, 'a NOTDEFINED type takes the kind given');
+    assert.equal(cs.ops.length, ops + 3, 'nothing refused was added');
+    assert.ok(writeTools.call(cs, 'manage_changeset', { action: 'remove_last' }).ok);
+    assert.equal(cs.refs, 11, 'the covering\'s ref given back');
+    assert.equal(JSON.stringify(writeTools.rebase({ ids: ['new-1', 7], type: 'new-2' }, 3)), JSON.stringify({ ids: ['new-4', 7], type: 'new-5' }), 'dm_changeset\'s refs shifted');
+    return 'ok';
+  });
+
+  test('ai class: coverings are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withRoom('covering-languages');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-2'], type: 'new-3' }).ok);
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-2', 12], predefined_type: 'CEILING', thickness: 0.013, height: 2.4, name: 'Gips' }).ok);
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.022, height: 2, side: 'left' }).ok);
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: [12], type: GUID }).ok);
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(4).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        assert.ok(lines[0].startsWith('new-4') && lines[0].includes('new-2') && lines[0].includes('new-3'), code + ': ' + lines[0]);
+        assert.ok(lines[1].startsWith('new-5, new-6') && lines[1].includes('Gips') && lines[1].includes('0.013') && lines[1].includes('2.4'), code + ': ' + lines[1]);
+        assert.ok(lines[2].includes('0.022') && lines[2].includes(' 2 '), code + ': ' + lines[2]);
+        assert.ok(lines[3].includes(GUID), code + ': ' + lines[3]);
+        const word = (kind) => i18n.t('ai.change.create_coverings.' + kind);
+        assert.ok(lines[0].includes(word('typed')) && lines[1].includes(word('CEILING')) && lines[2].includes(word('CLADDING')) && lines[3].includes(word('typed')), code + ': the kinds: ' + lines.join(' | '));
+        assert.ok(lines[2].includes(i18n.t('ai.change.create_coverings.left')) && lines[1].includes(i18n.t('ai.change.create_coverings.ceiling_height', { height: '2.4' })), code + ': the side and the ceiling\'s height');
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: Python gives a room a flooring and a ceiling and a wall a cladding on its outer face, and deleting the room and the wall takes them along (core 1.32.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Beklädnadsprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 7', elevation: 20 }], grid: null });
+    const corners = [[0, 0], [5, 0], [5, 4], [0, 4]];
+    const steps = corners.map((start, i) => ['create_wall', { storey: 'Plan 7', start, end: corners[(i + 1) % 4], thickness: 0.2, height: 2.7, name: 'Vägg ' + (i + 1), type: null, partition: null, load_bearing: null, status: null }]);  // new-1 … new-4
+    steps.push(['create_spaces', { storey: 'Plan 7', rooms: [{ at: [2.5, 2], index: null, name: 'Rum', long_name: null }], height: null }],  // new-5
+      ['define_type', { kind: 'covering', name: 'Parkett', layers: [{ material: 'Ek', thickness: 0.014, category: 'wood', role: null }], predefined_type: 'FLOORING' }],  // new-6
+      ['create_coverings', { ids: ['new-5'], predefined_type: null, type: 'new-6', thickness: null, height: null, side: null, name: null }],  // new-7
+      ['create_coverings', { ids: ['new-5'], predefined_type: 'CEILING', type: null, thickness: 0.013, height: 2.4, side: null, name: 'Innertak' }],  // new-8
+      ['create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', type: null, thickness: 0.022, height: null, side: null, name: 'Panel' }]);  // new-9
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    assert.equal(cs.refs, 9, 'the refs as the wheel numbers them');
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const errors = (res.report.findings || []).filter((f) => f.level === 'error');
+    assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const byRef = Object.fromEntries((res.report.created || []).filter((e) => e.ref).map((e) => [e.ref, e]));
+    assert.deepEqual(['new-7', 'new-8', 'new-9'].map((ref) => byRef[ref] && byRef[ref].ifc_class), ['IfcCovering', 'IfcCovering', 'IfcCovering'], 'the coverings with the refs the panel gave: ' + JSON.stringify(res.report.created));
+    const text = textOf(res);
+    const line = (ref) => (text.match(new RegExp(`^#${byRef[ref].id}=IFCCOVERING\\([^\\n]*$`, 'm')) || [''])[0];
+    // The typed flooring takes the type's FLOORING and leaves its own unset (OJT001).
+    assert.ok(line('new-7').endsWith(',$);') && line('new-8').endsWith('.CEILING.);') && line('new-9').endsWith('.CLADDING.);'), [line('new-7'), line('new-8'), line('new-9')].join(' | '));
+    // IFC4: the room's coverings are contained in the space and the cladding is a part of its wall; IfcRelCovers* are deprecated (IFC102).
+    const space = byRef['new-5'].id; const wall = byRef['new-1'].id;
+    const inSpace = (text.match(new RegExp(`=IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^\\n]*\\(([^)]*)\\),#${space}\\);`)) || [])[1] || '';
+    assert.ok(inSpace.split(',').includes('#' + byRef['new-7'].id) && inSpace.split(',').includes('#' + byRef['new-8'].id), 'the flooring and the ceiling in the space: ' + inSpace);
+    const ofWall = (text.match(new RegExp(`=IFCRELAGGREGATES\\([^\\n]*,#${wall},\\(([^)]*)\\)\\);`)) || [])[1] || '';
+    assert.equal(ofWall, '#' + byRef['new-9'].id, 'the cladding a part of the wall');
+    assert.ok(!/=IFCRELCOVERS(SPACES|BLDGELEMENTS)\(/.test(text), 'no deprecated IfcRelCovers*');
+    const type = (text.match(/^#(\d+)=IFCCOVERINGTYPE\([^\n]*'Parkett'[^\n]*\.FLOORING\.\);$/m) || [])[1];
+    assert.ok(type && new RegExp(`=IFCRELDEFINESBYTYPE\\([^\\n]*\\(#${byRef['new-7'].id}\\),#${type}\\);`).test(text), 'the flooring typed by Parkett, FLOORING');
+    assert.equal((text.match(/'Qto_CoveringBaseQuantities'/g) || []).length, 3, 'each with its base quantities');
+    // Deleting the room and the wall takes their coverings along.
+    assert.ok(writeTools.call(cs, 'delete_elements', { ids: ['new-5', 'new-1'], confirm: true }).ok);
+    const after = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal((after.report.findings || []).filter((f) => f.level === 'error').length, 0, 'no errors after the delete: ' + JSON.stringify(after.report.findings));
+    assert.equal((textOf(after).match(/=IFCCOVERING\(/g) || []).length, 0, 'no covering left');
+    return `coverings #${byRef['new-7'].id}, #${byRef['new-8'].id}, #${byRef['new-9'].id}`;
   }, 900000);
 
   test('ai class: cleanup', async () => {
