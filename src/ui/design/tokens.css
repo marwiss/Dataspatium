@@ -147,7 +147,6 @@
      and the status card's width at most. */
   --dm-tool-field-min-w: 80px;
   --dm-tool-select-min-w: 136px;
-  --dm-tool-card-max-w: 380px;
   /* The model view's tool options in the inspector and over the bar under 1100 px (F585 d): the labels' column and the panel's height. */
   --dm-tool-label-w: 112px;
   --dm-tool-dock-max-h: 40%;

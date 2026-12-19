@@ -664,34 +664,6 @@ body.dm-presenting { overflow: hidden; }
 /* The model's view with the view bar under it (dm-view-bar, F146), bordered together. */
 .dm-model-pane { flex: 2 1 0; min-height: 280px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
 .dm-model-pane > .dm-model-host { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
-/* The modelling tools over the model view (ui/bearbeta/model-tools, B-139): one short row of themed menus and the tool chosen, the
-   options of the tool in one row that scrolls sideways rather than wrapping, and the prompt floating over the view, so the view keeps its room. */
-.dm-model-toolhead { flex: none; position: relative; z-index: 4; }
-.dm-model-toolstrip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface-2); }
-.dm-model-toolgroup { display: flex; align-items: center; gap: var(--dm-s-1); }
-.dm-model-toolgroup + .dm-model-toolgroup { padding-left: var(--dm-s-3); border-left: 1px solid var(--dm-border); }
-.dm-model-tooloptions { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface); }
-.dm-model-tooloptions[hidden] { display: none; }
-.dm-model-tooloptions > .dm-row-wrap { flex-wrap: wrap; }
-/* The tool's fields keep room for their values when the row is full: the row wraps onto a second line instead of squeezing them. */
-.dm-model-tooloptions :is(dm-input, dm-select)[inline] { flex: 0 0 auto; }
-.dm-model-tooloptions :is(dm-input, dm-select)[inline] .dm-field { min-width: var(--dm-tool-field-min-w); }
-.dm-model-tooloptions :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
-.dm-model-tooloptions-name { font-size: var(--dm-text-sm); white-space: nowrap; }
-.dm-model-toolhead > .dm-model-toolprompt { position: absolute; top: 100%; left: var(--dm-s-2); right: var(--dm-s-2); margin-top: var(--dm-s-2); pointer-events: none; }
-/* The status card over the view (That Open's, the second round): the tool's name, the step, the keys that count and the choices
-   made, then what the point snapped to, the length typed and an error, each on a line; lines without text are left out. */
-.dm-model-toolprompt { display: flex; align-items: flex-start; }
-.dm-model-toolcard { display: flex; flex-direction: column; gap: 2px; max-width: var(--dm-tool-card-max-w); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); }
-.dm-model-toolcard > p { margin: 0; }
-.dm-model-toolcard > :empty { display: none; }
-.dm-model-toolcard-head { display: flex; align-items: center; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
-.dm-model-toolcard-lock { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
-.dm-model-toolcard-step { font-size: var(--dm-text-sm); color: var(--dm-text); }
-/* A line under each field of the options row that says what it is for, at most two lines in the field's width; the tip has it all. */
-.dm-model-tooloptions :is(dm-input, dm-select)[inline][help] { display: grid; grid-template-columns: auto auto; column-gap: var(--dm-s-2); row-gap: 0; align-items: center; }
-.dm-model-tooloptions :is(dm-input, dm-select)[inline] > .dm-help:not([hidden]) { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: var(--dm-text-xs); line-height: var(--dm-leading); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.dm-model-tooloptions :is(dm-input, dm-select)[inline][help] > :not(.dm-label):not(.dm-field):not(.dm-help) { grid-column: 1 / -1; }
 /* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
 .dm-model-pane { position: relative; }
 .dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
@@ -737,7 +709,6 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-plan-underlays { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow: auto; }
 .dm-model-plan-underlay { padding-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
 /* Under the tools' floating prompt (B-139) the message of a storey without a plan starts below it, so the two never overlap. */
-.dm-model-toolhead ~ .dm-model-plan .dm-model-plan-empty { padding-top: var(--dm-s-12); }
 .dm-model-canvas { position: absolute; inset: 0; display: block; max-width: none; touch-action: none; }
 .dm-model-canvas:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
 /* Markera med rektangel over the 3D view, as over the plan map. */
@@ -851,11 +822,9 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-head > .dm-view-title > dm-badge { flex: 0 0 auto; }
 .dm-model-head > .dm-view-tabs-wrap { flex: 0 0 auto; }
 /* The model view's filters and controls, a row of their own between the head and the view. */
-.dm-model-controls { flex: 0 0 auto; flex-wrap: wrap; padding: var(--dm-s-1) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 /* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */
 @media (max-width: 759px) {
-  .dm-model-head :is(dm-button, dm-menu-button) > button, .dm-model-controls :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
-  .dm-model-controls select.dm-field { min-height: 44px; }
+  .dm-model-head :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
 }
 /* Struktur (B-144): the building and the tree of one of IFC's structures side by side, the tree's width kept (--dm-split-w). */
 .dm-model-split { flex-direction: row; min-height: 0; }
@@ -929,7 +898,7 @@ body.dm-presenting { overflow: hidden; }
 @media (max-width: 1099px) {
   .dm-ol .ol-control button { width: 44px; height: 44px; }
   .dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + 88px + 1px); }
-  .dm-plan-head, .dm-view-head, .dm-model-controls { padding-left: var(--dm-s-3); padding-right: var(--dm-s-3); }
+  .dm-plan-head, .dm-view-head { padding-left: var(--dm-s-3); padding-right: var(--dm-s-3); }
   .dm-plan-head, .dm-view-head { padding-top: var(--dm-s-2); padding-bottom: var(--dm-s-2); }
 }
 /* IDS files in Bearbeta (ui/bearbeta/ids-view): a facet per line, the specification asked for from Söka marked. */
