@@ -1319,6 +1319,7 @@
         replace(host, h('div', { class: 'dm-stack-sm dm-model-loading' }, progress, note));
         // The plans read for snapping in 3D were of the version drawn before (a preview, an approved change): read again on demand.
         if (!s.plan) { s.planRead = null; if (modelTools) { modelTools.replanned(); readPlanForSnapping(); } }
+        const planAt = planSeq;
         try {
           const where = whereSql();
           let visible = null;
@@ -1389,8 +1390,9 @@
           replace(host, h('p', { class: 'dm-error dm-small', text: s.error }));
           shell.log(s.error, 'error');
         }
-        // The storey in plan is drawn anew with the 3D view: after a new version, or from the preview's candidate.
-        if (s.plan && my === seq && planHost) await drawPlan(my);
+        // The storey in plan is drawn anew with the 3D view: after a new version, or from the preview's candidate; not when it was
+        // chosen (and drawn) while the 3D view loaded, which would lose the plan's state (its underlays, a calibration).
+        if (s.plan && my === seq && planHost && planAt === planSeq) await drawPlan(my);
       }
 
       // ---- DXF ------------------------------------------------------------------------------------------------
