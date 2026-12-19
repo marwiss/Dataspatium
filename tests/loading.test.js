@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for the loading progress (2.33): the asset loader reports which file is in flight, the R bridge turns that into a progress
- * state, and the status bar names big loads and hides again.
+ * state, and the activity panel names big loads and hides again.
  */
 (function () {
   'use strict';
@@ -81,7 +81,7 @@
     return byFile.size + ' wrapper files';
   });
 
-  test('loading: the status bar names a big load and hides again; the R bridge keeps a progress state', async (assert) => {
+  test('loading: the activity panel names a big load and hides again; the R bridge keeps a progress state', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);

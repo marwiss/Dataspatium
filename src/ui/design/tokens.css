@@ -130,7 +130,8 @@
   --dm-floating-w: 400px;
   /* The table floating over a view in Bearbeta (Lossa, F506 a). */
   --dm-floating-table-w: 720px;
-  --dm-statusbar-h: 28px;
+  /* The tool row at the bottom (F588 a): what toasts and floating panels keep free above the window's bottom. */
+  --dm-toolrow-h: 44px;
   --dm-sheet-w: 360px;
   --dm-panel-min-w: 200px;
   --dm-panel-max-w: 560px;

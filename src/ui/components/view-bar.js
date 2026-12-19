@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * <dm-view-bar>: the slim bar at the bottom of the work area under a map, a model or a graph (F146, PLAN 19), with the same
+ * <dm-view-bar>: the slim bar under a map, a model or a graph (F146, PLAN 19); in a view's frame in the app it lies in the shell's
+ * tool row at the bottom of the window, in its full width (F588 a, ui/tool-row), and under the view elsewhere. It has the same
  * navigation and choice in every view: pan left, right, up and down, zoom in and out, fit to all, rotate where the view can,
  * choose, choose with a rectangle, and clear the choice. The view gives it callbacks (`actions`); only the buttons it has
  * callbacks for are shown, each with its tip and its key, and the keys work while the focus is in the view (`target`) or in the
@@ -88,6 +89,8 @@
 
     class DmViewBar extends DmElement {
       connectedCallback() {
+        // Moved into the shell's tool row by handOver: already built and listening.
+        if (this._moving) { this._moving = false; return; }
         if (!this.built) { this.built = true; this.setAttribute('role', 'toolbar'); this.addEventListener('keydown', (e) => this.onKey(e)); }
         if (!this.getAttribute('aria-label')) this.setAttribute('aria-label', t('viewbar.label'));
         // The edit tools gather in a menu where the window is narrow, and spread out again where it is wide.
@@ -97,8 +100,22 @@
           this._media.addEventListener('change', this._onMedia);
         }
         this.render();
+        this.handOver();
       }
-      disconnectedCallback() { this.listen(null); if (this._fit) { this._fit.disconnect(); this._fit = null; } if (this._media) { this._media.removeEventListener('change', this._onMedia); this._media = null; } }
+      disconnectedCallback() { if (this._moving) return; this.listen(null); if (this._fit) { this._fit.disconnect(); this._fit = null; } if (this._media) { this._media.removeEventListener('change', this._onMedia); this._media = null; } }
+      /**
+       * A bar in a view's frame inside the app's shell goes to the shell's tool row at the bottom of the window (F588 a), with the
+       * frame as the anchor whose leaving empties the row; elsewhere (the test page, the mobile page, Visualisera's preview) it
+       * stays under its view.
+       */
+      handOver() {
+        if (this.closest('.dm-toolrow')) return;
+        const frame = this.closest('.dm-view-frame');
+        const shell = frame && /** @type {any} */ (frame.closest('.dm-shell'))?.dmShell;
+        if (!shell || typeof shell.setToolbar !== 'function') return;
+        this._moving = true;
+        shell.setToolbar(this, frame);
+      }
       /** The view's own attributes for a tool's button ({id: {attr: value}}). @param {Record<string, Record<string, string>>} map */
       set toolAttrs(map) { this._toolAttrs = map || {}; if (this.built) this.render(); }
       get toolAttrs() { return this._toolAttrs || {}; }
@@ -284,7 +301,8 @@
         actions);
     }
     /**
-     * A view's frame without margins: the head, what lies between (an edit bar), the view itself and the bar under it.
+     * A view's frame without margins: the head, what lies between (an edit bar), the view itself and the bar under it. In the app
+     * the bar (this one, or one in the view's body) hands itself to the shell's tool row when the frame comes on the page.
      * @param {{head: HTMLElement, between?: Array<any>, body: HTMLElement, bar?: HTMLElement|null, attrs?: Record<string, any>}} o
      * @returns {HTMLElement}
      */

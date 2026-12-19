@@ -4,7 +4,7 @@
  * Tests for flows and watches: saving and files, a chain of real steps with its output and log, errors and cancelling,
  * the checks before a flow runs at start, an R step, watches over a virtual API (fingerprints, row differences, the
  * fingerprint following an update, the check at start and its consent), linked files, backups, and the page in Hantera
- * with the status bar. Own test data only; nothing touches the net.
+ * with the top bar. Own test data only; nothing touches the net.
  */
 (function () {
   'use strict';
@@ -445,7 +445,7 @@
     return 'ok';
   });
 
-  test('ui: flows and watches in Hantera, with the running flow and the news in the status bar', async (assert) => {
+  test('ui: flows and watches in Hantera, with the running flow and the news in the top bar', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);
@@ -494,16 +494,16 @@
       assert.ok(ahead.textContent.includes(t('flows.start.ahead', { reason: t('flows.block.ask') })), ahead.textContent);
       assert.ok(Array.from(ahead.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('flows.run')), 'with a button to run it by hand');
       await flows.save(Object.assign(await flows.get(asking.id), { onStart: false }));
-      // The status bar shows a running flow while it runs.
-      const flowBar = root.querySelector('.dm-sb-flow');
+      // The activity panel shows a running flow while it runs.
+      const flowBar = root.querySelector('.dm-tb-flow');
       assert.ok(flowBar.hidden, 'nothing while idle');
-      // Watches: the page lists what can be watched, and news shows in the status bar and opens the page.
-      const watchBar = root.querySelector('.dm-sb-watch');
+      // Watches: the page lists what can be watched, and news shows among the notices and opens the page.
+      const watchBar = root.querySelector('.dm-tb-watch');
       assert.ok(watchBar.hidden, 'no news yet');
       await watches.setWatched(api.meta.id, true);
       api.setRows([{ a: 1 }, { a: 2 }]);
       await watches.check(api.meta.id);
-      await waitFor(() => !watchBar.hidden, 3000, 'the news in the status bar');
+      await waitFor(() => !watchBar.hidden, 3000, 'the news among the notices');
       assert.equal(watchBar.textContent.trim(), t('shell.watch.new', { n: 1 }));
       shell.store.set({ selectedId: meta.id });
       await wait(100);

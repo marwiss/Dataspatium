@@ -92,7 +92,7 @@ dialog.dm-dialog .dm-dialog-body { padding: var(--dm-s-3) var(--dm-s-5); display
 dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
 
 /* Toasts */
-.dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-statusbar-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: 420px; }
+.dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: 420px; }
 .dm-toast {
   display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4);
   background: var(--dm-surface); border: 1px solid var(--dm-border); border-left: 3px solid var(--dm-info); border-radius: var(--dm-radius-md);
@@ -107,9 +107,9 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; 
 .dm-tooltip { position: fixed; z-index: var(--dm-z-toast); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; }
 .dm-tooltip[hidden] { display: none; }
 
-/* Floating panel: non-modal, docked bottom right above the status bar (the beginner's course) */
+/* Floating panel: non-modal, docked bottom right above the tool row (the beginner's course) */
 .dm-floating {
-  position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-statusbar-h) + var(--dm-s-4)); z-index: var(--dm-z-floating);
+  position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); z-index: var(--dm-z-floating);
   width: min(var(--dm-floating-w), calc(100vw - 2 * var(--dm-s-4))); max-height: min(70vh, var(--dm-floating-max-h)); display: flex; flex-direction: column;
   background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg);
 }
@@ -376,6 +376,9 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg);
 }
 .dm-menu:focus { outline: none; }
+/* A panel that a button opens under itself (ui/menu popover): not modal, live rows; it lies in the button's positioned parent. */
+.dm-popover { position: absolute; top: calc(100% + var(--dm-s-1)); right: 0; z-index: var(--dm-z-menu); min-width: 260px; max-width: min(360px, calc(100vw - 2 * var(--dm-s-2))); padding: var(--dm-s-1); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg); display: flex; flex-direction: column; }
+.dm-popover[hidden] { display: none; }
 .dm-menu-item {
   display: flex; align-items: center; gap: var(--dm-s-2); min-height: 32px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm);
   background: none; color: var(--dm-text); font: inherit; font-size: var(--dm-text-sm); text-align: left; cursor: pointer;

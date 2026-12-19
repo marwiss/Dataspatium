@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 */
 /*
- * Application shell: the same skeleton in every mode. Top bar with the mode switcher, object panel on
- * the left, workspace in the centre, inspector on the right, log drawer and status bar at the bottom.
+ * Application shell: the same skeleton in every mode. Top bar with the mode switcher and the status at its right end (F587 a),
+ * object panel on the left, workspace in the centre, inspector on the right, the log drawer and under it the tool row in the
+ * window's full width (F588 a).
  * Below 1100 px the inspector is a sheet over the workspace, below 760 px the object panel too.
  */
 .dm-shell {
   display: grid;
   height: 100vh;
-  height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the status bar */
+  height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the bottom */
   grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) var(--dm-inspector-w);
-  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto var(--dm-statusbar-h);
-  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "status status status";
+  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto;
+  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "tools tools tools";
   background: var(--dm-bg);
 }
 .dm-shell[data-left="closed"] { grid-template-columns: 0 minmax(0, 1fr) var(--dm-inspector-w); }
@@ -21,7 +22,8 @@
 .dm-topbar { grid-area: top; display: flex; align-items: center; gap: var(--dm-s-2); padding: 0 var(--dm-s-3); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); min-width: 0; }
 .dm-brand { display: flex; align-items: center; gap: var(--dm-s-2); font-weight: var(--dm-weight-semibold); padding-right: var(--dm-s-3); margin-right: var(--dm-s-1); border-right: 1px solid var(--dm-border); color: var(--dm-text); white-space: nowrap; }
 .dm-brand dm-icon { color: var(--dm-accent); }
-.dm-modes { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+.dm-modes { display: flex; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dm-modes::-webkit-scrollbar { display: none; }
 .dm-mode-btn {
   display: inline-flex; align-items: center; gap: var(--dm-s-2); height: 32px; padding: 0 var(--dm-s-3); border-radius: var(--dm-radius-sm);
   border: 0; background: none; color: var(--dm-text-muted); font-size: var(--dm-text-sm); font-weight: var(--dm-weight-medium); cursor: pointer; white-space: nowrap;
@@ -29,21 +31,70 @@
 .dm-mode-btn:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
 .dm-mode-btn[aria-current="page"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
 .dm-topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
-/* Status bar: save state, storage, the selected dataset, engines, network, panel toggles and the log button */
-.dm-statusbar { grid-area: status; display: flex; align-items: center; gap: var(--dm-s-2); padding: 0 var(--dm-s-2) 0 var(--dm-s-3); background: var(--dm-surface); border-top: 1px solid var(--dm-border); font-size: var(--dm-text-xs); color: var(--dm-text-muted); min-width: 0; white-space: nowrap; }
-.dm-statusbar .dm-sb { display: inline-flex; align-items: center; gap: var(--dm-s-1); min-width: 0; height: 22px; }
-.dm-statusbar .dm-sb[data-state="unsaved"] { color: var(--dm-warn); }
-.dm-statusbar .dm-sb[data-state="saving"] dm-icon { animation: dm-spin 0.9s linear infinite; }
-.dm-statusbar .dm-sb-btn { padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
-.dm-statusbar .dm-sb-btn:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
-.dm-statusbar .dm-sb-sep { width: 1px; height: 14px; background: var(--dm-border); flex: 0 0 auto; }
-.dm-statusbar .dm-sb-grow { flex: 1 1 auto; min-width: 0; }
-.dm-statusbar .dm-sb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dm-text-faint); flex: 0 0 auto; }
-.dm-statusbar .dm-sb[data-engine="ready"] .dm-sb-dot { background: var(--dm-ok); }
-.dm-statusbar .dm-sb[data-engine="starting"] .dm-sb-dot, .dm-statusbar .dm-sb[data-engine="busy"] .dm-sb-dot { background: var(--dm-warn); }
-.dm-statusbar .dm-sb[data-engine="error"] .dm-sb-dot { background: var(--dm-error); }
-.dm-statusbar .dm-sb[data-net="active"] .dm-sb-dot { background: var(--dm-accent); }
-.dm-statusbar dm-button button { height: 22px; min-height: 0; padding: 0 var(--dm-s-2); font-size: var(--dm-text-xs); }
+/* The top bar's right end (F587 a): the save state, the activity with the network's own mark, the notices, the assistant, the
+   panel buttons and the global controls, all symbols with tips. Under 1100 px the palette, language, theme and help are one menu. */
+.dm-topbar-right { gap: var(--dm-s-1); }
+.dm-tb-narrow { display: none; }
+/* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
+   symbol, 3 palette and help into the menu too, 4 the modes as icons with the text on the active one. */
+.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-fit3 { display: none; }
+.dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
+.dm-topbar.dm-fit-2 .dm-brand > span { display: none; }
+.dm-topbar.dm-fit-4 .dm-mode-btn:not([aria-current="page"]) span { display: none; }
+.dm-tb-sep { width: 1px; height: var(--dm-s-5); background: var(--dm-border); flex: 0 0 auto; margin: 0 var(--dm-s-1); }
+.dm-tb-save { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--dm-ok); flex: 0 0 auto; }
+.dm-tb-save[data-state="saving"] { color: var(--dm-accent); }
+.dm-tb-save[data-state="saving"] dm-icon { animation: dm-spin 0.9s linear infinite; }
+.dm-tb-save[data-state="unsaved"] { color: var(--dm-warn); }
+.dm-tb-save[data-state="error"] { color: var(--dm-error); }
+.dm-tb-pop { position: relative; display: inline-flex; flex: 0 0 auto; }
+.dm-tb-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 32px; height: 32px; padding: 0 var(--dm-s-1); border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text-muted); font: inherit; cursor: pointer; }
+.dm-tb-btn[hidden] { display: none; }
+.dm-tb-btn:hover, .dm-tb-btn[aria-expanded="true"] { background: var(--dm-surface-hover); color: var(--dm-text); }
+.dm-tb-btn:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+/* The network's mark: faint at rest, the accent and a pulse while requests are in flight. */
+.dm-tb-net { display: inline-flex; color: var(--dm-text-faint); }
+.dm-tb-net[data-net="active"] { color: var(--dm-accent); animation: dm-pulse 1.2s ease-in-out infinite; }
+.dm-tb-dot { position: absolute; top: 4px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--dm-warn); box-shadow: 0 0 0 2px var(--dm-surface); display: none; }
+.dm-tb-activity[data-activity="busy"] .dm-tb-dot { display: block; animation: dm-pulse 1.2s ease-in-out infinite; }
+.dm-tb-activity[data-activity="error"] .dm-tb-dot { display: block; background: var(--dm-error); }
+.dm-tb-count { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: var(--dm-accent); color: var(--dm-on-accent); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); line-height: 16px; text-align: center; }
+@keyframes dm-pulse { 50% { opacity: 0.4; } }
+/* The panels under the activity and the notices (ui/menu popover): rows of live state and actions. */
+.dm-tb-panel { right: 0; }
+.dm-pop-row { display: flex; align-items: center; gap: var(--dm-s-2); width: 100%; min-height: 32px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text); font: inherit; font-size: var(--dm-text-sm); text-align: left; white-space: nowrap; }
+.dm-pop-row[hidden] { display: none; }
+button.dm-pop-row { cursor: pointer; }
+button.dm-pop-row:hover, button.dm-pop-row:focus-visible { background: var(--dm-surface-hover); outline: none; }
+button.dm-pop-row:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-pop-row > span:not(.dm-tb-dot-inline) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dm-pop-info { color: var(--dm-text-muted); }
+.dm-pop-info[data-net="active"] { color: var(--dm-accent); }
+.dm-pop-loading dm-progress { width: 4rem; flex: 0 0 auto; }
+.dm-pop-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
+.dm-tb-dot-inline { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--dm-text-faint); flex: 0 0 auto; }
+.dm-pop-row[data-engine="ready"] .dm-tb-dot-inline { background: var(--dm-ok); }
+.dm-pop-row[data-engine="starting"] .dm-tb-dot-inline, .dm-pop-row[data-engine="busy"] .dm-tb-dot-inline { background: var(--dm-warn); }
+.dm-pop-row[data-engine="error"] .dm-tb-dot-inline { background: var(--dm-error); }
+.dm-tb-flow, .dm-tb-comments, .dm-tb-watch, .dm-tb-remote { color: var(--dm-accent); }
+.dm-tb-remote-off { color: var(--dm-text-muted); }
+/* Urval in the object panel's head, beside the panel's name. */
+.dm-pane-selection { display: inline-flex; align-items: center; gap: var(--dm-s-1); height: 26px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: inherit; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); text-transform: none; letter-spacing: 0; cursor: pointer; white-space: nowrap; }
+.dm-pane-selection[hidden] { display: none; }
+.dm-pane-selection:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+
+/* The tool row (F588 a, ui/tool-row): the active view's bar in the window's full width, under the log drawer; empty, it takes no
+   room. Its grip detaches it into a panel floating over the work area (B-149), which Docka puts back. */
+.dm-toolrow { grid-area: tools; display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; padding: 0 var(--dm-s-2); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
+.dm-toolrow[data-empty], .dm-toolrow:not(:has(> .dm-toolrow-slot > :not([hidden]))) { display: none; }
+.dm-toolrow-slot { flex: 1 1 auto; min-width: 0; display: flex; }
+.dm-toolrow-slot > dm-view-bar { flex: 1 1 auto; min-width: 0; padding: var(--dm-s-1) 0; border: 0; background: none; }
+.dm-toolrow-grip { flex: 0 0 auto; cursor: grab; touch-action: none; }
+.dm-toolrow-grip > button { cursor: inherit; }
+.dm-toolrow[data-toolrow="docked"] .dm-toolrow-dock { display: none; }
+.dm-toolrow[data-toolrow="floating"] { position: fixed; z-index: var(--dm-z-floating); max-width: calc(100vw - 2 * var(--dm-s-2)); padding: 0 var(--dm-s-1); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg); }
+.dm-toolrow[data-toolrow="floating"] .dm-toolrow-grip { cursor: move; }
+.dm-toolrow[data-toolrow="floating"] .dm-toolrow-slot > dm-view-bar { flex-wrap: wrap; }
 
 .dm-left, .dm-right { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--dm-surface); overflow: hidden; }
 /* Splitters sit on the panels' inner edges; the shell persists the widths they set */
@@ -106,23 +157,33 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 @media (max-width: 1099px) {
   .dm-shell, .dm-shell[data-right="closed"], .dm-shell[data-right="sheet"] { grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) 0; }
   .dm-shell[data-left="closed"], .dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
-  .dm-shell .dm-right { display: flex; position: fixed; top: var(--dm-topbar-h); bottom: var(--dm-statusbar-h); right: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
+  .dm-shell .dm-right { display: flex; position: fixed; top: var(--dm-topbar-h); bottom: 0; right: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
   .dm-shell[data-right="sheet"] .dm-right { transform: none; }
   .dm-right dm-splitter { display: none; }
   .dm-mode-btn span { display: none; }
   .dm-mode-btn[aria-current="page"] span { display: inline; }
-  .dm-mode-btn, .dm-topbar-right dm-button button { min-height: 44px; }
+  .dm-mode-btn, .dm-topbar-right :is(dm-button, dm-menu-button) > button { min-height: 44px; }
+  .dm-topbar-right :is(dm-button, dm-menu-button)[icon-only] > button, .dm-tb-btn, .dm-tb-save { min-width: 44px; height: 44px; }
+  .dm-topbar-right { gap: 0; }
+  .dm-brand > span { display: none; }
+  .dm-tb-wide { display: none; }
+  .dm-tb-narrow { display: inline-flex; }
+  .dm-pop-row { min-height: 44px; }
+  .dm-toolrow-grip > button, .dm-toolrow-dock > button { min-width: 44px; min-height: 44px; }
   .dm-center { padding: var(--dm-s-4); }
 }
-/* Phones and portrait tablets: the object panel is a sheet too (data-left="sheet") and the status bar keeps only the essentials */
+/* Phones and portrait tablets: the object panel is a sheet too (data-left="sheet"), the modes scroll sideways when they do not
+   fit, and the tool row never floats (ui/tool-row). */
 @media (max-width: 759px) {
   .dm-shell, .dm-shell[data-left="closed"], .dm-shell[data-left="sheet"], .dm-shell[data-right="closed"], .dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
-  .dm-shell .dm-left { display: flex; position: fixed; top: var(--dm-topbar-h); bottom: var(--dm-statusbar-h); left: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(-100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
+  .dm-shell .dm-left { display: flex; position: fixed; top: var(--dm-topbar-h); bottom: 0; left: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(-100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
   .dm-shell[data-left="sheet"] .dm-left { transform: none; }
   .dm-left dm-splitter { display: none; }
   .dm-drawer dm-splitter { display: none; }
   .dm-center { padding: var(--dm-s-3); }
-  .dm-statusbar .dm-sb-optional { display: none; }
+  .dm-brand { display: none; }
+  .dm-tb-sep { display: none; }
+  .dm-toolrow-grip { display: none; }
 }
 
 /* R console (Analysera) */
@@ -694,14 +755,12 @@ body.dm-presenting { overflow: hidden; }
 .dm-dxf-selected, .dm-dxf-selected * { stroke: var(--dm-accent) !important; }
 .dm-dxf-selected text { fill: var(--dm-accent) !important; stroke: none !important; }
 
-/* Flows and watches (ui/flows/flows-view) and their place in the status bar */
+/* Flows and watches (ui/flows/flows-view) */
 .dm-flow-add { align-items: flex-end; }
 .dm-flow-add-in { align-items: flex-end; }
 .dm-flow-branch { border-inline-start: 1px solid var(--dm-border-strong); padding-inline-start: var(--dm-s-3); margin-inline-start: var(--dm-s-1); }
 .dm-flow-branch-title { font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); margin: 0; }
 .dm-flow-log { list-style: none; padding: 0; margin: 0; font-size: var(--dm-text-sm); }
-.dm-sb-flow, .dm-sb-watch, .dm-sb-comments, .dm-sb-selection, .dm-sb-remote { color: var(--dm-accent); }
-.dm-sb-remote-off { color: var(--dm-text-muted); }
 
 /* The Statistik tab (ui/analysis/stats-panel) */
 .dm-stats-code { height: 180px; }
@@ -719,9 +778,6 @@ body.dm-presenting { overflow: hidden; }
 .dm-cde-log-table tr.dm-selected td { background: var(--dm-accent-soft); }
 .dm-cde-log-pre { white-space: pre-wrap; word-break: break-all; max-height: 16em; overflow: auto; margin: 0; }
 
-/* Big assets loading: a short indeterminate bar beside the engines in the status bar. */
-.dm-sb-loading { display: inline-flex; align-items: center; gap: var(--dm-s-2); }
-.dm-sb-loading dm-progress { width: 4rem; }
 
 /* An AI run (ui/bearbeta/ai-run, B-83): the status line above the conversation, the question that waits for the person, and the
    notice of a run that proposed nothing. */

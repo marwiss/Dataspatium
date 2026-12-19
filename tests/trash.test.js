@@ -205,7 +205,7 @@
     }
   }, 40000);
 
-  test('hantera: Ta bort för gott and Töm papperskorgen ask first and say how much, Avbryt keeps everything, and the trash has its own size in the status bar', async (assert) => {
+  test('hantera: Ta bort för gott and Töm papperskorgen ask first and say how much, Avbryt keeps everything, and the trash has its own size in the tree', async (assert) => {
     const list = D.require('ui/dataset-list');
     const { root, shell, svc, store } = await startShell();
     const a = await shell.ctx.services.importer.run(csv('Gott A'), {}, null, 'Gott A');
@@ -222,9 +222,10 @@
       await shell.ctx.services.datasets.trash([c.id], { root: '' });
       await D.require('ui/batch-actions').removeUnits(shell.ctx, { ids: [b.id], folders: ['Gottmapp'] });
       await waitFor(() => store.get().trash.filter((d) => [a.id, b.id, c.id].includes(d.id)).length === 3, 5000, 'three in the trash');
-      // The status bar: the workspace without the trash, and the trash on its own.
+      // The tree's Papperskorg says its own size (Hantera's storage card counts it apart too).
       const size = store.get().trash.reduce((n, d) => n + svc.storedBytes(d), 0);
-      await waitFor(() => shell.storageEl.textContent.includes(t('shell.storage.trash', { size: D.require('ui/i18n').formatBytes(size) })), 5000, 'the trash in the status bar: ' + shell.storageEl.textContent);
+      const trashNode = () => root.querySelector('.dm-left [data-node="trash"]');
+      await waitFor(() => trashNode() && trashNode().textContent.includes(D.require('ui/i18n').formatBytes(size)), 5000, 'the trash\'s size in the tree: ' + (trashNode() && trashNode().textContent));
       // Ta bort för gott on one dataset: the question, Avbryt, then yes.
       const row = await waitFor(() => root.querySelector(`.dm-left [data-trash-id="${c.id}"] [data-part="main"]`), 3000, 'c in the trash');
       key(row, 'Delete');

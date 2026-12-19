@@ -109,11 +109,11 @@
     assert.equal((await collab.unread()).counts[meta.id], 1, 'and counts nothing more');
     await withApp(async (shell, root) => {
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset');
-      const bar = await waitFor(() => { const el = root.querySelector('.dm-sb-comments'); return el && !el.hidden ? el : null; }, 3000, 'the status bar');
+      const bar = await waitFor(() => { const el = root.querySelector('.dm-tb-comments'); return el && !el.hidden ? el : null; }, 3000, 'the notices');
       assert.ok(bar.textContent.includes('1'), bar.textContent);
       bar.click();
       await waitFor(() => Array.from(root.querySelectorAll('.dm-center *')).some((x) => x.children.length === 0 && x.textContent.includes('Från en annan')), 5000, 'the comments are open');
-      await waitFor(() => root.querySelector('.dm-sb-comments').hidden, 3000, 'read now');
+      await waitFor(() => root.querySelector('.dm-tb-comments').hidden, 3000, 'read now');
     });
     unread = await collab.unread();
     assert.equal(unread.total, 0);

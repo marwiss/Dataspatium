@@ -754,7 +754,7 @@
     return 'ok';
   }, 30000);
 
-  test('ui: the selection shows in the status bar, follows into Bearbeta and Exportera, and can be saved or cleared', async (assert) => {
+  test('ui: the selection shows in the object panel\'s head, follows into Bearbeta and Exportera, and can be saved or cleared', async (assert) => {
     const selection = D.require('data/selection');
     const meta = await make('Urval i lägen', [['namn', 'text'], ['tal', 'integer']], [['a', 1], ['b', 2], ['c', 3]]);
     await withApp(async (shell, root) => {
@@ -762,7 +762,7 @@
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
       await waitFor(() => Array.from(root.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('selection.use')), 5000, 'the button');
-      assert.ok(root.querySelector('.dm-sb-selection').hidden, 'nothing to show yet');
+      assert.ok(root.querySelector('.dm-pane-selection').hidden, 'nothing to show yet');
       const search = /** @type {any} */ (root.querySelector('.dm-toolbar dm-input[type="search"]'));
       search.value = 'b';
       search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -770,8 +770,8 @@
       pressIn(root.querySelector('.dm-toolbar'), t('selection.use'));
       await waitFor(() => selection.get(), 3000, 'made');
       assert.deepEqual(selection.get().rowids, [2], 'what the table showed');
-      const bar = root.querySelector('.dm-sb-selection');
-      await waitFor(() => !bar.hidden, 2000, 'in the status bar');
+      const bar = root.querySelector('.dm-pane-selection');
+      await waitFor(() => !bar.hidden, 2000, 'in the panel head');
       assert.ok(bar.textContent.includes('1'), bar.textContent);
       const pick = await waitFor(() => { const s = /** @type {any} */ (Array.from(root.querySelectorAll('.dm-toolbar dm-select')).find((x) => /** @type {any} */ (x).options.some((o) => o.value === '__selection'))); return s; }, 3000, 'the selection in the list');
       pick.value = '__selection';
@@ -790,7 +790,7 @@
         const text = await saved.blob.text();
         assert.ok(text.includes('b') && !text.includes('\na;') && !text.includes('c;3'), 'only the selected row: ' + text);
       } finally { platformFiles.download = realDownload; }
-      // Cleared from the status bar.
+      // Cleared from the panel head.
       bar.click();
       const dlg = await waitFor(() => document.querySelector('dialog[open] .dm-op-tile') && document.querySelector('dialog[open]'), 3000, 'the menu');
       /** @type {HTMLElement} */ (dlg.querySelector('.dm-op-tile[data-action="clear"]')).click();
