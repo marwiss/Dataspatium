@@ -19,13 +19,13 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'assembly', 'delete', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'assembly', 'totype', 'delete', 'measure'];
     /** The wall tools (K1, PLAN.md item 15 b): they take walls by clicks, and Dela then a point on the wall. */
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
     /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'footing', 'covering']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'delete']], ['measure', ['measure']]];
+    const GROUPS = [['build', ['wall', 'slab', 'door', 'window', 'recess', 'slabhole', 'footing', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['measure', ['measure']]];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -57,9 +57,9 @@
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
-    const POINTED = ['wall', 'slab', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
+    const POINTED = ['wall', 'slab', 'slabhole', 'separator', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', delete: 'trash-2', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', recess: 'panel-bottom', move: 'arrow-right-left', copy: 'copy', array: 'repeat', assembly: 'grid-2x2', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', split: 'scissors', merge: 'combine', flip: 'arrow-up-down', align: 'columns-3', extend: 'arrow-up', footing: 'rows-3', covering: 'layers', slabhole: 'circle-dot', separator: 'minus', totype: 'package', delete: 'trash-2', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 }, recess: { width: 1, height: 1, sill: 0.5 } };
     /**
@@ -73,7 +73,11 @@
      * Beklädnad's kinds (K4, create_coverings): IFC's IfcCoveringTypeEnum values a room's floor and ceiling and a wall's cladding
      * take; FLOORING and CEILING go on spaces, CLADDING on walls.
      */
-    const COVERING_KINDS = ['FLOORING', 'CEILING', 'CLADDING'];
+    const COVERING_KINDS = ['FLOORING', 'CEILING', 'CLADDING', 'INSULATION', 'MEMBRANE'];
+    /** The kinds of Beklädnad that go on a slab (core 1.33.0): insulation and membranes, on its top or its underside. */
+    const ON_SLAB = ['INSULATION', 'MEMBRANE'];
+    /** The steps of a chain of points (Vägg, Rumsgräns), which Ångra steg takes back to the point before. */
+    const CHAINED = ['create_wall', 'create_separation_line'];
     /** The statuses of renovation in IFC's common sets (Pset_*Common.Status): the catalogue's, through the write tools. */
     const statuses = () => (D.has('ai/write-tools') ? D.require('ai/write-tools').STATUSES : []);
     /** How near (metres) a point must be to snap when the view cannot say how much a pixel is. */
@@ -193,7 +197,7 @@
      *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0 }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       /** The tools in groups over the view, the options of the tool chosen under them, and the prompt under the view (B-139). */
       const strip = h('div', { class: 'dm-model-toolstrip', role: 'toolbar', 'aria-label': t('model.edit.tools'), 'data-model-tools-strip': '' });
@@ -431,7 +435,7 @@
       function add(name, args) {
         const out = options.add(name, args) || {};
         s.error = out.error ? String(out.error) : '';
-        if (!out.error && out.description) s.made.push({ description: String(out.description), start: name === 'create_wall' ? args.start : null, end: name === 'create_wall' ? args.end : null });
+        if (!out.error && out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(name) ? args.start : null, end: CHAINED.includes(name) ? args.end : null });
         if (!out.error && out.ref && /^create_/.test(name) && CLASSES[s.tool] && s.cls.system.trim() && s.cls.name.trim()) {
           const c = options.add('set_classification', { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() }) || {};
           if (c.error) s.error = String(c.error);
@@ -484,7 +488,7 @@
           if (s.tool === 'assembly' || s.tool === 'covering') {
             // Sammansättning (K3) and Beklädnad (K4): each click takes an element in or out; the options row makes the whole or the coverings.
             // A floor or a ceiling goes in a room, so in plan the room under the pointer comes before the slab it stands on.
-            const room = s.tool === 'covering' && s.covering.kind !== 'CLADDING' && view && view.spaceAt ? view.spaceAt(x, y) : null;
+            const room = s.tool === 'covering' && (s.covering.kind === 'FLOORING' || s.covering.kind === 'CEILING') && view && view.spaceAt ? view.spaceAt(x, y) : null;
             const id = room !== null && room !== undefined ? room : view && view.pickAt ? view.pickAt(x, y) : null;
             if (id) s.group = s.group.some((m) => String(m) === String(id)) ? s.group.filter((m) => String(m) !== String(id)) : s.group.concat([id]);
             if (view && view.select) view.select(s.group);
@@ -503,6 +507,14 @@
             render();
             return;
           }
+          if ((s.tool === 'slabhole' || s.tool === 'totype') && s.picked === null) {
+            // Bjälklagshål and Typ ur element (core 1.33.0): first the slab or the element, then the outline or the type's name.
+            const id = view && view.pickAt ? view.pickAt(x, y) : null;
+            if (id) { s.picked = id; s.error = ''; if (view.select) view.select([id]); }
+            drawSketch(); render();
+            return;
+          }
+          if (s.tool === 'totype') return;
           if (s.tool === 'ends' && s.picked === null) {
             if (!view || !view.axisOf) { s.error = t('model.edit.ends.plan'); render(); return; }
             const id = view.pickAt ? view.pickAt(x, y) : null;
@@ -559,6 +571,27 @@
             s.drawn.push(last);
           }
           if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+        } else if (s.tool === 'separator') {
+          // Rumsgräns (core 1.33.0): a chain of lines that bound rooms where no wall stands, as Revit's room separation lines.
+          const last = s.chain[s.chain.length - 1];
+          if (last && (last[0] !== q[0] || last[1] !== q[1])) {
+            if (!add('create_separation_line', { storey: storey() ? storey().name : null, start: last, end: q, name: null })) { render(); return; }
+            s.drawn.push(last);
+          }
+          if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+        } else if (s.tool === 'slabhole') {
+          // Bjälklagshål: the outline in the storey's plane, closed on its first corner; through the slab, or a recess of a depth.
+          const first = s.outline[0];
+          if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
+            const h = s.slabhole;
+            if (add('create_slab_opening', { slab_id: s.picked, outline: s.outline.slice(), depth: h.depth > 0 ? h.depth : null, side: h.depth > 0 ? h.side : null, name: null })) {
+              s.drawn.push(...s.outline); letGo(view);
+            }
+            s.outline = [];
+          } else {
+            const last = s.outline[s.outline.length - 1];
+            if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
+          }
         } else if (s.tool === 'measure') {
           s.measure.push(q);
         } else if (s.tool === 'slab') {
@@ -580,7 +613,9 @@
           else {
             if (s.tool === 'move' || s.tool === 'copy') {
               const d = [q[0] - s.base[0], q[1] - s.base[1]];
-              if (d[0] || d[1] || s.tool === 'copy') add(s.tool === 'move' ? 'transform_elements' : 'copy_elements', { ids, dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
+              // Kopiera with Vinkel (core 1.33.0): the copy turned about the point it is taken from, then moved.
+              const turned = s.tool === 'copy' && s.copyAngle ? { angle: s.copyAngle, about: s.base } : {};
+              if (d[0] || d[1] || s.tool === 'copy') add(s.tool === 'move' ? 'transform_elements' : 'copy_elements', Object.assign({ ids, dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 }, turned));
             } else if (s.tool === 'array') {
               // Upprepa (K3): the two points give the step between the copies, the options the number in the row, the original included.
               const d = [q[0] - s.base[0], q[1] - s.base[1]];
@@ -674,7 +709,7 @@
         if (s.tool === 'ends' && s.end && s.axis) return s.end === 'start' ? s.axis[s.axis.length - 1] : s.axis[0];
         return lastPoint();
       }
-      function lastPoint() { return s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' ? s.outline[s.outline.length - 1] || null : null; }
+      function lastPoint() { return s.tool === 'wall' || s.tool === 'separator' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' || s.tool === 'slabhole' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -863,6 +898,12 @@
         const list = typesOf('covering');
         const typed = list.find((x) => x.ref === s.types.covering) || null;
         const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.covering.name'), value: c.name, inline: '', 'data-model-tools-covering-name': '' }));
+        /** A cladding's lower or upper level in metres above the storey; empty for the wall's own (core 1.33.0). @param {'base'|'top'} key */
+        const level = (key) => {
+          const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.covering.' + key), type: 'number', step: '0.05', value: c[key], inline: '', title: t('model.edit.covering.' + key + '.tip'), 'data-model-tools-covering-level': key }));
+          input.addEventListener('change', () => { const v = String(input.value || '').trim(); if (!v || Number.isFinite(Number(v))) c[key] = v; else input.value = c[key]; });
+          return input;
+        };
         name.addEventListener('input', () => { c.name = String(name.value || ''); });
         return [
           h('span', { class: 'dm-help dm-xs', 'data-model-tools-covering-hosts': String(n), text: t('model.edit.covering.hosts', { n }) }),
@@ -870,16 +911,39 @@
           list.length ? basic.select(t('model.edit.type'), [{ value: '', label: t('model.edit.type.none') }].concat(list.map((x) => ({ value: x.ref, label: typeLabel(x) }))), typed ? typed.ref : '', (v) => { s.types.covering = v; delete lost.covering; render(); }, { inline: '', 'data-model-tools-type': '' }) : null,
           typed ? null : num(t('model.edit.thickness'), c.thickness, { 'data-model-tools-covering-thickness': '' }, (v) => { c.thickness = v; }),
           c.kind === 'CEILING' ? num(t('model.edit.covering.height'), c.height, { 'data-model-tools-covering-height': '', title: t('model.edit.covering.height.tip') }, (v) => { c.height = v; }, true) : null,
+          ON_SLAB.includes(c.kind) ? basic.select(t('model.edit.covering.face'), ['top', 'bottom'].map((v) => ({ value: v, label: t('model.edit.covering.face.' + v) })), c.face, (v) => { c.face = v; }, { inline: '', title: t('model.edit.covering.face.tip'), 'data-model-tools-covering-face': '' }) : null,
+          c.kind === 'CLADDING' ? level('base') : null,
+          c.kind === 'CLADDING' ? level('top') : null,
           c.kind === 'CLADDING' ? basic.select(t('model.edit.covering.side'), ['', 'left', 'right'].map((v) => ({ value: v, label: t('model.edit.covering.side.' + (v || 'auto')) })), c.side, (v) => { c.side = v; }, { inline: '', title: t('model.edit.covering.side.tip'), 'data-model-tools-covering-side': '' }) : null,
           name,
           basic.button({ label: t('model.edit.covering.make'), icon: 'layers', size: 'sm', disabled: n ? null : '', title: t('model.edit.covering.make.tip'), 'data-model-tools-covering-make': '', onClick: () => {
             const type = typed ? typed.ref : null;
             const args = { ids: s.group.slice(), predefined_type: c.kind, type, thickness: type ? null : c.thickness, height: c.kind === 'CEILING' && c.height > 0 ? c.height : null,
-              side: c.kind === 'CLADDING' && c.side ? c.side : null, name: c.name.trim() || null };
+              side: c.kind === 'CLADDING' && c.side ? c.side : ON_SLAB.includes(c.kind) ? c.face : null, name: c.name.trim() || null };
+            // A cladding between two levels (core 1.33.0); the fields go only when given, so that a step without them stays as before.
+            if (c.kind === 'CLADDING' && c.base !== '') args.base = Number(c.base);
+            if (c.kind === 'CLADDING' && c.top !== '') args.top = Number(c.top);
             if (add('create_coverings', args)) { const view = options.handle(); letGo(view); }
             render();
           } }),
         ].filter(Boolean);
+      }
+      /** Kopiera's Vinkel in degrees, of either sign: the copy turns about the point it is taken from (copy_elements angle, about). */
+      function angleField() {
+        const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.copy.angle'), type: 'number', step: '15', value: String(s.copyAngle), inline: '', title: t('model.edit.copy.angle.tip'), 'data-model-tools-copy-angle': '' }));
+        input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v)) s.copyAngle = ((v % 360) + 360) % 360 === 0 ? 0 : v; else input.value = String(s.copyAngle); });
+        return input;
+      }
+      /** Typ ur element's name and button (define_type_from_element): the element picked becomes a type with its shape and material. */
+      function typeFields() {
+        const name = /** @type {any} */ (h('dm-input', { label: t('model.edit.totype.typename'), value: s.typeName, inline: '', 'data-model-tools-totype-name': '' }));
+        name.addEventListener('input', () => { s.typeName = String(name.value || ''); });
+        return [name, basic.button({ label: t('model.edit.totype.make'), icon: 'package', size: 'sm', disabled: s.picked !== null ? null : '', title: t('model.edit.totype.make.tip'), 'data-model-tools-totype-make': '', onClick: () => {
+          if (s.picked === null) return;
+          if (!s.typeName.trim()) { s.error = t('model.typemaker.noname'); render(); return; }
+          if (add('define_type_from_element', { id: s.picked, name: s.typeName.trim() })) { s.typeName = ''; letGo(options.handle()); }
+          render();
+        } })];
       }
       /** A number field in metres: above zero, from zero with zero true, or of either sign with zero 'signed' (a wall's base). */
       const num = (label, value, attr, onSet, zero = /** @type {boolean|string} */ (false)) => {
@@ -1012,7 +1076,10 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
-        const hint = s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : 'space') : 'model.edit.none';
+        const hint = s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
+          : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
+          : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
+          : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name') : 'model.edit.none';
         const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
         // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
@@ -1047,6 +1114,10 @@
           s.tool === 'array' ? countField() : null,
           ...(s.tool === 'assembly' ? assemblyFields() : []),
           ...(s.tool === 'covering' ? coveringFields() : []),
+          s.tool === 'slabhole' ? num(t('model.edit.slabhole.depth'), s.slabhole.depth, { 'data-model-tools-slabhole-depth': '', title: t('model.edit.slabhole.depth.tip') }, (v) => { s.slabhole.depth = v; render(); }, true) : null,
+          s.tool === 'slabhole' && s.slabhole.depth > 0 ? basic.select(t('model.edit.covering.face'), ['top', 'bottom'].map((v) => ({ value: v, label: t('model.edit.covering.face.' + v) })), s.slabhole.side, (v) => { s.slabhole.side = v; }, { inline: '', title: t('model.edit.slabhole.side.tip'), 'data-model-tools-slabhole-side': '' }) : null,
+          s.tool === 'copy' ? angleField() : null,
+          ...(s.tool === 'totype' ? typeFields() : []),
           s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null,
           s.tool === 'wall' ? num(t('model.edit.base'), s.bottom, { 'data-model-tools-base': '', title: t('model.edit.base.tip') }, (v) => { s.bottom = v; }, 'signed') : null,
           s.tool === 'wall' ? basic.select(t('model.edit.line'), LINES.map((v) => ({ value: v, label: t('model.edit.line.' + v) })), s.line, (v) => { finish(); s.line = v; render(); }, { inline: '', title: t('model.edit.line.tip'), 'data-model-tools-line': '' }) : null,

@@ -797,6 +797,79 @@
     } finally { bar.destroy(); bar.el.remove(); }
   });
 
+  test('model tools: Bjälklagshål, Rumsgräns, Typ ur element, Kopiera with Vinkel and Beklädnad on slabs and between levels (core 1.33.0)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    const { t } = D.require('ui/base');
+    // A plan seen from above, a pixel a decimetre: the slab 60 over x 0–8, y 0–6 (away from y = 0), the wall 42 along y = 0.
+    const view = { tool: null, picked: [], rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? 42 : x >= 0 && x <= 80 && y > 2 && y <= 60 ? 60 : null),
+      snapNear: () => null, cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    let marked = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return { ref: 'new-' + steps.length, description: name + steps.length }; }, marked: () => marked });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const set = (el, value, kind = 'change') => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event(kind)); };
+    const last = () => steps[steps.length - 1];
+    const hint = () => q('[data-model-tools-hint]').textContent;
+    try {
+      assert.ok(['slabhole', 'separator'].every((x) => tools.GROUPS[0][1].includes(x)) && tools.GROUPS[1][1].includes('totype'), 'Bjälklagshål and Rumsgräns under Bygg, Typ ur element under Ändra');
+      // Bjälklagshål: the slab, then a closed outline; through, then a recess 5 cm from below.
+      bar.use('slabhole');
+      assert.equal(hint(), t('model.edit.slabhole.pick'));
+      bar.tool.click(30, 30, {});
+      assert.deepEqual(view.picked, [60], 'the slab picked');
+      assert.equal(hint(), t('model.edit.slab.first'));
+      for (const p of [[20, 20], [40, 20], [40, 40], [20, 20]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual(last(), ['create_slab_opening', { slab_id: 60, outline: [[2, 2], [4, 2], [4, 4]], depth: null, side: null, name: null }], 'a triangle through the slab: ' + JSON.stringify(last()));
+      assert.deepEqual(view.picked, [], 'let go after');
+      set(q('[data-model-tools-slabhole-depth]'), '0.05');
+      set(q('[data-model-tools-slabhole-side]'), 'bottom');
+      for (const p of [[30, 30], [60, 30], [75, 30], [75, 55], [60, 30]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual([last()[1].depth, last()[1].side], [0.05, 'bottom'], 'a recess from below');
+      // Rumsgräns: a chain of lines, one step each; Ångra steg takes the last back to its start.
+      bar.use('separator');
+      assert.equal(hint(), t('model.edit.separator.first'));
+      for (const p of [[0, 50], [70, 50], [70, 20]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual(steps.slice(-2).map((x) => [x[0], x[1].start, x[1].end]), [['create_separation_line', [0, 5], [7, 5]], ['create_separation_line', [7, 5], [7, 2]]], 'two lines in a chain');
+      assert.equal(hint(), t('model.edit.separator.next'));
+      // Typ ur element: the element, a name, Gör typ.
+      bar.use('totype');
+      bar.tool.click(30, 0, {});
+      assert.equal(hint(), t('model.edit.totype.name'));
+      /** @type {any} */ (q('[data-model-tools-totype-make]')).click();
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.typemaker.noname'), 'a name first');
+      set(q('[data-model-tools-totype-name]'), 'YV-1', 'input');
+      /** @type {any} */ (q('[data-model-tools-totype-make]')).click();
+      assert.deepEqual(last(), ['define_type_from_element', { id: 42, name: 'YV-1' }]);
+      // Kopiera with Vinkel: turned about the point it is taken from, then moved; with no angle the step is as before.
+      bar.use('copy');
+      set(q('[data-model-tools-copy-angle]'), '90');
+      for (const p of [[30, 0], [10, 0], [10, 80]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual(last(), ['copy_elements', { ids: [42], dx: 0, dy: 8, dz: 0, angle: 90, about: [1, 0] }], 'a copy turned 90°: ' + JSON.stringify(last()));
+      set(q('[data-model-tools-copy-angle]'), '360');
+      for (const p of [[30, 0], [10, 0], [10, 80]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual(last()[1], { ids: [42], dx: 0, dy: 8, dz: 0 }, 'a whole turn is no turn');
+      // Beklädnad on a slab: insulation under it; a cladding between two levels.
+      marked = [60];
+      bar.use('covering');
+      set(q('[data-model-tools-covering-kind]'), 'INSULATION');
+      assert.equal(hint(), t('model.edit.covering.pick.slab'));
+      set(q('[data-model-tools-covering-face]'), 'bottom');
+      set(q('[data-model-tools-covering-thickness]'), '0.1');
+      /** @type {any} */ (q('[data-model-tools-covering-make]')).click();
+      assert.deepEqual(last(), ['create_coverings', { ids: [60], predefined_type: 'INSULATION', type: null, thickness: 0.1, height: null, side: 'bottom', name: null }], 'insulation under the slab');
+      set(q('[data-model-tools-covering-kind]'), 'CLADDING');
+      set(q('[data-model-tools-covering-level="base"]'), '-0.43');
+      set(q('[data-model-tools-covering-level="top"]'), '0');
+      set(q('[data-model-tools-covering-thickness]'), '0.002');
+      bar.tool.click(30, 0, {});
+      /** @type {any} */ (q('[data-model-tools-covering-make]')).click();
+      assert.deepEqual(last()[1], { ids: [42], predefined_type: 'CLADDING', type: null, thickness: 0.002, height: null, side: null, name: null, base: -0.43, top: 0 }, 'a band between two levels: ' + JSON.stringify(last()[1]));
+    } finally { bar.destroy(); bar.el.remove(); }
+  });
+
   test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
