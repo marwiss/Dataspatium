@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.29.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.30.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -57,12 +57,17 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_slab_opening`](#createslabopening) | Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement). | skapar | en |
 | [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
 | [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
+| [`create_terrain`](#createterrain) | Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN). | skapar | en |
+| [`cut_terrain`](#cutterrain) | Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där. | ändrar | – |
+| [`create_building`](#createbuilding) | Lägger till ytterligare en byggnad på tomten, med eget läge och egna våningar (IfcBuilding). | skapar | en |
+| [`create_existing_building`](#createexistingbuilding) | Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy). | skapar | en |
+| [`create_property_line`](#createpropertyline) | Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation). | skapar | en |
 
 ## create_storeys_and_grid
 
 Lägger till våningar, ett rektangulärt rutnät eller båda.
 
-Argument: `storeys` (lista med objekt | null), `grid` (objekt | null).
+Argument: `storeys` (lista med objekt | null), `building` (text | heltal | null), `grid` (objekt | null).
 
 Gränser: `text_length` 200 tecken, `grid_max_bays` 100.
 
@@ -427,6 +432,46 @@ Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElemen
 Argument: `storey` (text | null), `start` ([x, y]), `end` ([x, y]), `name` (text | null).
 
 Gränser: `text_length` 200 tecken, `min_wall_length` 0,01 m.
+
+## create_terrain
+
+Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN).
+
+Argument: `grid` (objekt | null), `points` (lista med [x, y] | null), `triangles` (lista med lista med heltal | null), `name` (text | null).
+
+Gränser: `max_terrain_points` 100000, `max_terrain_triangles` 200000, `text_length` 200 tecken.
+
+## cut_terrain
+
+Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där.
+
+Argument: `id` (heltal | text), `outline` (lista med [x, y]), `level` (tal | null).
+
+Gränser: `max_outline` 500.
+
+## create_building
+
+Lägger till ytterligare en byggnad på tomten, med eget läge och egna våningar (IfcBuilding).
+
+Argument: `name` (text), `long_name` (text | null), `description` (text | null), `at` ([x, y] | null), `elevation` (tal | null), `rotation` (tal | null).
+
+Gränser: `text_length` 200 tecken.
+
+## create_existing_building
+
+Lägger till en befintlig byggnad, som grannens hus, som en enkel volym med sin status (IfcBuildingElementProxy).
+
+Argument: `name` (text), `outline` (lista med [x, y]), `base` (tal | null), `height` (tal | null), `top` (tal | null), `status` (text | null), `building` (sant eller falskt | null).
+
+Gränser: `text_length` 200 tecken, `max_outline` 500, `max_depth` 200 m.
+
+## create_property_line
+
+Ritar fastighetsgränsen eller en byggnadslinje, som byggnader ska hålla sig bakom, på tomten (IfcAnnotation).
+
+Argument: `outline` (lista med [x, y] | null), `points` (lista med [x, y] | null), `kind` (text | null), `name` (text | null), `land_id` (text | null).
+
+Gränser: `text_length` 200 tecken, `max_outline` 500.
 
 ## manage_changeset
 

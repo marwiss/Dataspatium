@@ -48,6 +48,12 @@
  * makes a type of an element that has none, and create_separation_line draws a room separation line (IfcVirtualElement), each with a
  * ref; copy_elements turns its copies by angle about a point, and create_coverings clads a wall between two levels (base, top) and
  * lays INSULATION or MEMBRANE on a slab's top or underside (side top or bottom).
+ * Since catalogue 1.30.0 (core 1.34.0) create_terrain makes the site's ground (IfcGeographicElement TERRAIN) from a grid of heights
+ * or from points and triangles, cut_terrain takes the ground away under an outline or lays it flat there, create_building adds a
+ * building of its own on the site (IfcBuilding), create_existing_building a building that stands already as a volume with its
+ * status (IfcBuildingElementProxy), and create_property_line the plot's boundary or a setback line (IfcAnnotation, decision B-146),
+ * each with a ref but cut_terrain; create_storeys_and_grid's building names the building the storeys go into, and a storey may be
+ * named building/storey or by its GlobalId.
  */
 (function () {
   'use strict';
@@ -62,7 +68,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     /**
      * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
@@ -134,7 +140,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to', 'building'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -993,7 +999,8 @@
       return op;
     }
     /** The tools whose refs name no slab: an opening is cut in a slab (create_slab_opening), a roof's slabs by their ids. */
-    const NOT_SLAB = [...WALL_STEPS, ...TYPE_STEPS, 'create_spaces', 'create_opening', 'create_slab_opening', 'create_coverings', 'create_footings', 'create_separation_line'];
+    const NOT_SLAB = [...WALL_STEPS, ...TYPE_STEPS, 'create_spaces', 'create_opening', 'create_slab_opening', 'create_coverings', 'create_footings', 'create_separation_line',
+      'create_terrain', 'create_building', 'create_existing_building', 'create_property_line'];
     /**
      * create_slab_opening (catalogue 1.29.0): slab_id an IfcSlab's id, GlobalId or ref (a roof's ref names the IfcRoof, so its
      * slabs are named by their ids); outline, at least three different [x, y] corners and at most max_outline, or at with width and
@@ -1042,7 +1049,7 @@
       const tool = madeBy(cs, id);
       // create_opening's ref (its door or window, or the opening when it holds none) is left to the core, as the catalogue's
       // examples name one.
-      if (tool && (TYPE_STEPS.includes(tool) || tool === 'create_spaces' || tool === 'create_slab_opening')) throw new Error(`${id} is not a building element: a type is made from an element, not from a type, a space or an opening`);
+      if (tool && (TYPE_STEPS.includes(tool) || ['create_spaces', 'create_slab_opening', 'create_building', 'create_property_line'].includes(tool))) throw new Error(`${id} is not a building element: a type is made from an element, not from a type, a space or an opening`);
       if (tool && (WALL_STEPS.includes(tool) || tool === 'create_slab')) throw new Error(`${id} keeps its own shape, which IFC derives from material layers: give it a layered type with define_type and edit_element's type`);
       if (tool === 'create_element' && given(stepOf(cs, id).type)) throw new Error(`${id} has a type already; change_type gives it another`);
       return { tool: 'define_type_from_element', id, name: text(a, 'name') };
@@ -1056,6 +1063,211 @@
       const start = point(a.start, 'start'); const end = point(a.end, 'end');
       if (Math.hypot(end[0] - start[0], end[1] - start[1]) < LIMITS.min_wall_length) throw new Error(`start and end must be at least ${fmt(LIMITS.min_wall_length)} m apart`);
       return { tool: 'create_separation_line', storey: text(a, 'storey'), start, end, name: text(a, 'name') };
+    }
+    /**
+     * Whether a line of [x, y] points crosses or touches itself, as shapely's validity reads it: two segments that are not neighbours
+     * meet, or two neighbours fold back along each other. closed: the last point joins the first.
+     * @param {number[][]} pts @param {boolean} closed
+     */
+    function crossesItself(pts, closed) {
+      const segs = [];
+      for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1]]);
+      if (closed && pts.length > 2) segs.push([pts[pts.length - 1], pts[0]]);
+      const side = (a, b, c) => { const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return Math.abs(v) < 1e-12 ? 0 : Math.sign(v); };
+      const within = (a, b, c) => Math.min(a[0], b[0]) - 1e-9 <= c[0] && c[0] <= Math.max(a[0], b[0]) + 1e-9 && Math.min(a[1], b[1]) - 1e-9 <= c[1] && c[1] <= Math.max(a[1], b[1]) + 1e-9;
+      const meet = ([p, q], [r, s]) => {
+        const o = [side(p, q, r), side(p, q, s), side(r, s, p), side(r, s, q)];
+        if (o[0] !== o[1] && o[2] !== o[3]) return true;
+        return (!o[0] && within(p, q, r)) || (!o[1] && within(p, q, s)) || (!o[2] && within(r, s, p)) || (!o[3] && within(r, s, q));
+      };
+      const n = segs.length;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const next = j === i + 1 || (closed && i === 0 && j === n - 1);
+          if (!next) { if (meet(segs[i], segs[j])) return true; continue; }
+          // Neighbours share a corner; they fold back when they lie on one line and turn round at it.
+          const [a, b] = j === i + 1 ? [segs[i], segs[j]] : [segs[j], segs[i]];
+          const u = [a[1][0] - a[0][0], a[1][1] - a[0][1]]; const v = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+          if (!side(a[0], a[1], b[1]) && u[0] * v[0] + u[1] * v[1] < 0) return true;
+        }
+      }
+      return false;
+    }
+    /** The area of a closed outline of [x, y] corners, in square metres. @param {number[][]} pts */
+    const areaOf = (pts) => Math.abs(pts.reduce((sum, p, i) => { const q = pts[(i + 1) % pts.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    /**
+     * A closed outline as the core reads it for cut_terrain, create_existing_building and create_property_line: three to max_outline
+     * [x, y] corners in the project's plan, the closing corner dropped, not crossing itself and enclosing at least 0.01 × 0.01 m
+     * (cut_terrain) or 0.01 m² (the others).
+     * @param {any} v @param {string} key @param {number} least the least area in square metres
+     */
+    function outlineOf(v, key, least) {
+      if (!Array.isArray(v) || v.length < 3) throw new Error(`${key} must be at least three [x, y] points in metres in the project's plan`);
+      if (v.length > MAX_OUTLINE) throw new Error(`an outline has at most ${MAX_OUTLINE} corners`);
+      const pts = corners(v.map((p) => point(p, key)));
+      if (new Set(pts.map((p) => p.join(','))).size < 3 || crossesItself(pts, true) || areaOf(pts) < least) throw new Error(`the ${key} crosses itself or encloses no area`);
+      return pts;
+    }
+    /**
+     * create_terrain (catalogue 1.30.0): grid {origin, step, rows}, or points [[x, y, z]] with triangles [[i, j, k]], not both, as the
+     * core's terrain_input checks them before it makes anything: a grid's step above zero and at most 100 m, at least two rows of as
+     * many heights, at least two, each a number or null; the points and triangles within max_terrain_points and max_terrain_triangles,
+     * every index a point's, no triangle on edge seen from above, and at least one triangle. Every field stays on the step, null when
+     * not given, as the catalogue's examples. IFC2X3, which has no terrain, is the core's to refuse.
+     * @param {any} a
+     */
+    function terrainOp(a) {
+      const op = { tool: 'create_terrain', grid: null, points: null, triangles: null, name: text(a, 'name') };
+      const most = LIMITS.max_terrain_points; const mostTriangles = LIMITS.max_terrain_triangles;
+      const height = (z) => z === null || finite(z);
+      if (given(a.grid)) {
+        if (given(a.points) || given(a.triangles)) throw new Error('give a grid, or points with triangles, not both');
+        const g = a.grid;
+        if (typeof g !== 'object' || Array.isArray(g)) throw new Error('grid must be {origin: [x, y], step, rows}');
+        const origin = point(g.origin, "grid's origin");
+        const step = number(g, 'step', { required: true, positive: true });
+        if (step > 100) throw new Error("a grid's step is at most 100 m");
+        const rows = g.rows;
+        if (!Array.isArray(rows) || rows.length < 2 || !rows.every(Array.isArray)) throw new Error('rows must be at least two rows of heights');
+        const n = rows[0].length;
+        if (n < 2 || rows.some((r) => r.length !== n)) throw new Error('every row must have as many heights, at least two');
+        if (rows.length * n > most) throw new Error(`a terrain has at most ${most} points; this grid has ${rows.length * n}`);
+        if (!rows.every((r) => r.every(height))) throw new Error('a height must be a number of metres, or null where the grid has none');
+        // Two triangles a square, each only when its three corners have heights: the core's count.
+        let triangles = 0;
+        for (let i = 0; i + 1 < rows.length; i++) {
+          for (let j = 0; j + 1 < n; j++) {
+            const z = [rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]].map((v) => v !== null);
+            if (z[0] && z[1] && z[2]) triangles++;
+            if (z[0] && z[2] && z[3]) triangles++;
+          }
+        }
+        if (triangles > mostTriangles) throw new Error(`a terrain has at most ${mostTriangles} triangles; this grid makes ${triangles}`);
+        if (!triangles) throw new Error('the heights make no triangle: a grid needs a square of four heights, or three of a triangle');
+        op.grid = { origin, step, rows: rows.map((r) => r.slice()) };
+        return op;
+      }
+      if (!given(a.points) || !given(a.triangles)) throw new Error('give a grid {origin, step, rows}, or points [[x, y, z]] with triangles [[i, j, k]]');
+      if (!Array.isArray(a.points) || !Array.isArray(a.triangles) || a.points.length < 3 || !a.triangles.length) throw new Error('points must be at least three [x, y, z] and triangles at least one [i, j, k]');
+      if (a.points.length > most || a.triangles.length > mostTriangles) throw new Error(`a terrain has at most ${most} points and ${mostTriangles} triangles`);
+      const points = a.points.map((p) => {
+        if (!Array.isArray(p) || p.length !== 3 || !p.every(finite)) throw new Error('each point must be [x, y, z] in metres');
+        return [p[0], p[1], p[2]];
+      });
+      const triangles = a.triangles.map((tri) => {
+        if (!Array.isArray(tri) || tri.length !== 3 || !tri.every((i) => Number.isInteger(i) && i >= 0 && i < points.length)) throw new Error(`each triangle must be [i, j, k], three indices of points from 0 to ${points.length - 1}`);
+        const [p, q, r] = tri.map((i) => points[i]);
+        if (Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) < 1e-8) throw new Error(`triangle [${tri.join(', ')}] stands on edge seen from above (its points lie on a line or coincide)`);
+        return [tri[0], tri[1], tri[2]];
+      });
+      op.points = points; op.triangles = triangles;
+      return op;
+    }
+    /**
+     * cut_terrain (catalogue 1.30.0): id a terrain, create_terrain's ref or the id or GlobalId of an IfcGeographicElement TERRAIN of
+     * the model (which the core checks); outline a closed outline in the project's plan (outlineOf); level metres or null (take the
+     * ground away). Whether the outline covers the terrain, or all of it, is the core's to read.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function cutTerrainOp(cs, a) {
+      if (!given(a.id)) throw new Error("id is required: create_terrain's ref, or the id or GlobalId of a terrain (IfcGeographicElement TERRAIN)");
+      const id = idOrRef(cs, a.id, 'id');
+      const tool = madeBy(cs, id);
+      if (tool && tool !== 'create_terrain') throw new Error(`${id} is not a terrain: cut_terrain cuts the ground that create_terrain made, or a terrain of the model (IfcGeographicElement TERRAIN)`);
+      return { tool: 'cut_terrain', id, outline: outlineOf(a.outline, 'outline', 1e-4), level: number(a, 'level') };
+    }
+    /** The buildings this change set names already, in small letters: create_building's and create_existing_building's own. @param {{ops: any[]}} cs */
+    const buildingsOf = (cs) => cs.ops.filter((op) => op.tool === 'create_building' || (op.tool === 'create_existing_building' && op.building !== false)).map((op) => String(op.name).trim().toLowerCase());
+    /**
+     * A building's name for create_building and create_existing_building: required, without a slash (a storey of a building is named
+     * building/storey) and not one that this change set gives another building already; the model's own buildings are the core's.
+     * @param {{ops: any[]}} cs @param {any} a @param {boolean} own whether the name is a building's @param {string} what the thing named
+     */
+    function buildingName(cs, a, own, what) {
+      const name = given(a.name) ? String(a.name).trim().slice(0, TEXT) : '';
+      if (!name) throw new Error(`${what} needs a name`);
+      if (own && name.includes('/')) throw new Error("a building's name cannot have a slash, which names a storey as building/storey");
+      if (own && buildingsOf(cs).includes(name.toLowerCase())) throw new Error(`this change set makes a building named ${name} already; give the new one another name`);
+      return name;
+    }
+    /**
+     * create_storeys_and_grid's building (catalogue 1.30.0): a create_building ref, an IfcBuilding's id or GlobalId, or its name. A
+     * ref of create_existing_building names its volume, not its building, and a ref of any other step names no building.
+     * @param {{ops: any[], refs: number}} cs @param {any} v
+     */
+    function buildingRef(cs, v) {
+      if (Number.isInteger(v) || (typeof v === 'string' && REF.test(v.trim()))) {
+        const ref = idOrRef(cs, typeof v === 'string' ? v.trim() : v, 'building');
+        const tool = madeBy(cs, ref);
+        if (tool === 'create_existing_building') throw new Error(`building ${ref} is the volume of an existing building, not its IfcBuilding; name that building by its name`);
+        if (tool && tool !== 'create_building') throw new Error(`building ${ref} is not a building; give the ref of a create_building step, or a building's name, GlobalId or id`);
+        return ref;
+      }
+      if (typeof v !== 'string') throw new Error("building is a building's name, GlobalId or id, or the ref of a create_building step, or null for the first building");
+      return v.trim().slice(0, TEXT);
+    }
+    /**
+     * create_building (catalogue 1.30.0): name (buildingName), long_name and description texts or null, at [x, y] or null (the
+     * origin), elevation metres within max_depth of the project's zero or null, rotation degrees or null. Every field stays on the
+     * step, null when not given, as the catalogue's example.
+     * @param {{ops: any[]}} cs @param {any} a
+     */
+    function buildingOp(cs, a) {
+      const op = { tool: 'create_building', name: buildingName(cs, a, true, 'a building'), long_name: text(a, 'long_name'), description: text(a, 'description'),
+        at: given(a.at) ? point(a.at, 'at') : null, elevation: number(a, 'elevation'), rotation: number(a, 'rotation', { unit: 'degrees' }) };
+      if (op.elevation !== null && Math.abs(op.elevation) > LIMITS.max_depth) throw new Error(`elevation must be at most ${fmt(LIMITS.max_depth)} m above or below the project's zero`);
+      return op;
+    }
+    /**
+     * create_existing_building (catalogue 1.30.0): name (buildingName; a building's name unless building is false), outline a closed
+     * outline (outlineOf), base metres or null (the terrain's lowest height at the corners, which only the core reads), height or
+     * top, one of them, the volume 0.1 to max_depth m high where it can be read here, status one of STATUSES or null (EXISTING),
+     * building true, false or null. Every field stays on the step, null when not given, as the catalogue's examples.
+     * @param {{ops: any[]}} cs @param {any} a
+     */
+    function existingBuildingOp(cs, a) {
+      if (given(a.building) && typeof a.building !== 'boolean') throw new Error('building is true (a building of its own, as null), false (in the site itself) or null');
+      const own = a.building !== false;
+      const op = { tool: 'create_existing_building', name: buildingName(cs, a, own, 'an existing building'), outline: outlineOf(a.outline, 'outline', 0.01), base: number(a, 'base'),
+        height: number(a, 'height', { positive: true }), top: number(a, 'top'), status: null, building: typeof a.building === 'boolean' ? a.building : null };
+      if (given(a.status)) {
+        const status = String(a.status).trim().toUpperCase();
+        if (!STATUSES.includes(status)) throw new Error(`status must be ${STATUSES.join(', ')}, or null for EXISTING`);
+        op.status = status;
+      }
+      if ((op.height === null) === (op.top === null)) throw new Error("give height (metres above the base) or top (the project's height of the top), one of them");
+      const deep = LIMITS.max_depth;
+      if (op.base !== null && Math.abs(op.base) > deep) throw new Error(`base must be at most ${fmt(deep)} m above or below the project's zero`);
+      if (op.top !== null && (op.top < -deep || op.top > 2 * deep)) throw new Error(`top must be ${fmt(-deep)} to ${fmt(2 * deep)} m`);
+      const high = op.height !== null ? op.height : op.base !== null ? op.top - op.base : null;
+      if (high !== null && (high < 0.1 || high > deep)) throw new Error(`the building must be 0.1 to ${fmt(deep)} m high; ${fmt(high)} m is not`);
+      return op;
+    }
+    /**
+     * create_property_line (catalogue 1.30.0): kind boundary or setback (null: boundary); outline, a closed line (outlineOf), or
+     * points, an open one of two to max_outline [x, y] points, not crossing itself and at least min_wall_length long, one of them;
+     * no two points in a row the same; name and land_id texts or null. Every field stays on the step, null when not given, as the
+     * catalogue's examples.
+     * @param {any} a
+     */
+    function propertyLineOp(a) {
+      let kind = null;
+      if (given(a.kind)) {
+        kind = String(a.kind).trim().toLowerCase();
+        if (kind !== 'boundary' && kind !== 'setback') throw new Error('kind must be boundary or setback');
+      }
+      if (given(a.outline) === given(a.points)) throw new Error('give outline (a closed boundary) or points (an open line), one of them');
+      const op = { tool: 'create_property_line', outline: null, points: null, kind, name: text(a, 'name'), land_id: text(a, 'land_id') };
+      const line = given(a.outline) ? a.outline : a.points;
+      if (Array.isArray(line) && line.length > MAX_OUTLINE) throw new Error(`a line has at most ${MAX_OUTLINE} corners`);
+      if (Array.isArray(line) && line.some((p, i) => i && Array.isArray(p) && Array.isArray(line[i - 1]) && p[0] === line[i - 1][0] && p[1] === line[i - 1][1])) throw new Error('two points in a row are the same');
+      if (given(a.outline)) { op.outline = outlineOf(a.outline, 'outline', 0.01); return op; }
+      if (!Array.isArray(a.points) || a.points.length < 2) throw new Error('points must be at least two [x, y] points');
+      const pts = a.points.map((p) => point(p, 'points'));
+      const length = pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+      if (crossesItself(pts, false) || length < LIMITS.min_wall_length) throw new Error(`the line crosses itself or is shorter than ${fmt(LIMITS.min_wall_length)} m`);
+      op.points = pts;
+      return op;
     }
     /**
      * copy_elements: ids and dx, dy, dz (null: 0); since catalogue 1.29.0 angle, degrees counter-clockwise, which turns the copies
@@ -1085,7 +1297,10 @@
             if (!Number.isInteger(grid.x_count) || !Number.isInteger(grid.y_count) || grid.x_count > 100 || grid.y_count > 100) throw new Error('x_count and y_count must be whole numbers, at most 100');
           }
           if (!storeys.length && !grid) throw new Error('give storeys, a grid or both');
-          return { tool: name, storeys, grid };
+          const op = { tool: name, storeys, grid };
+          // The building the storeys go into (catalogue 1.30.0), on the step only when given, so that older change sets keep their form.
+          if (given(a.building)) op.building = buildingRef(cs, a.building);
+          return op;
         }
         case 'define_type': {
           const kind = given(a.kind) ? String(a.kind).trim().toLowerCase() : '';
@@ -1519,6 +1734,11 @@
         case 'create_slab_opening': return slabOpeningOp(cs, a);
         case 'define_type_from_element': return typeFromElementOp(cs, a);
         case 'create_separation_line': return separationLineOp(a);
+        case 'create_terrain': return terrainOp(a);
+        case 'cut_terrain': return cutTerrainOp(cs, a);
+        case 'create_building': return buildingOp(cs, a);
+        case 'create_existing_building': return existingBuildingOp(cs, a);
+        case 'create_property_line': return propertyLineOp(a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1611,7 +1831,8 @@
     }
     function describe(op) {
       switch (op.tool) {
-        case 'create_storeys_and_grid': return t('ai.change.create_storeys_and_grid', { storeys: (op.storeys || []).map((s) => `${s.name}${s.description ? ` – ${s.description}` : ''} (${fmt(s.elevation)} m)`).join(', ') || '–', grid: op.grid ? t('ai.change.grid', { x: fmt(op.grid.x_spacing), y: fmt(op.grid.y_spacing), nx: fmt(op.grid.x_count), ny: fmt(op.grid.y_count) }) : '' });
+        case 'create_storeys_and_grid': return t('ai.change.create_storeys_and_grid', { storeys: (op.storeys || []).map((s) => `${s.name}${s.description ? ` – ${s.description}` : ''} (${fmt(s.elevation)} m)`).join(', ') || '–', grid: op.grid ? t('ai.change.grid', { x: fmt(op.grid.x_spacing), y: fmt(op.grid.y_spacing), nx: fmt(op.grid.x_count), ny: fmt(op.grid.y_count) }) : '' })
+          + (given(op.building) ? t('ai.change.create_storeys_and_grid.building', { building: fmt(op.building) }) : '');
         case 'define_type': {
           const base = { ref: op.ref || '', kind: t('ai.change.type.' + op.kind), name: op.name, predefined: op.predefined_type ? ' ' + op.predefined_type : '' };
           if (!op.layers) {
@@ -1757,6 +1978,27 @@
         case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
         case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),
           x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
+        case 'create_terrain': {
+          const g = op.grid;
+          const shape = g ? t('ai.change.create_terrain.grid', { rows: String(g.rows.length), columns: String(g.rows[0].length), step: fmt(g.step), x: fmt(g.origin[0]), y: fmt(g.origin[1]) })
+            : t('ai.change.create_terrain.points', { points: String((op.points || []).length), triangles: String((op.triangles || []).length) });
+          return t('ai.change.create_terrain', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', shape });
+        }
+        case 'cut_terrain': return t(op.level === null || op.level === undefined ? 'ai.change.cut_terrain' : 'ai.change.cut_terrain.level', { id: fmt(op.id), corners: String(op.outline.length), level: fmt(op.level) });
+        case 'create_building': return t('ai.change.create_building', { ref: op.ref || '', name: op.name + (op.long_name ? ` (${op.long_name})` : ''), x: fmt(op.at ? op.at[0] : 0), y: fmt(op.at ? op.at[1] : 0), elevation: fmt(op.elevation || 0) })
+          + (op.rotation ? t('ai.change.create_building.rotation', { angle: fmt(op.rotation) }) : '');
+        case 'create_existing_building': {
+          const status = op.status && op.status !== 'EXISTING' ? t('ai.change.status.' + op.status.toLowerCase()) : '';
+          const size = op.height !== null && op.height !== undefined ? t('ai.change.create_existing_building.height', { height: fmt(op.height) }) : t('ai.change.create_existing_building.top', { top: fmt(op.top) });
+          const base = op.base !== null && op.base !== undefined ? t('ai.change.create_existing_building.base', { base: fmt(op.base) }) : t('ai.change.create_existing_building.ground');
+          return t('ai.change.create_existing_building', { ref: op.ref || '', name: op.name, corners: String(op.outline.length) }) + size + base + status
+            + (op.building === false ? t('ai.change.create_existing_building.site') : '');
+        }
+        case 'create_property_line': {
+          const shape = op.outline ? t('ai.change.create_property_line.outline', { corners: String(op.outline.length) }) : t('ai.change.create_property_line.points', { points: String((op.points || []).length) });
+          return t('ai.change.create_property_line.' + (op.kind === 'setback' ? 'setback' : 'boundary'), { ref: op.ref || '', name: op.name ? ' ' + op.name : '', shape })
+            + (op.land_id ? t('ai.change.create_property_line.land', { land: op.land_id }) : '');
+        }
         default: return String(op.tool);
       }
     }
@@ -1780,7 +2022,9 @@
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         if (Array.isArray(o.items)) o.items = o.items.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_attributes's
-        for (const key of ['part_of', 'host', 'assembly', 'to']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);  // assembly: array_elements's; to: align_walls's and extend_walls's
+        // assembly: array_elements's; to: align_walls's and extend_walls's; building: create_storeys_and_grid's (swap leaves a name, and
+        // create_existing_building's true or false, as they are).
+        for (const key of ['part_of', 'host', 'assembly', 'to', 'building']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         return o;
       });
     }

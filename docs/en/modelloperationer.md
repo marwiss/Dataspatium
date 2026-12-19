@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.29.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.30.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -57,14 +57,19 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_slab_opening`](#createslabopening) | Cut an opening or a recess in a slab or a roof's slab, such as a stairwell (IfcOpeningElement). | creates | one |
 | [`define_type_from_element`](#definetypefromelement) | Make a type of an element, with its shape and material, which the element then takes (Bonsai's convert to type). | creates | one |
 | [`create_separation_line`](#createseparationline) | Draw a room separation line where no wall divides two rooms (IfcVirtualElement). | creates | one |
+| [`create_terrain`](#createterrain) | Make the ground of the site from a grid of heights or from triangles (IfcGeographicElement TERRAIN). | creates | one |
+| [`cut_terrain`](#cutterrain) | Take the ground away under a building's footprint, or lay it flat there, in a terrain (IfcGeographicElement TERRAIN). | changes | – |
+| [`create_building`](#createbuilding) | Add another building on the site, with its own place and storeys (IfcBuilding). | creates | one |
+| [`create_existing_building`](#createexistingbuilding) | Add a building that stands already, such as a neighbour's house, as a simple volume with its status (IfcBuildingElementProxy). | creates | one |
+| [`create_property_line`](#createpropertyline) | Draw the plot's boundary or a setback line on the site (IfcAnnotation SURVEY). | creates | one |
 
 ## create_storeys_and_grid
 
 Add building storeys, a rectangular grid or both.
 
-Add building storeys (name and elevation in metres above the first) and/or a grid to the change set. Name the storeys with one numbering for the whole project that follows their height from the lowest up (such as Plan 1, Plan 2 …, a basement below them), and say the entrance level in the description, such as "Plan 2 (Entré)"; description and long_name (a longer name) are optional, null when not given. The grid has x_count bays of x_spacing metres along X (axes A, B, …) and y_count bays of y_spacing along Y (axes 1, 2, …), with A1 at (0, 0). A storey that already exists is kept, and gets the description and long_name given. Either may be null.
+Add building storeys (name and elevation in metres above the first) and/or a grid to the change set. Name the storeys with one numbering for the whole project that follows their height from the lowest up (such as Plan 1, Plan 2 …, a basement below them), and say the entrance level in the description, such as "Plan 2 (Entré)"; description and long_name (a longer name) are optional, null when not given. The grid has x_count bays of x_spacing metres along X (axes A, B, …) and y_count bays of y_spacing along Y (axes 1, 2, …), with A1 at (0, 0). A storey that already exists is kept, and gets the description and long_name given. Either may be null. Since catalogue 1.30.0 building (null: the model's first building, made under the site when it has none) names the building the storeys go into, by its name, GlobalId, id or a ref of create_building; a storey exists already when that building has one of its name. Storeys of different buildings may have the same name; an operation that takes a storey then names it as building/storey, such as "House B/Plan 1", or by its GlobalId, and a name that storeys of two buildings have is refused. Elevations are metres above the building's own placement.
 
-Arguments: `storeys` (list of object | null), `grid` (object | null).
+Arguments: `storeys` (list of object | null), `building` (text | whole number | null), `grid` (object | null).
 
 Limits: `text_length` 200 characters, `grid_max_bays` 100.
 
@@ -521,6 +526,56 @@ Draw a room separation line on a storey (null: the lowest) from start [x, y] to 
 Arguments: `storey` (text | null), `start` ([x, y]), `end` ([x, y]), `name` (text | null).
 
 Limits: `text_length` 200 characters, `min_wall_length` 0.01 m.
+
+## create_terrain
+
+Make the ground of the site from a grid of heights or from triangles (IfcGeographicElement TERRAIN).
+
+Make the site's terrain: an IfcGeographicElement TERRAIN contained in the IfcSite, its 'Body' a triangulated surface through the heights given, in metres in the project's coordinates (x and y in the plan that a building at the origin and its storeys share, z above the project's zero: a height above the sea less the height of the map conversion). grid {origin: [x, y], step, rows} is a grid of heights, such as a height model of 1 m squares: rows[0] lies at the origin's y, each next row step metres further along y, and each row's heights lie step metres apart along x from the origin's x; a null is a point the grid has no height for. Each square of four heights becomes two triangles, divided from its corner nearest the origin to the opposite one, and a triangle with a null corner is left out. Or give points [[x, y, z]] with triangles [[i, j, k]], indices into points from 0, such as a surveyor's triangulation; no triangle may stand on edge seen from above, and they may not overlap seen from above. Points no triangle uses are left out. In IFC 4.3 the surface is an IfcTriangulatedIrregularNetwork, IFC's own for a terrain, each triangle counter-clockwise seen from above and flagged 0; in IFC4 an IfcTriangulatedFaceSet that is not closed. IFC2X3 has neither the class nor the surface and is refused. At most max_terrain_points points and max_terrain_triangles triangles, such as a grid of 1 m squares 300 m by 300 m. The terrain is placed so that its coordinates are the project's wherever the site is placed. Answers the ref of the terrain, which cut_terrain cuts under a building.
+
+Arguments: `grid` (object | null), `points` (list of [x, y] | null), `triangles` (list of list of whole number | null), `name` (text | null).
+
+Limits: `max_terrain_points` 100000, `max_terrain_triangles` 200000, `text_length` 200 characters.
+
+## cut_terrain
+
+Take the ground away under a building's footprint, or lay it flat there, in a terrain (IfcGeographicElement TERRAIN).
+
+Cut a terrain (id: create_terrain's ref, or the id or GlobalId of an IfcGeographicElement TERRAIN whose body is one triangulated surface) along an outline [[x, y]] in metres in the project's plan, such as a building's footprint, in place: it keeps its GlobalId. The triangles the outline crosses are split along it, the new points on the triangles' own planes so that the ground keeps its shape, and a triangle beside them that a new point lies on the edge of is divided at it, so that the surface stays closed. level null takes the ground inside away: in IFC 4.3 the triangles inside stay, flagged -2, the void that IFC's IfcTriangulatedIrregularNetwork gives the ground under a building, and in IFC4 they are left out. A level (metres in the project's height, as create_terrain's heights) lays the ground inside flat at that height: the points inside and on the outline are moved to it, and the triangles outside slope from the ground to it. The breaklines of a triangle that is split are not kept in its pieces. The outline may not cross itself, must cover part of the terrain and may not lie inside a single triangle; cutting all of it away is refused (delete the terrain instead).
+
+Arguments: `id` (whole number | text), `outline` (list of [x, y]), `level` (number | null).
+
+Limits: `max_outline` 500.
+
+## create_building
+
+Add another building on the site, with its own place and storeys (IfcBuilding).
+
+Add a building of its own on the site, such as a second house, a garage or one of several housing types laid out on a plot: an IfcBuilding aggregated in the IfcSite (made when the model has none), placed with its origin at at [x, y] (null: [0, 0]) and elevation metres (null: 0) in the project's coordinates, its x axis turned rotation degrees counter-clockwise (null: 0) from the project's. Give it storeys with create_storeys_and_grid's building; each storey's plane is then the building's, so that walls, slabs and everything else drawn on them in that plane lie where the building stands, turned with it. name is required and unique among the model's buildings, without a slash, since a storey of a building is named building/storey (such as "House B/Plan 1") where storeys of two buildings have the same name; long_name and description (optional) are the building's LongName and Description. In IFC4 and IFC2X3 the building gets ElevationOfRefHeight from the site's elevation that set_site gave. Answers the ref of the building.
+
+Arguments: `name` (text), `long_name` (text | null), `description` (text | null), `at` ([x, y] | null), `elevation` (number | null), `rotation` (number | null).
+
+Limits: `text_length` 200 characters.
+
+## create_existing_building
+
+Add a building that stands already, such as a neighbour's house, as a simple volume with its status (IfcBuildingElementProxy).
+
+Add a building that stands already, such as a neighbour's house or a shed that is to be demolished, as a simple volume from its footprint and its height, as a map gives them: an IfcBuildingElementProxy whose body is outline [[x, y]] (metres in the project's plan, at least three corners, not crossing itself) extruded from base to its top. base (null: the lowest height of the site's terrain at the outline's corners, else 0) and top are metres in the project's height, as create_terrain's heights; give height (metres above base) or top, one of them; it is 0.1 to max_depth metres high. status (null: EXISTING) is NEW, EXISTING, DEMOLISH or TEMPORARY, written in Pset_BuildingElementProxyCommon.Status, the proxy's common set (IFC2X3's has no Status, which a note says); the proxy gets Qto_BuildingElementProxyQuantities NetVolume and NetSurfaceArea. With building true or null it is contained in an IfcBuilding of its own named name, aggregated in the IfcSite and placed at the footprint, so that the building is found by its name; name is then unique among the model's buildings and has no slash. With building false it is contained in the IfcSite itself. Deleting the volume deletes its building too when nothing else is in it. Answers the ref of the volume.
+
+Arguments: `name` (text), `outline` (list of [x, y]), `base` (number | null), `height` (number | null), `top` (number | null), `status` (text | null), `building` (true or false | null).
+
+Limits: `text_length` 200 characters, `max_outline` 500, `max_depth` 200 m.
+
+## create_property_line
+
+Draw the plot's boundary or a setback line on the site (IfcAnnotation SURVEY).
+
+Draw a line of the plot on the site, as the cadastral map or the detailed plan gives it: kind boundary (null) is the property boundary, kind setback a line buildings keep behind, such as a building line or the edge of land that may not be built on. outline [[x, y]] is a closed line, such as the boundary round the plot, and points [[x, y]] an open one, such as a setback along one side; give one of them, in metres in the project's plan. It is an IfcAnnotation contained in the IfcSite, placed in the project's coordinates, with ObjectType PROPERTYLINE or SETBACK by kind and, in IFC 4.3, PredefinedType SURVEY (annotation of survey lines and areas); IFC4 and IFC2X3 have no PredefinedType there. Its shape is an 'Annotation' representation of type Curve2D, a polyline in the 'Annotation' sub-context (PLAN_VIEW) of the Plan context, which is made when the model has none, with the model context's map conversion. The IfcSite itself gets no shape, which buildingSMART's rule SPS008 forbids it. land_id (optional), the property's designation in the land register, is written in the site's Pset_LandRegistration.LandID (IFC4 and later; IFC2X3 has no such set, which a note says). name null: Property boundary or Setback line. Answers the ref of the line.
+
+Arguments: `outline` (list of [x, y] | null), `points` (list of [x, y] | null), `kind` (text | null), `name` (text | null), `land_id` (text | null).
+
+Limits: `text_length` 200 characters, `max_outline` 500.
 
 ## manage_changeset
 

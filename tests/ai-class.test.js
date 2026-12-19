@@ -14,7 +14,11 @@
  * room and the wall take with them. Since core 1.33.0 (catalogue 1.29.0) also create_slab_opening, define_type_from_element,
  * create_separation_line, copy_elements' turn and create_coverings on slabs and between two levels: checked, numbered and described
  * here, and with the real Pyodide a stairwell through a slab with insulation under it, a type made of a column that a turned copy
- * shares, and a room separation line that divides a room in two, whose spaces reach the walls' inner faces (B-145). Own test data
+ * shares, and a room separation line that divides a room in two, whose spaces reach the walls' inner faces (B-145). Since core
+ * 1.34.0 (catalogue 1.30.0) also create_terrain, cut_terrain, create_building with create_storeys_and_grid's building,
+ * create_existing_building and create_property_line: checked, numbered and described here, and with the real Pyodide the ground
+ * cut under a footprint, a second building with a storey of its own named building/storey, a neighbour in a building of its own
+ * that deleting its volume takes with it, a shed in the site, and the plot's boundary and building line (B-146). Own test data
  * only.
  */
 (function () {
@@ -710,6 +714,232 @@
     assert.ok(near(now.pt[0] / was.pt[0], 0.6, 1e-6) && near(now.pt[1] / was.pt[1], 1, 1e-6), 'the copy turned about (8, 8) to (6, 10): ' + JSON.stringify([was, now]));
     assert.ok(near(was.dir[0], 1, 1e-6) && near(now.dir[0], 0, 1e-6) && near(now.dir[1], 1, 1e-6), 'and turned a quarter: ' + JSON.stringify([was.dir, now.dir]));
     return `spaces #${byRef['new-6'].id}, #${byRef['new-7'].id}, opening #${opening}, insulation #${insulation}, type #${type}`;
+  }, 900000);
+
+  /** The catalogue's terrain grid (create_terrain's first example): 5 × 5 heights 6 m apart from (-6, -6), one corner without. */
+  const TERRAIN_ROWS = [[-0.6, -0.5, -0.4, -0.3, -0.2], [-0.4, -0.3, -0.2, -0.1, 0], [-0.2, -0.1, 0, 0.1, 0.2], [0, 0.1, 0.2, 0.3, 0.4], [0.2, 0.3, 0.4, 0.5, null]];
+  const PLOT = [[-8, -6], [24, -6], [24, 20], [-8, 20]];
+
+  test('ai class: create_terrain and cut_terrain keep every field, a ref for the terrain, and refuse what the core refuses (catalogue 1.30.0)', async (assert) => {
+    const cs = withWall('terrain-check');
+    const refused = refusedBy(cs);
+    const ground = writeTools.call(cs, 'create_terrain', { grid: { origin: [-6, -6], step: 6, rows: TERRAIN_ROWS }, points: null, triangles: null, name: 'Ground' });
+    assert.ok(ground.ok && ground.ref === 'new-2', JSON.stringify(ground));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[2]), JSON.stringify({ tool: 'create_terrain', grid: { origin: [-6, -6], step: 6, rows: TERRAIN_ROWS }, points: null, triangles: null, name: 'Ground' }), 'the catalogue\'s first example');
+    const knoll = { points: [[30, 0, 0.5], [40, 0, 0.8], [40, 10, 1.2], [30, 10, 0.9], [35, 5, 1.4]], triangles: [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]] };
+    assert.ok(writeTools.call(cs, 'create_terrain', Object.assign({ grid: null, name: 'Surveyed knoll' }, knoll)).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[3]), JSON.stringify(Object.assign({ tool: 'create_terrain', grid: null }, knoll, { name: 'Surveyed knoll' })), 'the catalogue\'s second example');
+    assert.ok(writeTools.call(cs, 'create_terrain', { grid: { origin: [0, 0], step: 1, rows: [[0, 0], [null, 0]] } }).ok && cs.ops[4].name === null, 'three heights of a square make one triangle');
+    let ops = cs.ops.length;
+    const grid = (rows, more) => ({ grid: Object.assign({ origin: [0, 0], step: 1, rows }, more || {}) });
+    for (const [args, words] of [[{}, 'give a grid'], [Object.assign(grid([[0, 0], [0, 0]]), { points: knoll.points }), 'not both'],
+      [{ grid: [1, 2] }, 'grid must be {origin'], [grid([[0, 0], [0, 0]], { origin: [0] }), 'origin must be [x, y]'], [grid([[0, 0], [0, 0]], { step: 0 }), 'greater than zero'],
+      [grid([[0, 0], [0, 0]], { step: 101 }), 'at most 100 m'], [grid([[0, 0]]), 'at least two rows'], [grid([[0], [0]]), 'as many heights, at least two'],
+      [grid([[0, 0, 0], [0, 0]]), 'as many heights'], [grid([[0, 'high'], [0, 0]]), 'a height must be a number'], [grid([[0, null], [null, 0]]), 'make no triangle'],
+      [grid(Array.from({ length: 2 }, () => new Array(50001).fill(0))), 'at most 100000 points'],
+      [{ points: knoll.points }, 'give a grid'], [{ points: knoll.points.slice(0, 2), triangles: [[0, 1, 0]] }, 'at least three [x, y, z]'],
+      [{ points: [[0, 0], [1, 0, 0], [0, 1, 0]], triangles: [[0, 1, 2]] }, 'each point must be [x, y, z]'],
+      [{ points: knoll.points, triangles: [[0, 1, 5]] }, 'three indices of points from 0 to 4'], [{ points: knoll.points, triangles: [[0, 1, 1.5]] }, 'three indices'],
+      [{ points: [[0, 0, 0], [1, 0, 1], [2, 0, 2]], triangles: [[0, 1, 2]] }, 'stands on edge seen from above']]) {
+      assert.ok(refused('create_terrain', args).includes(words), `${words}: ${refused('create_terrain', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    const cut = writeTools.call(cs, 'cut_terrain', { id: 'new-2', outline: [[0, 0], [12, 0], [12, 8], [0, 8], [0, 0]], level: null });
+    assert.ok(cut.ok && !cut.ref && cs.refs === 4, 'a change without a ref: ' + JSON.stringify(cut));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'cut_terrain', id: 'new-2', outline: [[0, 0], [12, 0], [12, 8], [0, 8]], level: null }), 'the catalogue\'s first example, the closing corner dropped');
+    assert.ok(writeTools.call(cs, 'cut_terrain', { id: GUID, outline: [[33, 3], [37, 3], [37, 7], [33, 7]], level: 1 }).ok && cs.ops[ops + 1].level === 1, 'a terrain of the model laid flat');
+    ops = cs.ops.length;
+    for (const [args, words] of [[{ outline: [[0, 0], [1, 0], [1, 1]] }, 'id is required'], [{ id: 'new-1', outline: [[0, 0], [1, 0], [1, 1]] }, 'new-1 is not a terrain'],
+      [{ id: 'new-9', outline: [[0, 0], [1, 0], [1, 1]] }, 'not a ref'], [{ id: 'new-2' }, 'outline must be at least three'], [{ id: 'new-2', outline: [[0, 0], [1, 0]] }, 'outline must be at least three'],
+      [{ id: 'new-2', outline: [[0, 0], [2, 2], [2, 0], [0, 2]] }, 'crosses itself'], [{ id: 'new-2', outline: [[0, 0], [1, 0], [2, 0]] }, 'crosses itself'],
+      [{ id: 'new-2', outline: [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]] }, 'encloses no area'], [{ id: 'new-2', outline: [[0, 0], [1, 0], [1, 1]], level: 'flat' }, 'level must be a number'],
+      [{ id: 'new-2', outline: Array.from({ length: 501 }, (_, i) => [Math.cos(i / 80), Math.sin(i / 80)]) }, 'at most 500']]) {
+      assert.ok(refused('cut_terrain', args).includes(words), `${words}: ${refused('cut_terrain', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai class: create_building, a storey\'s building, create_existing_building and create_property_line are checked as the core checks them, with a ref each (catalogue 1.30.0)', async (assert) => {
+    const cs = withWall('site-check');
+    const refused = refusedBy(cs);
+    const garage = writeTools.call(cs, 'create_building', { name: ' Garage ', long_name: 'Garage and store', description: null, at: [20, 2], elevation: -0.3, rotation: 90 });
+    assert.ok(garage.ok && garage.ref === 'new-2', JSON.stringify(garage));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[2]), JSON.stringify({ tool: 'create_building', name: 'Garage', long_name: 'Garage and store', description: null, at: [20, 2], elevation: -0.3, rotation: 90 }), 'the catalogue\'s example');
+    assert.ok(writeTools.call(cs, 'create_building', { name: 'Hus B' }).ok && JSON.stringify(writeTools.toWheel(cs)[3]) === JSON.stringify({ tool: 'create_building', name: 'Hus B', long_name: null, description: null, at: null, elevation: null, rotation: null }), 'every field, null when not given');
+    let ops = cs.ops.length;
+    for (const [args, words] of [[{}, 'a building needs a name'], [{ name: '  ' }, 'a building needs a name'], [{ name: 'Hus/B' }, 'cannot have a slash'],
+      [{ name: 'garage' }, 'makes a building named garage already'], [{ name: 'C', at: [1] }, 'at must be [x, y]'], [{ name: 'C', elevation: 201 }, 'at most 200 m above or below'],
+      [{ name: 'C', rotation: 'north' }, 'rotation must be a number (degrees)']]) {
+      assert.ok(refused('create_building', args).includes(words), `${words}: ${refused('create_building', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // The storeys of a building: by its ref, its id, its GlobalId or its name, on the step only when given.
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 1', elevation: 0 }], grid: null, building: 'new-2' }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'create_storeys_and_grid', storeys: [{ name: 'Plan 1', elevation: 0 }], grid: null, building: 'new-2' }), 'the building\'s ref');
+    for (const building of [7, GUID, 'Testhuset']) assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 2', elevation: 3 }], building }).ok && cs.ops[cs.ops.length - 1].building === building, 'building ' + building);
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 3', elevation: 6 }], building: null }).ok && !('building' in cs.ops[cs.ops.length - 1]), 'without a building, as before');
+    assert.ok(writeTools.call(cs, 'create_wall', { storey: 'Garage/Plan 1', start: [0, 0], end: [4, 0], thickness: 0.2, height: 2.5 }).ok, 'a storey named building/storey');
+    // An existing building: a volume of its own building, or in the site.
+    const neighbour = writeTools.call(cs, 'create_existing_building', { name: "Neighbour's house", outline: [[-5, 11], [-1, 11], [-1, 16], [-5, 16]], base: null, height: 6.5, top: null, status: null, building: null });
+    assert.ok(neighbour.ok && neighbour.ref === 'new-5', JSON.stringify(neighbour));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[cs.ops.length - 1]), JSON.stringify({ tool: 'create_existing_building', name: "Neighbour's house", outline: [[-5, 11], [-1, 11], [-1, 16], [-5, 16]], base: null, height: 6.5, top: null, status: null, building: null }), 'the catalogue\'s first example');
+    assert.ok(writeTools.call(cs, 'create_existing_building', { name: 'Old shed', outline: [[14, 10], [17, 10], [17, 12.5], [14, 12.5]], base: 0.4, top: 3, status: 'demolish', building: false }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[cs.ops.length - 1]), JSON.stringify({ tool: 'create_existing_building', name: 'Old shed', outline: [[14, 10], [17, 10], [17, 12.5], [14, 12.5]], base: 0.4, height: null, top: 3, status: 'DEMOLISH', building: false }), 'the catalogue\'s second example, the status in capitals');
+    assert.ok(writeTools.call(cs, 'create_existing_building', { name: 'Old/shed', outline: [[0, 0], [1, 0], [1, 1]], top: 2, building: false }).ok, 'a slash in the name of a volume in the site');
+    assert.ok(writeTools.call(cs, 'create_existing_building', { name: 'Old shed', outline: [[0, 0], [1, 0], [1, 1]], height: 2 }).ok, 'a building of the name of a volume in the site');
+    ops = cs.ops.length;
+    const box = [[0, 0], [4, 0], [4, 3], [0, 3]];
+    for (const [args, words] of [[{ outline: box, height: 3 }, 'an existing building needs a name'], [{ name: 'Hus/C', outline: box, height: 3 }, 'cannot have a slash'],
+      [{ name: 'GARAGE', outline: box, height: 3 }, 'makes a building named GARAGE already'], [{ name: "neighbour's house", outline: box, height: 3 }, 'already'],
+      [{ name: 'C', outline: box, height: 3, building: 'yes' }, 'building is true'], [{ name: 'C', height: 3 }, 'outline must be at least three'],
+      [{ name: 'C', outline: [[0, 0], [4, 3], [4, 0], [0, 3]], height: 3 }, 'crosses itself'], [{ name: 'C', outline: [[0, 0], [0.05, 0], [0.05, 0.05], [0, 0.05]], height: 3 }, 'encloses no area'],
+      [{ name: 'C', outline: box }, 'give height'], [{ name: 'C', outline: box, height: 3, top: 3 }, 'give height'], [{ name: 'C', outline: box, height: 0 }, 'greater than zero'],
+      [{ name: 'C', outline: box, height: 0.05 }, '0.1 to 200 m high'], [{ name: 'C', outline: box, height: 201 }, '0.1 to 200 m high'],
+      [{ name: 'C', outline: box, base: 2, top: 2.05 }, '0.1 to 200 m high'], [{ name: 'C', outline: box, base: -201, height: 3 }, 'base must be at most 200 m'],
+      [{ name: 'C', outline: box, top: 401 }, 'top must be -200 to 400 m'], [{ name: 'C', outline: box, height: 3, status: 'OLD' }, 'status must be NEW, EXISTING, DEMOLISH, TEMPORARY']]) {
+      assert.ok(refused('create_existing_building', args).includes(words), `${words}: ${refused('create_existing_building', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    for (const [args, words] of [[{ storeys: [{ name: 'Plan 4' }], building: 'new-5' }, 'the volume of an existing building'], [{ storeys: [{ name: 'Plan 4' }], building: 'new-1' }, 'building new-1 is not a building'],
+      [{ storeys: [{ name: 'Plan 4' }], building: 'new-99' }, 'not a ref'], [{ storeys: [{ name: 'Plan 4' }], building: 0 }, 'building must hold'], [{ storeys: [{ name: 'Plan 4' }], building: true }, 'building is a building\'s name']]) {
+      assert.ok(refused('create_storeys_and_grid', args).includes(words), `${words}: ${refused('create_storeys_and_grid', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // The plot's lines.
+    const boundary = writeTools.call(cs, 'create_property_line', { outline: PLOT, points: null, kind: 'boundary', name: null, land_id: 'Exampleton 1:1' });
+    assert.ok(boundary.ok && boundary.ref === 'new-9', JSON.stringify(boundary));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'create_property_line', outline: PLOT, points: null, kind: 'boundary', name: null, land_id: 'Exampleton 1:1' }), 'the catalogue\'s first example');
+    assert.ok(writeTools.call(cs, 'create_property_line', { outline: null, points: [[-8, -2], [24, -2]], kind: 'SETBACK', name: 'Building line, street', land_id: null }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops + 1]), JSON.stringify({ tool: 'create_property_line', outline: null, points: [[-8, -2], [24, -2]], kind: 'setback', name: 'Building line, street', land_id: null }), 'the catalogue\'s second example');
+    assert.ok(writeTools.call(cs, 'create_property_line', { points: [[0, 0], [0, 0.01]] }).ok && cs.ops[ops + 2].kind === null, 'the boundary by default, min_wall_length long');
+    ops = cs.ops.length;
+    for (const [args, words] of [[{}, 'one of them'], [{ outline: PLOT, points: [[0, 0], [1, 0]] }, 'one of them'], [{ outline: PLOT, kind: 'fence' }, 'kind must be boundary or setback'],
+      [{ outline: [[0, 0], [1, 0]] }, 'outline must be at least three'], [{ points: [[0, 0]] }, 'points must be at least two'], [{ points: [[0, 0], [1]] }, 'points must be [x, y]'],
+      [{ points: [[0, 0], [1, 0], [1, 0], [2, 0]] }, 'two points in a row are the same'], [{ outline: [[0, 0], [1, 0], [1, 0], [1, 1]] }, 'two points in a row are the same'],
+      [{ points: [[0, 0], [2, 2], [2, 0], [0, 2]] }, 'the line crosses itself'], [{ points: [[0, 0], [2, 0], [1, 0]] }, 'the line crosses itself'], [{ points: [[0, 0], [0.005, 0]] }, 'shorter than 0.01 m'],
+      [{ outline: [[0, 0], [2, 2], [2, 0], [0, 2]] }, 'the outline crosses itself'], [{ outline: [[0, 0], [0.05, 0], [0.05, 0.05]] }, 'encloses no area'],
+      [{ points: Array.from({ length: 501 }, (_, i) => [i, 0]) }, 'at most 500 corners']]) {
+      assert.ok(refused('create_property_line', args).includes(words), `${words}: ${refused('create_property_line', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // A terrain's ref, a building's and a plot line's name no slab and no element to make a type of.
+    writeTools.call(cs, 'create_terrain', { grid: { origin: [0, 0], step: 1, rows: [[0, 0], [0, 0]] } });  // new-12
+    assert.ok(refused('create_slab_opening', { slab_id: 'new-12', at: [0, 0], width: 1, length: 1 }).includes('is not a slab'), 'a terrain is no slab');
+    assert.ok(refused('define_type_from_element', { id: 'new-2' }).includes('not a building element') && refused('define_type_from_element', { id: 'new-9' }).includes('not a building element'), 'a building and a plot line are no elements');
+    // dm_changeset's refs shifted, and the building named by its GlobalId for a server; a name and create_existing_building's flag stay.
+    assert.equal(JSON.stringify(writeTools.rebase({ storeys: [], building: 'new-1' }, 3)), JSON.stringify({ storeys: [], building: 'new-4' }), 'dm_changeset\'s building shifted');
+    assert.equal(JSON.stringify(writeTools.rebase({ storeys: [], building: 'Hus B' }, 3)), JSON.stringify({ storeys: [], building: 'Hus B' }), 'a building\'s name kept');
+    assert.equal(JSON.stringify(writeTools.rebase({ id: 'new-1', outline: [[0, 0], [1, 0], [1, 1]], level: null }, 3)), JSON.stringify({ id: 'new-4', outline: [[0, 0], [1, 0], [1, 1]], level: null }), 'cut_terrain\'s terrain shifted');
+    const swapped = writeTools.withGuids([{ tool: 'create_storeys_and_grid', building: 12 }, { tool: 'create_existing_building', building: false }, { tool: 'create_storeys_and_grid', building: 'Hus B' }, { tool: 'cut_terrain', id: 12 }], (id) => (id === 12 ? GUID : null));
+    assert.deepEqual(swapped.map((op) => op.tool === 'cut_terrain' ? op.id : op.building), [GUID, false, 'Hus B', GUID], 'a building and a terrain named by their GlobalIds for a server');
+    return 'ok';
+  });
+
+  test('ai class: terrains, cuts, buildings, existing buildings and plot lines are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withWall('site-languages');
+    const calls = [['create_terrain', { grid: { origin: [-6, -6], step: 6, rows: TERRAIN_ROWS }, name: 'Mark' }],
+      ['create_terrain', { points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], triangles: [[0, 1, 2]] }],
+      ['cut_terrain', { id: 'new-2', outline: [[0, 0], [12, 0], [12, 8], [0, 8]] }],
+      ['cut_terrain', { id: 'new-2', outline: [[0, 0], [12, 0], [12, 8], [0, 8]], level: 1 }],
+      ['create_building', { name: 'Garage', long_name: 'Garage och förråd', at: [20, 2], elevation: -0.3, rotation: 90 }],
+      ['create_storeys_and_grid', { storeys: [{ name: 'Plan 1', elevation: 0 }], building: 'new-4' }],
+      ['create_existing_building', { name: 'Grannhuset', outline: [[-5, 11], [-1, 11], [-1, 16], [-5, 16]], height: 6.5 }],
+      ['create_existing_building', { name: 'Förrådet', outline: [[14, 10], [17, 10], [17, 12.5], [14, 12.5]], base: 0.4, top: 3, status: 'DEMOLISH', building: false }],
+      ['create_property_line', { outline: PLOT, land_id: 'Exempelby 1:1' }],
+      ['create_property_line', { points: [[-8, -2], [24, -2]], kind: 'setback', name: 'Mot gatan' }]];
+    for (const [name, args] of calls) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        const say = (key, p) => i18n.t(key, p);
+        assert.ok(lines[0].startsWith('new-2') && lines[0].includes('Mark') && lines[0].includes(say('ai.change.create_terrain.grid', { rows: '5', columns: '5', step: '6', x: '-6', y: '-6' })), code + ': ' + lines[0]);
+        assert.ok(lines[1].startsWith('new-3') && lines[1].includes(say('ai.change.create_terrain.points', { points: '3', triangles: '1' })), code + ': ' + lines[1]);
+        assert.equal(lines[2], say('ai.change.cut_terrain', { id: 'new-2', corners: '4' }), code + ': ' + lines[2]);
+        assert.equal(lines[3], say('ai.change.cut_terrain.level', { id: 'new-2', corners: '4', level: '1' }), code + ': ' + lines[3]);
+        assert.ok(lines[4].startsWith('new-4') && lines[4].includes('Garage (Garage och förråd)') && lines[4].includes('(20, 2)') && lines[4].includes('-0.3') && lines[4].endsWith(say('ai.change.create_building.rotation', { angle: '90' })), code + ': ' + lines[4]);
+        assert.ok(lines[5].endsWith(say('ai.change.create_storeys_and_grid.building', { building: 'new-4' })), code + ': ' + lines[5]);
+        assert.ok(lines[6].startsWith('new-5') && lines[6].includes('Grannhuset') && lines[6].includes(say('ai.change.create_existing_building.height', { height: '6.5' }) + say('ai.change.create_existing_building.ground'))
+          && !lines[6].includes(say('ai.change.status.existing')), code + ': ' + lines[6]);
+        assert.ok(lines[7].includes(say('ai.change.create_existing_building.top', { top: '3' }) + say('ai.change.create_existing_building.base', { base: '0.4' }) + say('ai.change.status.demolish'))
+          && lines[7].endsWith(say('ai.change.create_existing_building.site')), code + ': ' + lines[7]);
+        assert.ok(lines[8].startsWith('new-7') && lines[8].includes(say('ai.change.create_property_line.outline', { corners: '4' })) && lines[8].endsWith(say('ai.change.create_property_line.land', { land: 'Exempelby 1:1' })), code + ': ' + lines[8]);
+        assert.ok(lines[9].startsWith('new-8') && lines[9].includes('Mot gatan') && lines[9].includes(say('ai.change.create_property_line.points', { points: '2' })) && lines[9] !== writeTools.describe(Object.assign({}, cs.ops[11], { kind: null })), code + ': ' + lines[9]);
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: Python makes the ground and cuts it under a footprint, adds a building with a storey of its own, a neighbour and a shed to be demolished, and the plot\'s boundary and building line (core 1.34.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'K6-prov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const steps = [['create_terrain', { grid: { origin: [-6, -6], step: 6, rows: TERRAIN_ROWS }, points: null, triangles: null, name: 'Mark' }],  // new-1
+      ['cut_terrain', { id: 'new-1', outline: [[0, 0], [12, 0], [12, 8], [0, 8]], level: null }],
+      ['create_building', { name: 'Hus B', long_name: null, description: null, at: [20, 2], elevation: 0, rotation: 90 }],  // new-2
+      ['create_storeys_and_grid', { storeys: [{ name: 'Plan 1', elevation: 0 }], grid: null, building: 'new-2' }],
+      ['create_wall', { storey: 'Hus B/Plan 1', start: [0, 0], end: [4, 0], thickness: 0.2, height: 2.7, name: 'Vägg B', type: null, partition: null, load_bearing: null, status: null }],  // new-3
+      ['create_existing_building', { name: 'Grannhuset', outline: [[-5, 11], [-1, 11], [-1, 16], [-5, 16]], base: null, height: 6.5, top: null, status: null, building: null }],  // new-4
+      ['create_existing_building', { name: 'Förrådet', outline: [[14, 10], [17, 10], [17, 12.5], [14, 12.5]], base: 0.4, height: null, top: 3, status: 'DEMOLISH', building: false }],  // new-5
+      ['create_property_line', { outline: PLOT, points: null, kind: 'boundary', name: null, land_id: 'Exempelby 1:1' }],  // new-6
+      ['create_property_line', { outline: null, points: [[-8, -2], [24, -2]], kind: 'setback', name: 'Byggnadslinje mot gatan', land_id: null }]];  // new-7
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    assert.equal(cs.refs, 7, 'the refs as the wheel numbers them');
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const errors = (res.report.findings || []).filter((f) => f.level === 'error');
+    assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const byRef = Object.fromEntries((res.report.created || []).filter((e) => e.ref).map((e) => [e.ref, e]));
+    const classes = { 'new-1': 'IfcGeographicElement', 'new-2': 'IfcBuilding', 'new-4': 'IfcBuildingElementProxy', 'new-5': 'IfcBuildingElementProxy', 'new-6': 'IfcAnnotation', 'new-7': 'IfcAnnotation' };
+    assert.deepEqual(Object.keys(classes).map((ref) => byRef[ref] && byRef[ref].ifc_class), Object.values(classes), 'the refs the panel gave: ' + JSON.stringify(res.report.created));
+    assert.ok(byRef['new-3'] && /^IfcWall/.test(byRef['new-3'].ifc_class), 'the wall: ' + JSON.stringify(byRef['new-3']));
+    const text = textOf(res);
+    const lineOf = (id) => (text.match(new RegExp(`^#${id}=([^\\n]*)$`, 'm')) || [])[1] || '';
+    // The ground: a triangulated surface in IFC4, the 4 × 4 squares less the corner without a height and the footprint cut away.
+    const ground = lineOf(byRef['new-1'].id);
+    assert.ok(ground.startsWith('IFCGEOGRAPHICELEMENT(') && ground.endsWith('.TERRAIN.);'), 'the terrain: ' + ground);
+    /** A STEP line's attributes, split at its top level. @param {string} s */
+    const args = (s) => { const body = s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')); const out = []; let depth = 0; let cur = ''; let quoted = false;
+      for (const c of body) { if (c === "'") quoted = !quoted; if (!quoted && c === '(') depth++; if (!quoted && c === ')') depth--; if (!quoted && !depth && c === ',') { out.push(cur); cur = ''; } else cur += c; }
+      out.push(cur); return out; };
+    const attr = (id, i) => String(args(lineOf(String(id).replace(/[#()]/g, '')))[i] || '');
+    // The terrain's Representation, its one IfcShapeRepresentation and that one's one item.
+    const surface = attr(attr(attr(byRef['new-1'].id, 6), 2), 3).replace(/[#()]/g, '');
+    assert.ok(lineOf(surface).startsWith('IFCTRIANGULATEDFACESET(') && attr(surface, 2) === '.F.', 'an open triangulated surface: ' + lineOf(surface).slice(0, 80));
+    const triangles = (attr(surface, 3).match(/\(\d+,\d+,\d+\)/g) || []).length;
+    assert.ok(triangles > 0 && triangles !== 30, 'the ground cut under the footprint, not the grid\'s 30 triangles: ' + triangles);
+    // The building with its storey, whose wall is contained in it, not in Testhuset's Plan 1.
+    const house = byRef['new-2'].id;
+    const storey = (text.match(new RegExp(`=IFCRELAGGREGATES\\([^\\n]*,#${house},\\(#(\\d+)\\)\\);`)) || [])[1];
+    assert.ok(storey && lineOf(storey).startsWith('IFCBUILDINGSTOREY(') && lineOf(storey).includes("'Plan 1'"), 'Hus B\'s Plan 1: ' + lineOf(storey || 0));
+    assert.ok(new RegExp(`=IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^\\n]*\\([^)]*#${byRef['new-3'].id}\\b[^)]*\\),#${storey}\\);`).test(text), 'the wall in Hus B/Plan 1');
+    // The neighbour in a building of its own, the shed in the site, each with its status.
+    const neighbour = byRef['new-4'].id; const shed = byRef['new-5'].id;
+    const holder = (text.match(new RegExp(`=IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^\\n]*\\(#${neighbour}\\),#(\\d+)\\);`)) || [])[1];
+    assert.ok(holder && lineOf(holder).startsWith('IFCBUILDING(') && lineOf(holder).includes("'Grannhuset'"), 'the neighbour in its building: ' + lineOf(holder || 0));
+    const site = (text.match(new RegExp(`=IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^\\n]*\\([^)]*#${shed}\\b[^)]*\\),#(\\d+)\\);`)) || [])[1];
+    assert.ok(site && lineOf(site).startsWith('IFCSITE('), 'the shed in the site: ' + lineOf(site || 0));
+    assert.ok(/IFC\w+\('EXISTING'\)/.test(text) && /IFC\w+\('DEMOLISH'\)/.test(text), 'the statuses EXISTING and DEMOLISH');
+    // The plot's lines: annotations in the site, with ObjectType, and the land register's designation on the site.
+    assert.ok(lineOf(byRef['new-6'].id).startsWith('IFCANNOTATION(') && lineOf(byRef['new-6'].id).includes("'PROPERTYLINE'"), 'the boundary: ' + lineOf(byRef['new-6'].id));
+    assert.ok(lineOf(byRef['new-7'].id).includes("'SETBACK'") && lineOf(byRef['new-7'].id).includes('Byggnadslinje mot gatan'), 'the building line: ' + lineOf(byRef['new-7'].id));
+    assert.ok(/IFCPROPERTYSINGLEVALUE\('LandID',\$,IFCIDENTIFIER\('Exempelby 1:1'\)/.test(text) || /'LandID'[^\n]*'Exempelby 1:1'/.test(text), 'the land register\'s designation');
+    assert.ok(/=IFCGEOMETRICREPRESENTATIONSUBCONTEXT\('Annotation','Plan',/.test(text), 'the plan\'s Annotation context');
+    // Deleting the neighbour takes its building, now empty, with it.
+    const gone = writeTools.create(meta.id);
+    for (const [name, args] of [steps[5], ['delete_elements', { ids: ['new-1'], confirm: true }]]) assert.ok(writeTools.call(gone, name, args).ok, name);
+    const after = textOf(await ifcOps.previewChangeset(meta.id, writeTools.toWheel(gone)));
+    assert.ok(!/=IFCBUILDING\([^\n]*'Grannhuset'/.test(after) && /=IFCBUILDING\(/.test(after), 'the empty building gone with its volume, Testhuset left');
+    return `terrain #${byRef['new-1'].id} (${triangles} triangles), building #${house}, neighbour #${neighbour}, boundary #${byRef['new-6'].id}`;
   }, 900000);
 
   test('ai class: cleanup', async () => {

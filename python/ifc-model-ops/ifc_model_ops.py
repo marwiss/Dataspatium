@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.33.0"
+__version__ = "1.34.0"
 
 
 class ModelOpsError(Exception):
@@ -665,6 +665,75 @@ def _cs_unit_in(value):
     return m.group(1), m.group(2)
 
 
+def _terrain_number(v):
+    """Whether v is a finite number of JSON (not a boolean)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _terrain_plane(a, b, c):
+    """The height z(x, y) on the plane through the points a, b and c (x, y, z), which do not lie on a line seen from above."""
+    d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    def z(x, y):
+        u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d
+        v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d
+        return a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+    return z
+
+
+def _terrain_ears(ring):
+    """A simple polygon's corners (x, y, ...), counter-clockwise, as triangles of their indices, counter-clockwise, by cutting off ears:
+    a corner that turns left and whose triangle holds no other corner, not even on its edges, so that a corner lying on a straight
+    stretch (where the polygon meets a neighbouring piece) stays a corner of the triangles. A polygon without such an ear is refused."""
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    tol = 1e-12 * max(max(xs) - min(xs), max(ys) - min(ys), 1e-300) ** 2
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    def holds(p, a, b, c):
+        return cross(a, b, p) >= -tol and cross(b, c, p) >= -tol and cross(c, a, p) >= -tol
+
+    idx, out = list(range(len(ring))), []
+    while len(idx) > 3:
+        n = len(idx)
+        for m in range(n):
+            p, v, q = idx[m - 1], idx[m], idx[(m + 1) % n]
+            if cross(ring[p], ring[v], ring[q]) <= tol:
+                continue
+            if any(holds(ring[r], ring[p], ring[v], ring[q]) for r in idx if r not in (p, v, q)):
+                continue
+            out.append((p, v, q))
+            idx.pop(m)
+            break
+        else:
+            raise DataspatiumError("a piece of the terrain along the outline cannot be split into triangles; simplify the outline")
+    if cross(ring[idx[0]], ring[idx[1]], ring[idx[2]]) > tol:
+        out.append(tuple(idx))
+    return out
+
+
+def _terrain_ring(corners, idx, loose, eps):
+    """A triangle's corners (counter-clockwise, with their indices idx) and the points of loose ({index: (x, y, z)}) that lie on its
+    edges between the corners, in order round it, as indices; None when none does."""
+    ring, hit = [], False
+    xs, ys = [p[0] for p in corners], [p[1] for p in corners]
+    near = [(i, p) for i, p in loose.items() if i not in idx and min(xs) - eps <= p[0] <= max(xs) + eps and min(ys) - eps <= p[1] <= max(ys) + eps]
+    for m in range(3):
+        a, b = corners[m], corners[(m + 1) % 3]
+        ring.append(idx[m])
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy)
+        on = []
+        for i, p in near:
+            t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (length * length)
+            if 1e-9 < t < 1 - 1e-9 and abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / length <= eps:
+                on.append((t, i))
+        ring += [i for _, i in sorted(on)]
+        hit = hit or bool(on)
+    return ring if hit else None
+
+
 class _ChangeSet:
     """Applies a change set to an IfcOpenShell model and reports what it created, changed and deleted.
 
@@ -1067,9 +1136,47 @@ class _ChangeSet:
             (space_values: GrossFloorArea and NetFloorArea alike, GrossPerimeter along the faces); before, the outline and the gross
             quantities followed the axes. The topology still reads the axes; fit_spaces fits a space to the faces again, also one
             drawn to the axes before.
+
+    Since 1.34.0 (catalogue 1.30.0; phase K5 of the course rebuild: the site and its terrain, the course's sections 126 to 130 and 135),
+    new operations:
+
+        create_terrain {grid: {origin, step, rows}, points, triangles, name}
+            the site's ground, an IfcGeographicElement TERRAIN with a ref contained in the IfcSite and placed so that its coordinates are
+            the project's (terrain_frame): a grid of heights (rows along y from the origin, heights along x, null where there is none;
+            two triangles a square) or points with triangles (terrain_input), as an IfcTriangulatedIrregularNetwork in IFC 4.3 (each
+            triangle counter-clockwise from above, flagged 0) and an open IfcTriangulatedFaceSet in IFC4 (terrain_item), within
+            MAX_TERRAIN_POINTS and MAX_TERRAIN_TRIANGLES. IFC2X3 has neither and is refused.
+        cut_terrain {id, outline, level}
+            the terrain under an outline in the project's plan, in place: the triangles it crosses split along it on their own planes
+            and their neighbours divided at the new points, so that the surface stays closed (terrain_split, _terrain_ears); level null
+            flags the ground inside -2, a void, in IFC 4.3 and leaves it out in IFC4, and a level lays it flat at that height.
+        create_building {name, long_name, description, at, elevation, rotation}
+            an IfcBuilding with a ref aggregated in the site, its origin at `at` and `elevation` in the project's coordinates and turned
+            `rotation` degrees (project_placement); its name is unique among the buildings and has no slash.
+        create_existing_building {name, outline, base, height, top, status, building}
+            a building that stands already as a simple volume: an IfcBuildingElementProxy with a ref, the outline extruded from base
+            (null: the lowest height of the terrain at its corners, existing_base) to base + height or top, all in the project's
+            coordinates, its status (null: EXISTING) in Pset_BuildingElementProxyCommon.Status (IFC2X3's set has none: a note) and
+            Qto_BuildingElementProxyQuantities; contained in an IfcBuilding of its own of the name (building true or null) or in the
+            site. delete_elements takes a building left with nothing in it along with the element it held.
+        create_property_line {outline | points, kind, name, land_id}
+            the plot's boundary (kind boundary, ObjectType PROPERTYLINE) or a setback line (SETBACK), decision B-146: an IfcAnnotation
+            with a ref contained in the site, PredefinedType SURVEY in IFC 4.3, its 'Annotation' Curve2D polyline (closed for outline,
+            open for points) in the Plan context's 'Annotation' sub-context (plan_annotation_context, which gives a new Plan context
+            the model context's map conversion, GRF001); the site keeps no shape (SPS008), and land_id goes to its
+            Pset_LandRegistration.LandID (IFC2X3: a note).
+    and new fields:
+        create_storeys_and_grid {..., building}
+            the building the storeys go into (building_named: a name, GlobalId, STEP id or ref; null the first, as before); a storey of
+            that name in it is the one that exists.
+    and a changed behaviour:
+        storey
+            the storey an operation names: a name that storeys of two buildings have is refused, and building/storey or the storey's
+            GlobalId names one; without a name, the lowest of the first building that has storeys. A space's default height and a
+            slab's IsExternal look at the storeys of its own building (storeys_beside).
     """
 
-    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "create_footings", "create_assembly", "array_elements", "create_coverings", "create_slab_opening", "define_type_from_element", "create_separation_line")
+    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "create_footings", "create_assembly", "array_elements", "create_coverings", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -1248,19 +1355,89 @@ class _ChangeSet:
         return [self.entity(x) for x in ids]
 
     def storey(self, name, top=False):
-        """A storey by its name; without one the lowest, or with top the highest."""
+        """A storey by its name; without one the lowest, or with top the highest. Since 1.34.0 a model may hold more than one building
+        (create_building): a name is looked for among all the storeys, and a name that storeys of two buildings have is refused, to
+        be given as "building/storey" (the building's name, a slash and the storey's) or as the storey's GlobalId, which are taken
+        too; without a name the storey is the lowest (or highest) of the first building that has storeys."""
         storeys = self.m.by_type("IfcBuildingStorey")
         if not storeys:
             raise DataspatiumError("the model has no storey; create one with create_storeys_and_grid first")
         if name is None or str(name).strip() == "":
-            ordered = sorted(storeys, key=lambda s: _topo_elevation(s, self.scale))  # IFC4.3's storeys have their height in the placement
+            pool = next((own for own in (self.storeys_of(b) for b in self.m.by_type("IfcBuilding")) if own), storeys)
+            ordered = sorted(pool, key=lambda s: _topo_elevation(s, self.scale))  # IFC4.3's storeys have their height in the placement
             return ordered[-1] if top else ordered[0]
+        text = str(name)
+        if len(text) == 22 and self.GUID_CHARS.issuperset(text):
+            try:
+                e = self.m.by_guid(text)
+            except Exception:
+                e = None
+            if e is not None and e.is_a("IfcBuildingStorey"):
+                return e
+
+        def same(a, b, exact):
+            a, b = str(a or "").strip(), str(b or "").strip()
+            return a == b if exact else a.lower() == b.lower()
         for exact in (True, False):
-            for s in storeys:
-                a, b = str(s.Name or ""), str(name)
-                if (a == b) if exact else (a.lower() == b.lower()):
-                    return s
-        raise DataspatiumError("no storey named %r; the storeys are %s" % (name, ", ".join(str(s.Name) for s in storeys)))
+            found = [s for s in storeys if same(s.Name, text, exact)]
+            owners = {}
+            for s in found:
+                owners.setdefault(self.building_of(s), s)
+            if len(owners) > 1:
+                raise DataspatiumError("storeys of %d buildings are named %r; give the storey as building/storey (%s) or by its GlobalId"
+                                       % (len(owners), text, ", ".join("%s/%s" % (_ifc_text(b.Name) if b is not None else "?", _ifc_text(s.Name)) for b, s in owners.items())))
+            if found:
+                return found[0]
+        for exact in (True, False):
+            for k in [k for k, c in enumerate(text) if c == "/"]:
+                for b in self.m.by_type("IfcBuilding"):
+                    if same(b.Name, text[:k], exact):
+                        for s in self.storeys_of(b):
+                            if same(s.Name, text[k + 1:], exact):
+                                return s
+        raise DataspatiumError("no storey named %r; the storeys are %s" % (name, ", ".join(self.storey_label(s) for s in storeys)))
+
+    def building_of(self, storey):
+        """The IfcBuilding a storey (or a part of one) is aggregated in, or None."""
+        e = storey
+        for _ in range(8):
+            e = next((r.RelatingObject for r in (getattr(e, "Decomposes", None) or ()) if r.is_a("IfcRelAggregates")), None)
+            if e is None or e.is_a("IfcBuilding"):
+                return e
+        return None
+
+    def storeys_of(self, building):
+        """The storeys of a building, in the file's order."""
+        return [s for s in self.m.by_type("IfcBuildingStorey") if self.building_of(s) == building]
+
+    def storeys_beside(self, storey):
+        """The storeys of the storey's building (all the model's when it is in none), which its height is measured against."""
+        b = self.building_of(storey)
+        return self.storeys_of(b) if b is not None else self.m.by_type("IfcBuildingStorey")
+
+    def storey_label(self, s):
+        """A storey's name, after its building's when the model has more than one building."""
+        if len(self.m.by_type("IfcBuilding")) > 1 and self.building_of(s) is not None:
+            return "%s/%s" % (_ifc_text(self.building_of(s).Name), _ifc_text(s.Name))
+        return str(s.Name)
+
+    def building_named(self, given):
+        """create_storeys_and_grid's building: an IfcBuilding by its name, GlobalId, STEP id or ref; null is the model's first
+        building, made under the site when it has none (building)."""
+        if given is None or str(given).strip() == "":
+            return self.building()
+        text = str(given).strip()
+        if isinstance(given, int) or text in self.refs or (len(text) == 22 and self.GUID_CHARS.issuperset(text) and not text.isdigit()):
+            e = self.entity(given)
+            if not e.is_a("IfcBuilding"):
+                raise DataspatiumError("building must name a building (IfcBuilding), not %s #%d" % (e.is_a(), e.id()))
+            return e
+        buildings = self.m.by_type("IfcBuilding")
+        for exact in (True, False):
+            found = [b for b in buildings if (str(b.Name or "") == text if exact else str(b.Name or "").lower() == text.lower())]
+            if found:
+                return found[0]
+        raise DataspatiumError("no building named %r; the buildings are %s" % (text, ", ".join(str(b.Name) for b in buildings) or "none"))
 
     def container(self, e):
         import ifcopenshell.util.element as el
@@ -1531,12 +1708,12 @@ class _ChangeSet:
         grid = op.get("grid")
         if not storeys and not grid:
             raise DataspatiumError("give storeys, a grid or both")
-        building = self.building()
+        if any(not isinstance(s, dict) or not str(s.get("name") or "").strip() for s in storeys):
+            raise DataspatiumError("every storey needs a name")
+        building = self.building_named(op.get("building"))  # catalogue 1.30.0: the building the storeys go into
         made = []
         for s in storeys:
-            if not isinstance(s, dict) or not str(s.get("name") or "").strip():
-                raise DataspatiumError("every storey needs a name")
-            existing = [x for x in self.m.by_type("IfcBuildingStorey") if str(x.Name or "") == str(s["name"])]
+            existing = [x for x in self.storeys_of(building) if str(x.Name or "") == str(s["name"])]
             if existing:
                 self.storey_texts(existing[0], s, touch=True)
                 made.append(existing[0])
@@ -2480,7 +2657,7 @@ class _ChangeSet:
             kind = str(getattr(slab, "PredefinedType", None) or "")
         if kind == "ROOF" or (floor and kind == "BASESLAB"):
             return True
-        levels = [_topo_elevation(s, self.scale) for s in self.m.by_type("IfcBuildingStorey")]
+        levels = [_topo_elevation(s, self.scale) for s in self.storeys_beside(storey)]
         z = _topo_elevation(storey, self.scale)
         return z <= min(levels) + 1e-6 if floor else z >= max(levels) - 1e-6
 
@@ -2711,7 +2888,7 @@ class _ChangeSet:
     def storey_height(self, storey):
         """The default height of a storey's spaces in metres: up to the next storey, else to the top of its walls, else 3."""
         z = _topo_elevation(storey, self.scale)
-        above = sorted(e for e in (_topo_elevation(s, self.scale) for s in self.m.by_type("IfcBuildingStorey")) if e > z + 1e-6)
+        above = sorted(e for e in (_topo_elevation(s, self.scale) for s in self.storeys_beside(storey)) if e > z + 1e-6)
         if above:
             return above[0] - z
         top = self.wall_extent(storey)[1]
@@ -6010,7 +6187,7 @@ class _ChangeSet:
             raise DataspatiumError("deleting needs confirm: true, which the person gives")
         targets = self.elements(op)
         ids = {e.id() for e in targets}
-        left = []  # ids of placements and IFC2X3 covering relationships the deleted products used, for afterwards
+        left, holders = [], {}  # ids of placements and IFC2X3 covering relationships the deleted products used, for afterwards
         for e in targets:
             fillings = []
             for rel in (getattr(e, "HasOpenings", None) or ()):
@@ -6032,8 +6209,19 @@ class _ChangeSet:
                         self.touch(v.RelatingBuildingElement)  # the host's net quantities without the opening (1.33.0)
                 left += [x.id() for x in [getattr(f, "ObjectPlacement", None)] + list(self.m.get_inverse(f))
                          if x is not None and (x.is_a("IfcObjectPlacement") or x.is_a("IfcRelCoversBldgElements") or x.is_a("IfcRelCoversSpaces"))]
+                holder = self.container(f)
+                if holder is not None and holder.is_a("IfcBuilding"):
+                    holders[holder.id()] = (holder, e)
                 ifcopenshell.api.root.remove_product(self.m, product=f)  # with its space boundaries (IfcOpenShell's remove_boundary)
-        self.sweep_left(left)
+        for holder, e in holders.values():  # 1.34.0: the building of create_existing_building goes with its volume
+            if not any(r.RelatedElements for r in holder.ContainsElements or ()) and not holder.IsDecomposedBy and holder.id() not in ids:
+                rec = self.record(holder, self.container(holder))
+                rec["with"] = e.id()
+                self.deleted.append(rec)
+                self.changed.pop(holder.id(), None)
+                left.append(holder.ObjectPlacement.id() if holder.ObjectPlacement is not None else 0)
+                ifcopenshell.api.root.remove_product(self.m, product=holder)
+        self.sweep_left([i for i in left if i])
 
     def sweep_left(self, ids):
         """After delete_elements (1.33.0): a placement a deleted product had that nothing uses any more (one that a deleted opening
@@ -6154,6 +6342,503 @@ class _ChangeSet:
                 for key, value in values.items():
                     setattr(conversion, key, value)
                 self.touch(conversion)
+
+    # -- the terrain (1.34.0, phase K5 of the course rebuild: the course's sections 126, 127 and 135)
+    MAX_TERRAIN_POINTS = 100000
+    MAX_TERRAIN_TRIANGLES = 200000
+    MAX_TERRAIN_STEP = 100.0  # metres between a grid's points
+
+    def op_create_terrain(self, op):
+        """The ground of the site (the course's sections 126 and 127): an IfcGeographicElement TERRAIN with a ref, contained in the
+        IfcSite and placed so that its coordinates are the project's (terrain_frame), its 'Body' a triangulated surface of the heights
+        given (terrain_input): an IfcTriangulatedIrregularNetwork in IFC 4.3, IFC's own for a terrain, every triangle counter-clockwise
+        seen from above and flagged 0, and an IfcTriangulatedFaceSet, not closed, in IFC4. IFC2X3 has neither the class nor the
+        geometry and is refused, with what IFC2X3 would take instead."""
+        if self.m.schema == "IFC2X3":
+            raise DataspatiumError("IFC2X3 has no IfcGeographicElement and no triangulated face set: its terrain is the IfcSite's own "
+                                   "'Facetation' surface model, which the core does not write; use IFC4 or IFC 4.3")
+        points, triangles = self.terrain_input(op)
+        site = self.site()
+        e = self.root("IfcGeographicElement", op.get("name") or "Terrain")
+        self.predefined(e, "TERRAIN")
+        e.ObjectPlacement = self.terrain_frame(site)
+        e.Representation = self.m.createIfcProductDefinitionShape(None, None, [self.terrain_representation(points, triangles)])
+        self.contain(e, site)
+        self.register(e, site)
+
+    def terrain_frame(self, site):
+        """A placement relative to the site's whose coordinates are the project's (project_placement)."""
+        return self.project_placement(site.ObjectPlacement, 0.0, 0.0, 0.0)
+
+    def project_placement(self, parent, x, y, z, angle=0.0):
+        """A placement relative to `parent` whose origin lies at (x, y, z) metres in the project's coordinates, its x axis turned angle
+        degrees counter-clockwise from the project's: the parent's own placement turned back, so that it lies there however the
+        parent is placed."""
+        frame = _cs_placement(parent)
+        if frame is None:
+            raise DataspatiumError("the placement of the site cannot be followed; place it with an IfcLocalPlacement")
+        a = math.radians(angle)
+        m = [[math.cos(a), math.sin(a), 0.0], [-math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0], [self.u(x), self.u(y), self.u(z)]]
+        return self.matrix_placement(parent, _cs_compose(_cs_invert(frame), m))
+
+    def terrain_input(self, op):
+        """create_terrain's heights as ([(x, y, z)] in file units, [(i, j, k)] counter-clockwise seen from above, from 0), every point
+        used: a grid {origin: [x, y], step, rows}, its first row at the origin and each next one step further along y, each row's
+        heights step apart along x, a null where the grid has no height, each square of four heights two triangles (a triangle with a
+        null corner left out); or points [[x, y, z]] with triangles [[i, j, k]] of their indices from 0. Everything is checked before
+        anything is made: the limits, the numbers, and that no triangle stands on edge seen from above."""
+        grid, points, triangles = op.get("grid"), op.get("points"), op.get("triangles")
+        if grid is not None and (points is not None or triangles is not None):
+            raise DataspatiumError("give a grid, or points with triangles, not both")
+        if grid is not None:
+            return self.terrain_grid(grid)
+        if points is None or triangles is None:
+            raise DataspatiumError("give a grid {origin, step, rows}, or points [[x, y, z]] with triangles [[i, j, k]]")
+        if not isinstance(points, (list, tuple)) or not isinstance(triangles, (list, tuple)) or len(points) < 3 or not triangles:
+            raise DataspatiumError("points must be at least three [x, y, z] and triangles at least one [i, j, k]")
+        if len(points) > self.MAX_TERRAIN_POINTS or len(triangles) > self.MAX_TERRAIN_TRIANGLES:
+            raise DataspatiumError("a terrain has at most %d points and %d triangles" % (self.MAX_TERRAIN_POINTS, self.MAX_TERRAIN_TRIANGLES))
+        pts = []
+        for p in points:
+            if not isinstance(p, (list, tuple)) or len(p) != 3 or not all(_terrain_number(v) for v in p):
+                raise DataspatiumError("each point must be [x, y, z] in metres")
+            pts.append(tuple(self.u(v) for v in p))
+        tris = []
+        for t in triangles:
+            if (not isinstance(t, (list, tuple)) or len(t) != 3 or not all(isinstance(i, int) and not isinstance(i, bool) for i in t)
+                    or not all(0 <= i < len(pts) for i in t)):
+                raise DataspatiumError("each triangle must be [i, j, k], three indices of points from 0 to %d" % (len(pts) - 1))
+            tris.append(tuple(t))
+        return self.terrain_used(pts, tris)
+
+    def terrain_grid(self, grid):
+        """terrain_input's grid as points and triangles."""
+        if not isinstance(grid, dict):
+            raise DataspatiumError("grid must be {origin: [x, y], step, rows}")
+        x0, y0 = _cs_xy(grid.get("origin"), "grid's origin")
+        step = _cs_num(grid, "step", positive=True)
+        if step > self.MAX_TERRAIN_STEP:
+            raise DataspatiumError("a grid's step is at most %g m" % self.MAX_TERRAIN_STEP)
+        rows = grid.get("rows")
+        if not isinstance(rows, (list, tuple)) or len(rows) < 2 or not all(isinstance(r, (list, tuple)) for r in rows):
+            raise DataspatiumError("rows must be at least two rows of heights")
+        n = len(rows[0])
+        if n < 2 or any(len(r) != n for r in rows):
+            raise DataspatiumError("every row must have as many heights, at least two")
+        if len(rows) * n > self.MAX_TERRAIN_POINTS:
+            raise DataspatiumError("a terrain has at most %d points; this grid has %d" % (self.MAX_TERRAIN_POINTS, len(rows) * n))
+        index, pts = {}, []
+        for i, row in enumerate(rows):
+            for j, z in enumerate(row):
+                if z is None:
+                    continue
+                if not _terrain_number(z):
+                    raise DataspatiumError("a height must be a number of metres, or null where the grid has none")
+                index[i, j] = len(pts)
+                pts.append((self.u(x0 + j * step), self.u(y0 + i * step), self.u(z)))
+        tris = []
+        for i in range(len(rows) - 1):
+            for j in range(n - 1):
+                for a, b, c in (((i, j), (i, j + 1), (i + 1, j + 1)), ((i, j), (i + 1, j + 1), (i + 1, j))):
+                    if a in index and b in index and c in index:
+                        tris.append((index[a], index[b], index[c]))
+        if len(tris) > self.MAX_TERRAIN_TRIANGLES:
+            raise DataspatiumError("a terrain has at most %d triangles; this grid makes %d" % (self.MAX_TERRAIN_TRIANGLES, len(tris)))
+        return self.terrain_used(pts, tris)
+
+    def terrain_used(self, pts, tris):
+        """The points the triangles use, renumbered in their order, and the triangles counter-clockwise seen from above; a triangle that
+        stands on edge seen from above, or none at all, is refused."""
+        if not tris:
+            raise DataspatiumError("the heights make no triangle: a grid needs a square of four heights, or three of a triangle")
+        tiny = self.u(1e-4) ** 2
+        renumber, out_pts, out_tris = {}, [], []
+        for t in tris:
+            a, b, c = (pts[i] for i in t)
+            area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(area) < tiny:
+                raise DataspatiumError("triangle %s stands on edge seen from above (its points lie on a line or coincide)" % list(t))
+            if area < 0:
+                t = (t[0], t[2], t[1])
+            for i in t:
+                if i not in renumber:
+                    renumber[i] = len(out_pts)
+                    out_pts.append(pts[i])
+            out_tris.append(tuple(renumber[i] for i in t))
+        return out_pts, out_tris
+
+    def terrain_representation(self, points, triangles):
+        """The 'Body' Tessellation of a terrain (terrain_item)."""
+        return self.m.createIfcShapeRepresentation(self.body(), "Body", "Tessellation", [self.terrain_item(points, triangles)])
+
+    def terrain_item(self, points, triangles, flags=None):
+        """A terrain's surface: an IfcTriangulatedIrregularNetwork (IFC 4.3, with flags, 0 for every triangle without) or an
+        IfcTriangulatedFaceSet (IFC4) of points in file units and triangles from 0, not closed."""
+        coords = self.m.createIfcCartesianPointList3D([[round(c, 9) + 0.0 for c in p] for p in points])
+        index = [[i + 1 for i in t] for t in triangles]
+        if self.m.schema == "IFC4X3":
+            item = self.m.create_entity("IfcTriangulatedIrregularNetwork", Coordinates=coords, Closed=False, CoordIndex=index,
+                                        Flags=list(flags) if flags is not None else [0] * len(index))
+        else:
+            item = self.m.create_entity("IfcTriangulatedFaceSet", Coordinates=coords, Closed=False, CoordIndex=index)
+        return item
+
+    def terrain_of(self, e):
+        """A terrain cut_terrain changes: an IfcGeographicElement TERRAIN whose 'Body' is one triangulated face set, as
+        (representation, item, points, triangles, flags) in file units, triangles from 0; anything else is refused."""
+        import ifcopenshell.util.element as el
+        if not e.is_a("IfcGeographicElement") or str(el.get_predefined_type(e) or "") != "TERRAIN":
+            raise DataspatiumError("id must name a terrain (IfcGeographicElement TERRAIN), not %s #%d" % (e.is_a(), e.id()))
+        rep = getattr(e, "Representation", None)
+        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
+        if len(items) != 1 or not items[0].is_a("IfcTriangulatedFaceSet") or getattr(items[0], "PnIndex", None):
+            raise DataspatiumError("terrain #%d has no body of one triangulated face set, as create_terrain makes it; it cannot be cut" % e.id())
+        item = items[0]
+        points = [tuple(float(c) for c in p) for p in item.Coordinates.CoordList]
+        triangles = [tuple(int(i) - 1 for i in t) for t in item.CoordIndex]
+        flags = list(getattr(item, "Flags", None) or [0] * len(triangles)) if item.is_a("IfcTriangulatedIrregularNetwork") else [0] * len(triangles)
+        return bodies[0], item, points, triangles, flags
+
+    def op_cut_terrain(self, op):
+        """The ground under a building's footprint (the course's section 135), in place, keeping the terrain's GlobalId: the triangles
+        the outline crosses are split along it (terrain_split), and the ground inside is either taken away (level null) or laid flat
+        at `level`, metres in the project's height. Taken away, the triangles inside are flagged -2 in IFC 4.3, the flag of a void,
+        which IFC's IfcTriangulatedIrregularNetwork gives the ground under a building, and are left out in IFC4. Laid flat, the points
+        inside and on the outline are moved to the level, and the triangles outside reach down or up to it from the ground."""
+        e = self.entity(op.get("id"))
+        rep, item, points, triangles, flags = self.terrain_of(e)
+        frame = _cs_placement(e.ObjectPlacement)
+        if frame is None or abs(frame[2][2] - 1.0) > 1e-9:
+            raise DataspatiumError("terrain #%d is not placed upright; its outline cannot be read in the project's plan" % e.id())
+        outline = op.get("outline")
+        if not isinstance(outline, (list, tuple)) or len(outline) < 3:
+            raise DataspatiumError("outline must be at least three [x, y] points")
+        if len(outline) > self.MAX_OUTLINE:
+            raise DataspatiumError("an outline has at most %d corners" % self.MAX_OUTLINE)
+        back = _cs_invert(frame)
+        local = [tuple(_cs_at(back, [self.u(x), self.u(y), 0.0])[:2]) for x, y in (_cs_xy(p, "outline") for p in outline)]
+        level = op.get("level")
+        if level is not None:
+            if not _terrain_number(level):
+                raise DataspatiumError("level must be a number of metres, or null to take the ground away")
+            level = _cs_at(back, [0.0, 0.0, self.u(level)])[2]
+        points, triangles, flags, inside = self.terrain_split(points, triangles, flags, local)
+        if not inside:
+            raise DataspatiumError("the outline covers none of terrain #%d" % e.id())
+        if level is None and self.m.schema == "IFC4X3":
+            flags = [-2 if k in inside else f for k, f in enumerate(flags)]
+        elif level is None:
+            keep = [k for k in range(len(triangles)) if k not in inside]
+            triangles, flags = [triangles[k] for k in keep], [flags[k] for k in keep]
+            if not triangles:
+                raise DataspatiumError("the outline covers all of terrain #%d; delete it instead" % e.id())
+        else:
+            flat = {i for k in inside for i in triangles[k]}
+            points = [(p[0], p[1], level) if i in flat else p for i, p in enumerate(points)]
+        points, triangles = self.terrain_compact(points, triangles)
+        self.replace_item(rep, item, self.terrain_item(points, triangles, flags))
+        self.touch(e)
+
+    @staticmethod
+    def terrain_compact(points, triangles):
+        """The points the triangles use, renumbered in their order."""
+        renumber, out = {}, []
+        for t in triangles:
+            for i in t:
+                if i not in renumber:
+                    renumber[i] = len(out)
+                    out.append(points[i])
+        return out, [tuple(renumber[i] for i in t) for t in triangles]
+
+    def terrain_split(self, points, triangles, flags, outline):
+        """The triangles split along an outline (in the terrain's plane, file units): each triangle the outline's area crosses becomes
+        triangles of its pieces inside and outside it (_terrain_ears), the new points on the triangle's own plane, so that the surface
+        keeps its shape; a triangle the outline only touches stays, but one with a new point on its edge is fanned from its centre to
+        it, so that the surface stays closed between its triangles. Returns (points, triangles, flags, the indices of the triangles
+        inside). An outline that crosses itself, or lies inside one triangle, is refused."""
+        from shapely.geometry import Polygon
+        from shapely.geometry.polygon import orient
+        poly = Polygon(outline)
+        if not poly.is_valid or poly.area < self.u(0.01) ** 2:
+            raise DataspatiumError("the outline crosses itself or encloses no area")
+        poly = orient(poly, 1.0)
+        eps = self.u(1e-6)
+        keyed = {}
+
+        def key(x, y):
+            return (round(x / eps), round(y / eps))
+
+        pts = list(points)
+        for i, p in enumerate(pts):
+            keyed.setdefault(key(p[0], p[1]), i)
+
+        def at(x, y, plane):
+            k = key(x, y)
+            if k not in keyed:
+                keyed[k] = len(pts)
+                pts.append((x, y, plane(x, y)))
+            return keyed[k]
+
+        bx0, by0, bx1, by1 = poly.bounds
+        out_tris, out_flags, inside, touched, added = [], [], set(), [], set()
+        for k, t in enumerate(triangles):
+            a, b, c = (pts[i] for i in t)
+            if max(a[0], b[0], c[0]) < bx0 - eps or min(a[0], b[0], c[0]) > bx1 + eps or max(a[1], b[1], c[1]) < by0 - eps or min(a[1], b[1], c[1]) > by1 + eps:
+                out_tris.append(t)
+                out_flags.append(flags[k])
+                continue
+            tri = Polygon([a[:2], b[:2], c[:2]])
+            common = tri.intersection(poly).area
+            if common < tri.area * 1e-9:
+                touched.append(len(out_tris))
+                out_tris.append(t)
+                out_flags.append(flags[k])
+                continue
+            if tri.area - common < tri.area * 1e-9:
+                inside.add(len(out_tris))
+                out_tris.append(t)
+                out_flags.append(flags[k])
+                continue
+            plane = _terrain_plane(a, b, c)
+            for piece, within in ((tri.intersection(poly), True), (tri.difference(poly), False)):
+                for part in getattr(piece, "geoms", [piece]):
+                    if part.geom_type != "Polygon" or part.area < tri.area * 1e-9:
+                        continue
+                    if part.interiors:
+                        raise DataspatiumError("the outline lies inside one triangle of the terrain; a terrain that fine is needed to cut it")
+                    ring = [at(x, y, plane) for x, y in list(orient(part, 1.0).exterior.coords)[:-1]]
+                    ring = [i for n, i in enumerate(ring) if i != ring[n - 1]]
+                    added.update(i for i in ring if i >= len(points))
+                    for tt in _terrain_ears([pts[i] for i in ring]):
+                        if within:
+                            inside.add(len(out_tris))
+                        out_tris.append(tuple(ring[i] for i in tt))
+                        out_flags.append(flags[k] if flags[k] < 0 else 0)
+        # A triangle left whole beside a split one may have a new point on its edge: fan it from its centre, on its own plane.
+        if added:
+            loose = {i: pts[i] for i in sorted(added)}
+            for n in touched + sorted(n for n in inside if all(i < len(points) for i in out_tris[n])):
+                t = out_tris[n]
+                ring = _terrain_ring([pts[i] for i in t], list(t), loose, eps)
+                if ring is None:
+                    continue
+                a, b, c = (pts[i] for i in t)
+                plane = _terrain_plane(a, b, c)
+                cx, cy = (a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0
+                centre = at(cx, cy, plane)
+                fan = [(centre, ring[m], ring[(m + 1) % len(ring)]) for m in range(len(ring))]
+                out_tris[n] = fan[0]
+                for f in fan[1:]:
+                    if n in inside:
+                        inside.add(len(out_tris))
+                    out_tris.append(f)
+                    out_flags.append(out_flags[n])
+        return pts, out_tris, out_flags, inside
+
+    # -- more buildings on the site (1.34.0, phase K5 of the course rebuild: the course's sections 128 and 129)
+    def op_create_building(self, op):
+        """A building of its own on the site (the course's housing types laid out on the site): an IfcBuilding with a ref, aggregated in
+        the IfcSite (made when the model has none), placed at `at` and `elevation` in the project's coordinates and turned `rotation`
+        degrees (project_placement), so that its storeys (create_storeys_and_grid's building) and everything drawn in their planes
+        lie where the building is put. Its name is unique among the model's buildings, so that "building/storey" names a storey
+        (storey). In IFC4 and IFC2X3 it gets ElevationOfRefHeight from the site's RefElevation, as set_site gives the others."""
+        import ifcopenshell.api.aggregate
+        name = str(op.get("name") or "").strip()
+        if not name:
+            raise DataspatiumError("a building needs a name")
+        if "/" in name:
+            raise DataspatiumError("a building's name cannot have a slash, which names a storey as building/storey")
+        taken = [b for b in self.m.by_type("IfcBuilding") if str(b.Name or "").strip().lower() == name.lower()]
+        if taken:
+            raise DataspatiumError("the model has a building named %r already (#%d); give the new one another name" % (name, taken[0].id()))
+        x, y = _cs_xy(op.get("at") if op.get("at") is not None else [0, 0], "at")
+        z = _cs_num(op, "elevation", 0.0)
+        if abs(z) > self.MAX_DEPTH:
+            raise DataspatiumError("elevation must be at most %g m above or below the project's zero" % self.MAX_DEPTH)
+        angle = _cs_num(op, "rotation", 0.0, unit="degrees")
+        site = self.site()
+        b = self.root("IfcBuilding", name)
+        b.CompositionType = "ELEMENT"
+        for key, attribute in (("long_name", "LongName"), ("description", "Description")):
+            value = str(op.get(key) or "").strip()[:self.IFC_TEXT]
+            if value:
+                setattr(b, attribute, value)
+        b.ObjectPlacement = self.project_placement(site.ObjectPlacement, x, y, z, angle)
+        if self.m.schema != "IFC4X3" and site.RefElevation is not None:
+            b.ElevationOfRefHeight = float(site.RefElevation) + _cs_placement(b.ObjectPlacement)[3][2]
+        ifcopenshell.api.aggregate.assign_object(self.m, products=[b], relating_object=site)
+        self.register(b, site)
+
+    # -- buildings that stand already, the neighbours' too (1.34.0, phase K5 of the course rebuild: the course's section 128)
+    def op_create_existing_building(self, op):
+        """A building that stands already, such as a neighbour's house or a shed to be demolished, as a simple volume (the course models
+        them as cubes): an IfcBuildingElementProxy with a ref, its body the outline extruded from its base to its top, its status
+        (EXISTING unless given) in Pset_BuildingElementProxyCommon.Status, where IFC keeps the status of a proxy (IFC2X3's set has no
+        Status, which a note says), and Qto_BuildingElementProxyQuantities (NetVolume, NetSurfaceArea). With building (the default)
+        it is contained in an IfcBuilding of its own of the name, aggregated in the site, since IFC's building is where a building
+        is named and found, and its common set has no status; without, it is contained in the site itself. The outline and the heights
+        are the project's; base null is the lowest height of the site's terrain at the outline's corners (existing_base), else 0."""
+        import ifcopenshell.api.aggregate
+        from shapely.geometry import Polygon
+        name = str(op.get("name") or "").strip()
+        if not name:
+            raise DataspatiumError("an existing building needs a name")
+        own = op.get("building") is not False
+        if own and "/" in name:
+            raise DataspatiumError("a building's name cannot have a slash, which names a storey as building/storey")
+        if own and any(str(b.Name or "").strip().lower() == name.lower() for b in self.m.by_type("IfcBuilding")):
+            raise DataspatiumError("the model has a building named %r already; give the existing building another name" % name)
+        outline = op.get("outline")
+        if not isinstance(outline, (list, tuple)) or len(outline) < 3:
+            raise DataspatiumError("outline must be at least three [x, y] points")
+        if len(outline) > self.MAX_OUTLINE:
+            raise DataspatiumError("an outline has at most %d corners" % self.MAX_OUTLINE)
+        pts = [_cs_xy(p, "outline") for p in outline]
+        while len(pts) > 1 and pts[-1] == pts[0]:
+            pts.pop()
+        poly = Polygon(pts)
+        if len(set(pts)) < 3 or not poly.is_valid or poly.area < 0.01:
+            raise DataspatiumError("the outline crosses itself or encloses no area")
+        status = str(op.get("status") or "EXISTING").strip().upper()
+        if status not in self.STATUSES:
+            raise DataspatiumError("status must be %s, or null for EXISTING" % ", ".join(self.STATUSES))
+        if (op.get("height") is None) == (op.get("top") is None):
+            raise DataspatiumError("give height (metres above the base) or top (the project's height of the top), one of them")
+        base = _cs_num(op, "base") if op.get("base") is not None else self.existing_base(poly)
+        top = _cs_num(op, "top") if op.get("top") is not None else base + _cs_num(op, "height", positive=True)
+        if top - base < 0.1 or top - base > self.MAX_DEPTH:
+            raise DataspatiumError("the building must be 0.1 to %g m high; from %g m to %g m it is not" % (self.MAX_DEPTH, round(base, 3), round(top, 3)))
+        x0, y0 = poly.bounds[0], poly.bounds[1]
+        site = self.site()
+        e = self.root("IfcBuildingElementProxy", name)
+        if own:
+            holder = self.root("IfcBuilding", name)
+            holder.CompositionType = "ELEMENT"
+            holder.ObjectPlacement = self.project_placement(site.ObjectPlacement, x0, y0, base)
+            ifcopenshell.api.aggregate.assign_object(self.m, products=[holder], relating_object=site)
+            self.register(holder, site, ref=False)
+            e.ObjectPlacement = self.placement(holder.ObjectPlacement, 0, 0, 0)
+        else:
+            holder = site
+            e.ObjectPlacement = self.project_placement(site.ObjectPlacement, x0, y0, base)
+        if _ifc_enum_items(self.check_class("IfcBuildingElementProxy")) is not None:
+            self.predefined(e, "NOTDEFINED")
+        e.Representation = self.prism([(self.u(x - x0), self.u(y - y0)) for x, y in pts], self.u(top - base))
+        self.contain(e, holder)
+        template, pset = self.property_template("Pset_BuildingElementProxyCommon")
+        if template is not None and any(str(p.Name) == "Status" for p in template.HasPropertyTemplates or ()):
+            self.put_properties(e, template, pset, self.checked_properties(template, pset, {"Status": status}))
+        else:
+            self.note_once("Pset_BuildingElementProxyCommon has no Status in %s, so the status %s of %r was left out" % (self.m.schema, status, name))
+        height = top - base
+        self.write_qto(e, "Qto_BuildingElementProxyQuantities", {"NetVolume": ("volume", poly.area * height),
+                                                                 "NetSurfaceArea": ("area", 2 * poly.area + poly.length * height)})
+        self.register(e, holder)
+
+    def existing_base(self, poly):
+        """The lowest height (metres, the project's) of the site's terrain at the corners of a plan polygon, on the triangles that are
+        not void; 0 when the model has no terrain there."""
+        found = []
+        for t in self.m.by_type("IfcGeographicElement") if self.m.schema != "IFC2X3" else ():
+            try:
+                rep, item, points, triangles, flags = self.terrain_of(t)
+            except DataspatiumError:
+                continue
+            frame = _cs_placement(t.ObjectPlacement)
+            if frame is None or abs(frame[2][2] - 1.0) > 1e-9:
+                continue
+            back = _cs_invert(frame)
+            corners = [_cs_at(back, [self.u(x), self.u(y), 0.0]) for x, y in list(poly.exterior.coords)[:-1]]
+            lo = [min(c[k] for c in corners) for k in (0, 1)]
+            hi = [max(c[k] for c in corners) for k in (0, 1)]
+            for k, tri in enumerate(triangles):
+                if flags[k] < 0:
+                    continue
+                a, b, c = (points[i] for i in tri)
+                if max(a[0], b[0], c[0]) < lo[0] or min(a[0], b[0], c[0]) > hi[0] or max(a[1], b[1], c[1]) < lo[1] or min(a[1], b[1], c[1]) > hi[1]:
+                    continue
+                plane = _terrain_plane(a, b, c)
+                for p in corners:
+                    if _cs_in_convex([a[:2], b[:2], c[:2]], p[:2], 1e-9):
+                        found.append(_cs_at(frame, [p[0], p[1], plane(p[0], p[1])])[2] * self.scale)
+        return min(found) if found else 0.0
+
+    # -- the plot's boundary and setback lines (1.34.0, decision B-146: IfcAnnotation SURVEY, the course's section 127)
+    PROPERTY_LINES = {"boundary": ("PROPERTYLINE", "Property boundary"), "setback": ("SETBACK", "Setback line")}
+
+    def op_create_property_line(self, op):
+        """A plot's boundary or a setback line (the course's section 127, decision B-146): an IfcAnnotation with a ref contained in the
+        IfcSite, placed in the project's coordinates, its 'Annotation' representation a Curve2D polyline in the Plan context's
+        'Annotation' sub-context (PLAN_VIEW): outline closed, or points open. IFC 4.3 gives it PredefinedType SURVEY (survey lines or
+        areas, as a boundary from the cadastral map is); ObjectType says which, PROPERTYLINE or SETBACK, in every schema, since IFC4 and
+        IFC2X3 have no PredefinedType. The site itself gets no representation (buildingSMART's rule SPS008); land_id goes to the
+        site's Pset_LandRegistration.LandID (IFC4 and later; IFC2X3 has no such set, which a note says)."""
+        from shapely.geometry import LineString, Polygon
+        kind = str(op.get("kind") or "boundary").strip().lower()
+        if kind not in self.PROPERTY_LINES:
+            raise DataspatiumError("kind must be boundary or setback")
+        outline, points = op.get("outline"), op.get("points")
+        if (outline is None) == (points is None):
+            raise DataspatiumError("give outline (a closed boundary) or points (an open line), one of them")
+        closed = outline is not None
+        given = outline if closed else points
+        if not isinstance(given, (list, tuple)) or len(given) < (3 if closed else 2):
+            raise DataspatiumError("outline must be at least three [x, y] points" if closed else "points must be at least two [x, y] points")
+        if len(given) > self.MAX_OUTLINE:
+            raise DataspatiumError("a line has at most %d corners" % self.MAX_OUTLINE)
+        pts = [_cs_xy(p, "outline" if closed else "points") for p in given]
+        while closed and len(pts) > 1 and pts[-1] == pts[0]:
+            pts.pop()
+        if any(a == b for a, b in zip(pts, pts[1:])):
+            raise DataspatiumError("two points in a row are the same")
+        if closed and (len(pts) < 3 or not Polygon(pts).is_valid or Polygon(pts).area < 0.01):
+            raise DataspatiumError("the outline crosses itself or encloses no area")
+        if not closed and (not LineString(pts).is_simple or LineString(pts).length < self.MIN_WALL):
+            raise DataspatiumError("the line crosses itself or is shorter than %g m" % self.MIN_WALL)
+        land = op.get("land_id")
+        land = str(land).strip()[:self.IFC_TEXT] if land is not None and str(land).strip() else None
+        template = None
+        if land is not None and self.m.schema != "IFC2X3":
+            template, pset = self.property_template("Pset_LandRegistration")
+            values = self.checked_properties(template, pset, {"LandID": land})
+        site = self.site()
+        context = self.plan_annotation_context()
+        object_type, default = self.PROPERTY_LINES[kind]
+        e = self.root("IfcAnnotation", op.get("name") or default)
+        e.ObjectType = object_type
+        if _ifc_enum_items(self.check_class("IfcAnnotation")) is not None:
+            self.predefined(e, "SURVEY")
+        e.ObjectPlacement = self.project_placement(site.ObjectPlacement, 0.0, 0.0, 0.0)
+        u = [(self.u(x), self.u(y)) for x, y in pts]
+        curve = self.closed(u) if closed else self.m.createIfcPolyline([self.point(x, y) for x, y in u])
+        e.Representation = self.m.createIfcProductDefinitionShape(None, None, [self.m.createIfcShapeRepresentation(context, "Annotation", "Curve2D", [curve])])
+        self.contain(e, site)
+        if template is not None:
+            self.put_properties(site, template, pset, values)
+            self.touch(site)
+        elif land is not None:
+            self.note_once("IFC2X3 has no Pset_LandRegistration, so the land_id %r was left out" % land)
+        self.register(e, site)
+
+    def plan_annotation_context(self):
+        """The 'Annotation' sub-context (PLAN_VIEW) of the Plan context, each made when the file has none; a Plan context made here
+        gets the map conversion the model context has, so that every context has the same one (buildingSMART's rule GRF001)."""
+        import ifcopenshell.api.context
+        for c in self.m.by_type("IfcGeometricRepresentationSubContext"):
+            if (c.ContextIdentifier or "") == "Annotation" and (c.TargetView or "") == "PLAN_VIEW" and (c.ContextType or "") == "Plan":
+                return c
+        parents = [c for c in self.m.by_type("IfcGeometricRepresentationContext") if not c.is_a("IfcGeometricRepresentationSubContext")
+                   and (c.ContextType or "") == "Plan"]
+        if parents:
+            plan = parents[0]
+        else:
+            plan = ifcopenshell.api.context.add_context(self.m, context_type="Plan")
+            if self.m.schema != "IFC2X3":
+                for conversion in [c for c in self.m.by_type("IfcMapConversion") if c.SourceCRS is not None and c.SourceCRS.is_a("IfcGeometricRepresentationContext")][:1]:
+                    info = {k: v for k, v in conversion.get_info(recursive=False).items() if k not in ("id", "type")}
+                    self.m.create_entity("IfcMapConversion", **dict(info, SourceCRS=plan))
+        return ifcopenshell.api.context.add_context(self.m, context_type="Plan", context_identifier="Annotation", target_view="PLAN_VIEW", parent=plan)
 
     # -- the model's responsible party (recommendation 8 of the study of the IFC and BCF guidelines)
     def op_set_document(self, op):
