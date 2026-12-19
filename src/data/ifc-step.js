@@ -837,9 +837,10 @@
 
     /**
      * Every storey's plan (the plan view, viz/ol-storey): the axes of the elements that have one (their 'Axis' representation) and
-     * the outlines in plan of the elements and spaces (their 'FootPrint', else the profile of a body extruded straight up), in
-     * metres in the storey's plane (its origin and the angle of its X axis, as summaryOf's frame). A curve the reader cannot
-     * follow (an arc of a circle, a B-spline, a mapped item, a tilted placement) is counted per type, never guessed.
+     * the outlines in plan of the elements and spaces (their 'FootPrint', else the profile of a body extruded straight up, or the
+     * hull of one extruded sideways, also through an IfcMappedItem of their type's shape), in metres in the storey's plane (its
+     * origin and the angle of its X axis, as summaryOf's frame), a wall's with the `top` of its body above the storey. A curve the
+     * reader cannot follow (an arc of a circle, a B-spline, a tilted placement) is counted per type, never guessed.
      */
     function planOf(f) {
       var rooted = rootedIndex(f);
@@ -959,15 +960,54 @@
         return null;
       }
       var apply = function (pl, p) { var c = Math.cos(pl.angle); var s = Math.sin(pl.angle); var y = pl.flip ? -p[1] : p[1]; return [pl.x + c * p[0] - s * y, pl.y + s * p[0] + c * y]; };
+      /** A circle or an ellipse of half-axes rx and ry about the origin, as a ring of 24 corners. */
+      var ellipse = function (rx, ry) { var out = []; for (var i = 0; i < 24; i++) out.push([rx * Math.cos(i * Math.PI / 12), ry * Math.sin(i * Math.PI / 12)]); return out; };
+      /**
+       * The rings of IFC's parameterized profiles about their centre (the bounding box's, as IFC places them), the outer first, then
+       * the void of a tube; a fillet's or a lip's roundness is left out, as the plan needs only where the section runs. null for none.
+       */
+      function shapeRings(n, a) {
+        var x = function (i) { return num(a[i]); };
+        var all = function (list) { return list.every(function (v) { return v !== null && v > 0; }); };
+        var box = function (w, h) { return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]; };
+        if (n === 'IFCRECTANGLEPROFILEDEF' || n === 'IFCROUNDEDRECTANGLEPROFILEDEF') return all([x(3), x(4)]) ? [box(x(3), x(4))] : null;
+        if (n === 'IFCRECTANGLEHOLLOWPROFILEDEF') return all([x(3), x(4), x(5)]) && x(3) > 2 * x(5) && x(4) > 2 * x(5) ? [box(x(3), x(4)), box(x(3) - 2 * x(5), x(4) - 2 * x(5))] : null;
+        if (n === 'IFCCIRCLEPROFILEDEF') return all([x(3)]) ? [ellipse(x(3), x(3))] : null;
+        if (n === 'IFCCIRCLEHOLLOWPROFILEDEF') return all([x(3), x(4)]) && x(3) > x(4) ? [ellipse(x(3), x(3)), ellipse(x(3) - x(4), x(3) - x(4))] : null;
+        if (n === 'IFCELLIPSEPROFILEDEF') return all([x(3), x(4)]) ? [ellipse(x(3), x(4))] : null;
+        var b; var d; var tw; var tf;
+        if (n === 'IFCISHAPEPROFILEDEF' || n === 'IFCASYMMETRICISHAPEPROFILEDEF') {
+          b = x(3); d = x(4); tw = x(5); tf = x(6);
+          if (!all([b, d, tw, tf])) return null;
+          return [[[-b / 2, -d / 2], [b / 2, -d / 2], [b / 2, -d / 2 + tf], [tw / 2, -d / 2 + tf], [tw / 2, d / 2 - tf], [b / 2, d / 2 - tf], [b / 2, d / 2], [-b / 2, d / 2],
+            [-b / 2, d / 2 - tf], [-tw / 2, d / 2 - tf], [-tw / 2, -d / 2 + tf], [-b / 2, -d / 2 + tf]]];
+        }
+        if (n === 'IFCTSHAPEPROFILEDEF') {
+          d = x(3); b = x(4); tw = x(5); tf = x(6);
+          if (!all([b, d, tw, tf])) return null;
+          return [[[-tw / 2, -d / 2], [tw / 2, -d / 2], [tw / 2, d / 2 - tf], [b / 2, d / 2 - tf], [b / 2, d / 2], [-b / 2, d / 2], [-b / 2, d / 2 - tf], [-tw / 2, d / 2 - tf]]];
+        }
+        if (n === 'IFCLSHAPEPROFILEDEF') {
+          d = x(3); b = x(4) === null ? d : x(4); tw = x(5);
+          if (!all([b, d, tw])) return null;
+          return [[[-b / 2, -d / 2], [b / 2, -d / 2], [b / 2, -d / 2 + tw], [-b / 2 + tw, -d / 2 + tw], [-b / 2 + tw, d / 2], [-b / 2, d / 2]]];
+        }
+        if (n === 'IFCUSHAPEPROFILEDEF' || n === 'IFCCSHAPEPROFILEDEF') {
+          d = x(3); b = x(4); tw = x(5); tf = n === 'IFCCSHAPEPROFILEDEF' ? x(5) : x(6);
+          if (!all([b, d, tw, tf])) return null;
+          return [[[-b / 2, -d / 2], [b / 2, -d / 2], [b / 2, -d / 2 + tf], [-b / 2 + tw, -d / 2 + tf], [-b / 2 + tw, d / 2 - tf], [b / 2, d / 2 - tf], [b / 2, d / 2], [-b / 2, d / 2]]];
+        }
+        return null;
+      }
       /** A profile's rings in its own plane: the outer first, then the voids. */
       function profileRings(id) {
         var k = at(id);
         if (k < 0) return null;
         var n = nameOfType(k); var a = argsOf(f, k);
-        if (n === 'IFCRECTANGLEPROFILEDEF') {
-          var w = num(a[3]); var h = num(a[4]); var pl = placement(ref(a[2]));
-          if (w === null || h === null || !pl) return null;
-          return [[[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(function (p) { return apply(pl, p); })];
+        var shaped = /^IFC.*PROFILEDEF$/.test(n) && n.indexOf('ARBITRARY') < 0 && n !== 'IFCDERIVEDPROFILEDEF' ? shapeRings(n, a) : null;
+        if (shaped) {
+          var pl = placement(ref(a[2]));
+          return pl ? shaped.map(function (r) { return r.map(function (p) { return apply(pl, p); }); }) : null;
         }
         if (n === 'IFCARBITRARYCLOSEDPROFILEDEF' || n === 'IFCARBITRARYPROFILEDEFWITHVOIDS') {
           var outer = curvePoints(ref(a[2]), 0);
@@ -1035,6 +1075,56 @@
         var hull = half(pts).concat(half(pts.slice().reverse()));
         return hull.length >= 3 ? [hull.concat([hull[0]])] : null;
       }
+      /**
+       * The height of a body's top in the element's frame, in file units: the highest end of its solids extruded (a clipping's first
+       * operand, uncut, as the core's wall body is); null when an item is of another kind. For a cladding's Överkant (#6).
+       */
+      function bodyTop(items) {
+        var top = null;
+        for (var i = 0; i < items.length; i++) {
+          var k = at(items[i]);
+          for (var g = 0; k >= 0 && g < 4 && /^IFCBOOLEAN(CLIPPING)?RESULT$/.test(nameOfType(k)); g++) k = at(ref(argsOf(f, k)[1]));
+          if (k < 0 || nameOfType(k) !== 'IFCEXTRUDEDAREASOLID') return null;
+          var a = argsOf(f, k); var fr = frame3(ref(a[1])); var dk = at(ref(a[2])); var d = dk >= 0 ? argsOf(f, dk)[0] : null; var len = num(a[3]);
+          if (!fr || !Array.isArray(d) || len === null) return null;
+          var dl = Math.hypot(Number(d[0]) || 0, Number(d[1]) || 0, Number(d[2]) || 0) || 1;
+          var dz = ((Number(d[0]) || 0) * fr.x[2] + (Number(d[1]) || 0) * fr.y[2] + (Number(d[2]) || 0) * fr.z[2]) / dl * len;
+          var up = fr.o[2] + Math.max(0, dz);
+          top = top === null ? up : Math.max(top, up);
+        }
+        return top;
+      }
+      /**
+       * The rings in plan of a body's item: a solid (solidRings, else solidHull), or an IfcMappedItem (a type's shape, such as Typ ur
+       * element leaves it) by its RepresentationMap's items, carried by its MappingOrigin and its MappingTarget (turned about Z only,
+       * moved and scaled alike, mirrored when its Axis3 points down); null for an item it cannot read.
+       */
+      function itemRings(id, depth) {
+        var k = at(id);
+        if (k < 0 || depth > 4) return null;
+        if (nameOfType(k) !== 'IFCMAPPEDITEM') return solidRings(id, 0) || solidHull(id, 0);
+        var a = argsOf(f, k);
+        var mk = at(ref(a[0]));
+        if (mk < 0) return null;
+        var ma = argsOf(f, mk);
+        var origin = placement(ref(ma[0]));
+        var rk = at(ref(ma[1]));
+        if (!origin || rk < 0) return null;
+        var items = refs(argsOf(f, rk)[3]);
+        var all = [];
+        for (var i = 0; i < items.length; i++) { var got = itemRings(items[i], depth + 1); if (!got) return null; all = all.concat(got); }
+        var target = { x: 0, y: 0, angle: 0, flip: false, scale: 1 };
+        var tk = at(ref(a[1]));
+        if (tk >= 0) {
+          var ta = argsOf(f, tk);
+          var v = function (r) { var j = at(r); var c = j >= 0 ? argsOf(f, j)[0] : null; return Array.isArray(c) ? [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0] : null; };
+          var x1 = v(ref(ta[0])); var y1 = v(ref(ta[1])); var z1 = v(ref(ta[4])); var o = xy(ref(ta[2])) || [0, 0];
+          if (z1 && (Math.abs(z1[0]) > 1e-9 || Math.abs(z1[1]) > 1e-9)) return null;
+          var sc = num(ta[3]);
+          target = { x: o[0], y: o[1], angle: x1 && (x1[0] || x1[1]) ? Math.atan2(x1[1], x1[0]) : y1 && (y1[0] || y1[1]) ? Math.atan2(y1[1], y1[0]) - Math.PI / 2 : 0, flip: !!(z1 && z1[2] < 0), scale: sc === null ? 1 : sc };
+        }
+        return all.length ? all.map(function (r) { return r.map(function (p) { var q = apply(origin, p); return apply(target, [q[0] * target.scale, q[1] * target.scale]); }); }) : null;
+      }
 
       // ---- the elements --------------------------------------------------------------------------------------
       rooted.byType.forEach(function (list, t) {
@@ -1075,7 +1165,7 @@
           if (!rings && bodies.length) {
             var all = [];
             // A solid extruded sideways (a cladding along its wall, a covering in a slab's tilted plane) by the hull of its two ends.
-            for (var b = 0; b < bodies.length && all; b++) { var got = solidRings(bodies[b], 0) || solidHull(bodies[b], 0); all = got ? all.concat(got) : null; }
+            for (var b = 0; b < bodies.length && all; b++) { var got = itemRings(bodies[b], 0); all = got ? all.concat(got) : null; }
             if (all && all.length) { rings = all; from = 'body'; }
           }
           var base = { id: f.ids[k], guid: String(a[0] || ''), type: prettyType(name), name: typeof a[2] === 'string' ? a[2] : '' };
@@ -1084,7 +1174,10 @@
           var wk = parent.has(base.id) ? at(parent.get(base.id)) : -1;
           var whole = wk >= 0 && !STRUCTURE.test(nameOfType(wk)) && !ROOMS.test(nameOfType(wk)) && isProductName(nameOfType(wk)) ? parent.get(base.id) : null;
           if (axis) st.axes.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) }, whole !== null ? { whole: whole } : {}));
-          if (rings) st.outlines.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) }, whole !== null ? { whole: whole } : {}));
+          // A wall's top above the storey, where its body says it, so that Beklädnad's Överkant is checked before the preview (#6).
+          var top = /^IFCWALL/.test(name) && bodies.length ? bodyTop(bodies) : null;
+          if (rings) st.outlines.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) }, whole !== null ? { whole: whole } : {},
+            top !== null ? { top: tidy((own.origin[2] + top - st.own.origin[2]) * L) } : {}));
           if (!axis && !rings) st.unread[base.type] = (st.unread[base.type] || 0) + 1;
           // A door or a window, for the drawings' symbols and tags (viz/model-sheets): its frame in the storey's plane (x across the
           // opening, a door opening toward +y), its overall width, its tag and a door's OperationType, its own (IFC4 on) or its type's.
@@ -1508,6 +1601,20 @@
           return Number.isFinite(thick) && thick > 0 ? { material: m && m.name === 'IFCMATERIAL' ? text(m.args[0]) : null, thickness: Math.round(thick * metres * 1e6) / 1e6 } : null;
         }).filter(Boolean).slice(0, 20);
       };
+      /**
+       * The profile a column or beam type carries (one IfcMaterialProfile in its IfcMaterialProfileSet), as create_element's shape
+       * names it (rectangle, circle, i, l, u, t, rectangle_hollow, circle_hollow), so that Balk and Pelare take it (profile 'type').
+       */
+      var PROFILE_KINDS = { IFCRECTANGLEPROFILEDEF: 'rectangle', IFCCIRCLEPROFILEDEF: 'circle', IFCISHAPEPROFILEDEF: 'i', IFCLSHAPEPROFILEDEF: 'l', IFCUSHAPEPROFILEDEF: 'u',
+        IFCTSHAPEPROFILEDEF: 't', IFCRECTANGLEHOLLOWPROFILEDEF: 'rectangle_hollow', IFCCIRCLEHOLLOWPROFILEDEF: 'circle_hollow' };
+      var profileOf = function (id) {
+        var e = entity(id);
+        if (e && /^IFCMATERIALPROFILESETUSAGE/.test(e.name)) e = entity(ref(e.args[0]));
+        if (!e || e.name !== 'IFCMATERIALPROFILESET' || !Array.isArray(e.args[2]) || e.args[2].length !== 1) return null;
+        var mp = entity(ref(e.args[2][0]));
+        var pd = mp && mp.name === 'IFCMATERIALPROFILE' ? entity(ref(mp.args[3])) : null;
+        return pd ? PROFILE_KINDS[pd.name] || null : null;
+      };
       out.forEach(function (x) {
         var r = refs[originOf[x.id]];
         var lib = r ? (r.library !== null ? r.library : listedIn[originOf[x.id]]) : undefined;
@@ -1515,6 +1622,8 @@
         var library = (info && info.name) || (r && r.description) || null;
         x.origin = library ? { library: library, version: (info && info.version) || null } : null;
         x.layers = layersOf(materialOf[x.id]);
+        var p = profileOf(materialOf[x.id]);
+        if (p) x.profile = p;
         x.step = x.id;
         delete x.id;
       });
