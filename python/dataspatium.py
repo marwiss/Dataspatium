@@ -3502,7 +3502,19 @@ def _ifc_native_more(model, add, bucket):
     representation or parts, ports without element, empty relationships); structure (an IfcRoof that is a body of its own, spaces
     without boundaries, parts of an aggregate with a container of their own); door types whose name says the other hand than their
     OperationType; personal data and repeated programs in the owner history; and specification text in material names. Returns the
-    buckets and the steps of the catalogue that exist for them: purge_unused for the types, edit_fill_type for a door type's hand."""
+    buckets and the steps of the catalogue that exist for them (ifc-model-ops 1.36.0 for most): remove_psets for Bonsai's backported
+    EPset_MapConversion and EPset_ProjectedCRS where the model's IfcMapConversion and IfcProjectedCRS hold every value they hold
+    (_ifc_native_map_sets); set_material's rename and description for a material name with a line break or more than 80 characters
+    (the first line, at most 80 characters and unique among the materials, as the name, the whole text as the description; a name
+    over the catalogue's 200 characters, or with blanks at its ends, which the core strips, cannot be named and is left); edit_fill_type for a door type's hand; tidy_relations for parts
+    of an element with a container of their own; purge_unused for the types, the ports and the empty relationships; and
+    tidy_owner_history, without anonymising, for applications that break IfcApplication's rules UR1 and UR2 or persons and
+    organisations alike in what they say. Anonymising is the person's choice: the card offers it apart (people's `personal`, the
+    persons with personal data other than the neutral user the core writes itself).
+    Which program sets may go: only those whose whole content IFC holds after the change set, so that nothing is lost. That is
+    EPset_Status where every value is a status the steps write in the class's Pset_*Common (_ifc_native_report), and the two map sets
+    where IFC's own entities say the same. The other EPset_ and BBIM_ sets carry what the app cannot write IFC's way in a step (a
+    layer set usage's parameters, a drawing's or a stair's settings, Bonsai's own links), so they stay."""
     import re
     import ifcopenshell.util.element as el
     own_sets, groups, styles, templates = bucket("IfcPropertySet"), bucket("IfcGroup"), bucket("IfcSurfaceStyle"), bucket("IfcTextLiteral")
@@ -3529,6 +3541,8 @@ def _ifc_native_more(model, add, bucket):
         unknown += place is None
         add(own_sets, objs[0], found="%s × %d" % (name, len(objs)), native=place)
     own_sets["unplaced"] = unknown
+    for name, ids in _ifc_native_map_sets(model, templated):
+        steps.append({"tool": "remove_psets", "args": {"ids": ids, "psets": [name], "confirm": True}})
     # Groups that carry a program's data.
     plain = [g for g in model.by_type("IfcGroup") if g.is_a() == "IfcGroup"]
     for g in plain:
@@ -3562,20 +3576,21 @@ def _ifc_native_more(model, add, bucket):
     unused = [t for t in model.by_type("IfcTypeProduct") if t.id() not in declared and not el.get_types(t)]
     for t in unused:
         add(leftovers, t, found="IfcRelDefinesByType = ()", native="purge_unused")
-    if unused:
-        steps.append({"tool": "purge_unused", "args": {"confirm": True}})
     for e in model.by_type("IfcElement"):
         if e.Representation is None and not e.is_a("IfcFeatureElement") and not getattr(e, "IsDecomposedBy", None):
             add(leftovers, e, found="Representation = $")
+    orphans = 0  # ports without element and relationships without objects, which purge_unused removes too (core 1.36.0)
     if model.schema != "IFC2X3":
         for p in model.by_type("IfcDistributionPort"):
             if not getattr(p, "Nests", None) and not getattr(p, "ContainedIn", None) and not getattr(p, "ConnectedTo", None) and not getattr(p, "ConnectedFrom", None):
                 add(leftovers, p, found="Nests = ()")
+                orphans += 1
     for cls, attr in (("IfcRelNests", "RelatedObjects"), ("IfcRelAggregates", "RelatedObjects"), ("IfcRelContainedInSpatialStructure", "RelatedElements"),
                       ("IfcRelDefinesByType", "RelatedObjects"), ("IfcRelAssociates", "RelatedObjects")):
         for r in model.by_type(cls):
             if not getattr(r, attr, None):
                 add(leftovers, r, found="%s = ()" % attr)
+                orphans += 1
     # Structure: a roof that is a body of its own instead of a whole of roof slabs, spaces without boundaries, and parts of an
     # aggregate with a container of their own (IFC keeps the part in its whole alone).
     for r in model.by_type("IfcRoof"):
@@ -3583,11 +3598,13 @@ def _ifc_native_more(model, add, bucket):
             add(structure, r, found="IfcRoof.Representation", native="IfcSlab ROOF (IfcRelAggregates)")
     bare = [s for s in model.by_type("IfcSpace") if not getattr(s, "BoundedBy", None)]
     structure["spaces"] = len(bare)
+    tidy_parts = 0
     for rel in model.by_type("IfcRelAggregates"):
         if rel.RelatingObject.is_a("IfcElement"):
             for part in rel.RelatedObjects or ():
                 if getattr(part, "ContainedInStructure", None):
                     add(structure, part, found="ContainedInStructure", native="IfcRelAggregates")
+                    tidy_parts += part.is_a("IfcElement")
     # A door type whose name says the other hand than its OperationType, such as a copy mirrored as 3480L that kept
     # SINGLE_SWING_RIGHT; edit_fill_type turns it (its geometry is made anew), when it has doors to take its size from.
     for t in model.by_type("IfcDoorType" if model.schema != "IFC2X3" else "IfcDoorStyle"):
@@ -3600,25 +3617,139 @@ def _ifc_native_more(model, add, bucket):
             add(hand, t, found="%s.OperationType = %s" % (t.Name, op), native=other)
             if el.get_types(t) and model.schema != "IFC2X3":
                 steps.append({"tool": "edit_fill_type", "args": {"type": t.GlobalId, "operation": other}})
-    # Personal data and repeated programs in the owner history.
+    # Personal data and repeated programs in the owner history; the neutral user the core writes itself (Identification user,
+    # FamilyName User, nothing else) is no one's personal data.
+    personal = 0
     for p in model.by_type("IfcPerson"):
         filled = [a for a in ("Identification", "FamilyName", "GivenName", "MiddleNames") if getattr(p, a, None)]
-        if filled:
+        neutral = (p[0], p.FamilyName) == ("user", "User") and not (p.GivenName or p.MiddleNames or p.PrefixTitles or p.SuffixTitles or p.Addresses)
+        if filled and not neutral:
             add(people, p, found="IfcPerson: " + ", ".join(filled))
+            personal += 1
     addresses = model.by_type("IfcTelecomAddress") + model.by_type("IfcPostalAddress")
     people["count"] += len(addresses)
     apps = model.by_type("IfcApplication")
-    people.update(owner_histories=len(model.by_type("IfcOwnerHistory")), addresses=len(addresses), applications=len(apps),
+    people.update(owner_histories=len(model.by_type("IfcOwnerHistory")), addresses=len(addresses), applications=len(apps), personal=personal,
                   distinct_applications=len({(a.ApplicationIdentifier, a.Version, a.ApplicationFullName) for a in apps}))
     if people["distinct_applications"] < people["applications"]:
         people["count"] += people["applications"] - people["distinct_applications"]
-    # Specification text in material names: a line break or more than 80 characters.
+    # IfcApplication's rules UR1 (one identifier, one application) and UR2 (one full name and version, one application), and
+    # persons and organisations repeated alike: tidy_owner_history merges and identifies them.
+    def repeated(values):
+        values = list(values)
+        return len(set(values)) < len(values)
+    owners_untidy = (repeated(a.ApplicationIdentifier for a in apps) or repeated((a.ApplicationFullName, a.Version) for a in apps)
+                     or repeated(tuple(str(v) for v in p) for p in model.by_type("IfcPerson"))
+                     or repeated(tuple(str(v) for v in o) for o in model.by_type("IfcOrganization"))
+                     or repeated(tuple(str(v) for v in h) for h in model.by_type("IfcOwnerHistory")))
+    # Specification text in material names: a line break or more than 80 characters; set_material moves it into the description
+    # and gives the material its first line as its name, unique among the materials.
+    taken = {str(m.Name or "") for m in model.by_type("IfcMaterial")}
+    renamed = {}
     for mat in model.by_type("IfcMaterial"):
         text = str(mat.Name or "")
-        if "\n" in text or len(text) > 80:
-            add(names, mat, found="IfcMaterial.Name = %s" % text.replace("\n", " / ")[:60])
+        if "\n" in text or "\r" in text or len(text) > 80:
+            add(names, mat, found="IfcMaterial.Name = %s" % re.sub(r"\s*[\r\n]+\s*", " / ", text)[:60])
+            if text not in renamed and len(text) <= 200 and text.strip() and text == text.strip():  # the core names it stripped
+                renamed[text] = _ifc_native_material_name(text, taken)
+                taken.add(renamed[text])
+    for text, name in renamed.items():
+        steps.append({"tool": "set_material", "args": {"material": text, "category": None, "density": None, "resource": None,
+                                                       "rename": name, "description": text if model.schema != "IFC2X3" else None}})
+    if tidy_parts:
+        steps.append({"tool": "tidy_relations", "args": {"confirm": True}})
+    if unused or orphans:
+        steps.append({"tool": "purge_unused", "args": {"confirm": True}})
+    if owners_untidy:
+        steps.append({"tool": "tidy_owner_history", "args": {"anonymise": False, "confirm": True}})
     return {"own_sets": own_sets, "groups": groups, "styles": styles, "templates": templates, "leftovers": leftovers,
             "structure": structure, "hand": hand, "people": people, "names": names}, steps
+
+
+def _ifc_native_material_name(text, taken):
+    """A material's name from a name that carries its specification: its first line that holds anything, at most 80 characters (cut
+    at a space where one falls in the latter half), made unique among `taken` with (2), (3) and so on."""
+    import re
+    line = next((x.strip() for x in re.split(r"[\r\n]+", text) if x.strip()), text.strip())
+    if len(line) > 80:
+        cut = line[:80]
+        space = cut.rfind(" ")
+        line = (cut[:space] if space >= 40 else cut).rstrip(" ,;:-/")
+    name, n = line, 2
+    while name in taken:
+        tail = " (%d)" % n
+        name = line[:80 - len(tail)].rstrip() + tail
+        n += 1
+    return name
+
+
+def _ifc_native_map_sets(model, templated=()):
+    """Bonsai's backported georeferencing sets that IFC holds already: EPset_MapConversion and EPset_ProjectedCRS of an object (not
+    through its type) where the model has an IfcMapConversion (IFC4 and later) and every value of the set is the value of the
+    attribute of the same name of an IfcMapConversion, or of its IfcProjectedCRS (a number within a millionth, a text alike but for
+    case and spaces; Scale and XAxisAbscissa unset are 1, XAxisOrdinate 0; MapUnit the unit's name with its prefix). A value IFC lacks
+    or says otherwise keeps the set. Returns [(name, [GlobalId, ...]), ...] in name order, at most 500 objects a name."""
+    if model.schema == "IFC2X3":
+        return []
+    conversions = [c for c in model.by_type("IfcMapConversion")]
+    if not conversions:
+        return []
+    defaults = {"Scale": 1.0, "XAxisAbscissa": 1.0, "XAxisOrdinate": 0.0}
+
+    def unit_name(u):
+        if u is None:
+            return None
+        if u.is_a("IfcSIUnit"):
+            return (str(u.Prefix or "") + str(u.Name or "")).upper()
+        return str(getattr(u, "Name", None) or "").upper() or None
+
+    def same(want, have):
+        if have is None or want is None:
+            return False
+        if isinstance(have, (int, float)) and not isinstance(have, bool):
+            try:
+                return abs(float(want) - float(have)) <= 1e-6 * max(1.0, abs(float(have)))
+            except (TypeError, ValueError):
+                return False
+        return str(want).replace(" ", "").upper() == str(have).replace(" ", "").upper()
+
+    def holds(entity, props):
+        attributes = entity.get_info(recursive=False) if entity is not None else {}
+        for name, value in props.items():
+            if name in ("id", "type") or name not in attributes:
+                return False
+            have = getattr(entity, name)
+            if name == "MapUnit":
+                have = unit_name(have)
+            elif have is None:
+                have = defaults.get(name)
+            if not same(value, have):
+                return False
+        return True
+
+    def values(pset):
+        out = {}
+        for p in getattr(pset, "HasProperties", None) or ():
+            if not p.is_a("IfcPropertySingleValue"):
+                return None
+            v = p.NominalValue.wrappedValue if p.NominalValue is not None else None
+            if v is not None and str(v).strip() != "":
+                out[p.Name] = v
+        return out
+
+    found = {}
+    for rel in model.by_type("IfcRelDefinesByProperties"):
+        ps = rel.RelatingPropertyDefinition
+        name = getattr(ps, "Name", None)
+        if name not in ("EPset_MapConversion", "EPset_ProjectedCRS") or name in templated:
+            continue
+        props = values(ps)
+        if not props:
+            continue
+        ok = any(holds(c, props) if name == "EPset_MapConversion" else holds(c.TargetCRS, props) for c in conversions)
+        if ok:
+            found.setdefault(name, []).extend(o.GlobalId for o in rel.RelatedObjects or () if getattr(o, "GlobalId", None))
+    return [(name, sorted(set(ids))[:NATIVE_STEP_IDS]) for name, ids in sorted(found.items()) if ids]
 
 
 def _ifc_native_report(model, limit=50):
@@ -3629,7 +3760,8 @@ def _ifc_native_report(model, limit=50):
     IfcMaterial (assign); IfcSite's LandTitleNumber, which IFC4.3 deprecates, to Pset_LandRegistration.LandID (set_properties); and
     georeferencing in properties without an IfcMapConversion, which only Placera på kartan writes (no step); and the checks of the
     Bonsai course's faults (_ifc_native_more). What an element has IFC's way already is left alone, and the properties of its own
-    stay: removing them is the person's choice."""
+    stay: removing them is the person's choice, but for a program's own set (EPset_, BBIM_) whose every value the steps write IFC's
+    way or IFC holds already (_ifc_native_removable): remove_psets takes it off the objects named, after the steps that write it."""
     import re
     import ifcopenshell
     import ifcopenshell.util.element as el
@@ -3682,6 +3814,8 @@ def _ifc_native_report(model, limit=50):
     unplaced = {"status": 0, "classification": 0}
     groups = {"status": {}, "classification": {}, "material": {}}
     has_map = bool(model.schema != "IFC2X3" and model.by_type("IfcMapConversion"))
+    templated = {t.Name for t in model.by_type("IfcPropertySetTemplate")} if model.schema != "IFC2X3" else set()
+    removable = {}  # a program's set by name: the GlobalIds of the objects whose set of that name holds only statuses IFC holds
     for o in model.by_type("IfcObject"):
         guid = getattr(o, "GlobalId", None)
         try:
@@ -3691,24 +3825,33 @@ def _ifc_native_report(model, limit=50):
         if not psets:
             continue
         refs = None
+        direct = None
         for pset, props in psets.items():
             if not own(pset):
                 continue
+            # Whether every value of the set is a status that IFC holds after the steps: only then may the set go.
+            whole, statuses = str(pset).startswith(NATIVE_OWN_PREFIXES) and pset not in templated and pset in NATIVE_OWN_SETS, 0
             for name, value in props.items():
                 if isinstance(value, (list, tuple)) and len(value) == 1:
                     value = value[0]  # an enumerated value, such as Bonsai's EPset_Status.Status
                 if name == "id" or value is None or isinstance(value, (list, tuple, dict)):
+                    if name != "id" and value not in (None, [], (), {}):
+                        whole = False
                     continue
                 k = key(name)
                 text = str(value).strip()
                 if not text:
                     continue
+                if not (k == "status" and o.is_a("IfcProduct")):
+                    whole = False
                 if k == "status" and o.is_a("IfcProduct"):
                     word = NATIVE_STATUS_WORDS.get(text.upper().replace(" ", ""))
                     target = common_of(o.is_a())
                     if word is None or target is None:
                         unplaced["status"] += 1
+                        whole = False
                         continue
+                    statuses += 1
                     if (psets.get(target) or {}).get("Status") in (word, [word]):
                         continue
                     add(status, o, found="%s.%s = %s" % (pset, name, text), native="%s.Status = %s" % (target, word))
@@ -3733,6 +3876,11 @@ def _ifc_native_report(model, limit=50):
                     groups["material"].setdefault(text[:200], []).append(guid)
                 elif k in NATIVE_GEO_PROPS and not has_map and any(o.is_a(c) for c in ("IfcProject", "IfcSite", "IfcBuilding")):
                     add(georef, o, found="%s.%s = %s" % (pset, name, text))
+            if whole and statuses and guid:
+                if direct is None:  # the sets the object has itself, not through its type, which remove_psets takes off it
+                    direct = {getattr(r.RelatingPropertyDefinition, "Name", None) for r in (getattr(o, "IsDefinedBy", None) or ()) if r.is_a("IfcRelDefinesByProperties")}
+                if pset in direct:
+                    removable.setdefault(pset, []).append(guid)
     if model.schema not in ("IFC2X3", "IFC4"):
         for site in model.by_type("IfcSite"):
             title = str(getattr(site, "LandTitleNumber", None) or "").strip()
@@ -3751,6 +3899,8 @@ def _ifc_native_report(model, limit=50):
         steps += [{"tool": "assign", "args": {"ids": c, "storey": None, "material": name}} for c in chunks(ids)]
     for title, ids in sorted(groups.get("land", {}).items()):
         steps.append({"tool": "set_properties", "args": {"ids": ids, "pset": "Pset_LandRegistration", "properties": [{"name": "LandID", "value": title}]}})
+    for pset, ids in sorted(removable.items()):
+        steps += [{"tool": "remove_psets", "args": {"ids": c, "psets": [pset], "confirm": True}} for c in chunks(sorted(ids))]
     more, more_steps = _ifc_native_more(model, add, bucket)
     return dict({"schema": schema, "status": dict(status, unplaced=unplaced["status"]), "classification": dict(classification, unplaced=unplaced["classification"]),
                  "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)

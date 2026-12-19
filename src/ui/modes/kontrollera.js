@@ -536,7 +536,10 @@
        * a program's own sets (EPset_, BBIM_) with IFC's place, groups and styles that carry a program's data, label templates,
        * leftovers, structure that IFC keeps otherwise, door types of the wrong hand, personal data and repeated programs in the owner
        * history, and specification text in material names; steps exist for the leftover types (purge_unused) and the hand
-       * (edit_fill_type).
+       * (edit_fill_type). Since ifc-model-ops 1.36.0 the steps also remove a program's set whose content they write IFC's way
+       * (remove_psets), merge alike applications and people (tidy_owner_history), take parts out of a container of their own
+       * (tidy_relations) and move a material name's description into IfcMaterial.Description (set_material); anonymising the people
+       * is the person's choice, a button of its own that hands that one step over the same way.
        */
       function nativeCard(ds) {
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'native' });
@@ -569,11 +572,13 @@
         function draw() {
           const r = state.report;
           const steps = r && Array.isArray(r.steps) ? r.steps : [];
+          const personal = r && r.people ? (Number(r.people.personal) || 0) + (Number(r.people.addresses) || 0) : 0;
           replace(el,
             h('h3', { text: t('kontrollera.native') }),
             h('p', { class: 'dm-help', text: t('kontrollera.native.help') }),
             h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.native.run'), icon: 'sparkles', size: 'sm', loading: state.busy, title: t('kontrollera.native.run.hint'), 'data-native-run': '', onClick: run }),
-              steps.length ? ui.button({ label: t('kontrollera.native.write', { n: i18n.formatNumber(steps.length) }), icon: 'save', size: 'sm', title: t('kontrollera.native.write.hint'), 'data-native-write': String(steps.length), onClick: () => write(steps) }) : null),
+              steps.length ? ui.button({ label: t('kontrollera.native.write', { n: i18n.formatNumber(steps.length) }), icon: 'save', size: 'sm', title: t('kontrollera.native.write.hint'), 'data-native-write': String(steps.length), onClick: () => write(steps) }) : null,
+              personal ? ui.button({ label: t('kontrollera.native.anonymise'), icon: 'eye-off', size: 'sm', title: t('kontrollera.native.anonymise.hint'), 'data-native-anonymise': String(personal), onClick: () => write([{ tool: 'tidy_owner_history', args: { anonymise: true, confirm: true } }]) }) : null),
             state.error ? h('p', { class: 'dm-error dm-small', 'data-native-error': '', text: state.error }) : null,
             r ? NATIVE_CHECKS.map(check) : null);
         }
