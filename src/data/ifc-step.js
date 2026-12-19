@@ -322,7 +322,7 @@
     /**
      * The file's STEP id guards (decision F70 d; python/dataspatium.py `_ifc_hold_ids`): IfcDocumentReference named StepIdGuard
      * whose Identification (ItemReference in IFC2X3, attribute 2 in all three schemas) is the highest id the document has had.
-     * Not rooted and not kept, so the tables never show one. {count, high: the highest protected id, at: the highest guard's own id,
+     * Not rooted, and skipped where the documents are kept, so the tables never show one. {count, high: the highest protected id, at: the highest guard's own id,
      * byType: count per type index}.
      */
     function guardsOf(f) {
@@ -626,6 +626,7 @@
       for (var e = 0; e < f.count; e++) {
         var tn = f.typeNames[f.types[e]];
         var isRooted = f.b[f.starts[e] + 1] === 39 && f.b[f.starts[e] + 24] === 39;
+        if (tn === 'IFCDOCUMENTREFERENCE' && argsOf(f, e)[2] === 'StepIdGuard') continue; // a STEP id guard is no part of the model (guardsOf)
         if (isRooted || KEPT.test(tn)) entities.push([f.ids[e], prettyType(tn), latin.decode(f.b.subarray(f.starts[e] + 1, Math.max(f.starts[e] + 1, f.ends[e] - 1)))]);
       }
       var summary = summaryOf(f);
