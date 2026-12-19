@@ -30,7 +30,7 @@
       const { ui, shell, store } = ctx;
       // `picked` the elements marked (the last is `selected`), `stack` Utpekade och markerade: every element under Markera's point or
       // in its rectangle ([{id, point}]), `many` Markera flera and `boxMode` Markera med rektangel; `names` the list's words by id.
-      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]), view: '3d', structure: '', structureRead: /** @type {any} */ (null), structureSearch: '' };
+      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]), view: '3d', structure: '', structureRead: /** @type {any} */ (null), structureSearch: '', structureOwn: /** @type {number|null} */ (null) };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The head's line of actions kept on one line (ui/menu overflow, G8). */ let headFit = null;
@@ -51,6 +51,7 @@
       /** The storey in plan (viz/ol-storey) when *Vy* shows one, its box beside the 3D view's, and the 3D view's own buttons. */
       let plan = null; let planHost = null; let navEl = null;
       /** The plan drawn last: a drawing that a later one overtakes stops. */ let planSeq = 0;
+      /** Whether the plan has told once that Tab steps through the elements under a click (#7). */ let cycleTold = false;
       /** The building right meter's line under the plan, its pending measure and the measure taken last (P1 c). */ let meterEl = null; let meterTimer = 0; let meterSeq = 0;
       /** The button Visa bara markerade. */ let isolateBtn = null;
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
@@ -415,6 +416,9 @@
             if (b !== undefined) for (const r of m[2].split(',')) { const id = Number(r.trim().replace('#', '')); if (id) next.set(id, b); }
           }
           storeyBuildings = next;
+          // The plan's list of storeys names them as the tools do once the buildings are known (building/storey).
+          const sel = slots && slots.center.querySelector('[data-model-view]');
+          if (sel && next.size) { /** @type {any} */ (sel).options = viewOptions(); /** @type {any} */ (sel).value = s.plan; }
           // The volumes of existing buildings (core 1.34.0 names each as its building), whose footprints Skär terrängen may keep.
           const names = new Set(modelBuildings.map((x) => x.trim().toLowerCase()));
           const proxies = await model.rowsOf(id, "select id, namn from data where typ = 'IfcBuildingElementProxy'");
@@ -430,7 +434,7 @@
         D.require('data/type-library').typesOf(id).then((list) => {
           if (!ds || ds.id !== id) return;
           const next = list.filter((x) => x.kind && x.guid).map((x) => ({ ref: x.guid, kind: x.kind === 'roof' ? 'slab' : x.kind, name: x.name || null,
-            width: Array.isArray(x.layers) && x.layers.length ? x.layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0) : null, predefined: x.predefinedType || null, model: true }));
+            width: Array.isArray(x.layers) && x.layers.length ? x.layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0) : null, predefined: x.predefinedType || null, profile: x.profile || null, model: true }));
           const key = (l) => l.map((x) => `${x.ref}|${x.name}`).join(',');
           if (key(next) === key(modelTypes)) return;
           modelTypes = next;
@@ -475,7 +479,7 @@
             // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
             datasetId: () => (ds ? ds.id : null), marked: () => (plan ? s.picked.slice() : handle ? handle.marked() : (s.selected ? [s.selected] : [])), setMarked: keepMarked, onFetch: () => ctx.shell.activate('inhamta'),
             overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
-            planOf: (name) => ((s.planRead && s.planRead.storeys) || []).find((x) => x.name === name) || null,
+            planOf: (name) => planStorey(s.planRead, name),
             // The site's tools (K5): the place on the map read anew on each use (an approved Placera på kartan counts at once).
             placement: async () => { const [planCheck] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check')]); return planCheck.placementOf(await modelHead()); },
             extent: siteExtent, terrains: () => modelTerrains, ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []),
@@ -646,10 +650,27 @@
         });
         return sel;
       }
+      /**
+       * The model's storeys with the key each goes by in Vy and in the tools (model-tools storeyKey): its name, or building/storey
+       * where storeys of two buildings share it (K5), once the buildings are read. @returns {Array<{key: string, id: number, name: string}>}
+       */
+      function storeyKeys() {
+        const list = (facts().storeys || []).filter((x) => x && x.name).map((x) => (storeyBuildings.has(Number(x.id)) ? Object.assign({}, x, { building: storeyBuildings.get(Number(x.id)) }) : x));
+        const mt = D.require('ui/bearbeta/model-tools');
+        return list.map((x) => ({ key: mt.storeyKey(x, list), id: Number(x.id), name: String(x.name) }));
+      }
+      /** The storey of the plan read by its key (storeyKeys), else by its name. @param {any} read @param {string} key */
+      function planStorey(read, key) {
+        const k = storeyKeys().find((x) => x.key === key);
+        const list = (read && read.storeys) || [];
+        return (k ? list.find((x) => Number(x.id) === k.id) : null) || list.find((x) => x.name === key) || null;
+      }
+      const viewOptions = () => [{ value: '', label: t('model.plan.3d') }].concat(storeyKeys().map((x) => ({ value: x.key, label: x.key })));
       /** Vy: the model in 3D, or one of its storeys in plan. */
       function viewSelect() {
         const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.plan.view'), inline: true, title: t('model.plan.view.hint'), 'data-model-view': '' }));
-        sel.options = [{ value: '', label: t('model.plan.3d') }].concat((facts().storeys || []).filter((x) => x && x.name).map((x) => ({ value: x.name, label: x.name })));
+        sel.options = viewOptions();
+        if (modelBuildings === null) loadModelSite();
         sel.value = s.plan;
         sel.addEventListener('change', () => showPlan(sel.value));
         return sel;
@@ -697,7 +718,10 @@
         if (stale()) return;
         s.planRead = read;
         if (modelTools) modelTools.replanned();
-        const storey = (read.storeys || []).find((x) => x.name === s.plan) || null;
+        const key = s.plan;
+        const found = planStorey(read, key);
+        // The view goes by the storey's key (building/storey where two buildings share its name), as the tools do.
+        const storey = found ? Object.assign({}, found, { name: key }) : null;
         const unread = storey ? Object.values(storey.unread || {}).reduce((a, n) => a + Number(n || 0), 0) : 0;
         if (!storey || !((storey.axes || []).length || (storey.outlines || []).length)) {
           replace(planHost, h('p', { class: 'dm-help dm-small dm-model-plan-empty', 'data-model-plan-empty': '', text: t('model.plan.empty', { name: s.plan }) }));
@@ -708,13 +732,14 @@
           replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
           // A handle at an end of the wall chosen opens the tools with Ändpunkter on that end (G7).
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
-          const view = await olStorey.create(mapEl, storey, { onSelect: (id, how) => { void selectElement(id, 'plan'); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); },
+          // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
+          const view = await olStorey.create(mapEl, storey, { onSelect: (id, how) => { void selectElement(id, 'plan'); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); else if (how && how.of && (how.of.i > 1 || !cycleTold)) { cycleTold = true; ui.toast.show(t('model.plan.cycle', how.of), { kind: 'info' }); } },
             onHandle: (id, end) => toggleModelTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }) });
-          if (stale() || s.plan !== storey.name) { view.destroy(); return; }
+          if (stale() || s.plan !== key) { view.destroy(); return; }
           plan = view;
           if (s.selected) plan.select([s.selected]);
           drawDraft();
-          drawUnderlay(bytes, underEl, () => stale() || s.plan !== storey.name);
+          drawUnderlay(bytes, underEl, () => stale() || s.plan !== key);
         }
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
       }
@@ -1373,7 +1398,9 @@
           if (f.geometry !== 'server' && !f.points && /^IFC/i.test(f.schema || '') && !(s.preview && s.preview.bytes)) parts.push(geometryPart());
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
-        const selected = s.selected && s.picked.length <= 1 ? await model.element(ds.id, s.selected) : null;
+        // A site or a building chosen in Struktur is shown with Ändra though its elements are marked with it (#13).
+        const own = s.stackFrom === 'structure' && s.selected !== null && s.selected === s.structureOwn;
+        const selected = s.selected && (s.picked.length <= 1 || own) ? await model.element(ds.id, s.selected) : null;
         const listed = handle && !isDxf() ? await stackPart() : null;
         if (my !== seq || !slots) return;
         if (s.sectionOpen && sectionEl && !isDxf()) parts.unshift(sectionEl);
@@ -1616,7 +1643,12 @@
        * @param {any} tree @param {string} key @returns {Promise<number[]>}
        */
       async function markStructure(tree, key) {
-        const ids = D.require('data/model-structure').elementsUnder(tree, key);
+        const under = D.require('data/model-structure').elementsUnder(tree, key);
+        // A site or a building is chosen itself, last, with its elements marked, so that Ändra gives it its name (#13).
+        const node = tree.byKey.get(String(key));
+        const own = node && node.x && typeof node.id === 'number' && /^Ifc(Site|Building|Facility)$/.test(String(node.c || '')) ? node.id : null;
+        const ids = own !== null ? under.filter((x) => x !== own).concat([own]) : under;
+        s.structureOwn = own;
         if (!ids.length) return ids;
         s.stack = ids.map((id) => ({ id, point: null }));
         s.stackFrom = 'structure';

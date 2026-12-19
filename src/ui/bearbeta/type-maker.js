@@ -4,8 +4,8 @@
  * Ny typ under Modellera (K1, PLAN.md item 15 b, F574 a): a type of the change set made by hand, the same step as the AI's
  * (define_type in ai/write-tools). A wall, slab, roof or covering type gets its material layers, each a material, a thickness and
  * a category and a role (IFC's IfcMaterialLayerSet on the type, the role as IfcMaterialLayer.Category); a footing, column or beam
- * type gets a material and a rectangle, its width and depth (IfcMaterialProfileSet with an IfcRectangleProfileDef), which
- * create_footings sweeps along the walls. Every kind but a roof takes its PredefinedType from its class's list (a covering type's
+ * type gets a material and a profile (IfcMaterialProfileSet): a footing's rectangle, its width and depth, which create_footings
+ * sweeps along the walls, and a column's or beam's rectangle, circle, I, U, T or L section or tube, which Balk and Pelare then take. Every kind but a roof takes its PredefinedType from its class's list (a covering type's
  * FLOORING, CEILING or CLADDING says which kind of Beklädnad offers it). The type then shows under Typ for its tool. Doors,
  * windows and curtain walls keep their types from a library or the AI for now.
  */
@@ -17,6 +17,13 @@
     /** The kinds made here: with layers, and with a rectangle. */
     const LAYERED = ['wall', 'slab', 'roof', 'covering'];
     const PROFILED = ['footing', 'column', 'beam'];
+    /**
+     * The profiles a column or beam type may carry (define_type's profile, IFC's parameterized profiles): a rectangle, a circle, an
+     * I, U or T section, an angle and the two tubes; a footing's is a rectangle. Each with the fields create_element's shape takes.
+     */
+    const TYPE_PROFILES = ['rectangle', 'circle', 'i', 'u', 't', 'l', 'rectangle_hollow', 'circle_hollow'];
+    const ROUND = ['circle', 'circle_hollow'];
+    const FLANGED = ['i', 'u', 't'];
     const CATEGORIES = (modelOps.ENUMS && modelOps.ENUMS.material_categories) || ['concrete', 'steel', 'wood', 'brick', 'block', 'gypsum', 'glass'];
     /** A layer's role (IfcMaterialLayer.Category), as define_type takes it: load-bearing, insulation, inner or outer finish. */
     const ROLES = (modelOps.ENUMS && modelOps.ENUMS.layer_roles) || ['load_bearing', 'insulation', 'inner_finish', 'outer_finish'];
@@ -42,7 +49,7 @@
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-maker': '' });
       const start = options.kind && [...LAYERED, ...PROFILED].includes(options.kind()) ? options.kind() : 'wall';
-      const s = { kind: start, name: '', predefined: '', layers: [{ material: '', thickness: 0.2, category: '', role: '' }], material: '', category: '', x: 0.6, y: 0.4, error: '' };
+      const s = { kind: start, name: '', predefined: '', layers: [{ material: '', thickness: 0.2, category: '', role: '' }], material: '', category: '', x: 0.6, y: 0.4, profile: 'rectangle', radius: 0.15, wall: 0.01, flange: 0.015, section: '', error: '' };
       const field = (label, value, attr, onSet, number = false) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: String(value), inline: '' }, number ? { type: 'number', step: '0.01', min: '0.001' } : {}, attr)));
         input.addEventListener('change', () => {
@@ -66,7 +73,12 @@
         } else {
           out.material = s.material.trim() || null;
           out.material_category = out.material && s.category ? s.category : null;
-          out.profile = { profile: 'rectangle', x: s.x, y: s.y };
+          // A column's or a beam's profile with every key, the fields of its kind given and the rest null (define_type).
+          const pr = s.kind === 'footing' ? 'rectangle' : s.profile;
+          const round = ROUND.includes(pr);
+          out.profile = s.kind === 'footing' ? { profile: 'rectangle', x: s.x, y: s.y }
+            : { profile: pr, x: round ? null : s.x, y: round ? null : s.y, radius: round ? s.radius : null, wall: pr === 'rectangle' || pr === 'circle' ? null : s.wall,
+              flange: FLANGED.includes(pr) ? s.flange : null, fillet: null, section: s.section.trim() || null };
         }
         return { args: out };
       }
@@ -78,6 +90,24 @@
         s.error = ''; s.name = '';
         if (out.ref && options.onMade) options.onMade(s.kind, String(out.ref));
         render();
+      }
+      /**
+       * The profile's fields: a footing's width and depth; a column's or beam's kind of profile, its sizes (x by y, or the radius), the
+       * wall of a section or a tube, the flanges of an I, U or T, and its designation.
+       */
+      function profileFields() {
+        const footing = s.kind === 'footing';
+        const pr = footing ? 'rectangle' : s.profile;
+        const size = (key, attr) => field(t('model.edit.part.' + key), s[key], attr, (v) => { s[key] = v; }, true);
+        return [
+          footing ? null : basic.select(t('model.edit.part.profile'), TYPE_PROFILES.map((v) => ({ value: v, label: t('model.edit.part.profile.' + v) })), pr, (v) => { s.profile = v; render(); }, { inline: '', title: t('model.typemaker.profile.tip'), 'data-type-maker-profile': '' }),
+          ...(ROUND.includes(pr) ? [size('radius', { 'data-type-maker-radius': '' })]
+            : [field(t('model.typemaker.x.' + (footing ? 'footing' : 'member')), s.x, { 'data-type-maker-x': '' }, (v) => { s.x = v; }, true),
+              field(t('model.typemaker.y.' + (footing ? 'footing' : 'member')), s.y, { 'data-type-maker-y': '' }, (v) => { s.y = v; }, true)]),
+          pr === 'rectangle' || pr === 'circle' ? null : size('wall', { step: '0.001', 'data-type-maker-wall': '' }),
+          FLANGED.includes(pr) ? size('flange', { step: '0.001', 'data-type-maker-flange': '' }) : null,
+          footing ? null : field(t('model.edit.part.section'), s.section, { title: t('model.edit.part.section.tip'), 'data-type-maker-section': '' }, (v) => { s.section = v; }),
+        ].filter(Boolean);
       }
       function render() {
         const layered = LAYERED.includes(s.kind);
@@ -97,8 +127,7 @@
             h('div', { class: 'dm-row-wrap' },
               field(t('model.typemaker.material'), s.material, { 'data-type-maker-material': '' }, (v) => { s.material = v; }),
               category(s.category, { 'data-type-maker-category': '' }, (v) => { s.category = v; }),
-              field(t('model.typemaker.x.' + (s.kind === 'footing' ? 'footing' : 'member')), s.x, { 'data-type-maker-x': '' }, (v) => { s.x = v; }, true),
-              field(t('model.typemaker.y.' + (s.kind === 'footing' ? 'footing' : 'member')), s.y, { 'data-type-maker-y': '' }, (v) => { s.y = v; }, true))]),
+              ...profileFields())]),
           h('div', { class: 'dm-row-wrap' },
             layered ? basic.button({ label: t('model.typemaker.layer.add'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('model.typemaker.layer.add.tip'), 'data-type-maker-layer-add': '', onClick: () => { s.layers.push({ material: '', thickness: 0.1, category: '', role: '' }); render(); } }) : null,
             basic.button({ label: t('model.typemaker.make'), icon: 'check', size: 'sm', title: t('model.typemaker.make.tip'), 'data-type-maker-make': '', onClick: make }),

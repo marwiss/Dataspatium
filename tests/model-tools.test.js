@@ -442,6 +442,21 @@
       const footingType = ops().filter((op) => op.tool === 'define_type').pop();
       assert.ok(footingType && footingType.kind === 'footing' && footingType.profile && footingType.profile.profile === 'rectangle' && footingType.profile.x === 0.6096 && footingType.profile.y === 0.2032 && footingType.material === 'Betong', JSON.stringify(footingType));
       assert.equal(bar.state.types.footing, footingType.ref, 'the footing tool takes the footing type made');
+      // A beam type of an I section (K9 #4): the kind of profile, its web, flanges and designation, as define_type takes them.
+      set(maker().querySelector('[data-type-maker-kind]'), 'beam');
+      set(maker().querySelector('[data-type-maker-name]'), 'HEA 200');
+      set(maker().querySelector('[data-type-maker-profile]'), 'i');
+      set(maker().querySelector('[data-type-maker-x]'), 0.2);
+      set(maker().querySelector('[data-type-maker-y]'), 0.19);
+      set(maker().querySelector('[data-type-maker-wall]'), 0.0065);
+      set(maker().querySelector('[data-type-maker-flange]'), 0.01);
+      set(maker().querySelector('[data-type-maker-section]'), 'HEA 200');
+      set(maker().querySelector('[data-type-maker-material]'), 'Stål');
+      maker().querySelector('[data-type-maker-make]').click();
+      const beamType = ops().filter((op) => op.tool === 'define_type').pop();
+      assert.deepEqual(beamType && [beamType.kind, beamType.name, beamType.profile], ['beam', 'HEA 200', { profile: 'i', x: 0.2, y: 0.19, radius: null, wall: 0.0065, flange: 0.01, fillet: null, section: 'HEA 200' }], 'a beam type of an I section: ' + JSON.stringify(beamType));
+      set(maker().querySelector('[data-type-maker-profile]'), 'circle_hollow');
+      assert.ok(maker().querySelector('[data-type-maker-radius]') && maker().querySelector('[data-type-maker-wall]') && !maker().querySelector('[data-type-maker-flange]') && !maker().querySelector('[data-type-maker-x]'), 'a tube asks for its radius and wall');
       bar.use('wall');
       assert.equal(q('[data-model-tools-type]').value, wallType.ref, 'Vägg shows the type');
       bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
@@ -945,8 +960,9 @@
       set(q('[data-model-tools-beam="predefined"]'), 'STUD');
       set(q('[data-model-tools-beam="profile"]'), 'rectangle');
       set(q('[data-model-tools-beam="x"]'), '0.045'); set(q('[data-model-tools-beam="y"]'), '0.095'); set(q('[data-model-tools-beam="z"]'), '0');
+      set(q('[data-model-tools-beam="name"]'), 'Regel 1', 'input');
       bar.tool.click(300, 0, {}); bar.tool.click(300, 24, {});
-      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcMember', predefined_type: 'STUD', type: null, name: null, at: [30, 0], z: 0, rotation: 90, shape: shape({ x: 0.045, y: 0.095, depth: 2.4, along: 'x' }) }], 'a stud: ' + JSON.stringify(last()[1]));
+      assert.deepEqual(last().slice(0, 2), ['create_element', { storey: 'Plan 1', ifc_class: 'IfcMember', predefined_type: 'STUD', type: null, name: 'Regel 1', at: [30, 0], z: 0, rotation: 90, shape: shape({ x: 0.045, y: 0.095, depth: 2.4, along: 'x' }) }], 'a stud: ' + JSON.stringify(last()[1]));
       bar.tool.click(400, 0, {});
       assert.ok(bar.state.base && q('[data-model-tools-finish]'), 'a start given, Klar shows');
       bar.tool.key(/** @type {any} */ ({ key: 'Escape', preventDefault() {} }));
@@ -1169,6 +1185,19 @@
       ed3.state.values.height = ''; ed3.state.pset = '*own'; ed3.state.ownPset = 'SE-Prov-1_Akustik'; ed3.state.ownProp = 'Ljudklass'; ed3.state.value = '40';
       assert.equal(await ed3.apply(), 1);
       assert.deepEqual(panel.state.changeset.ops[4].properties, { Ljudklass: 40 });
+      // Several properties at once (K9 #10): Lägg till keeps the row filled in and empties it for the next; all of a set go in one step.
+      const ed4 = await settled(open());
+      const pick = (sel, v) => { const f = /** @type {any} */ (ed4.el.querySelector(sel)); f.value = v; f.dispatchEvent(new Event('change')); };
+      pick('[data-element-edit-pset]', 'Pset_WallCommon');
+      ed4.state.prop = 'FireRating'; ed4.state.value = 'EI90';
+      /** @type {any} */ (ed4.el.querySelector('[data-element-edit-prop-add]')).click();
+      assert.deepEqual([ed4.el.querySelectorAll('[data-element-edit-more]').length, ed4.state.prop, ed4.state.value], [1, '', ''], 'one added, the row empty');
+      ed4.state.prop = 'LoadBearing'; ed4.state.value = 'true';
+      /** @type {any} */ (ed4.el.querySelector('[data-element-edit-prop-add]')).click();
+      ed4.state.pset = '*own'; ed4.state.ownPset = 'SE-Prov-1_Akustik'; ed4.state.ownProp = 'Ljudklass'; ed4.state.value = '45';
+      assert.equal(await ed4.apply(), 2, 'one step per set');
+      const props = panel.state.changeset.ops.slice(-2).map((op) => [op.pset, op.properties]);
+      assert.deepEqual(props, [['Pset_WallCommon', { FireRating: 'EI90', LoadBearing: true }], ['SE-Prov-1_Akustik', { Ljudklass: 45 }]], 'the two of the template in one step, the own set in another: ' + JSON.stringify(props));
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
@@ -1718,7 +1747,15 @@
       set(q('[data-model-tools-recess-at]'), '5.5');
       bar.tool.click(50, 1, {});
       assert.equal(cs.ops.length, n, 'a recess beyond the wall\'s end is refused');
-      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.recess.at.outside', { length: i18n.formatNumber(6) }));
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.recess.at.outside', { from: i18n.formatNumber(0), to: i18n.formatNumber(6) }));
+      // The wall's body, which reaches past its axis at a joined corner, bounds the start, not the axis (#5).
+      view.outlineOf = (id) => (id === 42 ? [[-0.1, -0.1], [6.1, -0.1], [6.1, 0.1], [-0.1, 0.1]] : null);
+      assert.deepEqual(tools.bodySpan(view.outlineOf(42), [0, 0], [6, 0], 6).map((v) => Math.round(v * 1000) / 1000), [-0.1, 6.1], 'the body along the axis');
+      assert.deepEqual(tools.bodySpan(null, [0, 0], [6, 0], 6), [0, 6], 'the axis without an outline');
+      set(q('[data-model-tools-recess-at]'), '-0.1');
+      bar.tool.click(50, 1, {});
+      assert.deepEqual([cs.ops.length, last().offset], [n + 1, -0.1], 'a recess from the body\'s end, before the axis\'s start');
+      delete view.outlineOf;
       set(q('[data-model-tools-recess-at]'), '');
       set(q('[data-model-tools-recess-name]'), '', 'input');
       bar.tool.click(32.3, 1, {});

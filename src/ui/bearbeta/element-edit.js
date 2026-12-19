@@ -62,7 +62,7 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, profileClasses: { profiles: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, fill: null, fillValues: {}, adding: false, gone: false,
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', more: /** @type {Array<{pset: string, name: string, value: any}>} */ ([]), classes: [], materialClasses: { materials: [], classes: [] }, profileClasses: { profiles: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, fill: null, fillValues: {}, adding: false, gone: false,
         reclass: { now: { predefined: null, objectType: null }, query: '', hits: [], searching: false, searchError: '', to: '', values: null, predefined: '', objectType: '', detach: false } };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
@@ -105,6 +105,32 @@
         render();
       }
 
+      /**
+       * The property of the row being filled in (a set, a property and a value, typed by the template's measure, or a number or a
+       * text in a set of one's own): null when the row is empty, an error when it is half filled or the number is none.
+       * @param {any} r the state's row @returns {{row: {pset: string, name: string, value: any}|null, error?: string}}
+       */
+      function propertyOf(r) {
+        const own = r.pset === OWN;
+        const pset = own ? r.ownPset.trim() : r.pset;
+        const prop = own ? r.ownProp.trim() : r.prop;
+        const raw = String(r.value === undefined ? '' : r.value).trim();
+        if (!pset && !prop && !raw) return { row: null };
+        if (!pset || !prop || !raw) return { row: null, error: t('element.edit.err.property') };
+        const p = own ? null : offered(template()).find((x) => x.name === prop);
+        const kindOf = p ? p.kind : (Number.isFinite(numberOf(raw)) ? 'number' : 'text');
+        const value = kindOf === 'boolean' ? raw === 'true' : kindOf === 'number' ? numberOf(raw) : raw;
+        if (kindOf === 'number' && !Number.isFinite(value)) return { row: null, error: t('element.edit.err.number', { field: prop }) };
+        return { row: { pset, name: prop, value } };
+      }
+      /** Lägg till: the row filled in goes to the list of properties to set, and the row is empty for the next (#10). */
+      function addProperty() {
+        const got = propertyOf(s);
+        if (got.error || !got.row) { s.error = got.error || t('element.edit.err.property'); render(); return; }
+        s.more.push(got.row); s.error = '';
+        s.prop = ''; s.value = ''; s.ownProp = '';
+        render();
+      }
       /** The steps of what was given, in order; an error names the field. @returns {{steps: Array<{tool: string, args: any}>, error?: string}} */
       function stepsOf() {
         const steps = []; const edit = {};
@@ -155,17 +181,18 @@
           if (nature && r.properties.some((p) => p.name === 'NatureOfRisk')) props.push({ name: 'NatureOfRisk', value: nature });
           steps.push({ tool: 'set_properties', args: { ids: [s.typed && s.hazardOn === 'type' ? s.typed.id : e.id], pset: r.name, properties: props } });
         } else if (r && nature) return { steps: [], error: t('element.edit.err.hazard') };
-        const own = s.pset === OWN;
-        const pset = own ? s.ownPset.trim() : s.pset;
-        const prop = own ? s.ownProp.trim() : s.prop;
-        const raw = String(s.value === undefined ? '' : s.value).trim();
-        if (pset && prop && raw) {
-          const p = own ? null : offered(template()).find((x) => x.name === prop);
-          const kindOf = p ? p.kind : (Number.isFinite(numberOf(raw)) ? 'number' : 'text');
-          const value = kindOf === 'boolean' ? raw === 'true' : kindOf === 'number' ? numberOf(raw) : raw;
-          if (kindOf === 'number' && !Number.isFinite(value)) return { steps: [], error: t('element.edit.err.number', { field: prop }) };
-          steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties: [{ name: prop, value }] } });
-        } else if (pset || prop || raw) return { steps: [], error: t('element.edit.err.property') };
+        // The properties: those added with Lägg till and the row being filled in, one set_properties per set (#10).
+        const filled = propertyOf(s);
+        if (filled.error) return { steps: [], error: filled.error };
+        const bySet = new Map();
+        for (const r of s.more.concat(filled.row ? [filled.row] : [])) {
+          if (!bySet.has(r.pset)) bySet.set(r.pset, []);
+          const list = bySet.get(r.pset);
+          const at = list.findIndex((x) => x.name === r.name);
+          if (at >= 0) list.splice(at, 1);
+          list.push({ name: r.name, value: r.value });
+        }
+        for (const [pset, properties] of bySet) steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties } });
         // A class off: by its code, or by its name when it has none; off the type when the type gives it.
         // A material's class comes off the material by its name (core 1.8.0).
         // A profile's the same way (core 1.22.0).
@@ -292,7 +319,12 @@
           parts.push(basic.select(t('element.edit.prop'), [{ value: '', label: '–' }].concat(props), s.prop, (v) => { s.prop = v; s.value = ''; render(); }, { inline: '', 'data-element-edit-prop': '' }));
           if (s.prop) parts.push(valueField());
         }
-        return h('div', { class: 'dm-row-wrap' }, parts);
+        if (s.pset) parts.push(basic.button({ label: t('element.edit.prop.add'), icon: 'plus', size: 'sm', variant: 'ghost', title: t('element.edit.prop.add.tip'), 'data-element-edit-prop-add': '', onClick: addProperty }));
+        const shown = (v) => (v === true ? t('common.yes') : v === false ? t('common.no') : typeof v === 'number' ? i18n.formatNumber(v) : String(v));
+        return h('div', { class: 'dm-stack-xs' },
+          ...s.more.map((r, i) => h('div', { class: 'dm-row', 'data-element-edit-more': String(i) }, h('span', { class: 'dm-grow dm-small', text: `${r.pset}.${r.name} = ${shown(r.value)}` }),
+            basic.button({ icon: 'x', size: 'sm', variant: 'ghost', title: t('element.edit.prop.remove'), 'aria-label': t('element.edit.prop.remove'), 'data-element-edit-more-remove': String(i), onClick: () => { s.more.splice(i, 1); render(); } }))),
+          h('div', { class: 'dm-row-wrap' }, parts));
       }
       /**
        * Klassificering: the element's classes as a line (its type's marked), one of them to take off, and a new class of one of the

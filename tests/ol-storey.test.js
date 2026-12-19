@@ -486,7 +486,7 @@
       const part = at([5, 3]);
       const click = (px) => view.map.dispatchEvent({ type: 'click', pixel: px, originalEvent: {} });
       click(part);
-      assert.deepEqual(chosen[chosen.length - 1], [140, { whole: false, part: true }], 'the part, saying that it has a whole');
+      assert.deepEqual([chosen[chosen.length - 1][0], chosen[chosen.length - 1][1].whole, chosen[chosen.length - 1][1].part], [140, false, true], 'the part, saying that it has a whole');
       click(part);
       assert.deepEqual(chosen[chosen.length - 1], [80, { whole: true, part: false }], 'clicked again: the whole');
       click(part);
@@ -511,6 +511,153 @@
       assert.equal(chosen[chosen.length - 1][0], null, 'Esc lets go');
     } finally { bar.destroy(); bar.el.remove(); view.destroy(); el.remove(); }
   }, 30000);
+
+  /**
+   * A storey in metres (the course house's rebuild through the GUI, K9): a slab of a 4 × 3 m rectangle, a column of an I section
+   * (0.2 × 0.3 m, web 10 mm, flanges 20 mm) at (3, 2), a beam of the same section lying along x at y = 0.5, two beams that take
+   * their type's shape as an IfcMappedItem (Typ ur element), one moved to y = 2.5 and one turned 90° at x = 3.5, a wall 2.5 m high
+   * along y = -0.1 and a room under it all; the beam type carries the I section in its IfcMaterialProfileSet.
+   */
+  const SECTIONS = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');", "FILE_NAME('k9.ifc','2026-12-19T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('" + guid(1) + "',$,'K9',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);',
+    "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));',
+    '#12=IFCDIRECTION((0.,0.,1.));', '#13=IFCDIRECTION((1.,0.,0.));', '#14=IFCDIRECTION((0.,1.,0.));',
+    "#20=IFCBUILDINGSTOREY('" + guid(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,0.);", '#21=IFCLOCALPLACEMENT($,#10);', '#25=IFCLOCALPLACEMENT(#21,#10);',
+    "#30=IFCSLAB('" + guid(30) + "',$,'B1',$,$,#25,#31,$,.FLOOR.);", '#31=IFCPRODUCTDEFINITIONSHAPE($,$,(#32));', "#32=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#33));",
+    '#33=IFCEXTRUDEDAREASOLID(#34,#10,#12,0.2);', '#34=IFCRECTANGLEPROFILEDEF(.AREA.,$,#35,4.,3.);', '#35=IFCAXIS2PLACEMENT2D(#36,$);', '#36=IFCCARTESIANPOINT((2.,1.5));',
+    "#40=IFCCOLUMN('" + guid(40) + "',$,'C1',$,$,#25,#41,$,.COLUMN.);", '#41=IFCPRODUCTDEFINITIONSHAPE($,$,(#42));', "#42=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#43));",
+    '#43=IFCEXTRUDEDAREASOLID(#44,#45,#12,3.);', '#44=IFCISHAPEPROFILEDEF(.AREA.,$,$,0.2,0.3,0.01,0.02,$,$,$);', '#45=IFCAXIS2PLACEMENT3D(#46,$,$);', '#46=IFCCARTESIANPOINT((3.,2.,0.));',
+    "#50=IFCBEAM('" + guid(50) + "',$,'Balk I',$,$,#25,#51,$,.BEAM.);", '#51=IFCPRODUCTDEFINITIONSHAPE($,$,(#52));', "#52=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#53));",
+    '#53=IFCEXTRUDEDAREASOLID(#44,#54,#12,4.);', '#54=IFCAXIS2PLACEMENT3D(#55,#13,#14);', '#55=IFCCARTESIANPOINT((0.,0.5,2.5));',
+    "#60=IFCBEAM('" + guid(60) + "',$,'Balk typ',$,$,#25,#61,$,.BEAM.);", '#61=IFCPRODUCTDEFINITIONSHAPE($,$,(#62));', "#62=IFCSHAPEREPRESENTATION(#9,'Body','MappedRepresentation',(#63));",
+    '#63=IFCMAPPEDITEM(#64,#65);', '#64=IFCREPRESENTATIONMAP(#10,#66);', "#66=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#67));", '#67=IFCEXTRUDEDAREASOLID(#44,#68,#12,4.);',
+    '#68=IFCAXIS2PLACEMENT3D(#11,#13,#14);', '#65=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#69,$,$);', '#69=IFCCARTESIANPOINT((0.,2.5,2.5));',
+    "#70=IFCBEAM('" + guid(70) + "',$,'Balk vriden',$,$,#25,#71,$,.BEAM.);", '#71=IFCPRODUCTDEFINITIONSHAPE($,$,(#72));', "#72=IFCSHAPEREPRESENTATION(#9,'Body','MappedRepresentation',(#73));",
+    '#73=IFCMAPPEDITEM(#64,#74);', '#74=IFCCARTESIANTRANSFORMATIONOPERATOR3D(#14,$,#75,$,$);', '#75=IFCCARTESIANPOINT((3.5,0.,2.5));',
+    "#80=IFCWALL('" + guid(80) + "',$,'V1',$,$,#25,#81,$,.SOLIDWALL.);", '#81=IFCPRODUCTDEFINITIONSHAPE($,$,(#82));', "#82=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#83));",
+    '#83=IFCEXTRUDEDAREASOLID(#84,#10,#12,2.5);', '#84=IFCRECTANGLEPROFILEDEF(.AREA.,$,#85,4.,0.2);', '#85=IFCAXIS2PLACEMENT2D(#86,$);', '#86=IFCCARTESIANPOINT((2.,-0.1));',
+    "#90=IFCSPACE('" + guid(90) + "',$,'R1',$,$,#25,#91,$,.ELEMENT.,.INTERNAL.,$);", '#91=IFCPRODUCTDEFINITIONSHAPE($,$,(#92));', "#92=IFCSHAPEREPRESENTATION(#9,'FootPrint','Curve2D',(#93));",
+    '#93=IFCPOLYLINE((#94,#95,#96,#97,#94));', '#94=IFCCARTESIANPOINT((0.,0.));', '#95=IFCCARTESIANPOINT((4.,0.));', '#96=IFCCARTESIANPOINT((4.,3.));', '#97=IFCCARTESIANPOINT((0.,3.));',
+    "#100=IFCBEAMTYPE('" + guid(100) + "',$,'HEA',$,$,$,(#64),$,$,.BEAM.);", "#101=IFCMATERIAL('Stål',$,'steel');", "#102=IFCMATERIALPROFILE('HEA',$,#101,#44,$,$);",
+    "#103=IFCMATERIALPROFILESET('HEA',$,(#102),$);", "#104=IFCRELASSOCIATESMATERIAL('" + guid(104) + "',$,$,$,(#100),#103);", "#105=IFCRELDEFINESBYTYPE('" + guid(105) + "',$,$,$,(#60,#70),#100);",
+    "#110=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(110) + "',$,$,$,(#30,#40,#50,#60,#70,#80),#20);", "#111=IFCRELAGGREGATES('" + guid(111) + "',$,$,$,#20,(#90));",
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+
+  test('storey plan: an I section and a beam of its type\'s mapped shape are drawn; picking prefers what holds the point, Tab steps to the room under it, and a cladding\'s top above the wall is refused (K9)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    const plan = await step.plan(new TextEncoder().encode(SECTIONS));
+    const storey = plan.storeys[0];
+    assert.deepEqual(storey.unread, {}, 'nothing unread: ' + JSON.stringify(storey.unread));
+    const outline = (name) => storey.outlines.find((o) => o.name === name);
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const box = (name) => { const ring = outline(name) ? outline(name).rings[0] : []; return [Math.min(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[1]))].map(r3); };
+    // (1) IfcIShapeProfileDef: the column's twelve corners about its place; the lying beam by the hull of its ends.
+    assert.deepEqual(outline('C1').rings[0].map((p) => p.map(r3)), [[2.9, 1.85], [3.1, 1.85], [3.1, 1.87], [3.005, 1.87], [3.005, 2.13], [3.1, 2.13], [3.1, 2.15], [2.9, 2.15], [2.9, 2.13], [2.995, 2.13], [2.995, 1.87], [2.9, 1.87]], 'the I section standing');
+    assert.deepEqual(box('Balk I'), [0, 4, 0.4, 0.6], 'the I section lying, 0.2 m wide');
+    assert.deepEqual(box('B1'), [0, 4, 0, 3], 'a rectangle with its position');
+    // (2) IfcMappedItem: the type's shape moved by MappingTarget, and turned by its Axis1.
+    assert.deepEqual(box('Balk typ'), [0, 4, 2.4, 2.6], 'the mapped beam moved');
+    assert.deepEqual(box('Balk vriden'), [3.4, 3.6, 0, 4], 'the mapped beam turned 90°');
+    // (6) The wall's top above the storey; (3) the beam type's profile for Balk.
+    assert.equal(outline('V1').top, 2.5, 'the wall\'s top');
+    assert.ok(outline('B1').top === undefined, 'only a wall has one');
+    const types = (await step.types(new TextEncoder().encode(SECTIONS))).types;
+    assert.deepEqual(types.map((x) => [x.name, x.profile]), [['HEA', 'i']], 'the type\'s profile, as create_element names it');
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const chosen = [];
+    const view = await olStorey.create(el, storey, { onSelect: (id, how) => chosen.push([id, how && how.of ? [how.of.i, how.of.n] : null]) });
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: () => ({}) });
+    document.body.appendChild(bar.el);
+    const at = (q) => view.pixelOf(q);
+    try {
+      // (7) Everything under a click, the smallest that holds it first, the room last; Tab steps on, Shift+Tab back.
+      assert.deepEqual(view.hitsAt(...at([1, 0.5])), [50, 30, 90], 'the beam, the slab, the room');
+      view.map.dispatchEvent({ type: 'click', pixel: at([1, 0.5]), originalEvent: {} });
+      assert.deepEqual(chosen[chosen.length - 1], [50, [1, 3]], 'the beam, first of three');
+      const key = (k, shiftKey = false) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
+      key('Tab'); key('Tab');
+      assert.deepEqual(chosen[chosen.length - 1], [90, [3, 3]], 'Tab twice: the room under the slab and the beam');
+      key('Tab', true);
+      assert.deepEqual(chosen[chosen.length - 1], [30, [2, 3]], 'Shift+Tab: the slab');
+      view.map.dispatchEvent({ type: 'click', pixel: at([1, -0.15]), originalEvent: {} });
+      assert.equal(chosen[chosen.length - 1][0], 80, 'the wall where it is clicked');
+      // (8) In the overview a beam's edge within five pixels does not win over the slab that holds the point.
+      view.map.getView().setResolution(0.1);
+      view.map.renderSync();
+      assert.equal(view.pickAt(...at([1, 0.85])), 30, 'the slab, not the beam 2.5 pixels away');
+      assert.equal(view.pickAt(...at([1, 0.5])), 50, 'the beam where it is clicked');
+      view.map.getView().setResolution(0.01);
+      view.map.renderSync();
+      // (6) Beklädnad's Överkant above the wall's top is refused before the step, with the wall's top in the message.
+      assert.equal(view.topOf(80), 2.5);
+      bar.use('covering');
+      const set = (sel, v) => { const f = /** @type {any} */ (bar.el.querySelector(sel)); f.value = v; f.dispatchEvent(new Event('change')); };
+      set('[data-model-tools-covering-kind]', 'CLADDING');
+      set('[data-model-tools-covering-level="top"]', '3');
+      bar.tool.click(...at([2, -0.1]), {});
+      assert.deepEqual(bar.state.group, [80], 'the wall taken');
+      /** @type {any} */ (bar.el.querySelector('[data-model-tools-covering-make]')).click();
+      const i18n = D.require('ui/i18n');
+      assert.equal(bar.el.querySelector('[data-model-tools-error]').textContent, t('model.edit.covering.top.above', { top: i18n.formatNumber(3), crown: i18n.formatNumber(2.5) }), 'refused with the wall\'s top');
+    } finally { bar.destroy(); bar.el.remove(); view.destroy(); el.remove(); }
+  }, 30000);
+
+  test('storey plan: Vy names the storeys of two buildings building/storey, draws the one chosen, and Struktur chooses a building itself for Ändra (K9 #11, #13)', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const text = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');", "FILE_NAME('tvillingar.ifc','2026-12-19T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+      "#1=IFCPROJECT('" + guid(1) + "',$,'Tvillingar',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);',
+      "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));', '#12=IFCDIRECTION((0.,0.,1.));',
+      "#5=IFCSITE('" + guid(5) + "',$,'Tomt',$,$,#6,$,$,.ELEMENT.,$,$,$,$,$);", '#6=IFCLOCALPLACEMENT($,#10);',
+      "#7=IFCRELAGGREGATES('" + guid(7) + "',$,$,$,#1,(#5));", "#8=IFCRELAGGREGATES('" + guid(8) + "',$,$,$,#5,(#13,#14));",
+      "#13=IFCBUILDING('" + guid(13) + "',$,'Hus A',$,$,#15,$,$,.ELEMENT.,$,$,$);", '#15=IFCLOCALPLACEMENT(#6,#10);',
+      "#14=IFCBUILDING('" + guid(14) + "',$,'Hus B',$,$,#16,$,$,.ELEMENT.,$,$,$);", '#16=IFCLOCALPLACEMENT(#6,#17);', '#17=IFCAXIS2PLACEMENT3D(#18,$,$);', '#18=IFCCARTESIANPOINT((20.,0.,0.));',
+      "#20=IFCBUILDINGSTOREY('" + guid(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,0.);", '#21=IFCLOCALPLACEMENT(#15,#10);',
+      "#22=IFCBUILDINGSTOREY('" + guid(22) + "',$,'Plan 1',$,$,#23,$,$,.ELEMENT.,0.);", '#23=IFCLOCALPLACEMENT(#16,#10);',
+      "#24=IFCRELAGGREGATES('" + guid(24) + "',$,$,$,#13,(#20));", "#26=IFCRELAGGREGATES('" + guid(26) + "',$,$,$,#14,(#22));",
+      "#30=IFCWALL('" + guid(30) + "',$,'Vägg A',$,$,#31,#33,$,.SOLIDWALL.);", '#31=IFCLOCALPLACEMENT(#21,#10);',
+      "#40=IFCWALL('" + guid(40) + "',$,'Vägg B1',$,$,#41,#33,$,.SOLIDWALL.);", '#41=IFCLOCALPLACEMENT(#23,#10);',
+      "#42=IFCWALL('" + guid(42) + "',$,'Vägg B2',$,$,#43,#33,$,.SOLIDWALL.);", '#43=IFCLOCALPLACEMENT(#23,#44);', '#44=IFCAXIS2PLACEMENT3D(#45,$,$);', '#45=IFCCARTESIANPOINT((0.,3.,0.));',
+      '#33=IFCPRODUCTDEFINITIONSHAPE($,$,(#34));', "#34=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#35));", '#35=IFCEXTRUDEDAREASOLID(#36,#10,#12,2.5);',
+      '#36=IFCRECTANGLEPROFILEDEF(.AREA.,$,#37,4.,0.2);', '#37=IFCAXIS2PLACEMENT2D(#38,$);', '#38=IFCCARTESIANPOINT((2.,0.));',
+      "#50=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(50) + "',$,$,$,(#30),#20);", "#51=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(51) + "',$,$,$,(#40,#42),#22);",
+      'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await importer.run(new File([text], 'tvillingar.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Tvillingar');
+      created.push(meta.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      await waitFor(() => sel.options.some((o) => o.value === 'Hus B/Plan 1'), 10000, 'the buildings read');
+      assert.deepEqual(sel.options.map((o) => o.label).slice(1).sort(), ['Hus A/Plan 1', 'Hus B/Plan 1'], 'each storey by its building: ' + JSON.stringify(sel.options.map((o) => o.label)));
+      sel.value = 'Hus B/Plan 1';
+      sel.dispatchEvent(new Event('change'));
+      const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
+      const view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      assert.equal(view.name, 'Hus B/Plan 1', 'the view goes by the key');
+      assert.deepEqual(Array.from(view.drawn()).sort((a, b) => a - b), [40, 42], 'Hus B\'s two walls, not Hus A\'s');
+      sel.value = '';
+      sel.dispatchEvent(new Event('change'));
+      // Struktur: the building chosen itself, with its elements marked, so that Ändra names it (#13).
+      const viewTabs = /** @type {any} */ (root.querySelector('[data-view-tabs]'));
+      viewTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:structure' } }));
+      const row = await waitFor(() => Array.from(root.querySelectorAll('[data-model-structure-tree] [role="treeitem"], [data-model-structure-tree] button')).find((b) => /Hus A/.test(b.textContent || '')), 30000, 'Hus A in the tree');
+      /** @type {any} */ (row).click();
+      const right = () => /** @type {HTMLElement} */ (root.querySelector('.dm-right'));
+      await waitFor(() => /IfcBuilding/.test(right().textContent || ''), 10000, 'the building chosen').catch((err) => { throw new Error(err.message + ': ' + (right().textContent || '').slice(0, 300)); });
+      assert.ok(right().querySelector('[data-model-edit-element]'), 'with Ändra');
+      viewTabs.dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:3d' } }));
+    } finally { root.remove(); }
+    return 'ok';
+  }, 90000);
 
   test('storey plan: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});

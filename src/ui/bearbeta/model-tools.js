@@ -64,6 +64,16 @@
       }
       return out;
     }
+    /**
+     * Where a wall's body runs along its axis, in metres from the axis's start: its outline in plan projected on the axis (a joined
+     * wall's body reaches past the axis's ends to the corner), else the axis itself. @param {number[][]|null} ring @param {number[]} a
+     * @param {number[]} b @param {number} length @returns {number[]}
+     */
+    function bodySpan(ring, a, b, length) {
+      if (!ring || ring.length < 3 || !(length > 0)) return [0, length];
+      const along = ring.map((p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / length);
+      return [tidy(Math.min(...along)), tidy(Math.max(...along))];
+    }
     /** The icons of the groups' menus. */
     const GROUP_ICONS = { build: 'building-2', modify: 'pencil', site: 'map', measure: 'scan-line' };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
@@ -238,9 +248,9 @@
      * The modelling tools for one model view, in a bar over the AI panel.
      * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[]}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
-     *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
+     *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar, by its key (storeyKey; the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
-     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, for snapping in 3D, setMarked: the
+     *   the view where the snap's mark is drawn, planOf: a storey's plan as data/ifc-step reads it, by its key, for snapping in 3D, setMarked: the
      *   marked narrowed to those on the storey shown, when a tool is chosen or the storey changes; the site's tools (K5): placement:
      *   the model's place on the map (data/plan-check `placementOf`, null when it has none), extent: the buildings' box in the
      *   project's coordinates, terrains: the model's terrains (IfcGeographicElement) by id and name, ops: the change set's steps (its
@@ -250,7 +260,7 @@
      *   data/terrain-source)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0 }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3 }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
         // The site's tools (K5): Terräng's area and cell, Skär terrängen's terrain, outline and level, Ny byggnad's and Befintlig
         // byggnad's fields, and Fastighetsgräns's kind and names; numbers that may be left empty are kept as their text.
         // Skär terrängen's slope or band round the level, the outline it ends at (Inom: '', a boundary's ref or 'drawn') and the
@@ -311,7 +321,7 @@
        */
       function onStorey() {
         const view = options.handle();
-        const name = storey() ? storey().name : '';
+        const name = storey() ? keyOf(storey()) : '';
         if (view && view.drawn && view.name === name) return view.drawn();
         const plan = options.planOf ? options.planOf(name) : null;
         if (!plan) return null;
@@ -340,7 +350,7 @@
       }
       /** The storey's segments for snapping in 3D (options.planOf: the plan data/ifc-step reads), in the storey's plane. */
       function segmentsNow() {
-        const name = storey() ? storey().name : '';
+        const name = storey() ? keyOf(storey()) : '';
         if (planSegments && planSegments.storey === name) return planSegments.segments;
         const plan = options.planOf ? options.planOf(name) : null;
         if (!plan || !D.has('viz/plan-snap')) return [];
@@ -936,7 +946,10 @@
         if (s.tool === 'recess') {
           const typedAt = String(recessAt.at).trim() === '' ? NaN : numberOf(recessAt.at);
           if (Number.isFinite(typedAt)) {
-            if (typedAt < 0 || typedAt + o.width > length + 1e-9) { s.error = t('model.edit.recess.at.outside', { length: i18n.formatNumber(Math.round(length * 1000) / 1000) }); return; }
+            // Within the wall's body, which reaches past its axis's ends where it is joined at a corner (#5): the core's own bound.
+            const [lo, hi] = bodySpan(id && view.outlineOf ? view.outlineOf(id) : null, a, b, length);
+            const m = (v) => i18n.formatNumber(Math.round(v * 10000) / 10000);
+            if (typedAt < lo - 1e-9 || typedAt + o.width > hi + 1e-9) { s.error = t('model.edit.recess.at.outside', { from: m(lo), to: m(hi) }); return; }
             offset = typedAt;
           }
           add('create_opening', { wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, width: o.width, height: o.height, fill: null, depth: s.recess.depth, side: s.recess.side, name: recessAt.name.trim() || null });
@@ -989,7 +1002,7 @@
       /** Balk's step from its start to its end: lying from the start in the line's direction, as long as the line, z above the storey. */
       function beamArgs(a, b) {
         const o = s.beam;
-        return { storey: storeyArg(), ifc_class: o.cls, predefined_type: o.predefined || null, type: typable() ? s.types.beam || null : null, name: null, at: a, z: o.z,
+        return { storey: storeyArg(), ifc_class: o.cls, predefined_type: o.predefined || null, type: typable() ? s.types.beam || null : null, name: o.name.trim() || null, at: a, z: o.z,
           rotation: tidy(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI), shape: partShape('beam', Math.hypot(b[0] - a[0], b[1] - a[1]), 'x') };
       }
       /**
@@ -999,7 +1012,7 @@
       function columnArgs(q) {
         const o = s.column;
         const stud = o.cls === 'IfcMember';
-        return { storey: storeyArg(), ifc_class: o.cls, predefined_type: stud ? 'STUD' : null, type: stud ? null : s.types.column || null, name: null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
+        return { storey: storeyArg(), ifc_class: o.cls, predefined_type: stud ? 'STUD' : null, type: stud ? null : s.types.column || null, name: o.name.trim() || null, at: q, z: 0, rotation: o.rotation, shape: partShape('column', o.height, 'z') };
       }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
       /**
@@ -1156,18 +1169,37 @@
             // A cladding between two levels (core 1.33.0); the fields go only when given, so that a step without them stays as before.
             if (c.kind === 'CLADDING' && c.base !== '') args.base = Number(c.base);
             if (c.kind === 'CLADDING' && c.top !== '') args.top = Number(c.top);
+            // Överkant above a wall's top is refused here, as the core would refuse it at the preview (#6).
+            const over = args.top !== undefined ? s.group.map((id) => wallTop(id)).find((crown) => crown !== null && args.top > crown + 1e-6) : undefined;
+            if (over !== undefined) { s.error = t('model.edit.covering.top.above', { top: mm(args.top), crown: mm(over) }); render(); return; }
             if (add('create_coverings', args)) { const view = options.handle(); letGo(view); }
             render();
           } }),
         ].filter(Boolean);
       }
       /**
+       * A wall's top above its storey in metres (#6): the plan's (its body, data/ifc-step), a wall of the change set's by its base and
+       * height, else the plan read for the storey; null when none says.
+       * @param {number|string} id @returns {number|null}
+       */
+      function wallTop(id) {
+        const view = options.handle();
+        const seen = view && view.topOf ? view.topOf(id) : null;
+        if (typeof seen === 'number') return seen;
+        const op = opsNow().find((x) => x && x.tool === 'create_wall' && x.ref === id);
+        if (op && Number(op.height) > 0) return (Number(op.base) || 0) + Number(op.height);
+        const plan = options.planOf && storey() ? options.planOf(keyOf(storey())) : null;
+        const o = plan ? (plan.outlines || []).find((x) => String(x.id) === String(id) && typeof x.top === 'number') : null;
+        return o ? o.top : null;
+      }
+      /**
        * Urtag's start along the wall, in metres from the wall's start, taken exactly as typed (no grid); empty puts the recess where the
-       * wall is clicked. A value that is no number, or below zero, is refused and the field shows the one kept.
+       * wall is clicked. A value that is no number is refused and the field shows the one kept; one below zero starts in the body a joined
+       * wall reaches past its axis's start with (#5).
        */
       function recessAtField() {
         const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.recess.at'), inputmode: 'decimal', value: recessAt.at, inline: '', title: t('model.edit.recess.at.tip'), 'data-model-tools-recess-at': '' }));
-        input.addEventListener('change', () => { const v = String(input.value || '').trim(); if (!v || numberOf(v) >= 0) { recessAt.at = v; render(); } else input.value = recessAt.at; });
+        input.addEventListener('change', () => { const v = String(input.value || '').trim(); if (!v || Number.isFinite(numberOf(v))) { recessAt.at = v; render(); } else input.value = recessAt.at; });
         return input;
       }
       /** Kopiera's Vinkel in degrees, of either sign: the copy turns about the point it is taken from (copy_elements angle, about). */
@@ -1551,7 +1583,7 @@
             textField(t('model.edit.part.section'), o, 'section', attr('section', true))] : []),
         ];
       }
-      /** Balk's fields: the class (a beam or a stud), its PredefinedType, the profile and the height of its centre line above the storey. */
+      /** Balk's fields: the class (a beam or a stud), its PredefinedType, the profile, the height of its centre line above the storey and its name. */
       function beamFields() {
         const o = s.beam;
         return [
@@ -1559,9 +1591,10 @@
           basic.select(t('model.edit.part.predefined'), [{ value: '', label: t('model.edit.part.predefined.none') }].concat(BEAM_KINDS[o.cls].map((v) => ({ value: v, label: t('model.edit.part.predefined.' + v) }))), o.predefined, (v) => { o.predefined = v; }, { inline: '', title: t('model.edit.part.predefined.tip'), 'data-model-tools-beam': 'predefined' }),
           ...profileFields('beam'),
           num(t('model.edit.beam.z'), o.z, { 'data-model-tools-beam': 'z', title: t('model.edit.beam.z.tip') }, (v) => { o.z = v; }, 'signed'),
+          textField(t('model.edit.part.name'), o, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-beam': 'name' }),
         ];
       }
-      /** Pelare's fields: the class (a column or a standing stud), the profile, its turn in degrees and its height. */
+      /** Pelare's fields: the class (a column or a standing stud), the profile, its turn in degrees, its height and its name. */
       function columnFields() {
         const o = s.column;
         return [
@@ -1569,6 +1602,7 @@
           ...profileFields('column'),
           num(t('model.edit.column.rotation'), o.rotation, { step: '15', 'data-model-tools-column': 'rotation', title: t('model.edit.column.rotation.tip') }, (v) => { o.rotation = v; }, 'signed'),
           num(t('model.edit.height'), o.height, { 'data-model-tools-column': 'height' }, (v) => { o.height = v; }),
+          textField(t('model.edit.part.name'), o, 'name', { title: t('model.edit.part.name.tip'), 'data-model-tools-column': 'name' }),
         ];
       }
       /** Rum's fields: the number (optional, counting up), the name and the height (empty: up to the next storey). */
@@ -1748,7 +1782,7 @@
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length || (s.tool === 'beam' && s.base) ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-model-toolgroup' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x) })), storey() ? keyOf(storey()) : s.storey, (v) => { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(storey().name); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: keyOf(x), label: x.planned ? t('model.edit.storey.planned', { name: keyOf(x) }) : keyOf(x) })), storey() ? keyOf(storey()) : s.storey, (v) => { finish(); s.storey = v; keepToStorey(); render(); if (options.onStorey && storey() && !storey().planned) options.onStorey(keyOf(storey())); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.button({ icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'aria-label': t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } }))
             : h('div', { class: 'dm-model-toolgroup' }, h('span', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
               basic.button({ label: t('model.edit.storey.new'), icon: 'plus', size: 'sm', variant: 'ghost', pressed: String(s.storeyOpen), title: t('model.edit.storey.new.tip'), 'data-model-tools-storey-new': '', onClick: () => { s.storeyOpen = !s.storeyOpen; render(); } })));
@@ -1816,7 +1850,7 @@
         showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
-      function setStorey(name) { if (!name || name === s.storey || (storey() && storey().name === name && s.storey)) return; finish(); s.storey = name; keepToStorey(); render(); }
+      function setStorey(name) { if (!name || name === s.storey || (storey() && keyOf(storey()) === name && s.storey)) return; finish(); s.storey = name; keepToStorey(); render(); }
       /** The storey's plan was read anew (another version, a preview): its segments are read again for snapping in 3D. */
       function replanned() { planSegments = null; }
       /**
@@ -1870,6 +1904,6 @@
       return out;
     }
 
-    return { create, withPlanned, storeyKey, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
+    return { create, withPlanned, storeyKey, bodySpan, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
   });
 })();
