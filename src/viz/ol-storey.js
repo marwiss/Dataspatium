@@ -117,7 +117,10 @@
       fit();
 
       /** @type {{click: Function, move?: Function, key?: Function}|null} */ let tool = null;
+      /** The click after a handle pressed and let go where it was: the press grabbed it already. */
+      let pressed = false;
       map.on('click', (e) => {
+        if (pressed) { pressed = false; return; }
         if (tool) { tool.click(e.pixel[0], e.pixel[1], e.originalEvent); return; }
         const grabbed = handleAt(e.pixel[0], e.pixel[1]);
         if (grabbed && options.onHandle) { options.onHandle(grabbed.id, grabbed.end); return; }
@@ -126,6 +129,31 @@
         if (options.onSelect) options.onSelect(id);
       });
       map.on('pointermove', (e) => { if (tool && tool.move && !e.dragging) tool.move(e.pixel[0], e.pixel[1], e.originalEvent); });
+      // A handle dragged with the mouse (G7): pressed with no tool in use, it is grabbed as a click grabs it; dragged, the tool follows the pointer with its
+      // snapping and the temporary dimension; let go, the end goes where the pointer is. The map does not pan meanwhile (the listeners
+      // answer false, so its interactions never see the press). A press let go where it was leaves the end grabbed, as a click does.
+      /** @type {{moved: boolean}|null} */ let drag = null;
+      map.on('pointerdown', (e) => {
+        const grabbed = options.onHandle && !tool ? handleAt(e.pixel[0], e.pixel[1]) : null;
+        if (!grabbed) return true;
+        options.onHandle(grabbed.id, grabbed.end);
+        drag = { moved: false };
+        return false;
+      });
+      map.on('pointerdrag', (e) => {
+        if (!drag) return true;
+        drag.moved = true;
+        if (tool && tool.move) tool.move(e.pixel[0], e.pixel[1], e.originalEvent);
+        return false;
+      });
+      map.on('pointerup', (e) => {
+        if (!drag) return true;
+        const moved = drag.moved;
+        drag = null;
+        pressed = !moved;
+        if (moved && tool) tool.click(e.pixel[0], e.pixel[1], e.originalEvent);
+        return false;
+      });
       const onKey = (ev) => { if (tool && tool.key) tool.key(ev); };
       el.addEventListener('keydown', onKey);
 

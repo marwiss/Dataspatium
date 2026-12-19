@@ -132,6 +132,32 @@
       assert.equal(args.id, 30);
       assert.ok(Array.isArray(args.end) && Math.abs(args.end[0] - 6) < 0.11, 'the end moved where the point was given: ' + JSON.stringify(args));
       assert.ok(!bar.grab(30, null, 'end') && !bar.grab(30, view.axisOf(30), 'middle'), 'no axis or no end: nothing grabbed');
+      // Dragged with the mouse: pressed, the handle is grabbed and the map does not pan; let go, the end goes there (G7).
+      const el2 = document.createElement('div');
+      el2.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+      document.body.appendChild(el2);
+      const dragView = await olStorey.create(el2, storey, { onHandle: (id, which) => { grabbed.push([id, which]); dragBar.grab(id, dragView.axisOf(id), which); } });
+      const dragBar = tools.create({ handle: () => dragView, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return {}; } });
+      try {
+        dragView.select([30]);
+        const start = dragView.handlesShown()[0].pixel;
+        const n = steps.length;
+        const ev = (type, pixel) => dragView.map.dispatchEvent({ type, pixel, originalEvent: {} });
+        assert.equal(ev('pointerdown', start), false, 'the press on a handle is kept from the map\'s panning');
+        assert.deepEqual(grabbed[grabbed.length - 1], [30, 'start'], 'the press grabs the start');
+        const to = dragView.pixelOf([-1, 0]);
+        assert.equal(ev('pointerdrag', to), false, 'the drag does not pan');
+        ev('pointerup', to);
+        assert.equal(steps.length, n + 1, 'one step when let go');
+        const [dragName, dragArgs] = steps[steps.length - 1];
+        assert.ok(dragName === 'edit_element' && Math.abs(dragArgs.start[0] + 1) < 0.11, 'the start moved where the drag ended: ' + JSON.stringify(dragArgs));
+        dragBar.use('');
+        dragView.select([30]);
+        const again = dragView.handlesShown()[1].pixel;
+        ev('pointerdown', again); ev('pointerup', again); ev('click', again);
+        assert.equal(steps.length, n + 1, 'a press let go where it was makes no step, and its click does not either');
+        assert.notEqual(ev('pointerdown', dragView.pixelOf([2, 8])), false, 'a press away from the handles is the map\'s');
+      } finally { dragBar.destroy(); dragView.destroy(); el2.remove(); }
       // A room is drawn by its edge: inside it the slab under it is picked, but Beklädnad's floor takes the room (K4).
       const inside = view.pixelOf([3, 2]);
       assert.equal(view.pickAt(...inside), 60, 'the slab is picked inside the room');
