@@ -387,6 +387,7 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-menu-hint { color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
+.dm-menu-check { display: inline-flex; width: 16px; flex: 0 0 auto; color: var(--dm-accent); }
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
 @media (max-width: 1099px) { .dm-menu-item { min-height: 44px; } }
 
