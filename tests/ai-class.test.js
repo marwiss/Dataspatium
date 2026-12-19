@@ -11,7 +11,11 @@
  * numbered and described here, and with the real Pyodide made into an IfcElementAssembly with its type, a row of copies in it,
  * a dissolved assembly and an IfcOpeningElement RECESS. Since core 1.32.0 (catalogue 1.28.0) also create_coverings: checked,
  * numbered and described here, and with the real Pyodide a room's flooring and ceiling and a wall's cladding, which deleting the
- * room and the wall take with them. Own test data only.
+ * room and the wall take with them. Since core 1.33.0 (catalogue 1.29.0) also create_slab_opening, define_type_from_element,
+ * create_separation_line, copy_elements' turn and create_coverings on slabs and between two levels: checked, numbered and described
+ * here, and with the real Pyodide a stairwell through a slab with insulation under it, a type made of a column that a turned copy
+ * shares, and a room separation line that divides a room in two, whose spaces reach the walls' inner faces (B-145). Own test data
+ * only.
  */
 (function () {
   'use strict';
@@ -384,11 +388,11 @@
     const ops = cs.ops.length;
     writeTools.call(cs, 'define_type', { kind: 'wall', name: 'Vägg', layers: [{ material: 'Betong', thickness: 0.2, category: 'concrete', role: null }], predefined_type: null });  // new-10
     writeTools.call(cs, 'define_type', { kind: 'covering', name: 'Beklädnad', layers: [{ material: 'Gips', thickness: 0.013, category: 'gypsum', role: null }], predefined_type: null });  // new-11
-    for (const [args, words] of [[{ ids: [] }, 'ids'], [{ ids: [12], predefined_type: 'ROOFING', thickness: 0.01 }, 'predefined_type must be FLOORING, CEILING or CLADDING'],
+    for (const [args, words] of [[{ ids: [] }, 'ids'], [{ ids: [12], predefined_type: 'ROOFING', thickness: 0.01 }, 'predefined_type must be FLOORING, CEILING, CLADDING, INSULATION or MEMBRANE'],
       [{ ids: [12], thickness: 0.01 }, 'predefined_type is required'], [{ ids: [12], predefined_type: 'FLOORING' }, 'thickness is required'],
       [{ ids: [12], predefined_type: 'FLOORING', thickness: 6 }, 'at most 5'], [{ ids: [12], predefined_type: 'FLOORING', thickness: 0 }, 'greater than zero'],
       [{ ids: [12], predefined_type: 'FLOORING', thickness: 0.02, height: 1 }, 'a flooring lies'], [{ ids: [12], predefined_type: 'CEILING', thickness: 0.02, height: 201 }, 'at most 200'],
-      [{ ids: [12], predefined_type: 'CEILING', thickness: 0.02, side: 'left' }, 'CLADDING only'], [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.02, side: 'up' }, 'side must be left or right'],
+      [{ ids: [12], predefined_type: 'CEILING', thickness: 0.02, side: 'left' }, 'leave it null for a flooring or a ceiling'], [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.02, side: 'up' }, 'side must be left or right'],
       [{ ids: [12, '12'], predefined_type: 'FLOORING', thickness: 0.02 }, 'twice'], [{ ids: ['new-2'], predefined_type: 'CLADDING', thickness: 0.02 }, 'new-2 is a space'],
       [{ ids: ['new-1'], predefined_type: 'CEILING', thickness: 0.02 }, 'new-1 is a wall'], [{ ids: [12], type: 'new-1' }, 'is not a type'],
       [{ ids: [12], type: 'new-10' }, 'takes a covering type'], [{ ids: [12], type: 'new-3', predefined_type: 'CEILING' }, 'a covering of FLOORING, not CEILING'],
@@ -474,6 +478,235 @@
     assert.equal((after.report.findings || []).filter((f) => f.level === 'error').length, 0, 'no errors after the delete: ' + JSON.stringify(after.report.findings));
     assert.equal((textOf(after).match(/=IFCCOVERING\(/g) || []).length, 0, 'no covering left');
     return `coverings #${byRef['new-7'].id}, #${byRef['new-8'].id}, #${byRef['new-9'].id}`;
+  }, 900000);
+
+  /** A change set with a wall (new-1), a slab (new-2), a roof (new-3), a room (new-4) and a column (new-5), for the K5 steps. */
+  function withSlab(id) {
+    const cs = withWall(id);
+    writeTools.call(cs, 'create_slab', { storey: 'Plan 1', outline: [[0, 0], [4, 0], [4, 3], [0, 3]], thickness: 0.25, name: 'B1' });
+    writeTools.call(cs, 'create_roof', { storey: 'Plan 1', shape: 'gable', outline: [[0, 0], [4, 0], [4, 3], [0, 3]] });
+    writeTools.call(cs, 'create_spaces', { storey: 'Plan 1', rooms: [{ at: [2, 1], index: null, name: 'Rum', long_name: null }], height: null });
+    writeTools.call(cs, 'create_element', { storey: 'Plan 1', ifc_class: 'IfcColumn', name: 'Pelare', at: [6, 4], shape: { profile: 'rectangle', x: 0.3, y: 0.3, radius: null, outline: null, depth: 3, along: null } });
+    return cs;
+  }
+
+  test('ai class: create_slab_opening keeps every field, a ref each, and refuses what the core refuses (catalogue 1.29.0)', async (assert) => {
+    const cs = withSlab('slab-opening-check');
+    const refused = refusedBy(cs);
+    assert.equal(cs.refs, 5, 'the wall, the slab, the roof, the room and the column');
+    const well = writeTools.call(cs, 'create_slab_opening', { slab_id: 'new-2', outline: null, at: [1, 1], width: 1.2, length: 3, depth: null, side: null, name: 'Trapphål' });
+    assert.ok(well.ok && well.ref === 'new-6', JSON.stringify(well));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[6]), JSON.stringify({ tool: 'create_slab_opening', slab_id: 'new-2', outline: null, at: [1, 1], width: 1.2, length: 3, depth: null, side: null, name: 'Trapphål' }), 'the catalogue\'s first example');
+    assert.ok(writeTools.call(cs, 'create_slab_opening', { slab_id: GUID, outline: [[1, 1], [3.4, 1], [3.4, 2.2], [1, 2.2], [1, 1]], depth: 0.05, side: 'TOP', name: 'Urtag' }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[7]), JSON.stringify({ tool: 'create_slab_opening', slab_id: GUID, outline: [[1, 1], [3.4, 1], [3.4, 2.2], [1, 2.2]], at: null, width: null, length: null, depth: 0.05, side: 'top', name: 'Urtag' }), 'the closing corner dropped, side in small letters');
+    assert.ok(writeTools.call(cs, 'create_slab_opening', { slab_id: 12, at: [0, 0], width: 1, length: 1, depth: 0.1, side: 'bottom' }).ok, 'a recess from the underside of a slab of the model');
+    const ops = cs.ops.length;
+    for (const [args, words] of [[{ at: [0, 0], width: 1, length: 1 }, 'slab_id is required'], [{ slab_id: 'new-3', at: [0, 0], width: 1, length: 1 }, 'is a roof'],
+      [{ slab_id: 'new-1', at: [0, 0], width: 1, length: 1 }, 'is not a slab'], [{ slab_id: 'new-4', at: [0, 0], width: 1, length: 1 }, 'is not a slab'], [{ slab_id: 'new-6', at: [0, 0], width: 1, length: 1 }, 'is not a slab'],
+      [{ slab_id: 'new-2', outline: [[0, 0], [1, 0], [1, 1]], at: [0, 0] }, 'not both'], [{ slab_id: 'new-2', outline: [[0, 0], [1, 0], [1, 1]], width: 1 }, 'not both'],
+      [{ slab_id: 'new-2' }, 'give outline'], [{ slab_id: 'new-2', at: [0, 0], length: 1 }, 'width is required'], [{ slab_id: 'new-2', at: [0, 0], width: 0, length: 1 }, 'greater than zero'],
+      [{ slab_id: 'new-2', at: [0], width: 1, length: 1 }, '[x, y]'], [{ slab_id: 'new-2', outline: [[0, 0], [1, 0], [0, 0]] }, 'three different corners'],
+      [{ slab_id: 'new-2', outline: Array.from({ length: 501 }, (_, i) => [Math.cos(i / 80), Math.sin(i / 80)]) }, 'at most 500'],
+      [{ slab_id: 'new-2', at: [0, 0], width: 1, length: 1, side: 'top' }, 'give depth too'], [{ slab_id: 'new-2', at: [0, 0], width: 1, length: 1, depth: 0.05, side: 'left' }, 'top or bottom'],
+      [{ slab_id: 'new-2', at: [0, 0], width: 1, length: 1, depth: 0 }, 'greater than zero'], [{ slab_id: 'new-99', at: [0, 0], width: 1, length: 1 }, 'not a ref']]) {
+      assert.ok(refused('create_slab_opening', args).includes(words), `${words}: ${refused('create_slab_opening', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    // A slab's ref reclassed in the change set is the core's to read.
+    assert.ok(writeTools.call(cs, 'change_class', { ids: ['new-1'], ifc_class: 'IfcSlab' }).ok);
+    assert.ok(writeTools.call(cs, 'create_slab_opening', { slab_id: 'new-1', at: [0, 0], width: 1, length: 1 }).ok, 'a wall made a slab');
+    assert.equal(JSON.stringify(writeTools.rebase({ slab_id: 'new-1', outline: null }, 3)), JSON.stringify({ slab_id: 'new-4', outline: null }), 'dm_changeset\'s slab_id shifted');
+    assert.equal(writeTools.withGuids([{ tool: 'create_slab_opening', slab_id: 12 }], (id) => (id === 12 ? GUID : null))[0].slab_id, GUID, 'a slab named by its GlobalId for a server');
+    return 'ok';
+  });
+
+  test('ai class: define_type_from_element, create_separation_line and copy_elements\' turn are checked as the core checks them (catalogue 1.29.0)', async (assert) => {
+    const cs = withSlab('k5-check');
+    const refused = refusedBy(cs);
+    const type = writeTools.call(cs, 'define_type_from_element', { id: 'new-5', name: 'C1 300x300' });
+    assert.ok(type.ok && type.ref === 'new-6', JSON.stringify(type));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[6]), JSON.stringify({ tool: 'define_type_from_element', id: 'new-5', name: 'C1 300x300' }), 'the catalogue\'s first example');
+    assert.ok(writeTools.call(cs, 'define_type_from_element', { id: GUID, name: null }).ok && cs.ops[7].name === null, 'the element\'s own name');
+    assert.ok(writeTools.call(cs, 'create_opening', { wall_id: 'new-1', offset: 1, width: 0.9, height: 2.1, fill: 'door' }).ok);  // new-8, its door
+    assert.ok(writeTools.call(cs, 'define_type_from_element', { id: 'new-8' }).ok, 'a door made without a type');
+    assert.ok(writeTools.call(cs, 'create_opening', { wall_id: 'new-1', offset: 2.5, width: 0.5, height: 0.5 }).ok);  // new-10, an opening
+    writeTools.call(cs, 'create_slab_opening', { slab_id: 'new-2', at: [1, 1], width: 1, length: 1 });  // new-11
+    const typed = writeTools.call(cs, 'create_element', { storey: 'Plan 1', ifc_class: 'IfcColumn', type: 'new-6', at: [8, 4], shape: { profile: 'rectangle', x: 0.3, y: 0.3, radius: null, outline: null, depth: 3, along: null } });
+    assert.ok(typed.ok && typed.ref === 'new-12', 'a type made of an element types another, as the core checks: ' + JSON.stringify(typed));
+    let ops = cs.ops.length;
+    for (const [args, words] of [[{ name: 'X' }, 'id is required'], [{ id: 'new-1' }, 'keeps its own shape'], [{ id: 'new-2' }, 'keeps its own shape'],
+      [{ id: 'new-4' }, 'not a building element'], [{ id: 'new-6' }, 'not a building element'], [{ id: 'new-11' }, 'not a building element'],
+      [{ id: 'new-12' }, 'has a type already'], [{ id: 'new-99' }, 'not a ref']]) {
+      assert.ok(refused('define_type_from_element', args).includes(words), `${words}: ${refused('define_type_from_element', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    const line = writeTools.call(cs, 'create_separation_line', { storey: 'Plan 1', start: [6, 4], end: [12, 4], name: 'Kök / vardagsrum' });
+    assert.ok(line.ok && line.ref === 'new-13', JSON.stringify(line));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[cs.ops.length - 1]), JSON.stringify({ tool: 'create_separation_line', storey: 'Plan 1', start: [6, 4], end: [12, 4], name: 'Kök / vardagsrum' }), 'the catalogue\'s example');
+    assert.ok(writeTools.call(cs, 'create_separation_line', { start: [0, 0], end: [0, 0.01] }).ok && cs.ops[cs.ops.length - 1].storey === null, 'the lowest storey, min_wall_length apart');
+    ops = cs.ops.length;
+    for (const [args, words] of [[{ end: [1, 0] }, 'start must be [x, y]'], [{ start: [0, 0], end: [1] }, 'end must be [x, y]'], [{ start: [0, 0], end: [0.005, 0] }, 'at least 0.01 m apart']]) {
+      assert.ok(refused('create_separation_line', args).includes(words), `${words}: ${refused('create_separation_line', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    const turned = writeTools.call(cs, 'copy_elements', { ids: ['new-5'], dx: 0, dy: 8, dz: null, angle: 90, about: [6, 0] });
+    assert.ok(turned.ok && JSON.stringify(turned.refs) === JSON.stringify(['new-15']), JSON.stringify(turned));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops]), JSON.stringify({ tool: 'copy_elements', ids: ['new-5'], dx: 0, dy: 8, dz: 0, angle: 90, about: [6, 0] }), 'the catalogue\'s second example');
+    assert.ok(writeTools.call(cs, 'copy_elements', { ids: ['new-5'], dx: 3, dy: null, dz: null }).ok);
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[ops + 1]), JSON.stringify({ tool: 'copy_elements', ids: ['new-5'], dx: 3, dy: 0, dz: 0 }), 'without angle and about, as before');
+    assert.ok(writeTools.call(cs, 'copy_elements', { ids: ['new-5'], dx: 3, angle: 360, about: null }).ok, 'a whole turn needs no point');
+    assert.ok(writeTools.call(cs, 'copy_elements', { ids: ['new-5'], dx: 3, angle: 0, about: [1, 1] }).ok && cs.ops[ops + 3].about[0] === 1, 'about with no turn, as the core takes it');
+    ops = cs.ops.length;
+    for (const [args, words] of [[{ ids: ['new-5'], angle: 90 }, 'about is missing'], [{ ids: ['new-5'], angle: -450, about: null }, 'about is missing'],
+      [{ ids: ['new-5'], angle: 90, about: [1] }, 'about must be [x, y]'], [{ ids: ['new-5'], angle: 'ninety', about: [1, 1] }, 'angle must be a number']]) {
+      assert.ok(refused('copy_elements', args).includes(words), `${words}: ${refused('copy_elements', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai class: create_coverings lays INSULATION and MEMBRANE on slabs and clads a wall between two levels, and refuses what the core refuses (catalogue 1.29.0)', async (assert) => {
+    const cs = withSlab('slab-covering-check');
+    const refused = refusedBy(cs);
+    const under = writeTools.call(cs, 'create_coverings', { ids: ['new-2'], predefined_type: 'insulation', type: null, thickness: 0.1, height: null, side: 'Bottom', name: 'Markisolering' });
+    assert.ok(under.ok && JSON.stringify(under.refs) === JSON.stringify(['new-6']), JSON.stringify(under));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[6]), JSON.stringify({ tool: 'create_coverings', ids: ['new-2'], predefined_type: 'INSULATION', type: null, thickness: 0.1, height: null, side: 'bottom', name: 'Markisolering' }), 'as the catalogue\'s third example');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: [GUID, 12], predefined_type: 'MEMBRANE', thickness: 0.002 }).ok && cs.ops[7].side === null, 'a membrane on slabs of the model, on their tops');
+    const band = writeTools.call(cs, 'create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', type: null, thickness: 0.002, height: null, side: 'right', name: 'Sheet metal band', base: 2.7, top: 3 });
+    assert.ok(band.ok, JSON.stringify(band));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[8]), JSON.stringify({ tool: 'create_coverings', ids: ['new-1'], predefined_type: 'CLADDING', type: null, thickness: 0.002, height: null, side: 'right', name: 'Sheet metal band', base: 2.7, top: 3 }), 'as the catalogue\'s second example');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.002, height: 0.3, base: -0.5 }).ok && cs.ops[9].base === -0.5 && !('top' in cs.ops[9]), 'base with height, below the storey');
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: [12], type: GUID, side: 'top', base: 1 }).ok, 'a type of the model: its kind is the core\'s to read');
+    writeTools.call(cs, 'define_type', { kind: 'covering', name: 'Isolering', layers: [{ material: 'Mineralull', thickness: 0.1, category: null, role: 'insulation' }], predefined_type: 'INSULATION' });  // new-12
+    assert.ok(writeTools.call(cs, 'create_coverings', { ids: ['new-2'], type: 'new-12' }).ok && cs.ops[12].predefined_type === null, 'the kind from an INSULATION type');
+    const ops = cs.ops.length;
+    for (const [args, words] of [[{ ids: ['new-2'], predefined_type: 'INSULATION', thickness: 0.1, height: 1 }, 'lies on the slab\'s face'],
+      [{ ids: ['new-2'], predefined_type: 'INSULATION', thickness: 0.1, side: 'left' }, 'side is top or bottom for INSULATION'],
+      [{ ids: [12], predefined_type: 'FLOORING', thickness: 0.1, side: 'top' }, 'leave it null for a flooring or a ceiling'],
+      [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.1, side: 'top' }, 'side must be left or right'],
+      [{ ids: [12], type: GUID, side: 'up' }, 'top or bottom for INSULATION and MEMBRANE, or null'],
+      [{ ids: ['new-1'], predefined_type: 'INSULATION', thickness: 0.1 }, 'new-1 is a wall; INSULATION covers slabs'],
+      [{ ids: ['new-4'], predefined_type: 'MEMBRANE', thickness: 0.1 }, 'new-4 is a space; MEMBRANE covers slabs'],
+      [{ ids: ['new-3'], predefined_type: 'INSULATION', thickness: 0.1 }, 'new-3 is a roof; INSULATION covers its roof slabs'],
+      [{ ids: ['new-2'], predefined_type: 'FLOORING', thickness: 0.1 }, 'new-2 is a slab; FLOORING covers spaces'],
+      [{ ids: ['new-2'], predefined_type: 'CLADDING', thickness: 0.1 }, 'new-2 is a slab; CLADDING covers walls'],
+      [{ ids: ['new-3'], predefined_type: 'CLADDING', thickness: 0.1 }, 'new-3 is a roof; CLADDING covers walls'],
+      [{ ids: [12], predefined_type: 'INSULATION', thickness: 0.1, base: 1 }, 'base and top are for CLADDING only'],
+      [{ ids: [12], predefined_type: 'CEILING', thickness: 0.1, top: 2 }, 'base and top are for CLADDING only'],
+      [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.1, height: 1, top: 2 }, 'give top or height, not both'],
+      [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.1, base: 3, top: 3.005 }, 'at least 0.01 m above base'],
+      [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.1, base: -201 }, 'at most 200 m from the storey'],
+      [{ ids: [12], predefined_type: 'CLADDING', thickness: 0.1, top: 'high' }, 'top must be a number'],
+      [{ ids: [12], type: 'new-12', predefined_type: 'MEMBRANE' }, 'a covering of INSULATION, not MEMBRANE']]) {
+      assert.ok(refused('create_coverings', args).includes(words), `${words}: ${refused('create_coverings', args)}`);
+    }
+    assert.equal(cs.ops.length, ops, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai class: slab openings, types from elements, separation lines, turned copies and slab coverings are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withSlab('k5-languages');
+    const calls = [['create_slab_opening', { slab_id: 'new-2', at: [1, 1], width: 1.2, length: 3, name: 'Trapphål' }],
+      ['create_slab_opening', { slab_id: 12, outline: [[1, 1], [3.4, 1], [3.4, 2.2]], depth: 0.05, side: 'bottom' }],
+      ['define_type_from_element', { id: 'new-5', name: 'C1' }],
+      ['create_separation_line', { storey: null, start: [6, 4], end: [12, 4], name: 'Gräns' }],
+      ['copy_elements', { ids: ['new-5'], dx: 0, dy: 8, angle: 90, about: [6, 0] }],
+      ['copy_elements', { ids: ['new-5'], dx: 3, angle: 360 }],
+      ['create_coverings', { ids: ['new-2'], predefined_type: 'INSULATION', thickness: 0.1, side: 'bottom' }],
+      ['create_coverings', { ids: [12], predefined_type: 'MEMBRANE', thickness: 0.002, side: 'top' }],
+      ['create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.002, base: 2.7, top: 3 }],
+      ['create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.002, base: 2.7 }],
+      ['create_coverings', { ids: ['new-1'], predefined_type: 'CLADDING', thickness: 0.002, top: 0.5 }]];
+    for (const [name, args] of calls) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(6).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        const say = (key, p) => i18n.t(key, p);
+        assert.ok(lines[0].startsWith('new-6') && lines[0].includes('Trapphål') && lines[0].includes('new-2') && lines[0].includes(say('ai.change.create_slab_opening.rectangle', { width: '1.2', length: '3', x: '1', y: '1' })), code + ': ' + lines[0]);
+        assert.ok(lines[1].startsWith('new-7') && lines[1].includes('12') && lines[1].includes('0.05') && lines[1].includes(say('ai.change.create_slab_opening.outline', { n: '3' })) && lines[1] !== writeTools.describe(Object.assign({}, cs.ops[7], { side: 'top' })), code + ': ' + lines[1]);
+        assert.ok(lines[2].startsWith('new-8') && lines[2].includes('C1') && lines[2].includes('new-5'), code + ': ' + lines[2]);
+        assert.ok(lines[3].startsWith('new-9') && lines[3].includes('Gräns') && lines[3].includes(say('ai.change.storey.lowest')) && lines[3].includes('(12, 4)'), code + ': ' + lines[3]);
+        assert.ok(lines[4].includes(say('ai.change.copy_elements.turned', { angle: '90', x: '6', y: '0' })) && !lines[5].includes('360'), code + ': ' + lines[4] + ' | ' + lines[5]);
+        assert.ok(lines[6].includes(say('ai.change.create_coverings.INSULATION')) && lines[6].includes(say('ai.change.create_coverings.bottom')), code + ': ' + lines[6]);
+        assert.ok(lines[7].includes(say('ai.change.create_coverings.MEMBRANE')) && lines[7].includes(say('ai.change.create_coverings.top')), code + ': ' + lines[7]);
+        assert.ok(lines[8].includes(say('ai.change.create_coverings.levels', { base: '2.7', top: '3' })), code + ': ' + lines[8]);
+        assert.ok(lines[9].includes(say('ai.change.create_coverings.from', { base: '2.7' })) && lines[10].includes(say('ai.change.create_coverings.up_to', { top: '0.5' })), code + ': ' + lines[9] + ' | ' + lines[10]);
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: Python cuts a stairwell through a slab with insulation under it, makes a type of a column that a turned copy shares, and divides a room in two by a separation line, the spaces to the walls\' faces (core 1.33.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'K5-prov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 7', elevation: 20 }], grid: null });
+    const corners = [[0, 0], [8, 0], [8, 5], [0, 5]];
+    const steps = corners.map((start, i) => ['create_wall', { storey: 'Plan 7', start, end: corners[(i + 1) % 4], thickness: 0.2, height: 2.7, name: 'Vägg ' + (i + 1), type: null, partition: null, load_bearing: null, status: null }]);  // new-1 … new-4
+    steps.push(['create_separation_line', { storey: 'Plan 7', start: [4, 0], end: [4, 5], name: 'Kök / vardagsrum' }],  // new-5
+      ['create_spaces', { storey: 'Plan 7', rooms: [{ at: [2, 2.5], index: null, name: 'Kök', long_name: null }, { at: [6, 2.5], index: null, name: 'Vardagsrum', long_name: null }], height: null }],  // new-6, new-7
+      ['create_slab', { storey: 'Plan 7', outline: corners, thickness: 0.25, name: 'Bjälklag K5', type: null, load_bearing: null, status: null }],  // new-8
+      ['create_slab_opening', { slab_id: 'new-8', outline: null, at: [5, 1], width: 1.2, length: 3, depth: null, side: null, name: 'Trapphål' }],  // new-9
+      ['create_coverings', { ids: ['new-8'], predefined_type: 'INSULATION', type: null, thickness: 0.1, height: null, side: 'bottom', name: 'Markisolering' }],  // new-10
+      ['create_element', { storey: 'Plan 7', ifc_class: 'IfcColumn', predefined_type: null, object_type: null, type: null, name: 'Pelare K5', at: [10, 10], z: null, rotation: null,
+        shape: { profile: 'rectangle', x: 0.3, y: 0.3, radius: null, outline: null, depth: 2.7, along: null }, stair: null, part_of: null, host: null }],  // new-11
+      ['define_type_from_element', { id: 'new-11', name: 'C1 300x300' }],  // new-12
+      ['copy_elements', { ids: ['new-11'], dx: 0, dy: 0, dz: null, angle: 90, about: [8, 8] }]);  // new-13
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    assert.equal(cs.refs, 13, 'the refs as the wheel numbers them');
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const errors = (res.report.findings || []).filter((f) => f.level === 'error');
+    assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const byRef = Object.fromEntries((res.report.created || []).filter((e) => e.ref).map((e) => [e.ref, e]));
+    const classes = { 'new-5': 'IfcVirtualElement', 'new-6': 'IfcSpace', 'new-7': 'IfcSpace', 'new-9': 'IfcOpeningElement', 'new-10': 'IfcCovering', 'new-12': 'IfcColumnType', 'new-13': 'IfcColumn' };
+    assert.deepEqual(Object.keys(classes).map((ref) => byRef[ref] && byRef[ref].ifc_class), Object.values(classes), 'the refs the panel gave: ' + JSON.stringify(res.report.created));
+    const text = textOf(res);
+    const lineOf = (id) => (text.match(new RegExp(`^#${id}=([^\\n]*)$`, 'm')) || [])[1] || '';
+    /** A STEP line's attributes, split at its top level. @param {string} s */
+    const args = (s) => { const body = s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')); const out = []; let depth = 0; let cur = ''; let quoted = false;
+      for (const c of body) { if (c === "'") quoted = !quoted; if (!quoted && c === '(') depth++; if (!quoted && c === ')') depth--; if (!quoted && !depth && c === ',') { out.push(cur); cur = ''; } else cur += c; }
+      out.push(cur); return out; };
+    const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
+    // The separation line divides the room: two spaces, each bounded by it virtually, each to the walls' inner faces and the line (B-145).
+    const line = byRef['new-5'].id;
+    for (const ref of ['new-6', 'new-7']) {
+      assert.ok(new RegExp(`=IFCRELSPACEBOUNDARY\\w*\\([^\\n]*#${byRef[ref].id},#${line},[^\\n]*\\.VIRTUAL\\.`).test(text), ref + ' bounded virtually by the line');
+    }
+    assert.ok(lineOf(line).startsWith('IFCVIRTUALELEMENT(') && lineOf(line).includes('vardagsrum'), 'the line: ' + lineOf(line));
+    const gross = Array.from(text.matchAll(/IFCQUANTITYAREA\('GrossFloorArea',[^,]*,[^,]*,([-\d.E+]+)/g)).map((m) => Number(m[1]));
+    assert.equal(gross.filter((v) => near(v, 3.9 * 4.8)).length, 2, 'both rooms 3.9 × 4.8 m inside the walls\' faces, not 4 × 5 m to their axes: ' + gross.join(', '));
+    // The stairwell through the slab, and the insulation under it less the stairwell.
+    const slab = byRef['new-8'].id; const opening = byRef['new-9'].id; const insulation = byRef['new-10'].id;
+    assert.ok(lineOf(opening).includes('.OPENING.') && new RegExp(`=IFCRELVOIDSELEMENT\\([^\\n]*,#${slab},#${opening}\\);`).test(text), 'the opening voids the slab: ' + lineOf(opening));
+    assert.ok(lineOf(insulation).endsWith('.INSULATION.);'), 'the insulation: ' + lineOf(insulation));
+    assert.equal((text.match(new RegExp(`=IFCRELAGGREGATES\\([^\\n]*,#${slab},\\(([^)]*)\\)\\);`)) || [])[1], '#' + insulation, 'the insulation a part of the slab');
+    const net = Array.from(text.matchAll(/IFCQUANTITYAREA\('NetArea',[^,]*,[^,]*,([-\d.E+]+)/g)).map((m) => Number(m[1]));
+    assert.ok(net.filter((v) => near(v, 40 - 1.2 * 3)).length >= 2, 'the slab\'s and the insulation\'s net area less the stairwell: ' + net.join(', '));
+    // The column's type with its shape, which the turned copy shares.
+    const column = byRef['new-11'].id; const type = byRef['new-12'].id; const copy = byRef['new-13'].id;
+    assert.ok(lineOf(type).includes("'C1 300x300'"), 'the type: ' + lineOf(type));
+    const typed = (text.match(new RegExp(`=IFCRELDEFINESBYTYPE\\([^\\n]*\\(([^)]*)\\),#${type}\\);`)) || [])[1] || '';
+    assert.deepEqual(typed.split(',').sort(), ['#' + column, '#' + copy].sort(), 'the column and its copy take the type: ' + typed);
+    assert.ok(/=IFCMAPPEDITEM\(/.test(text) && /=IFCREPRESENTATIONMAP\(/.test(text), 'the shape mapped from the type');
+    // The element's ObjectPlacement, its IfcLocalPlacement's RelativePlacement, and that IfcAxis2Placement3D's Location and RefDirection.
+    const attr = (id, i) => String(args(lineOf(String(id).replace('#', '')))[i] || '');
+    const numbers = (id) => attr(id, 0).replace(/[()]/g, '').split(',').map(Number);
+    const place = (id) => { const a2p = attr(attr(id, 5), 1);
+      return { pt: numbers(attr(a2p, 0)), dir: attr(a2p, 2) && attr(a2p, 2) !== '$' ? numbers(attr(a2p, 2)) : [1, 0, 0] }; };
+    const was = place(column); const now = place(copy);
+    assert.ok(near(now.pt[0] / was.pt[0], 0.6, 1e-6) && near(now.pt[1] / was.pt[1], 1, 1e-6), 'the copy turned about (8, 8) to (6, 10): ' + JSON.stringify([was, now]));
+    assert.ok(near(was.dir[0], 1, 1e-6) && near(now.dir[0], 0, 1e-6) && near(now.dir[1], 1, 1e-6), 'and turned a quarter: ' + JSON.stringify([was.dir, now.dir]));
+    return `spaces #${byRef['new-6'].id}, #${byRef['new-7'].id}, opening #${opening}, insulation #${insulation}, type #${type}`;
   }, 900000);
 
   test('ai class: cleanup', async () => {

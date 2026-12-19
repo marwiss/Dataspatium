@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.28.0",
+  "catalogue": "1.29.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -43,7 +43,7 @@
       "value": 200,
       "unit": "characters",
       "applies": "validator",
-      "where": "the texts the validator cuts to this length: names, descriptions, long names, set_approval's texts, set_reference_designation's designations, materials, object_type, pset and property names, the classification's fields (set_classification and remove_classification), set_material's material and resource, storey, crs and site_name; define_pset_template's names, ifc_class and predefined_type of change_class, create_assembly's name, predefined_type, object_type and type_name, create_coverings' name (set_attributes has attribute_length)"
+      "where": "the texts the validator cuts to this length: names, descriptions, long names, set_approval's texts, set_reference_designation's designations, materials, object_type, pset and property names, the classification's fields (set_classification and remove_classification), set_material's material and resource, storey, crs and site_name; define_pset_template's names, ifc_class and predefined_type of change_class, create_assembly's name, predefined_type, object_type and type_name, create_coverings' name, create_slab_opening's name, define_type_from_element's name, create_separation_line's storey and name (set_attributes has attribute_length)"
     },
     "attribute_length": {
       "value": 255,
@@ -112,13 +112,13 @@
       "value": 500,
       "unit": "count",
       "applies": "both",
-      "where": "create_element: the corners of shape.outline"
+      "where": "create_element: the corners of shape.outline; create_slab_opening: the corners of outline"
     },
     "min_wall_length": {
       "value": 0.01,
       "unit": "m",
       "applies": "both",
-      "where": "create_wall and edit_element: from start to end"
+      "where": "create_wall and edit_element: from start to end; create_separation_line: from start to end"
     },
     "type_tolerance": {
       "value": 0.0005,
@@ -2304,7 +2304,7 @@
       "ref": "per_item",
       "server": true,
       "summary": "Make the rooms the walls enclose into spaces.",
-      "description": "Create the rooms the walls enclose as spaces (IfcSpace), from the topology of the model as it stands at this step, so that walls created earlier in the change set count. Each space gets the room's outline extruded to its height, is aggregated in its storey, gets Qto_SpaceBaseQuantities, and gets space boundaries to the walls along its edge and to the doors and windows in them (a door created later in such a wall joins them). storey is the storey's name; null makes every room on every storey with rooms, and then rooms must be null. rooms lists the rooms: each by at, an [x, y] point inside it in metres in the storey's plane, or by index, its index in get_topology (the other null), with name from the room programme (such as Kitchen) and long_name or null; null makes every room, named Room 1, Room 2 … in the person's language. Give each listed room a number, unique in the building (such as the storey's number and two digits: 101, 102 … on Plan 1): the number becomes the space's Name, the name its LongName and long_name its description; with number null the name is the Name and long_name the LongName. room_type is the room's type when the brief gives one (such as Bedroom), written as ObjectType with PredefinedType USERDEFINED; null when not given. A room that a space covers already is left out. height is metres (null: up to the next storey, or the walls' height on the top storey). Answers one ref per listed room, in order; with rooms null the spaces get no refs.",
+      "description": "Create the rooms the walls enclose as spaces (IfcSpace), from the topology of the model as it stands at this step, so that walls created earlier in the change set count. Each space gets the room's outline extruded to its height, is aggregated in its storey, gets Qto_SpaceBaseQuantities, and gets space boundaries to the walls along its edge and to the doors and windows in them (a door created later in such a wall joins them). storey is the storey's name; null makes every room on every storey with rooms, and then rooms must be null. rooms lists the rooms: each by at, an [x, y] point inside it in metres in the storey's plane, or by index, its index in get_topology (the other null), with name from the room programme (such as Kitchen) and long_name or null; null makes every room, named Room 1, Room 2 … in the person's language. Give each listed room a number, unique in the building (such as the storey's number and two digits: 101, 102 … on Plan 1): the number becomes the space's Name, the name its LongName and long_name its description; with number null the name is the Name and long_name the LongName. room_type is the room's type when the brief gives one (such as Bedroom), written as ObjectType with PredefinedType USERDEFINED; null when not given. A room that a space covers already is left out. height is metres (null: up to the next storey, or the walls' height on the top storey). Answers one ref per listed room, in order; with rooms null the spaces get no refs. Since catalogue 1.29.0 the space reaches the walls' inner faces, as IFC defines a space and its floor area: its outline is the room the walls' axes enclose less the walls' bodies, so that its body does not overlap them, and its Qto_SpaceBaseQuantities are measured on that outline (GrossFloorArea and NetFloorArea alike, GrossPerimeter along the faces, the volumes of the body); before, the outline and the gross quantities followed the walls' axes. The topology (get_topology) still reads the rooms from the axes. A space follows a wall along it that moves or changes its thickness to its new face, also one drawn to the axes before.",
       "operation": {
         "type": "object",
         "description": "rooms needs a storey; a room has at or index, not both; indexes and numbers are not repeated. default_name ({n} for the room's index) is null when rooms are listed.",
@@ -4092,7 +4092,7 @@
       "ref": "per_item",
       "server": true,
       "summary": "Copy elements, moved by a displacement in their storey's plane.",
-      "description": "Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane (null: 0), each copy with new GlobalIds, its own placement, shape and property sets and the same type, material, storey, classes and groups. A wall is copied with its openings, doors and windows, a whole (a roof, a stair, a curtain wall) with its parts, and a door or window with its opening in the same wall, where the copy must stay within the wall. Spaces can be copied too. Connections are made anew: copied walls are joined where they meet other walls, and spaces get their boundaries. Each element given gets a ref to its copy, in the order given, for later steps. With dx, dy and dz all 0 the copies lie on the originals, to be mirrored or turned next. The site, the building, the storeys, grids and types are never copied.",
+      "description": "Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane (null: 0), each copy with new GlobalIds, its own placement, shape and property sets and the same type, material, storey, classes and groups. A wall is copied with its openings, doors and windows, a whole (a roof, a stair, a curtain wall) with its parts, and a door or window with its opening in the same wall, where the copy must stay within the wall. Spaces can be copied too. Connections are made anew: copied walls are joined where they meet other walls, and spaces get their boundaries. Each element given gets a ref to its copy, in the order given, for later steps. With dx, dy and dz all 0 the copies lie on the originals, to be mirrored or turned next. The site, the building, the storeys, grids and types are never copied. Since catalogue 1.29.0 the copies can also be turned: angle degrees, counter-clockwise seen from above, about the vertical line through about ([x, y] metres in the storey's plane), as rotate_elements turns, before they are moved by dx, dy and dz, so that a wing, a stair or a bay can be copied to a turned place in one step. Without angle (null or 0, or a whole turn) nothing turns and about may be left out; with a turn about is required.",
       "operation": {
         "type": "object",
         "properties": {
@@ -4100,7 +4100,9 @@
           "ids": {"type": "array", "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}, "minItems": 1, "maxItems": 500},
           "dx": {"type": "number"},
           "dy": {"type": "number"},
-          "dz": {"type": "number"}
+          "dz": {"type": "number"},
+          "angle": {"type": ["number", "null"]},
+          "about": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
         },
         "required": ["tool", "ids", "dx", "dy", "dz"],
         "additionalProperties": false
@@ -4111,7 +4113,9 @@
           "ids": {"type": "array", "items": {"type": ["integer", "string"]}},
           "dx": {"type": ["number", "null"]},
           "dy": {"type": ["number", "null"]},
-          "dz": {"type": ["number", "null"]}
+          "dz": {"type": ["number", "null"]},
+          "angle": {"type": ["number", "null"]},
+          "about": {"type": ["array", "null"], "items": {"type": "number"}}
         }
       },
       "limits": ["max_ids"],
@@ -4119,6 +4123,10 @@
         {
           "tool": {"ids": ["new-10"], "dx": 3, "dy": null, "dz": null},
           "operation": {"tool": "copy_elements", "ids": ["new-10"], "dx": 3, "dy": 0, "dz": 0}
+        },
+        {
+          "tool": {"ids": ["2Wq7Hn0xK4vBc9Ls1Df3gT"], "dx": 0, "dy": 8, "dz": null, "angle": 90, "about": [6, 0]},
+          "operation": {"tool": "copy_elements", "ids": ["2Wq7Hn0xK4vBc9Ls1Df3gT"], "dx": 0, "dy": 8, "dz": 0, "angle": 90, "about": [6, 0]}
         }
       ]
     },
@@ -4998,19 +5006,21 @@
       "effect": "create",
       "ref": "per_item",
       "server": true,
-      "summary": "Cover rooms with a flooring or a ceiling, or walls' outer faces with cladding (IfcCovering).",
-      "description": "Make a covering (IfcCovering) for each space or wall given (ids: ids, GlobalIds or refs), such as a room's floor finish and ceiling, or a facade's cladding. predefined_type FLOORING or CEILING covers spaces (IfcSpace), CLADDING covers walls that create_wall made; null takes the type's when it is one of the three. type (null: none) is a covering type (IfcCoveringType, such as define_type's covering): the coverings take it, their thickness is its layers' (thickness null, or the same) and they get its layers as an IfcMaterialLayerSetUsage with the first layer at the exposed face (a flooring's top, a ceiling's underside, a cladding's outside); a type of FLOORING, CEILING or CLADDING carries the kind and must be the one asked for. Without a type thickness (metres) is required. A flooring or ceiling takes the space's own outline less the footprints of its storey's walls, so it reaches the walls' faces: a flooring lies on the space's floor, thickness up; a ceiling's underside is height metres above the floor, or with height null it hangs under the lowest slab above that covers at least half of it (the space's top without one). A cladding lies on the wall's outer face, the side away from the rooms its storey's walls enclose, or on side (left or right seen from the wall's start toward its end; needed for a wall that bounds no room or bounds rooms on both sides), from the wall's base up its height (or height metres), with holes where its openings go through (recesses stay covered) and under the roof a wall reaches by extend_walls; it runs along the face over the end faces of walls joined to it, and past the corner at the wall's end by its thickness where the face turns away, so that walls drawn one after another clad each outer corner once. The covering covers its host as IFC prescribes: in IFC4 and later it is contained in the space (IfcRelContainedInSpatialStructure) or is a part of the wall (IfcRelAggregates), since IfcRelCoversSpaces and IfcRelCoversBldgElements are deprecated there (buildingSMART's rule IFC102); in IFC2X3 it is contained in the storey and related by IfcRelCoversSpaces or IfcRelCoversBldgElements. Each gets Qto_CoveringBaseQuantities (Width, GrossArea, NetArea), and a cladding on the outer face Pset_CoveringCommon.IsExternal true. Deleting the space or the wall deletes its coverings. The covering is made once and does not follow later changes of the room or the wall; delete it and make it anew. Each space or wall given gets a ref to its covering, in the order given.",
+      "summary": "Cover rooms with a flooring or a ceiling, walls' outer faces with cladding, or slabs with insulation or a membrane (IfcCovering).",
+      "description": "Make a covering (IfcCovering) for each space or wall given (ids: ids, GlobalIds or refs), such as a room's floor finish and ceiling, or a facade's cladding. predefined_type FLOORING or CEILING covers spaces (IfcSpace), CLADDING covers walls that create_wall made; null takes the type's when it is one of the three. type (null: none) is a covering type (IfcCoveringType, such as define_type's covering): the coverings take it, their thickness is its layers' (thickness null, or the same) and they get its layers as an IfcMaterialLayerSetUsage with the first layer at the exposed face (a flooring's top, a ceiling's underside, a cladding's outside); a type of FLOORING, CEILING or CLADDING carries the kind and must be the one asked for. Without a type thickness (metres) is required. A flooring or ceiling takes the space's own outline less the footprints of its storey's walls, so it reaches the walls' faces: a flooring lies on the space's floor, thickness up; a ceiling's underside is height metres above the floor, or with height null it hangs under the lowest slab above that covers at least half of it (the space's top without one). A cladding lies on the wall's outer face, the side away from the rooms its storey's walls enclose, or on side (left or right seen from the wall's start toward its end; needed for a wall that bounds no room or bounds rooms on both sides), from the wall's base up its height (or height metres), with holes where its openings go through (recesses stay covered) and under the roof a wall reaches by extend_walls; it runs along the face over the end faces of walls joined to it, and past the corner at the wall's end by its thickness where the face turns away, so that walls drawn one after another clad each outer corner once. The covering covers its host as IFC prescribes: in IFC4 and later it is contained in the space (IfcRelContainedInSpatialStructure) or is a part of the wall (IfcRelAggregates), since IfcRelCoversSpaces and IfcRelCoversBldgElements are deprecated there (buildingSMART's rule IFC102); in IFC2X3 it is contained in the storey and related by IfcRelCoversSpaces or IfcRelCoversBldgElements. Each gets Qto_CoveringBaseQuantities (Width, GrossArea, NetArea), and a cladding on the outer face Pset_CoveringCommon.IsExternal true. Deleting the space or the wall deletes its coverings. The covering is made once and does not follow later changes of the room or the wall; delete it and make it anew. Each space or wall given gets a ref to its covering, in the order given. Since catalogue 1.29.0 the walls drawn or moved earlier in the same change set are joined before the step reads them, so a cladding goes round their outer corners as it does on walls joined in an earlier change set, and a cladding stops where another wall stands in front of the face, such as the walls beside a wall set back in a recess, or an outer wall that turns away where the face runs on in line with an inner wall. Since catalogue 1.29.0 a cladding can also lie between two levels: base and top, metres above the wall's storey (null: the wall's base and its top, or base plus height), which must lie on the wall's body, such as a sheet metal band along the top of a basement wall; it is a covering with its quantities, IsExternal and its type's layers like any other, with holes only where openings go through it. top and height are not given together, and base and top are for CLADDING only. Since catalogue 1.29.0 predefined_type INSULATION or MEMBRANE covers slabs (IfcSlab, a roof's slabs too, as create_slab and create_roof draw them): the covering lies on the slab's top, or with side bottom under its underside, thickness metres at right angles to the slab, as large as that face less the openings through the slab (create_slab_opening's; recesses stay covered), such as insulation on a floor slab or under a roof's slab, or an underlay on a roof's slab. It is a part of the slab (IfcRelAggregates) in IFC4 and later, and in IFC2X3 contained in the storey and related by IfcRelCoversBldgElements; it gets Qto_CoveringBaseQuantities and its type's layers with the first layer at the exposed face, and no IsExternal, which the person sets. height, base and top are not for these.",
       "operation": {
         "type": "object",
         "properties": {
           "tool": {"const": "create_coverings"},
           "ids": {"type": "array", "items": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}, "minItems": 1, "maxItems": 500},
-          "predefined_type": {"type": ["string", "null"], "enum": ["FLOORING", "CEILING", "CLADDING", null]},
+          "predefined_type": {"type": ["string", "null"], "enum": ["FLOORING", "CEILING", "CLADDING", "INSULATION", "MEMBRANE", null]},
           "type": {"type": ["integer", "string", "null"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
           "thickness": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 5},
           "height": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 200},
-          "side": {"type": ["string", "null"], "enum": ["left", "right", null]},
-          "name": {"type": ["string", "null"], "maxLength": 200}
+          "side": {"type": ["string", "null"], "enum": ["left", "right", "top", "bottom", null]},
+          "name": {"type": ["string", "null"], "maxLength": 200},
+          "base": {"type": ["number", "null"], "minimum": -200, "maximum": 200},
+          "top": {"type": ["number", "null"], "minimum": -200, "maximum": 200}
         },
         "required": ["tool", "ids"],
         "additionalProperties": false
@@ -5024,7 +5034,9 @@
           "thickness": {"type": ["number", "null"]},
           "height": {"type": ["number", "null"]},
           "side": {"type": ["string", "null"]},
-          "name": {"type": ["string", "null"]}
+          "name": {"type": ["string", "null"]},
+          "base": {"type": ["number", "null"]},
+          "top": {"type": ["number", "null"]}
         }
       },
       "limits": ["max_ids", "max_layers_thickness", "max_depth", "text_length"],
@@ -5040,6 +5052,138 @@
         {
           "tool": {"ids": ["new-4"], "predefined_type": "CLADDING", "type": null, "thickness": 0.022, "height": null, "side": "right", "name": "Cladding"},
           "operation": {"tool": "create_coverings", "ids": ["new-4"], "predefined_type": "CLADDING", "type": null, "thickness": 0.022, "height": null, "side": "right", "name": "Cladding"}
+        },
+        {
+          "tool": {"ids": ["new-4"], "predefined_type": "CLADDING", "type": null, "thickness": 0.002, "height": null, "side": "right", "name": "Sheet metal band", "base": 2.7, "top": 3},
+          "operation": {"tool": "create_coverings", "ids": ["new-4"], "predefined_type": "CLADDING", "type": null, "thickness": 0.002, "height": null, "side": "right", "name": "Sheet metal band", "base": 2.7, "top": 3}
+        },
+        {
+          "tool": {"ids": ["new-6"], "predefined_type": "INSULATION", "type": null, "thickness": 0.1, "height": null, "side": "bottom", "name": "Ground insulation"},
+          "operation": {"tool": "create_coverings", "ids": ["new-6"], "predefined_type": "INSULATION", "type": null, "thickness": 0.1, "height": null, "side": "bottom", "name": "Ground insulation"}
+        }
+      ]
+    },
+    {
+      "name": "create_slab_opening",
+      "since": "1.29.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Cut an opening or a recess in a slab or a roof's slab, such as a stairwell (IfcOpeningElement).",
+      "description": "Cut an opening through a slab, or a recess into it, such as a stairwell, a shaft or a pocket in a floor build-up (slab_id: the id, GlobalId or ref of an IfcSlab; for a roof, one of its roof slabs, not the IfcRoof). The opening is outline, its [x, y] corners in metres in the plane of the slab's storey (a roof's slab: the roof's storey), or the rectangle from at (its corner of the least x and y) width metres along x and length metres along y; give one or the other. It is seen from above: the outline is projected straight down onto the slab, and the opening's body (an IfcOpeningElement that voids the slab by an IfcRelVoidsElement, placed in the slab) is extruded at right angles to the slab's faces, so that in a sloping roof slab it goes square through the slope. With depth null it goes through the slab (PredefinedType OPENING); with depth (metres, less than the slab's thickness) it is a recess (RECESS; IFC2X3: ObjectType Recess) cut that deep from the slab's top, or with side bottom from its underside. The slab's net area loses an opening through it, and its net volume both openings and recesses (Qto_SlabBaseQuantities). The opening keeps its place in the plan when edit_element changes the slab's outline or thickness or the roof's pitch, overhang or base, and is mirrored with the slab; it moves, turns and is copied with the slab, and goes when the slab is deleted. Answers the ref of the opening.",
+      "operation": {
+        "type": "object",
+        "description": "outline, or at with width and length; side only with depth.",
+        "properties": {
+          "tool": {"const": "create_slab_opening"},
+          "slab_id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "outline": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "maxItems": 500},
+          "at": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+          "width": {"type": ["number", "null"], "exclusiveMinimum": 0},
+          "length": {"type": ["number", "null"], "exclusiveMinimum": 0},
+          "depth": {"type": ["number", "null"], "exclusiveMinimum": 0},
+          "side": {"type": ["string", "null"], "enum": ["top", "bottom", null]},
+          "name": {"type": ["string", "null"], "maxLength": 200}
+        },
+        "required": ["tool", "slab_id"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "slab_id": {"type": ["integer", "string"]},
+          "outline": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}}},
+          "at": {"type": ["array", "null"], "items": {"type": "number"}},
+          "width": {"type": ["number", "null"]},
+          "length": {"type": ["number", "null"]},
+          "depth": {"type": ["number", "null"]},
+          "side": {"type": ["string", "null"]},
+          "name": {"type": ["string", "null"]}
+        }
+      },
+      "limits": ["max_outline", "text_length"],
+      "examples": [
+        {
+          "tool": {"slab_id": "new-6", "outline": null, "at": [8, 6], "width": 1.2, "length": 3, "depth": null, "side": null, "name": "Stairwell"},
+          "operation": {"tool": "create_slab_opening", "slab_id": "new-6", "outline": null, "at": [8, 6], "width": 1.2, "length": 3, "depth": null, "side": null, "name": "Stairwell"}
+        },
+        {
+          "tool": {"slab_id": "1Fq8Wc3xT0vNb6Lr2Hk9sD", "outline": [[1, 1], [3.4, 1], [3.4, 2.2], [1, 2.2]], "at": null, "width": null, "length": null, "depth": 0.05, "side": "top", "name": "Floor recess"},
+          "operation": {"tool": "create_slab_opening", "slab_id": "1Fq8Wc3xT0vNb6Lr2Hk9sD", "outline": [[1, 1], [3.4, 1], [3.4, 2.2], [1, 2.2]], "at": null, "width": null, "length": null, "depth": 0.05, "side": "top", "name": "Floor recess"}
+        }
+      ]
+    },
+    {
+      "name": "define_type_from_element",
+      "since": "1.29.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Make a type of an element, with its shape and material, which the element then takes (Bonsai's convert to type).",
+      "description": "Make a type of an element that has none (id: its id, GlobalId or ref), so that more of it can be copied or placed as occurrences of one type: the type class IFC gives the element's class (such as IfcFurnitureType for an IfcFurniture, IfcBuildingElementProxyType for a proxy, IfcColumnType for a column; IfcDoorStyle and IfcWindowStyle in IFC2X3), named name (null: the element's name), with the element's PredefinedType (USERDEFINED with its ObjectType as the type's ElementType; one the type's class lacks becomes NOTDEFINED, with a note). The element's shape moves to the type: each of its representations becomes one of the type's representation maps, in the element's own coordinates, and the element, keeping its GlobalId and STEP id, maps it by an IfcMappedItem, so that it lies where it lay. The element's material moves to the type; an element whose material is a layer or profile set usage keeps its usage and its own shape, which IFC derives from them, and the type gets the layer or profile set. The type is related to the element by an IfcRelDefinesByType and carries its kind (the element's PredefinedType and ObjectType are cleared), and in IFC4 and later it is declared to the project by an IfcRelDeclares. Copies of the element (copy_elements, array_elements) are occurrences of the same type, mapping the same shape. Refused: an element that has a type already (change_type gives it another), an opening, a wall or slab drawn by create_wall or create_slab without layers (give it a layered type with define_type and edit_element's type), an element without a shape of its own, and a shape that other elements share or that maps a shape already. Answers the ref of the type.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "define_type_from_element"},
+          "id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "name": {"type": ["string", "null"], "maxLength": 200}
+        },
+        "required": ["tool", "id"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "id": {"type": ["integer", "string"]},
+          "name": {"type": ["string", "null"]}
+        }
+      },
+      "limits": ["text_length"],
+      "examples": [
+        {
+          "tool": {"id": "new-10", "name": "C1 300x300"},
+          "operation": {"tool": "define_type_from_element", "id": "new-10", "name": "C1 300x300"}
+        },
+        {
+          "tool": {"id": "0kT4cYq9W3Rb7Hn2Ls5VxE", "name": null},
+          "operation": {"tool": "define_type_from_element", "id": "0kT4cYq9W3Rb7Hn2Ls5VxE", "name": null}
+        }
+      ]
+    },
+    {
+      "name": "create_separation_line",
+      "since": "1.29.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Draw a room separation line where no wall divides two rooms (IfcVirtualElement).",
+      "description": "Draw a room separation line on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey's plane, such as between a kitchen and a living room that no wall divides, or across an opening that leaves a room open: an IfcVirtualElement, IFC's imaginary boundary between spaces (PredefinedType BOUNDARY in IFC 4.3; IFC4 and IFC2X3 have none), contained in the storey, with the line as its 'Axis' and no body, material or quantities. The topology and create_spaces read it as a wall of no thickness: it closes a room the walls leave open or divides one in two, the rooms reach the line itself, and each space it bounds gets a virtual first-level space boundary (IfcRelSpaceBoundary VIRTUAL) to it. Let it meet the walls' axes at its ends, as walls meet. Draw the lines before create_spaces; a space made earlier is not divided. Answers the ref of the line.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "create_separation_line"},
+          "storey": {"type": ["string", "null"], "maxLength": 200},
+          "start": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+          "end": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+          "name": {"type": ["string", "null"], "maxLength": 200}
+        },
+        "required": ["tool", "start", "end"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "storey": {"type": ["string", "null"]},
+          "start": {"type": "array", "items": {"type": "number"}},
+          "end": {"type": "array", "items": {"type": "number"}},
+          "name": {"type": ["string", "null"]}
+        }
+      },
+      "limits": ["text_length", "min_wall_length"],
+      "examples": [
+        {
+          "tool": {"storey": "Plan 1", "start": [6, 4], "end": [12, 4], "name": "Kitchen / living room"},
+          "operation": {"tool": "create_separation_line", "storey": "Plan 1", "start": [6, 4], "end": [12, 4], "name": "Kitchen / living room"}
         }
       ]
     }

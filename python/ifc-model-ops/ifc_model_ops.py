@@ -35,7 +35,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.32.0"
+__version__ = "1.33.0"
 
 
 class ModelOpsError(Exception):
@@ -509,6 +509,18 @@ def _cs_item_points(item, depth=0):
         return []
     if item.is_a("IfcBooleanResult"):
         return _cs_item_points(item.FirstOperand, depth + 1)
+    if item.is_a("IfcMappedItem"):  # a type's shape (1.33.0): its map's items through the map's origin and the item's target
+        src, op = item.MappingSource, item.MappingTarget
+        origin = _cs_axes(src.MappingOrigin) if src.MappingOrigin is not None and src.MappingOrigin.is_a("IfcAxis2Placement3D") else _cs_axes(None)
+        axes = [_cs_unit([float(c) for c in a.DirectionRatios] + [0.0] * (3 - len(a.DirectionRatios))) if a is not None else None
+                for a in (op.Axis1, op.Axis2, getattr(op, "Axis3", None))]
+        x = axes[0] or [1.0, 0.0, 0.0]
+        z = axes[2] or [0.0, 0.0, 1.0]
+        y = axes[1] or list(_cs_cross(z, x))
+        k = float(op.Scale) if getattr(op, "Scale", None) is not None else 1.0
+        target = [[c * k for c in x], [c * k for c in y], [c * k for c in z], ([float(c) for c in op.LocalOrigin.Coordinates] + [0.0])[:3]]
+        m = _cs_compose(target, origin)
+        return [_cs_at(m, p) for i in (src.MappedRepresentation.Items or ()) for p in _cs_item_points(i, depth + 1)]
     if item.is_a("IfcExtrudedAreaSolid"):
         d = _cs_unit([float(c) for c in item.ExtrudedDirection.DirectionRatios])
         m = _cs_axes(item.Position)
@@ -1008,9 +1020,56 @@ class _ChangeSet:
 
     Walls that are parts of an IfcElementAssembly contained in a storey count as that storey's walls again (_storey_walls): for the
     topology, the joins, IsExternal, the spaces and their boundaries, as a wall with its ledger still encloses its rooms.
+
+    Since 1.33.0 (catalogue 1.29.0; phase K5 of the course rebuild: what K3 and K4 lacked), new operations:
+
+        create_slab_opening {slab_id, outline, at, width, length, depth, side, name}
+            an IfcOpeningElement with a ref that voids a slab, a roof's slab too (IfcRelVoidsElement), placed in the slab: the outline
+            (or the rectangle from at, width along x and length along y) in the storey's plane projected straight down onto the plane
+            of the slab's profile and extruded along that plane's normal, OPENING through the slab, or with depth RECESS (IFC2X3:
+            ObjectType Recess) from its top or, side bottom, its underside (slab_plane, slab_hole_body). The slab's net area and volume
+            lose it (slab_net); edit_element and mirror_elements draw it anew where it lies in the plan (slab_holes, refit_slab_holes).
+        define_type_from_element {id, name}
+            a type with a ref made from an element without one, of the class IFC gives its class (type_class_of), with its
+            PredefinedType (USERDEFINED: its ObjectType as ElementType) and required attributes (fill_required): each representation of
+            the element becomes a representation map of the type in its own coordinates, which it maps by an IfcMappedItem, keeping
+            its GlobalId and STEP id; its material goes to the type, or with a layer or profile set usage the set while it keeps the
+            usage and its shape; IfcRelDefinesByType relates them, and the type is declared to the project (declare). An IfcMappedItem's
+            corners are read through its map (_cs_item_points).
+        create_separation_line {storey, start, end, name}
+            a room separation line with a ref: an IfcVirtualElement (IFC 4.3: BOUNDARY) from start to end, contained in the storey,
+            its 'Axis' a Curve2D line and nothing else. The topology reads it as a wall of no thickness (_topo_line, _storey_bounds;
+            its storeys count it in "lines"), so it closes or divides rooms, and the spaces it bounds get a VIRTUAL first-level
+            boundary to it (ctx_walls, space_faces).
+    and new fields:
+        copy_elements {..., angle, about}
+            the copies turned by angle degrees about the vertical line through about before they are moved by dx, dy, dz, as
+            rotate_elements turns (turn); without angle nothing turns. In IFC2X3 the owner histories copy_class copied with the
+            copies' sets (and with them a second IfcApplication) are dropped for the change set's own (owner_copies).
+        create_coverings {..., base, top}
+            a cladding between two levels, metres above the wall's storey (null: the wall's base and top, or base plus height),
+            which must lie on the wall's body (covering_wall); top and height are not given together.
+        create_coverings {predefined_type: INSULATION or MEMBRANE, side: top or bottom}
+            a covering on a slab's top or underside, a roof's slab too, at right angles to it and less the openings through it
+            (covering_slab): a part of the slab (IFC2X3: in its storey, IfcRelCoversBldgElements).
+        delete_elements
+            a placement or an IFC2X3 IfcRelCoversBldgElements or IfcRelCoversSpaces the deleted products leave unused goes too
+            (sweep_left).
+    and fixes:
+        create_coverings CLADDING
+            the walls in front of a face are compared on the face's own line (cladding_run), so that a wall set back in line with
+            its neighbours' bodies, or running on in line with an inner wall, is clad only where nothing stands in front of it; the
+            walls of the change set are joined before the coverings read them (join_now), so its corners are clad too.
+    and a changed behaviour (decision B-145):
+        create_spaces
+            a space's body reaches the walls' inner faces, as IFC defines a space: the room the walls' axes enclose less the walls'
+            bodies (room_inside, wall_feet), so that it does not overlap them, and Qto_SpaceBaseQuantities are measured on it
+            (space_values: GrossFloorArea and NetFloorArea alike, GrossPerimeter along the faces); before, the outline and the gross
+            quantities followed the axes. The topology still reads the axes; fit_spaces fits a space to the faces again, also one
+            drawn to the axes before.
     """
 
-    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "create_footings", "create_assembly", "array_elements", "create_coverings")
+    CREATES = ("create_wall", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "create_footings", "create_assembly", "array_elements", "create_coverings", "create_slab_opening", "define_type_from_element", "create_separation_line")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -1552,6 +1611,29 @@ class _ChangeSet:
         self.mark_common(wall, op)
         self.give_type(wall, typ, "AXIS2", "POSITIVE", -thickness / 2.0)  # the layers centred on the axis, the first on the right
 
+    def op_create_separation_line(self, op):
+        """A room separation line (BIMCraft's in the course's section 119): an IfcVirtualElement with a ref, IFC's imaginary boundary
+        between spaces that nothing physical separates (IFC 4.3: PredefinedType BOUNDARY; IFC4 and IFC2X3 have none), from start to
+        end in the storey's plane, contained in the storey and placed at start along the line, its 'Axis' a Curve2D line as a wall's
+        is, with no body, material or quantities, which IFC gives a virtual element none of. The topology reads it as a wall of no
+        thickness (_topo_line): it closes a room that the walls leave open, create_spaces makes the room's space up to it, and the
+        space is bounded by it with a VIRTUAL first-level boundary (space_faces)."""
+        storey = self.storey(op.get("storey"))
+        x1, y1 = _cs_xy(op.get("start"), "start")
+        x2, y2 = _cs_xy(op.get("end"), "end")
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length < self.MIN_WALL:
+            raise DataspatiumError("start and end must be at least %g m apart" % self.MIN_WALL)
+        context = self.axis_context()
+        e = self.root("IfcVirtualElement", op.get("name") or "Separation line")
+        e.ObjectPlacement = self.placement(storey.ObjectPlacement, self.u(x1), self.u(y1), 0, (x2 - x1) / length, (y2 - y1) / length)
+        axis = self.m.createIfcPolyline([self.point(0, 0), self.point(self.u(length), 0)])
+        e.Representation = self.m.createIfcProductDefinitionShape(None, None, [self.m.createIfcShapeRepresentation(context, "Axis", "Curve2D", [axis])])
+        if _ifc_enum_items(self.check_class("IfcVirtualElement")) is not None:
+            self.predefined(e, "BOUNDARY")
+        self.contain(e, storey)
+        self.register(e, storey)
+
     def op_create_slab(self, op):
         op, typ = self.with_type(op, "slab")
         storey = self.storey(op.get("storey"))
@@ -1939,6 +2021,229 @@ class _ChangeSet:
         value = getattr(opening, "PredefinedType", None) if hasattr(opening, "PredefinedType") else getattr(opening, "ObjectType", None)
         return str(value or "").upper() == "RECESS"
 
+    # -- openings and recesses in slabs and roofs (1.33.0, phase K5 of the course rebuild)
+    SLAB_MARGIN = 0.02  # metres an opening through a slab reaches past its faces, as one through a wall does
+
+    def op_create_slab_opening(self, op):
+        """An opening or a recess in a slab, a roof's slab too: an IfcOpeningElement that voids it (IfcRelVoidsElement), placed in the
+        slab, whose body is the outline given in the storey's plane (or the rectangle of at, width and length) projected straight down
+        onto the plane of the slab's profile and extruded along that plane's normal (slab_plane, slab_hole_body): OPENING through the
+        slab, or with depth RECESS (IFC2X3: ObjectType Recess) that deep into it from its top or, side bottom, its underside. The slab's
+        net quantities lose it (qto_slab), and edit_element and mirror_elements keep it where it lies in the plan (refit_slab_holes)."""
+        import ifcopenshell.api.feature
+        from shapely.geometry import Polygon
+        slab = self.entity(op.get("slab_id"))
+        if slab.is_a("IfcRoof"):
+            raise DataspatiumError("slab_id names roof #%d %r; name the roof slab (IfcSlab ROOF) the opening goes through, one of its parts"
+                                   % (slab.id(), _ifc_text(slab.Name) or ""))
+        if not slab.is_a("IfcSlab"):
+            raise DataspatiumError("slab_id must name a slab (IfcSlab, a roof's slab too), not %s; an opening in a wall is create_opening's" % slab.is_a())
+        f = self.slab_plane(slab)
+        local = [self.plane_point(f, p) for p in self.slab_opening_plan(op)]
+        hole, area = Polygon(local), self.scale * self.scale
+        if not hole.is_valid or hole.area * area < 1e-6:
+            raise DataspatiumError("the opening's outline crosses itself or encloses no area")
+        if hole.intersection(f["outline"]).area * area < 1e-6:
+            raise DataspatiumError("the opening lies outside slab #%d %r, as seen from above" % (slab.id(), _ifc_text(slab.Name) or ""))
+        side = op.get("side")
+        if op.get("depth") is None:
+            if side not in (None, ""):
+                raise DataspatiumError("side is the face a recess is cut from: give depth too, or leave side null for an opening through the slab")
+            kind, depth = "through", None
+        else:
+            depth = _cs_num(op, "depth", positive=True)
+            low, high = f["faces"]
+            if self.u(depth) >= abs(high - low) - self.u(0.001):
+                raise DataspatiumError("a recess %g m deep does not stop inside slab #%d, %g m thick; leave depth null for an opening through it"
+                                       % (depth, slab.id(), round(abs(high - low) * self.scale, 6)))
+            kind = side or "top"
+            if kind not in ("top", "bottom"):
+                raise DataspatiumError("side is top or bottom, the face of the slab the recess is cut from")
+            depth = self.u(depth)
+        recess = kind != "through"
+        opening = self.root("IfcOpeningElement", op.get("name") or ("Recess" if recess else "Opening"))
+        opening.ObjectPlacement = self.placement(slab.ObjectPlacement, 0, 0, 0)
+        opening.Representation = self.shape(self.slab_hole_body(f, local, kind, depth))
+        if recess and self.m.schema == "IFC2X3":
+            opening.ObjectType = "Recess"  # IFC2X3 has no PredefinedType here; its documentation names the kind in ObjectType
+        self.predefined(opening, "RECESS" if recess else "OPENING")
+        ifcopenshell.api.feature.add_feature(self.m, feature=opening, element=slab)
+        self.touch(slab)
+        self.register(opening, f["storey"])
+
+    def slab_opening_plan(self, op):
+        """create_slab_opening's outline as (x, y) corners in metres in the storey's plane: outline, or the rectangle from at (its
+        corner of the least x and y) width along x and length along y."""
+        outline, at = op.get("outline"), op.get("at")
+        if outline is not None and (at is not None or op.get("width") is not None or op.get("length") is not None):
+            raise DataspatiumError("give outline, or at with width and length, not both")
+        if outline is not None:
+            if not isinstance(outline, (list, tuple)) or len(outline) < 3:
+                raise DataspatiumError("outline must be at least three [x, y] points")
+            pts = [_cs_xy(p, "outline") for p in outline]
+            while len(pts) > 1 and pts[-1] == pts[0]:
+                pts.pop()
+            if len(set(pts)) < 3:
+                raise DataspatiumError("an outline needs at least three different corners")
+            if len(pts) > self.MAX_OUTLINE:
+                raise DataspatiumError("an outline has at most %d corners" % self.MAX_OUTLINE)
+            return pts
+        if at is None:
+            raise DataspatiumError("give outline, or at with width and length")
+        x, y = _cs_xy(at, "at")
+        w, length = _cs_num(op, "width", positive=True), _cs_num(op, "length", positive=True)
+        return [(x, y), (x + w, y), (x + w, y + length), (x, y + length)]
+
+    def slab_plane(self, slab, refuse=True):
+        """A slab's body as an opening in it reads it: one IfcExtrudedAreaSolid (under Boolean results, their first operand) of a profile
+        with straight edges whose plane does not stand on edge, in a storey (the roof's, for a roof's slab): {"plane": the matrix of
+        the profile's plane in the slab's coordinates, "world": its absolute matrix, "faces": (underside, top), their offsets along the
+        plane's normal, "outline": the profile (shapely) in the plane, all in file units, "storey", "S": the storey's absolute matrix,
+        "sweep": the extrusion (x, y, z) in the plane's coordinates, so that the face at offset z is the profile moved by x and y}.
+        A slab of another form is refused, or with refuse false gives None."""
+        from shapely.geometry import Polygon
+        rep = getattr(slab, "Representation", None)
+        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
+        item = items[0] if len(items) == 1 else None
+        while item is not None and item.is_a("IfcBooleanResult"):
+            item = item.FirstOperand
+        storey, e = self.container(slab), slab
+        for _ in range(4):
+            if storey is not None:
+                break
+            e = next((r.RelatingObject for r in (getattr(e, "Decomposes", None) or ()) if r.is_a("IfcRelAggregates")), None)
+            if e is None:
+                break
+            storey = self.container(e)
+        P = _cs_placement(getattr(slab, "ObjectPlacement", None))
+        S = _cs_placement(storey.ObjectPlacement) if storey is not None else None
+        why, pts, d = None, [], None
+        if item is None or not item.is_a("IfcExtrudedAreaSolid"):
+            why = "its body is not one extruded profile"
+        else:
+            pts = _cs_profile_points(item.SweptArea)
+            d = _cs_unit([float(c) for c in item.ExtrudedDirection.DirectionRatios])
+        if why is None and (P is None or S is None):
+            why = "it is in no storey, or its placement cannot be read"
+        elif why is None and len(pts) < 3:
+            why = "its profile is not drawn with straight edges"
+        elif why is None and (d is None or abs(d[2]) < 1e-6):
+            why = "its body is not extruded out of its profile's plane"
+        W = _cs_compose(P, _cs_axes(item.Position)) if why is None else None
+        if why is None and abs(W[2][2]) < 0.05:
+            why = "its faces stand on edge"
+        if why is not None:
+            if not refuse:
+                return None
+            raise DataspatiumError("slab #%d %r cannot take an opening: %s" % (slab.id(), _ifc_text(slab.Name) or "", why))
+        outline = Polygon(pts)
+        if not outline.is_valid:
+            outline = outline.buffer(0)
+        t = float(item.Depth) * d[2]
+        faces = (0.0, t) if t * W[2][2] > 0 else (t, 0.0)
+        return {"plane": _cs_axes(item.Position), "world": W, "faces": faces, "outline": outline, "storey": storey, "S": S,
+                "sweep": (float(item.Depth) * d[0], float(item.Depth) * d[1], t)}
+
+    def plane_point(self, f, p):
+        """A point (x, y) of the storey's plane in metres, projected straight down onto the plane of a slab's profile (slab_plane):
+        (x, y) in that plane's coordinates, in file units."""
+        q = _cs_at(f["S"], (self.u(p[0]), self.u(p[1]), 0.0))
+        W = f["world"]
+        n, o = W[2], W[3]
+        q[2] += _cs_dot([o[i] - q[i] for i in range(3)], n) / n[2]
+        local = _cs_at(_cs_invert(W), q)
+        return round(local[0], 9), round(local[1], 9)
+
+    def slab_hole_body(self, f, local, kind, depth):
+        """The body of an opening in a slab (slab_plane f), in the slab's coordinates: the outline local ((x, y) in the profile's plane,
+        file units) extruded along the plane's normal through the slab and SLAB_MARGIN past both faces (kind through), or depth (file
+        units) into it from its top or bottom face and SLAB_MARGIN out past that face."""
+        low, high = f["faces"]
+        up = 1.0 if high >= low else -1.0
+        m = self.u(self.SLAB_MARGIN)
+        if kind == "through":
+            a, b = low - up * m, high + up * m
+        elif kind == "top":
+            a, b = high - up * depth, high + up * m
+        else:
+            a, b = low - up * m, low + up * depth
+        w0, w1 = min(a, b), max(a, b)
+        P = f["plane"]
+        position = self.m.createIfcAxis2Placement3D(self.point(*[round(c, 9) for c in _cs_at(P, (0.0, 0.0, w0))]),
+                                                    self.direction(*[round(c, 12) for c in P[2]]), self.direction(*[round(c, 12) for c in P[0]]))
+        profile = self.m.createIfcArbitraryClosedProfileDef("AREA", None, self.closed(local))
+        return self.m.createIfcExtrudedAreaSolid(profile, position, self.direction(0, 0, 1), round(w1 - w0, 9))
+
+    def slab_holes(self, slab):
+        """The openings of create_slab_opening's form in a slab, as refit_slab_holes keeps them: [{"opening", "plan": its outline in the
+        storey's plane in metres, "kind": through, top or bottom, "depth": a recess's, file units}], the profile read in the slab's
+        plane (slab_hole); an opening of another form is left out."""
+        f = self.slab_plane(slab, refuse=False)
+        out = []
+        for rel in (getattr(slab, "HasOpenings", None) or ()) if f is not None else ():
+            o = rel.RelatedOpeningElement
+            got = self.slab_hole(o, slab, f)
+            if got is None:
+                continue
+            poly, w0, w1 = got
+            up = 1.0 if f["faces"][1] >= f["faces"][0] else -1.0  # heights along the normal, from the underside up
+            low, high = up * f["faces"][0], up * f["faces"][1]
+            h0, h1, tol = min(up * w0, up * w1), max(up * w0, up * w1), self.u(0.001)
+            if h0 <= low + tol and h1 >= high - tol:
+                kind, depth = "through", None
+            elif h1 >= high - tol:
+                kind, depth = "top", high - h0
+            else:
+                kind, depth = "bottom", h1 - low
+            W, s = f["world"], self.scale
+            plan = []
+            for x, y in list(poly.exterior.coords)[:-1]:
+                q = _cs_at(_cs_invert(f["S"]), _cs_at(W, (x, y, 0.0)))
+                plan.append((round(q[0] * s, 9), round(q[1] * s, 9)))
+            out.append({"opening": o, "plan": plan, "kind": kind, "depth": depth})
+        return out
+
+    def slab_hole(self, opening, slab, f):
+        """(outline, w0, w1) of an opening in a slab (slab_plane f) whose body is one profile with straight edges extruded at right
+        angles to the slab's profile plane: the outline (shapely, in the plane's coordinates) and the stretch along the plane's normal
+        it fills, in file units; None for another form."""
+        from shapely.geometry import Polygon
+        rep = getattr(opening, "Representation", None)
+        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
+        Po, Ps = _cs_placement(getattr(opening, "ObjectPlacement", None)), _cs_placement(getattr(slab, "ObjectPlacement", None))
+        if len(items) != 1 or not items[0].is_a("IfcExtrudedAreaSolid") or Po is None or Ps is None:
+            return None
+        item = items[0]
+        X = _cs_compose(_cs_invert(f["world"]), _cs_compose(Po, _cs_axes(item.Position)))
+        d = _cs_unit(_cs_turn(X, [float(c) for c in item.ExtrudedDirection.DirectionRatios]))
+        if d is None or abs(abs(X[2][2]) - 1.0) > 1e-6 or abs(abs(d[2]) - 1.0) > 1e-6:
+            return None
+        pts = [_cs_at(X, (x, y, 0.0)) for x, y in _cs_profile_points(item.SweptArea)]
+        if len(pts) < 3:
+            return None
+        poly = Polygon([(p[0], p[1]) for p in pts])
+        if not poly.is_valid or poly.area <= 0:
+            return None
+        z0 = X[3][2]
+        z1 = z0 + float(item.Depth) * d[2]
+        return poly, min(z0, z1), max(z0, z1)
+
+    def refit_slab_holes(self, slab, holes):
+        """Draw the openings of slab_holes anew in a slab that edit_element or mirror_elements changed, where their outlines lie in the
+        storey's plan, through it or as deep from the same face as before; a note for those it cannot."""
+        f = self.slab_plane(slab, refuse=False) if holes else None
+        for h in holes:
+            o = h["opening"]
+            if f is None:
+                self.note_once("opening %s keeps its body: slab %s is no longer of a form the app reads" % (self.element_label(o), self.element_label(slab)))
+                continue
+            old = o.Representation
+            o.Representation = self.shape(self.slab_hole_body(f, [self.plane_point(f, p) for p in h["plan"]], h["kind"], h["depth"]))
+            self.drop(old)
+            self.touch(o)
+
     # -- spaces and their boundaries
     # First-level boundaries (IFC4: IfcRelSpaceBoundary1stLevel; IFC2X3, which has no such class: IfcRelSpaceBoundary named '1stLevel',
     # the implementer agreement's name): one per planar face where a wall, a slab, a door, a window or an opening bounds the space.
@@ -1947,7 +2252,7 @@ class _ChangeSet:
     # IFC4.3, rule IFC102): an IfcPlane whose Axis points away from the space, and closed 2D IfcPolylines in its (u, v), the outer one
     # counter-clockwise about the Axis and the inner ones clockwise. As IFC4 defines the first level, a door's, a window's or an
     # opening's face overlaps its wall's, which is not cut, and names it as ParentBoundary (IFC4 and later).
-    BOUND_CLASSES = ("IfcWall", "IfcSlab", "IfcDoor", "IfcWindow", "IfcOpeningElement")
+    BOUND_CLASSES = ("IfcWall", "IfcSlab", "IfcDoor", "IfcWindow", "IfcOpeningElement", "IfcVirtualElement")
     BOUND_EPS = 1e-5  # metres: how near a wall's face a stretch of the outline inside the walls must lie to be that face
     BOUND_MIN = 0.01  # metres: the narrowest face written
     BOUND_TOUCH = 0.05  # metres: how far a wall may stand from a space, or a slab from its floor or top, and still bound it
@@ -2111,10 +2416,10 @@ class _ChangeSet:
         from shapely.geometry import LineString
         from shapely.ops import unary_union
         out = []
-        for w in _storey_walls(storey):
+        for w in _storey_bounds(storey, self.scale):  # a room separation line too (1.33.0), of no thickness
             try:
                 line = _topo_axis(w, self.scale)
-                width = _topo_thickness(w, self.scale) if line else None
+                width = (0.0 if w.is_a("IfcVirtualElement") else _topo_thickness(w, self.scale)) if line else None
             except Exception:
                 line = None
             if not line:
@@ -2127,9 +2432,9 @@ class _ChangeSet:
             segs = [(tuple(a), tuple(b)) for a, b in zip(line or (), (line or ())[1:]) if math.dist(a, b) > 1e-6]
             if not segs:
                 continue
-            width = float(width or 0.2)
+            width = float(0.2 if width is None else width)
             zs = [p[2] for p in self.world_points(w)]
-            out.append({"e": w, "segs": segs, "w": width, "band": unary_union([LineString([a, b]).buffer(width / 2.0, cap_style="flat") for a, b in segs]),
+            out.append({"e": w, "segs": segs, "w": width, "band": unary_union([LineString([a, b]).buffer(width / 2.0, cap_style="flat") if width > 0 else LineString([a, b]) for a, b in segs]),
                         "z": (min(zs), max(zs)) if zs else None})
         ctx["walls"][storey.id()] = out
         return out
@@ -2205,7 +2510,7 @@ class _ChangeSet:
         below, else the space's bottom) to the ceiling's underside (the slab above, else the space's top), within the wall's own height.
         A door, window or opening in such a face bounds it where its opening's body lies, in the same plane. A slab lying flat whose
         thickness reaches the space's bottom (top), within BOUND_TOUCH, bounds it with its top (underside) inside the walls."""
-        from shapely.geometry import LineString
+        from shapely.geometry import LineString, Point
         from shapely.ops import unary_union
         solid = self.ctx_solid(ctx, space)
         storey = self.space_storey(space)
@@ -2214,7 +2519,8 @@ class _ChangeSet:
         P, z0, z1 = solid
         walls = self.ctx_walls(ctx, storey)
         near = [w for w in walls if w["band"].distance(P) <= self.BOUND_TOUCH]
-        inside = P.difference(unary_union([w["band"] for w in near])) if near else P
+        bands = [w["band"] for w in near if w["w"] > 0]
+        inside = P.difference(unary_union(bands)) if bands else P
         touch, eps, least = self.BOUND_TOUCH, self.BOUND_EPS, self.BOUND_MIN
         slabs = [x for x in self.ctx_slabs(ctx) if x["foot"].intersects(inside)]
         floors = [x for x in slabs if x["z0"] - touch <= z0 <= x["z1"] + touch]
@@ -2241,6 +2547,8 @@ class _ChangeSet:
                 d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
                 n = (-d[1], d[0])
                 for sign in (1.0, -1.0):
+                    if w["w"] <= 0 and not P.covers(Point(a[0] + d[0] * length / 2.0 + n[0] * sign * touch, a[1] + d[1] * length / 2.0 + n[1] * sign * touch)):
+                        continue  # a line of no thickness bounds the space on its side only
                     fa = (a[0] + n[0] * sign * w["w"] / 2.0, a[1] + n[1] * sign * w["w"] / 2.0)
                     fb = (fa[0] + d[0] * length, fa[1] + d[1] * length)
                     hit = edge.intersection(LineString([fa, fb]).buffer(eps, cap_style="flat"))
@@ -2266,7 +2574,7 @@ class _ChangeSet:
                     for s0, s1 in merged:
                         if s1 - s0 < least:
                             continue
-                        faces.append(dict(rect(s0, s1, lo, hi), e=w["e"], external=external))
+                        faces.append(dict(rect(s0, s1, lo, hi), e=w["e"], external=external, virtual=w["e"].is_a("IfcVirtualElement")))
                         parent = len(faces) - 1
                         for e, opening, virtual in holes:
                             pts = self.world_points(opening) or self.world_points(e)
@@ -2341,7 +2649,7 @@ class _ChangeSet:
                 for rel in (getattr(x, "ProvidesBoundaries", None) or ()):
                     if rel.RelatingSpace is not None and rel.RelatingSpace.is_a("IfcSpace"):
                         spaces[rel.RelatingSpace.id()] = rel.RelatingSpace
-                for kind, into in (("IfcSpace", spaces), ("IfcWall", walls), ("IfcSlab", slabs)):
+                for kind, into in (("IfcSpace", spaces), ("IfcWall", walls), ("IfcVirtualElement", walls), ("IfcSlab", slabs)):
                     if x is not None and x.is_a(kind):
                         into[x.id()] = x
         if not (spaces or walls or slabs):
@@ -2463,12 +2771,13 @@ class _ChangeSet:
         return room, number, name
 
     def make_space(self, storey, frame, room, name, long_name, height):
-        """An IfcSpace with the room's outline (holes as voids) in the storey's plane, extruded height metres up from the storey."""
+        """An IfcSpace with the room's outline inside the walls' faces (room["inside"], room_inside; holes as voids) in the storey's
+        plane, extruded height metres up from the storey."""
         back = _cs_invert(frame)
 
         def curve(ring):
             return self.closed([_cs_at(back, (c[0] / self.scale, c[1] / self.scale, frame[3][2]))[:2] for c in ring.coords])
-        poly = room["polygon"]
+        poly = room["inside"]
         if poly.interiors:
             profile = self.m.createIfcArbitraryProfileDefWithVoids("AREA", None, curve(poly.exterior), [curve(r) for r in poly.interiors])
         else:
@@ -2495,7 +2804,7 @@ class _ChangeSet:
         return space
 
     def space_quantities(self, space, room, height):
-        """Qto_SpaceBaseQuantities in the file's units: the outline's area and perimeter, the area inside the walls' faces, the volumes."""
+        """Qto_SpaceBaseQuantities in the file's units (space_values): the area and perimeter inside the walls' faces, the volumes."""
         import ifcopenshell.api.pset
         import ifcopenshell.util.unit
 
@@ -2505,16 +2814,16 @@ class _ChangeSet:
             except Exception:
                 return 1.0
         area, volume = per("AREAUNIT"), per("VOLUMEUNIT")
-        gross, net = room["polygon"].area, room["net_area"]
+        values = self.space_values(room, height)
         qto = ifcopenshell.api.pset.add_qto(self.m, product=space, name="Qto_SpaceBaseQuantities")
         ifcopenshell.api.pset.edit_qto(self.m, qto=qto, properties={
-            "Height": self.u(height), "GrossPerimeter": self.u(room["polygon"].length), "GrossFloorArea": gross / area, "NetFloorArea": net / area,
-            "GrossVolume": gross * height / volume, "NetVolume": net * height / volume})
+            k: self.u(v) if kind == "length" else v / area if kind == "area" else v / volume for k, (kind, v) in values.items()})
 
     def op_create_spaces(self, op):
         """The rooms the walls enclose as spaces, from the topology of the file as it stands at this step, so that walls made earlier
-        in the change set count: per room an IfcSpace aggregated in its storey, with the room's outline extruded to the height (by
-        default up to the next storey, or to the top of the walls), Qto_SpaceBaseQuantities, and first-level physical space boundaries
+        in the change set count: per room an IfcSpace aggregated in its storey, with the room's outline inside the walls' faces
+        (room_inside; since 1.33.0, B-145) extruded to the height (by default up to the next storey, or to the top of the walls),
+        Qto_SpaceBaseQuantities measured on it, and first-level physical space boundaries
         with their faces (bound_space) to the walls along its edge (external where the topology finds the wall external) and to the
         doors, windows and openings in their faces toward it; the slabs below and above get theirs at the end of apply
         (space_boundaries), as do walls made later. Listed rooms need the storey and get a ref each, in their order; without a list
@@ -2545,9 +2854,15 @@ class _ChangeSet:
             if frame is None:
                 raise DataspatiumError("the placement of storey %r cannot be followed" % _ifc_text(s.Name))
             chosen = self.pick_rooms(topo, rooms, frame) if listed else [(r, template.replace("{n}", str(r["index"])), None) for r in topo["rooms"]]
+            h = height or self.storey_height(s)
+            external = {e["wall"] for e in topo["external"]}
+            ctx = self.bound_context({s.id(): (external, {w for r in topo["rooms"] for w in r["walls"]})})
+            z = frame[3][2] * self.scale
+            for room, _, _ in chosen:
+                room["inside"] = self.room_inside(room, s, ctx, z, z + h)
             # The storey's spaces so far: a room one of them covers is not made twice, and a name is not given twice.
             others = [(p, self.space_outline(p)) for rel in (getattr(s, "IsDecomposedBy", None) or ()) for p in rel.RelatedObjects if p.is_a("IfcSpace")]
-            covered = [(room, name, next((p for p, o in others if o is not None and o.contains(room["polygon"].representative_point())), None)) for room, name, _ in chosen]
+            covered = [(room, name, next((p for p, o in others if o is not None and o.contains(room["inside"].representative_point())), None)) for room, name, _ in chosen]
             for room, name, space in covered:
                 if space is not None and listed:
                     raise DataspatiumError("room %d on storey %r lies in the space %r already" % (room["index"], _ifc_text(s.Name), _ifc_text(space.Name)))
@@ -2560,9 +2875,6 @@ class _ChangeSet:
             if not chosen:
                 continue
             made += len(chosen)
-            h = height or self.storey_height(s)
-            external = {e["wall"] for e in topo["external"]}
-            ctx = self.bound_context({s.id(): (external, {w for r in topo["rooms"] for w in r["walls"]})})
             spaces = [self.make_space(s, frame, room, name, long_name, h) for room, name, long_name in chosen]
             ifcopenshell.api.aggregate.assign_object(self.m, products=spaces, relating_object=s)
             for space, (room, _, _) in zip(spaces, chosen):
@@ -2577,7 +2889,8 @@ class _ChangeSet:
                 faced = {r.RelatedBuildingElement.id() for r in (getattr(space, "BoundedBy", None) or ()) if r.RelatedBuildingElement is not None}
                 for i in room["walls"]:
                     if i not in faced:
-                        self.bound(space, self.m.by_id(i), i in external)
+                        x = self.m.by_id(i)
+                        self.bound(space, x, i in external, virtual=x.is_a("IfcVirtualElement"))
                 self.register(space, s, ref=listed)
         if not made:
             raise DataspatiumError("every room the walls enclose has a space already")
@@ -3391,7 +3704,11 @@ class _ChangeSet:
                     self.note_once("doors and windows keep their types, whose shapes are not mirrored: a mirrored door opens to the side its type gives")
             elif self.edit_kind(e) == "slab":
                 f = self.slab_frame(e)
+                holes = self.slab_holes(e)
                 self.edit_slab(e, {"outline": [mirrored(p) for p in reversed(f["outline"])]})
+                for h in holes:  # its openings where their mirror images lie (1.33.0)
+                    h["plan"] = [mirrored(p) for p in reversed(h["plan"])]
+                self.refit_slab_holes(e, holes)
             elif e.is_a("IfcSpace") and self.space_body(e) is not None and self.space_storey(e) is not None:
                 self.mirror_space(e, _cs_placement(self.space_storey(e).ObjectPlacement), reflection)
             else:
@@ -3440,8 +3757,18 @@ class _ChangeSet:
         a curtain wall) with its parts, a door or window with its opening in the same wall, where it must stay within the wall; a
         space is copied too. Connections are not copied: walls are joined anew where they meet (join_walls) and spaces get their
         boundaries anew. The spatial structure, types and anything but a product are refused. Each element given gets a ref to its
-        copy, in the order given; what is copied with it is listed as created too."""
+        copy, in the order given; what is copied with it is listed as created too. Since 1.33.0 the copies can be turned by angle
+        degrees, counter-clockwise seen from above, about the vertical line through about ([x, y] metres in the storey's plane), as
+        rotate_elements turns, before they are moved by dx, dy, dz; a whole turn turns nothing."""
         dx, dy, dz = _cs_num(op, "dx", 0.0), _cs_num(op, "dy", 0.0), _cs_num(op, "dz", 0.0)
+        angle = _cs_num(op, "angle", 0.0, unit="degrees")
+        if not math.isfinite(angle):
+            raise DataspatiumError("angle is not a number of degrees")
+        turns = abs(math.remainder(angle, 360.0)) >= 1e-9
+        if op.get("about") is not None:
+            about = _cs_xy(op.get("about"), "about")
+        elif turns:
+            raise DataspatiumError("about is missing: the copies turn about the vertical line through a point [x, y] (metres) in the storey's plane")
         given, group = [], []
         for e in self.elements(op):
             if not e.is_a("IfcProduct") or (e.is_a("IfcSpatialStructureElement") and not e.is_a("IfcSpace")) or e.is_a("IfcSpatialZone") or e.is_a("IfcAnnotation") or e.is_a("IfcGrid"):
@@ -3459,17 +3786,21 @@ class _ChangeSet:
         for e in group:
             if not self.movable(e):
                 raise DataspatiumError("element %d has no local placement to copy" % e.id())
-        if not (dx or dy or dz):
+        if not (dx or dy or dz or turns):
             self.note_once("the copies lie where the elements they were copied from lie: move or mirror them next")
         d = (self.u(dx), self.u(dy), self.u(dz))
         top, copies = int(self.m.get_max_id() or 0), {}
         for e in tops:
             self.copy_product(e, copies)
-        if dx or dy or dz:
+        self.owner_copies(top)
+        if dx or dy or dz or turns:
             made = list(copies.values())
             for new in made:
                 if not any(y.id() != new.id() and self.placed_in(new, y) for y in made):
-                    self.shift(new, self.plane_of(new), d)
+                    if turns:
+                        self.turn(new, self.plane_of(new), (self.u(about[0]), self.u(about[1])), math.radians(angle))
+                    if dx or dy or dz:
+                        self.shift(new, self.plane_of(new), d)
         for e in given:
             new = copies.get(e.id())
             if new is not None:
@@ -3491,6 +3822,23 @@ class _ChangeSet:
                         raise DataspatiumError("the copy of opening #%d %r would %s; copy it to a place within the wall, or copy the wall with it"
                                                % (e.id(), _ifc_text(e.Name) or "", why))
                     self.touch(wall)  # the host's net quantities
+
+    def owner_copies(self, top):
+        """The owner histories (IFC2X3) that copy_class copied with a copy's property and quantity sets, with copies of their user and
+        application, made after the instance `top`: what they own gets the change set's owner history instead and the copies are
+        dropped, so that the file keeps one IfcApplication (IfcApplication's UR1 and UR2) (1.33.0)."""
+        for h in [h for h in self.m.by_type("IfcOwnerHistory") if h.id() > top]:
+            app = h.OwningApplication
+            if app is None or app.id() <= top:
+                continue  # made anew by IfcOpenShell for the copy, naming the file's own application
+            keep = self.owner if self.owner is not None and self.owner.id() <= top else next(
+                (x for x in self.m.by_type("IfcOwnerHistory") if x.id() <= top), None)
+            if keep is None:
+                continue
+            for x in list(self.m.get_inverse(h)):
+                if x.is_a("IfcRoot") and x.OwnerHistory == h:
+                    x.OwnerHistory = keep
+            self.drop(h)
 
     def copy_product(self, e, copies):
         """A copy of the product e (copy_class) with a copy of its shape (copy_deep, sharing the contexts and the types' maps), in
@@ -3801,6 +4149,7 @@ class _ChangeSet:
             if bounded & set(walls) or (edge is not None and any(self.runs_along(x, edge, meets) for pair in lines.values() for x in pair)):
                 affected.append((p, outline))
         rooms = topo["rooms"]
+        ctx = self.bound_context()
         best = {}
         for p, outline in affected:
             top = max(((outline.intersection(r["polygon"]).area, k) for k, r in enumerate(rooms)), default=(0.0, None)) if outline is not None else (0.0, None)
@@ -3815,8 +4164,12 @@ class _ChangeSet:
                 why = "the walls no longer enclose a room there"
             elif others:
                 why = "it now lies in one room with space %s" % ", ".join(self.element_label(q) for q in others)
-            elif outline.symmetric_difference(Polygon(rooms[k]["polygon"].exterior)).difference(zone).area > 1e-4:
-                why = "its outline does not follow the walls' axes where they stayed, as create_spaces draws it"
+            else:
+                prism = self.prism_of(p)
+                rooms[k]["inside"] = self.room_inside(rooms[k], s, ctx, prism[1], prism[2]) if prism is not None else rooms[k]["polygon"]
+                # drawn to the walls' faces (1.33.0) or, as before, to their axes
+                if all(outline.symmetric_difference(Polygon(x.exterior)).difference(zone).area > 1e-4 for x in (rooms[k]["inside"], rooms[k]["polygon"])):
+                    why = "its outline does not follow the walls' faces where they stayed, as create_spaces draws it"
             if why is None:
                 self.fit_space(p, body, outline, rooms[k], topo, any(walls[i][2] for i in rooms[k]["walls"] if i in walls))
             else:
@@ -3859,17 +4212,19 @@ class _ChangeSet:
 
     @staticmethod
     def space_values(room, height):
-        """Qto_SpaceBaseQuantities of a room of the topology `height` metres high, as space_quantities gives them, for write_qto."""
-        gross, net = room["polygon"].area, room["net_area"]
-        return {"Height": ("length", height), "GrossPerimeter": ("length", room["polygon"].length), "GrossFloorArea": ("area", gross),
-                "NetFloorArea": ("area", net), "GrossVolume": ("volume", gross * height), "NetVolume": ("volume", net * height)}
+        """Qto_SpaceBaseQuantities of a room `height` metres high, in metres, for space_quantities and write_qto: measured on its
+        outline inside the walls' faces (room["inside"], room_inside; since 1.33.0, B-145), as IFC defines a space's quantities, so
+        that the gross and the net floor area are the same (no columns or other elements inside are taken off)."""
+        poly = room["inside"]
+        return {"Height": ("length", height), "GrossPerimeter": ("length", poly.length), "GrossFloorArea": ("area", poly.area),
+                "NetFloorArea": ("area", poly.area), "GrossVolume": ("volume", poly.area * height), "NetVolume": ("volume", poly.area * height)}
 
     def fit_space(self, space, body, outline, room, topo, resized):
         """A space fitted to its room: its profile drawn anew when its outline differs (with a note), its boundaries made anew when they
         differ (rebound), and its quantities when either changed or a wall along it changed its thickness; the space keeps its
         GlobalId, its height and everything else."""
         item, frame = body
-        poly = room["polygon"]
+        poly = room["inside"]
         from shapely.geometry import Polygon
         reshaped = outline.symmetric_difference(Polygon(poly.exterior)).area > 1e-4 or bool(poly.interiors) != bool(getattr(item.SweptArea, "InnerCurves", None))
         if reshaped:
@@ -3982,7 +4337,11 @@ class _ChangeSet:
         if "name" in fields and not e.is_a("IfcRoot"):
             raise DataspatiumError("%s #%d has no name to change" % (e.is_a(), e.id()))
         if measures:
+            hosts = [e] if kind == "slab" else [p for p in self.parts_of(e) if p.is_a("IfcSlab")] if kind == "roof" else []
+            holes = [(x, self.slab_holes(x)) for x in hosts if getattr(x, "HasOpenings", None)]
             getattr(self, "edit_" + kind)(e, op)
+            for x, held in holes:  # openings in a slab or a roof's slabs stay where they lie in the plan (1.33.0)
+                self.refit_slab_holes(x, held)
         if "name" in fields:
             e.Name = str(op["name"]).strip()[:255]
             for rec in self.created:
@@ -5242,13 +5601,15 @@ class _ChangeSet:
             self.op_copy_elements({"ids": [e.id() for e in given], "dx": k * step[0], "dy": k * step[1], "dz": k * step[2]})
 
     # -- coverings of rooms and walls (1.32.0, catalogue 1.28.0; phase K4 of the course rebuild: rooms and coverings)
-    COVERING_KINDS = ("FLOORING", "CEILING", "CLADDING")
+    COVERING_KINDS = ("FLOORING", "CEILING", "CLADDING", "INSULATION", "MEMBRANE")
+    SLAB_COVERINGS = ("INSULATION", "MEMBRANE")  # on a slab's top or underside (1.33.0)
     MIN_COVERING_PIECE = 0.01  # m²: a piece of a room's outline between walls smaller than this, or under 1 cm wide, gets no covering
 
     def op_create_coverings(self, op):
         """A covering (IfcCovering) for each space or wall of ids, with a ref each in their order: FLOORING on a space's floor and
         CEILING under its ceiling, each from the space's own outline less the footprints of its storey's walls (covering_space), or
-        CLADDING on a wall's outer face, with holes where its openings go through (covering_wall). Its thickness is that of its type's
+        CLADDING on a wall's outer face, with holes where its openings go through (covering_wall), or since 1.33.0 INSULATION or
+        MEMBRANE on a slab's top or underside, a roof's slab too, with holes where its openings go through (covering_slab). Its thickness is that of its type's
         layers (an IfcCoveringType, define_type's covering) or `thickness`; its PredefinedType is predefined_type, or its type's.
         The covering covers its host as cover writes it: in IFC4 and later contained in the space (the deprecated IfcRelCoversSpaces
         and IfcRelCoversBldgElements are not written, rule IFC102) or aggregated by the wall it clads, and in IFC2X3 contained in the
@@ -5262,7 +5623,7 @@ class _ChangeSet:
         own = str(getattr(typ, "PredefinedType", None) or "") if typ is not None else ""
         kind = str(op.get("predefined_type") or "").strip().upper() or (own if own in self.COVERING_KINDS else "")
         if kind not in self.COVERING_KINDS:
-            raise DataspatiumError("predefined_type must be FLOORING, CEILING or CLADDING%s"
+            raise DataspatiumError("predefined_type must be FLOORING, CEILING or CLADDING (or INSULATION or MEMBRANE on a slab)%s"
                                    % ((", since type %r is %s" % (_ifc_text(typ.Name), own or "NOTDEFINED")) if typ is not None and not op.get("predefined_type") else ""))
         if own not in ("", "NOTDEFINED", kind):
             raise DataspatiumError("type %r is a covering of %s, not %s; give a type of %s or NOTDEFINED, or leave predefined_type null" % (_ifc_text(typ.Name), own, kind, kind))
@@ -5279,16 +5640,36 @@ class _ChangeSet:
         if thickness > self.MAX_LAYERS_THICKNESS:
             raise DataspatiumError("thickness is at most %g m" % self.MAX_LAYERS_THICKNESS)
         height = None if op.get("height") is None else _cs_num(op, "height", positive=True)
-        if height is not None and kind == "FLOORING":
-            raise DataspatiumError("a flooring lies on the space's floor; height is for CEILING (its underside above the floor) and CLADDING")
+        if height is not None and kind in ("FLOORING",) + self.SLAB_COVERINGS:
+            raise DataspatiumError("%s; height is for CEILING (its underside above the floor) and CLADDING"
+                                   % ("a flooring lies on the space's floor" if kind == "FLOORING" else "%s lies on the slab's face" % kind))
         if height is not None and height > self.MAX_DEPTH:
             raise DataspatiumError("height is at most %g m" % self.MAX_DEPTH)
         side = op.get("side")
-        if side is not None and (kind != "CLADDING" or side not in ("left", "right")):
-            raise DataspatiumError("side is left or right, for CLADDING only: the face of the wall seen from its start toward its end; null takes its outer face")
+        if side is not None and kind in self.SLAB_COVERINGS and side not in ("top", "bottom"):
+            raise DataspatiumError("side is top or bottom for %s: the face of the slab it lies on (null: top)" % kind)
+        if side is not None and kind not in self.SLAB_COVERINGS and (kind != "CLADDING" or side not in ("left", "right")):
+            raise DataspatiumError("side is left or right, for CLADDING only: the face of the wall seen from its start toward its end; null takes its outer face"
+                                   " (top or bottom for INSULATION and MEMBRANE on a slab)")
+        levels = {k: None if op.get(k) is None else _cs_num(op, k) for k in ("base", "top")}  # metres above the storey (1.33.0)
+        if any(v is not None for v in levels.values()):
+            if kind != "CLADDING":
+                raise DataspatiumError("base and top are for CLADDING only: the levels, metres above the wall's storey, between which it covers the wall")
+            if levels["top"] is not None and height is not None:
+                raise DataspatiumError("give top or height, not both: top is the cladding's upper edge above the storey, height its height from its base")
+            if any(not math.isfinite(v) or abs(v) > self.MAX_DEPTH for v in levels.values() if v is not None):
+                raise DataspatiumError("base and top are at most %g m from the storey" % self.MAX_DEPTH)
+            if None not in levels.values() and levels["top"] - levels["base"] < 0.01:
+                raise DataspatiumError("top must lie at least 0.01 m above base")
         name = str(op.get("name") or "").strip()[:255] or (_ifc_text(typ.Name) if typ is not None and typ.Name else kind.capitalize())
+        for e in hosts:
+            if (self.edit_kind(e) != "wall") if kind == "CLADDING" else not e.is_a("IfcSlab") if kind in self.SLAB_COVERINGS else not e.is_a("IfcSpace"):
+                break  # refused below, before anything is joined
+        else:
+            self.join_now()
         ctx, sides = self.bound_context(), {}
-        plans = [self.covering_wall(e, thickness, height, side, sides) if kind == "CLADDING" else self.covering_space(e, kind, thickness, height, ctx)
+        plans = [self.covering_wall(e, thickness, height, side, sides, levels) if kind == "CLADDING" else
+                 self.covering_slab(e, thickness, side or "top") if kind in self.SLAB_COVERINGS else self.covering_space(e, kind, thickness, height, ctx)
                  for e in hosts]
         for plan in plans:
             self.make_covering(plan, kind, typ, layers, thickness, name)
@@ -5326,13 +5707,7 @@ class _ChangeSet:
         if got is None:
             raise DataspatiumError("%s has no body of one outline extruded straight up, so it has no outline to cover; make it with create_spaces" % label)
         outline, bottom, top = got
-        feet = []
-        for w in self.ctx_walls(ctx, storey):
-            prism = self.prism_of(w["e"])
-            z0, z1 = (prism[1], prism[2]) if prism is not None else (w["z"] or (bottom, top))
-            if z0 < top - 1e-6 and z1 > bottom + 1e-6:
-                feet.append(prism[0] if prism is not None else w["band"])
-        feet = unary_union([x.buffer(1e-6, join_style=2) for x in feet]).buffer(-1e-6, join_style=2) if feet else None  # walls that meet as one
+        feet = self.wall_feet(ctx, storey, bottom, top)
         pieces = self.covering_pieces(outline.difference(feet) if feet is not None else outline)
         if not pieces:
             raise DataspatiumError("nothing of %s's outline lies inside its walls' faces, so there is nothing to cover" % label)
@@ -5355,10 +5730,78 @@ class _ChangeSet:
             raise DataspatiumError("the placement of %s does not stand upright in the world, so the covering cannot be placed in it" % ("space %s" % label if parent is space else "its storey"))
         return {"host": space, "storey": storey, "parent": parent, "P": P, "pieces": pieces, "z0": z0, "note": note}
 
-    def covering_wall(self, wall, thickness, height, side, sides):
+    def wall_feet(self, ctx, storey, bottom, top):
+        """The footprints (world's plan, metres) of the walls of a storey that stand between the heights bottom and top (metres in the
+        world): their bodies (prism_of), or the band the topology reads, as one shapely geometry closed over the rounding where they
+        meet; None without any. A room separation line has no footprint. Kept in ctx for the step's other rooms."""
+        from shapely.ops import unary_union
+        key = (storey.id(), round(bottom, 6), round(top, 6))
+        if key in ctx.setdefault("feet", {}):
+            return ctx["feet"][key]
+        feet = []
+        for w in self.ctx_walls(ctx, storey):
+            if w["w"] <= 0:
+                continue
+            prism = self.prism_of(w["e"])
+            z0, z1 = (prism[1], prism[2]) if prism is not None else (w["z"] or (bottom, top))
+            if z0 < top - 1e-6 and z1 > bottom + 1e-6:
+                feet.append(prism[0] if prism is not None else w["band"])
+        ctx["feet"][key] = unary_union([x.buffer(1e-6, join_style=2) for x in feet]).buffer(-1e-6, join_style=2) if feet else None  # walls that meet as one
+        return ctx["feet"][key]
+
+    def room_inside(self, room, storey, ctx, bottom, top):
+        """The outline of a room's space (B-145, 1.33.0): the room the topology reads from the walls' axes (room["polygon"]) less the
+        footprints of the storey's walls that stand between bottom and top (wall_feet), so that the space reaches the walls' inner
+        faces and does not overlap them, as IFC defines a space's floor area; the largest piece, counter-clockwise. The room's own
+        polygon when nothing of it is left inside the walls (a room the walls' bodies fill)."""
+        from shapely.geometry.polygon import orient
+        poly = room["polygon"]
+        feet = self.wall_feet(ctx, storey, bottom, top)
+        if feet is None:
+            return poly
+        tol = 1e-6  # opened by a micrometre, so that the rounding of a difference leaves no spike of no width
+        rest = poly.difference(feet).buffer(-tol, join_style=2).buffer(tol, join_style=2).simplify(tol, preserve_topology=True)
+        pieces = [g for g in self.polygons(rest) if g.area > TOPOLOGY_MIN_ROOM / 10.0]
+        if not pieces:
+            return poly
+        return orient(max(pieces, key=lambda g: g.area), sign=1.0)
+
+    def covering_slab(self, slab, thickness, side):
+        """What create_coverings makes on a slab (INSULATION or MEMBRANE, 1.33.0), before anything is made: its slab's profile in the
+        profile's plane (slab_plane, a roof's sloped slab too) less the openings through it (create_slab_opening's; recesses stay
+        covered), laid on its top or its underside (side), `thickness` metres thick at right angles to it. A slab whose body is not
+        one extruded profile with straight edges, or is clipped (an IfcBooleanResult), is refused."""
+        from shapely.ops import unary_union
+        label = "%s #%d %r" % (slab.is_a(), slab.id(), _ifc_text(getattr(slab, "Name", None)) or "")
+        if not slab.is_a("IfcSlab"):
+            raise DataspatiumError("%s is not a slab: INSULATION and MEMBRANE cover slabs and roof slabs (IfcSlab), CLADDING covers walls, FLOORING and CEILING cover spaces" % label)
+        f = self.slab_plane(slab, refuse=False)
+        rep = getattr(slab, "Representation", None)
+        if f is None or any(i.is_a("IfcBooleanResult") for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body" for i in (r.Items or ())):
+            raise DataspatiumError("%s is not one extruded profile with straight edges, as create_slab and create_roof draw it, so the app cannot lay a covering on its face" % label)
+        n = 1.0 if f["world"][2][2] > 0 else -1.0  # the profile plane's normal up or down
+        low, high = sorted(n * v for v in f["faces"])  # its faces, heights along the normal turned up
+        t = self.u(thickness)
+        tol, holes = self.u(0.001), []
+        for rel in getattr(slab, "HasOpenings", None) or ():
+            got = self.slab_hole(rel.RelatedOpeningElement, slab, f)
+            if got is not None and min(n * got[1], n * got[2]) <= low + tol and max(n * got[1], n * got[2]) >= high - tol:
+                holes.append(got[0])
+        outline = f["outline"]
+        sx, sy, sz = f["sweep"]
+        if abs(n * (high if side == "top" else low) - sz) < tol and abs(sz) > tol:
+            from shapely.affinity import translate
+            outline = translate(outline, sx, sy)  # the extruded face: the profile moved along the extrusion, as a plumb-cut roof slab's top
+        pieces = self.covering_pieces(outline.difference(unary_union(holes)) if holes else outline, self.scale)
+        if not pieces:
+            raise DataspatiumError("nothing of %s's %s is left to cover" % (label, side))
+        return {"host": slab, "storey": f["storey"], "f": f, "n": n, "z0": high if side == "top" else low - t, "pieces": pieces,
+                "gross": outline.area, "side": side, "external": False, "note": None}
+
+    def covering_wall(self, wall, thickness, height, side, sides, levels=None):
         """What create_coverings makes on a wall of create_wall's form (wall_frame), before anything is made: the cladding's outline in
         the wall's own vertical plane (x along it, z up, file units), from end to end of its body and from its base up its height (or
-        `height`), less the openings through it (create_opening's boxes; recesses are left whole) and clipped under the roof planes a
+        `height`), or between the levels base and top (metres above the storey, which must lie within the wall's body), less the openings through it (create_opening's boxes; recesses are left whole) and clipped under the roof planes a
         wall that extend_walls fitted under a roof has, at the cladding's middle; on `side` of the wall, or on its outer face as the
         topology of its storey finds it (outer_side)."""
         from shapely.geometry import Polygon, box
@@ -5369,8 +5812,15 @@ class _ChangeSet:
         p, depth = f["box"].SweptArea, float(f["box"].Depth)
         cx, cy = (float(c) for c in p.Position.Location.Coordinates[:2])
         x0, x1 = cx - float(p.XDim) / 2.0, cx + float(p.XDim) / 2.0
-        zb = f["base"]
-        zt = zb + (self.u(height) if height is not None else depth)
+        low, high = f["base"], f["base"] + depth
+        lift = f["rel"][3][2]  # the wall's placement above its storey
+        base, top = (levels or {}).get("base"), (levels or {}).get("top")
+        zb = self.u(base) - lift if base is not None else low
+        zt = self.u(top) - lift if top is not None else (zb + self.u(height) if height is not None else high)
+        if (base is not None or top is not None) and (zb < low - self.u(0.0005) or zt > high + self.u(0.0005) or zt - zb < self.u(0.01)):
+            raise DataspatiumError("the cladding of %s from %g to %g m above storey %r would not lie on the wall, whose body goes from %g to %g m"
+                                   % (label, round((zb + lift) * self.scale, 4), round((zt + lift) * self.scale, 4), _ifc_text(f["storey"].Name),
+                                      round((low + lift) * self.scale, 4), round((high + lift) * self.scale, 4)))
         external = side is None
         side = side or self.outer_side(wall, f, sides, label)
         t = self.u(thickness)
@@ -5404,7 +5854,7 @@ class _ChangeSet:
         the walls joined to it at a corner, and past the corner at the wall's end by the cladding's thickness where the face turns
         away, so that walls drawn one after another clad each outer corner once. `out` is +1 when the face looks toward the wall's
         +y (left), -1 toward -y (right)."""
-        from shapely.affinity import affine_transform
+        from shapely.affinity import affine_transform, translate
         from shapely.geometry import LineString, Point
         from shapely.ops import linemerge, unary_union
         storey, s = f["storey"], self.scale
@@ -5424,7 +5874,9 @@ class _ChangeSet:
 
         def covered(y):
             return feet.intersection(LineString([(x0 - reach, y), (x1 + reach, y)]))
-        run = covered(inner).difference(covered(face + out * eps).buffer(eps / 2.0))
+        # What stands in front, brought onto the line behind the face (2 eps away) before it is taken off, so that a face set back in
+        # line with its neighbours' bodies, or running on along an inner wall, stops where they stand in front (1.33.0).
+        run = covered(inner).difference(translate(covered(face + out * eps), yoff=-2.0 * out * eps).buffer(eps / 2.0, cap_style=2))
         if run.geom_type == "MultiLineString":
             run = linemerge(run)  # the pieces that meet, such as the end face of a wall joined at a corner and the face itself, as one
         own = LineString([(x0, inner), (x1, inner)])
@@ -5506,6 +5958,19 @@ class _ChangeSet:
             outer = plan["face"] - t if plan["side"] == "right" else plan["face"] + t
             usage = ("AXIS2", "POSITIVE" if plan["side"] == "right" else "NEGATIVE", outer)
             gross, net = plan["gross"] * s * s, sum(p.area for p in plan["pieces"]) * s * s
+        elif kind in self.SLAB_COVERINGS:
+            from shapely.affinity import scale as stretch
+            f, slab, n = plan["f"], plan["host"], plan["n"]
+            # Its frame: the slab's profile plane turned so that its z points up, at the covering's underside, in the slab's
+            # coordinates; placed in the slab as its part (IFC4 and later) or in its storey (IFC2X3).
+            frame = _cs_compose(f["plane"], [[1.0, 0.0, 0.0], [0.0, n, 0.0], [0.0, 0.0, n], [0.0, 0.0, n * plan["z0"]]])
+            e.ObjectPlacement = (self.matrix_placement(slab.ObjectPlacement, frame) if self.m.schema != "IFC2X3"
+                                 else self.matrix_placement(f["storey"].ObjectPlacement, _cs_compose(_cs_invert(f["S"]), _cs_compose(_cs_placement(slab.ObjectPlacement), frame))))
+            items = [self.m.createIfcExtrudedAreaSolid(self.covering_profile(stretch(p, 1.0, n, origin=(0, 0)), lambda x, y: (x, y)), self.axis3(0, 0, 0), self.direction(0, 0, 1), t)
+                     for p in plan["pieces"]]
+            # The exposed face first: the top of what lies on the slab, the underside of what lies under it.
+            usage = ("AXIS3", "NEGATIVE", t) if plan["side"] == "top" else ("AXIS3", "POSITIVE", 0.0)
+            gross, net = plan["gross"] * s * s, sum(p.area for p in plan["pieces"]) * s * s
         else:
             P = plan["P"]
             back = _cs_invert(P)
@@ -5545,6 +6010,7 @@ class _ChangeSet:
             raise DataspatiumError("deleting needs confirm: true, which the person gives")
         targets = self.elements(op)
         ids = {e.id() for e in targets}
+        left = []  # ids of placements and IFC2X3 covering relationships the deleted products used, for afterwards
         for e in targets:
             fillings = []
             for rel in (getattr(e, "HasOpenings", None) or ()):
@@ -5561,7 +6027,28 @@ class _ChangeSet:
                 self.deleted.append(rec)
                 self.changed.pop(f.id(), None)
                 self.unbounded.update(b.RelatingSpace.id() for b in (getattr(f, "ProvidesBoundaries", None) or ()) if b.RelatingSpace is not None)
+                for v in getattr(f, "VoidsElements", None) or ():
+                    if v.RelatingBuildingElement.id() not in ids:
+                        self.touch(v.RelatingBuildingElement)  # the host's net quantities without the opening (1.33.0)
+                left += [x.id() for x in [getattr(f, "ObjectPlacement", None)] + list(self.m.get_inverse(f))
+                         if x is not None and (x.is_a("IfcObjectPlacement") or x.is_a("IfcRelCoversBldgElements") or x.is_a("IfcRelCoversSpaces"))]
                 ifcopenshell.api.root.remove_product(self.m, product=f)  # with its space boundaries (IfcOpenShell's remove_boundary)
+        self.sweep_left(left)
+
+    def sweep_left(self, ids):
+        """After delete_elements (1.33.0): a placement a deleted product had that nothing uses any more (one that a deleted opening
+        or covering was placed relative to when IfcOpenShell removed the product), and an IFC2X3 IfcRelCoversBldgElements or
+        IfcRelCoversSpaces left without its element, space or coverings, go, so that the file holds no orphan."""
+        for i in dict.fromkeys(ids):
+            try:
+                x = self.m.by_id(i)
+            except Exception:
+                continue  # removed with its product
+            if x.is_a("IfcObjectPlacement"):
+                self.drop(x)
+            elif not x.RelatedCoverings or getattr(x, "RelatingBuildingElement" if x.is_a("IfcRelCoversBldgElements") else
+                                                   ("RelatedSpace" if self.m.schema == "IFC2X3" else "RelatingSpace"), None) is None:
+                self.m.remove(x)
 
     def op_set_site(self, op):
         """The model's place on earth: the site's WGS 84 position (compound plane angles, every part signed), its height above the sea
@@ -6946,6 +7433,125 @@ class _ChangeSet:
     FILL_SETS = {"IfcDoorLiningProperties": ("IfcDoor", "IfcDoorType", "IfcDoorStyle"), "IfcDoorPanelProperties": ("IfcDoor", "IfcDoorType", "IfcDoorStyle"),
                  "IfcWindowLiningProperties": ("IfcWindow", "IfcWindowType", "IfcWindowStyle"), "IfcWindowPanelProperties": ("IfcWindow", "IfcWindowType", "IfcWindowStyle")}
 
+    def op_define_type_from_element(self, op):
+        """A type made from an element (Bonsai's conversion of an occurrence to a type; the course's section 058), with a ref: the
+        class IFC gives the element's types (type_class_of), named name (null: the element's), with the element's PredefinedType
+        (USERDEFINED with its ObjectType as the type's ElementType; a value the type's class lacks gives NOTDEFINED and a note).
+        Its shape goes to the type: each representation of the element becomes a representation map of the type in the element's own
+        coordinates, and the element, keeping its GlobalId and STEP id, maps it by an IfcMappedItem in an IfcShapeRepresentation
+        MappedRepresentation of the same identifier and context. Its material goes to the type, the element's association moved; a
+        material layer or profile set usage gives the type its set and stays the element's with the element's own shape, which IFC
+        derives from them. The type relates the element by an IfcRelDefinesByType and carries the kind (OJT001), and in IFC4 and later
+        it is declared to the project by the project's IfcRelDeclares (declare). Refused: an element typed already, an opening, a wall
+        or slab of create_wall's or create_slab's form without layers, and a shape that is shared or maps one already."""
+        import ifcopenshell.util.element as el
+        e = self.entity(op.get("id"))
+        label = "%s %s" % (e.is_a(), self.element_label(e))
+        if not e.is_a("IfcElement") or e.is_a("IfcFeatureElement"):
+            raise DataspatiumError("%s is not a building element: a type is made from an element, not from an opening, the spatial structure or a type" % label)
+        old = el.get_type(e)
+        if old is not None:
+            raise DataspatiumError("%s has a type already, %s %r; change_type gives it another" % (label, old.is_a(), _ifc_text(old.Name) or ""))
+        cls = self.type_class_of(e)
+        name = str(op.get("name") or getattr(e, "Name", None) or "").strip()[:255]
+        if not name:
+            raise DataspatiumError("the type needs a name: give name, or name the element first")
+        twin = next((t for t in self.m.by_type(cls) if str(t.Name or "").strip().lower() == name.lower()), None)
+        if twin is not None:
+            raise DataspatiumError("the model has an %s of the same name already (GlobalId %s, id %d); give the element that type with change_type, or choose another name"
+                                   % (cls, twin.GlobalId, twin.id()))
+        rels = [r for r in (getattr(e, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial")]
+        material = rels[0].RelatingMaterial if rels else None
+        usage = material if material is not None and (material.is_a("IfcMaterialLayerSetUsage") or material.is_a("IfcMaterialProfileSetUsage")) else None
+        reps = list(e.Representation.Representations or ()) if getattr(e, "Representation", None) is not None else []
+        if usage is None:
+            if self.edit_kind(e) in ("wall", "slab", "roof slab"):
+                raise DataspatiumError("%s keeps its own shape, which the app edits and IFC derives from material layers: give it a layered type with define_type and edit_element's type" % label)
+            if not reps:
+                raise DataspatiumError("%s has no shape of its own to give a type" % label)
+            if len(getattr(e.Representation, "ShapeOfProduct", None) or ()) > 1:
+                raise DataspatiumError("%s shares its shape with other elements" % label)
+            for r in reps:
+                if not r.is_a("IfcShapeRepresentation") or any(i.is_a("IfcMappedItem") for i in (r.Items or ())):
+                    raise DataspatiumError("%s maps a shape already, or has a representation that is not a shape; its shape cannot become a type's" % label)
+        value, values = getattr(e, "PredefinedType", None), _ifc_enum_items(self.check_class(cls))
+        object_type = str(getattr(e, "ObjectType", None) or "").strip() if hasattr(e, "ObjectType") else ""
+        if values is not None and (value not in values or (value == "USERDEFINED" and not object_type)):
+            if value not in (None, "NOTDEFINED"):
+                self.notes.append("type %s: %s is not a PredefinedType of %s in %s, so it is NOTDEFINED" % (name, value, cls, self.m.schema))
+            value = "NOTDEFINED"
+        # Made from here on: what is refused is refused above.
+        t = self.root(cls, name)
+        if values is not None:
+            if value == "USERDEFINED":
+                t.ElementType = object_type[:255]
+            self.check_enum(t, value)
+            t.PredefinedType = value
+        self.fill_required(t, e)
+        if usage is None and reps:
+            maps, mapped = [], []
+            for r in reps:
+                m = self.m.createIfcRepresentationMap(self.axis3(0, 0, 0), r)
+                maps.append(m)
+                target = self.m.createIfcCartesianTransformationOperator3D(None, None, self.point(0, 0, 0), None, None)
+                mapped.append(self.m.createIfcShapeRepresentation(r.ContextOfItems, r.RepresentationIdentifier, "MappedRepresentation",
+                                                                  [self.m.createIfcMappedItem(m, target)]))
+            e.Representation.Representations = mapped
+            t.RepresentationMaps = maps
+        if usage is not None:
+            self.associate(t, usage.ForLayerSet if usage.is_a("IfcMaterialLayerSetUsage") else usage.ForProfileSet)
+            self.note_once("%s keeps its own shape and its material usage, from which IFC derives it; type %s has its material set" % (label, name))
+        elif material is not None:
+            self.associate(t, material)
+            for r in rels:
+                if len(r.RelatedObjects) > 1:
+                    r.RelatedObjects = [x for x in r.RelatedObjects if x.id() != e.id()]
+                else:
+                    self.m.remove(r)
+        self.relate_type(e, t)
+        self.declare(t)
+        self.register(t)
+        self.touch(e)
+
+    def type_class_of(self, e):
+        """The class of type IFC gives an element of e's class in the file's schema: its own name with Type when that is one of them
+        (IfcFurnitureType for IfcFurniture), else the first (IfcDoorStyle for an IfcDoor in IFC2X3); refused when IFC gives none."""
+        import ifcopenshell.util.type
+        try:
+            classes = list(ifcopenshell.util.type.get_applicable_types(e.is_a(), schema=getattr(self.m, "schema_identifier", None) or self.m.schema))
+        except Exception:
+            classes = []
+        if not classes:
+            raise DataspatiumError("IFC gives an %s no type in %s" % (e.is_a(), self.m.schema))
+        return e.is_a() + "Type" if e.is_a() + "Type" in classes else classes[0]
+
+    def fill_required(self, t, e):
+        """A new type's attributes that its schema requires and that are still empty: an enumeration the element's attribute of the
+        same name (such as a door's OperationType), else NOTDEFINED, else its first value; a boolean or logical false."""
+        import ifcopenshell.util.attribute as at
+        for a in self.check_class(t.is_a()).all_attributes():
+            if a.optional() or getattr(t, a.name()) is not None:
+                continue
+            kind = at.get_primitive_type(a)
+            if kind == "enum":
+                items = list(at.get_enum_items(a))
+                own = getattr(e, a.name(), None) if hasattr(e, a.name()) else None
+                setattr(t, a.name(), own if own in items else "NOTDEFINED" if "NOTDEFINED" in items else items[0])
+            elif kind in ("boolean", "logical"):
+                setattr(t, a.name(), False)
+
+    def declare(self, t):
+        """Declare a type to the project by the project's IfcRelDeclares, made when it has none (IFC4 and later; IFC2X3 has none)."""
+        import ifcopenshell.guid
+        projects = self.m.by_type("IfcProject") if self.m.schema != "IFC2X3" else []
+        if not projects:
+            return
+        rel = next(iter(getattr(projects[0], "Declares", None) or ()), None)
+        if rel is None:
+            self.m.create_entity("IfcRelDeclares", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingContext=projects[0], RelatedDefinitions=[t])
+        else:
+            rel.RelatedDefinitions = list(rel.RelatedDefinitions or ()) + [t]
+
     def op_change_class(self, op):
         """Elements given another class of IfcElement in place, keeping their STEP ids and GlobalIds, placement, representation,
         container or whole, material, classes and every other relationship (reclass). Only building elements change, and only
@@ -8326,6 +8932,19 @@ class _ChangeSet:
             if len(walls) > 1:
                 self.join_storey(walls, max([w["t"] for w in walls if w["t"] <= 1.0] or [0.2]) / 2.0 + 0.05, done)
 
+    def join_now(self):
+        """Join the walls this change set has created or moved so far (join_walls) before a step reads their bodies, as
+        create_coverings does, rather than at the end of apply: a corner of two walls drawn in the same change set is then closed
+        when the step reads it. Walls joined are not joined again at the end; a fault becomes a note, as in finish (1.33.0)."""
+        if not any(r.get("ifc_class") == "IfcWall" for r in self.created) and not self.rejoin:
+            return
+        try:
+            self.join_walls()
+        except Exception as exc:
+            if getattr(exc, "global_id", None):
+                raise
+            self.note_once("the wall joins could not be made before the coverings: %s: %s" % (type(exc).__name__, exc))
+
     def join_wall(self, wall, new):
         """A wall as join_walls reads it: its axis in the world's plan in metres, the axis's direction and length, its thickness, its
         placement (a matrix in file units) and its body when create_wall drew it; None without a straight axis of two points."""
@@ -8676,7 +9295,8 @@ class _ChangeSet:
 
     def qto_slab(self, slab):
         """A slab of one extruded profile (slab_face): Width its thickness, Perimeter, Length and Depth when the profile is a
-        rectangle, the profile's area and the volume; Net as Gross when it has no openings (the write tools cut none in slabs)."""
+        rectangle, the profile's area and the volume; Net as Gross when it has no openings, and since 1.33.0 less those of
+        create_slab_opening's form (slab_net), else without the net values."""
         face = self.slab_face(slab)
         if face is None:
             return None
@@ -8686,7 +9306,37 @@ class _ChangeSet:
             values.update({"Length": ("length", rect[0]), "Depth": ("length", rect[1])})
         if not (getattr(slab, "HasOpenings", None) or ()):
             values.update({"NetArea": ("area", area), "NetVolume": ("volume", area * width)})
+        else:
+            net = self.slab_net(slab, area, width)
+            if net is not None:
+                values.update({"NetArea": ("area", net[0]), "NetVolume": ("volume", net[1])})
         return values
+
+    def slab_net(self, slab, area, width):
+        """(net area m², net volume m³) of a slab whose openings are all of create_slab_opening's form (slab_hole), from its gross area
+        and thickness: an opening through it takes its area within the profile from both, a recess only its volume within the slab;
+        None when an opening is of another form."""
+        from shapely.ops import unary_union
+        f = self.slab_plane(slab, refuse=False)
+        if f is None:
+            return None
+        low, high = sorted(f["faces"])
+        through, recesses = [], []
+        for rel in getattr(slab, "HasOpenings", None) or ():
+            got = self.slab_hole(rel.RelatedOpeningElement, slab, f)
+            if got is None:
+                return None
+            poly, w0, w1 = got
+            part = poly.intersection(f["outline"])
+            if w0 <= low + 1e-9 and w1 >= high - 1e-9:
+                through.append(part)
+            else:
+                recesses.append((part, max(0.0, min(w1, high) - max(w0, low))))
+        s = self.scale
+        cut = unary_union(through) if through else None
+        holes = cut.area * s * s if cut is not None else 0.0
+        hollow = sum((p.difference(cut) if cut is not None else p).area * d for p, d in recesses) * s * s * s
+        return area - holes, (area - holes) * width - hollow
 
     def qto_plate(self, plate):
         """A plate, such as a curtain wall's panel, as a slab (qto_slab): Width its thickness, Perimeter, the area of its face and the
@@ -9766,7 +10416,7 @@ def _topo_plan(walls, tol, north=(1.0, 0.0, "model"), shapes=False):
                "neighbours": sorted(k + 1 for k in neighbours[i])}
         if shapes:
             # inside the faces: the outline less a band of half each wall's thickness along it
-            bands = unary_union([geoms[j].buffer(float(walls[j].get("width") or 0.2) / 2.0, cap_style="flat") for j, _ in members])
+            bands = unary_union([geoms[j].buffer(float(0.2 if walls[j].get("width") is None else walls[j]["width"]) / 2.0, cap_style="flat") for j, _ in members])
             rec["polygon"], rec["net_area"] = orient(r, sign=1.0), r.difference(bands).area
         out_rooms.append(rec)
     external = []
@@ -9801,6 +10451,27 @@ def _storey_walls(storey):
     return [e for e in _storey_elements(storey) if e.is_a("IfcWall")]
 
 
+# The PredefinedTypes of IfcVirtualElement (IFC 4.3) that are no boundary: a virtual element of another, or of none, counts as one.
+_NOT_BOUNDARIES = ("CLEARANCE", "PROVISIONFORVOID", "USERDEFINED")
+
+
+def _topo_line(e, scale):
+    """Whether an element is a room separation line that the topology reads as a wall of no thickness (1.33.0): an
+    IfcVirtualElement that is a boundary (IFC 4.3's BOUNDARY, NOTDEFINED or none; IFC4 and IFC2X3 have no PredefinedType) and has an
+    'Axis', as create_separation_line draws it."""
+    if not e.is_a("IfcVirtualElement") or str(getattr(e, "PredefinedType", None) or "") in _NOT_BOUNDARIES:
+        return False
+    try:
+        return bool(_topo_axis(e, scale))
+    except Exception:
+        return False
+
+
+def _storey_bounds(storey, scale):
+    """The walls of a storey and its room separation lines (_topo_line), which bound its rooms."""
+    return [e for e in _storey_elements(storey) if e.is_a("IfcWall") or _topo_line(e, scale)]
+
+
 def _topo_elevation(storey, scale):
     if storey.Elevation is not None:
         return float(storey.Elevation) * scale
@@ -9818,7 +10489,8 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
          [room indices]}], "external": [{"wall", "guid", "name", "facing" (N, NE, E, SE, S, SW, W, NW), "length" (m)}], "dangles":
          [[x, y], ...] (open wall ends, metres), "dangling" ([GlobalIds] of the walls with an open end), "closed" (at least one room
          and nothing dangles), "walls" (on the storey), "unread" (walls whose centreline could not be read), "unread_walls" ([their
-         GlobalIds]), "tolerance" (m), "north" (map, true_north or model)}
+         GlobalIds]), "lines" (room separation lines, IfcVirtualElement, on the storey), "tolerance" (m), "north" (map, true_north
+         or model)}
 
     A wall's centreline is its 'Axis' representation through its placement, else the long axis of its body's footprint
     (ifcopenshell.geom); a curtain wall with an 'Axis' (create_element's) counts as a wall, one without is left out (_topo_curtain).
@@ -9836,7 +10508,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
     for s in model.by_type("IfcBuildingStorey"):
         if storeys is not None and _ifc_text(s.Name) not in storeys:
             continue
-        chosen.append((s, [e for e in _storey_elements(s) if e.is_a("IfcWall") or _topo_curtain(e, scale)]))
+        chosen.append((s, [e for e in _storey_elements(s) if e.is_a("IfcWall") or _topo_curtain(e, scale) or _topo_line(e, scale)]))
     total = sum(len(walls) for _, walls in chosen)
     if total > TOPOLOGY_MAX_WALLS:
         raise DataspatiumError("the topology reads at most %d walls; there are %d" % (TOPOLOGY_MAX_WALLS, total))
@@ -9847,7 +10519,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
         for w in walls:
             try:
                 line = _topo_axis(w, scale)
-                width = _topo_thickness(w, scale) if line else None
+                width = (0.0 if w.is_a("IfcVirtualElement") else _topo_thickness(w, scale)) if line else None
             except Exception:
                 line = None
             if not line:
@@ -9867,7 +10539,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
         tol = float(tolerance) if tolerance else max([x for x in widths if x <= 1.0] or [0.2]) / 2.0 + 0.05
         rec = {"storey": _ifc_text(s.Name), "elevation": round(_topo_elevation(s, scale), 3)}
         rec.update(_topo_plan(read, tol, north, shapes))
-        rec.update({"walls": len(walls), "unread": unread, "unread_walls": missed, "tolerance": round(tol, 3), "north": north[2]})
+        rec.update({"walls": len([w for w in walls if not w.is_a("IfcVirtualElement")]), "lines": len([w for w in walls if w.is_a("IfcVirtualElement")]), "unread": unread, "unread_walls": missed, "tolerance": round(tol, 3), "north": north[2]})
         if shapes:
             rec["_storey"] = s
         out.append(rec)

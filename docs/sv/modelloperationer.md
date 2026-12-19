@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.28.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.29.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -53,7 +53,10 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_assembly`](#createassembly) | Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor. | skapar | en |
 | [`array_elements`](#arrayelements) | Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd. | skapar | en per angiven post |
 | [`remove_assembly`](#removeassembly) | Löser upp sammansättningar och lägger tillbaka deras delar i våningen. | ändrar | – |
-| [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering). | skapar | en per angiven post |
+| [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller membran (IfcCovering). | skapar | en per angiven post |
+| [`create_slab_opening`](#createslabopening) | Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement). | skapar | en |
+| [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
+| [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
 
 ## create_storeys_and_grid
 
@@ -273,7 +276,7 @@ Gränser: `max_ids` 500.
 
 Kopierar element med en förskjutning i våningens plan.
 
-Argument: `ids` (lista med heltal | text), `dx` (tal | null), `dy` (tal | null), `dz` (tal | null).
+Argument: `ids` (lista med heltal | text), `dx` (tal | null), `dy` (tal | null), `dz` (tal | null), `angle` (tal | null), `about` ([x, y] | null).
 
 Gränser: `max_ids` 500.
 
@@ -395,11 +398,35 @@ Gränser: `max_ids` 500.
 
 ## create_coverings
 
-Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering).
+Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller membran (IfcCovering).
 
-Argument: `ids` (lista med heltal | text), `predefined_type` (text | null), `type` (heltal | text | null), `thickness` (tal | null), `height` (tal | null), `side` (text | null), `name` (text | null).
+Argument: `ids` (lista med heltal | text), `predefined_type` (text | null), `type` (heltal | text | null), `thickness` (tal | null), `height` (tal | null), `side` (text | null), `name` (text | null), `base` (tal | null), `top` (tal | null).
 
 Gränser: `max_ids` 500, `max_layers_thickness` 5 m, `max_depth` 200 m, `text_length` 200 tecken.
+
+## create_slab_opening
+
+Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement).
+
+Argument: `slab_id` (heltal | text), `outline` (lista med [x, y] | null), `at` ([x, y] | null), `width` (tal | null), `length` (tal | null), `depth` (tal | null), `side` (text | null), `name` (text | null).
+
+Gränser: `max_outline` 500, `text_length` 200 tecken.
+
+## define_type_from_element
+
+Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ).
+
+Argument: `id` (heltal | text), `name` (text | null).
+
+Gränser: `text_length` 200 tecken.
+
+## create_separation_line
+
+Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement).
+
+Argument: `storey` (text | null), `start` ([x, y]), `end` ([x, y]), `name` (text | null).
+
+Gränser: `text_length` 200 tecken, `min_wall_length` 0,01 m.
 
 ## manage_changeset
 
