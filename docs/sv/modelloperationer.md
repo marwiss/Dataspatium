@@ -53,7 +53,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_assembly`](#createassembly) | Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor. | skapar | en |
 | [`array_elements`](#arrayelements) | Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd. | skapar | en per angiven post |
 | [`remove_assembly`](#removeassembly) | Löser upp sammansättningar och lägger tillbaka deras delar i våningen. | ändrar | – |
-| [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller membran (IfcCovering). | skapar | en per angiven post |
+| [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller tätskikt (IfcCovering). | skapar | en per angiven post |
 | [`create_slab_opening`](#createslabopening) | Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement). | skapar | en |
 | [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
 | [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
@@ -398,7 +398,7 @@ Gränser: `max_ids` 500.
 
 ## create_coverings
 
-Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller membran (IfcCovering).
+Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller tätskikt (IfcCovering).
 
 Argument: `ids` (lista med heltal | text), `predefined_type` (text | null), `type` (heltal | text | null), `thickness` (tal | null), `height` (tal | null), `side` (text | null), `name` (text | null), `base` (tal | null), `top` (tal | null).
 

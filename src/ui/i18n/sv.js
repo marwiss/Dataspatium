@@ -10328,7 +10328,7 @@
     'ai.change.create_coverings.left': ', på väggens vänstra sida',
     'ai.change.create_coverings.right': ', på väggens högra sida',
     'ai.change.create_coverings.INSULATION': 'Isolering',
-    'ai.change.create_coverings.MEMBRANE': 'Membran',
+    'ai.change.create_coverings.MEMBRANE': 'Tätskikt',
     'ai.change.create_coverings.top': ', på bjälklagets ovansida',
     'ai.change.create_coverings.bottom': ', under bjälklagets undersida',
     'ai.change.create_coverings.levels': ', från {base} m till {top} m över våningen',
