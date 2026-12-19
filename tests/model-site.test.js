@@ -64,8 +64,9 @@
     const set = (el, value) => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event('change')); };
     const fetch = async () => { /** @type {any} */ (q('[data-model-tools-terrain-fetch]')).querySelector('button').click(); await until(() => !bar.state.terrain.busy, 10000, 'the heights'); };
     try {
-      assert.deepEqual(tools.GROUPS.map((g) => g[0]), ['build', 'modify', 'site', 'measure'], 'Plats after Bygg and Ändra');
-      assert.deepEqual(tools.GROUPS[2][1], ['terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline']);
+      assert.deepEqual(tools.GROUPS.map((g) => g[0]), ['build', 'modify', 'measure'], 'the menus Bygg and Ändra, then Mät (the second round)');
+      const site = tools.MENUS[0][1][tools.MENUS[0][1].length - 1];
+      assert.deepEqual(site, ['site', ['terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline']], 'Plats the last section of Bygg');
       bar.use('terrain');
       assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.terrain.hint'));
       assert.equal(asked.length, 0, 'nothing is fetched before the press');

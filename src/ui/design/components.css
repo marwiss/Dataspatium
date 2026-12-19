@@ -388,6 +388,8 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-hint { color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
+.dm-menu-heading { padding: var(--dm-s-2) var(--dm-s-2) var(--dm-s-1); color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-weight: 600; }
+.dm-menu-heading:not(:first-child) { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
 @media (max-width: 1099px) { .dm-menu-item { min-height: 44px; } }
 
 /* dm-collapsible (ui/collapsible): a section folded under its heading; level 1 a plan map's heading, 2 a category in italics. */

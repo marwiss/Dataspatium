@@ -33,8 +33,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers'],
-    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders) => {
+  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'ai/core-words'],
+    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders, coreWords) => {
       const { h, t, i18n, replace } = base;
       const LAST_SETTING = 'ai.lastProvider';
       /**
@@ -91,8 +91,10 @@
           if (!core) { fail(err, 'changes'); return; }
           log(`AI: ${raw}`, 'error');
           s.errorAt = 'changes';
-          s.error = core.step ? t('ai.change.err.step', { step: core.step, tool: i18n.has('ai.tool.' + core.tool) ? t('ai.tool.' + core.tool) : core.tool, error: core.message })
-            : t('ai.change.err.core', { error: core.message });
+          // The errors met most often in the app's language (ai/core-words), the others as the core wrote them.
+          const words = coreWords.wordsOf(core.message);
+          s.error = core.step ? t('ai.change.err.step', { step: core.step, tool: i18n.has('ai.tool.' + core.tool) ? t('ai.tool.' + core.tool) : core.tool, error: words })
+            : t('ai.change.err.core', { error: words });
         };
         const changing = () => s.mode === 'change' || s.mode === 'build' || s.mode === 'check';
         const building = () => s.mode === 'build';

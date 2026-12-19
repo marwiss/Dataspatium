@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'data/terrain-source'], (base, basic, terrainSource) => {
+  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'ui/icons', 'data/terrain-source'], (base, basic, icons, terrainSource) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
     const TOOLS = ['wall', 'slab', 'roof', 'stair', 'railing', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure'];
@@ -34,8 +34,31 @@
     const WALLS = ['split', 'merge', 'flip', 'align', 'extend', 'footing'];
     /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
     const TRANSFORMS = ['move', 'copy', 'array', 'rotate', 'mirror'];
-    /** The tools in groups over the view, as the CAD programs' ribbons: what builds, what changes, what measures (B-139). */
-    const GROUPS = [['build', ['wall', 'slab', 'roof', 'column', 'beam', 'stair', 'railing', 'door', 'window', 'recess', 'slabhole', 'footing', 'space', 'covering', 'separator']], ['modify', ['move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'assembly', 'totype', 'delete']], ['site', SITE], ['measure', ['measure']]];
+    /**
+     * The menus over the view in named sections (B-139, the second round, F579 a), as Revit's Architecture tab, That Open's palette
+     * (Architecture, Structure, Modify) and Archicad's Toolbox group them: Bygg (walls and openings, slabs and roofs, stairs and
+     * railings, the frame, rooms and coverings, the site), Ändra (move and copy, the wall tools, type, class, properties and status,
+     * phases, delete) and Mät alone. Each section is [key, names]; a name in ACTIONS opens a panel of the model view, not a tool.
+     */
+    const MENUS = [
+      ['build', [['walls', ['wall', 'door', 'window', 'recess']], ['slabs', ['slab', 'slabhole', 'roof']], ['stairs', ['stair', 'railing']],
+        ['frame', ['column', 'beam', 'footing']], ['rooms', ['space', 'separator', 'covering']], ['site', SITE]]],
+      ['modify', [['transform', ['move', 'copy', 'rotate', 'mirror', 'array']], ['walls', ['ends', 'split', 'merge', 'flip', 'align', 'extend']],
+        ['info', ['totype', 'assembly', 'batch']], ['phases', ['phases']], ['delete', ['delete']]]],
+      ['measure', [['measure', ['measure']]]],
+    ];
+    /**
+     * The panels of the model view the menus open beside the tools (options.actions): Ändra de markerade (their class, properties and
+     * status, ui/bearbeta/elements-batch) and Faser (ui/bearbeta/phases-panel).
+     */
+    const ACTIONS = ['batch', 'phases'];
+    /** The tools in their menus, without the sections and the panels: the strip's buttons and the command palette (G9). */
+    const GROUPS = MENUS.map(([group, sections]) => [group, sections.flatMap(([, names]) => names.filter((n) => !ACTIONS.includes(n)))]);
+    /**
+     * The tools that need a wall's axis, which only the plan has: in 3D their menu item opens the storey in plan (options.actions.plan),
+     * or says that they work in plan, so that no tool looks ready where it is not.
+     */
+    const PLAN_ONLY = ['door', 'window', 'recess', 'ends', 'split', 'flip'];
     /** A wall's line drawn (Placeringslinje, G4): its axis, or its face on the left or the right of the way it is drawn. */
     const LINES = ['centre', 'left', 'right'];
     /**
@@ -75,7 +98,11 @@
       return [tidy(Math.min(...along)), tidy(Math.max(...along))];
     }
     /** The icons of the groups' menus. */
-    const GROUP_ICONS = { build: 'building-2', modify: 'pencil', site: 'map', measure: 'scan-line' };
+    const GROUP_ICONS = { build: 'building-2', modify: 'pencil', measure: 'scan-line' };
+    /** The icons of the panels in Ändra's menu. */
+    const ACTION_ICONS = { batch: 'list-checks', phases: 'list-ordered' };
+    /** Their names and tips, the model view's own buttons' (Ändra de markerade, Faser). */
+    const ACTION_TEXTS = { batch: ['model.batch.open', 'model.batch.open.tip'], phases: ['model.phases.button', 'model.phases.button.hint'] };
     /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
     const POINTED = ['wall', 'slab', 'roof', 'stair', 'railing', 'slabhole', 'separator', 'beam', 'column', 'measure', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline'];
     /** Each tool's icon, from the app's icon bundle. */
@@ -261,7 +288,7 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[]}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null, predefined?: string|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, setMarked?: (ids: Array<number|string>) => void, onFetch?: () => void, overlay?: () => HTMLElement|null, planOf?: (storey: string) => any, placement?: () => Promise<any>, extent?: () => ({min: number[], max: number[]}|null), terrains?: () => Array<{id: number|string, name: string|null}>, ops?: () => any[], buildings?: () => string[], footprints?: () => number[][][], datasets?: () => any[], actions?: {plan?: (storey: string) => any, batch?: () => void, phases?: () => void}}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar, by its key (storeyKey; the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind), overlay: the element over
@@ -272,7 +299,8 @@
      *   terrains and buildings), buildings: the names of the model's buildings (IfcBuilding), footprints: the footprints of the
      *   model's existing buildings in the project's plan, which Skär terrängen's Behåll takes beside the change set's own, datasets:
      *   the workspace's datasets' records (Terräng's Källa Datamängd lists those with a surface, points or a terrain,
-     *   data/terrain-source)
+     *   data/terrain-source); actions: what the menus open in the model view (the second round): `plan` shows a storey in plan by
+     *   its key (a tool that needs the plan, chosen in 3D), `batch` Ändra de markerade and `phases` Faser
      */
     function create(options) {
       const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, bottom: 0, types: { wall: '', slab: '', roof: '', railing: '', door: '', window: '', footing: '', covering: '', beam: '', column: '' }, space: { number: '', name: t('model.edit.space.name.default'), height: '' }, beam: { cls: 'IfcBeam', predefined: '', profile: 'rectangle', x: 0.045, y: 0.22, wall: 0.01, flange: 0.038, section: '', z: 0, name: '' }, column: { cls: 'IfcColumn', profile: 'rectangle', x: 0.3, y: 0.3, radius: 0.15, wall: 0.0065, flange: 0.01, section: '', rotation: 0, height: 3, name: '' }, covering: { kind: 'FLOORING', thickness: 0.02, height: 0, side: '', name: '', face: 'top', base: '', top: '' }, slabhole: { depth: 0, side: 'top' }, copyAngle: 0, typeName: '', openings: JSON.parse(JSON.stringify(OPENINGS)), recess: { depth: 0.1, side: 'left' }, array: { count: 3 }, assembly: { name: '', type: '', object_type: '', type_name: '' }, cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, templatesOpen: false, makerOpen: false, storeyOpen: false, newStorey: { name: '', elevation: 0, building: '' }, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, side: 'right', footing: { width: 0.6, depth: 0.4 }, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), typed: '', line: 'centre', guide: /** @type {number[][]|null} */ (null), pick: 0, pointer: /** @type {{x: number, y: number, ev: any}|null} */ (null), error: '',
@@ -290,7 +318,10 @@
         railing: { predefined: 'GUARDRAIL', height: 1.1, rail: 0.05, spacing: 1.2, panel: '', name: '' },
         roof: { shape: 'gable', pitch: 30, overhang: 0.4, thickness: 0.25, base: '', dir: 'auto', direction: 0, name: '' },
         slope: { kind: 'none', angle: 2, rise: 0.1, dir: 'pick', direction: 0 },
-        aim: /** @type {{tool: string, outline: number[][]}|null} */ (null) };
+        aim: /** @type {{tool: string, outline: number[][]}|null} */ (null),
+        // The length and the angle locked with Enter (That Open's padlock, G5): the next point lies that far from the last, the
+        // pointer or the click giving only the way; `field` is what the digits typed fill, the length or (after Tab) the angle.
+        lock: /** @type {{length: number|null, angle: number|null}} */ ({ length: null, angle: null }), field: 'length' };
       /** Urtag's start along the wall, as typed (empty: where clicked), and its name. */
       const recessAt = { at: '', name: '' };
       /** How many marked elements on other storeys the last tool chosen or storey changed let go of, for the prompt. */
@@ -412,6 +443,9 @@
         // A candidate Tab chose wins over the points drawn, which only the first look takes.
         const out = /** @type {any} */ (snap(toStorey(f, hit), { grid: s.grid, points: s.pick && targets.length ? [] : points, targets, from, ortho: !!(ev && ev.shiftKey), reach, off: !snapping.on, kinds }));
         if (s.pick && count > 1 && out.kind !== 'point' && targets.length && out.at[0] === tidy(targets[0].at[0]) && out.at[1] === tidy(targets[0].at[1])) out.of = { i: s.pick % count + 1, n: count };
+        // A length or an angle locked (G5): the point snapped gives only the way (or, with the angle alone, how far along it).
+        const held = lockedAt(out.at);
+        if (held) { out.at = held; out.kind = 'locked'; delete out.of; delete out.from; }
         // An extension's dashed line from the end it runs from (G3), drawn with the sketch.
         s.guide = out.kind === 'ext' && out.base ? [out.base, out.at] : null;
         showSnap(out.kind);
@@ -470,36 +504,94 @@
         const length = Math.hypot(at[0] - from[0], at[1] - from[1]);
         let angle = Math.atan2(at[1] - from[1], at[0] - from[0]) * 180 / Math.PI;
         if (angle < 0) angle += 360;
-        dim.textContent = s.typed !== '' ? t('model.edit.typed', { length: s.typed }) : t('model.edit.dim', { length: i18n.formatNumber(Math.round(length * 1000) / 1000), angle: i18n.formatNumber(Math.round(angle * 10) / 10) });
-        dim.setAttribute('data-model-snap-typed', s.typed !== '' ? 'true' : 'false');
+        const shown = { length: i18n.formatNumber(Math.round(length * 1000) / 1000), angle: i18n.formatNumber(Math.round(angle * 10) / 10) };
+        // The field being typed in shows its digits where its value stands (That Open: the length becomes a field at the rubber band).
+        if (s.typed !== '') shown[s.field] = s.typed + '|';
+        const locked = locking();
+        dim.replaceChildren(...(locked ? [icons.icon('lock', 12)] : []), document.createTextNode(t('model.edit.dim', shown)));
+        dim.setAttribute('data-model-snap-typed', s.typed !== '' ? 'true' : locked ? 'locked' : 'false');
         dim.hidden = false;
       }
+      /** Whether a length or an angle is locked (G5). */
+      const locking = () => s.lock.length !== null || s.lock.angle !== null;
+      /** Lets go of the length and the angle locked and of the digits typed. */
+      function unlock() { s.lock = { length: null, angle: null }; s.field = 'length'; s.typed = ''; }
       /**
-       * A length typed while a tool has a last point (G5): the digits and a decimal comma or point gather, Backspace takes one back,
-       * Enter places the next point that far along the line to the pointer, Esc lets go of them. True when the key was the length's.
-       * @param {KeyboardEvent} ev
+       * Where a point lies with the length or the angle locked (G5): from the last point (dimFrom), along the locked angle or toward
+       * the point given, at the locked length or as far along the locked angle as the point given reaches; null with nothing locked.
+       * @param {number[]} q @returns {number[]|null}
+       */
+      function lockedAt(q) {
+        const from = dimFrom();
+        if (!from || !locking()) return null;
+        let u;
+        if (s.lock.angle !== null) { const a = s.lock.angle * Math.PI / 180; u = [Math.cos(a), Math.sin(a)]; } else {
+          const d = Math.hypot(q[0] - from[0], q[1] - from[1]);
+          u = d > 1e-9 ? [(q[0] - from[0]) / d, (q[1] - from[1]) / d] : [1, 0];
+        }
+        const length = s.lock.length !== null ? s.lock.length : Math.max(0, (q[0] - from[0]) * u[0] + (q[1] - from[1]) * u[1]);
+        return [tidy(from[0] + u[0] * length), tidy(from[1] + u[1] * length)];
+      }
+      /**
+       * A length typed while a tool has a last point (G5, That Open's padlock): the digits and a decimal comma or point gather in the
+       * field at the rubber band, Backspace takes one back, Enter locks the length (the lock shows beside it) and the next click or
+       * the pointer gives only the way, Enter again places the point toward the pointer; Tab goes over to the angle, in degrees
+       * counter-clockwise from the storey's X axis, and back; Backspace with nothing typed lets go of the lock, Esc of the digits.
+       * True when the key was the length's. @param {KeyboardEvent} ev
        */
       function typeLength(ev) {
-        if (!POINTED.includes(s.tool) || !lastPoint() || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+        if (!POINTED.includes(s.tool) || !dimFrom() || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
         const k = ev.key;
-        if (/^[0-9]$/.test(k) || ((k === ',' || k === '.') && !/[.,]/.test(s.typed))) s.typed += k;
-        else if (k === 'Backspace' && s.typed !== '') s.typed = s.typed.slice(0, -1);
-        else if (k === 'Escape' && s.typed !== '') s.typed = '';
-        else if (k === 'Enter' && s.typed !== '') {
-          const length = numberOf(s.typed);
+        const typing = s.typed !== '';
+        /** The digits typed into the field they fill; false (with the error said) when they are no number for it. */
+        const commit = () => {
+          if (!typing) return true;
+          const v = numberOf(s.typed);
           s.typed = '';
-          if (!(length > 0)) { s.error = t('model.edit.exact.err.number'); render(); return true; }
+          if (s.field === 'length' ? !(v > 0) : !Number.isFinite(v)) { s.error = t('model.edit.exact.err.number'); return false; }
+          s.error = '';
+          s.lock[s.field] = s.field === 'angle' ? ((v % 360) + 360) % 360 : v;
+          return true;
+        };
+        if (/^[0-9]$/.test(k) || ((k === ',' || k === '.') && !/[.,]/.test(s.typed)) || (k === '-' && !typing && s.field === 'angle')) s.typed += k;
+        else if (k === 'Backspace' && typing) s.typed = s.typed.slice(0, -1);
+        else if (k === 'Backspace' && locking()) unlock();
+        else if (k === 'Escape' && typing) s.typed = '';
+        else if (k === 'Escape' && locking()) unlock();
+        else if (k === 'Tab' && !ev.shiftKey && (typing || locking())) { commit(); s.field = s.field === 'length' ? 'angle' : 'length'; }
+        else if (k === 'Enter' && typing) commit();
+        else if (k === 'Enter' && locking()) {
           const from = /** @type {number[]} */ (dimFrom());
-          const to = s.hover && (s.hover[0] !== from[0] || s.hover[1] !== from[1]) ? s.hover : [from[0] + 1, from[1]];
-          const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
-          place([tidy(from[0] + (to[0] - from[0]) / l * length), tidy(from[1] + (to[1] - from[1]) / l * length)]);
+          place(/** @type {number[]} */ (lockedAt(s.hover && (s.hover[0] !== from[0] || s.hover[1] !== from[1]) ? s.hover : [from[0] + 1, from[1]])));
+          return stop(ev);
         } else return false;
-        ev.preventDefault();
-        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        // The point at the pointer follows the lock at once, without waiting for the pointer to move.
+        if (s.pointer) s.hover = pointAt(s.pointer.x, s.pointer.y, s.pointer.ev);
+        else if (s.hover) s.hover = lockedAt(s.hover) || s.hover;
+        drawSketch();
         showDim(s.hover);
-        const line = find('[data-model-tools-typed]');
-        if (line) line.textContent = s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '';
-        return true;
+        showCard();
+        return stop(ev);
+      }
+      /** A key the tools took: the view's own keys (1–7 choose standard views) never see it. @param {KeyboardEvent} ev */
+      function stop(ev) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return true; }
+      /**
+       * Backspace with nothing typed and nothing locked (Archicad): the last point given goes. A chain of walls or room bounds takes
+       * its last step back (Ångra steg), an outline, a path or a measurement its last corner, a tool of two points its first one.
+       * True when there was a point to take. @param {KeyboardEvent} ev
+       */
+      function dropPoint(ev) {
+        if (ev.key !== 'Backspace' || ev.ctrlKey || ev.metaKey || ev.altKey || !s.tool) return false;
+        if ((s.tool === 'wall' && s.line === 'centre') || s.tool === 'separator') {
+          if (s.chain.length > 1) { undo(); return stop(ev); }
+          if (s.chain.length === 1) { s.chain = []; drawSketch(); render(); return stop(ev); }
+          return false;
+        }
+        const list = s.outline.length ? s.outline : s.measure.length && s.tool === 'measure' ? s.measure : s.chain.length ? s.chain : null;
+        if (list) { list.pop(); drawSketch(); render(); return stop(ev); }
+        if (s.tool === 'rotate' && s.ref) { s.ref = null; drawSketch(); render(); return stop(ev); }
+        if (s.base && (s.aim || ['beam', 'stair', ...TRANSFORMS].includes(s.tool))) { s.base = null; drawSketch(); render(); return stop(ev); }
+        return false;
       }
       const hideMark = () => { mark.hidden = true; };
       /** Fästning on or off (F3), kept for the next session. */
@@ -577,14 +669,16 @@
        * Klassifikation in a step of its own right after, IFC's own classification (set_classification), which Ångra steg takes back
        * with it.
        */
+      /** An error of the write tools in the app's language where ai/core-words knows it (loaded with the AI). @param {string} text */
+      const wordsOf = (text) => (D.has('ai/core-words') ? D.require('ai/core-words').wordsOf(text) : text);
       function add(name, args) {
         const out = options.add(name, args) || {};
-        s.error = out.error ? String(out.error) : '';
+        s.error = out.error ? wordsOf(String(out.error)) : '';
         lastRef = out.error ? null : out.ref || null;
         if (!out.error && out.description) s.made.push({ description: String(out.description), start: CHAINED.includes(name) ? args.start : null, end: CHAINED.includes(name) ? args.end : null });
         if (!out.error && out.ref && /^create_/.test(name) && CLASSES[s.tool] && s.cls.system.trim() && s.cls.name.trim()) {
           const c = options.add('set_classification', { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() }) || {};
-          if (c.error) s.error = String(c.error);
+          if (c.error) s.error = wordsOf(String(c.error));
           else if (c.description) s.made.push({ description: String(c.description), start: null, end: null, classifies: true });
         }
         if (options.onChange) options.onChange();
@@ -688,7 +782,7 @@
         move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
         /** Esc ends the chain of walls or lets go of the element to move; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
         key(ev) {
-          if (typeLength(ev)) return;
+          if (typeLength(ev) || dropPoint(ev)) return;
           if (ev.key === 'Tab' && !ev.shiftKey && s.tool && s.pointer && s.hover) {
             // Tab (G3): the next candidate within reach of the pointer, as in Revit and Archicad.
             ev.preventDefault();
@@ -710,6 +804,8 @@
        */
       function place(q) {
         const view = options.handle();
+        // A length or an angle locked holds for this point only (G5).
+        unlock();
         if (s.tool === 'wall' && s.line !== 'centre') {
           // Along a face (G4): the points are the face's; the walls go in when the chain ends, their axes found from all of them.
           const last = s.chain[s.chain.length - 1];
@@ -1156,8 +1252,9 @@
         if (s.tool === 'railing' && s.chain.length >= 2) railingLine(false);
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
-        s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = []; s.typed = '';
+        s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = [];
         s.cut.drawing = ''; s.aim = null;
+        unlock();
         hideMark();
         const view = options.handle();
         if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
@@ -1922,6 +2019,145 @@
         return [{ id: 'toggle', label: t(snapping.on ? 'model.edit.snapping.off' : 'model.edit.snapping.on'), icon: 'magnet', hint: t('model.edit.snap.toggle.tip'), onSelect: toggleSnapping }, { separator: true, label: '' }]
           .concat(SNAP_KINDS.map((k) => ({ id: k, label: t('model.edit.snap.kind.' + k), icon: snapping.kinds[k] ? 'check' : 'minus', hint: t('model.edit.snap.kind.' + k + '.tip'), disabled: !snapping.on, onSelect: () => toggleKind(k) })));
       }
+      /**
+       * The keys that count at the step the tool is at (the card's line under the step, That Open's "Esc to finish"): typing a
+       * length, the lock, a chain, an outline, a path, a second point, a measurement, the first point; '' for none.
+       */
+      function keysKey() {
+        if (!s.tool) return '';
+        if (s.typed !== '') return 'model.edit.keys.typing.' + s.field;
+        if (locking()) return 'model.edit.keys.locked';
+        if (s.tool === 'measure') return s.measure.length ? 'model.edit.keys.measure' : 'model.edit.keys.first';
+        if ((s.tool === 'wall' || s.tool === 'separator') && s.chain.length) return 'model.edit.keys.chain';
+        if ((s.tool === 'railing' || s.tool === 'propertyline') && s.chain.length) return 'model.edit.keys.path';
+        if (s.outline.length) return 'model.edit.keys.outline';
+        if (dimFrom()) return 'model.edit.keys.second';
+        if (s.picked !== null || s.group.length) return 'model.edit.keys.picked';
+        return POINTED.includes(s.tool) && !(TRANSFORMS.includes(s.tool) || ['ends', 'split', 'slabhole'].includes(s.tool)) ? 'model.edit.keys.first' : '';
+      }
+      /**
+       * A choice of the tool as the card shows it under the step: its field's label with the unit moved after the value ("Höjd 3 m").
+       * @param {string} key the label's text key @param {string|number} value
+       */
+      function choice(key, value) {
+        const m = /^(.*?)\s*\(([^)]+)\)$/.exec(t(key));
+        const v = typeof value === 'number' ? i18n.formatNumber(value) : String(value);
+        return m ? `${m[1]} ${v}${m[2] === '°' ? '' : ' '}${m[2]}` : `${t(key)} ${v}`;
+      }
+      /** The type chosen for a tool, by its name, or null. @param {string} kind */
+      const typeNamed = (kind) => { const x = typesOf(kind).find((y) => y.ref === s.types[kind]); return x ? typeLabel(x) : null; };
+      /**
+       * The choices that shape what the tool makes, shortly, for the card (That Open's mode, way and type under the step): the
+       * storey, then the tool's own (a wall's placement line, type or thickness and height, a slab's slope, a roof's shape …).
+       * @returns {string[]}
+       */
+      function choices() {
+        const out = [];
+        const st = storey();
+        if (st && s.tool !== 'measure' && !SITE.includes(s.tool)) out.push(`${t('model.edit.storey')} ${keyOf(st)}`);
+        const type = (kind, thickness) => { const n = typable() || kind === 'covering' || kind === 'footing' ? typeNamed(kind) : null; out.push(n ? `${t('model.edit.type')} ${n}` : thickness); };
+        switch (s.tool) {
+          case 'wall': out.push(t('model.edit.line.' + s.line)); type('wall', choice('model.edit.thickness', s.thickness)); out.push(choice('model.edit.height', s.height)); if (s.bottom) out.push(choice('model.edit.base', s.bottom)); break;
+          case 'slab': type('slab', choice('model.edit.thickness', s.slabThickness)); out.push(`${t('model.edit.slope')} ${t('model.edit.slope.kind.' + s.slope.kind).toLowerCase()}`); break;
+          case 'roof': out.push(`${t('model.edit.roof.shape')} ${t('model.edit.roof.shape.' + s.roof.shape).toLowerCase()}`); if (s.roof.shape !== 'flat') out.push(choice('model.edit.roof.pitch', s.roof.pitch)); type('roof', choice('model.edit.thickness', s.roof.thickness)); break;
+          case 'stair': out.push(t('model.edit.stair.turn.' + s.stair.turn)); out.push(choice('model.edit.stair.width', s.stair.width)); if (s.stair.rail !== 'none') out.push(t('model.edit.stair.rail.' + s.stair.rail)); break;
+          case 'railing': out.push(t('model.edit.railing.kind.' + s.railing.predefined)); out.push(choice('model.edit.height', s.railing.height)); break;
+          case 'door': case 'window': case 'recess': {
+            const o = s.openings[s.tool]; const n = s.tool !== 'recess' ? typeNamed(s.tool) : null;
+            out.push(n ? `${t('model.edit.type')} ${n}` : `${i18n.formatNumber(o.width)} × ${i18n.formatNumber(o.height)} m`); out.push(choice('model.edit.opening.sill', o.sill));
+            if (s.tool === 'recess') out.push(choice('model.edit.recess.depth', s.recess.depth));
+            break;
+          }
+          case 'beam': out.push(t('model.edit.beam.class.' + s.beam.cls)); out.push(profileType('beam') ? `${t('model.edit.type')} ${typeNamed('beam')}` : t('model.edit.part.profile.' + s.beam.profile)); break;
+          case 'column': out.push(t('model.edit.column.class.' + s.column.cls)); out.push(profileType('column') ? `${t('model.edit.type')} ${typeNamed('column')}` : t('model.edit.part.profile.' + s.column.profile)); out.push(choice('model.edit.height', s.column.height)); break;
+          case 'footing': type('footing', choice('model.edit.footing.width', s.footing.width)); break;
+          case 'covering': out.push(t('model.edit.covering.kind.' + s.covering.kind)); type('covering', choice('model.edit.thickness', s.covering.thickness)); break;
+          case 'space': out.push([s.space.number.trim(), s.space.name.trim()].filter(Boolean).join(' ')); break;
+          case 'array': out.push(choice('model.edit.array.count', s.array.count)); break;
+          case 'copy': if (s.copyAngle) out.push(choice('model.edit.copy.angle', s.copyAngle)); break;
+          case 'align': out.push(t('model.edit.align.side.' + s.side)); break;
+          default: break;
+        }
+        return out.filter(Boolean);
+      }
+      /**
+       * The status card over the view (That Open's, G1, the second round): the tool's icon and name, the step it is at, the keys that
+       * count now and the choices made, then what the point snapped to, the length typed, the measure and an error, each on its line;
+       * with no tool, what to do first. Drawn alone as a key or the pointer changes the step, so that a field keeps its focus.
+       */
+      function showCard() {
+        const step = stepKey();
+        const keys = keysKey();
+        const picked = choices();
+        replace(promptEl, h('div', { class: 'dm-model-toolcard', 'data-model-tools-card': s.tool || 'none', role: 'status', 'aria-live': 'polite' },
+          s.tool ? h('div', { class: 'dm-model-toolcard-head' }, icons.icon(ICONS[s.tool], 14), h('strong', { text: t('model.edit.tool.' + s.tool) }),
+            locking() ? h('span', { class: 'dm-model-toolcard-lock', 'data-model-tools-lock': s.lock.length !== null ? 'length' : 'angle' }, icons.icon('lock', 12), document.createTextNode(lockText())) : null) : null,
+          h('p', { class: 'dm-model-toolcard-step', 'data-model-tools-hint': s.tool || 'none', 'data-model-tools-step': step, text: t(step) }),
+          keys ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-keys': keys, text: t(keys) }) : null,
+          picked.length ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-choices': '', text: picked.join(' · ') }) : null,
+          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
+          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint.' + s.field, { value: s.typed }) : '' }) : null,
+          s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
+          s.tool === 'terrain' && s.terrain.note ? h('p', { class: 'dm-warn dm-xs', 'data-model-tools-terrain-note': '', text: s.terrain.note }) : null,
+          dropped > 0 ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-dropped': String(dropped), text: t('model.edit.marked.dropped', { n: dropped }) }) : null,
+          s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null));
+        showMeasure();
+      }
+      /** The lock beside the tool's name: the length and the angle locked. */
+      function lockText() {
+        return [s.lock.length !== null ? `${i18n.formatNumber(s.lock.length)} m` : '', s.lock.angle !== null ? `${i18n.formatNumber(s.lock.angle)}°` : ''].filter(Boolean).join(' · ');
+      }
+      /**
+       * A line under each field of the options row that says what it is for (the second round): the field's own text
+       * (`model.edit.help.<attribute>[.<value>]`, by its first data-model-tools attribute), else the first sentence of its tip;
+       * the whole tip stays on the field. @param {HTMLElement} root
+       */
+      function explain(root) {
+        for (const f of /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll('dm-input[inline], dm-select[inline]')))) {
+          if (f.hasAttribute('help') || f.hasAttribute('data-model-tools-storey')) continue;
+          const a = Array.from(f.attributes).find((x) => x.name.startsWith('data-model-tools-'));
+          const key = a ? `model.edit.help.${a.name.slice('data-model-tools-'.length)}${a.value ? '.' + a.value : ''}` : '';
+          const tip = f.getAttribute('title') || '';
+          const text = key && i18n.has(key) ? t(key) : (/^(.+?[.!?])(\s|$)/.exec(tip) || [tip, tip])[1];
+          if (!text) continue;
+          f.setAttribute('help', text);
+          if (!tip) f.setAttribute('title', text);
+        }
+      }
+      /** Whether the view shows a plan (it has walls' axes), false in 3D, null with no view. */
+      const inPlan = () => { const view = options.handle(); return view ? !!view.axisOf : null; };
+      /**
+       * An item of a menu: a tool (ticked when chosen), or a panel of the model view (ACTIONS). A tool that needs the plan opens the
+       * storey in plan first when chosen in 3D, or stands greyed with what it needs, as does Ändra de markerade with fewer than two
+       * marked and a panel the view does not offer. @param {string} name @returns {any}
+       */
+      function menuItem(name) {
+        const acts = options.actions || {};
+        if (ACTIONS.includes(name)) {
+          const few = name === 'batch' && markedHere().length < 2;
+          const off = !acts[name] || few;
+          const [label, tip] = ACTION_TEXTS[name];
+          return { id: name, label: t(label), icon: ACTION_ICONS[name], hint: t(few && acts[name] ? 'model.edit.action.batch.few' : tip), disabled: off, onSelect: off ? undefined : () => acts[name]() };
+        }
+        const flat = PLAN_ONLY.includes(name) && inPlan() === false;
+        const opens = flat && !!acts.plan && !!storey();
+        return { id: name, label: t('model.edit.tool.' + name), icon: s.tool === name ? 'check' : ICONS[name],
+          hint: flat ? t(opens ? 'model.edit.planonly.open' : 'model.edit.planonly') : t('model.edit.tool.' + name + '.tip'), disabled: flat && !opens,
+          onSelect: flat && !opens ? undefined : () => { if (opens) acts.plan(keyOf(/** @type {any} */ (storey()))); use(name); } };
+      }
+      /** The key of the text of the step the tool is at now: what to click next (the card's middle line). */
+      function stepKey() {
+        const hint = SITE.includes(s.tool) ? siteHint() : s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.aim ? (s.base ? 'model.edit.slope.aim.second' : 'model.edit.slope.aim.first') : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
+          : s.tool === 'roof' ? (s.aim ? (s.base ? 'model.edit.roof.aim.second' : 'model.edit.roof.aim.first') : s.outline.length >= 3 ? 'model.edit.roof.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.roof.first')
+          : s.tool === 'stair' ? (s.base ? (s.stair.turn === 'straight' ? 'model.edit.stair.second' : 'model.edit.stair.toward') : 'model.edit.stair.first')
+          : s.tool === 'railing' ? (s.chain.length >= 3 ? 'model.edit.railing.close' : s.chain.length ? 'model.edit.railing.next' : 'model.edit.railing.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
+          : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
+          : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
+          : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name')
+          : s.tool === 'space' ? 'model.edit.space.pick' : s.tool === 'beam' ? (s.base ? 'model.edit.beam.second' : 'model.edit.beam.first') : s.tool === 'column' ? 'model.edit.column.pick' : 'model.edit.none';
+        // Urtag at a position typed says that the position counts, not the click.
+        return s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
+      }
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = keyOf(list[0]);
@@ -1935,28 +2171,19 @@
           if (same) { s.types[kind] = same.ref; delete lost[kind]; }
         }
         const typed = typable() ? s.types[s.tool] : '';
-        const hint = SITE.includes(s.tool) ? siteHint() : s.tool === 'array' && s.picked !== null ? (s.base ? 'model.edit.array.to' : 'model.edit.array.from') : s.tool === 'wall' ? (s.line !== 'centre' ? (s.chain.length ? 'model.edit.wall.face.next' : 'model.edit.wall.face.first') : s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' || s.tool === 'array' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : WALLS.includes(s.tool) ? wallHint() : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.aim ? (s.base ? 'model.edit.slope.aim.second' : 'model.edit.slope.aim.first') : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
-          : s.tool === 'roof' ? (s.aim ? (s.base ? 'model.edit.roof.aim.second' : 'model.edit.roof.aim.first') : s.outline.length >= 3 ? 'model.edit.roof.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.roof.first')
-          : s.tool === 'stair' ? (s.base ? (s.stair.turn === 'straight' ? 'model.edit.stair.second' : 'model.edit.stair.toward') : 'model.edit.stair.first')
-          : s.tool === 'railing' ? (s.chain.length >= 3 ? 'model.edit.railing.close' : s.chain.length ? 'model.edit.railing.next' : 'model.edit.railing.first') : s.tool === 'door' || s.tool === 'window' || s.tool === 'recess' ? 'model.edit.opening.pick' : s.tool === 'assembly' ? 'model.edit.assembly.pick' : s.tool === 'covering' ? 'model.edit.covering.pick.' + (s.covering.kind === 'CLADDING' ? 'wall' : ON_SLAB.includes(s.covering.kind) ? 'slab' : 'space')
-          : s.tool === 'slabhole' ? (s.picked === null ? 'model.edit.slabhole.pick' : s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first')
-          : s.tool === 'separator' ? (s.chain.length ? 'model.edit.separator.next' : 'model.edit.separator.first')
-          : s.tool === 'totype' ? (s.picked === null ? 'model.edit.totype.pick' : 'model.edit.totype.name')
-          : s.tool === 'space' ? 'model.edit.space.pick' : s.tool === 'beam' ? (s.base ? 'model.edit.beam.second' : 'model.edit.beam.first') : s.tool === 'column' ? 'model.edit.column.pick' : 'model.edit.none';
-        // Urtag at a position typed says that the position counts, not the click.
-        const said = s.tool === 'recess' && String(recessAt.at).trim() !== '' ? 'model.edit.recess.pick.at' : hint;
         const toolButton = (name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', variant: 'ghost', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) });
         const toggle = (key, label, icon, tip, attr, onClick) => basic.button({ label: t(label), icon, size: 'sm', variant: 'ghost', pressed: String(!!s[key]), title: t(tip), [attr]: '', onClick: onClick || (() => { s[key] = !s[key]; render(); }) });
         // The strip over the view (B-139): the tools in themed menus (Bygg, Ändra) and Mät, the tool chosen, Ångra and Klar, and the
         // storey, in one short row so that the view keeps its room, also on a tablet.
-        const groupButton = (group, names) => {
+        const groupButton = (group, sections) => {
+          const names = sections.flatMap(([, list]) => list);
           const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.edit.group.' + group), icon: GROUP_ICONS[group], size: 'sm', variant: 'ghost', pressed: String(names.includes(s.tool)), title: t('model.edit.group.' + group + '.tip'), 'data-model-tools-group': group }));
-          btn.items = () => names.map((name) => ({ id: name, label: t('model.edit.tool.' + name), icon: s.tool === name ? 'check' : ICONS[name], hint: t('model.edit.tool.' + name + '.tip'), onSelect: () => use(name) }));
+          btn.items = () => sections.flatMap(([key, list]) => [{ id: 'section:' + key, separator: true, label: t(`model.edit.section.${group}.${key}`) }].concat(list.map(menuItem)));
           return btn;
         };
         replace(strip,
           h('div', { class: 'dm-model-toolgroup', role: 'group', 'aria-label': t('model.edit.tools') },
-            ...GROUPS.map(([group, names]) => (names.length > 1 ? groupButton(group, names) : toolButton(names[0]))),
+            ...MENUS.map(([group, sections]) => (sections.length > 1 ? groupButton(group, sections) : toolButton(sections[0][1][0]))),
             s.tool && s.tool !== 'measure' ? basic.button({ label: t('model.edit.tool.' + s.tool), icon: ICONS[s.tool], size: 'sm', pressed: 'true', title: t('model.edit.tool.chosen.tip', { tool: t('model.edit.tool.' + s.tool) }), 'data-model-tool': s.tool, onClick: () => use(s.tool) }) : null),
           h('div', { class: 'dm-model-toolgroup' },
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
@@ -2003,15 +2230,9 @@
           POINTED.includes(s.tool) ? snapRow() : null,
           POINTED.includes(s.tool) ? toggle('exact', 'model.edit.exact', 'ruler', 'model.edit.exact.tip', 'data-model-tools-exact-toggle') : null) : null,
           s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends' || s.tool === 'split') || s.picked !== null) ? exactRow() : null);
-        // The prompt under the view (the status line of the CAD programs): what to click next, what the point snapped to, the measure.
-        replace(promptEl,
-          h('span', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(said) }),
-          POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
-          POINTED.includes(s.tool) ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-typed': '', text: s.typed !== '' ? t('model.edit.typed.hint', { length: s.typed }) : '' }) : null,
-          s.tool === 'measure' ? h('span', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
-          s.tool === 'terrain' && s.terrain.note ? h('span', { class: 'dm-warn dm-xs', 'data-model-tools-terrain-note': '', text: s.terrain.note }) : null,
-          dropped > 0 ? h('span', { class: 'dm-help dm-xs', 'data-model-tools-dropped': String(dropped), text: t('model.edit.marked.dropped', { n: dropped }) }) : null,
-          s.error ? h('span', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
+        explain(optionsEl);
+        // The status card over the view (That Open's, G1): the tool, what to do now, the keys that count now and the choices made.
+        showCard();
         // In the inspector: what the tool makes, with its class, properties and types, and the forms of a new storey and a new type.
         const panels = [
           h('h4', { 'data-model-tools-heading': s.tool || '', text: t(s.tool && CLASSES[s.tool] ? 'model.edit.new.' + s.tool : 'model.edit.tools') }),
@@ -2050,7 +2271,7 @@
       }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); mark.remove(); if (mounted) head.remove(); }
       render();
-      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind };
+      return { el, strip, options: optionsEl, prompt: promptEl, find, mount, state: s, use, grab, finish, attach, destroy, tool, render, setStorey, replanned, undo, measureLines, snapping, toggleSnapping, toggleKind, menuItem };
     }
     /**
      * How the steps name a storey (K5): its name, or building/storey where a storey of another building has the same name, as the
@@ -2088,6 +2309,6 @@
       return out;
     }
 
-    return { create, withPlanned, storeyKey, bodySpan, snap, axisOfFace, terrainArgs, terrainArea, LINES, GROUPS, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
+    return { create, withPlanned, storeyKey, bodySpan, snap, axisOfFace, terrainArgs, terrainArea, LINES, MENUS, GROUPS, ACTIONS, PLAN_ONLY, SITE, ICONS, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, REACH_PX, RANK, CLASSES, SNAP_KINDS, SNAP_KEY };
   });
 })();
