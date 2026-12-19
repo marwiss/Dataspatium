@@ -517,6 +517,9 @@
     assert.ok(writeTools.call(cs, 'create_slab_opening', { slab_id: 'new-1', at: [0, 0], width: 1, length: 1 }).ok, 'a wall made a slab');
     assert.equal(JSON.stringify(writeTools.rebase({ slab_id: 'new-1', outline: null }, 3)), JSON.stringify({ slab_id: 'new-4', outline: null }), 'dm_changeset\'s slab_id shifted');
     assert.equal(writeTools.withGuids([{ tool: 'create_slab_opening', slab_id: 12 }], (id) => (id === 12 ? GUID : null))[0].slab_id, GUID, 'a slab named by its GlobalId for a server');
+    // align_walls and extend_walls name the wall they go to in `to`, which is shifted and named the same way.
+    assert.equal(JSON.stringify(writeTools.rebase({ ids: ['new-1'], to: 'new-2' }, 3)), JSON.stringify({ ids: ['new-4'], to: 'new-5' }), 'dm_changeset\'s to shifted');
+    assert.equal(writeTools.withGuids([{ tool: 'extend_walls', ids: [7], to: 12 }], (id) => (id === 12 ? GUID : null))[0].to, GUID, 'the wall gone to named by its GlobalId for a server');
     return 'ok';
   });
 

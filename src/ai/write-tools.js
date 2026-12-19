@@ -134,7 +134,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly', 'to'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -1780,7 +1780,7 @@
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         if (Array.isArray(o.items)) o.items = o.items.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_attributes's
-        for (const key of ['part_of', 'host', 'assembly']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);  // assembly: array_elements's
+        for (const key of ['part_of', 'host', 'assembly', 'to']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);  // assembly: array_elements's; to: align_walls's and extend_walls's
         return o;
       });
     }
