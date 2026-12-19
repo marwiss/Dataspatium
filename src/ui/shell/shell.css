@@ -618,9 +618,19 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-tooloptions :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
 .dm-model-tooloptions-name { font-size: var(--dm-text-sm); white-space: nowrap; }
 .dm-model-toolhead > .dm-model-toolprompt { position: absolute; top: 100%; left: var(--dm-s-2); right: var(--dm-s-2); margin-top: var(--dm-s-2); pointer-events: none; }
-.dm-model-toolprompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); }
-.dm-model-toolprompt > * { padding: 0 var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface); box-shadow: var(--dm-shadow); }
-.dm-model-toolprompt > :empty { display: none; }
+/* The status card over the view (That Open's, the second round): the tool's name, the step, the keys that count and the choices
+   made, then what the point snapped to, the length typed and an error, each on a line; lines without text are left out. */
+.dm-model-toolprompt { display: flex; align-items: flex-start; }
+.dm-model-toolcard { display: flex; flex-direction: column; gap: 2px; max-width: var(--dm-tool-card-max-w); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); }
+.dm-model-toolcard > p { margin: 0; }
+.dm-model-toolcard > :empty { display: none; }
+.dm-model-toolcard-head { display: flex; align-items: center; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
+.dm-model-toolcard-lock { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
+.dm-model-toolcard-step { font-size: var(--dm-text-sm); color: var(--dm-text); }
+/* A line under each field of the options row that says what it is for, at most two lines in the field's width; the tip has it all. */
+.dm-model-tooloptions :is(dm-input, dm-select)[inline][help] { display: grid; grid-template-columns: auto auto; column-gap: var(--dm-s-2); row-gap: 0; align-items: center; }
+.dm-model-tooloptions :is(dm-input, dm-select)[inline] > .dm-help:not([hidden]) { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: var(--dm-text-xs); line-height: var(--dm-leading); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.dm-model-tooloptions :is(dm-input, dm-select)[inline][help] > :not(.dm-label):not(.dm-field):not(.dm-help) { grid-column: 1 / -1; }
 /* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
 .dm-model-pane { position: relative; }
 .dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
@@ -639,6 +649,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-snap-mark-dim { position: absolute; left: calc(100% + var(--dm-s-2)); bottom: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); box-shadow: var(--dm-shadow); }
 .dm-snap-mark-dim[hidden] { display: none; }
 .dm-snap-mark-dim[data-model-snap-typed='true'] { border-color: var(--dm-accent); color: var(--dm-accent); }
+.dm-snap-mark-dim[data-model-snap-typed='locked'] { display: inline-flex; align-items: center; gap: 2px; border-color: var(--dm-accent); background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-snap-mark[data-model-snap-mark='locked'] .dm-snap-mark-sign { border: 2px solid currentColor; border-radius: var(--dm-radius-sm); }
 .dm-snap-mark[data-model-snap-mark='end'] .dm-snap-mark-sign, .dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border: 2px solid currentColor; }
 .dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border-radius: 50%; }
 .dm-snap-mark[data-model-snap-mark='mid'] .dm-snap-mark-sign { background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%, 50% 0, 50% 30%, 22% 82%, 78% 82%, 50% 30%); }

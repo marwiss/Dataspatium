@@ -159,11 +159,38 @@
       assert.equal(bar.state.typed, '3,5', 'the digits gather');
       assert.equal(stopped, 3, 'and do not reach the view (its keys 1–7 choose standard views)');
       assert.equal(dim.getAttribute('data-model-snap-typed'), 'true');
+      const typedLine = () => bar.prompt.querySelector('[data-model-tools-typed]').textContent;
+      assert.equal(typedLine(), D.require('ui/base').t('model.edit.typed.hint.length', { value: '3,5' }), 'the card says what is typed');
+      assert.equal(bar.prompt.querySelector('[data-model-tools-keys]').getAttribute('data-model-tools-keys'), 'model.edit.keys.typing.length', 'and the keys that count while typing');
+      const walls = () => ops.filter((o) => o.name === 'create_wall').length;
+      const drawn = walls();
       press('Backspace'); press('0'); press('Enter');
+      // Enter locks the length (That Open's padlock, the second round): no wall yet; the pointer gives only the way.
+      assert.equal(walls(), drawn, 'Enter locks the length; no wall yet');
+      assert.deepEqual([bar.state.lock.length, bar.state.typed], [3, ''], 'the length locked');
+      assert.equal(dim.getAttribute('data-model-snap-typed'), 'locked', 'the dimension shows the lock');
+      assert.ok(dim.querySelector('svg, dm-icon, [data-icon]') || dim.childNodes.length > 1, 'with its padlock');
+      assert.ok(bar.prompt.querySelector('[data-model-tools-lock="length"]'), 'the card too');
+      assert.equal(bar.prompt.querySelector('[data-model-tools-keys]').getAttribute('data-model-tools-keys'), 'model.edit.keys.locked');
+      bar.tool.move(60, 0.4, {});
+      assert.deepEqual([bar.state.hover, bar.state.snapped], [[3, 0], 'locked'], 'the pointer far along X: the point 3 m along X: ' + JSON.stringify(bar.state.hover));
+      bar.tool.move(30, 30, {});
+      press('Enter');
       const wall = ops.filter((o) => o.name === 'create_wall').pop();
       const r = (v) => Math.round(v * 1000) / 1000;
-      assert.deepEqual(wall && [wall.args.start, wall.args.end.map(r)], [[0, 0], [r(3 * Math.SQRT1_2), r(3 * Math.SQRT1_2)]], 'a wall 3,0 m long towards the pointer: ' + JSON.stringify(wall && wall.args));
-      assert.equal(bar.state.typed, '', 'the length is used');
+      assert.deepEqual(wall && [wall.args.start, wall.args.end.map(r)], [[0, 0], [r(3 * Math.SQRT1_2), r(3 * Math.SQRT1_2)]], 'Enter again: a wall 3,0 m long towards the pointer: ' + JSON.stringify(wall && wall.args));
+      assert.deepEqual([bar.state.typed, bar.state.lock.length], ['', null], 'the length is used and the lock let go');
+      // Tab goes to the angle (G5): 2 m at 90°, then a click anywhere gives the point.
+      press('2'); press('Tab'); press('9'); press('0'); press('Enter');
+      assert.deepEqual(bar.state.lock, { length: 2, angle: 90 }, 'the length and the angle locked: ' + JSON.stringify(bar.state.lock));
+      bar.tool.click(100, -50, {});
+      const up = ops.filter((o) => o.name === 'create_wall').pop();
+      assert.deepEqual(up && up.args.end.map(r), [r(3 * Math.SQRT1_2), r(3 * Math.SQRT1_2 + 2)], 'a click anywhere: 2 m straight along Y: ' + JSON.stringify(up && up.args));
+      // A lock let go with Backspace, digits with Esc.
+      press('4'); press('Enter'); press('Backspace');
+      assert.equal(bar.state.lock.length, null, 'Backspace lets go of the lock');
+      press('4'); press('Escape');
+      assert.equal(bar.state.typed, '', 'Esc of the digits');
       press('Escape');
       // Placeringslinje (G4): along a face the walls go in when the chain closes, their axes half the thickness inside.
       assert.deepEqual(tools.axisOfFace([[0, 0], [4, 0], [4, 3]], 0.1, false), [[0, -0.1], [4.1, -0.1], [4.1, 3]], 'an open chain\'s axis to the right of its face');
@@ -185,7 +212,7 @@
       assert.equal(bar.state.end, 'end', 'the end nearer the click');
       bar.tool.move(60, 0, {});
       assert.ok(/^6\b/.test(dim.textContent), 'the wall\'s length from the end that stays: ' + dim.textContent);
-      press('7'); press('Enter');
+      press('7'); press('Enter'); press('Enter');
       const moved = ops.filter((o) => o.name === 'edit_element').pop();
       assert.deepEqual(moved && moved.args, { id: 7, end: [7, 0] }, 'a wall 7 m long: ' + JSON.stringify(moved && moved.args));
       view.pickAt = () => null; delete view.axisOf;
@@ -2049,6 +2076,100 @@
         assert.ok(logged.some((m) => m.includes('Traceback')), 'the whole traceback in the log');
       } finally { ifcOps.previewChangeset = real; card.destroy(); }
       assert.ok(!/AI/.test(t('ai.change.findings', { n: 1 })), 'the validation text names no AI: ' + t('ai.change.findings', { n: 1 }));
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
+  test('model tools: the menus in sections (the second round), the status card per step, Backspace takes the last point, each field says what it is for and the core\'s errors in the app\'s words', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const t = D.require('ui/i18n').t;
+    const i18n = D.require('ui/i18n');
+    const writeTools = D.require('ai/write-tools');
+    const cs = writeTools.create('round2');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const opened = []; let marked = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), marked: () => marked,
+      actions: { plan: (name) => opened.push('plan:' + name), batch: () => opened.push('batch'), phases: () => opened.push('phases') } });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const back = () => bar.tool.key(/** @type {any} */ ({ key: 'Backspace', preventDefault() {}, stopImmediatePropagation() {} }));
+    try {
+      // The menus (Revit's Architecture tab, That Open's palette, Archicad's Toolbox): every tool in one section of one menu.
+      assert.deepEqual(tools.MENUS.map((m) => m[0]), ['build', 'modify', 'measure']);
+      assert.deepEqual(tools.MENUS[0][1].map((x) => x[0]), ['walls', 'slabs', 'stairs', 'frame', 'rooms', 'site'], 'Bygg\'s sections');
+      assert.deepEqual(tools.MENUS[1][1].map((x) => x[0]), ['transform', 'walls', 'info', 'phases', 'delete'], 'Ändra\'s sections');
+      const all = tools.MENUS.flatMap(([, secs]) => secs.flatMap(([, names]) => names)).filter((n) => !tools.ACTIONS.includes(n));
+      assert.deepEqual(all.slice().sort(), tools.TOOLS.slice().sort(), 'every tool once');
+      const build = q('[data-model-tools-group="build"]').items();
+      const heads = build.filter((x) => x.separator);
+      assert.deepEqual(heads.map((x) => x.label), tools.MENUS[0][1].map(([key]) => t('model.edit.section.build.' + key)), 'each section named over its tools');
+      assert.ok(heads.every((x) => i18n.has('model.edit.section.build.' + x.id.slice('section:'.length))), 'with a text of its own');
+      // A tool that needs the plan, chosen in 3D, opens the storey in plan; without the view's hook it stands greyed.
+      const door = build.find((x) => x.id === 'door');
+      assert.equal(door.hint, t('model.edit.planonly.open'), 'Dörr says it opens the plan');
+      door.onSelect();
+      assert.deepEqual([opened, bar.state.tool], [['plan:Plan 1'], 'door'], 'and does, with the tool chosen');
+      const plain = tools.create({ handle: () => view, storeys: () => [storey], add: () => ({}) });
+      const plainItems = (g) => plain.el.querySelector(`[data-model-tools-group="${g}"]`).items();
+      const door2 = plainItems('build').find((x) => x.id === 'door');
+      assert.ok(door2.disabled && door2.hint === t('model.edit.planonly'), 'greyed, saying it works in plan');
+      assert.ok(plainItems('modify').filter((x) => tools.ACTIONS.includes(x.id)).every((x) => x.disabled), 'the panels greyed without the view');
+      plain.destroy();
+      // Ändra's panels: Ändra de markerade needs two marked.
+      const modify = () => q('[data-model-tools-group="modify"]').items();
+      const batch = modify().find((x) => x.id === 'batch');
+      assert.ok(batch.disabled && batch.hint === t('model.edit.action.batch.few'), 'Ändra de markerade greyed with one marked or none');
+      marked = [1, 2];
+      modify().find((x) => x.id === 'batch').onSelect(); modify().find((x) => x.id === 'phases').onSelect();
+      assert.deepEqual(opened.slice(1), ['batch', 'phases'], 'Ändra de markerade and Faser open the view\'s panels');
+      marked = [];
+      // The status card (That Open's): the tool, the step, the keys that count now and the choices made.
+      bar.use('wall');
+      const card = () => /** @type {HTMLElement} */ (q('[data-model-tools-card]'));
+      const keys = () => (q('[data-model-tools-keys]') || { getAttribute: () => '' }).getAttribute('data-model-tools-keys');
+      const hint = () => q('[data-model-tools-hint]').textContent;
+      assert.equal(card().getAttribute('data-model-tools-card'), 'wall');
+      assert.ok(card().querySelector('strong').textContent === t('model.edit.tool.wall'), 'the tool\'s name');
+      assert.deepEqual([hint(), keys()], [t('model.edit.wall.first'), 'model.edit.keys.first'], 'the first point');
+      const choices = q('[data-model-tools-choices]').textContent;
+      assert.ok(choices.includes('Plan 1') && choices.includes(t('model.edit.line.centre')) && /\b3 m\b/.test(choices), 'the storey, the placement line and the height: ' + choices);
+      bar.tool.click(0, 0, {});
+      assert.deepEqual([hint(), keys()], [t('model.edit.wall.next'), 'model.edit.keys.chain'], 'the next point, and Esc ends the chain');
+      assert.ok(/Esc/.test(t('model.edit.keys.chain')), 'the keys say Esc');
+      bar.tool.click(40, 0, {}); bar.tool.click(40, 30, {});
+      assert.equal(cs.ops.length, 2, 'two walls');
+      // Backspace (Archicad): the last point goes, its wall with it.
+      back();
+      assert.deepEqual([cs.ops.length, bar.state.chain], [1, [[0, 0], [4, 0]]], 'Backspace takes the last wall back');
+      back(); back();
+      assert.deepEqual([cs.ops.length, bar.state.chain], [0, []], 'and the rest, to no point');
+      bar.use('slab');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {}); bar.tool.click(40, 30, {});
+      assert.deepEqual([bar.state.outline.length, keys()], [3, 'model.edit.keys.outline'], 'an outline of three corners');
+      back();
+      assert.deepEqual([bar.state.outline.length, hint()], [2, t('model.edit.slab.next')], 'Backspace takes its last corner');
+      bar.finish();
+      // A line under each field of the options row, of every tool.
+      bar.state.exact = true;
+      const missing = [];
+      for (const name of tools.TOOLS) {
+        try { if (bar.state.tool !== name) bar.use(name); } catch (err) { missing.push(name + ': ' + err.message); continue; }
+        for (const f of /** @type {HTMLElement[]} */ (Array.from(bar.el.querySelectorAll('[data-model-tools-options] dm-input[inline], [data-model-tools-options] dm-select[inline]')))) {
+          if (!f.getAttribute('help')) missing.push(name + ': ' + (Array.from(f.attributes).find((a) => a.name.startsWith('data-model-tools-')) || { name: f.getAttribute('label') }).name);
+        }
+      }
+      assert.deepEqual(missing, [], 'every field explained');
+      bar.use('wall');
+      const thick = /** @type {any} */ (q('[data-model-tools-thickness]'));
+      assert.equal(thick.querySelector('.dm-help').textContent, t('model.edit.help.thickness'), 'shown under the field');
+      assert.ok(thick.getAttribute('title'), 'and kept as its tip');
+      // The core's errors in the app's words, the names kept; an error it does not know as the core wrote it.
+      const words = D.require('ai/core-words');
+      assert.equal(words.wordsOf("no storey named 'Plan 9'; the storeys are Plan 1, Plan 2"), t('core.err.nostorey', { storey: 'Plan 9', storeys: 'Plan 1, Plan 2' }));
+      assert.equal(words.wordsOf("IfcSlab #12 'B1' is not a wall: split_wall splits walls"), t('core.err.notwall', { element: "IfcSlab #12 'B1'" }));
+      assert.equal(words.wordsOf('something new'), 'something new', 'unknown: as it was');
+      assert.ok(words.PATTERNS.every((p) => i18n.has(p.key)), 'every pattern has its text');
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 

@@ -700,6 +700,7 @@
       'src/ui/bearbeta/ai-check.js',
       'src/ui/bearbeta/ai-run.js',
       'src/ui/bearbeta/ai-providers.js',
+      'src/ai/core-words.js',
       'src/ui/bearbeta/ai-panel.js',
       'src/data/terrain-source.js',
       'src/ui/bearbeta/model-tools.js',

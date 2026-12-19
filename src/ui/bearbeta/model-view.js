@@ -478,6 +478,7 @@
           session('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => D.require('ui/bearbeta/model-tools').withPlanned((facts().storeys || []).map((x) => (storeyBuildings.has(Number(x.id)) ? Object.assign({}, x, { building: storeyBuildings.get(Number(x.id)) }) : x)), ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : [], modelBuildings && modelBuildings.length ? modelBuildings[0] : undefined), add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
+            actions: { plan: (name) => showPlan(name), batch: openBatch, phases: togglePhases },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean).concat(modelTypes),
             // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
             datasetId: () => (ds ? ds.id : null), marked: () => (plan ? s.picked.slice() : handle ? handle.marked() : (s.selected ? [s.selected] : [])), setMarked: keepMarked, onFetch: () => ctx.shell.activate('inhamta'),

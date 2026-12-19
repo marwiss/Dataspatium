@@ -21,6 +21,7 @@
 
     /**
      * @typedef {{id?: string, label: string, icon?: string, hint?: string, disabled?: boolean, danger?: boolean, separator?: boolean, onSelect?: () => void}} MenuItem
+     *   (a separator with a label is a heading over the items after it)
      */
     /**
      * Open a menu at an element (below it) or at a point.
@@ -35,6 +36,8 @@
       /** @type {HTMLElement[]} */
       const buttons = [];
       for (const it of items) {
+        // A separator with a label is a section's heading (the menus of Modellera, B-139); without one, a line.
+        if (it.separator && it.label) { el.appendChild(h('div', { class: 'dm-menu-heading', role: 'presentation', 'data-menu-heading': it.id || null, text: it.label })); continue; }
         if (it.separator) { el.appendChild(h('div', { class: 'dm-menu-sep', role: 'separator' })); continue; }
         const b = h('button', {
           type: 'button', class: 'dm-menu-item' + (it.danger ? ' dm-menu-danger' : ''), role: 'menuitem', tabindex: '-1',
