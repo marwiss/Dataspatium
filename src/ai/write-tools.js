@@ -42,6 +42,8 @@
  * remove_assembly dissolves assemblies, array_elements repeats elements along a line as ordinary copies (a ref per copy, as
  * copy_elements; with assembly the elements become its parts first), and create_opening's depth cuts a recess (IfcOpeningElement
  * RECESS) from the wall's left or right face, holding no door or window.
+ * Since catalogue 1.28.0 (core 1.32.0) create_coverings gives spaces a flooring or a ceiling and walls a cladding on their outer face
+ * (IfcCovering), a ref per space or wall given, and delete_elements takes a space's or an element's coverings with it.
  */
 (function () {
   'use strict';
@@ -56,8 +58,10 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
+    /** create_coverings' predefined types (catalogue 1.28.0): FLOORING and CEILING cover spaces, CLADDING covers walls. */
+    const COVERING_KINDS = ['FLOORING', 'CEILING', 'CLADDING'];
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
@@ -888,6 +892,60 @@
       if (given(a.assembly)) op.assembly = idOrRef(cs, a.assembly, 'assembly');
       return op;
     }
+    /**
+     * create_coverings (catalogue 1.28.0): ids, the spaces (FLOORING, CEILING) or walls (CLADDING) to cover, none twice;
+     * predefined_type one of COVERING_KINDS or null for the type's; type a covering type (a define_type covering's ref, checked here
+     * with its layers' thickness and kind, or a type's id or GlobalId, which the core checks) or null; thickness required without a
+     * type, at most max_layers_thickness; height for CEILING and CLADDING, at most max_depth; side left or right for CLADDING only.
+     * Every field stays on the step, null when not given, as the catalogue's examples; a ref per space or wall, in their order.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function coveringsOp(cs, a) {
+      const ids = idList(cs, a.ids);
+      if (new Set(ids.map(String)).size !== ids.length) throw new Error('ids must not name a space or a wall twice');
+      let kind = null;
+      if (given(a.predefined_type)) {
+        kind = String(a.predefined_type).trim().toUpperCase();
+        if (!COVERING_KINDS.includes(kind)) throw new Error(`predefined_type must be ${either(COVERING_KINDS)}: FLOORING and CEILING cover spaces, CLADDING covers walls; or null for the type's`);
+      }
+      const op = { tool: 'create_coverings', ids, predefined_type: kind, type: null, thickness: null, height: null, side: null, name: text(a, 'name') };
+      let layers = null;
+      if (given(a.type)) {
+        const ref = idOrRef(cs, a.type, 'type');
+        const def = stepOf(cs, ref);
+        if (def && !appended(def)) {
+          if (def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type covering step, or a covering type's id or GlobalId`);
+          if (def.kind !== 'covering') throw new Error(`type ${ref} is a ${def.kind} type; create_coverings takes a covering type`);
+          const own = def.predefined_type || '';
+          if (!kind && !COVERING_KINDS.includes(own)) throw new Error(`type ${ref} is ${own || 'NOTDEFINED'}, so give predefined_type ${either(COVERING_KINDS)}`);
+          if (kind && own && own !== 'NOTDEFINED' && own !== kind) throw new Error(`type ${ref} is a covering of ${own}, not ${kind}; give a type of ${kind} or leave predefined_type null`);
+          kind = kind || own;
+          layers = layersThickness(def.layers || []) || null;
+        }
+        op.type = ref;
+      } else if (!kind) throw new Error(`predefined_type is required without a type: ${either(COVERING_KINDS)}`);
+      const thickness = number(a, 'thickness', { required: !op.type, positive: true });
+      if (thickness !== null && layers !== null && Math.abs(thickness - layers) > 0.0005) throw new Error(`thickness ${fmt(thickness)} m differs from the ${fmt(layers)} m of the layers of type ${op.type}; leave thickness null`);
+      if (thickness !== null && thickness > LIMITS.max_layers_thickness) throw new Error(`thickness is at most ${fmt(LIMITS.max_layers_thickness)} m`);
+      op.thickness = thickness;
+      op.height = number(a, 'height', { positive: true });
+      if (op.height !== null && kind === 'FLOORING') throw new Error('a flooring lies on the space\'s floor; height is for CEILING (its underside above the floor) and CLADDING');
+      if (op.height !== null && op.height > LIMITS.max_depth) throw new Error(`height is at most ${fmt(LIMITS.max_depth)} m`);
+      if (given(a.side)) {
+        const side = String(a.side).trim().toLowerCase();
+        if (side !== 'left' && side !== 'right') throw new Error('side must be left or right, seen from the wall\'s start toward its end, or null for its outer face');
+        if (kind && kind !== 'CLADDING') throw new Error('side is for CLADDING only; leave it null for a flooring or a ceiling');
+        op.side = side;
+      }
+      // A ref of this change set must name the host the kind covers: a space for FLOORING and CEILING, a wall for CLADDING.
+      for (const id of ids) {
+        const def = stepOf(cs, id);
+        if (!def || !kind) continue;
+        if (kind === 'CLADDING' && def.tool === 'create_spaces') throw new Error(`${id} is a space; CLADDING covers walls, FLOORING and CEILING cover spaces`);
+        if (kind !== 'CLADDING' && (def.tool === 'create_wall' || def.tool === 'split_wall')) throw new Error(`${id} is a wall; ${kind} covers spaces, CLADDING covers walls`);
+      }
+      return op;
+    }
     /** The operation for one call, checked, in the shape the wheel reads. */
     function build(cs, name, args) {
       const a = args || {};
@@ -1330,6 +1388,7 @@
         case 'create_assembly': return assemblyOp(cs, a);
         case 'remove_assembly': return { tool: name, ids: idList(cs, a.ids) };
         case 'array_elements': return arrayOp(cs, a);
+        case 'create_coverings': return coveringsOp(cs, a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1364,10 +1423,10 @@
       if (cs.ops.length >= MAX_OPS) return err(`the change set holds ${MAX_OPS} steps already; ask the person to approve it first`);
       let op;
       try { op = build(cs, name, args); } catch (e) { return err(String((e && e.message) || e)); }
-      // create_spaces gets a ref per listed room, and copy_elements and create_footings one per element given, in their order, as the wheel numbers
-      // them; array_elements one per copy; the other creates one each.
+      // create_spaces gets a ref per listed room, and copy_elements, create_footings and create_coverings one per element given, in their
+      // order, as the wheel numbers them; array_elements one per copy; the other creates one each.
       if (name === 'create_spaces') op.refs = (op.rooms || []).map(() => `new-${++cs.refs}`);
-      else if (name === 'copy_elements' || name === 'create_footings') op.refs = op.ids.map(() => `new-${++cs.refs}`);
+      else if (name === 'copy_elements' || name === 'create_footings' || name === 'create_coverings') op.refs = op.ids.map(() => `new-${++cs.refs}`);
       // array_elements one per copy: the first copies of all the elements given, then the second ones, and so on.
       else if (name === 'array_elements') op.refs = Array.from({ length: (op.count - 1) * op.ids.length }, () => `new-${++cs.refs}`);
       else if (CREATES.includes(name)) { cs.refs++; op.ref = `new-${cs.refs}`; }
@@ -1540,6 +1599,15 @@
           const refs = op.refs || [];
           return t('ai.change.array_elements', { n: op.count, ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz), refs: refs.length > 1 ? `${refs[0]}–${refs[refs.length - 1]}` : refs[0] || '' })
             + (op.assembly !== null && op.assembly !== undefined ? t('ai.change.array_elements.assembly', { assembly: fmt(op.assembly) }) : '');
+        }
+        case 'create_coverings': {
+          const kind = COVERING_KINDS.includes(op.predefined_type) ? op.predefined_type : null;
+          const extra = [op.type !== null && op.type !== undefined ? t('ai.change.create_coverings.type', { type: fmt(op.type) }) : '',
+            op.thickness !== null && op.thickness !== undefined ? t('ai.change.create_coverings.thickness', { thickness: fmt(op.thickness) }) : '',
+            op.height !== null && op.height !== undefined ? t(kind === 'CEILING' ? 'ai.change.create_coverings.ceiling_height' : 'ai.change.create_coverings.height', { height: fmt(op.height) }) : '',
+            op.side ? t('ai.change.create_coverings.' + op.side) : ''];
+          return t('ai.change.create_coverings', { refs: (op.refs || []).join(', '), kind: t(kind ? 'ai.change.create_coverings.' + kind : 'ai.change.create_coverings.typed'),
+            name: op.name ? ' ' + op.name : '', ids: idsText(op.ids) }) + extra.join('');
         }
         default: return String(op.tool);
       }

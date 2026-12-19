@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.27.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.28.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -53,6 +53,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_assembly`](#createassembly) | Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor. | skapar | en |
 | [`array_elements`](#arrayelements) | Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd. | skapar | en per angiven post |
 | [`remove_assembly`](#removeassembly) | Löser upp sammansättningar och lägger tillbaka deras delar i våningen. | ändrar | – |
+| [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering). | skapar | en per angiven post |
 
 ## create_storeys_and_grid
 
@@ -391,6 +392,14 @@ Löser upp sammansättningar och lägger tillbaka deras delar i våningen.
 Argument: `ids` (lista med heltal | text).
 
 Gränser: `max_ids` 500.
+
+## create_coverings
+
+Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering).
+
+Argument: `ids` (lista med heltal | text), `predefined_type` (text | null), `type` (heltal | text | null), `thickness` (tal | null), `height` (tal | null), `side` (text | null), `name` (text | null).
+
+Gränser: `max_ids` 500, `max_layers_thickness` 5 m, `max_depth` 200 m, `text_length` 200 tecken.
 
 ## manage_changeset
 

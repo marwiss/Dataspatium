@@ -74,6 +74,7 @@ SV = {
     "create_assembly": "Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor.",
     "array_elements": "Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd.",
     "remove_assembly": "Löser upp sammansättningar och lägger tillbaka deras delar i våningen.",
+    "create_coverings": "Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering).",
 }
 WORDS = {
     "sv": {
