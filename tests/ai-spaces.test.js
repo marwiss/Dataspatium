@@ -406,7 +406,8 @@
     assert.ok(without.geometries === 6 && without.planes === 6, 'their faces went too: ' + JSON.stringify([without.geometries, without.planes]));
     assert.ok(without.rows.every((r) => r.guid === guidOf(before, r.space, r.el)), 'the other boundaries keep their GlobalIds');
     const syd = without.rows.find((r) => r.space === 'Kök' && r.el === 'Syd');
-    assert.ok(near(syd.area, 5.9 * 3) && near(syd.box[1], 6), 'the south wall\'s face in Kök now reaches the room\'s edge where the wall stood: ' + JSON.stringify(syd));
+    // The room reaches the walls' inner faces (B-145, core 1.33.0), so its edge where the wall stood is that wall's face, 0.1 m short of its axis.
+    assert.ok(near(syd.area, 5.8 * 3) && near(syd.box[1], 5.9), 'the south wall\'s face in Kök reaches the room\'s edge, the deleted wall\'s face: ' + JSON.stringify(syd));
 
     // A wall made after the rooms, with a door and an opening without one, bounds both rooms on the faces toward each.
     const third = await importer.run(new File([removed.bytes], 'senare-vagg-3.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Senare vägg 3');

@@ -44,6 +44,10 @@
  * RECESS) from the wall's left or right face, holding no door or window.
  * Since catalogue 1.28.0 (core 1.32.0) create_coverings gives spaces a flooring or a ceiling and walls a cladding on their outer face
  * (IfcCovering), a ref per space or wall given, and delete_elements takes a space's or an element's coverings with it.
+ * Since catalogue 1.29.0 (core 1.33.0) create_slab_opening cuts an opening or a recess in a slab or a roof's slab, define_type_from_element
+ * makes a type of an element that has none, and create_separation_line draws a room separation line (IfcVirtualElement), each with a
+ * ref; copy_elements turns its copies by angle about a point, and create_coverings clads a wall between two levels (base, top) and
+ * lays INSULATION or MEMBRANE on a slab's top or underside (side top or bottom).
  */
 (function () {
   'use strict';
@@ -58,10 +62,18 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'create_footings', 'create_assembly', 'array_elements', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
-    /** create_coverings' predefined types (catalogue 1.28.0): FLOORING and CEILING cover spaces, CLADDING covers walls. */
-    const COVERING_KINDS = ['FLOORING', 'CEILING', 'CLADDING'];
+    /**
+     * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
+     * and MEMBRANE cover slabs (SLAB_COVERINGS, catalogue 1.29.0).
+     */
+    const COVERING_KINDS = ['FLOORING', 'CEILING', 'CLADDING', 'INSULATION', 'MEMBRANE'];
+    const SLAB_COVERINGS = ['INSULATION', 'MEMBRANE'];
+    /** The steps whose refs name walls (create_coverings' and define_type_from_element's checks of a ref). */
+    const WALL_STEPS = ['create_wall', 'split_wall'];
+    /** The steps whose refs name types, from which define_type_from_element makes none. */
+    const TYPE_STEPS = ['define_type', 'append_type', 'lift_type', 'define_type_from_element'];
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
@@ -122,7 +134,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'part_of', 'host', 'assembly'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'slab_id', 'part_of', 'host', 'assembly'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -246,8 +258,11 @@
     }
     /** The total of a type's layers in metres. @param {Array<{thickness: number}>} layers */
     const layersThickness = (layers) => Math.round(layers.reduce((s, l) => s + l.thickness, 0) * 1e6) / 1e6;
-    /** Whether a step is an append_type: its type is a library's, whose class and layers the wheel knows and checks. @param {any} def */
-    const appended = (def) => Boolean(def && (def.tool === 'append_type' || def.tool === 'lift_type'));
+    /**
+     * Whether a step makes a type whose class and layers only the wheel knows and checks: a library's (append_type, lift_type), or
+     * one made of an element (define_type_from_element, catalogue 1.29.0). @param {any} def
+     */
+    const appended = (def) => Boolean(def && (def.tool === 'append_type' || def.tool === 'lift_type' || def.tool === 'define_type_from_element'));
     /**
      * The type a create step names, as {ref, thickness}: the ref of a define_type step of the kind, checked here and with its layers'
      * thickness, or a type's id or GlobalId in the model, which the wheel checks (thickness null); null without a type.
@@ -893,20 +908,33 @@
       return op;
     }
     /**
-     * create_coverings (catalogue 1.28.0): ids, the spaces (FLOORING, CEILING) or walls (CLADDING) to cover, none twice;
-     * predefined_type one of COVERING_KINDS or null for the type's; type a covering type (a define_type covering's ref, checked here
-     * with its layers' thickness and kind, or a type's id or GlobalId, which the core checks) or null; thickness required without a
-     * type, at most max_layers_thickness; height for CEILING and CLADDING, at most max_depth; side left or right for CLADDING only.
-     * Every field stays on the step, null when not given, as the catalogue's examples; a ref per space or wall, in their order.
+     * The step that made a ref of this change set, by its tool, or null for an id or GlobalId, and for a ref that a change_class of
+     * the change set gives another class, which only the core can read.
+     * @param {{ops: any[]}} cs @param {any} id @returns {string|null}
+     */
+    function madeBy(cs, id) {
+      const def = stepOf(cs, id);
+      if (!def || cs.ops.some((op) => op.tool === 'change_class' && (op.ids || []).includes(id))) return null;
+      return def.tool;
+    }
+    /**
+     * create_coverings (catalogue 1.28.0, 1.29.0): ids, the spaces (FLOORING, CEILING), walls (CLADDING) or slabs (INSULATION,
+     * MEMBRANE) to cover, none twice; predefined_type one of COVERING_KINDS or null for the type's; type a covering type (a
+     * define_type covering's ref, checked here with its layers' thickness and kind, or a type's id or GlobalId, which the core checks)
+     * or null; thickness required without a type, at most max_layers_thickness; height for CEILING and CLADDING, at most max_depth;
+     * side left or right for CLADDING, top or bottom for INSULATION and MEMBRANE; base and top for CLADDING, metres above the wall's
+     * storey within max_depth, top at least 0.01 m above base and not with height. Every field up to name stays on the step, null when
+     * not given, and base and top only when given, as the catalogue's examples; a ref per space, wall or slab, in their order. With a
+     * type of the model the kind is the core's to read, so the fields that depend on it are left to the core.
      * @param {{ops: any[], refs: number}} cs @param {any} a
      */
     function coveringsOp(cs, a) {
       const ids = idList(cs, a.ids);
-      if (new Set(ids.map(String)).size !== ids.length) throw new Error('ids must not name a space or a wall twice');
+      if (new Set(ids.map(String)).size !== ids.length) throw new Error('ids must not name a space, a wall or a slab twice');
       let kind = null;
       if (given(a.predefined_type)) {
         kind = String(a.predefined_type).trim().toUpperCase();
-        if (!COVERING_KINDS.includes(kind)) throw new Error(`predefined_type must be ${either(COVERING_KINDS)}: FLOORING and CEILING cover spaces, CLADDING covers walls; or null for the type's`);
+        if (!COVERING_KINDS.includes(kind)) throw new Error(`predefined_type must be ${either(COVERING_KINDS)}: FLOORING and CEILING cover spaces, CLADDING covers walls, INSULATION and MEMBRANE cover slabs; or null for the type's`);
       }
       const op = { tool: 'create_coverings', ids, predefined_type: kind, type: null, thickness: null, height: null, side: null, name: text(a, 'name') };
       let layers = null;
@@ -924,26 +952,125 @@
         }
         op.type = ref;
       } else if (!kind) throw new Error(`predefined_type is required without a type: ${either(COVERING_KINDS)}`);
+      const onSlab = SLAB_COVERINGS.includes(kind);
       const thickness = number(a, 'thickness', { required: !op.type, positive: true });
       if (thickness !== null && layers !== null && Math.abs(thickness - layers) > 0.0005) throw new Error(`thickness ${fmt(thickness)} m differs from the ${fmt(layers)} m of the layers of type ${op.type}; leave thickness null`);
       if (thickness !== null && thickness > LIMITS.max_layers_thickness) throw new Error(`thickness is at most ${fmt(LIMITS.max_layers_thickness)} m`);
       op.thickness = thickness;
       op.height = number(a, 'height', { positive: true });
       if (op.height !== null && kind === 'FLOORING') throw new Error('a flooring lies on the space\'s floor; height is for CEILING (its underside above the floor) and CLADDING');
+      if (op.height !== null && onSlab) throw new Error(`${kind} lies on the slab's face; height is for CEILING (its underside above the floor) and CLADDING`);
       if (op.height !== null && op.height > LIMITS.max_depth) throw new Error(`height is at most ${fmt(LIMITS.max_depth)} m`);
       if (given(a.side)) {
         const side = String(a.side).trim().toLowerCase();
-        if (side !== 'left' && side !== 'right') throw new Error('side must be left or right, seen from the wall\'s start toward its end, or null for its outer face');
-        if (kind && kind !== 'CLADDING') throw new Error('side is for CLADDING only; leave it null for a flooring or a ceiling');
+        if (onSlab) { if (side !== 'top' && side !== 'bottom') throw new Error(`side is top or bottom for ${kind}: the face of the slab it lies on, or null for its top`); }
+        else if (kind === 'CLADDING') { if (side !== 'left' && side !== 'right') throw new Error('side must be left or right, seen from the wall\'s start toward its end, or null for its outer face'); }
+        else if (kind) throw new Error('side is left or right for CLADDING and top or bottom for INSULATION and MEMBRANE; leave it null for a flooring or a ceiling');
+        else if (!['left', 'right', 'top', 'bottom'].includes(side)) throw new Error('side must be left or right for CLADDING, top or bottom for INSULATION and MEMBRANE, or null');
         op.side = side;
       }
-      // A ref of this change set must name the host the kind covers: a space for FLOORING and CEILING, a wall for CLADDING.
-      for (const id of ids) {
-        const def = stepOf(cs, id);
-        if (!def || !kind) continue;
-        if (kind === 'CLADDING' && def.tool === 'create_spaces') throw new Error(`${id} is a space; CLADDING covers walls, FLOORING and CEILING cover spaces`);
-        if (kind !== 'CLADDING' && (def.tool === 'create_wall' || def.tool === 'split_wall')) throw new Error(`${id} is a wall; ${kind} covers spaces, CLADDING covers walls`);
+      // base and top (catalogue 1.29.0): a cladding between two levels above the wall's storey, on the step only when given.
+      const levels = { base: number(a, 'base'), top: number(a, 'top') };
+      if (levels.base !== null || levels.top !== null) {
+        if (kind && kind !== 'CLADDING') throw new Error('base and top are for CLADDING only: the levels, metres above the wall\'s storey, between which it covers the wall');
+        if (levels.top !== null && op.height !== null) throw new Error('give top or height, not both: top is the cladding\'s upper edge above the storey, height its height from its base');
+        if ([levels.base, levels.top].some((v) => v !== null && Math.abs(v) > LIMITS.max_depth)) throw new Error(`base and top are at most ${fmt(LIMITS.max_depth)} m from the storey`);
+        if (levels.base !== null && levels.top !== null && levels.top - levels.base < 0.01) throw new Error('top must lie at least 0.01 m above base');
+        if (levels.base !== null) op.base = levels.base;
+        if (levels.top !== null) op.top = levels.top;
       }
+      // A ref of this change set must name the host the kind covers: a space for FLOORING and CEILING, a wall for CLADDING, a slab
+      // for INSULATION and MEMBRANE; a roof's ref names the IfcRoof, whose slabs are named by their ids or GlobalIds.
+      const hosts = kind === 'CLADDING' ? 'CLADDING covers walls' : onSlab ? `${kind} covers slabs` : `${kind} covers spaces`;
+      for (const id of ids) {
+        const tool = kind ? madeBy(cs, id) : null;
+        if (!tool) continue;
+        const what = WALL_STEPS.includes(tool) ? 'wall' : tool === 'create_spaces' ? 'space' : tool === 'create_slab' ? 'slab' : tool === 'create_roof' ? 'roof' : null;
+        if (!what || (what === 'wall' && kind === 'CLADDING') || (what === 'space' && (kind === 'FLOORING' || kind === 'CEILING')) || (what === 'slab' && onSlab)) continue;
+        if (what === 'roof' && onSlab) throw new Error(`${id} is a roof; ${kind} covers its roof slabs (IfcSlab), named by their ids or GlobalIds`);
+        throw new Error(`${id} is a ${what}; ${hosts}`);
+      }
+      return op;
+    }
+    /** The tools whose refs name no slab: an opening is cut in a slab (create_slab_opening), a roof's slabs by their ids. */
+    const NOT_SLAB = [...WALL_STEPS, ...TYPE_STEPS, 'create_spaces', 'create_opening', 'create_slab_opening', 'create_coverings', 'create_footings', 'create_separation_line'];
+    /**
+     * create_slab_opening (catalogue 1.29.0): slab_id an IfcSlab's id, GlobalId or ref (a roof's ref names the IfcRoof, so its
+     * slabs are named by their ids); outline, at least three different [x, y] corners and at most max_outline, or at with width and
+     * length, both above zero; depth null (through the slab) or above zero (a recess, which the core keeps inside the slab's
+     * thickness); side top or bottom, only with depth. Every field stays on the step, null when not given, as the catalogue's examples.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function slabOpeningOp(cs, a) {
+      if (!given(a.slab_id)) throw new Error('slab_id is required: the ref, GlobalId or id of the slab (IfcSlab, a roof\'s slab too)');
+      const slab = idOrRef(cs, a.slab_id, 'slab_id');
+      const tool = madeBy(cs, slab);
+      if (tool === 'create_roof') throw new Error(`slab_id ${slab} is a roof; name the roof slab (IfcSlab ROOF) the opening goes through by its id or GlobalId`);
+      if (tool && NOT_SLAB.includes(tool)) throw new Error(`slab_id ${slab} is not a slab; an opening in a wall is create_opening's`);
+      const op = { tool: 'create_slab_opening', slab_id: slab, outline: null, at: null, width: null, length: null, depth: null, side: null, name: text(a, 'name') };
+      if (given(a.outline)) {
+        if (given(a.at) || given(a.width) || given(a.length)) throw new Error('give outline, or at with width and length, not both');
+        if (!Array.isArray(a.outline)) throw new Error('outline must be at least three [x, y] points in metres in the storey\'s plane');
+        op.outline = corners(a.outline.map((p) => point(p, 'outline')));
+        if (new Set(op.outline.map((p) => p.join(','))).size < 3) throw new Error('an outline needs at least three different corners');
+        if (op.outline.length > MAX_OUTLINE) throw new Error(`an outline has at most ${MAX_OUTLINE} corners`);
+      } else {
+        if (!given(a.at)) throw new Error('give outline, or at (the corner of the least x and y) with width along x and length along y');
+        op.at = point(a.at, 'at');
+        op.width = number(a, 'width', { required: true, positive: true });
+        op.length = number(a, 'length', { required: true, positive: true });
+      }
+      op.depth = number(a, 'depth', { positive: true });
+      if (given(a.side)) {
+        const side = String(a.side).trim().toLowerCase();
+        if (op.depth === null) throw new Error('side is the face a recess is cut from: give depth too, or leave side null for an opening through the slab');
+        if (side !== 'top' && side !== 'bottom') throw new Error('side is top or bottom, the face of the slab the recess is cut from, or null for its top');
+        op.side = side;
+      }
+      return op;
+    }
+    /**
+     * define_type_from_element (catalogue 1.29.0): id an element's id, GlobalId or ref, name a text or null (the element's). A ref of
+     * a type, a space or a slab's opening names no element, a wall or a slab of create_wall or create_slab keeps its own shape (with
+     * a type it has one already, without one it has no layers), and an element made with a type has one: the core refuses all of
+     * them. create_opening's refs are left to the core.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function typeFromElementOp(cs, a) {
+      if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the element to make a type of');
+      const id = idOrRef(cs, a.id, 'id');
+      const tool = madeBy(cs, id);
+      // create_opening's ref (its door or window, or the opening when it holds none) is left to the core, as the catalogue's
+      // examples name one.
+      if (tool && (TYPE_STEPS.includes(tool) || tool === 'create_spaces' || tool === 'create_slab_opening')) throw new Error(`${id} is not a building element: a type is made from an element, not from a type, a space or an opening`);
+      if (tool && (WALL_STEPS.includes(tool) || tool === 'create_slab')) throw new Error(`${id} keeps its own shape, which IFC derives from material layers: give it a layered type with define_type and edit_element's type`);
+      if (tool === 'create_element' && given(stepOf(cs, id).type)) throw new Error(`${id} has a type already; change_type gives it another`);
+      return { tool: 'define_type_from_element', id, name: text(a, 'name') };
+    }
+    /**
+     * create_separation_line (catalogue 1.29.0): storey a name or null (the lowest), start and end [x, y] at least min_wall_length
+     * apart, name a text or null. Every field stays on the step, as the catalogue's example.
+     * @param {any} a
+     */
+    function separationLineOp(a) {
+      const start = point(a.start, 'start'); const end = point(a.end, 'end');
+      if (Math.hypot(end[0] - start[0], end[1] - start[1]) < LIMITS.min_wall_length) throw new Error(`start and end must be at least ${fmt(LIMITS.min_wall_length)} m apart`);
+      return { tool: 'create_separation_line', storey: text(a, 'storey'), start, end, name: text(a, 'name') };
+    }
+    /**
+     * copy_elements: ids and dx, dy, dz (null: 0); since catalogue 1.29.0 angle, degrees counter-clockwise, which turns the copies
+     * about the vertical line through about before they move, about required with a turn (a whole turn turns nothing). angle and
+     * about land on the step only when given, as the catalogue's examples.
+     * @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function copyOp(cs, a) {
+      const op = { tool: 'copy_elements', ids: idList(cs, a.ids), dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }) };
+      const angle = number(a, 'angle', { unit: 'degrees' });
+      const about = given(a.about) ? point(a.about, 'about') : null;
+      const rest = angle === null ? 0 : Math.abs(angle % 360);
+      if (rest >= 1e-9 && Math.abs(rest - 360) >= 1e-9 && !about) throw new Error('about is missing: the copies turn about the vertical line through a point [x, y] (metres) in the storey\'s plane');
+      if (angle !== null) op.angle = angle;
+      if (about) op.about = about;
       return op;
     }
     /** The operation for one call, checked, in the shape the wheel reads. */
@@ -1255,7 +1382,7 @@
           if (Math.hypot(op.end[0] - op.start[0], op.end[1] - op.start[1]) < 0.01) throw new Error('start and end are the same point: give two points of the mirror line');
           return op;
         }
-        case 'copy_elements': return { tool: name, ids: idList(cs, a.ids), dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }) };
+        case 'copy_elements': return copyOp(cs, a);
         case 'split_wall': {
           // Split a wall at a distance from its start (catalogue 1.22.0): the core checks the openings, which only it can read.
           if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the wall to split');
@@ -1389,6 +1516,9 @@
         case 'remove_assembly': return { tool: name, ids: idList(cs, a.ids) };
         case 'array_elements': return arrayOp(cs, a);
         case 'create_coverings': return coveringsOp(cs, a);
+        case 'create_slab_opening': return slabOpeningOp(cs, a);
+        case 'define_type_from_element': return typeFromElementOp(cs, a);
+        case 'create_separation_line': return separationLineOp(a);
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -1570,7 +1700,12 @@
         case 'purge_unused': return t('ai.change.purge_unused');
         case 'rotate_elements': return t('ai.change.rotate_elements', { ids: idsText(op.ids), angle: fmt(op.angle), x: fmt(op.about[0]), y: fmt(op.about[1]) });
         case 'mirror_elements': return t('ai.change.mirror_elements', { ids: idsText(op.ids), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
-        case 'copy_elements': return t('ai.change.copy_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) });
+        case 'copy_elements': {
+          const rest = finite(op.angle) ? Math.abs(op.angle % 360) : 0;
+          const turned = rest >= 1e-9 && Math.abs(rest - 360) >= 1e-9 && op.about;
+          return t('ai.change.copy_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) })
+            + (turned ? t('ai.change.copy_elements.turned', { angle: fmt(op.angle), x: fmt(op.about[0]), y: fmt(op.about[1]) }) : '');
+        }
         case 'split_wall': return t('ai.change.split_wall', { ref: op.ref || '', id: fmt(op.id), at: fmt(op.at) });
         case 'merge_walls': return t('ai.change.merge_walls', { a: fmt(op.ids[0]), b: fmt(op.ids[1]) });
         case 'align_walls': return t('ai.change.align_walls.' + op.side, { ids: idsText(op.ids), to: fmt(op.to) });
@@ -1605,10 +1740,23 @@
           const extra = [op.type !== null && op.type !== undefined ? t('ai.change.create_coverings.type', { type: fmt(op.type) }) : '',
             op.thickness !== null && op.thickness !== undefined ? t('ai.change.create_coverings.thickness', { thickness: fmt(op.thickness) }) : '',
             op.height !== null && op.height !== undefined ? t(kind === 'CEILING' ? 'ai.change.create_coverings.ceiling_height' : 'ai.change.create_coverings.height', { height: fmt(op.height) }) : '',
-            op.side ? t('ai.change.create_coverings.' + op.side) : ''];
+            op.side ? t('ai.change.create_coverings.' + op.side) : '',
+            op.base !== undefined && op.top !== undefined ? t('ai.change.create_coverings.levels', { base: fmt(op.base), top: fmt(op.top) })
+              : op.base !== undefined ? t('ai.change.create_coverings.from', { base: fmt(op.base) }) : op.top !== undefined ? t('ai.change.create_coverings.up_to', { top: fmt(op.top) }) : ''];
           return t('ai.change.create_coverings', { refs: (op.refs || []).join(', '), kind: t(kind ? 'ai.change.create_coverings.' + kind : 'ai.change.create_coverings.typed'),
             name: op.name ? ' ' + op.name : '', ids: idsText(op.ids) }) + extra.join('');
         }
+        case 'create_slab_opening': {
+          const shape = op.outline ? t('ai.change.create_slab_opening.outline', { n: String(op.outline.length) })
+            : t('ai.change.create_slab_opening.rectangle', { width: fmt(op.width), length: fmt(op.length), x: fmt(op.at[0]), y: fmt(op.at[1]) });
+          const args = { ref: op.ref || '', name: op.name ? ' ' + op.name : '', slab: fmt(op.slab_id), shape };
+          return op.depth !== null && op.depth !== undefined
+            ? t('ai.change.create_slab_opening.recess.' + (op.side === 'bottom' ? 'bottom' : 'top'), Object.assign(args, { depth: fmt(op.depth) }))
+            : t('ai.change.create_slab_opening', args);
+        }
+        case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
+        case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),
+          x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
         default: return String(op.tool);
       }
     }
@@ -1627,6 +1775,7 @@
         if (Array.isArray(o.ids)) o.ids = o.ids.map(swap);
         if (o.wall_id !== undefined && o.wall_id !== null) o.wall_id = swap(o.wall_id);
         if (o.roof_id !== undefined && o.roof_id !== null) o.roof_id = swap(o.roof_id);  // create_dormer's roof
+        if (o.slab_id !== undefined && o.slab_id !== null) o.slab_id = swap(o.slab_id);  // create_slab_opening's slab
         if (o.id !== undefined && o.id !== null) o.id = swap(o.id);  // edit_element's element
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's

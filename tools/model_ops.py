@@ -74,7 +74,10 @@ SV = {
     "create_assembly": "Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor.",
     "array_elements": "Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd.",
     "remove_assembly": "Löser upp sammansättningar och lägger tillbaka deras delar i våningen.",
-    "create_coverings": "Ger rum golvbeläggning eller innertak, eller väggars utsida fasadbeklädnad (IfcCovering).",
+    "create_coverings": "Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller membran (IfcCovering).",
+    "create_slab_opening": "Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement).",
+    "define_type_from_element": "Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ).",
+    "create_separation_line": "Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement).",
 }
 WORDS = {
     "sv": {

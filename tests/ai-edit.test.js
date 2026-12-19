@@ -36,6 +36,8 @@
   }
   const SKIPPED = 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
   const near = (a, b, eps = 1e-6) => typeof a === 'number' && Math.abs(a - b) <= eps;
+  /** A 6 × 8 m room of the box inside the walls' faces (B-145, core 1.33.0): half of YV1 (0.3 m) and of IV1 (0.095 m) off its width, YV1 off its depth. */
+  const INSIDE = (6 - 0.15 - 0.095 / 2) * 7.7;
   const layer = (material, thickness, category, role) => ({ material, thickness, category, role });
   /** Every field of edit_element null, as a provider in strict mode sends it. */
   const BLANK = { id: null, name: null, start: null, end: null, thickness: null, height: null, type: null, outline: null, offset: null, width: null, sill: null, pitch: null, overhang: null, base: null };
@@ -470,7 +472,7 @@
     const notes = away.report.notes || [];
     for (const name of ['Sovrum', 'Vardagsrum']) {
       assert.ok(notes.some((n) => n.includes(`'${name}' keeps its outline and quantities`) && n.includes('no longer enclose a room')), name + ' is noted: ' + JSON.stringify(notes));
-      assert.ok(f.spaces[name].guid === was.spaces[name].guid && near(f.spaces[name].area, 48), name + ' keeps its outline: ' + JSON.stringify(f.spaces[name]));
+      assert.ok(f.spaces[name].guid === was.spaces[name].guid && near(f.spaces[name].area, INSIDE), name + ' keeps its outline: ' + JSON.stringify(f.spaces[name]));
       sameQto(assert, f.spaces[name].qto, was.spaces[name].qto, name);
     }
     assert.deepEqual(f.spaces['Sovrum'].bounds, was.spaces['Sovrum'].bounds.filter((b) => b[1] !== 'Syd' && b[1] !== 'Dörr'), 'the west room loses its boundaries to Syd and its door');
@@ -492,7 +494,7 @@
     assert.ok(g.others['IfcDoor Dörr'].in_opening && near(g.others['IfcDoor Dörr'].at[1], 0), 'the door back in its opening');
     for (const name of ['Sovrum', 'Vardagsrum']) {
       assert.deepEqual(g.spaces[name].bounds, was.spaces[name].bounds, name + ' bounded as before');
-      assert.ok(g.spaces[name].guid === was.spaces[name].guid && near(g.spaces[name].area, 48), name + ' with its GlobalId and outline');
+      assert.ok(g.spaces[name].guid === was.spaces[name].guid && near(g.spaces[name].area, INSIDE), name + ' with its GlobalId and outline');
       sameQto(assert, g.spaces[name].qto, was.spaces[name].qto, name);
     }
     const topology = back.report.topology && back.report.topology[0];
@@ -503,11 +505,13 @@
   test('ai edit: Python fits the rooms to an inner wall moved by transform_elements or edit_element, keeping their GlobalIds, with their quantities made anew', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid, facts: was } = await buildRooms();
-    const band = 0.15 + 0.095 / 2;  // half of YV1 outside and of IV1 at Mitt
+    // Each room reaches the walls' inner faces (B-145, core 1.33.0): half of YV1 outside and of IV1 at Mitt off its width, YV1 off its depth.
+    const band = 0.15 + 0.095 / 2;
     const expect = (f, name, width, label) => {
       const s = f.spaces[name]; const q = s.qto;
-      assert.ok(s.guid === was.spaces[name].guid && near(s.area, width * 8), label + ': ' + name + ' fitted, with its GlobalId: ' + JSON.stringify(s));
-      assert.ok(near(q.GrossFloorArea, width * 8) && near(q.NetFloorArea, (width - band) * 7.7) && near(q.GrossPerimeter, 2 * (width + 8)) && near(q.GrossVolume, width * 8 * 3) && near(q.Height, 3), label + ': ' + name + '\'s quantities: ' + JSON.stringify(q));
+      const inside = (width - band) * 7.7;
+      assert.ok(s.guid === was.spaces[name].guid && near(s.area, inside), label + ': ' + name + ' fitted to the faces, with its GlobalId: ' + JSON.stringify(s));
+      assert.ok(near(q.GrossFloorArea, inside) && near(q.NetFloorArea, inside) && near(q.GrossPerimeter, 2 * (width - band + 7.7)) && near(q.GrossVolume, inside * 3) && near(q.Height, 3), label + ': ' + name + '\'s quantities: ' + JSON.stringify(q));
       assert.deepEqual(s.bounds, was.spaces[name].bounds, label + ': ' + name + ' bounded by the same walls, doors and windows');
     };
     for (const [label, step, west] of [['transform_elements', ['transform_elements', { ids: [guid['IfcWall Mitt']], dx: -1, dy: 0, dz: 0 }], 5],
