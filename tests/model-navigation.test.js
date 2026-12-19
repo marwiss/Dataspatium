@@ -608,7 +608,7 @@
       const listed = () => Array.from(right.querySelectorAll('[data-model-stack] [data-model-stack-element]')).map((li) => Number(li.getAttribute('data-model-stack-element')));
       const ticked = () => Array.from(right.querySelectorAll('[data-model-stack] [data-model-stack-element]')).filter((li) => /** @type {any} */ (li.querySelector('input')).checked).map((li) => Number(li.getAttribute('data-model-stack-element')));
       await waitFor(() => stack() && stack().getAttribute('data-model-stack') === '0', 5000, 'the list, empty');
-      assert.ok(stack().textContent.includes(t('model.stack.empty')), 'how to fill it');
+      assert.ok(stack().textContent.includes(t('model.stack.empty.short')) && stack().getAttribute('title') === t('model.stack.empty'), 'one short line, how to fill it in its tip (B-151)');
       for (const tool of ['select', 'selectBox', 'selectMany', 'deselect']) assert.ok(root.querySelector(`[data-view-tool="${tool}"]`), 'the view bar has ' + tool);
       /** @type {any} */ (cube.querySelector('[data-view="top"]')).click();
       await wait(300);

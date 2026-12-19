@@ -5793,6 +5793,7 @@
     'plan.select.clear.hint': 'No areas are chosen',
     'plan.select.more': 'and {n} more',
     'model.stack.empty': 'Click in the 3D view with Choose, or drag a rectangle with Choose with a rectangle. Everything under the point or in the rectangle, through the whole model, is listed here, what lies nearest you first.',
+    'model.stack.empty.short': 'Click in the view to choose an element.',
     'model.stack.hint': 'What lies nearest you comes first. Tick to choose and untick to let go.',
     'model.select.box.on': 'Drag a rectangle in the 3D view. Esc cancels.',
     'model.select.many.on': 'Mark several is on: click an element to add it or take it away.',

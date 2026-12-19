@@ -12877,6 +12877,7 @@
     'plan.select.clear.hint': 'Inga områden är valda',
     'plan.select.more': 'och {n} till',
     'model.stack.empty': 'Klicka i 3D-vyn med Markera, eller dra en rektangel med Markera med rektangel. Allt som ligger under punkten eller i rektangeln, genom hela modellen, listas här, det som ligger närmast dig först.',
+    'model.stack.empty.short': 'Klicka i vyn för att välja en byggdel.',
     'model.stack.hint': 'Det som ligger närmast dig står först. Kryssa i för att markera och kryssa ur för att avmarkera.',
     'model.select.box.on': 'Dra en rektangel i 3D-vyn. Esc avbryter.',
     'model.select.many.on': 'Markera flera är på: klicka på ett element för att lägga till det eller ta bort det.',

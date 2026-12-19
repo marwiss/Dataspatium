@@ -1351,7 +1351,7 @@
        */
       async function stackPart() {
         const all = s.stack.concat(s.picked.filter((id) => !s.stack.some((x) => x.id === id)).map((id) => ({ id, point: null })));
-        if (!all.length) return h('p', { class: 'dm-help dm-small', 'data-model-stack': '0', text: t('model.stack.empty') });
+        if (!all.length) return h('p', { class: 'dm-help dm-small', 'data-model-stack': '0', title: t('model.stack.empty'), text: t('model.stack.empty.short') });
         const list = (handle ? handle.nearestFirst(all) : all).slice(0, 200);
         const missing = list.map((x) => x.id).filter((id) => !s.names.has(id));
         if (missing.length) {

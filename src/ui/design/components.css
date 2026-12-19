@@ -454,6 +454,11 @@ dm-view-bar[data-sides] { flex-wrap: nowrap; }
 .dm-model-ai-row { justify-content: flex-start; }
 .dm-model-tool-dock { flex: none; max-height: var(--dm-tool-dock-max-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
 .dm-model-tool-dock[hidden] { display: none; }
+/* In the small panel the fields stand side by side, each with its label before it, so the view keeps most of its height. */
+.dm-model-tool-dock .dm-model-tool-fields { flex-direction: row; flex-wrap: wrap; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
+.dm-model-tool-dock .dm-model-tool-fields > :is(dm-input, dm-select)[inline] { grid-template-columns: auto minmax(0, auto); column-gap: var(--dm-s-2); align-items: center; }
+.dm-model-tool-dock .dm-model-tool-heading { margin: 0; }
+.dm-model-tool-dock [data-model-tools-creates] { display: none; }
 @media (max-width: 759px), (any-pointer: coarse) { .dm-model-tool-dock :is(dm-button, dm-menu-button) > button, .dm-model-tool-dock .dm-field { min-height: 44px; } }
 /* The 3D view while a modelling tool takes the clicks (ui/bearbeta/model-tools). */
 canvas[data-drawing] { cursor: crosshair; }
