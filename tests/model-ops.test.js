@@ -51,21 +51,27 @@
     const conformance = D.require('tests/fixtures/conformance');
     const json = JSON.parse(await D.assets.loadText(CATALOGUE_FILE));
     const cs = writeTools.create('model-ops');
-    // Catalogue 1.30.0's cut_terrain examples name the terrains new-31 and new-32, which in this order are coverings; its
-    // create_terrain examples make them new-42 and new-43. The write tools refuse a covering as a terrain, as the core does, so the
-    // two are named by the terrains' refs here, in the call and in the operation alike, until the catalogue names them so.
-    const TERRAIN_REFS = { 'new-31': 'new-42', 'new-32': 'new-43' };
-    const renamed = (name, x) => (name === 'cut_terrain' && TERRAIN_REFS[x.id] ? Object.assign({}, x, { id: TERRAIN_REFS[x.id] }) : x);
-    const examples = json.operations.flatMap((op) => op.examples.map((example) => ({ name: op.name,
-      example: { tool: renamed(op.name, example.tool), operation: renamed(op.name, example.operation) } })));
+    // The catalogue's rule for its examples (conventions.examples, ifc-model-ops's check_catalogue.in_change_set): an example that
+    // names an element of another model by its GlobalId or STEP id (in id, ids, wall_id, slab_id, to or items' id), takes a type from
+    // a library, or makes rooms is not of the examples' change set, and its refs are not counted. Such an example is called on a
+    // copy of the change set as it stands, so that the refs it names are there but the refs it gives are not kept.
+    const REF = /^new-[1-9]\d*$/;
+    const inChangeSet = (o) => {
+      const named = ['id', 'wall_id', 'slab_id', 'to'].map((k) => o[k]).concat(o.ids || [], (o.items || []).filter((x) => x && typeof x === 'object').map((x) => x.id));
+      return !(o.tool === 'create_spaces' || (o.library !== undefined && o.library !== null) || named.some((n) => n !== undefined && n !== null && !REF.test(String(n))));
+    };
+    const examples = json.operations.flatMap((op) => op.examples.map((example) => ({ name: op.name, example })));
+    const steps = [];
     for (const [i, { name, example }] of examples.entries()) {
-      const out = writeTools.call(cs, name, JSON.parse(JSON.stringify(example.tool)));
-      assert.ok(!out.error, `example ${i + 1} (${name}): ${out.error}`);
+      const own = inChangeSet(example.operation);
+      const target = own ? cs : Object.assign({}, cs, { ops: cs.ops.slice() });
+      const out = writeTools.call(target, name, JSON.parse(JSON.stringify(example.tool)));
+      assert.ok(!out.error, `example ${i + 1} (${name}${own ? '' : ', not of the change set'}): ${out.error}`);
+      steps.push(writeTools.toWheel(target)[target.ops.length - 1]);
     }
+    assert.ok(cs.ops.length < examples.length, 'some examples are not of the change set');
     // The words the wheel gives the parts and rooms are in the person's language, the catalogue's in English.
     const words = (op) => { const o = { ...op }; for (const key of ['part_names', 'default_name']) if (key in o) o[key] = typeof o[key]; return o; };
-    const steps = writeTools.toWheel(cs);
-    assert.equal(steps.length, examples.length);
     for (const [i, { name, example }] of examples.entries()) assert.deepEqual(conformance.canon(words(steps[i])), conformance.canon(words(example.operation)), `example ${i + 1} (${name})`);
   });
 
