@@ -36,12 +36,16 @@
     }
 
     /** @type {Map<string, string[]>} */ const own = new Map();
-    /** Settings of the app that the tests of the file being loaded change: when its last test has run each is as it was before the first. @param {...string} keys */
+    /** Settings of the app, or in the browser's storage (`dataspatium.…`), that the tests of the file being loaded change: when its last test has run each is as it was before the first. @param {...string} keys */
     function restores(...keys) { own.set(loadingFile, (own.get(loadingFile) || []).concat(keys)); }
     /** @param {string} file @param {Map<string, string>} was what `around` told of the settings before the file */
     async function putBack(file, was) {
       const table = (await D.require('platform/storage/idb').open()).settings;
-      for (const key of own.get(file) || []) { const before = was.get('app ' + key); const now = await table.get(key); if (before === undefined) { if (now) await table.delete(key); } else if (JSON.stringify(now) !== before) await table.put(JSON.parse(before)); }
+      for (const key of own.get(file) || []) {
+        // The browser's own storage, for what must be known before the app's is open (the look): a test that puts back the value the app answers writes the default where there was nothing.
+        if (key.startsWith('dataspatium.')) { const old = was.get(key); if (old === undefined) localStorage.removeItem(key); else localStorage.setItem(key, old); continue; }
+        const before = was.get('app ' + key); const now = await table.get(key); if (before === undefined) { if (now) await table.delete(key); } else if (JSON.stringify(now) !== before) await table.put(JSON.parse(before));
+      }
     }
 
     /** @param {string} file the file tests/start.js loads next; the tests it registers belong to it. */

@@ -157,10 +157,14 @@
       if (drawn.left.length) r.plan.leverans.varningar = r.plan.leverans.varningar.concat(drawn.left.map((x) => shown(x.fil) + ': ' + D.t('plan.xplanarchive.left.' + x.why)));
       if (drawn.made.length && r.plan.anteckning === D.t('plan.xplan.outline')) r.plan.anteckning = D.t('plan.xplan.outline.sheet');
       const original = { name: r.at, kind: 'original', type: KINDS.gml, bytes: new Uint8Array(await r.planFile.arrayBuffer()) };
+      // The archive itself too, byte for byte, so that the plan can leave as it came (io/export `plan-original`, B-405).
+      const whole = file.size <= LIMITS.file;
+      if (!whole) r.plan.leverans.varningar = r.plan.leverans.varningar.concat(shown(file.name) + ': ' + D.t('plan.xplanarchive.left.whole'));
+      const files = [original].concat(r.kept, whole ? [{ name: String(file.name), kind: D.require('data/dataset-files').ARCHIVE, type: 'application/zip', bytes: file }] : []);
       const rasters = drawn.made.map((x) => x.id); let made;
       try {
         made = await dpImp.createPlanDataset(r.plan, r.rows, name || r.plan.namn || String(file.name).replace(/\.zip$/i, ''),
-          { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'xplan-archive', planFormat: r.plan.format }, [original].concat(r.kept));
+          { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'xplan-archive', planFormat: r.plan.format, archive: whole }, files);
       } catch (err) { for (const id of rasters) await D.require('data/datasets').remove(id); throw err; }
       if (rasters.length) await show(made.id, rasters);
       return made;

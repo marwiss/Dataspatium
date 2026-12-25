@@ -98,7 +98,7 @@
     };
     /**
      * The scope of everything national in the app's own code, by the name the modes ask with: `card:` a card in Kontrollera (its
-     * data-card), `view:` a part of a view in Bearbeta, `place:` a part of Placera på
+     * data-card), `format:` a format in Inhämta's lists (io/formats), `view:` a part of a view in Bearbeta, `place:` a part of Placera på
      * kartan, `process:` a process of the process guide, `new:` a form of Ny datamängd, `template:` a built-in document template and
      * `ai:` a tool the AI is offered. A scope `rules:<subject>.<figure>` is every country that has the figure in the register
      * (data/rulesets), so that a tool opens for a country when its rules come there. An entry the table does not name is international. Laws and rules follow the package; a check
@@ -113,6 +113,8 @@
       // The control plan and its points have no row: every country keeps them, without what only Swedish law asks (P-1642, ui/kinds/control-plan).
       // Bearbeta: the building right meter, the page for the neighbours' hearing.
       'view:plan-meter': 'SE', 'view:hearing': 'SE',
+      // Inhämta: a country's own format in the lists of formats. A file in it is still recognised and read (F593 a).
+      'format:xplanarchive': 'DE',
       // Placera på kartan: Hämta ur planen reads the place from a Swedish detailed plan of the workspace.
       'place:from-plan': 'SE',
       // Hantera: the process guide's processes, Ny översiktsplan and Ny detaljplan.

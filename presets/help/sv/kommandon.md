@@ -659,7 +659,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
 
 Svar: `done`, `files`, `problems`.
 

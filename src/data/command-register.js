@@ -437,7 +437,7 @@
       "writes": true,
       "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
       "description": "Writes a dataset as a file.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite"], "description": "file format"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)"}}, "required": ["dataset", "format"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"dataset": "Befolkning", "format": "xlsx"},
       "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "flow:export"]

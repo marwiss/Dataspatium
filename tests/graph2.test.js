@@ -10,6 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const olh = D.require('tests/ol-helpers');
   const graph = D.require('data/graph');
   const cypher = D.require('analysis/cypher');

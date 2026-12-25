@@ -659,7 +659,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`.
+- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
 
 Answer: `done`, `files`, `problems`.
 
