@@ -97,8 +97,8 @@
       // The maps among the commands (DS-27) and the BCF topics (DS-39); the charts, the documents and the CDE's files stay in Dokument.
       'cmd:create_map': 'map.view', 'cmd:add_map_layer': 'map.view',
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
-      'cmd:model_operations': 'kind.model', 'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
-      'cmd:cde_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_comment': 'cde.bcf',
+      'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
+      'cmd:cde_list_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_add_comment': 'cde.bcf',
       // BCF files (bcf, bcfzip) are read by the BCF client only (DS-38).
       'import:bcf': 'cde.bcf',
       'family:geodata': 'source.geodata', 'family:geoportal': 'source.geodata',

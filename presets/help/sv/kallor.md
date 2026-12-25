@@ -168,7 +168,8 @@ Program på datorn kan köra appens kommandon genom bryggan: samma kommandon som
 datamängder, åtgärder i Bearbeta, export, R, Python, flöden). Det är av vid varje start och kräver två steg: starta bryggan med
 `--allow-commands` (`-AllowCommands`) och slå på **Låt program på datorn styra appen via bryggan** under *Internetåtkomst* i Hantera,
 där du bekräftar en gång för sessionen. Kommandon som bara läser körs direkt; allt som ändrar något visas i en dialog med kommandot och
-dess argument och körs bara om du godkänner det. Statusraden visar en terminalikon medan styrningen är på.
+dess argument och körs bara om du godkänner det. Ett ärende eller en kommentar till en server går därefter genom granskningen före
+delning, om texten har personuppgifter. Statusraden visar en terminalikon medan styrningen är på.
 
 Kommandoraden `tools/dataspatium.py` (Python 3, standardbiblioteket) använder bryggans adress och token (`--bridge` och `--token`, eller
 `DATASPATIUM_BRIDGE` och `DATASPATIUM_TOKEN`):
@@ -190,8 +191,8 @@ godkänt eller det gått fem minuter.
 `python tools/check_bridge.py` prövar kön, kommandoraden och MCP utan webbläsare.
 
 Ett AI-program på datorn kan på samma sätt modellera i en byggnadsmodell (IFC) med samma operationer som AI-panelen och Python i
-appen ([Modelloperationer](modelloperationer.md)): `model_operations` listar operationerna och läsverktygen och ger var och ens
-parametrar, `query_model` läser modellen (översikten, våningarna, elementen, platsens regler, prövningen mot detaljplanen och
+appen ([Modelloperationer](modelloperationer.md)): `list_operations` med `group` `model` listar operationerna och läsverktygen, `describe_operation` ger var
+och ens parametrar, `query_model` läser modellen (översikten, våningarna, elementen, platsens regler, prövningen mot detaljplanen och
 reglerna), `check_model_changes` prövar steg utan att ändra något och `change_model` lägger in dem som ett ändringsset. Du ser stegen
 i dialogen och godkänner dem; appen prövar dem först på en kopia och lägger bara in dem när schemakontrollen inte hittar några fel,
 som ett steg i receptet som du kan ångra, med samma GlobalId som i prövningen. Inget av det når nätet: läsverktygen som frågar en

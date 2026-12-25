@@ -30,15 +30,12 @@ A flow can choose its way by what earlier steps gave. Give a step a *Name of the
 commands the AI in the app uses too, with the arguments as JSON. If the step is called `count` and runs `run_sql` with
 `{"dataset": "Population", "sql": "select count(*) from data"}`, the number is `count.rows[0][0]`.
 
-The commands that only read are `list_datasets`, `describe_dataset`, `read_rows`, `column_stats`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. The ones that change something or make files are `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `list_to_dataset`, `render_chart`, `dashboard_html`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` runs only
-one statement that reads.
-
-More commands (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` and `make_document` make charts, maps and
-documents from scratch (the document becomes a file fetched like the others); `list_cde_sources`, `cde_projects`, `cde_topics` and
-`cde_files` read from an OpenCDE source signed in under Import, and `cde_create_topic`, `cde_comment` and `cde_fetch_file` write topics
-and comments and fetch files after approval. Graphs are edited with `apply_operation` and the operations `graph_add_node`,
+All commands, with their arguments, answers and examples, are in [Commands](kommandon.md), which is written from the app's register. `run_sql` runs only a statement that reads. What a command makes into a file is fetched like other files, and the commands that begin with `cde_` go to an OpenCDE source signed in under Import.
+What `cde_create_topic` and `cde_add_comment` write goes through the
+[review before sharing](dela.md#review-before-sharing) first: when it holds e-mail addresses, phone or identity numbers the app asks whether to
+mask them, also in a flow you run by hand, and Cancel sends nothing. Graphs are edited with `apply_operation` and the operations `graph_add_node`,
 `graph_set_node`, `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` and `graph_merge_nodes`.
-Building models are read with `model_operations`, `query_model` and `check_model_changes` and changed with `change_model`, with the
+Building models are read with `list_operations`, `query_model` and `check_model_changes` and changed with `change_model`, with the
 modelling operations (see [Controlling the app from outside](kallor.md#controlling-the-app-from-outside)); a flow at start never changes a model.
 
 | Step | How it works |
