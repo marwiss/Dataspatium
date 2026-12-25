@@ -21,7 +21,10 @@
   const sentTo = async (g) => { await g.show(x.ds, 'dela'); await g.press('Till CDE'); await wait(800); };
 
   step('Skicka, sedan Skicka som nytt dokument', async (assert, g) => {
-    await world(); await sentTo(g); g.say('Till CDE: ' + g.read().slice(0, 700)); const first = await waitFor(() => g.seen('.dm-center [data-cde-send]')[0], 20000, 'the button; ' + g.read()); assert.equal(await g.at(first.querySelector('button') || first), ''); await through(g, () => x.world.versions.length === 1, 60000, 'sent'); await wait(1500); g.say('after: ' + g.read().slice(0, 900));
+    await world(); await sentTo(g); g.say('Till CDE: ' + g.read().slice(0, 700)); const first = await waitFor(() => g.seen('.dm-center [data-cde-send]')[0], 20000, 'the button; ' + g.read());
+    // The reminder of a backup, as it comes when the workspace has gone long without one: it is in no one's way, or can be closed.
+    D.require('ui/overlays').toast.show(D.t('backup.due.never'), { kind: 'warn', timeout: 15000, reminder: true, action: { label: D.t('backup.now'), onClick: () => {} } }); await wait(300);
+    assert.equal(await g.at(first.querySelector('button') || first), ''); await through(g, () => x.world.versions.length === 1, 60000, 'sent'); await wait(1500); g.say('after: ' + g.read().slice(0, 900));
     const files = () => x.world.requests.filter((r) => /upload-documents$/.test(r.url)).map((r) => JSON.parse(String(r.body)).files[0]); const n = files().length; if (!g.names().includes('Skicka som nytt dokument')) await sentTo(g); await g.press('Skicka som nytt dokument', { ms: 20000 }); await through(g, () => files().length > n, 40000, 'the new document'); await wait(2500); const last = files().pop(); g.say('the server got: ' + JSON.stringify(last)); assert.ok(!last.document_id, 'no document named: ' + JSON.stringify(last)); return `versions ${x.world.versions.length}; ${g.read('.dm-toast')}`;
   }, 180000);
   step('Gå tillbaka till version', async (assert, g) => {
