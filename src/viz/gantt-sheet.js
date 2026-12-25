@@ -86,7 +86,7 @@
       ctx.strokeStyle = GRID; ctx.lineWidth = 0.13; rows.forEach((_r, i) => line(x0, y0 + HEAD + (i + 1) * ROW, right, y0 + HEAD + (i + 1) * ROW)); line(from, y0, from, bottom);
       ctx.strokeStyle = INK;
       rows.forEach(({ task: k, depth }, i) => {
-        const bold = k.children.length > 0; const x = x0 + 1 + Math.min(depth, 10) * INDENT; const [s, e] = days(k); const label = [k.identification, k.name || (k.identification ? '' : '#' + k.id)].filter(Boolean).join(' ');
+        const bold = k.children.length > 0; const x = x0 + 1 + Math.min(depth, 10) * INDENT; const [s, e] = days(k); const label = schedule.labelOf(k);
         words([[cut(label, x0 + names - x - 2, bold), x], [s === null ? '' : schedule.textOf(s), x0 + names], [e === null ? '' : schedule.textOf(e), x0 + names + DATE]], i + 1, bold, 'TD');
       });
       ctx.textAlign = 'left';

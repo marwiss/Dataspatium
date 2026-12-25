@@ -37,6 +37,11 @@
     /** A chart's axis of weeks: a date at each Monday, where the week's bar begins (every second and so on when they are many), the outermost within the chart. @param {{monday: number}[]} weeks */
     const weekAxis = (weeks) => ({ title: null, labelOverlap: true, labelFlush: 30, format: '%Y-%m-%d', values: weeks.filter((_w, i) => i % Math.ceil(weeks.length / 24) === 0).map((w) => textOf(w.monday)) });
 
+    /** The identification of a task as a person reads it: a GlobalId, which the logbook marks its events with, says nothing and is left out (P-2608). @param {any} task @returns {string} */
+    const codeOf = (task) => { const s = String(task.identification || '').trim(); return /^[0-3][0-9A-Za-z_$]{21}$/.test(s) ? '' : s; };
+    /** What a task is called in every list: its identification and its name, else its number. @param {any} task */
+    const labelOf = (task) => [codeOf(task), task.name].filter(Boolean).join(' ') || '#' + task.id;
+
     /**
      * @typedef {{id: number, guid: string, name: string, identification: string, type: string, status: string, milestone: boolean, critical: boolean, completion: number|null, statusDay: number|null,
      *   timeId: number|null, times: {start: string, finish: string, duration: string, work: boolean}, float: {free: string, total: string}, start: number|null, finish: number|null, actualStart: number|null, actualFinish: number|null,
@@ -227,11 +232,11 @@
     function tableOf(model, schedule, t) {
       const columns = [['niva', 'integer'], ['beteckning', 'text'], ['namn', 'text'], ['typ', 'text'], ['start', 'date'], ['slut', 'date'], ['dagar', 'integer'], ['fardigt', 'real'], ['efter', 'text'], ['element', 'integer'], ['guid', 'text'], ['verklig_start', 'date'], ['verkligt_slut', 'date']]
         .map(([name, type]) => ({ name, type, label: t('schedule4d.col.' + name) }));
-      const label = (id) => { const k = /** @type {Task} */ (model.tasks.get(id)); return k.identification || k.name || '#' + id; };
+      const label = (id) => { const k = /** @type {Task} */ (model.tasks.get(id)); return codeOf(k) || k.name || '#' + id; };
       const rows = rowsOf(model, schedule).map(({ task: k, depth }) => [depth + 1, k.identification || null, k.name || null, k.type || null, k.start === null ? null : textOf(k.start), k.finish === null ? null : textOf(k.finish),
         k.start === null || k.finish === null ? null : k.finish - k.start + 1, k.completion, k.after.map((x) => label(x.id)).join(', ') || null, k.elements.length, k.guid || null, k.actualStart === null ? null : textOf(k.actualStart), k.actualFinish === null ? null : textOf(k.actualFinish)]);
       return { columns, rows };
     }
-    return { WHAT, workOf, dayOf, textOf, weekAxis, read, load, rowsOf, spanOf, lives, on, changesOf, ticks, timeStep, tableOf };
+    return { WHAT, codeOf, labelOf, workOf, dayOf, textOf, weekAxis, read, load, rowsOf, spanOf, lives, on, changesOf, ticks, timeStep, tableOf };
   });
 })();

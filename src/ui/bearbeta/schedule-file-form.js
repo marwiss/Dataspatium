@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/schedule-file-form', ['ui/base', 'ui/basic', 'ui/overlays', 'platform/files', 'io/schedule-files', 'data/schedule-import'], (base, basic, overlays, files, formats, importer) => {
+  D.define('ui/bearbeta/schedule-file-form', ['ui/base', 'ui/basic', 'ui/overlays', 'platform/files', 'io/schedule-files', 'data/schedule-import', 'data/model-schedule'], (base, basic, overlays, files, formats, importer, schedule) => {
     const { h, t, i18n, replace } = base;
     /** What a file has that is told, in the order it is told. */
     const NOTES = ['dates', 'rounded', 'percent', 'external', 'outside', 'inside', 'circle', 'unnamed'];
@@ -59,7 +59,7 @@
         const notes = NOTES.filter((k) => p.notes[k]).map((k) => t('schedulefile.note.' + k, { n: p.notes[k] }));
         if (d.twice) notes.push(t('schedulefile.note.twice', { n: d.twice }));
         if (d.total > d.steps.length) notes.unshift(t('schedulefile.note.room', { n: n(d.steps.length), total: n(d.total) }));
-        const gone = d.gone.slice(0, NAMES).map((k) => [k.identification, k.name].filter(Boolean).join(' ') || '#' + k.id);
+        const gone = d.gone.slice(0, NAMES).map(schedule.labelOf);
         return [h('p', { class: 'dm-small', 'data-schedule-file-diff': String(d.total), 'aria-live': 'polite', text: parts.length ? parts.join(', ') : t('schedulefile.diff.none') }),
           notes.length ? h('ul', { class: 'dm-help dm-small', 'data-schedule-file-notes': String(notes.length) }, notes.map((x) => h('li', { text: x }))) : null,
           d.gone.length ? h('p', { class: 'dm-help dm-small', 'data-schedule-file-gone': String(d.gone.length), text: t('schedulefile.gone', { n: d.gone.length, names: gone.join(', ') + (d.gone.length > NAMES ? ' …' : '') }) }) : null];

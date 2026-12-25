@@ -494,7 +494,7 @@
      * The model's phases of the work (IfcTask, as ifc-model-ops' create_phase writes them or another program does) with the elements
      * each operates on: those of its IfcRelAssignsToProcess, those that have it as an output (IfcRelAssignsToProduct, as Bonsai writes
      * them) and those of the tasks nested in it (IfcRelNests), by STEP id. Read from the entity table, without Python.
-     * @param {string} id @returns {Promise<Array<{id: number, name: string, identification: string, type: string, ids: number[]}>>}
+     * @param {string} id @returns {Promise<Array<{id: number, name: string, identification: string, type: string, ids: number[]}>>} identification: '' for a GlobalId, which says nothing
      */
     async function phasesOf(id) {
       let tasks = await entitiesOf(id, 'IFCTASK');
@@ -516,7 +516,7 @@
         const ids = new Set();
         for (const k of all(x.id) || []) for (const e of own.get(k) || []) ids.add(e);
         const type = x.args[12];
-        return { id: x.id, name: textOf(x.args[2]), identification: textOf(x.args[5]), type: type && type.e ? String(type.e) : '', ids: Array.from(ids) };
+        return { id: x.id, name: textOf(x.args[2]), identification: /^[0-3][0-9A-Za-z_$]{21}$/.test(textOf(x.args[5])) ? '' : textOf(x.args[5]), type: type && type.e ? String(type.e) : '', ids: Array.from(ids) };
       }).filter((x) => x.name);
     }
     /** The elements of the phases named, or null when none of them is in the model (then the drawing shows everything). */

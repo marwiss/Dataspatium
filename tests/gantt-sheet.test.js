@@ -17,6 +17,10 @@
     const doc = new DOMParser().parseFromString(got.pages[0], 'image/svg+xml'); assert.ok(!doc.querySelector('parsererror'), 'the names are escaped');
     const text = doc.documentElement.textContent; for (const x of ['A Grund', 'D Klart', '2026-01-05', '2026-01-16', 'Huset <1>', 'Bygget']) assert.ok(text.includes(x), x);
     assert.equal(doc.querySelectorAll('[data-tag="TD"]').length, 12, 'three cells a task');
+    // A GlobalId, which the logbook marks its events with, is no number to read: the name alone, in every list (P-2608).
+    const own = model.tasks.get(9010); const said = own.identification; const guid = '3_92431hAAhvJO0k9RGflX'; own.identification = guid;
+    assert.deepEqual([schedule.labelOf(own), schedule.labelOf({ id: 7, identification: 'A1', name: 'Grund' }), schedule.labelOf({ id: 7, identification: guid, name: '' }), schedule.codeOf({ identification: 'A1' })], [own.name, 'A1 Grund', '#7', 'A1']);
+    const sheet = (await sheets.sheetsOf(model, 9001, { name: 'Huset' })).pages[0]; assert.ok(sheet.includes(own.name) && !sheet.includes(guid), 'on the sheet'); assert.equal(own.identification, guid, 'the task keeps what the file says'); own.identification = said;
     // Many tasks go on to more sheets, and a larger paper holds more.
     const many = Object.assign({}, model, { tasks: new Map(model.tasks), schedules: [Object.assign({}, model.schedules[0], { roots: Array.from({ length: 200 }, (_x, i) => 20000 + i) })] });
     for (let i = 0; i < 200; i++) many.tasks.set(20000 + i, Object.assign({}, model.tasks.get(9010), { id: 20000 + i, name: 'Uppgift ' + i, after: [] }));

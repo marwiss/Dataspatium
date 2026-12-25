@@ -36,7 +36,7 @@
       const finalize = () => { for (const x of drawn) x.finalize(); drawn = []; };
       const number = (v) => i18n.formatNumber(Math.round(v));
       const money = (v) => (number(v) + ' ' + ((s.money && s.money.currency) || '')).trim();
-      const namesOf = (list) => list.slice(0, NAMES).map((k) => [k.identification, k.name].filter(Boolean).join(' ') || '#' + k.id).join(', ') + (list.length > NAMES ? ' …' : '');
+      const namesOf = (list) => list.slice(0, NAMES).map(schedule.labelOf).join(', ') + (list.length > NAMES ? ' …' : '');
 
       async function load() {
         const my = ++turn; s.loading = true; s.error = ''; render();

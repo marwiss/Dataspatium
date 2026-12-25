@@ -273,9 +273,9 @@
         const due = input('due', p.due, { type: 'date' });
         const link = p.taskRef;
         const task = /** @type {any} */ (h('dm-select', { label: t('controlplan.due.task'), 'data-control-field': 'task' }));
-        const { textOf } = rows.length ? D.require('data/model-schedule') : { textOf: String };
+        const { textOf, codeOf } = rows.length ? D.require('data/model-schedule') : { textOf: String, codeOf: () => '' };
         const day = (v) => (v === null ? '–' : textOf(v));
-        task.options = [{ value: '', label: t('controlplan.due.own') }].concat(rows.map((r) => ({ value: r.task.guid, label: `${'\u2003'.repeat(r.about ? 0 : r.depth)}${r.task.identification ? r.task.identification + ' ' : ''}${r.task.name || t('controlplan.due.unnamed')} (${day(r.task.start)} – ${day(r.task.finish)})${r.about ? ' · ' + t('controlplan.due.about') : ''}` })));
+        task.options = [{ value: '', label: t('controlplan.due.own') }].concat(rows.map((r) => ({ value: r.task.guid, label: `${'\u2003'.repeat(r.about ? 0 : r.depth)}${codeOf(r.task) ? codeOf(r.task) + ' ' : ''}${r.task.name || t('controlplan.due.unnamed')} (${day(r.task.start)} – ${day(r.task.finish)})${r.about ? ' · ' + t('controlplan.due.about') : ''}` })));
         task.value = link && rows.some((r) => r.task.guid === link.guid) ? link.guid : '';
         const at = /** @type {any} */ (h('dm-select', { label: t('controlplan.due.at'), 'data-control-field': 'at' }));
         at.options = ['start', 'finish'].map((v) => ({ value: v, label: t('controlplan.due.at.' + v) }));

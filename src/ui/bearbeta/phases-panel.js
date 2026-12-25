@@ -28,7 +28,7 @@
       const names = new Map(((facts && facts.schedules) || []).map((x) => [x.id, x.name || '']));
       // What has been done to the building, and its plans for waste and upkeep, are tasks too but no phases (data/log-events).
       const log = new Set(((facts && facts.schedules) || []).filter((x) => logEvents.roleOf(x)).map((x) => x.id));
-      const made = ((facts && facts.phases) || []).filter((p) => !log.has(p.schedule)).map((p) => ({ key: String(p.id), name: String(p.name || ''), identification: String(p.identification || ''), type: String(p.predefined_type || ''),
+      const made = ((facts && facts.phases) || []).filter((p) => !log.has(p.schedule)).map((p) => ({ key: String(p.id), name: String(p.name || ''), identification: D.require('data/model-schedule').codeOf(p), type: String(p.predefined_type || ''),
         start: String(p.start || ''), finish: String(p.finish || ''), schedule: String(names.get(p.schedule) || ''), elements: Array.isArray(p.elements) ? p.elements.length : 0, pending: false }));
       const pending = (ops || []).filter((op) => op && op.tool === 'create_phase' && op.ref).map((op) => ({ key: String(op.ref), name: String(op.name || ''), identification: String(op.identification || ''),
         type: String(op.predefined_type || ''), start: String(op.start || ''), finish: String(op.finish || ''), schedule: String(op.schedule || ''), elements: 0, pending: true }));
