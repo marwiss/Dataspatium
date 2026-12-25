@@ -66,7 +66,7 @@
       if (parsed.plans > 1) throw new Error(D.t(parsed.plan.slag === 'oversiktsplan' ? 'plan.err.many.fp' : 'plan.err.many', { n: parsed.plans }));
       // Many older plans are only their outline and a scanned map: said on the plan, so that an empty map is not read as a plan without rules.
       if (!parsed.rows.some((r) => r.objekttyp !== 'planomrade' && r.tema !== xplanFp.OUTLINE && r.geometri)) parsed.plan.anteckning = D.t('plan.xplan.outline');
-      return { format: parsed.plan.format, plan: parsed.plan, rows: parsed.rows };
+      return { format: parsed.plan.format, plan: parsed.plan, rows: parsed.rows, sheets: parsed.sheets };
     }
     const plainName = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');
     /** SOSI's and GML's names for what the GeoPackage reader (data/plan-nordic) looks for. */
