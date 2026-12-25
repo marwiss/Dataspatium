@@ -11,7 +11,7 @@
   D.define('data/open-in', ['data/kinds', 'platform/tier', 'data/layer-kind'], (kinds, tier, layerKind) => {
     /** The views a form is changed in. */ const DRAWN = ['model', 'plan', 'layers'];
     /** The store's keys that ask for a drawing tool or a panel that changes the form; the others ask to see something. */
-    const DRAWS = ['openModelBuild', 'openModelTool', 'openModelTypes', 'openModelGeoref', 'openModelPlace', 'openModelStrip', 'openModelApprovals', 'openModelIssues', 'openModelCompare', 'openModelFindings', 'openModelCoordination', 'openModelAi', 'openDrawing', 'openPlanAi', 'openMapAi', 'openPlanFacts'];
+    const DRAWS = ['openModelBuild', 'openModelTool', 'openModelTypes', 'openModelGeoref', 'openModelPlace', 'openModelStrip', 'openModelApprovals', 'openModelIssues', 'openModelCompare', 'openModelFindings', 'openModelCoordination', 'openModelAi', 'openModelObject', 'openDrawing', 'openPlanAi', 'openMapAi', 'openPlanFacts'];
     /** Those of them that open a panel in the inspector, which on a narrow window is a sheet and then stays open. */
     const BESIDE = ['openModelTypes', 'openModelGeoref', 'openModelPlace', 'openModelApprovals', 'openModelIssues', 'openModelCompare', 'openModelCoordination', 'openModelAi', 'openPlanAi', 'openMapAi', 'openPlanFacts'];
     /** @param {Record<string, any>} [extra] the store's keys that come with the dataset @returns {'draw'|'look'} */
