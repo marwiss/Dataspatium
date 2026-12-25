@@ -619,7 +619,7 @@
     const byId = new Map(list.map((s) => [s.id, s]));
     const slu = byId.get('slu-artdata-wfs');
     assert.ok(slu && slu.kind === 'wfs' && slu.url === 'https://sosgeo.artdata.slu.se/geoserver/SOS/ows' && !slu.key, 'the species WFS, without a key');
-    const langs = ['sv', 'en', 'da', 'nb', 'nn', 'fi', 'is'];
+    const langs = ['sv', 'en', 'da', 'de', 'nb', 'nn', 'fi', 'is'];
     const ngp = ['byggnad', 'strandskydd', 'kulturhistorisklamning', 'gransforfjallnaraskog'].map((d) => byId.get('lantmateriet-ngp-' + d));
     for (const s of [slu].concat(ngp)) {
       assert.ok(s, 'present');

@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the shared glossary (2.34): presets/i18n-shared.json is embedded, lists seven languages, and every value is what the app's own
+ * Tests for the shared glossary (2.34): presets/i18n-shared.json is embedded, lists the app's languages, and every value is what the app's own
  * translation says, so Dataregium can compare its files against it. Also the deep link that hands a server to Inhämta.
  */
 (function () {
@@ -10,10 +10,10 @@
   const { test } = D.require('tests/harness');
   const i18n = D.require('ui/i18n');
 
-  test('glossary: the shared glossary is embedded, complete in seven languages, and equal to the translations', async (assert) => {
+  test('glossary: the shared glossary is embedded, complete in every language, and equal to the translations', async (assert) => {
     const data = JSON.parse(await D.assets.loadText('presets/i18n-shared.json'));
-    assert.deepEqual(data.languages, ['sv', 'en', 'da', 'nb', 'nn', 'fi', 'is']);
-    // The dictionaries are loaded on demand; the comparison needs all seven, whatever ran before this test.
+    assert.deepEqual(data.languages, ['sv', 'en', 'da', 'de', 'nb', 'nn', 'fi', 'is']);
+    // The dictionaries are loaded on demand; the comparison needs them all, whatever ran before this test.
     for (const code of data.languages) assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
     const keys = Object.keys(data.keys);
     assert.ok(keys.length >= 40, 'keys: ' + keys.length);
