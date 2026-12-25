@@ -84,16 +84,18 @@
     return 'ok';
   }, 180000);
 
-  test('whole tables: a step that fails leaves the model as it was for all who read, and the dataset\'s file waits for the step (P-2597)', async (assert) => {
+  test('whole tables: a step that fails leaves the model as it was for all who read, and the dataset\'s file is whole in the middle of one (P-2597)', async (assert) => {
     const datasets = D.require('data/datasets'); const { id } = await imported('Avbruten'); const made = [id]; let slow = null;
     try {
       const all = await readers(id); slow = await slowly(id, () => text(AFTER), { fails: true });
       const { met, out } = await meanwhile(all, () => change(id).then(() => '', (/** @type {any} */ err) => String(err && err.message)));
       assert.ok(out.includes('avbrutet'), 'the step failed: ' + out); assert.ok(Object.values(met).every((seen) => seen.length > 0 && seen.every((n) => n === BEFORE)), JSON.stringify(met));
-      slow.back(); slow = await slowly(id, () => text(AFTER)); const step = change(id); while (!slow.writes()) await wait(10);
-      const bytes = await datasets.exportBytes(id); await step;
-      const copy = await datasets.importBytes(bytes, { name: 'Avbruten kopia' }); made.push(copy.id);
-      assert.equal(Number((await datasets.query(copy.id, { limit: 1000 })).filter((/** @type {any[]} */ r) => r.some(isWall)).length), AFTER, 'and holds the new model');
+      slow.back(); slow = await slowly(id, () => text(AFTER)); let ended = ''; const step = change(id).then(() => { ended = 'done'; }, (/** @type {any} */ err) => { ended = String(err && err.message); });
+      while (!slow.writes() && !ended) await wait(10);
+      assert.equal(ended, '', 'the next step is under way after the one that failed'); const files = [await datasets.exportBytes(id)]; await step; assert.equal(ended, 'done'); files.push(await datasets.exportBytes(id));
+      const walls = /** @type {number[]} */ ([]);
+      for (const bytes of files) { const copy = await datasets.importBytes(bytes, { name: 'Avbruten kopia' }); made.push(copy.id); walls.push((await datasets.query(copy.id, { limit: 1000 })).filter((/** @type {any[]} */ r) => r.some(isWall)).length); }
+      assert.ok([BEFORE, AFTER].includes(walls[0]) && walls[1] === AFTER, 'the dataset\'s file is whole in the middle of a step and after it: ' + walls);
     } finally { if (slow) slow.back(); for (const x of made) await datasets.remove(x, { permanent: true }).catch(() => {}); }
     return 'ok';
   }, 120000);
@@ -103,7 +105,7 @@
     try {
       const all = await readers(id); const { engine } = await datasets.ensureOpen(id); await engine.run('savepoint own');
       await D.require('data/model').replaceOriginal({ engine, datasetId: id }, new TextEncoder().encode(text(AFTER)), 'testhus.ifc');
-      // The exports of the tables and the calculations read through the same connection; only the dataset's own file waits.
+      // The exports of the tables and the calculations read through the same connection.
       for (const name of Object.keys(all)) assert.equal(await Promise.race([all[name](), wait(20000).then(() => 'stands still')]), AFTER, name);
       engine.epoch++; await engine.run('rollback to own'); await engine.run('release own'); assert.equal(await all.climate(), BEFORE, 'taken back');
       // One that never rests: the last answer after a few times, and a fault that is the reader's own at once.
@@ -112,6 +114,18 @@
     } finally { await datasets.remove(id, { permanent: true }).catch(() => {}); }
     return 'ok';
   }, 120000);
+
+  test('whole tables: the tables of a file are read while others ask the reader, which answers them all, and two files at once are both whole (P-2597)', async (assert) => {
+    const step = D.require('data/ifc-step'); const bytes = (/** @type {number} */ walls) => new TextEncoder().encode(text(walls));
+    const read = async (/** @type {number} */ walls) => { let n = 0; await step.tables(bytes(walls), { onRows: async (/** @type {string} */ table, /** @type {any[][]} */ rows) => { if (table === 'elements') n += rows.filter((r) => r.some(isWall)).length; await wait(100); } }); return n; };
+    const still = wait(30000).then(() => 'stands still'); const plain = (/** @type {any} */ x) => (x === 'stands still' ? x : x.elements.length);
+    const asked = []; const tables = Promise.all([read(BEFORE), wait(60).then(() => read(AFTER))]); let going = true; void tables.finally(() => { going = false; }).catch(() => {});
+    while (going) { asked.push(Promise.race([step.climate(bytes(BEFORE)), still])); await wait(20); }
+    assert.deepEqual(await tables, [BEFORE, AFTER], 'both files whole'); const all = (await Promise.all(asked)).map(plain); assert.ok(all.length > 3 && all.every((n) => n === all[0] && n > 0), JSON.stringify(all));
+    // Stopped on purpose, a question is refused and not left waiting; the next one starts a worker again.
+    const left = step.climate(bytes(BEFORE)).then(() => 'answered', () => 'refused'); step.stop(); assert.ok(['answered', 'refused'].includes(await Promise.race([left, still]))); assert.ok((await step.climate(bytes(BEFORE))).elements.length > 0);
+    return 'ok';
+  }, 60000);
 
   test('whole tables: a drawing written anew is never without its objects (P-2597)', async (assert) => {
     const datasets = D.require('data/datasets'); const meta = await D.require('io/import').run(D.require('tests/fixtures/ifc').dxfFile(), { format: 'model' }, null, 'Hel ritning'); let slow = null;
