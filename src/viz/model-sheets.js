@@ -1214,10 +1214,11 @@
     /** The middle of everything the plans cut at 1.2 m, where a section goes when its line is not chosen. */
     async function middleOfModel(c) {
       if (c.middle) return c.middle;
-      let ext = null;
+      // The storeys share one pace: each is cut in less than a turn, and ten of them held the page for 138 ms (P-2648).
+      let ext = null; const wait = bounds.rester();
       for (const st of c.m.storeys) {
         if (c.far.storeys.includes(st)) continue;
-        const got = await plansMod.sectionAsync(c.m.meshes, st.ids || c.all, st.floor + plansMod.CUT, c.toModel);
+        await wait(); const got = await plansMod.sectionAsync(c.m.meshes, st.ids || c.all, st.floor + plansMod.CUT, c.toModel);
         const b = boxOfSegments(got.segments) || [st.box.min[0], st.box.min[1], st.box.max[0], st.box.max[1]];
         ext = ext ? [Math.min(ext[0], b[0]), Math.min(ext[1], b[1]), Math.max(ext[2], b[2]), Math.max(ext[3], b[3])] : b;
       }

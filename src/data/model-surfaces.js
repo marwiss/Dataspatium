@@ -260,9 +260,13 @@
         const ranges = at.get(el.id);
         for (const no of new Set(el.look)) { const l = got.looks[no]; if (!l.color) shown[l.picture].ids.add(el.id); }
         if (!ranges) continue;
+        // What the engine has drawn in the one colour of the element's faces needs no look at each of them (P-2457).
+        const looks = Array.from(new Set(el.look), (no) => got.looks[no].color); const same = (/** @type {number[]} */ c) => looks.every((l) => l && l.every((v, k) => Math.abs(v - c[k]) < 0.003));
+        const left = ranges.filter((/** @type {number} */ from) => { const b = m.batches[r[from + 1]]; return b && !b.points && !b.uv && !same(b.color); });
+        if (!left.length) continue;
         const faces = await finder(el); const maps = new Map(); let coloured = false;
-        for (const from of ranges) {
-          const bi = r[from + 1]; const b = m.batches[bi]; if (!b || b.points || b.uv) continue;
+        for (const from of left) {
+          const bi = r[from + 1]; const b = m.batches[bi];
           for (let t = r[from + 2]; t < r[from + 2] + r[from + 3]; t += 3) {
             if (++done % 4000 === 0) await breathe();
             const v = [b.index[t], b.index[t + 1], b.index[t + 2]];

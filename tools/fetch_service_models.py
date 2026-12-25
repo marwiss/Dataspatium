@@ -5,8 +5,9 @@
 - Duplex Apartment, MEP (IFC2X3, 18 MB): BSI (2020) "Duplex Apartment Test Files", buildingSMART International, CC BY 4.0.
 - BIM4LCA, the concrete housing's HVAC (IFC4, 96 MB): BIM4LCA BIM Files (c) 2024 by Nordic Innovation, CC BY-SA 4.0. It is one file of an
   archive of 1.5 GB, read with HTTP ranges.
+- BIM4LCA, the concrete housing's architecture as built (IFC4, 80 MB), the same source and licence: only with --house (tests/perf-work.js).
 
-Pinned by address and SHA-256; another content stops the script.   python -I tools/fetch_service_models.py [folder, default .tmp/service-models]
+Pinned by address and SHA-256; another content stops the script.   python -I tools/fetch_service_models.py [--house] [folder, default .tmp/service-models]
 """
 import hashlib
 import io
@@ -19,6 +20,8 @@ DUPLEX = ("https://media.githubusercontent.com/media/buildingsmart-community/Com
           "IFC%202.3.0.1%20(IFC%202x3)/Duplex%20Apartment/Duplex_MEP_20110907.ifc", "13976a8e223f177a6d7123679e4b02e750cd90c13f7bb20c593be125d9407119")
 HOUSING = ("https://www.nordicsustainableconstruction.com/Media/638596535832776143/HVAC.zip", "HVAC/IFC/HVAC_NordicLCA_Housing_Concrete_BuildingPermit.ifc",
            "25f3f21240fbe3c4ed7b2cc90d5072fd81d0535f1bbed911ca653d7d92d88c46")
+HOUSE = ("https://www.nordicsustainableconstruction.com/Media/638593249820446520/ARCH.zip", "ARCH/IFC/ARK_NordicLCA_Housing_Concrete_As-Built_Revit.ifc",
+         "0b501ab5222724ebab7cad7b94ea132c07dc517588f946f77e51b6f43ec6a883")
 AGENT = {"User-Agent": "Mozilla/5.0"}
 
 
@@ -69,8 +72,14 @@ def keep(path, data, digest):
 
 
 def main():
-    folder = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".tmp/service-models")
+    args = [a for a in sys.argv[1:] if a != "--house"]
+    folder = pathlib.Path(args[0] if args else ".tmp/service-models")
     folder.mkdir(parents=True, exist_ok=True)
+    if "--house" in sys.argv:
+        if not (folder / "house.ifc").exists():
+            with zipfile.ZipFile(io.BufferedReader(Ranged(HOUSE[0]), 1 << 20)) as z:
+                keep(folder / "house.ifc", z.read(HOUSE[1]), HOUSE[2])
+        return
     if not (folder / "duplex.ifc").exists():
         with ask(DUPLEX[0]) as r:
             keep(folder / "duplex.ifc", r.read(), DUPLEX[1])
