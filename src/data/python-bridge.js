@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '4ed03d5bada69c9d650c55d72ebbe8a52b4f38c5', sha256: '5baccb84232b82a974b8529438a3423e5cbccff8759f0010567eb3ed9abf97e2', version: '1.146.0',
+      commit: 'f0ccb7b7ff64e8d433bddb28d2de7cc186af7cee', sha256: '5baccb84232b82a974b8529438a3423e5cbccff8759f0010567eb3ed9abf97e2', version: '1.146.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
