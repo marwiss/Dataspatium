@@ -171,7 +171,7 @@ Reads; was `model_operations`.
 
 Arguments:
 
-- `group` (text, may be left out): table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 
 Answer: `operations`, `groups`, `form`, `version`.
 
@@ -189,14 +189,14 @@ Reads.
 
 Arguments:
 
-- `operation` (text): an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first.
+- `operation` (text): an address, such as table.rename_column, model.create_wall, check.health or analysis.areas; without a group, table's comes first.
 
 Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run describe_operation --args '{"operation": "model.create_wall"}'
+python tools/dataspatium.py run describe_operation --args '{"operation": "check.rooms"}'
 ```
 
 ### apply_operation
@@ -254,6 +254,86 @@ Example:
 
 ```sh
 python tools/dataspatium.py run replay_recipe --args '{"from": "Befolkning 2024", "to": "Befolkning 2025"}'
+```
+
+## Checks and analyses
+
+### list_checks
+
+Lists the checks of Kontrollera, for a dataset or all of them.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text, may be left out): dataset id or exact name: only those for its kind; null for all.
+
+Answer: `checks`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_checks --args '{"dataset": "Huset"}'
+```
+
+### run_check
+
+Runs a check on a dataset and gives the findings, and what was not tried.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `check` (text): a check from list_checks, such as check.health.
+- `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
+- `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run run_check --args '{"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}'
+```
+
+### list_analyses
+
+Lists the analyses of Analysera, for a dataset or all of them.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text, may be left out): dataset id or exact name: only those for its kind; null for all.
+
+Answer: `analyses`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_analyses --args '{"dataset": "Huset"}'
+```
+
+### run_analysis
+
+Runs an analysis on a dataset and gives its table, and what could not be reckoned.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `analysis` (text): an analysis from list_analyses, such as analysis.areas.
+- `arguments` (text, may be left out): the analysis's arguments as JSON (describe_operation), or null for its own defaults.
+- `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"x": "år", "y": "antal"}}'
 ```
 
 ## Building models
@@ -731,3 +811,220 @@ Example:
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
+
+## Every check and analysis
+
+Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.
+
+### check.health
+
+Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.design
+
+Tries the design: ways to the rooms, doors, stairs, guards, falls and headroom (Design checks).
+
+For the kinds: `model`.
+
+- `fall` (number, may be left out): the height to fall from which a guard is asked for (m).
+- `guard` (number, may be left out): the least height of a guard (m).
+- `headroom` (number, may be left out): the least free height over a stair (m).
+- `front` (number, may be left out): the free depth asked for before a door (m).
+- `buried` (number, may be left out): how far a part may go into another before it is said (m).
+- `hang` (number, may be left out): how far a part may hang over nothing (m).
+- `toward` (number, may be left out): how far apart two parts may stand and still be taken to meet (m).
+- `bearing` (number, may be left out): the shortest length a beam's end is to rest on (m).
+
+### check.rooms
+
+Tries the rooms: numbers, areas, storeys and planned area against drawn (Rooms).
+
+For the kinds: `model`.
+
+- `differ` (number, may be left out): how much the drawn area may differ from the planned (percent).
+- `least` (number, may be left out): the least area of a room (m²).
+- `only` (text, may be left out): words in the name of the rooms the least area holds for.
+
+### check.furniture
+
+Tries the furniture: free in front, passages and doors that hit it (Furniture).
+
+For the kinds: `model`.
+
+- `front` (number, may be left out): the free depth before a piece (m).
+- `pass` (number, may be left out): the least width of a passage (m).
+
+### check.network
+
+Tries the networks of pipes, ducts and cables: loose ends, sizes, systems and falls (Networks).
+
+For the kinds: `model`.
+
+- `fall` (number, may be left out): the least fall of a waste pipe (mm per m); needs source.
+- `source` (text, may be left out): where the least fall comes from.
+
+### check.import
+
+Tries what usually goes wrong in a file from the program that wrote it (After import).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.suspects
+
+Looks for parts whose class may be another, by shape and place (Suspected class).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.logcheck
+
+Tries the logbook: events, days, waste and recovery (The logbook).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.road_delivery
+
+Tries a road or railway model before delivery (Delivery check).
+
+For the kinds: `model`.
+
+- `ids` (text, may be left out): an IDS file to try too: a dataset of the kind ids by id or name, or the name of one of the app's.
+
+### check.line_report
+
+Tries the lines' elements: gaps, angles, gradients and the drawn curve (Line report).
+
+For the kinds: `model`.
+
+- `gap` (number, may be left out): the largest gap between two elements (mm).
+- `angle` (number, may be left out): the largest turn between two elements (gon).
+
+### check.road_parts
+
+Tries the facts of the road's parts: speed, traffic and type (The road's parts).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.line_check
+
+Tries a road's lines against the requirements in force for a speed (The line's geometry).
+
+For the kinds: `model`.
+
+- `speed` (whole number, may be left out): the reference speed (km/h); left out, the one the model says: `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100`, `110`, `120`.
+- `line` (text, may be left out): a line by its name or GlobalId; left out, all of them.
+- `work` (text, may be left out): a new road or one rebuilt: `new`, `rebuilt`.
+- `tilted` (yes or no, may be left out): the road has crossfall in its curves.
+- `long` (yes or no, may be left out): the vertical curves are long.
+- `lit` (yes or no, may be left out): the road is lit.
+- `bus` (yes or no, may be left out): buses are to run on it.
+
+### check.cant
+
+Tries a track's lines: cant, deficiency, ramps and gradients (Cant).
+
+For the kinds: `model`.
+
+- `speed` (number): the speed (km/h).
+- `category` (whole number, may be left out): the train category.
+- `line` (text, may be left out): a line by its name or GlobalId; left out, all of them.
+- `track` (text, may be left out): the kind of track: `main`, `other`, `side`.
+- `traffic` (text, may be left out): the traffic: `freight`, `passenger`, `parking`.
+- `work` (text, may be left out): a new track or an old one: `new`, `old`.
+- `spike` (yes or no, may be left out): the rails are fastened with spikes.
+
+### check.buried
+
+Tries pipes and cables in the ground: cover, distances, crossings and turns in chambers (Buried pipes).
+
+For the kinds: `model`.
+
+- `pipe` (number, may be left out): the least cover over a pipe (m).
+- `cable` (number, may be left out): the least cover over a cable (m).
+- `along` (number, may be left out): the least distance between two side by side (m).
+- `cross` (number, may be left out): the least distance where two cross (m).
+- `turn` (number, may be left out): the largest turn in a chamber (degrees).
+- `source` (text, may be left out): where the limits come from.
+- `ground` (text, may be left out): a model whose terrain is the ground, by id or name; left out, the model's own.
+
+### check.terrain
+
+Tries the terrain's surface: spikes, holes, double triangles and overlaps (Terrain model).
+
+For the kinds: `model`.
+
+- `spike` (number, may be left out): how far a corner may stand from its neighbours (m).
+
+### check.cloud
+
+Holds the elements against a point cloud (Point cloud against model).
+
+For the kinds: `model`.
+
+- `cloud` (text): the point cloud, a dataset by id or name.
+- `ok` (number, may be left out): the deviation that is accepted (mm).
+- `warn` (number, may be left out): the deviation from which an element is out (mm).
+- `reach` (number, may be left out): how far from an element a point counts (mm).
+
+### check.clearance
+
+Tries the clearance along a line (Clearance).
+
+For the kinds: `model`.
+
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `kind` (text, may be left out): what the height is asked of; auto takes it from each part, own is need: `auto`, `bridge`, `light`, `gantry`, `tunnel`, `wire`, `phase`, `crossing`, `riding`, `walking`, `walksign`, `own`.
+- `need` (number, may be left out): the height asked for with kind own (m).
+- `left` (number, may be left out): the carriageway's width to the left of the line (m).
+- `right` (number, may be left out): the carriageway's width to the right of the line (m).
+- `beside` (number, may be left out): how far outside the edges is looked at (m).
+- `snow` (number, may be left out): the depth of snow and new paving (m).
+- `fall` (number, may be left out): the crossfall (percent).
+- `way` (text, may be left out): the way the road falls: from the middle to both sides, or to one: `both`, `left`, `right`.
+
+### check.sight
+
+Tries the sight along a line or at a crossing (Sight).
+
+For the kinds: `model`.
+
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `other` (text, may be left out): the crossing line by its name or GlobalId, with kind crossing.
+- `kind` (text, may be left out): the sight asked for: to stop, on a rebuilt road, at a target, for buses, to overtake, at a crossing, or need: `car`, `rebuilt`, `target`, `bus`, `overtake`, `crossing`, `own`.
+- `speed` (number, may be left out): the speed (km/h).
+- `need` (number, may be left out): the sight asked for with kind own (m).
+- `eye` (number, may be left out): the eye's height (m).
+- `object` (number, may be left out): the height of what is to be seen (m).
+- `left` (number, may be left out): the carriageway's width to the left of the line (m).
+- `right` (number, may be left out): the carriageway's width to the right of the line (m).
+- `back` (number, may be left out): the eye's distance from the road at a crossing (m).
+- `every` (number, may be left out): how far apart the places are (m).
+- `ground` (yes or no, may be left out): the ground may hide.
+- `parts` (yes or no, may be left out): the elements may hide.
+
+### check.linedev
+
+Holds a road against a point cloud, section by section (Deviation along the line).
+
+For the kinds: `model`.
+
+- `cloud` (text): the point cloud or the table of points, a dataset by id or name.
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `of` (text, may be left out): what is held against the points: the road's layers or every part: `road`, `all`.
+- `left` (number, may be left out): the width to the left of the line (m).
+- `right` (number, may be left out): the width to the right of the line (m).
+- `length` (number, may be left out): a section's length (m).
+- `ok` (number, may be left out): the deviation that is accepted (mm).
+- `reach` (number, may be left out): how far from the surface a point counts (mm).
+- `few` (whole number, may be left out): the least points a section of a table is judged by.

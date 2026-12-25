@@ -171,7 +171,7 @@ Läser; hette `model_operations`.
 
 Argument:
 
-- `group` (text, får utelämnas): table (också null): allt som apply_operation kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 
 Svar: `operations`, `groups`, `form`, `version`.
 
@@ -189,14 +189,14 @@ Läser.
 
 Argument:
 
-- `operation` (text): en adress ur list_operations, som table.rename_column eller model.create_wall; utan grupp söks table först.
+- `operation` (text): en adress, som table.rename_column, model.create_wall, check.health eller analysis.areas; utan grupp söks table först.
 
 Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
 Exempel:
 
 ```sh
-python tools/dataspatium.py run describe_operation --args '{"operation": "model.create_wall"}'
+python tools/dataspatium.py run describe_operation --args '{"operation": "check.rooms"}'
 ```
 
 ### apply_operation
@@ -254,6 +254,86 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run replay_recipe --args '{"from": "Befolkning 2024", "to": "Befolkning 2025"}'
+```
+
+## Kontroller och analyser
+
+### list_checks
+
+Listar kontrollerna i Kontrollera, för en datamängd eller alla.
+
+Läser.
+
+Argument:
+
+- `dataset` (text, får utelämnas): datamängdens id eller exakta namn: bara det som gäller dess slag; null för alla.
+
+Svar: `checks`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_checks --args '{"dataset": "Huset"}'
+```
+
+### run_check
+
+Kör en kontroll på en datamängd och ger fynden, och det som inte är prövat.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `check` (text): en kontroll ur list_checks, som check.health.
+- `arguments` (text, får utelämnas): kontrollens argument som JSON (describe_operation), eller null för dess egna förval.
+- `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
+
+Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run run_check --args '{"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}'
+```
+
+### list_analyses
+
+Listar analyserna i Analysera, för en datamängd eller alla.
+
+Läser.
+
+Argument:
+
+- `dataset` (text, får utelämnas): datamängdens id eller exakta namn: bara det som gäller dess slag; null för alla.
+
+Svar: `analyses`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_analyses --args '{"dataset": "Huset"}'
+```
+
+### run_analysis
+
+Kör en analys på en datamängd och ger tabellen, och det som inte gick att räkna.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `analysis` (text): en analys ur list_analyses, som analysis.areas.
+- `arguments` (text, får utelämnas): analysens argument som JSON (describe_operation), eller null för dess egna förval.
+- `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
+
+Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"x": "år", "y": "antal"}}'
 ```
 
 ## Byggnadsmodeller
@@ -731,3 +811,220 @@ Exempel:
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
+
+## Varje kontroll och analys
+
+Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.
+
+### check.health
+
+Prövar om modellens fil är hel: GlobalId, struktur, enheter, form och koppling till våningar (Modellhälsa).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.design
+
+Prövar utformningen: vägar till rummen, dörrar, trappor, räcken, fall och fri höjd (Designkontroller).
+
+För slagen: `model`.
+
+- `fall` (tal, får utelämnas): fallhöjden från vilken ett räcke krävs (m).
+- `guard` (tal, får utelämnas): räckets minsta höjd (m).
+- `headroom` (tal, får utelämnas): den minsta fria höjden över en trappa (m).
+- `front` (tal, får utelämnas): det fria djup som krävs framför en dörr (m).
+- `buried` (tal, får utelämnas): hur långt en del får gå in i en annan innan det sägs (m).
+- `hang` (tal, får utelämnas): hur långt en del får hänga över ingenting (m).
+- `toward` (tal, får utelämnas): hur långt isär två delar får stå och ändå räknas som möten (m).
+- `bearing` (tal, får utelämnas): den kortaste längd en balks ände ska ligga på (m).
+
+### check.rooms
+
+Prövar rummen: nummer, area, våning och planerad area mot ritad (Rum).
+
+För slagen: `model`.
+
+- `differ` (tal, får utelämnas): hur mycket den ritade arean får skilja sig från den planerade (procent).
+- `least` (tal, får utelämnas): rummets minsta area (m²).
+- `only` (text, får utelämnas): ord i namnet på de rum som den minsta arean gäller.
+
+### check.furniture
+
+Prövar möblerna: fritt framför, passage och dörrar som slår i (Möblering).
+
+För slagen: `model`.
+
+- `front` (tal, får utelämnas): det fria djupet framför en möbel (m).
+- `pass` (tal, får utelämnas): passagens minsta bredd (m).
+
+### check.network
+
+Prövar installationernas nät: lösa ändar, mått, system och fall (Installationernas nät).
+
+För slagen: `model`.
+
+- `fall` (tal, får utelämnas): avloppsrörets minsta fall (mm per m); kräver source.
+- `source` (text, får utelämnas): varifrån det minsta fallet kommer.
+
+### check.import
+
+Prövar det som brukar gå fel i filen från programmet som skrev den (Efter import).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.suspects
+
+Letar delar som kan ha fel klass, efter form och läge (Misstänkt fel klass).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.logcheck
+
+Prövar loggboken: händelser, dagar, avfall och återvinning (Loggboken).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.road_delivery
+
+Prövar en väg- eller järnvägsmodell inför leverans (Leveranskontroll).
+
+För slagen: `model`.
+
+- `ids` (text, får utelämnas): en IDS-fil att också pröva: en datamängd av slaget ids med id eller namn, eller namnet på en av appens.
+
+### check.line_report
+
+Prövar linjernas element: glapp, vinklar, lutning och ritad kurva (Linjerapport).
+
+För slagen: `model`.
+
+- `gap` (tal, får utelämnas): det största glappet mellan två element (mm).
+- `angle` (tal, får utelämnas): den största vinkeln mellan två element (gon).
+
+### check.road_parts
+
+Prövar vägdelarnas uppgifter: hastighet, trafik och typ (Vägens delar).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.line_check
+
+Prövar vägens linjer mot gällande krav för en hastighet (Linjens geometri).
+
+För slagen: `model`.
+
+- `speed` (heltal, får utelämnas): referenshastigheten (km/h); utelämnad den som modellen säger: `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100`, `110`, `120`.
+- `line` (text, får utelämnas): en linje med namn eller GlobalId; utelämnad alla.
+- `work` (text, får utelämnas): ny väg eller ombyggnad: `new`, `rebuilt`.
+- `tilted` (ja eller nej, får utelämnas): vägen har skevning i kurvorna.
+- `long` (ja eller nej, får utelämnas): vertikalkurvorna är långa.
+- `lit` (ja eller nej, får utelämnas): vägen är belyst.
+- `bus` (ja eller nej, får utelämnas): bussar ska köra på den.
+
+### check.cant
+
+Prövar spårets linjer: rälsförhöjning, brist, ramper och lutning (Rälsförhöjning).
+
+För slagen: `model`.
+
+- `speed` (tal): hastigheten (km/h).
+- `category` (heltal, får utelämnas): tågkategorin.
+- `line` (text, får utelämnas): en linje med namn eller GlobalId; utelämnad alla.
+- `track` (text, får utelämnas): spårets slag: `main`, `other`, `side`.
+- `traffic` (text, får utelämnas): trafiken: `freight`, `passenger`, `parking`.
+- `work` (text, får utelämnas): nytt spår eller befintligt: `new`, `old`.
+- `spike` (ja eller nej, får utelämnas): rälsen är fäst med spik.
+
+### check.buried
+
+Prövar ledningar i mark: täckning, avstånd, korsningar och vinklar i brunnar (Ledningar i mark).
+
+För slagen: `model`.
+
+- `pipe` (tal, får utelämnas): den minsta täckningen över ett rör (m).
+- `cable` (tal, får utelämnas): den minsta täckningen över en kabel (m).
+- `along` (tal, får utelämnas): det minsta avståndet mellan två som ligger längs varandra (m).
+- `cross` (tal, får utelämnas): det minsta avståndet där två korsar varandra (m).
+- `turn` (tal, får utelämnas): den största vinkeln i en brunn (grader).
+- `source` (text, får utelämnas): varifrån gränserna kommer.
+- `ground` (text, får utelämnas): en modell vars terräng är marken, med id eller namn; utelämnad modellens egen.
+
+### check.terrain
+
+Prövar terrängens yta: spikar, hål, dubbla trianglar och överlapp (Terrängmodell).
+
+För slagen: `model`.
+
+- `spike` (tal, får utelämnas): hur långt ett hörn får stå från sina grannar (m).
+
+### check.cloud
+
+Jämför byggdelarna med ett punktmoln (Punktmoln mot modell).
+
+För slagen: `model`.
+
+- `cloud` (text): punktmolnet, en datamängd med id eller namn.
+- `ok` (tal, får utelämnas): avvikelsen som godtas (mm).
+- `warn` (tal, får utelämnas): avvikelsen från vilken en del ligger fel (mm).
+- `reach` (tal, får utelämnas): hur långt från en del en punkt räknas (mm).
+
+### check.clearance
+
+Prövar fri höjd längs en linje (Fri höjd).
+
+För slagen: `model`.
+
+- `line` (text, får utelämnas): linjen med namn eller GlobalId; utelämnad den första.
+- `kind` (text, får utelämnas): vad höjden krävs av; auto tar det ur varje del, own är need: `auto`, `bridge`, `light`, `gantry`, `tunnel`, `wire`, `phase`, `crossing`, `riding`, `walking`, `walksign`, `own`.
+- `need` (tal, får utelämnas): höjden som krävs med slaget own (m).
+- `left` (tal, får utelämnas): körbanans bredd till vänster om linjen (m).
+- `right` (tal, får utelämnas): körbanans bredd till höger om linjen (m).
+- `beside` (tal, får utelämnas): hur långt utanför kanterna som ses efter (m).
+- `snow` (tal, får utelämnas): snö och ny beläggning (m).
+- `fall` (tal, får utelämnas): tvärfallet (procent).
+- `way` (text, får utelämnas): vart vägen faller: från mitten åt båda håll, eller åt ett: `both`, `left`, `right`.
+
+### check.sight
+
+Prövar sikten längs en linje eller i en korsning (Sikt).
+
+För slagen: `model`.
+
+- `line` (text, får utelämnas): linjen med namn eller GlobalId; utelämnad den första.
+- `other` (text, får utelämnas): den korsande linjen med namn eller GlobalId, med slaget crossing.
+- `kind` (text, får utelämnas): sikten som krävs: för att stanna, vid ombyggnad, vid målpunkt, för buss, för omkörning, i korsning eller need: `car`, `rebuilt`, `target`, `bus`, `overtake`, `crossing`, `own`.
+- `speed` (tal, får utelämnas): hastigheten (km/h).
+- `need` (tal, får utelämnas): sikten som krävs med slaget own (m).
+- `eye` (tal, får utelämnas): ögats höjd (m).
+- `object` (tal, får utelämnas): höjden på det som ska synas (m).
+- `left` (tal, får utelämnas): körbanans bredd till vänster om linjen (m).
+- `right` (tal, får utelämnas): körbanans bredd till höger om linjen (m).
+- `back` (tal, får utelämnas): ögats avstånd från vägen i en korsning (m).
+- `every` (tal, får utelämnas): hur långt isär platserna ligger (m).
+- `ground` (ja eller nej, får utelämnas): marken får skymma.
+- `parts` (ja eller nej, får utelämnas): delarna får skymma.
+
+### check.linedev
+
+Jämför en väg med ett punktmoln, sektion för sektion (Avvikelse längs linjen).
+
+För slagen: `model`.
+
+- `cloud` (text): punktmolnet eller tabellen med punkter, en datamängd med id eller namn.
+- `line` (text, får utelämnas): linjen med namn eller GlobalId; utelämnad den första.
+- `of` (text, får utelämnas): vad som jämförs med punkterna: vägens lager eller alla delar: `road`, `all`.
+- `left` (tal, får utelämnas): bredden till vänster om linjen (m).
+- `right` (tal, får utelämnas): bredden till höger om linjen (m).
+- `length` (tal, får utelämnas): sektionens längd (m).
+- `ok` (tal, får utelämnas): avvikelsen som godtas (mm).
+- `reach` (tal, får utelämnas): hur långt från ytan en punkt räknas (mm).
+- `few` (heltal, får utelämnas): det minsta antal punkter som en sektion ur en tabell bedöms av.
