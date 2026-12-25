@@ -23,6 +23,17 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "the model: dataset id or exact name": "modellen: datamängdens id eller exakta namn",
+    "the IDS: in the app a dataset id or name, on the server a document id": "IDS:en: i appen datamängdens id eller namn, på servern ett dokuments id",
+    "at most this many rows in the answer, the specifications counted in, null for 200": "högst så många rader i svaret, specifikationerna inräknade; null för 200",
+    "also the schema's EXPRESS rules, null for no": "också schemats EXPRESS-regler; null för nej",
+    "at most this many findings in the answer, null for 200": "högst så många fynd i svaret; null för 200",
+    "the first set": "den första mängden",
+    "the second set": "den andra mängden",
+    "what counts as a clash": "vad som räknas som en krock",
+    "IFC classes, null for every element": "IFC-klasser; null för alla objekt",
+    "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share": "hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt",
+    "the distance asked for in mode clearance, null for 0.05": "avståndet som krävs i läget clearance; null för 0,05",
     "An IFC class, such as IfcDoor": "en IFC-klass, som IfcDoor",
     "A part of the name": "en del av namnet",
     "The whole name of a storey, with no regard to capitals": "en vånings hela namn, oavsett stora och små bokstäver",
