@@ -201,7 +201,7 @@
       const CS_PAGE = 'https://github.com/buildingsmart-community/Community-Sample-Test-Files/tree/9246c02f479e39f928ce11545f89c9b53023a932/';
       const CS_BLOB = 'https://github.com/buildingsmart-community/Community-Sample-Test-Files/blob/9246c02f479e39f928ce11545f89c9b53023a932/';
       // The mirror of models whose own host has no CORS (KIT's ifcwiki.org) or only zip archives (BIM4LCA), unchanged (F582 a).
-      const MIRROR = 'https://raw.githubusercontent.com/marwiss/dataspatium-exempelmodeller/ff8e7f4a402c0a82208b8dc504b246ecb93745b9/';
+      const MIRROR = 'https://raw.githubusercontent.com/marwiss/IFC-Examples/ff8e7f4a402c0a82208b8dc504b246ecb93745b9/';
       const kitSource = () => ({ kind: 'preset', publisher: 'Karlsruher Institut für Technologie (KIT), IAI; Dataspatiums spegel', url: 'https://www.ifcwiki.org/index.php?title=KIT_IFC_Examples', license: 'Fri användning med källangivelse (KIT: "for unrestricted use")', licenseUrl: 'https://www.ifcwiki.org/index.php?title=Template:Example-Source',
         attributionKey: 'samples.kit.attribution', attribution: 'Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT); oförändrad, hämtad från Dataspatiums spegel' });
       /** BIM4LCA (F581 a): CC BY-SA 4.0, so an adapted model may only be shared under the same licence with its changes noted. */

@@ -235,7 +235,7 @@ WORDS = {
         "intro": [
             "Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett",
             "ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i",
-            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
+            "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
         ],
         "rules": [
             "Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.",
@@ -253,7 +253,7 @@ WORDS = {
         "intro": [
             "These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change",
             "set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of",
-            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
+            "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
         ],
         "rules": [
             "Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.",

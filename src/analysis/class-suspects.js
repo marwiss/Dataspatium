@@ -81,11 +81,19 @@
         typeof x.area === 'number' ? t('suspects.area', { v: num(x.area) }) : '', check.id === 'K09' && typeof x.share === 'number' ? t('suspects.share', { v: num(x.share * 100) }) : '',
         x.to ? t('suspects.to', { to: x.to }) : '', t('suspects.certainty.' + x.certainty)].filter(Boolean).join(' · ');
     }
+    /** Every kept finding as a row of a table, the measures as numbers. @param {any} r the card's result @returns {{columns: any[], rows: any[][], description: string}} */
+    function tableOf(r) {
+      const TEXT = ['check', 'finding', 'guid', 'class', 'name', 'storey', 'proposed', 'certainty']; const NUMBER = MEASURES.concat('area');
+      const rows = r.checks.flatMap((c) => (c.found || []).map((x) => [c.id, t('suspects.' + c.id), x.guid, x.typ, x.namn, x.storey, x.to, t('suspects.certainty.' + x.certainty)]
+        .map((v) => v || null).concat(NUMBER.map((k) => (typeof x[k] === 'number' ? Math.round(x[k] * 1000) / 1000 : null)))));
+      return { columns: TEXT.concat(NUMBER).map((k, i) => ({ name: k, type: i < TEXT.length ? 'text' : 'number', label: t('suspects.col.' + k) })), rows,
+        description: t('suspects.table.about', { n: rows.length, all: r.checks.reduce((sum, c) => sum + c.count, 0), name: r.name }) };
+    }
     /** A proposal in one line. @param {any} p @returns {string} */
     const rowText = (p) => (p.key === 'rooms' ? t('suspects.row.rooms', { n: p.n, storey: p.storey })
       : t('suspects.row.class', { n: p.n, typ: p.typ, name: p.name || p.typ, to: p.to, certainty: t('suspects.certainty.' + p.certainty) }));
     /** The steps of the chosen proposals: the classes before the rooms, which the walls enclose. @param {any} result @param {Set<any>} chosen @returns {any[]} */
     const stepsOf = (result, chosen) => { const all = result.checks.flatMap((c) => c.proposals || []).filter((p) => chosen.has(p)); return all.filter((p) => p.key !== 'rooms').concat(all.filter((p) => p.key === 'rooms')).flatMap((p) => p.steps); };
-    return { CHECKS, resultOf, run, kept, detailOf, rowText, stepsOf };
+    return { CHECKS, resultOf, run, kept, detailOf, tableOf, rowText, stepsOf };
   });
 })();

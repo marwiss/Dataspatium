@@ -59,6 +59,15 @@
       // The steps are such as the change set takes.
       const write = await D.ensure(['model-new'], () => D.require('ai/write-tools')); const cs = write.create('misstankta');
       for (const s of steps) { const out = write.call(cs, s.tool, s.args); assert.ok(out && out.ok, s.tool + ': ' + JSON.stringify(out)); }
+      // The findings as a table: a row each, the measures as numbers.
+      const dialog = shell.ctx.ui.dialog; const asks = dialog.prompt; let offered = ''; dialog.prompt = async (_text, o) => { offered = o.value; return 'Fynden'; };
+      try { press('[data-suspects-table]'); await waitFor(async () => (await datasets.list()).some((d) => d.name === 'Fynden'), 10000, 'the table'); } finally { dialog.prompt = asks; }
+      const saved = (await datasets.list()).find((d) => d.name === 'Fynden');
+      try {
+        const rows = await datasets.query(saved.id); const at = (/** @type {number} */ i) => [0, 2, 6, 9, 13].map((k) => rows[i][k]);
+        assert.ok(offered.includes(t('suspects.title')) && saved.rowCount === 5 && saved.source.from === m.ds.id, offered + ' ' + saved.rowCount);
+        assert.deepEqual([at(1), at(4)], [['K04', m.slab.guid, 'IfcWall', 2.7, null], ['K08', null, null, null, 3.1]]);
+      } finally { await datasets.remove(saved.id); }
       const handed = []; const openIn = D.require('data/open-in'); const open = openIn.open; openIn.open = (_ctx, id, extra) => { handed.push(extra); };
       try { press('[data-suspects-room]'); press('[data-suspects-take]'); } finally { openIn.open = open; }
       assert.equal(handed[0].openModelBuild.tool, 'space'); assert.deepEqual(handed[1].openModelAi.steps.map((s) => s.tool), ['change_class', 'change_class', 'create_spaces']); assert.equal(handed[1].openModelAi.steps[1].args.detach, true);
