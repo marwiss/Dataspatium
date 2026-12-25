@@ -96,6 +96,15 @@ def git(*args, text=True):
     return run.stdout.decode("utf-8", "replace") if text else run.stdout
 
 
+def related(base, head):
+    """Stops when base and head share no commit: base..head is then all of the history, which takes the computer's memory (P-2619)."""
+    run = subprocess.run(["git", "-C", str(ROOT), "merge-base", base, head], capture_output=True)
+    if run.returncode == 1:
+        raise CannotRun(f"{base} and {head} share no history: give a --base that {head} comes from, or read the files with --tree")
+    if run.returncode:
+        raise CannotRun(f"git merge-base: {run.stderr.decode('utf-8', 'replace').strip()}")
+
+
 class CannotRun(Exception):
     """The check could not run."""
 
@@ -431,6 +440,7 @@ def main():
                 # Only the scripts whose syntax is checked stay in memory: the wrapped libraries are most of the checkout.
                 files[path] = text if SCRIPT.search(path) and not WRAPPER.search(path) else ""
     else:
+        related(args.base, args.head)
         history = commits([f"{args.base}..{args.head}"])
         if not history:
             print(f"no commits in {args.base}..{args.head}")
