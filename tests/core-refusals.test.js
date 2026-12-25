@@ -453,6 +453,10 @@
     ['x.name says what is measured', 'metric.name', {}],
     ['x: IFC2X3 requires a value, a text or a number with a unit of measure', 'metric.old', {}],
     ["ids[8] names IfcSpace #40 'Kök', not an object an objective can hold for", 'objective.not', { element: "IfcSpace #40 'Kök'" }],
+    ['creating_actor is the name of an organisation, never a person or an e-mail address', 'objective.actor', {}],
+    ['standard needs an identification or a name', 'objective.standard.name', {}],
+    ["standard.location is the document's address, such as https://..., without spaces", 'objective.standard.address', {}],
+    ['standard.status must be one of DRAFT, FINAL, or null', 'objective.standard.status', { list: 'DRAFT, FINAL' }],
   ];
 
   test('core refusals: 416 that a form can meet are said in the app\'s language, with every value (P-2103)', async (assert) => {

@@ -121,7 +121,7 @@
       });
       const second = await read(); assert.deepEqual([counts(second)['Skylt A'], counts(second).Tavla, counts(second)['Knut 1'], counts(second)['Plåt med skruv'], counts(second).Skruv, counts(second)['D 10x21'], counts(second)['Dörrblad'], counts(second).Handtag], [2, 2, 2, 4, 16, 2, 2, 2], 'each with all its parts, of their own types');
       const nameless = Object.keys(second.got.nodes).filter((n) => second.got.nodes[n].x && !second.got.nodes[n].n); assert.equal(nameless.length, 0, 'every part has a name');
-      const own = Number(Object.keys(second.got.nodes).find((n) => second.got.nodes[n].n === 'D2')); assert.equal(p.partsOf(second.ix, own).reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.ids.length, 0), 4, 'the door in the wall has its four parts');
+      const own = Number(Object.keys(second.got.nodes).find((n) => second.got.nodes[n].n === 'D2' && second.got.nodes[n].c === 'IfcDoor')); assert.equal(p.partsOf(second.ix, own).reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.ids.length, 0), 4, 'the door in the wall has its four parts');
       const drawn = await step.pieces(await fileOf(id), Number(Object.keys(second.got.nodes).find((n) => second.got.nodes[n].n === 'Knut 1' && second.got.nodes[n].x))); assert.equal(drawn.pieces.length, 10, 'and both levels are drawn');
       // The first sign's board moved: the second follows, but for one that has moved its own post (P-2636).
       const follows = async () => {

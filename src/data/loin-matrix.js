@@ -3,7 +3,7 @@
 /**
  * The information need as a matrix (LOIN, ISO 7817-1; P-434): one row per element type and property, with its PredefinedType, the
  * standard the row is stated against and that source's own designation (P-2660), the breakdown into objects, the classification, the
- * stage, the purpose, who delivers and who receives, the five aspects of the geometry, the documentation and the IDS file that tries
+ * stage, the purpose, who delivers and who receives, whose requirement it comes of (OIR, AIR, PIR, EIR; P-2662), the five aspects of the geometry, the documentation and the IDS file that tries
  * it. `ofIds` makes one from an IDS file of the workspace, `check` tries any table with the matrix's columns: a row without a purpose
  * or an actor, a property not written as Pset.Egenskap, properties no IDS file tries, and the same need twice. ISO 7817-3 will give
  * the need a file format of its own; until then the matrix is a table of the workspace and leaves as CSV.
@@ -12,10 +12,12 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/loin-matrix', ['data/datasets', 'data/loin'], (datasets, loin) => {
-    const COLUMNS = ['element', 'predefinedtype', 'klassifikation', 'standard', 'beteckning', 'skede', 'syfte', 'leverantor', 'mottagare', 'uppbyggnad', 'detaljering', 'dimensionalitet', 'lage', 'utseende', 'parametrik', 'geometri', 'egenskap', 'dokument', 'ids_fil'];
+    const COLUMNS = ['element', 'predefinedtype', 'klassifikation', 'standard', 'beteckning', 'skede', 'syfte', 'leverantor', 'mottagare', 'ursprung', 'uppbyggnad', 'detaljering', 'dimensionalitet', 'lage', 'utseende', 'parametrik', 'geometri', 'egenskap', 'dokument', 'ids_fil'];
     /** The columns a table must have to be read as a matrix. */
     const NEEDED = ['element', 'syfte', 'egenskap', 'ids_fil'];
     const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
+    /** Whose requirement a row comes of, by ISO 19650: the organisation's, the asset's, the project's, the exchange's. */
+    const ORIGINS = ['OIR', 'AIR', 'PIR', 'EIR'];
     /** Set and name with one point between them, neither empty. */
     const PROPERTY = /^[^\s.;|][^.;|]*\.[^\s.;|][^;|]*$/;
 
@@ -60,12 +62,12 @@
 
     /**
      * What is wrong in a matrix. @param {string[]} names @param {any[][]} rows
-     * @returns {Array<{code: string, rows: number[]}>} code: element, purpose, actor, source, property, ids or twice; the rows' numbers from 1
+     * @returns {Array<{code: string, rows: number[]}>} code: element, purpose, actor, source, origin, property, ids or twice; the rows' numbers from 1
      */
     function check(names, rows) {
       const at = (name) => names.indexOf(name);
       const get = (row, name) => (at(name) < 0 ? '' : str(row[at(name)]));
-      const found = { element: [], purpose: [], actor: [], source: [], property: [], ids: [], twice: [] };
+      const found = { element: [], purpose: [], actor: [], source: [], origin: [], property: [], ids: [], twice: [] };
       const seen = new Set();
       rows.forEach((row, i) => {
         const nr = i + 1;
@@ -75,6 +77,7 @@
         if (!get(row, 'leverantor') && !get(row, 'mottagare')) found.actor.push(nr);
         // A designation says nothing without the source it is from: 300 is another thing in LOD, LOG and MMI.
         if (get(row, 'beteckning') && !get(row, 'standard')) found.source.push(nr);
+        if (get(row, 'ursprung') && !ORIGINS.includes(get(row, 'ursprung').toUpperCase())) found.origin.push(nr);
         // Several properties may share a cell, parted by a semicolon or a line.
         const properties = get(row, 'egenskap').split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
         if (properties.some((p) => !PROPERTY.test(p))) found.property.push(nr);
@@ -86,6 +89,6 @@
     }
     /** The findings of a dataset that is a matrix. @param {string} id */
     async function checkDataset(id) { return check((await datasets.columns(id)).map((c) => c.name), await datasets.allRows(id)); }
-    return { COLUMNS, isMatrix, ofIds, columns, rowsOf, add, check, checkDataset };
+    return { COLUMNS, ORIGINS, PROPERTY, isMatrix, ofIds, columns, rowsOf, add, check, checkDataset };
   });
 })();

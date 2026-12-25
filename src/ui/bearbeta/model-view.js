@@ -763,6 +763,8 @@
         // The process guide asks for the approvals (G514).
         const askedApprovals = ctx.store.get().openModelApprovals;
         if (askedApprovals && askedApprovals.datasetId === dataset.id) { ctx.store.set({ openModelApprovals: null }); if (!isDxf() && !approvalsPanel) toggleApprovals(); }
+        const askedObject = ctx.store.get().openModelObject;
+        if (askedObject && askedObject.datasetId === dataset.id) { ctx.store.set({ openModelObject: null }); if (options.draw && !isDxf() && facts().geometry !== 'server') { objectWanted = Number(askedObject.id); needsOpen = !!askedObject.needs; } }
         const spotsNow = ctx.store.get().openModelSpots;
         if (spotsNow && spotsNow.datasetId === dataset.id) { ctx.store.set({ openModelSpots: null }); closeSpots(); askedSpots = isDxf() ? null : { spots: spotsNow.spots, seen: false }; }
         const askedFindings = ctx.store.get().openModelFindings;
@@ -3371,7 +3373,7 @@
         const out = { read, nodes: read.nodes, zones: [...zones.values()], inRoom, walls: said.walls, hands: said.hands, types: said.types }; if (!shapes) return out;
         const like = await D.require('data/ifc-step').details('likeness', src.key, src.bytes); const bytes = await src.bytes(); return s.planRead && bytes ? Object.assign(out, { plan: s.planRead, like, shapes: await D.require('data/ifc-step').shapes(bytes) }) : null;
       }
-      /** Objekt was asked for by the tabs before the model was drawn. */ let objectAsked = false;
+      /** Objekt was asked for by the tabs before the model was drawn. */ let objectAsked = false; /** An object that another mode asked for, with Vad fattas unfolded. */ let objectWanted = /** @type {number|null} */ (null);
       /** Objekt (ui/bearbeta/object-view, P-2638): one object by itself, in the 3D view and the plan there are. @returns {any} */
       let objectView = /** @type {any} */ (null); let typeView = /** @type {any} */ (null); let ownPlaced = /** @type {any} */ (null);
       /** Whether Objekt shows an object with the rest of the model away: the measures to what stands beside it are not shown then. */ let byItself = false;
@@ -4493,7 +4495,7 @@
           // Struktur read before the links were known lists them now.
           if (structureStale()) showStructure();
           if (s.viewNext) { const next = s.viewNext; s.viewNext = null; quietly(showSavedView(next)); }
-          if (wholeMode) wholeMode.attach(); if (objectAsked) { objectAsked = false; quietly(objects().enter()); } else if (s.object.open) objects().refresh(); scene.attach(hd); cloudColor.attach(); terrainColor.attach(); lineStrip.attach(); designs.attach(); if (editor && editor.attach) editor.attach(); if (layers.hidden().size || putAway.size) { applyHidden(); sayFiltered(); }
+          if (wholeMode) wholeMode.attach(); if (objectWanted !== null) { const id = objectWanted; objectWanted = null; objectAsked = false; openObject(id); shell.showInspector(); } else if (objectAsked) { objectAsked = false; quietly(objects().enter()); } else if (s.object.open) objects().refresh(); scene.attach(hd); cloudColor.attach(); terrainColor.attach(); lineStrip.attach(); designs.attach(); if (editor && editor.attach) editor.attach(); if (layers.hidden().size || putAway.size) { applyHidden(); sayFiltered(); }
           if (s.sectionOpen) sectionEl = sectionPanel();
           sectionHandles();
           if (isolateBtn) isolateBtn.toggleAttribute('active', !!s.isolated);
@@ -5112,7 +5114,7 @@
           lineLegend ? section('line-strip', lineStrip.title(), false, [lineLegend]) : null, viewSection(view),
           section('model', t(isDxf() ? 'model.facts' : 'model.inspector.model'), false, facts_),
           section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element),
-          wholeSection(), usedSection(),
+          wholeSection(), usedSection(), needsSection(),
           shapeSection(),
           partsSection(),
           figuresSection(), impactSection(), logSection(), historySection(),
@@ -5331,6 +5333,17 @@
         if (!s.object.open || !objectView) return null;
         objectView.draw(); const el = objectView.used();
         return el ? section('used', t('object.used'), false, [el]) : null;
+      }
+      /** Vad fattas (P-2663), beside Används i: what the requirement lists ask of the object, and the person's answers; read when it is unfolded. */
+      let needing = /** @type {any} */ (null); let needsOpen = false; let needsAt = '';
+      function needsSection() {
+        const id = s.object.open && objectView && !isDxf() ? objectView.subject() : null; if (id === null || fed.isLinked(Number(id))) return null;
+        if (!needing) needing = D.require('ui/bearbeta/object-needs').create(ctx, { dataset: () => ds, name: (x) => String((structureNodes[x] || {}).n || (structureNodes[x] || {}).c || ''), byType: () => s.object.type !== null, open: (x) => openObject(x), log: (err) => D.require('ui/overlays').failed(shell, err),
+          shape: async (x) => { const src = shownFile(); return src ? ifcStep.shape(src.key, src.bytes, x) : null; } });
+        const el = section('needs', t('loin.review.section'), !needsOpen, [needing.el]);
+        const at = `${ds.id}:${ds.updatedAt || ''}`; const sync = () => { if (!needsOpen) return; const anew = at !== needsAt; needsAt = at; needing.sync(Number(id), anew); };
+        el.addEventListener('dm-toggle', () => { needsOpen = !!(/** @type {any} */ (el).open); sync(); }); queueMicrotask(() => { needsOpen = !!(/** @type {any} */ (el).open); sync(); });
+        return el;
       }
       /** Delar (P-713), where the core has its operations; read when it is unfolded. */
       function partsSection() {

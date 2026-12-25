@@ -263,9 +263,11 @@
       }
 
       // ---- Används i in the inspector ------------------------------------------------------------------------
-      /** Används i for what is chosen alone, else for the object shown; null while Objekt is not. @returns {HTMLElement|null} */
+      /** What the inspector's sections are about: what is chosen alone, else the object shown; null while Objekt is not. @returns {number|null} */
+      function subject() { const s = st(); const x = s.open ? index() : null; const ids = host.chosen(); return !x ? null : ids.length === 1 && x.nodes[ids[0]] && x.nodes[ids[0]].x ? ids[0] : s.id; }
+      /** Används i for what `subject` says; null while Objekt is not shown. @returns {HTMLElement|null} */
       function used() {
-        const s = st(); const x = s.open ? index() : null; const ids = host.chosen(); const one = ids.length === 1 && x && x.nodes[ids[0]] && x.nodes[ids[0]].x ? ids[0] : s.id;
+        const s = st(); const x = s.open ? index() : null; const one = subject();
         const alone = lone();
         if (alone !== null && x) { const run = host.editType(alone); return h('div', { class: 'dm-stack-sm', 'data-object-used': String(alone) }, h('p', { class: 'dm-small', 'data-object-used-type': '', text: parts.typesOver(x, alone).length ? unused(alone) : t('object.type.unused.long', { name: name(alone) }) }), placeButton(alone, 'data-object-used-place'), run ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: run }) : null); }
         if (!x || one === null || !x.nodes[one]) return null;
@@ -280,7 +282,7 @@
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
       }
       function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); kept.style.removeProperty('--dm-object-bar-h'); } if (sized) sized.disconnect(); kept = null; bar.remove(); ix = null; }
-      return { ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, used, draw, destroy, bar };
+      return { ready, visible, lone, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, subject, used, draw, destroy, bar };
     }
     return { create, fresh };
   });
