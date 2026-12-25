@@ -515,6 +515,38 @@
     const typeKey = (el) => 't:' + String(el.typnamn || el.cls || '').trim().toLowerCase();
     /** Windows and doors are whole products in the climate database, counted per square metre. */
     const WHOLE_PRODUCTS = new Set(['IFCWINDOW', 'IFCDOOR']);
+    /** The classes a whole's body can be made of; every other part, a cladding, a reinforcing bar or a fitting, is added to the body. */
+    const BUILDS = new Set(['IFCBUILDINGELEMENTPART', 'IFCWALL', 'IFCSLAB', 'IFCROOF', 'IFCPLATE', 'IFCMEMBER', 'IFCBEAM', 'IFCCOLUMN', 'IFCFOOTING', 'IFCPILE', 'IFCCOURSE', 'IFCCURTAINWALL', 'IFCDOOR', 'IFCWINDOW',
+      'IFCELEMENTASSEMBLY', 'IFCBUILDINGELEMENTPROXY', 'IFCSTAIRFLIGHT', 'IFCRAMPFLIGHT', 'IFCRAILING']);
+    /** The share of a whole's volume its parts are to have for them to be the body told once more. */ const FILLED = 0.8;
+    /**
+     * Which elements are counted in others, so that nothing is counted twice and nothing is lost (P-2644). A whole without a body of its own is
+     * its parts. One with a body is counted itself, and its parts too, unless parts that can make up a body fill it (or a volume to
+     * tell it by is missing): then the parts are that body told once more. With `products` a door or a window is counted whole, without its parts.
+     * @param {Array<{id: number, cls: string, parent: number|null, hasParts: boolean, body: boolean, volume: number|null}>} list @param {{products?: boolean}} [options]
+     * @returns {{inParts: Set<number>, inWhole: Set<number>}}
+     */
+    function countedElsewhere(list, options = {}) {
+      const by = new Map(list.map((e) => [e.id, e])); const parts = new Map(); const inParts = new Set(); const inWhole = new Set();
+      for (const e of list) if (by.has(e.parent)) { const l = parts.get(e.parent); if (l) l.push(e); else parts.set(e.parent, [e]); }
+      /** @param {any} e @param {Set<number>} seen its own volume, else its parts' together; null when one is not known */
+      const volumeOf = (e, seen) => {
+        if (e.body || !parts.has(e.id) || seen.has(e.id)) return e.volume;
+        seen.add(e.id); let sum = 0; for (const p of parts.get(e.id)) { const v = volumeOf(p, seen); if (v === null) return null; sum += v; } return sum;
+      };
+      for (const e of list) {
+        if (!e.hasParts || (options.products && WHOLE_PRODUCTS.has(classKey(e.cls)))) continue;
+        if (!e.body) { inParts.add(e.id); continue; }
+        const builds = (parts.get(e.id) || []).filter((p) => BUILDS.has(classKey(p.cls)) && (p.body || parts.has(p.id))); if (!builds.length) continue;
+        let sum = 0; for (const p of builds) { const v = volumeOf(p, new Set()); sum = v === null || sum === null ? null : sum + v; }
+        if (sum === null || e.volume === null || sum >= FILLED * e.volume) inParts.add(e.id);
+      }
+      if (options.products) for (const e of list) {
+        const seen = new Set(); let up = by.get(e.parent);
+        while (up && !seen.has(up.id)) { if (WHOLE_PRODUCTS.has(classKey(up.cls))) { inWhole.add(e.id); break; } seen.add(up.id); up = by.get(up.parent); }
+      }
+      return { inParts, inWhole };
+    }
     /**
      * The posts of one element: one per material (a layer's volume is its share of the thickness, a constituent's its fraction),
      * or the element itself keyed by its type. A post has a key, a label, the name and the IfcMaterial Category resources are
@@ -880,7 +912,7 @@
     async function netOf(id, rows, qtos, facts, from) {
       const pace = turns.pace(turns.SHORT); const want = /** @type {any[][]} */ ([]); const asked = (/** @type {any[]} */ [eid, , typ]) => {
         const fact = facts.get(eid);
-        if (!fact || fact.hasParts || WHOLE_PRODUCTS.has(classKey(typ)) || !(fact.openings || fact.clipped)) return false;
+        if (!fact || (fact.hasParts && fact.geometry === 'none') || WHOLE_PRODUCTS.has(classKey(typ)) || !(fact.openings || fact.clipped)) return false;
         const { sources } = quantitiesOf(typ, qtos.get(eid) || [], fact);
         return sources.volume === 'gross' || sources.area === 'gross' || (sources.volume === 'extrusion' && undeducted(fact));
       };
@@ -896,7 +928,8 @@
      * Everything the tool reads from a model dataset: its elements with class, PredefinedType, IsExternal and LoadBearing (the
      * occurrence's before its type's), the element each belongs to and the one a door or window sits in, and the posts with their
      * quantities. The facts from the original file are read in the IFC reader's worker; a model without its file (geometry from
-     * the server) has classes and properties only. An element made of parts is counted in its parts. Nothing is decided here.
+     * the server) has classes and properties only. An element made of parts is counted in them, or itself (`countedElsewhere`):
+     * its `hasParts` says that it is counted in its parts, and `inWhole` that a part is counted with its door or window. Nothing is decided here.
      * An element that stands already, is to be demolished or is temporary (its Status, data/element-standing) is no new material: it has `left` and
      * no post, unless `all` asks for every element (the material inventory, which is made of just those).
      * `wholeProducts: false` counts doors and windows per material (the material inventory); `materialProps` are the materials'
@@ -941,6 +974,8 @@
       const postOptions = { whole: options.wholeProducts !== false };
       const net = original ? await netOf(id, rows, qtos, facts, options.from ? { engine, bytes: options.from.bytes } : null).catch((err) => { D.log('climate', err); return new Map(); }) : new Map();
       const hosted = new Set(); const status = standing.placed(rows.map(([eid]) => ({ id: eid, parent: facts.has(eid) ? facts.get(eid).parent : null, host: facts.has(eid) ? facts.get(eid).host : null })), await standing.read((sql) => execOn(engine, sql)), hosted);
+      const amount = (/** @type {any[]} */ [eid, , typ]) => quantitiesOf(typ, qtos.get(eid), facts.get(eid) || null, net.get(eid)); const has = rows.filter(([eid]) => facts.has(eid));
+      const elsewhere = countedElsewhere(has.some(([eid]) => facts.get(eid).hasParts) ? has.map((r) => { const f = facts.get(r[0]); return { id: r[0], cls: r[2], parent: f.parent, hasParts: f.hasParts, body: f.geometry !== 'none', volume: f.hasParts || f.parent !== null ? amount(r).volume : null }; }) : [], { products: postOptions.whole });
       const elements = []; const posts = []; let containers = 0;
       for (let i = 0; i < rows.length; i++) {
         const [eid, guid, typ, namn, vaning, typnamn] = rows[i];
@@ -948,9 +983,9 @@
         const p = props.get(eid) || {};
         const el = { id: eid, guid, typ, cls: typ, namn, vaning, typnamn, predefined: fact ? predefinedOf(fact.predefined, fact.typePredefined) : null,
           external: p.IsExternal === undefined ? null : p.IsExternal, loadBearing: p.LoadBearing === undefined ? null : p.LoadBearing,
-          parent: fact ? fact.parent : null, host: fact ? fact.host : null, hasParts: !!(fact && fact.hasParts), status: status.get(eid) || '', hosted: hosted.has(eid), left: !options.all && standing.isLeft(status.get(eid)) ? status.get(eid) : '' };
+          parent: fact ? fact.parent : null, host: fact ? fact.host : null, hasParts: elsewhere.inParts.has(eid), inWhole: elsewhere.inWhole.has(eid), status: status.get(eid) || '', hosted: hosted.has(eid), left: !options.all && standing.isLeft(status.get(eid)) ? status.get(eid) : '' };
         elements.push(el);
-        if (el.hasParts) { if (!el.left) containers++; } else if (!el.left) for (const post of postsOf(el, quantitiesOf(el.cls, qtos.get(eid), fact, net.get(eid)), fact ? fact.materials : null, postOptions)) posts.push(Object.assign(post, { id: eid, guid, typ, namn, vaning, typnamn }));
+        if (el.hasParts) { if (!el.left) containers++; } else if (!el.left && !el.inWhole) for (const post of postsOf(el, amount(rows[i]), fact ? fact.materials : null, postOptions)) posts.push(Object.assign(post, { id: eid, guid, typ, namn, vaning, typnamn }));
         if (pace.due()) await pace.rest();
       }
       // What each post is used in, for the proposals: its element, or the one it is a part of, and what an outermost layer faces.
@@ -960,6 +995,6 @@
     }
 
     return { CATEGORIES, DECLARED, LAYERS, RULES, SERVICES, MATERIAL_GROUPS, classify, predefinedOf, bool, externalFromTopology, decide, quantitiesOf, postsOf, materialKey, typeKey, kindsOf, compatible, groupsOf, score, suggest, materialsOf, resolve, amountOf, compute, decideSteps, materialsSteps, computeSteps,
-      choices, choose, settled, settle, summarize, summaryTable, solidOf, elementTable, settleTable, settleGroups, surfaceGroups, stepsOf, materialStepsOf, gather, round };
+      choices, choose, settled, settle, summarize, summaryTable, solidOf, elementTable, settleTable, settleGroups, surfaceGroups, stepsOf, materialStepsOf, countedElsewhere, gather, round };
   });
 })();

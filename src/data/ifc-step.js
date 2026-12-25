@@ -769,6 +769,11 @@
         }
         return null;
       }
+      /** A part of a type is what each occurrence of the type is to have, a placeholder, and no element that stands in the building (P-2634). */
+      function inType(id) {
+        for (var cur = parent.get(id), steps = 0; cur !== undefined && steps < 64; steps++) { var k = f.indexOf[cur]; if (k === undefined || k < 0) return false; if (/(TYPE|STYLE)$/.test(nameOfType(k))) return true; cur = parent.get(cur); }
+        return false;
+      }
       var elements = []; var properties = []; var quantities = []; var storeyCounts = new Map(); var typeCounts = new Map();
       var done = 0;
       rooted.byType.forEach(function (list, t) {
@@ -783,6 +788,7 @@
           var hasPlace = a[5] && a[5].r !== undefined; var hasShape = a[6] && a[6].r !== undefined;
           if (!((a[5] === null || hasPlace) && (a[6] === null || hasShape) && (hasPlace || hasShape || WHOLE.test(name)))) continue;
           var id = f.ids[k];
+          if (parent.has(id) && inType(id)) continue;
           var typeId = typeOf.has(id) ? typeOf.get(id) : null;
           var typeArgs = null;
           if (typeId !== null) { var tk = f.indexOf[typeId]; if (tk !== undefined && tk >= 0) typeArgs = argsOf(f, tk); }
@@ -850,7 +856,7 @@
      * element and of its type, its materials (name, layer thickness, fraction, the item's and the material's category), the
      * overall height and width of a door or window, the volume of the Body when it is made of extrusions (profile area × depth,
      * through mapped items, and the first operand of a clipping), the element it is a part of, whether it has parts, how many
-     * openings void it, and the element a door or window sits in.
+     * openings void it or a whole it is a part of, and the element a door or window sits in.
      */
     function climateOf(f) {
       var rooted = rootedIndex(f);
@@ -1042,7 +1048,9 @@
         // A door or a window fills an opening that voids its host, usually a wall.
         var opening = fills.has(el.id) ? fills.get(el.id) : null;
         var hostId = opening !== null && openingHost.has(opening) ? openingHost.get(opening) : null;
-        out.push([el.id, kindIn(el.name, a), typePredefined, mat, overall, volume, flags.clipped, geometry, parentOf.has(el.id) ? parentOf.get(el.id) : null, hasParts.has(el.id), voids.get(el.id) || 0, hostId]);
+        // An opening in a whole goes through its parts too (IFC 4.3, IfcWall), P-2645.
+        var holes = 0; var up = el.id; for (var steps = 0; up !== undefined && steps < 64; steps++) { holes += voids.get(up) || 0; up = parentOf.get(up); }
+        out.push([el.id, kindIn(el.name, a), typePredefined, mat, overall, volume, flags.clipped, geometry, parentOf.has(el.id) ? parentOf.get(el.id) : null, hasParts.has(el.id), holes, hostId]);
       }
       return { elements: out, materialProps: materialPropsOf(f) };
     }
