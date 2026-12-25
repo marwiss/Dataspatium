@@ -71,6 +71,23 @@
     assert.deepEqual(Array.from(el.querySelectorAll('[data-plan-provisions-part]')).map((x) => x.getAttribute('data-plan-provisions-part')).filter((id) => !id.includes(':')), model.parts.map((p) => p.id), 'the inspector shows the same parts');
   });
 
+  test('plan sheet: another country\'s plan has that country\'s words over its provisions, on the sheet and in the inspector, and no Swedish ones (P-2601)', async (assert) => {
+    const legend = D.require('data/plan-legend'); const swedish = /allmän plats|kvartersmark|vattenområde|gränsbeteckning|egenskapsbest|administrativa|övriga|användning/i; const f = fixture();
+    const row = (/** @type {string} */ objekttyp, /** @type {string} */ formulering, /** @type {string} */ kategori, more = {}) => Object.assign({ objektid: formulering, objekttyp, beteckning: '', formulering, kategori, anvandningsform: '', geometri: null }, more);
+    const land = (/** @type {string} */ code, /** @type {any[]} */ rows) => {
+      const info = { land: code }; const model = legend.sections({ rows, info, lineTypes: ['plan', 'use', 'prop'] }); const el = D.require('ui/bearbeta/plan-provisions').create({ rows, info, lineTypes: ['plan', 'use', 'prop'] });
+      const heads = Array.from(el.querySelectorAll('dm-collapsible[level="1"]')).map((/** @type {any} */ x) => x.getAttribute('heading')); assert.ok(heads.length === model.parts.length && !heads.some((x) => swedish.test(x)), `${code}: ${heads.join(' | ')}`); assert.ok(!el.querySelector('[data-plan-provisions-lead]'), 'the Swedish plan map\'s sentence is not there'); return { heads, model };
+    };
+    const no = land('NO', [row('anvandning', 'Boligbebyggelse', 'Bebyggelse og anlegg', { beteckning: 'BBB1' }), row('anvandning', 'Veg', 'Samferdselsanlegg og teknisk infrastruktur', { beteckning: 'o_SV1' }), row('egenskap', 'Regulert høyde 12 m', 'RpBestemmelseOmråde'), row('administrativ', 'Frisikt', 'RpSikringSone'), row('annan', 'Påskrift', '')]);
+    assert.deepEqual(no.heads, ['Grenser', 'Arealformål: Bebyggelse og anlegg', 'Arealformål: Samferdselsanlegg og teknisk infrastruktur', 'Bestemmelser', 'Hensynssoner og andre bestemmelser', 'Annet']); assert.deepEqual(no.model.parts[0].items.map((/** @type {any} */ x) => x.text), ['Plangrense', 'Formålsgrense', 'Bestemmelsegrense']);
+    assert.deepEqual(land('DK', [row('anvandning', 'Boligområde', '1110', { anvandningsform: 'Byzone' }), row('egenskap', 'Vejledende byggefelt', 'Byggefelt')]).heads, ['Grænser', 'Områdets anvendelse: Byzone', 'Byggefelter']);
+    assert.deepEqual(land('FI', [row('anvandning', 'Asuinkerrostalo', 'Kortteli'), row('egenskap', 'Kerrosluku', ''), row('administrativ', 'Yleinen', '')]).heads, ['Rajat', 'Käyttötarkoitus', 'Kaavamääräykset', 'Yleiset määräykset']);
+    assert.deepEqual(land('IS', [row('anvandning', 'A', 'Byggingarreitur'), row('egenskap', 'Lóð', ''), row('administrativ', 'Kvöð', 'Kvöð')]).heads, ['Mörk', 'Landnotkun: Byggingarreitur', 'Lóðir', 'Kvaðir']);
+    // On the sheet, and a Swedish plan as before.
+    await D.require('viz/plan-symbols').ready(); const sheetOf = (/** @type {any} */ info) => { const s = D.require('viz/plan-sheet').build(Object.assign({ entryOf, date: '2026-12-25' }, f, { info: Object.assign({}, f.info, info) })); return s.pages.join(''); };
+    const norwegian = sheetOf({ land: 'NO' }); assert.ok(norwegian.includes('AREALFORMÅL') && norwegian.includes('REGULERINGSBESTEMMELSER') && !norwegian.includes('PLANBESTÄMMELSER'), 'the sheet too'); assert.ok(sheetOf({ land: 'SE' }).includes('PLANBESTÄMMELSER'), 'and the Swedish one its own');
+  });
+
   test('plan sheet: the genomförandetid as a plan map says it, in years from laga kraft, and a text value that repeats the wording is not written twice', async (assert) => {
     const legend = D.require('data/plan-legend'); const t = D.require('ui/i18n').t;
     // NS Detaljplan keeps months: 60 is five years (PBL allows 5–15), from the day the plan gained legal force.
