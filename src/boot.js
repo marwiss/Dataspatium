@@ -803,6 +803,7 @@
       'src/data/conditions.js',
       'src/data/flows.js',
       'src/data/command-register.js',
+      'src/data/commands-sources.js',
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
@@ -1828,7 +1829,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2053';
+  const BUILD = 'dataspatium-0.2.0-20261225-2105';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
