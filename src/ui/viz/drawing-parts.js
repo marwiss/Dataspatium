@@ -181,7 +181,7 @@
             (v) => { d.orientation = v === 'landscape' ? undefined : v; }, { 'data-drawing-orientation': '' }),
           form.select(t('drawing.form.scale'), [{ value: '', label: t('drawing.form.scale.auto') }].concat((d.scale && !drawings.SCALES.includes(d.scale) ? drawings.SCALES.concat(d.scale) : drawings.SCALES).map((s) => ({ value: String(s), label: `1:${s}` }))), d.scale ? String(d.scale) : '',
             (v) => { d.scale = Number(v) || undefined; }, { 'data-drawing-scale': '' }),
-          form.select(t('drawing.form.text'), [{ value: '', label: t('drawing.form.text.usual') }].concat(drawings.TEXT_HEIGHTS.map((v) => ({ value: String(v), label: `${i18n.formatNumber(v)} mm` }))), d.text ? String(d.text) : '',
+          form.select(t('drawing.form.text'), [{ value: '', label: t('drawing.form.text.usual') }].concat((d.text && !drawings.TEXT_HEIGHTS.includes(d.text) ? drawings.TEXT_HEIGHTS.concat(d.text).sort((a, b) => a - b) : drawings.TEXT_HEIGHTS).map((v) => ({ value: String(v), label: `${i18n.formatNumber(v)} mm` }))), d.text ? String(d.text) : '',
             (v) => { d.text = Number(v) || undefined; }, { help: t('drawing.form.text.help'), 'data-drawing-text': '' }),
           styled.length ? form.select(t('drawing.form.styles'), ['model', 'app'].map((v) => ({ value: v, label: t('drawing.form.styles.' + v) })), d.styles || 'model', (v) => { d.styles = v === 'app' ? 'app' : undefined; },
             { help: t('drawing.form.styles.help', { materials: styled.join(', ') }), 'data-drawing-styles': '' }) : null));

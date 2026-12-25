@@ -204,7 +204,7 @@
       // smaller scale, and a step smaller or larger when chosen (F518 a).
       const text = symbols.setTextScale(textSize(paperName, scale, o.text));
       try {
-        const page1 = svgContext.create({ idPrefix: 'ps1' });
+        const page1 = svgContext.create({ idPrefix: 'ps1', lettering: o.drawing && o.drawing.look });
         const ground = shownOf(groundOf(o.ground, g.grid), frame, toMm);
         // What the map shows, for the PDF's structure (toPdf); a sheet whose caller gives no words for its drawing has none.
         const alt = site ? str(site.alt) : t('plan.sheet.alt', { scale: grouped(scale), n: g.areas.filter((a) => a.kind === 'use').length });
@@ -258,7 +258,7 @@
         drawList(page1, col.x, col.y, first, rest.length ? (site && str(site.goesOn)) || t(site ? 'plan.sheet.continued.site' : 'plan.sheet.continued') : '');
         yield; const out = [wrapSvg(page1, P, tags)];
         for (const [k, columns] of more.entries()) {
-          yield; const page = svgContext.create({ idPrefix: 'ps' + (k + 2) });
+          yield; const page = svgContext.create({ idPrefix: 'ps' + (k + 2), lettering: o.drawing && o.drawing.look });
           page.tags = page1.tags;
           for (const c of columns) drawList(page, c.x, P.top, c.items, '');
           // The title block is said once.

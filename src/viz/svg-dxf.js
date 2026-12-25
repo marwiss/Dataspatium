@@ -269,6 +269,8 @@
             const justify = anchor === 'middle' ? 1 : anchor === 'end' ? 2 : 0;
             out.push('0', 'TEXT', '8', 'TEXT', '62', String(colour), '10', X(x), '20', Y(y), '30', '0', '40', num(size * CAP), '1', ascii(words));
             if (turn) out.push('50', num(-Number(turn[1])));
+            const wide = /matrix\(\s*([\d.]+)\s+0\s+0\s+1\s/.exec(child.getAttribute('transform') || ''); if (wide) out.push('41', num(Number(wide[1])));
+            if (inherited(child, 'font-style') === 'italic') out.push('51', '15');
             if (justify) out.push('72', String(justify), '11', X(x), '21', Y(y), '31', '0');
             count++;
           }
