@@ -100,7 +100,7 @@
       const type = await waitFor(() => q(`.dm-left [data-object-open-type="${ids.wallType}"]`), 5000, 'the type'); (type.querySelector('[data-part="main"]') || type).click();
       await waitFor(() => at() === ids.wall && q(`[data-object-type="${ids.wallType}"]`), 10000, 'the wall type'); await waitFor(() => root.querySelectorAll('.dm-left [data-object-layer]').length === 3, 20000, 'its three layers');
       assert.ok(q('.dm-left [data-object-layer="0"]').textContent.includes('Tegel'));
-      assert.deepEqual(q('[data-object-tools]').items().map((x) => x.id).filter((x) => x !== 'shape'), ['assembly', 'new-type', 'edit-type']);
+      assert.deepEqual(q('[data-object-tools]').items().map((x) => x.id).filter((x) => x !== 'shape'), ['assembly', 'layerparts', 'new-type', 'edit-type']);
       q('[data-object-tools]').items().find((x) => x.id === 'edit-type').onSelect(); await waitFor(() => q('.dm-right [data-type-maker] [data-type-maker-layer="2"]'), 30000, 'Redigera typ on it').catch((err) => { const m = q('.dm-right [data-type-maker]'); throw new Error(err.message + ': ' + (m ? m.textContent.slice(0, 200) : 'no form')); });
       // Out of the top level: the whole model.
       press('[data-object-up]'); await waitFor(() => q('[data-object-bar]').hidden && tab().active === 'model:3d', 10000, 'the model again'); await waitFor(() => canvas.getAttribute('data-model-shown') === 'all', 10000, 'all of it');

@@ -62,7 +62,8 @@
         s.error = ''; const why = hindered(); if (why) { s.error = t('model.edit.layerparts.' + why); return; }
         const list = rules(); if (list.some((r) => r.fill && !r.material)) { s.error = t('model.edit.layerparts.material.needed'); return; }
         if (list.every((r) => r.as === 'none')) { s.error = t('model.edit.layerparts.nothing'); return; }
-        if (kit.add('layers_to_parts', { ids: got.walls.map((w) => w.id), layers: list })) kit.letGo(kit.view ? kit.view() : {});
+        const step = { ids: got.walls.map((w) => w.id), layers: list }; layerParts.remember(step, layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all);
+        if (kit.add('layers_to_parts', step)) kit.letGo(kit.view ? kit.view() : {});
       }
       function restore() {
         s.error = ''; if (hindered() || !back()) return;

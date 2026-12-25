@@ -68,7 +68,10 @@
       const side = yields({ a, b }, o.moves); const mover = units[side]; const other = units[side === 'a' ? 'b' : 'a'];
       const gap = o.gap !== undefined && o.gap >= 0 ? o.gap : c.kind === 'clearance' ? Number(result.spec.clearance) || 0.05 : 0.05;
       const host = HOST.test(a.typ) && !NOT_THROUGH.test(b.typ) ? units.a : HOST.test(b.typ) && !NOT_THROUGH.test(a.typ) ? units.b : null;
-      const ref = (u) => ({ model: at(u.el), id: Number(u.el.id), with: u.with.map((x) => x.id) });
+      // A wall built up in parts has its shape in them.
+      const walls = new Map(); for (const id of new Set([a.datasetId, b.datasetId])) walls.set(id, Array.from(await clash.wallOfParts(id)));
+      const partsOf = (/** @type {any} */ el) => walls.get(el.datasetId).filter((/** @type {number[]} */ x) => x[1] === Number(el.id)).map((/** @type {number[]} */ x) => x[0]);
+      const ref = (u) => ({ model: at(u.el), id: Number(u.el.id), with: u.with.map((x) => x.id).concat(partsOf(u.el)) });
       let got;
       try {
         got = await ifc.remedy(files, { mover: ref(mover), other: ref(other), host: host ? ref(host) : null, through: host ? ref(host === units.a ? units.b : units.a) : null }, { gap, most: MOST, tolerance: Number(result.spec.tolerance) || 0.002 });

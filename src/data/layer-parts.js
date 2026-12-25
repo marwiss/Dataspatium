@@ -89,6 +89,11 @@
       for (const w of walls) { const c = count(w, rules); all += c.all; for (const k of Object.keys(c.by)) by[k] = (by[k] || 0) + c.by[k]; }
       return { all, by, many: all >= MANY };
     }
-    return { KINDS, FRAME, MANY, propose, frameCount, count, total };
+    /** About how many objects each step drawn in this window makes, by the step's walls and rules, for the strip where it is approved. @type {Map<string, number>} */
+    const drawn = new Map(); const keyOf = (/** @type {any} */ op) => JSON.stringify([op.ids, (op.layers || []).map((/** @type {any} */ r) => [r.layer, r.as, r.width || null, r.spacing || null])]);
+    const remember = (/** @type {any} */ op, /** @type {number} */ n) => { drawn.set(keyOf(op), n); };
+    /** The objects of the steps that build walls up, together; null when there is none, or one that was not drawn here. @param {any[]} ops @returns {number|null} */
+    const remembered = (ops) => { const own = ops.filter((o) => o.tool === 'layers_to_parts').map((o) => drawn.get(keyOf(o))); return own.length && own.every((n) => n !== undefined) ? own.reduce((a, b) => /** @type {number} */ (a) + /** @type {number} */ (b), 0) || 0 : null; };
+    return { KINDS, FRAME, MANY, propose, frameCount, count, total, remember, remembered };
   });
 })();
