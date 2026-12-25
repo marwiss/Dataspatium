@@ -4,7 +4,7 @@
  * Tests for type-driven modelling, base quantities and wall joins (recommendations 3, 5 and 6 of the native IFC study): define_type
  * is a create with a ref that checks its kind, name, layers (with the optional material category and layer role) and PredefinedType;
  * create_wall, create_slab and create_roof take a type of their own kind and its layers' thickness; the descriptions name the type in
- * all seven languages; and the build and change texts define the types first and let the app join the walls. With the real Pyodide
+ * all languages; and the build and change texts define the types first and let the app join the walls. With the real Pyodide
  * (`?python=1` or cached components) the wheel lays a typed wall's layers centred on its axis with the first on the outside (AXIS2,
  * POSITIVE, −t/2), a slab's down from its top at the storey (AXIS3, NEGATIVE, 0) and a roof slab's up from its underside (AXIS3,
  * POSITIVE, 0); it writes the base quantities with the openings deducted, in the names of the schema's templates; and it joins the

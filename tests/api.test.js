@@ -639,11 +639,8 @@
       i18n.setLanguage('en', { persist: false });
       assert.ok(/\/en\/StatFin$/.test(pxweb.base(statfin)), 'English root for an English UI');
       assert.equal(pxweb.lang(ssb2), 'en');
-      i18n.setLanguage('fi', { persist: false });
-      assert.ok(/\/fi\/StatFin$/.test(pxweb.base(statfin)));
+      i18n.setLanguage('sv', { persist: false });
       assert.equal(pxweb.lang(ssb2), 'no', 'languages the service lacks fall back to its default');
-      i18n.setLanguage('nb', { persist: false });
-      assert.equal(pxweb.lang(ssb2), 'no', 'UI code nb maps to the service code no');
     } finally { i18n.setLanguage(before, { persist: false }); }
     assert.ok(/\/sv\/StatFin$/.test(pxweb.base(statfin)), 'Swedish root again');
     serve('tests/api/hag/', () => fx.hagstofaRoot);

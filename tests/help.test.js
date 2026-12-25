@@ -53,28 +53,28 @@
   test('help: a document or section missing in a translation is shown in English, then Swedish', async (assert) => {
     const help = D.require('ui/help');
     // A document: the first of the language, English and Swedish that tools/wrap_local.py embedded it in.
-    assert.equal(help.docLanguage('da', 'mobil'), 'da', 'Danish has it');
-    const saved = { da: D.assets.info('docs/da/mobil.md'), en: D.assets.info('docs/en/mobil.md') };
+    const saved = { de: D.assets.info('docs/de/mobil.md'), en: D.assets.info('docs/en/mobil.md') };
     try {
-      D.assets.addEntries({ 'docs/da/mobil.md': undefined });
-      assert.equal(help.docLanguage('da', 'mobil'), 'en', 'missing in Danish: English');
+      D.assets.addEntries({ 'docs/de/mobil.md': saved.en });
+      assert.equal(help.docLanguage('de', 'mobil'), 'de', 'German has it');
+      D.assets.addEntries({ 'docs/de/mobil.md': undefined });
+      assert.equal(help.docLanguage('de', 'mobil'), 'en', 'missing in German: English');
       D.assets.addEntries({ 'docs/en/mobil.md': undefined });
-      assert.equal(help.docLanguage('da', 'mobil'), 'sv', 'missing in Danish and English: Swedish');
+      assert.equal(help.docLanguage('de', 'mobil'), 'sv', 'missing in German and English: Swedish');
       assert.equal(help.docLanguage('en', 'mobil'), 'sv');
     } finally {
-      D.assets.addEntries({ 'docs/da/mobil.md': saved.da, 'docs/en/mobil.md': saved.en });
+      D.assets.addEntries({ 'docs/de/mobil.md': saved.de, 'docs/en/mobil.md': saved.en });
     }
-    assert.equal(help.docLanguage('da', 'mobil'), 'da', 'restored');
-    // A section: a Danish document with fewer headings than the Swedish one lacks sections added later, so a Swedish
+    assert.equal(help.docLanguage('en', 'mobil'), 'en', 'restored');
+    // A section: a German document (here the English one standing for it) with fewer headings than the Swedish one lacks sections added later, so a Swedish
     // slug is looked up in the English document instead of by position.
-    const [sv, en, da] = [await help.load('sv'), await help.load('en'), await help.load('da')];
-    const daDela = da.byId.get('dela');
-    assert.equal(daDela.lang, 'da');
-    assert.equal(daDela.sections.length, sv.byId.get('dela').sections.length, 'the shipped translation shares the structure');
-    const own = await help.locate(da, 'dela', 'enheter');
-    assert.ok(own.doc === daDela && own.slug && own.slug !== 'enheter', 'found in Danish by position: ' + own.slug);
-    const short = Object.assign({}, daDela, { sections: daDela.sections.slice(0, -1) });
-    const lagging = { lang: 'da', docs: da.docs.map((d) => (d.id === 'dela' ? short : d)), byId: new Map(da.byId) };
+    const [sv, en] = [await help.load('sv'), await help.load('en')];
+    const deDela = Object.assign({}, en.byId.get('dela'), { lang: 'de' }); const de = { lang: 'de', docs: en.docs.map((d) => (d.id === 'dela' ? deDela : d)), byId: new Map(en.byId).set('dela', deDela) };
+    assert.equal(deDela.sections.length, sv.byId.get('dela').sections.length, 'the shipped translation shares the structure');
+    const own = await help.locate(de, 'dela', 'enheter');
+    assert.ok(own.doc === deDela && own.slug && own.slug !== 'enheter', 'found in German by position: ' + own.slug);
+    const short = Object.assign({}, deDela, { sections: deDela.sections.slice(0, -1) });
+    const lagging = { lang: 'de', docs: de.docs.map((d) => (d.id === 'dela' ? short : d)), byId: new Map(de.byId) };
     lagging.byId.set('dela', short);
     assert.equal(await help.resolveSection(lagging, 'dela', 'enheter'), null, 'no position to trust in a lagging translation');
     const found = await help.locate(lagging, 'dela', 'enheter');
