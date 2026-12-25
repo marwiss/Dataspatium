@@ -3397,7 +3397,7 @@
           choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); },
           layers: async (id) => { const src = shownFile(); if (!src || fed.isLinked(id)) return []; const got = await ifcStep.shape(src.key, src.bytes, id); return (got && got.layerRows) || []; },
           drawn: (id) => !!handle && handle.meshes.byElement.has(id),
-          typeShape: (type) => { if (type === null && !typeView) return Promise.resolve([]); if (!typeView) typeView = D.require('ui/bearbeta/object-type').create({ host: () => (handle ? host : null), file: shownFile, guid: (id) => String((structureNodes[id] || {}).g || ''), parts: (id) => { const read = structuresRead(); return read ? D.require('data/object-parts').typesWithin(read.typeParts, id) : []; }, log: (err) => D.log('object-type', err) }); return typeView.show(type); },
+          typeShape: (type) => { if (type === null && !typeView) return Promise.resolve([]); if (!typeView) typeView = D.require('ui/bearbeta/object-type').create({ host: () => (handle ? host : null), file: shownFile, guid: (id) => String((structureNodes[id] || {}).g || ''), parts: (id) => { const read = structuresRead(); return read ? D.require('data/object-parts').typesWithin(read.typeParts, id) : []; }, log: (err) => D.log('object-type', err) }); return typeView.show(type).then((/** @type {any} */ rows) => { drawOrigin(); return rows; }); },
           clear: () => { if (shell.closeSheets) shell.closeSheets(); },
           show: () => { typesHere(); const beside = !!alone() && objectView.faint() !== true; if (beside !== byItself) { byItself = beside; if (modelTools) modelTools.render(); } showOnly(shownNow.own, shownNow.opts); quietly(ownPlacement()); if (handle) handle.setOwnColours(alone(), s.object.id); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
           fit: () => { const ids = alone(); if (!ids || !ids.length) return; if (onPlan()) quietly(objectInPlan(ids)); else if (handle) handle.fit(ids); },
@@ -3442,9 +3442,22 @@
         const ref = id === null ? null : stepName(id); const name = id === null ? null : typeof ref === 'string' ? ref : String((structureNodes[id] || {}).g || '');
         withTools((tools) => { shell.showInspector(); Promise.resolve(renderInspector()).then(() => tools.openType(name)); });
       }
+      /** Objektets nollpunkt (P-2707) for what Objekt shows, the object or a type by itself. */ let originPart = /** @type {any} */ (null);
+      /** Draws it anew. @returns {number[]|null} where the origin is proposed to lie, for the 3D view to mark */
+      function drawOrigin() {
+        if (!originPart) return null; const type = objectView ? objectView.lone() : null; const id = type === null ? s.object.id : type; const cls = String((structureNodes[id] || {}).c || '');
+        const box = type !== null ? (typeView ? typeView.box() : null) : ownPlaced && handle ? handle.boundsAlong(alone() || [], ownPlaced) : null;
+        const better = originPart.draw(cls, box, type !== null || !!ownPlaced); if (type !== null && typeView && box) typeView.mark(better);
+        return better;
+      }
+      function originSection() {
+        const type = s.object.open && objectView ? objectView.lone() : null; const id = s.object.open && objectView && !isDxf() ? (type === null ? s.object.id : type) : null; if (id === null || fed.isLinked(Number(id))) return null;
+        const first = !originPart; if (first) originPart = D.require('ui/bearbeta/object-origin').create(); const better = drawOrigin(); if (first && type === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), better);
+        return section('origin', t('object.origin'), false, [originPart.el]);
+      }
       /** The object shown by itself in its own placement: its axes at its origin, and the views along them; the model's again without one. */
       async function ownPlacement() {
-        const id = s.object.open ? s.object.id : null; const src = shownFile(); const laid = (/** @type {any} */ own) => { ownPlaced = own; if (handle) handle.setOwnPlacement(own, alone()); if (plan) plan.setOwnTurn(own); };
+        const id = s.object.open ? s.object.id : null; const src = shownFile(); const laid = (/** @type {any} */ own) => { ownPlaced = own; if (handle) handle.setOwnPlacement(own, alone(), drawOrigin()); if (plan) plan.setOwnTurn(own); };
         if (id === null || !src || fed.isLinked(id)) { if (ownPlaced) laid(null); return; }
         let got = null; try { got = await ifcStep.shape(src.key, src.bytes, id); } catch (err) { D.log('model-view', 'own placement', err); }
         if (s.object.open && s.object.id === id) laid((got && got.placement) || null);
@@ -5114,7 +5127,7 @@
           lineLegend ? section('line-strip', lineStrip.title(), false, [lineLegend]) : null, viewSection(view),
           section('model', t(isDxf() ? 'model.facts' : 'model.inspector.model'), false, facts_),
           section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element),
-          wholeSection(), usedSection(), needsSection(),
+          wholeSection(), usedSection(), originSection(), needsSection(),
           shapeSection(),
           partsSection(),
           figuresSection(), impactSection(), logSection(), historySection(),
