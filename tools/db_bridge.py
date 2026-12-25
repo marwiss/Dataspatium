@@ -30,8 +30,15 @@ With --dwg-converter "COMMAND" it turns a DWG drawing from the app into DXF with
 {out} the DXF file, {infolder} and {outfolder} their folders; without any of them the two files are put last. It runs without a
 shell (never a batch file), in a folder of its own that is removed afterwards. The page sends only the drawing's bytes.
 
+With --chat (what tools/start-bridge.sh and .command give) an AI chat on this computer reaches the app: --allow-commands, and the app
+opens in the browser with a link whose code is given for the token once, within two minutes (POST /pair {code} -> {token}), so that the
+token never stands in an address. An AI program connects over MCP (Streamable HTTP, POST /mcp) with a key of its own that opens
+nothing else (GET /chat -> {url, key, clients}, for the app); /mcp refuses every request that has an Origin, so no page reaches it.
+What it may do is what the app's commands may: what changes something is approved by the person in the app.
+
 Usage:
   python tools/db_bridge.py
+  python tools/db_bridge.py --port 8765 --chat
   python tools/db_bridge.py --port 8731 --allow-write
   python tools/db_bridge.py --allow-edit
   python tools/db_bridge.py --dwg-converter "dwg2dxf -y -o {out} {in}"
@@ -40,7 +47,7 @@ Options: --port N (0 = random), --token T (default random), --allow-write, --max
   --allow-origin O (repeatable; default "null" and https://marwiss.github.io; localhost origins are always allowed),
   --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50),
   --allow-edit, --freecad PATH, --blender PATH, --qgis PATH, --folder PATH, --max-folder-mb N (default 512),
-  --dwg-converter COMMAND.
+  --dwg-converter COMMAND, --allow-commands, --chat, --app ADDRESS (the app --chat opens), --no-browser (only print the link).
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
   POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
@@ -62,15 +69,18 @@ takes an optional JSON filter and projection (MongoDB's own, never JavaScript), 
 GET / tells which drivers are installed (drivers: {kind: {name, ok, version, via, package}}).
 """
 import argparse
+import atexit
 import base64
 import datetime
 import decimal
 import glob
+import hmac
 import importlib
 import io
 import json
 import math
 import os
+import pathlib
 import re
 import secrets
 import shutil
@@ -86,6 +96,7 @@ import time
 import http.client
 import ipaddress
 import urllib.parse
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
@@ -94,7 +105,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.14.0"
+VERSION = "2.15.0"
 
 
 def parse_args():
@@ -107,6 +118,9 @@ def parse_args():
     p.add_argument("--allow-host", action="append", default=None)
     p.add_argument("--max-fetch-mb", type=int, default=50)
     p.add_argument("--allow-commands", action="store_true", help="let programs on this computer run the app's commands through the bridge")
+    p.add_argument("--chat", action="store_true", help="for an AI chat: --allow-commands, and the app opens in the browser with a link that connects it once")
+    p.add_argument("--app", default="", help="the app's address for --chat; by default index.html beside this folder, otherwise the app on the web")
+    p.add_argument("--no-browser", action="store_true", help="with --chat: print the link and open nothing")
     p.add_argument("--allow-edit", action="store_true", help="let the app open a model in FreeCAD or Blender with Bonsai, or a plan or map layers in QGIS, on this computer")
     p.add_argument("--freecad", default="", help="FreeCAD's program file, when it is not in its usual place")
     p.add_argument("--blender", default="", help="Blender's program file (with Bonsai), when it is not in its usual place")
@@ -988,6 +1002,7 @@ class Commands:
         self.catalog = None
         self.seen = 0.0
         self.seq = 0
+        self.mcp = None
 
     def connected(self):
         return self.catalog is not None and time.time() - self.seen < self.PAGE_TIMEOUT
@@ -1004,7 +1019,7 @@ class Commands:
             self._expire()
             return {"connected": self.connected(), "commands": list(self.catalog or []), "queued": len(self.queue)}
 
-    def submit(self, body):
+    def submit(self, body, client=""):
         with self.lock:
             self._expire()
             if not self.connected():
@@ -1017,7 +1032,7 @@ class Commands:
             args = body.get("args")
             self.seq += 1
             cid = "c%d-%s" % (self.seq, secrets.token_hex(4))
-            self.items[cid] = {"id": cid, "name": name, "args": args if isinstance(args, dict) else {}, "state": "queued", "at": time.time()}
+            self.items[cid] = {"id": cid, "name": name, "args": args if isinstance(args, dict) else {}, "client": client, "state": "queued", "at": time.time()}
             self.queue.append(cid)
             self.lock.notify_all()
             return 202, {"id": cid, "state": "queued"}
@@ -1034,11 +1049,15 @@ class Commands:
                     it = self.items[cid]
                     it["state"] = "running"
                     it["started"] = time.time()
-                    return {"id": cid, "name": it["name"], "args": it["args"]}
+                    return {"id": cid, "name": it["name"], "args": it["args"], "client": it["client"], "clients": self.clients()}
                 left = end - time.time()
                 if left <= 0:
-                    return {}
+                    return {"clients": self.clients()}
                 self.lock.wait(min(left, 5.0))
+
+    def clients(self):
+        """The AI programs that have connected over /mcp, by the name each gives itself."""
+        return self.mcp.clients() if self.mcp else []
 
     def finish(self, cid, body):
         with self.lock:
@@ -1643,13 +1662,175 @@ class Converter:
             self.lock.release()
 
 
+# ---- an AI chat (--chat) ----
+WEB_APP = "https://marwiss.github.io/Dataspatium/"
+MCP_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+MCP_WORDS = ("The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before "
+             "changing anything; a tool that changes something waits until the person has approved it in the app.")
+
+
+class Pairing:
+    """The one-time code of the link that opens the app: it is given for the token once, within TTL seconds, so that the token itself
+    never stands in an address or in the browser's history. The code is never logged, and an answer never repeats it."""
+
+    TTL = 120.0
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.code = ""
+        self.until = 0.0
+
+    def fresh(self):
+        with self.lock:
+            self.code = secrets.token_urlsafe(24)
+            self.until = time.monotonic() + self.TTL
+            return self.code
+
+    def take(self, code):
+        """Whether this is the code, which is then used up; a wrong one leaves it."""
+        with self.lock:
+            ok = bool(self.code) and time.monotonic() < self.until and hmac.compare_digest(self.code.encode(), str(code or "").encode())
+            if ok:
+                self.code = ""
+            return ok
+
+
+class Mcp:
+    """The app's commands as the tools of a Model Context Protocol server over HTTP (POST /mcp, one JSON answer each). It has a key of
+    its own, which opens nothing else in the bridge: the AI program that keeps the key never holds the app's token."""
+
+    TIMEOUT = 300.0
+    MAX_SESSIONS = 50
+    MAX_BODY = 16 * 1024 * 1024
+
+    def __init__(self, commands):
+        self.commands = commands
+        self.key = secrets.token_urlsafe(24)
+        self.lock = threading.Lock()
+        self.sessions = {}
+        self.calls = {}
+        commands.mcp = self
+
+    def clients(self):
+        with self.lock:
+            return sorted({s["name"] for s in self.sessions.values()})
+
+    def open(self, info):
+        """A session of a program, by the name it says it has: without control characters, and short."""
+        name = "".join(c for c in str(info.get("title") or info.get("name") or "") if c.isprintable()).strip()[:60]
+        sid = secrets.token_urlsafe(18)
+        with self.lock:
+            while len(self.sessions) >= self.MAX_SESSIONS:
+                self.sessions.pop(next(iter(self.sessions)))
+            self.sessions[sid] = {"name": name or "MCP"}
+        return sid
+
+    def close(self, sid):
+        with self.lock:
+            return self.sessions.pop(sid, None) is not None
+
+    def known(self, sid):
+        with self.lock:
+            return sid in self.sessions
+
+    def tools(self):
+        out = []
+        for c in self.commands.shown()["commands"]:
+            words = str(c.get("description") or "") + (" Changes the app: the person approves it in the app before it runs." if c.get("writes") else "")
+            out.append({"name": c["name"], "description": words, "inputSchema": c.get("parameters") or {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": not c.get("writes")}})
+        return out
+
+    def call(self, params, sid, mid):
+        with self.lock:
+            client = (self.sessions.get(sid) or {}).get("name") or "MCP"
+        status, out = self.commands.submit({"name": params.get("name"), "args": params.get("arguments")}, client)
+        if status == 202:
+            cid, slot = out["id"], (sid, json.dumps(mid))
+            with self.lock:
+                self.calls[slot] = cid
+            try:
+                end = time.time() + self.TIMEOUT
+                while True:
+                    status, out = self.commands.status(cid, max(0.0, min(30.0, end - time.time())))
+                    if status != 200 or out["state"] in ("done", "cancelled"):
+                        break
+                    if time.time() >= end:
+                        # Nobody waits for the answer any more: what the person approves later must not run unseen by the program.
+                        self.commands.cancel(cid)
+                        out = {"error": "Inget svar inom %d s: kommandot väntade på appen eller på ett godkännande där, och avbröts" % self.TIMEOUT}
+                        break
+                    if out["state"] == "cancelling":
+                        time.sleep(0.3)
+            finally:
+                with self.lock:
+                    self.calls.pop(slot, None)
+        ok = bool(out.get("ok"))
+        return {"content": [{"type": "text", "text": json.dumps(out.get("result") if ok else {"error": out.get("error")}, ensure_ascii=False)}], "isError": not ok}
+
+    def handle(self, msg, sid):
+        """(HTTP status, answer or None, the session opened or "")."""
+        if not isinstance(msg, dict):
+            return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "One JSON-RPC message per request"}}, ""
+        method, mid = str(msg.get("method") or ""), msg.get("id")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        if method == "initialize" and mid is not None:
+            wanted = str(params.get("protocolVersion") or "")
+            result = {"protocolVersion": wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[0], "capabilities": {"tools": {"listChanged": False}},
+                      "serverInfo": {"name": "dataspatium", "version": VERSION}, "instructions": MCP_WORDS}
+            return 200, {"jsonrpc": "2.0", "id": mid, "result": result}, self.open(params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {})
+        if not self.known(sid):
+            # The bridge was started again: 404 makes the program begin a new session (MCP, Streamable HTTP).
+            return (404 if sid else 400), {"jsonrpc": "2.0", "id": mid, "error": {"code": -32001, "message": "Unknown session: initialize first"}}, ""
+        if mid is None:
+            if method == "notifications/cancelled":
+                with self.lock:
+                    cid = self.calls.get((sid, json.dumps(params.get("requestId"))))
+                if cid:
+                    self.commands.cancel(cid)
+            return 202, None, ""
+        if method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": self.tools()}
+        elif method == "tools/call":
+            result = self.call(params, sid, mid)
+        else:
+            return 200, {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found: " + method}}, ""
+        return 200, {"jsonrpc": "2.0", "id": mid, "result": result}, ""
+
+
+def app_address(given=""):
+    """The app that --chat opens: the address given, index.html of the folder the bridge lies in, or the app on the web."""
+    if given:
+        return given.split("#")[0]
+    root = pathlib.Path(__file__).resolve().parent.parent
+    return (root / "index.html").as_uri() if (root / "src" / "boot.js").is_file() else WEB_APP
+
+
+def open_link(link):
+    """Open the link in the person's browser. A system that is handed a file's address drops what stands after #, so a page of one line in
+    a folder of its own goes there; it is removed when the code in it no longer holds."""
+    if not link.lower().startswith("file:"):
+        return webbrowser.open(link)
+    folder = tempfile.mkdtemp(prefix="dataspatium-")
+    page = pathlib.Path(folder, "dataspatium.html")
+    page.write_text('<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(%s)</script>' % json.dumps(link).replace("<", "\\u003c"), encoding="utf-8")
+    timer = threading.Timer(Pairing.TTL, shutil.rmtree, (folder,), {"ignore_errors": True})
+    timer.daemon = True
+    timer.start()
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return webbrowser.open(page.as_uri())
+
+
 class Bridge:
     def __init__(self, args):
         self.allow_write = args.allow_write
         self.max_rows = args.max_rows
         self.allow_hosts = sorted({h.strip().lower() for h in (getattr(args, "allow_host", None) or []) if h.strip()})
         self.max_fetch = max(1, int(getattr(args, "max_fetch_mb", 50) or 50)) * 1024 * 1024
-        self.commands = Commands() if getattr(args, "allow_commands", False) else None
+        self.commands = Commands() if getattr(args, "allow_commands", False) or getattr(args, "chat", False) else None
+        self.mcp = Mcp(self.commands) if self.commands else None
+        self.pairing = Pairing()
         self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", ""), "qgis": getattr(args, "qgis", "")}) if getattr(args, "allow_edit", False) else None
         self.folder = Folder(args.folder, getattr(args, "max_folder_mb", 512)) if getattr(args, "folder", "") else None
         self.converter = Converter(args.dwg_converter) if getattr(args, "dwg_converter", "") else None
@@ -1935,14 +2116,16 @@ def make_handler(bridge, token, allow_origins, server_box):
             pass
 
         def origin_ok(self, origin):
-            return origin in allow_origins or origin.startswith("http://localhost") or origin.startswith("http://127.0.0.1")
+            return origin in allow_origins or bool(re.match(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$", origin))
 
-        def send_json(self, status, obj):
+        def send_json(self, status, obj, headers=None):
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
                 self.cors()
                 self.end_headers()
                 self.wfile.write(data)
@@ -1971,7 +2154,8 @@ def make_handler(bridge, token, allow_origins, server_box):
             self.cors()
             self.end_headers()
 
-        def guard(self):
+        def local(self):
+            """From a page the bridge knows, or no page at all, and to this computer by its own name (against DNS rebinding)."""
             origin = self.headers.get("Origin")
             if origin and not self.origin_ok(origin):
                 self.send_json(403, {"error": "Ursprunget tillåts inte: " + origin})
@@ -1980,10 +2164,80 @@ def make_handler(bridge, token, allow_origins, server_box):
             if host not in ("127.0.0.1", "localhost"):
                 self.send_json(403, {"error": "Bara 127.0.0.1"})
                 return False
+            return True
+
+        def guard(self):
+            if not self.local():
+                return False
             if self.headers.get("Authorization") != "Bearer " + token:
                 self.send_json(401, {"error": "Fel eller saknad token"})
                 return False
             return True
+
+        def small(self, limit):
+            """The body when it is JSON of at most `limit` bytes, otherwise None and the refusal sent."""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if n < 0 or n > limit:
+                self.send_json(413, {"error": "Begäran är för stor"})
+                return None
+            try:
+                got = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+            except ValueError:
+                self.send_json(400, {"error": "Begäran är inte JSON"})
+                return None
+            return got if got is not None else {}
+
+        def pair(self):
+            """POST /pair {code}: the token, for the one-time code of the link that the bridge opened the app with."""
+            if not self.local():
+                return
+            b = self.small(1024)
+            if b is None:
+                return
+            if isinstance(b, dict) and bridge.pairing.take(b.get("code")):
+                self.send_json(200, {"token": token})
+            else:
+                self.send_json(403, {"error": "Länken har redan använts eller gått ut. Tryck Enter i bryggans fönster för en ny."})
+
+        def mcp(self):
+            """/mcp: an AI program on this computer, never a page: a browser says its Origin and is refused whatever it is."""
+            if self.headers.get("Origin") is not None:
+                self.send_json(403, {"error": "/mcp är för program på datorn, inte för webbsidor"})
+                return
+            if not self.local():
+                return
+            if not bridge.mcp:
+                self.send_json(403, {"error": "Bryggan startades utan --chat eller --allow-commands"})
+                return
+            if not hmac.compare_digest((self.headers.get("Authorization") or "").encode(), ("Bearer " + bridge.mcp.key).encode()):
+                self.send_json(401, {"error": "Fel eller saknad nyckel"}, {"WWW-Authenticate": "Bearer"})
+                return
+            sid = self.headers.get("Mcp-Session-Id") or ""
+            if self.command == "DELETE":
+                self.send_json(200 if bridge.mcp.close(sid) else 404, {})
+                return
+            if self.command != "POST":
+                self.send_json(405, {"error": "Bara POST"}, {"Allow": "POST, DELETE"})
+                return
+            b = self.small(Mcp.MAX_BODY)
+            if b is None:
+                return
+            status, out, opened = bridge.mcp.handle(b, sid)
+            if out is None:
+                self.send_response(status)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_json(status, out, {"Mcp-Session-Id": opened} if opened else None)
+
+        def do_DELETE(self):
+            if self.path == "/mcp":
+                self.mcp()
+            elif self.guard():
+                self.send_json(404, {"error": "Okänd sökväg " + self.path})
 
         def body(self):
             n = int(self.headers.get("Content-Length") or 0)
@@ -2010,6 +2264,9 @@ def make_handler(bridge, token, allow_origins, server_box):
             return False
 
         def do_GET(self):
+            if self.path == "/mcp":
+                self.mcp()
+                return
             if not self.guard():
                 return
             path, _, query = self.path.partition("?")
@@ -2033,6 +2290,10 @@ def make_handler(bridge, token, allow_origins, server_box):
                         self.send_json(status, result)
                 elif self.path == "/":
                     self.send_json(200, bridge.info())
+                elif self.path == "/chat":
+                    # What the app puts in the text for an AI program: the address and the key that opens /mcp and nothing else.
+                    if self.commands_allowed():
+                        self.send_json(200, {"url": "http://127.0.0.1:%d/mcp" % server_box[0].server_address[1], "key": bridge.mcp.key, "clients": bridge.mcp.clients()})
                 elif self.path == "/sources":
                     self.send_json(200, bridge.sources())
                 elif self.path == "/log":
@@ -2046,6 +2307,12 @@ def make_handler(bridge, token, allow_origins, server_box):
                 self.send_json(500, {"error": str(err)})
 
         def do_POST(self):
+            if self.path == "/mcp":
+                self.mcp()
+                return
+            if self.path == "/pair":
+                self.pair()
+                return
             if not self.guard():
                 return
             b = {}
@@ -2141,6 +2408,34 @@ def make_handler(bridge, token, allow_origins, server_box):
     return Handler
 
 
+class BridgeServer(ThreadingHTTPServer):
+    # On Windows the option would let a second bridge take the port of the first.
+    allow_reuse_address = os.name != "nt"
+
+
+def start_chat(bridge, args, port):
+    """The app opened with a one-time link, and a new link each time the person presses Enter in the window."""
+    app = app_address(args.app)
+
+    def link():
+        url = "%s#/hantera/bryggan?port=%d&kod=%s" % (app, port, bridge.pairing.fresh())
+        if args.no_browser or not open_link(url):
+            print("Öppna länken i webbläsaren där du har appen (gäller en gång, i två minuter):")
+        else:
+            print("Appen öppnas i din webbläsare. Har du den i en annan webbläsare, öppna länken där i stället (gäller en gång, i två minuter):")
+        print(url)
+        print("Tryck Enter här för en ny länk, till exempel när appen har laddats om. Ctrl+C stoppar bryggan.")
+        sys.stdout.flush()
+
+    def keys():
+        for _ in sys.stdin:
+            link()
+
+    link()
+    if sys.stdin and sys.stdin.isatty():
+        threading.Thread(target=keys, daemon=True).start()
+
+
 def main():
     args = parse_args()
     token = args.token or secrets.token_urlsafe(18)
@@ -2156,7 +2451,10 @@ def main():
     except ValueError as err:
         sys.exit(str(err))
     box = [None]
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(bridge, token, allow_origins, box))
+    try:
+        server = BridgeServer(("127.0.0.1", port), make_handler(bridge, token, allow_origins, box))
+    except OSError as err:
+        sys.exit("Kunde inte lyssna på port %d (%s). Bryggan kanske redan är igång i ett annat fönster; annars prova --port med ett annat nummer." % (port, err.strerror or err))
     box[0] = server
     print("Dataspatium-databasbrygga %s lyssnar på http://127.0.0.1:%d/" % (VERSION, port))
     print("Token: " + token)
@@ -2180,6 +2478,8 @@ def main():
     if missing:
         print("Drivrutiner som saknas: %s. Installera dem med: pip install %s" % (", ".join("%s (%s)" % (d.title, d.label) for d in missing), " ".join(d.package for d in missing)))
     sys.stdout.flush()
+    if args.chat:
+        start_chat(bridge, args, port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
