@@ -4,11 +4,11 @@ Appen känner igen fler än femtio filformat på innehållet. Det här är de va
 
 | Slag | Läser | Skriver |
 |---|---|---|
-| Tabeller | CSV, Excel, ODS, JSON, XML, SQLite, Access, Parquet, PX | CSV, Excel, ODS, JSON, SQLite, Parquet, PX |
+| Tabeller | CSV, Excel, ODS, JSON, XML, SQLite, Access, Parquet, PX | CSV, Excel, ODS, JSON, XML, SQLite, Parquet |
 | Statistikprogram | SPSS, Stata, SAS, RDS | SPSS, Stata, RDS |
 | Byggnader | IFC, BCF, IDS, DXF | IFC, BCF, IDS, DXF |
-| 3D-nät och punktmoln | glTF, OBJ, STL, PLY, LAS, LAZ | glTF |
-| Kartor | GeoPackage, GeoJSON, Shapefile, KML, GPX, GeoTIFF, QGIS-projekt | GeoPackage, GeoJSON |
+| 3D-nät och punktmoln | glTF, OBJ, STL, PLY, LAS, LAZ | glTF, OBJ, STL ur en IFC-modell |
+| Kartor | GeoPackage, GeoJSON, Shapefile, KML, GPX, GeoTIFF, QGIS-projekt | GeoPackage, GeoJSON, KML, GPX, DXF |
 | Planer | Detaljplaner och översiktsplaner i GeoPackage och GeoJSON, XPlanung | GeoPackage, GeoJSON |
 | Dokument | PDF, Word, OpenDocument, Markdown, text | PDF, Word, HTML, Markdown, LaTeX |
 | Bilder | JPEG, PNG, WebP med flera | Originalfilen |

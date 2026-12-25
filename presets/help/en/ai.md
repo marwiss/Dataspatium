@@ -40,4 +40,4 @@ them. Choose *Local only* under *Policy* if nothing may leave the computer. Then
 ## More help
 
 [Ask the model with AI](fraga-modellen.md), [A model from incomplete material](ofullstandigt-underlag.md) and
-[Licences](licenser.md#ai-terms).
+[Licences](licenser.md#the-ai-terms).

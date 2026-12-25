@@ -5,7 +5,7 @@ computer. The phone and the computer talk directly to each other over your own n
 
 ## How to start
 
-1. On the computer: go to *Import*, choose *The phone* and open *Field collection*.
+1. On the computer: go to *Import*, choose *Phone* and open *Field collection*.
 2. Choose a table and which fields the phone is to ask for. Press *Send to the phone*.
 3. Press *Show QR code* and point the phone's camera at it. Dataspatium Mobile opens in the phone's browser.
 4. Check that both show the same number and press *Pair the device*. This is done only once per phone.

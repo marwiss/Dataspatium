@@ -1,8 +1,7 @@
 # Are the IFC classes right?
 
 In an IFC model the class says what an element is: IfcWall is a wall and IfcDoor a door. A wrong class makes quantities, checks and searches
-wrong. Here you check the classes of an example house and correct one of them. The background is in
-[The right IFC class](cad-bim.md#the-right-ifc-class).
+wrong. Here you check the classes of an example house and correct one of them.
 
 ## 1. Open the example
 
@@ -57,8 +56,8 @@ This check sees four kinds of fault:
 4. Press *Add to Changes*. Nothing has changed yet.
 5. Press *Preview*. The app makes the change on a copy and says what happened. Then press *Approve*.
 
-Run *IFC classes* again: now the proxy elements are two. What goes along in a change of class is told in
-[Changing an element](cad-bim.md#changing-an-element).
+Run *IFC classes* again: now the proxy elements are two. The element keeps its name, its shape and its place.
+How to change a model is told in [Modelling](modellera.md#change-what-is-there).
 
 ## What the app cannot do
 
@@ -70,6 +69,6 @@ Run *IFC classes* again: now the proxy elements are two. What goes along in a ch
 - Without walls in the model, the place of the rooms cannot be tried. The card says so, and how many shapes could not be read.
 - The app never changes a class by itself. You can also [ask an AI](fraga-modellen.md), but it can be wrong.
 - The cards show at most five examples of each finding.
-- The checks say nothing about properties and requirements. Test them against an [IDS file](cad-bim.md#the-apps-ids-files).
+- The checks say nothing about properties and requirements. Test them against an [IDS file](kontrollera.md#ids).
 
 Does a finding not agree with your own judgement? Tell us with [Give feedback](testa.md#give-feedback).

@@ -27,7 +27,7 @@ The tier decides which functions are shown. You choose it in *Manage*, under *Wo
 | Tier | Contains |
 |---|---|
 | *Documents* | Tables, analysis, charts, documents and sharing |
-| *BIM and GIS* | Also building models, plans, maps and issues. It applies if you choose nothing |
+| *BIM + GIS* | Also building models, plans, maps and issues. It applies if you choose nothing |
 | *Experimental* | Also things on trial, for example the IFC graph and the AI assistant |
 
 A lower tier hides functions but removes no data.
@@ -46,4 +46,4 @@ time. What belongs only to another country is not shown. The language is chosen 
 
 ## More help
 
-[The ten modes](lagen.md), [Questions and answers](faq.md) and [Leave a suggestion](testa.md#leave-a-suggestion).
+[The ten modes](lagen.md), [Questions and answers](faq.md) and [Leave a suggestion](testa.md#give-feedback).

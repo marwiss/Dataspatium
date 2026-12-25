@@ -8,9 +8,8 @@ The app is in beta. It runs in the browser and needs no installation, see [Get s
 - **The classes of a model**: [Are the IFC classes right?](ifc-klasser.md)
 - **An AI that reads a model**: [Ask the model with AI](fraga-modellen.md)
 - **A model from photos, old drawings and a description**: [A model from incomplete material](ofullstandigt-underlag.md)
-- **A model against requirements**: [IDS and schema](cad-bim.md#validate-the-model), [basic
-  requirements](cad-bim.md#basic-requirements) and [clashes](cad-bim.md#clash-check)
-- **Tables, maps and statistics**: [the modes](lagen.md), [maps](kartor.md) and [R](r-guide.md)
+- **A model against requirements**: [IDS, basic requirements and clashes](kontrollera.md)
+- **Tables, maps and statistics**: [the modes](lagen.md), [maps](kartor.md) and [R](analysera.md)
 
 Some functions show only in a higher tier, see [Tiers](anvandarguide.md#tiers).
 

@@ -19,7 +19,7 @@ I *Inhämta* öppnar du filer och hämtar data från myndigheter, databaser och 
 | Källa | Används till |
 |---|---|
 | *Filer*, *Klistra in*, *Webbadress* | En fil eller en tabell du redan har |
-| *Öppna API:er* | Statistik och register från myndigheter i Norden, Tyskland och EU |
+| *Öppna API:er* | Statistik och register från myndigheter i Norden och EU |
 | *Geodatakälla*, *Geodataportalen* | Kartlager från öppna tjänster |
 | *Gränser för kartor* | Kommuner och regioner, som följer med appen |
 | *Extern databas* | En databas som svarar på en webbadress |

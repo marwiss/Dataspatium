@@ -4,11 +4,11 @@ The app recognises more than fifty file formats by their content. These are the 
 
 | Kind | Reads | Writes |
 |---|---|---|
-| Tables | CSV, Excel, ODS, JSON, XML, SQLite, Access, Parquet, PX | CSV, Excel, ODS, JSON, SQLite, Parquet, PX |
+| Tables | CSV, Excel, ODS, JSON, XML, SQLite, Access, Parquet, PX | CSV, Excel, ODS, JSON, XML, SQLite, Parquet |
 | Statistics programs | SPSS, Stata, SAS, RDS | SPSS, Stata, RDS |
 | Buildings | IFC, BCF, IDS, DXF | IFC, BCF, IDS, DXF |
-| 3D meshes and point clouds | glTF, OBJ, STL, PLY, LAS, LAZ | glTF |
-| Maps | GeoPackage, GeoJSON, Shapefile, KML, GPX, GeoTIFF, QGIS projects | GeoPackage, GeoJSON |
+| 3D meshes and point clouds | glTF, OBJ, STL, PLY, LAS, LAZ | glTF, OBJ, STL from an IFC model |
+| Maps | GeoPackage, GeoJSON, Shapefile, KML, GPX, GeoTIFF, QGIS projects | GeoPackage, GeoJSON, KML, GPX, DXF |
 | Plans | Detailed plans and comprehensive plans in GeoPackage and GeoJSON, XPlanung | GeoPackage, GeoJSON |
 | Documents | PDF, Word, OpenDocument, Markdown, text | PDF, Word, HTML, Markdown, LaTeX |
 | Pictures | JPEG, PNG, WebP and others | The original file |

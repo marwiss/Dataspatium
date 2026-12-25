@@ -20,13 +20,13 @@ Open data from a public agency is fetched like this:
 | Source | Used for |
 |---|---|
 | *Files*, *Paste*, *Web address* | A file or a table you already have |
-| *Open APIs* | Statistics and registers from agencies in the Nordic countries, Germany and the EU |
+| *Open APIs* | Statistics and registers from agencies in the Nordic countries and the EU |
 | *Geodata source*, *Geodataportalen* | Map layers from open services |
 | *Boundaries for maps* | Municipalities and regions, which come with the app |
 | *External database* | A database that answers at a web address |
 | *Database through the bridge* | Access, Excel, SQL Server, PostgreSQL and other databases on your computer |
 | *OpenCDE* | Models, documents and issues on a project server, see [The server](server.md) |
-| *The phone* | What you have collected on the phone, see [Collecting in the field](insamling.md) |
+| *Phone* | What you have collected on the phone, see [Collecting in the field](insamling.md) |
 
 The bridge is a small script that you start yourself on the computer. It is needed because the browser may not open databases. The form
 shows what to write. It answers only your own computer, requires a code and changes nothing unless you allow it.

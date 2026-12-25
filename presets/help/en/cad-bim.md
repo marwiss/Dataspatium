@@ -9,7 +9,7 @@ everything in the file. The file is not changed by looking at it.
 2. Go to *Process*. Drag to turn, scroll to zoom and drag with the right mouse button to move.
 3. Click an element. On the right are its class, material, properties and quantities.
 4. Choose *2D* to see a storey in plan, or *3D + 2D* for both.
-5. Under *View and filter* you choose storey, class or system. *See-through* shows the rest faintly in the background.
+5. Under *View and filters* you choose storey, class or system. *See-through* shows the rest faintly in the background.
 
 ## What you can do
 

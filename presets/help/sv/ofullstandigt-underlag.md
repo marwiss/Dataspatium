@@ -2,7 +2,6 @@
 
 Om äldre hus finns ofta bara några foton, en gammal ritning och det någon minns. Här låter du en AI göra ett första utkast till modell av
 det, och du bestämmer vad som godtas. Du behöver en AI-leverantör, se [Fråga modellen med AI](fraga-modellen.md#2-lägg-till-en-leverantör).
-Alla val förklaras i [Ny byggnad från en uppdragsbeskrivning](cad-bim.md#ny-byggnad-från-en-uppdragsbeskrivning).
 
 ## 1. Samla det du har
 
@@ -31,12 +30,12 @@ ritning med måttsatta linjer är värd mest. Ett foto visar material, antal vå
 - Tryck på *Förhandsvisa* och jämför med foton och ritning. Ta bort steg som är fel, eller be om en rättning.
 - Tryck på *Godkänn* när du är nöjd. Först då ändras modellen.
 
-Bygg sedan vidare för hand (se [Modellera med musen](cad-bim.md#modellera-med-musen)) eller med *Ändra* i AI-panelen.
+Bygg sedan vidare för hand (se [Modellera](modellera.md)) eller med *Ändra* i AI-panelen.
 
 ## Vad appen inte kan
 
 - Den mäter inte i foton. Mått som inte står i underlaget är AI:ns antaganden eller dina svar.
 - En skannad ritning läses som en bild. Kontrollera alltid längd och bredd mot ritningens mått.
 - Den ser inte det som är dolt: stomme, isolering och grund bakom ytan.
-- Den gör ingen modell av många foton (fotogrammetri). Har du ett [punktmoln](cad-bim.md#punktmoln) kan appen visa det.
+- Den gör ingen modell av många foton (fotogrammetri). Har du ett [punktmoln](format.md) kan appen visa det.
 - Två försök med samma underlag kan ge olika modeller. Spara underlaget och svaren om du ska jämföra.
