@@ -66,7 +66,7 @@
     function current(subject, day) {
       const code = country.current(); const id = entryOf(subject).set;
       const own = id ? rulesets.of(id) : null; if (own && country.fits(own)) return { set: own, chosen: true, country: code }; // a set of another state than the chosen one is kept for when that is chosen again
-      for (const c of [code, 'EU', country.INT]) {
+      if (!rulesets.OPTIONAL.includes(subject)) for (const c of [code, 'EU', country.INT]) {
         const open = rulesets.at(rulesets.list(c, subject).filter((s) => country.fits(s)), day || today()).open;
         if (open.length) return { set: open[open.length - 1], chosen: false, country: code };
       }
@@ -94,14 +94,14 @@
     function basis(f, subject, t) {
       const word = t('rulesets.s.' + subject);
       const p = { subject: word.charAt(0).toLocaleLowerCase() + word.slice(1), country: f.set ? country.nameOf(t, f.set.country, f.set.state || null) : country.nameOf(t, f.country, /** @type {any} */ (f).state), name: f.set ? f.set.name : '', source: f.source };
-      const first = !f.set ? t('rulesets.basis.none', p) : f.set.terms === 'app' ? t('rulesets.basis.app', p) : !held(f.set) ? t('rulesets.basis.name', p) : t(f.chosen ? 'rulesets.basis.chosen' : 'rulesets.basis.default', p);
+      const first = !f.set ? t(rulesets.OPTIONAL.includes(subject) && options(subject).length ? 'rulesets.basis.unused' : 'rulesets.basis.none', p) : f.set.terms === 'app' ? t('rulesets.basis.app', p) : !held(f.set) ? t('rulesets.basis.name', p) : t(f.chosen ? 'rulesets.basis.chosen' : 'rulesets.basis.default', p);
       return first + (f.set && f.set.values && f.set.values.guide ? ' ' + t('rulesets.basis.guide') : '') + (f.set && f.set.values && f.set.values.limits ? ' ' + t('rulesets.basis.limits') : '') + (Object.keys(f.own).length ? ' ' + t(f.source ? 'rulesets.basis.own' : 'rulesets.basis.own.bare', p) : '');
     }
 
     /** The subjects a check (its card's id in Kontrollera) or a tool of the model is held against. @type {Record<string, string[]>} */
     const USES = {
       'line-check': ['road'], cant: ['rail'],
-      'plan-check': ['permit', 'area'], 'permit-review': ['permit'], 'site-trial': ['permit', 'area'], permit: ['application'], rules: ['access', 'safety', 'fire'], 'control-plan': ['control'],
+      'plan-check': ['permit', 'area'], 'permit-review': ['permit'], 'site-trial': ['permit', 'area'], permit: ['application'], rules: ['access', 'safety', 'fire', 'work'], 'control-plan': ['control'],
       'norway-check': ['permit'], 'germany-check': ['permit', 'area'], 'floor-area-dk': ['area'], 'floor-area-fi': ['area'], 'floor-area-ax': ['area'], 'floor-area-fo': ['area'], 'floor-area-gl': ['area'], design: ['guard', 'safety'], areas: ['area'], climate: ['climate'], inventory: ['waste'], energy: ['energy'],
     };
     /**
@@ -112,6 +112,7 @@
     function stamp(subjects, sets = {}) {
       const by = /** @type {any} */ ({});
       for (const subject of subjects) {
+        if (rulesets.OPTIONAL.includes(subject) && !options(subject).length) continue;
         const f = figures(subject); const id = sets[subject] || (f.set ? f.set.id : null);
         by[subject] = Object.assign({ set: id }, f.chosen && f.set && f.set.id === id ? { chosen: true } : {}, Object.keys(f.own).length ? { own: f.own, source: f.source } : {});
       }
@@ -130,6 +131,7 @@
     /** A stamp in words: the sets of one country together, else a sentence per subject. @param {any} kept stamp's @param {(key: string, p?: any) => string} t */
     function lineOf(kept, t) {
       const list = Object.entries((kept && kept.by) || {}).filter(([s]) => rulesets.SUBJECTS.includes(s)).map(([subject, e]) => ({ subject, f: figuresOf(kept, e) }));
+      const off = list.filter((x) => !x.f.set && rulesets.OPTIONAL.includes(x.subject)); if (off.length && list.length > 1) return [lineOf({ by: Object.fromEntries(Object.entries(kept.by).filter(([s]) => !rulesets.OPTIONAL.includes(s))), country: kept.country, state: kept.state }, t), ...off.map((x) => basis(x.f, x.subject, t))].filter(Boolean).join(' ');
       const plain = list.length > 1 && list.every((x) => x.f.set && held(x.f.set) && !x.f.chosen && x.f.set.terms !== 'app' && !(x.f.set.values && x.f.set.values.guide) && x.f.set.country === /** @type {any} */ (list[0].f.set).country && x.f.set.state === /** @type {any} */ (list[0].f.set).state && !Object.keys(x.f.own).length);
       if (!plain) return list.map((x) => basis(x.f, x.subject, t)).join(' ');
       return t('rulesets.basis.many', { names: Array.from(new Set(list.map((x) => x.f.set.name))).join('; '), country: country.nameOf(t, list[0].f.set.country, list[0].f.set.state || null) });

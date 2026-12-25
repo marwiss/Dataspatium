@@ -77,5 +77,5 @@ I Edge och Chrome kan arbetsytan också sparas som vanliga filer i en *Portabel 
 
 **Tal blev text.** Ändra kolumnens typ i steget *Kolumner*. Värden som inte går att tolka blir tomma.
 
-Tryck **F1** för hjälp var du än är i appen. Fler svar finns i [faq.md](faq.md), och [användarguiden](anvandarguide.md) följer ett
-arbete från fil till rapport.
+Tryck **F1** för hjälp var du än är i appen. Fler svar finns i [faq.md](faq.md), och
+[Skärmen och arbetsytan](anvandarguide.md) visar hur appen är uppbyggd.
