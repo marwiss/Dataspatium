@@ -9,6 +9,15 @@
   <!-- The content policy (F26): no inline scripts and no eval; WebAssembly may be compiled. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; script-src 'self' file: blob: 'wasm-unsafe-eval'; worker-src 'self' file: blob:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: https: http://127.0.0.1:* http://localhost:*; font-src 'self' file: data: blob:; connect-src 'self' file: blob: data: https: http://127.0.0.1:* http://localhost:* ws: wss:; media-src 'self' file: blob: mediastream:; frame-src 'self' file: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Dataspatium</title>
+  <!-- What a shared link shows, on LinkedIn for one. Read by the service that makes the preview; the app fetches nothing of it. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Dataspatium">
+  <meta property="og:description" content="Data, plans and building models in your web browser. No installation.">
+  <meta property="og:image" content="https://marwiss.github.io/Dataspatium/docs/images/social-preview.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1280">
+  <meta property="og:image:alt" content="Dataspatium: a table, a plan map and a house as three sheets on each other">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="src/ui/design/favicon.svg">
   <!-- Installable when served from a web server (the manifest is ignored when the page is opened from a folder). -->
   <link rel="manifest" href="manifest.webmanifest">

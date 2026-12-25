@@ -89,7 +89,7 @@
       const w = workOf(id); w.busy += 1; w.n += 1;
       try {
         if (w.busy === 1) await check(id);
-        return await work();
+        return await datasets.during(id, work);
       } finally {
         if (w.busy === 1) w.mark = await datasets.ensureOpen(id).then(undoKeep.markOf).catch(() => null);
         w.busy -= 1; if (!w.busy && w.late) { w.late = false; keep(id); }
