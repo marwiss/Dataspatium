@@ -22252,6 +22252,7 @@
     'model.typemaker.open': 'Ny typ',
     'model.typemaker.open.tip': 'Skapa en typ i ändringssetet: en vägg-, bjälklags-, tak- eller beklädnadstyp med skikt, en grundläggnings-, pelar-, balk-, stång-, rör-, kanal- eller kabeltyp med en profil, eller en dörr-, fönster- eller glasfasadstyp med sina mått',
     'model.typemaker.kind': 'Slag',
+    'model.typemaker.lacking': '{kind} finns inte i {schema}. Delarna kan ritas ändå, men utan en gemensam typ.',
     'model.typemaker.name': 'Namn',
     'model.typemaker.material': 'Material',
     'model.typemaker.material.tip': 'Skiktets material. Klistra in en lista med ett material per rad, med tjockleken (och kategori och roll) efter en tabb eller ett semikolon, så blir varje rad ett skikt.',

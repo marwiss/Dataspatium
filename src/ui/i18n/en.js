@@ -22230,6 +22230,7 @@
     'model.typemaker.open': 'New type',
     'model.typemaker.open.tip': 'Make a type in the change set: a wall, slab, roof or covering type with layers, a footing, column, beam, member, pipe, duct or cable type with a profile, or a door, window or curtain wall type with its sizes',
     'model.typemaker.kind': 'Kind',
+    'model.typemaker.lacking': '{kind} does not exist in {schema}. The parts can still be drawn, but without a type in common.',
     'model.typemaker.name': 'Name',
     'model.typemaker.material': 'Material',
     'model.typemaker.material.tip': 'The layer\'s material. Paste a list with one material to a line, its thickness (and category and role) after a tab or a semicolon, and each line becomes a layer.',

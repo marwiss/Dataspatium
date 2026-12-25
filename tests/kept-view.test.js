@@ -146,15 +146,15 @@
     await waitFor(() => { const row = shell.store.get().markedRow; return row && rowsHere.has(row.rowid); }, 5000, 'the row of one marked on the storey');
     // The tool's line above the plan moves its middle: read once it is there.
     const part = (v) => [...v.map.getView().getCenter(), v.map.getView().getResolution()];
-    let seen = part(view); for (let still = 0, n = 0; still < 4 && n < 50; n++) { await wait(100); const now = part(view); still = near(now, seen) ? still + 1 : 0; seen = now; }
+    let seen = part(view); for (let still = 0, n = 0; still < 4 && n < 50; n++) { await wait(100); const now = part(view); still = near(now, seen) ? still + 1 : 0; seen = now; } const tall = view.map.getSize()[1];
     await away(); home();
     view = await waitFor(() => (plan() && plan() !== view && plan().tool() ? plan() : null), 60000, 'the storey with its tool');
     assert.equal(view.name, name); assert.equal(tabs().active, 'model:2d');
     await wait(500); assert.equal(q('[data-model-tools-like]'), null, 'several walls are marked still, not one of another storey alone');
-    // The line above the plan is a pixel or two higher at one time than at another, and moves the plan's middle by half of that: three pixels are the same place.
-    const same = () => near(part(view).slice(0, 2), seen.slice(0, 2), 3 * seen[2]) && near(part(view).slice(2), seen.slice(2), seen[2] / 100);
+    // The line above the plan is higher at one time than at another, by a whole row in a narrow window, and moves the plan's middle by half of that.
+    const same = () => near(part(view).slice(0, 2), seen.slice(0, 2), (3 + Math.abs(view.map.getSize()[1] - tall) / 2) * seen[2]) && near(part(view).slice(2), seen.slice(2), seen[2] / 100);
     for (let n = 0; n < 50 && !same(); n++) await wait(100);
-    assert.ok(same(), 'the part of the storey in view: ' + JSON.stringify([part(view), seen]));
+    assert.ok(same(), 'the part of the storey in view: ' + JSON.stringify([part(view), seen, view.map.getSize(), tall]));
 
     // Left again before it is drawn: nothing is lost on the way.
     await away(); home(); shell.activate('hantera'); assert.ok(held(), 'still held'); home();

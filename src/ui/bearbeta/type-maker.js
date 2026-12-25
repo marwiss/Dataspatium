@@ -127,6 +127,10 @@
     /** The values above that IFC2X3's enumerations lack, read from its schema; a kind given true has no PredefinedType there at all. @type {Record<string, true|string[]>} */
     const NOT_2X3 = { covering: ['MOLDING', 'SKIRTINGBOARD'], footing: ['CAISSON_FOUNDATION'], column: ['PILASTER'], beam: ['HOLLOWCORE', 'SPANDREL'], pipe_segment: ['CULVERT'],
       cable_segment: ['CORESEGMENT', 'BUSBARSEGMENT'], cable_fitting: true, junction_box: ['DATA', 'POWER'], door: true, window: true };
+    /** The kinds whose type IFC2X3 has no class for: IfcFootingType and IfcCableFittingType came with IFC4. */
+    const NO_TYPE_2X3 = ['footing', 'cable_fitting'];
+    /** Whether the file's schema has a class for a kind's type; the core refuses one it has not. @param {string} kind @param {string} schema */
+    const hasType = (kind, schema) => !/^IFC2X3/i.test(schema) || !NO_TYPE_2X3.includes(kind);
     /**
      * The PredefinedTypes offered for a kind: those the file's schema has, and for a wall has not deprecated (G831).
      * @param {string} kind @param {string} schema @returns {string[]}
@@ -154,7 +158,7 @@
       const offered = (/** @type {string} */ kind) => offeredFor(kind, schema());
       const kindLabel = (/** @type {string} */ v) => (i18n.has('model.typemaker.predefined.' + v) ? t('model.typemaker.predefined.' + v) : v);
       const el = h('div', { class: 'dm-stack-sm', 'data-type-maker': '' });
-      const start = options.kind && KINDS.includes(options.kind()) ? options.kind() : 'wall';
+      const start = options.kind && KINDS.includes(options.kind()) && hasType(options.kind(), schema()) ? options.kind() : 'wall';
       const s = { kind: start, name: '', predefined: '', layers: [{ material: '', thickness: 0.2, category: '', role: '' }], material: '', category: '', x: 0.6, y: 0.4, profile: 'rectangle', radius: 0.15, wall: 0.01, flange: 0.015, section: '', corners: /** @type {Record<string, any>} */ ({}), ready: '', fills: fills.start(), error: '',
         /** Redigera typ: the mode, the layered types (null while read), the one chosen as read and as changed in the form. */
         mode: 'new', copied: /** @type {any} */ (null), types: /** @type {any[]|null} */ (null), chosen: '', was: /** @type {any} */ (null), edit: { name: '', predefined: '', layers: /** @type {any[]} */ ([]), profile: /** @type {any} */ (null) } };
@@ -437,10 +441,12 @@
       function render() {
         if (s.mode === 'edit') { renderEdit(); return; }
         const layered = LAYERED.includes(s.kind);
+        const tool = options.kind ? options.kind() : ''; const lacking = KINDS.includes(tool) && !hasType(tool, schema());
         replace(el,
           h('h4', { text: t('model.typemaker.open') }), typeCopy.note(s.copied),
+          lacking ? h('p', { class: 'dm-help dm-small', 'data-type-maker-lacking': tool, text: t('model.typemaker.lacking', { kind: t('ai.change.type.' + tool), schema: 'IFC2X3' }) }) : null,
           h('div', { class: 'dm-model-tool-fields' },
-            basic.select(t('model.typemaker.kind'), KINDS.map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { kindTo(v); s.predefined = ''; s.error = ''; s.copied = null; render(); }, { inline: '', 'data-type-maker-kind': '' }),
+            basic.select(t('model.typemaker.kind'), KINDS.filter((k) => hasType(k, schema())).map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { kindTo(v); s.predefined = ''; s.error = ''; s.copied = null; render(); }, { inline: '', 'data-type-maker-kind': '' }),
             nameField(s.name, (v) => { s.name = v; }),
             offered(s.kind).length ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(offered(s.kind).map((v) => ({ value: v, label: kindLabel(v) }))), s.predefined, (v) => { predefinedTo(v); }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null),
           ...(layered ? layerRows(s.layers) : [
@@ -472,6 +478,6 @@
         } });
       return { el, state: s, render, openEdit };
     }
-    return { create, editableOf, roleOf, roleSteps, LAYERED, PROFILED, RUNS, PREDEFINED, offeredFor, ROLES };
+    return { create, editableOf, roleOf, roleSteps, LAYERED, PROFILED, RUNS, PREDEFINED, offeredFor, hasType, ROLES };
   });
 })();
