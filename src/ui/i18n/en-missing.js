@@ -6929,6 +6929,7 @@
     'climate.from.none': 'no value',
     'climate.from.n': '{name} ({n} {n|element|elements})',
     'climate.earlier': 'You have earlier entered values or chosen resources for every model, for {n} {n|material|materials} here: {list}. They do not count until you use them, since the same name may be another product in another model.',
+    'climate.earlier.passport': 'Concerns the material passport of {name}',
     'climate.earlier.settled': 'You have earlier chosen the category of {n} {n|element|elements} here. The choices were kept in the browser and do not count until you use them.',
     'climate.earlier.elements': 'the category of {n} {n|element|elements}',
     'climate.earlier.adopt': 'Use here',
