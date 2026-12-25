@@ -942,7 +942,7 @@
       });
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
-      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep, ownArguments });
       // The checks the server has by the same names (data/commands-shared).
       sharedCommands.add({ define, dataset, modelDataset });
       // A drawing under a model and the parts read out of it (data/commands-underlays).

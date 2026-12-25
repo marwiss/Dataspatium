@@ -317,13 +317,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Skapar en ny, tom modell, plan, karta eller tabell.
+Skapar en ny datamängd: en tom modell, plan, karta eller tabell, eller resultatet av en SQL-fråga eller en analys.
 
 Ändrar.
 
 Argument:
 
-- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, får utelämnas): den nya datamängdens namn, eller null för slagets eget.
 - `values` (text, får utelämnas): slagets fält som ett JSON-objekt, eller null för standardvärdena.
 

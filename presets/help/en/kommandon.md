@@ -317,13 +317,13 @@ dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values =
 
 ### create_dataset
 
-Creates a new, empty model, plan, map layer or table.
+Creates a new dataset: an empty model, plan, map layer or table, or the result of an SQL statement or an analysis.
 
 Changes.
 
 Arguments:
 
-- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`, `sql`, `analysis`.
 - `name` (text, may be left out): the new dataset's name, or null for the kind's own.
 - `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
 

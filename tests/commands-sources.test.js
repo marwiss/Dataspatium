@@ -96,6 +96,23 @@
     assert.ok(!line.ok && line.error.includes('polygon'), line.error);
   });
 
+  test('commands-sources: the result of an SQL statement or an analysis is made a dataset, with its shapes and all its rows (P-2847)', async (assert) => {
+    const point = (/** @type {number} */ x) => JSON.stringify({ type: 'Point', coordinates: [18 + x, 59.3] }); const rows = [];
+    for (let i = 0; i < 260; i++) rows.push([i % 2 ? 'Norr' : 'Söder', i, point(i / 1000)]);
+    const d = await datasets.create({ name: 'Kommandoresultat', columns: [{ name: 'del', type: 'text' }, { name: 'antal', type: 'integer' }, { name: 'geometri', type: 'text' }], rows }); created.push(d.id); const leaflet = await D.ensure(['analysera'], () => D.require('viz/leaflet'));
+    const all = await run('create_dataset', { kind: 'sql', name: 'Kommandourval', values: { dataset: d.id, sql: 'select del, antal, geometri from data where antal >= 10;' } }); assert.ok(all.ok, all.error); assert.deepEqual([all.result.name, all.result.rows], ['Kommandourval', 250], 'more rows than run_sql answers');
+    assert.ok(leaflet.mappable(await datasets.columns(all.result.id)), 'the shapes come along'); const from = (await datasets.get(all.result.id)).source; assert.deepEqual([from.kind, from.from], ['derived', d.id]);
+    const near = await run('create_dataset', { kind: 'analysis', name: null, values: { dataset: 'Kommandoresultat', analysis: 'analysis.buffer', arguments: { radius: 50 } } }); assert.ok(near.ok, near.error); assert.equal(near.result.rows, 260); assert.ok(near.result.name.includes('Kommandoresultat'), near.result.name);
+    const columns = await datasets.columns(near.result.id); assert.ok(leaflet.mappable(columns), JSON.stringify(columns)); const g = (await datasets.query(near.result.id, { limit: 1 }))[0][columns.findIndex((c) => c.name === 'geometry')]; assert.ok(/Polygon/.test(String(g)), String(g).slice(0, 100));
+    // What would change data is refused, and what lacks is told.
+    const n = (await datasets.list()).length; const evil = await run('create_dataset', { kind: 'sql', name: 'x', values: { dataset: d.id, sql: 'delete from data' } }); assert.ok(!evil.ok, 'a deleting statement'); assert.equal(await datasets.count(d.id), 260);
+    const two = await run('create_dataset', { kind: 'sql', name: 'x', values: { dataset: d.id, sql: 'select 1; delete from data' } }); assert.ok(!two.ok, 'one after a question'); assert.equal(await datasets.count(d.id), 260);
+    const lacks = await run('create_dataset', { kind: 'analysis', name: 'x', values: { dataset: d.id } }); assert.equal(lacks.error, t('commands.err.new.from', { kind: 'analysis', list: 'dataset, analysis' }));
+    const wrong = await run('create_dataset', { kind: 'analysis', name: 'x', values: { dataset: d.id, analysis: 'buffer', arguments: { radius: 'x' } } }); assert.ok(!wrong.ok && /radius/.test(wrong.error), wrong.error);
+    const none = await run('create_dataset', { kind: 'analysis', name: 'x', values: { dataset: (await table('Utan läge')).id, analysis: 'analysis.measure' } }); assert.ok(!none.ok && none.error.includes(t('geo.err.nogeometry', { name: 'Utan läge' })), none.error);
+    assert.equal((await datasets.list()).length, n + 1, 'nothing else was made');
+  }, 60000);
+
   test('commands-sources: a dataset is renamed, sorted, copied and laid in the trash', async (assert) => {
     const d = await table('Skötselprov');
     const now = await run('update_dataset', { dataset: d.id, name: 'Skötselprov 2', folder: 'Prov/Sköta', tags: ['a'] });
