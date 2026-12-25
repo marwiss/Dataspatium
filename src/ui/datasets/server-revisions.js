@@ -73,6 +73,18 @@
           text: [t('places.server.requirements.met', { n: n('passed'), of }) + '.', ...left, left.length && to === 'shared' ? t('cde.container.move.req.frozen') : '', left.length ? t('cde.container.move.req.where', { menu: t('cde.req.container') }) : ''].filter(Boolean).join(' ') });
       }
 
+      const logbook = () => D.require('data/logbook-server');
+      /** The files of a model's logbook that are moved first, so that no one sees the model without them (P-2647). @param {any} files as data/logbook-server ahead gives them @param {'shared'|'published'} to */
+      const filesNote = (files, to) => (files && files.behind.length + files.missing.length + files.unknown ? h('div', { class: 'dm-stack-xs' },
+        listOf('data-server-move-files', t('logbook.server.first.' + to, { n: files.behind.length }), files.behind.map(nameOf)),
+        listOf('data-server-move-files-missing', t('logbook.server.missing', { n: files.missing.length }), files.missing),
+        files.unknown ? h('p', { class: 'dm-help', 'data-server-move-files-unknown': String(files.unknown), text: t('logbook.server.unknown', { n: files.unknown }) }) : null) : null);
+      /** @param {any} c @param {any} at @param {any} files @param {'shared'|'published'} to @param {{reason?: string, status?: string}} how */
+      const moveFiles = (c, at, files, to, how) => (files ? logbook().first(files.behind, to, async (x, step, last) => {
+        const held = await c.opencde.container(c.connector, at.project, x.document_id);
+        await whenChecked(c, at, nameOf(x), [held], () => c.opencde.transitionContainer(c.connector, at.project, x.document_id, step, { reason: how.reason, status: last ? how.status : '', etag: held.etag }));
+      }) : null);
+
       /** What the container lacks under the project's template but its status, which the dialog asks for (K1, K2, K5, K11). */
       const lacks = (tpl, container) => containerTemplate.gaps(tpl, container).filter((x) => !x.id.startsWith('status')).map(serverTemplate.gapText);
 
@@ -88,13 +100,15 @@
           const met = to === 'wip' ? null : requirementsNote(one && one.data, to);
           const gaps = to === 'wip' ? [] : lacks(tpl, one && one.data);
           const left = gaps.length ? h('p', { class: 'dm-small dm-warn', role: 'alert', 'data-server-move-template': String(gaps.length), text: t('cde.container.move.template', { list: gaps.join('; '), menu: t('cde.container.edit') }) }) : null;
+          const files = to === 'wip' || !one ? null : await logbook().ahead(c.opencde, c.connector, at.project, one.data, to);
           let done = /** @type {any} */ (null);
           await ask({
             title: t('cde.container.move.' + to, { name: node.label }), help: HELP,
-            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'move' }, h('p', { class: 'dm-help', text: t('cde.container.move.' + to + '.hint') }), met, left, status ? status.el : null, reason),
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'move' }, h('p', { class: 'dm-help', text: t('cde.container.move.' + to + '.hint') }), filesNote(files, /** @type {any} */ (to)), met, left, status ? status.el : null, reason),
             actions: actionsOf(t('cde.container.move.go.' + to)),
           }, { reason, status: status && status.el }, async () => {
             const held = one ? { etag: one.etag, data: one.data } : null;
+            await moveFiles(c, at, files, /** @type {any} */ (to), { reason: String(reason.value || '').trim(), status: status ? status.value() : '' });
             done = await whenChecked(c, at, node.label, held ? [held] : [], () => c.opencde.transitionContainer(c.connector, at.project, at.doc, to, { reason: String(reason.value || '').trim(), status: status ? status.value() : '', etag: held ? held.etag : undefined }));
           });
           if (!done) return;
@@ -143,6 +157,17 @@
           etags.set(m.document_id, one.etag); read.push(one.data || m);
         }
         return Object.assign({ etags, codes: new Map(), together: false }, statesOf(read, c.opencde.lockOf));
+      }
+      /** The logbook files of the models among the containers, those that are not to be published with them anyway; `needs` has the others by their model. @param {any} c @param {any} at @param {any[]} ready */
+      async function filesOf(c, at, ready) {
+        const out = { behind: /** @type {any[]} */ ([]), missing: /** @type {string[]} */ ([]), unknown: 0, needs: /** @type {Map<string, string[]>} */ (new Map()) }; const among = new Set(ready.map(idOf)); const has = new Set(among);
+        for (const x of ready) {
+          const files = await logbook().ahead(c.opencde, c.connector, at.project, x, 'published'); out.unknown += files.unknown;
+          out.needs.set(idOf(x), files.behind.map(idOf).filter((id) => among.has(id)));
+          for (const y of files.behind) if (!has.has(idOf(y))) { has.add(idOf(y)); out.behind.push(y); }
+          out.missing.push(...files.missing.filter((name) => !out.missing.includes(name)));
+        }
+        return out;
       }
       const named = (s) => s.ready.map((x) => ({ document_id: x.document_id, etag: s.etags.get(x.document_id) }));
       /** Those of `ready` that the server's 409 names, each with why. */
@@ -205,6 +230,7 @@
             if (ready.length && status === undefined) { tpl = await templateOf(c, at.project); status = serverFields.status(tpl, '', t('cde.model.publish.keep')); }
             const outside = ready.map((x) => ({ x, gaps: lacks(tpl, x) })).filter((x) => x.gaps.length).map(({ x, gaps }) => nameOf(x) + ': ' + gaps.join('; '));
             const said = stopped; stopped = [];
+            const files = await filesOf(c, at, ready);
             const failed = /** @type {any[]} */ ([]); let n = 0;
             const ok = await ask({
               title: t('cde.model.publish.title', { name: node.label }), help: HELP,
@@ -216,11 +242,13 @@
                 listOf('data-server-publish-unmet', t('cde.model.publish.unmet', { n: unmet(ready).length }), unmet(ready)),
                 listOf('data-server-publish-template', t('cde.model.publish.template', { n: outside.length }), outside),
                 listOf('data-server-publish-held', t('cde.model.publish.held', { n: waiting.length }), waiting.map(why)),
+                filesNote(files, 'published'),
                 held.length > waiting.length ? h('p', { class: 'dm-help', text: t('cde.model.publish.already', { n: held.length - waiting.length }) }) : null,
                 ready.length && status ? status.el : null, ready.length ? reason : null),
               actions: ready.length ? actionsOf(t('cde.model.publish.go', { n: ready.length })) : [{ label: t('common.close'), value: false, primary: true }],
             }, { reason, status: status && status.el, containers: status && status.el }, async () => {
               const how = { reason: String(reason.value || '').trim(), status: status ? status.value() : '' };
+              await moveFiles(c, at, files, 'published', how);
               if (s.together) {
                 // Under the ETags read before the trial, those of what the person has just seen: what changed since then is not published.
                 const seen = ready.map((x) => ({ etag: s.etags.get(x.document_id), data: x }));
@@ -232,14 +260,17 @@
                 }
                 return;
               }
-              for (const x of ready) {
+              // One by one: a model's files before the model, and not the model when one of them was stopped.
+              const wanted = new Set(Array.from(files.needs.values()).flat()); const order = ready.slice().sort((a, b) => Number(wanted.has(idOf(b))) - Number(wanted.has(idOf(a))));
+              for (const x of order) {
+                if ((files.needs.get(idOf(x)) || []).some((id) => failed.some((y) => idOf(y) === id))) { failed.push(x); continue; }
                 const held = { etag: s.etags.get(x.document_id), data: x };
                 try {
                   await whenChecked(c, at, nameOf(x), [held], () => c.opencde.transitionContainer(c.connector, at.project, x.document_id, 'published', Object.assign({ etag: held.etag }, how)));
                   n++;
                 } catch (err) {
                   // Stopped by the person: the rest is not sent either.
-                  if (err && err.kind === 'aborted') { failed.push(...ready.slice(ready.indexOf(x))); break; }
+                  if (err && err.kind === 'aborted') { failed.push(...order.slice(order.indexOf(x))); break; }
                   failed.push(x); D.log('server-revisions', 'not published', x.document_id, err);
                 }
               }

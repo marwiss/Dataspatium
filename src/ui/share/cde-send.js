@@ -477,13 +477,16 @@
           } else {
             // On this computer's own server the file goes straight in, without the server's page asking for each version (P-2109).
             // As the dataset is now: a merge just before, or one with the person's choices after a 412, has moved it to the latest version.
-            const straight = await sentStraight(d, own && d.source.cde, file);
+            const logbookServer = D.require('data/logbook-server'); let files = /** @type {any} */ (null);
+            const straight = await sentStraight(d, own && d.source.cde, file, (/** @type {any} */ to) => logbookServer.before(opencde, s.connector, to, d, file).then((r) => { files = r; }));
             const redirect = redirectOverride || opencde.redirectUri();
             if (!straight && !redirect) throw new Error(t('opencde.err.file.documents'));
             // A new version of a document fetched from this server's project: the plan's own topic first (F268 a).
             const at = d.source && d.source.cde && d.source.cde.connectorId === s.connector.id && d.source.cde.documentId === options.asVersionOf ? d.source.cde.projectId : '';
             const pt = options.asVersionOf ? await planTopicFor(s.connector, at, d, file) : null;
             if (pt && pt.error) shell.log(pt.error, 'warn');
+            // The logbook's files go before the model (P-2647); for a new document the project is first known on the server's page, so there they stay.
+            if (!straight) files = await logbookServer.before(opencde, s.connector, { project: at, documentId: String(options.asVersionOf || '') }, d, file);
             const version = straight || await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, projectId: s.projectId, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: options.asVersionOf ? s.message : '', redirectUri: redirect, popup: popup || pagePopup, onProgress: (p) => { s.progress = p; renderProgress(); } });
             if (!version) { s.done = t('cde.send.cancelled'); }
             else {
@@ -495,6 +498,7 @@
                 const bytes = (n) => i18n.formatBytes(n);
                 s.done += ' ' + t('cde.send.patch', { sent: bytes(version.sent.bytes), file: bytes(version.sent.fileBytes), n: Number(version.sent.lines) });
               }
+              s.done += logbookServer.said(files);
               const same = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf;
               if (same) s.message = '';
               // The server moved ids the file reused (Dataregium's safety net): the stored version becomes the model, so that the next
@@ -583,18 +587,20 @@
       /**
        * A file sent to the server of the person's own computer through its containers, where nobody has to approve it: the next version of
        * `own`, or a new document in the project chosen. Null where the server is another, or has no containers for it.
-       * @param {any} d @param {any} own @param {File} file
+       * @param {any} d @param {any} own @param {File} file @param {(to: any) => Promise<any>} first what goes before the model, to the same place
        */
-      async function sentStraight(d, own, file) {
+      async function sentStraight(d, own, file, first) {
         const c = s.connector;
         if (!D.require('api/families/opencde-local').isLocal(c) && !(own && D.require('data/two-homes').isOwn(own))) return null;
         const at = await opencde.containersOf(c).catch(() => null); const parts = (at && at.parts) || [];
         const onProgress = (/** @type {any} */ p) => { s.progress = p; renderProgress(); };
         if (own) {
           if (!parts.includes('versions') || !own.projectId) return null;
+          await first({ project: own.projectId, documentId: String(own.documentId) });
           return opencde.containerVersion(c, own.projectId, own.documentId, file, { baseVersionIndex: Number(own.versionIndex), message: s.message, onProgress }).catch((/** @type {any} */ err) => { if (err && err.status === 404) return null; throw err; });
         }
         if (!parts.includes('create') || !s.projectId) return null;
+        await first({ project: s.projectId, path: '/' });
         const made = await opencde.createContainer(c, s.projectId, { title: await wordsWith(d, file, d.name), path: '/' }, file, { onProgress });
         return Object.assign({ version_index: 1, title: file.name }, made.version, { document_id: String((made.container && made.container.document_id) || (made.version && made.version.document_id) || '') });
       }
