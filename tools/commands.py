@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "src" / "data" / "command-register.js"
+CHECKS = ROOT / "src" / "data" / "check-register.js"
 DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
@@ -35,11 +36,18 @@ SV = {
     "Compare by GlobalId alone, without STEP ids (false)": "jämför bara efter GlobalId, utan STEP-id (nej)",
     "true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same": "ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma",
     "The most elements each list names (200); truncated says when there are more": "hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler",
+    "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first": "en adress, som table.rename_column, model.create_wall, check.health eller analysis.trend; utan grupp söks table först",
+    "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)": "table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)",
+    "dataset id or exact name: only those for its kind; null for all": "datamängdens id eller exakta namn: bara det som gäller dess slag; null för alla",
+    "a check from list_checks, such as check.health": "en kontroll ur list_checks, som check.health",
+    "the check's arguments as JSON (describe_operation), or null for its own defaults": "kontrollens argument som JSON (describe_operation), eller null för dess egna förval",
+    "an analysis from list_analyses, such as analysis.trend": "en analys ur list_analyses, som analysis.trend",
+    "the analysis's arguments as JSON (describe_operation), or null for its own defaults": "analysens argument som JSON (describe_operation), eller null för dess egna förval",
+    "how many rows to answer, at most 200 (default 50)": "hur många rader svaret har, högst 200 (förval 50)",
     "Python code": "Pythonkod",
     "R code": "R-kod",
     "a read tool, such as get_model_overview or query_elements": "ett läsverktyg, som get_model_overview eller query_elements",
     "also try the steps on a copy of the model (needs the app's Python running)": "pröva också stegen på en kopia av modellen (kräver att appens Python är igång)",
-    "an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first": "en adress ur list_operations, som table.rename_column eller model.create_wall; utan grupp söks table först",
     "chart id or name": "diagrammets id eller namn",
     "column name": "kolumnens namn",
     "column names, or null for all": "kolumnernas namn, eller null för alla",
@@ -89,30 +97,33 @@ SV = {
     "what the plan is called": "vad planen heter",
     "what to list": "vad som ska listas",
     "why, in a sentence, kept with the step": "varför, i en mening som sparas med steget",
-    "table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)": "table (också null): allt som apply_operation kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)",
     "the parameters as a JSON object, e.g. {\"column\": \"a\", \"name\": \"b\"}": "parametrarna som ett JSON-objekt, till exempel {\"column\": \"a\", \"name\": \"b\"}",
     "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made": "stegen som en JSON-lista av {\"tool\": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort",
 }
 WORDS = {
     "sv": {
-        "title": "Kommandon", "groups": {"datasets": "Datamängder", "operations": "Åtgärder och operationer", "model": "Byggnadsmodeller", "charts": "Diagram, kartor och dashboards", "documents": "Dokument", "files": "Filer", "flows": "Flöden", "code": "Kod", "server": "OpenCDE-servern"},
+        "title": "Kommandon", "groups": {"datasets": "Datamängder", "operations": "Åtgärder och operationer", "checks": "Kontroller och analyser", "model": "Byggnadsmodeller", "charts": "Diagram, kartor och dashboards", "documents": "Dokument", "files": "Filer", "flows": "Flöden", "code": "Kod", "server": "OpenCDE-servern"},
         "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP). Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
         "rules": ["Ett kommando som ändrar något godkänns i appen innan det körs, utom i ett flöde som du själv startar.",
                   "Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.",
                   "Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.",
                   "En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md).",
                   "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`."],
+        "for": "För slagen", "needs": "Behöver", "need": {"net": "nätet", "file": "en fil", "python": "appens Python"}, "addresses": "Varje kontroll och analys",
+        "addresses.intro": "Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.",
         "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
         "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
         "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
     "en": {
-        "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "model": "Building models", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
+        "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "checks": "Checks and analyses", "model": "Building models", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
         "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
         "rules": ["A command that changes something is approved in the app before it runs, except in a flow you start yourself.",
                   "Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.",
                   "Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.",
                   "An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).",
                   "An old name works but is not listed. The answer gives the new one in `renamed_to`."],
+        "for": "For the kinds", "needs": "Needs", "need": {"net": "the network", "file": "a file", "python": "the app's Python"}, "addresses": "Every check and analysis",
+        "addresses.intro": "Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.",
         "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
         "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
         "types": {"string": "text", "integer": "whole number", "number": "number", "boolean": "yes or no", "array": "list", "object": "object"}},
@@ -130,16 +141,28 @@ def types_of(schema):
     return [kinds] if isinstance(kinds, str) else kinds
 
 
-def argument(name, schema, w, lang):
+def argument(name, schema, w, lang, own=None):
     kinds = [w["types"][k] for k in types_of(schema) if k != "null"]
     text = schema.get("description") or ""
-    if lang == "sv" and text:
+    if lang == "sv" and own is not None:
+        text = own.get(name, "")
+    elif lang == "sv" and text:
         if text not in SV:
             raise SystemExit(f"tools/commands.py: no Swedish text (SV) for the argument {name}: {text}")
         text = SV[text]
     facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
     values = ": " + ", ".join(f"`{v}`" for v in schema["enum"]) if schema.get("enum") else ""
     return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+
+
+def listed(entries, w, lang):
+    """The checks and analyses by their addresses, each with its summary, what it needs and its arguments."""
+    out = []
+    for e in entries:
+        out += [f"### {e['address']}", "", e["summary"][lang], "", f"{w['for']}: " + ", ".join(f"`{k}`" for k in e["for"]) + "." + (f" {w['needs']}: " + ", ".join(w["need"][n] for n in e["needs"]) + "." if e["needs"] else ""), ""]
+        args = e["parameters"]["properties"]
+        out += [argument(n, s, w, lang, e["arguments_sv"]) for n, s in args.items()] + [""] if args else [w["none"], ""]
+    return out
 
 
 def page(register, lang):
@@ -164,6 +187,7 @@ def page(register, lang):
                 out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]
             given = f" --args '{json.dumps(c['example'], ensure_ascii=False)}'" if c["example"] else ""
             out += [f"{w['example']}:", "", "```sh", f"python tools/dataspatium.py run {c['name']}{given}", "```", ""]
+    out += [f"## {w['addresses']}", "", w["addresses.intro"], ""] + listed(read_register(CHECKS)["entries"], w, lang)
     left = {c["group"] for c in register["commands"]} - set(w["groups"])
     if left:
         raise SystemExit("tools/commands.py: a group without a heading: " + ", ".join(sorted(left)))

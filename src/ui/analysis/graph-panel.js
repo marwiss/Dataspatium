@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/graph-panel', ['ui/base', 'ui/overlays', 'data/datasets', 'data/graph', 'analysis/cypher', 'analysis/graph', 'platform/files', 'analysis/cypher-write', 'api/graph-source', 'data/kinds'], (base, overlays, datasets, graph, cypher, measures, files, cypherWrite, graphSource, kinds) => {
+  D.define('ui/analysis/graph-panel', ['ui/base', 'ui/overlays', 'data/datasets', 'data/graph', 'analysis/cypher', 'analysis/graph', 'platform/files', 'analysis/cypher-write', 'api/graph-source', 'data/kinds', 'analysis/tool-tables'], (base, overlays, datasets, graph, cypher, measures, files, cypherWrite, graphSource, kinds, tables) => {
     const { h, t, i18n, replace } = base;
     /** The text of each column of the tools' results. */
     const COLUMN_LABELS = /** @type {Record<string, string>} */ ({ noder: 'graph.col.noder', kanter: 'graph.col.kanter', id: 'graph.col.id', namn: 'graph.col.namn', etikett: 'graph.col.etikett', utgrad: 'graph.col.utgrad', ingrad: 'graph.col.ingrad', grad: 'graph.col.grad', komponent: 'graph.col.komponent', storlek: 'graph.col.storlek', samhalle: 'graph.col.samhalle', narhet: 'graph.col.narhet', mellanliggande: 'graph.col.mellanliggande', steg: 'graph.col.steg', matt: 'graph.col.matt', varde: 'graph.col.varde', fran: 'graph.col.fran', till: 'graph.col.till', fran_etikett: 'graph.col.fran.etikett', till_etikett: 'graph.col.till.etikett', relation: 'graph.col.relation', fran_id: 'graph.col.fran.id', till_id: 'graph.col.till.id' });
@@ -185,77 +185,10 @@
       /** The columns of the tools' results as they are read; the names stay those that SQL and R use. */
       const readable = (name) => (mode === 'tools' && COLUMN_LABELS[name] ? t(COLUMN_LABELS[name]) : name);
       async function compute(ds) {
-        const col = (name) => name;
-        if (s.tool === 'summary') {
-          const m = await measures.summary(ds.id);
-          const called = new Map((await graph.nodes(ds.id, { ids: m.top.map(([id]) => id) })).map((n) => [n.id, n.name]));
-          const rows = [[t('graph.nodes'), i18n.formatNumber(m.nodes)], [t('graph.edges'), i18n.formatNumber(m.edges)], [t('graph.directed'), m.directed ? t('common.yes') : t('common.no')], [t('graph.m.density'), i18n.formatNumber(Math.round(m.density * 1e5) / 1e5)], [t('graph.m.avgdegree'), i18n.formatNumber(Math.round(m.avgDegree * 100) / 100)], [t('graph.m.maxdegree'), i18n.formatNumber(m.maxDegree)], [t('graph.m.isolated'), i18n.formatNumber(m.isolated)], [t('graph.m.selfloops'), i18n.formatNumber(m.selfLoops)], [t('graph.m.components'), i18n.formatNumber(m.components)], [t('graph.m.largest'), i18n.formatNumber(m.largestComponent)]]
-            .concat(m.degreeBuckets.map((b) => [t('graph.m.bucket', { from: b.from, to: b.to === Infinity || b.to === null ? '∞' : b.to }), i18n.formatNumber(b.count)]))
-            .concat(m.top.map(([id, d], i) => [t('graph.m.top', { n: i + 1 }), `${called.get(id) || id} (${i18n.formatNumber(d)})`]));
-          return { columns: [col('matt'), col('varde')], rows, name: '', note: t('graph.m.note') };
-        }
-        if (s.tool === 'degrees') {
-          const deg = await measures.degrees(ds.id);
-          const names = new Map((await graph.nodes(ds.id)).map((n) => [n.id, [n.name, n.label]]));
-          // A graph without labels has no column for them, which would push the figures out of sight.
-          const labelled = Array.from(names.values()).some((n) => n[1]);
-          const rows = deg.sort((a, b) => b[3] - a[3]).map((r) => { const [name, label] = names.get(r[0]) || ['', '']; return [r[0], name, ...(labelled ? [label] : []), r[1], r[2], r[3]]; });
-          return { columns: ['id', 'namn', ...(labelled ? ['etikett'] : []), 'utgrad', 'ingrad', 'grad'], rows, types: { utgrad: 'integer', ingrad: 'integer', grad: 'integer' }, name: t('graph.degrees.dataset', { name: ds.name }), note: t('graph.degrees.note', { n: i18n.formatNumber(rows.length) }) };
-        }
-        if (s.tool === 'components') {
-          const c = await measures.components(ds.id);
-          const names = new Map((await graph.nodes(ds.id)).map((n) => [n.id, n.name]));
-          const rows = c.members.sort((a, b) => a[1] - b[1]).map((r) => [r[0], names.get(r[0]) || '', r[1], c.sizes[r[1] - 1] || 0]);
-          return { columns: ['id', 'namn', 'komponent', 'storlek'], rows, types: { komponent: 'integer', storlek: 'integer' }, name: t('graph.components.dataset', { name: ds.name }), note: t('graph.components.note', { n: i18n.formatNumber(c.count), largest: i18n.formatNumber(c.sizes[0] || 0) }) };
-        }
-        if (s.tool === 'pagerank') {
-          const pr = await measures.pagerank(ds.id);
-          const names = new Map((await graph.nodes(ds.id)).map((n) => [n.id, n.name]));
-          const rows = pr.sort((a, b) => b[1] - a[1]).map((r) => [r[0], names.get(r[0]) || '', Math.round(r[1] * 1e6) / 1e6]);
-          return { columns: ['id', 'namn', 'pagerank'], rows, types: { pagerank: 'number' }, name: t('graph.pagerank.dataset', { name: ds.name }), note: t('graph.pagerank.note') };
-        }
-        if (s.tool === 'communities') {
-          const c = await measures.communities(ds.id);
-          const names = new Map((await graph.nodes(ds.id)).map((n) => [n.id, n.name]));
-          const rows = c.members.sort((a, b) => a[1] - b[1]).map((r) => [r[0], names.get(r[0]) || '', r[1], c.sizes[r[1] - 1] || 0]);
-          return { columns: ['id', 'namn', 'samhalle', 'storlek'], rows, types: { samhalle: 'integer', storlek: 'integer' }, name: t('graph.communities.dataset', { name: ds.name }), note: t('graph.communities.note', { n: i18n.formatNumber(c.count), largest: i18n.formatNumber(c.sizes[0] || 0) }) };
-        }
-        if (s.tool === 'centrality') {
-          const ce = await measures.centrality(ds.id);
-          const names = new Map((await graph.nodes(ds.id)).map((n) => [n.id, n.name]));
-          const rows = ce.sort((a, b) => b[2] - a[2]).map((r) => [r[0], names.get(r[0]) || '', Math.round(r[1] * 1e4) / 1e4, Math.round(r[2] * 100) / 100]);
-          return { columns: ['id', 'namn', 'narhet', 'mellanliggande'], rows, types: { narhet: 'number', mellanliggande: 'number' }, name: t('graph.centrality.dataset', { name: ds.name }), note: t('graph.centrality.note') };
-        }
-        if (s.tool === 'pattern') {
-          const pt = s.pattern; const ident = (x) => (/^[A-Za-z_]\w*$/.test(x) ? x : '`' + x + '`');
-          const lbl = (l) => (l ? ':' + ident(l) : ''); const rel = pt.type ? ':' + ident(pt.type) : '';
-          const arrow = pt.direction === 'in' ? `<-[r${rel}]-` : pt.direction === 'both' ? `-[r${rel}]-` : `-[r${rel}]->`;
-          const value = /^-?\d+(\.\d+)?$/.test(String(pt.value).trim()) ? String(pt.value).trim() : JSON.stringify(String(pt.value));
-          const where = pt.key ? ` WHERE a.${ident(pt.key)} ${pt.op} ${value}` : '';
-          const text = `MATCH (a${lbl(pt.a)})${arrow}(b${lbl(pt.b)})${where} RETURN a.name AS fran, labels(a) AS fran_etikett, type(r) AS relation, b.name AS till, labels(b) AS till_etikett, id(a) AS fran_id, id(b) AS till_id LIMIT ${Math.max(1, Number(pt.limit) || 200)}`;
-          const out = await cypher.run(ds.id, text);
-          return { columns: out.columns, rows: out.rows, sql: text, name: t('graph.pattern.dataset', { name: ds.name }), note: t('graph.cypher.note', { n: i18n.formatNumber(out.rows.length), limit: i18n.formatNumber(Number(pt.limit) || 200) }) };
-        }
-        if (s.tool === 'layout') {
-          const positions = await measures.layout(ds.id, { iterations: s.iterations, save: true });
-          return { columns: ['id', 'x', 'y'], rows: positions, types: { x: 'number', y: 'number' }, name: '', note: t('graph.layout.computed', { n: i18n.formatNumber(positions.length) }) };
-        }
-        if (s.tool === 'path') {
-          const find = async (text) => { const q = String(text || '').trim(); if (!q) throw new Error(t('graph.path.need')); const exact = await graph.nodes(ds.id, { ids: [q], limit: 1 }); if (exact.length) return exact[0]; const hits = await graph.nodes(ds.id, { search: q, limit: 1 }); if (!hits.length) throw new Error(t('graph.path.notfound', { text: q })); return hits[0]; };
-          const a = await find(s.from); const b = await find(s.to);
-          const r = await measures.shortestPath(ds.id, a.id, b.id, s.undirected);
-          if (!r.found) return { columns: ['steg', 'id', 'namn'], rows: [], name: '', note: t('graph.path.none', { from: a.name || a.id, to: b.name || b.id }) };
-          const names = new Map((await graph.nodes(ds.id, { ids: r.path })).map((n) => [n.id, n.name]));
-          return { columns: ['steg', 'id', 'namn'], rows: r.path.map((id, i) => [i, id, names.get(id) || '']), types: { steg: 'integer' }, name: t('graph.path.dataset', { from: a.name || a.id, to: b.name || b.id }), note: t('graph.path.found', { n: i18n.formatNumber(r.length) }) };
-        }
+        const read = await tables.graphTable(ds, s.tool, Object.assign({ save: true }, s)); if (read) return read;
         if (s.tool === 'subgraph') {
-          const g = await graph.whole(ds.id);
-          const keepLabel = (n) => !s.labels.size || s.labels.has(n.label || '');
-          const keepType = (e) => !s.types.size || s.types.has(e.type || '');
-          const nodes = g.nodes.filter(keepLabel); const ids = new Set(nodes.map((n) => n.id));
-          const edges = g.edges.filter((e) => keepType(e) && ids.has(e.source) && ids.has(e.target));
-          if (!nodes.length) throw new Error(t('graph.subgraph.empty'));
-          const meta = await graph.createGraphDataset({ name: t('graph.subgraph.name', { name: ds.name }), graph: { nodes, edges, directed: g.directed }, source: { kind: 'derived', from: ds.id, labels: Array.from(s.labels), types: Array.from(s.types) } });
+          const { nodes, edges, directed } = await tables.subgraphOf(ds.id, Array.from(s.labels), Array.from(s.types));
+          const meta = await graph.createGraphDataset({ name: t('graph.subgraph.name', { name: ds.name }), graph: { nodes, edges, directed }, source: { kind: 'derived', from: ds.id, labels: Array.from(s.labels), types: Array.from(s.types) } });
           const said = t('graph.subgraph.done', { name: meta.name, nodes: i18n.formatNumber(nodes.length), edges: i18n.formatNumber(edges.length) });
           shell.log(said, 'ok');
           ui.toast.show(said, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });

@@ -89,38 +89,12 @@
     {
       "task": "P-2783",
       "reason": "byggs i P-2783: list_checks, run_check, list_analyses och run_analysis",
-      "most": 129,
+      "most": 52,
       "functions": [
         "check:defects",
         "check:model-quality",
-        "check:health",
-        "check:loin-need",
-        "check:import",
-        "check:native",
-        "check:basics",
-        "check:georef",
-        "check:design",
-        "check:rooms",
-        "check:furniture",
-        "check:topology",
-        "check:network",
-        "check:buried",
         "check:void-provisions",
-        "check:cloud",
-        "check:terrain",
-        "check:logcheck",
         "check:ventilation",
-        "check:road-delivery",
-        "check:line-report",
-        "check:clearance",
-        "check:road-parts",
-        "check:line-check",
-        "check:sight",
-        "check:linedev",
-        "check:cant",
-        "check:classes",
-        "check:naming",
-        "check:designations",
         "check:bsdd",
         "check:class-edition",
         "check:permit-review",
@@ -133,30 +107,12 @@
         "check:norway-check",
         "check:germany-check",
         "check:bridge-list",
-        "check:version-checks",
-        "check:federated",
-        "check:engine-compare",
         "check:model-description",
-        "check:site-checklist",
-        "check:plan-remarks",
-        "check:photo",
         "check:floor-area-dk",
         "check:floor-area-fi",
         "check:floor-area-ax",
         "check:floor-area-fo",
         "check:floor-area-gl",
-        "kind-check:plan-catalog",
-        "kind-check:plan-structure",
-        "kind-check:op-themes",
-        "kind-check:op-content",
-        "kind-check:op-statement",
-        "kind-check:op-catalog",
-        "kind-check:op-sections",
-        "kind-check:op-rules",
-        "kind-check:layers-geometry",
-        "kind-check:graph-graph",
-        "kind-check:document-text",
-        "kind-check:images-pictures",
         "analysis-model:board",
         "analysis-model:road",
         "analysis-model:areas",
@@ -182,44 +138,11 @@
         "analysis-drawing:summary",
         "analysis-drawing:quantities",
         "analysis-drawing:entities",
-        "analysis-stats:trend",
-        "analysis-stats:crosstab",
-        "analysis-stats:correlation",
-        "analysis-stats:test",
-        "analysis-stats:regression",
-        "analysis-stats:tree",
-        "analysis-stats:cluster",
-        "analysis-geo:measure",
-        "analysis-geo:points",
-        "analysis-geo:nearest",
-        "analysis-geo:buffer",
-        "analysis-geo:overlay",
-        "analysis-geo:dissolve",
-        "analysis-geo:simplify",
-        "analysis-geo:terrain",
-        "analysis-graph:summary",
-        "analysis-graph:degrees",
-        "analysis-graph:components",
-        "analysis-graph:pagerank",
-        "analysis-graph:communities",
-        "analysis-graph:centrality",
-        "analysis-graph:path",
-        "analysis-graph:pattern",
-        "analysis-graph:subgraph",
-        "analysis-graph:layout",
-        "analysis-graph:tables",
-        "analysis-images:overview",
-        "analysis-images:duplicates",
         "analysis-plan:summary",
         "analysis-plan:provisions",
         "analysis-plan:areas",
         "analysis-plan:catalog",
-        "analysis-plan:search",
-        "analysis-text:summary",
-        "analysis-text:words",
-        "analysis-text:kwic",
-        "analysis-text:pairs",
-        "ai:check-tools.record_finding"
+        "analysis-plan:search"
       ]
     },
     {
@@ -387,6 +310,43 @@
         "ai:map-tools.preview_changeset",
         "ai:plan-tools.manage_changeset",
         "ai:plan-tools.preview_changeset"
+      ]
+    },
+    {
+      "reason": "The person places a photo in the model or judges it by eye.",
+      "functions": [
+        "check:photo"
+      ]
+    },
+    {
+      "reason": "Goes out to the building site's phone and comes back from a person there.",
+      "functions": [
+        "check:site-checklist",
+        "check:plan-remarks"
+      ]
+    },
+    {
+      "reason": "A person judges the form with the object before them against a requirement; the app proposes no level (B-382). The information asked for is tried as an IDS file.",
+      "functions": [
+        "check:loin-need"
+      ]
+    },
+    {
+      "reason": "A setting: which checks run by themselves at a new version. Each of them has an address of its own.",
+      "functions": [
+        "check:version-checks"
+      ]
+    },
+    {
+      "reason": "Compares the app's two geometry engines with each other while both are there (F561 a): nothing about the model.",
+      "functions": [
+        "check:engine-compare"
+      ]
+    },
+    {
+      "reason": "The AI's own list of findings during a talk in the panel Kontrollera; run_check answers its findings itself.",
+      "functions": [
+        "ai:check-tools.record_finding"
       ]
     }
   ],

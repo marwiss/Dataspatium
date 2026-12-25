@@ -132,7 +132,7 @@
       "writes": false,
       "summary": {"sv": "Listar åtgärderna på tabeller, geometri och grafer, eller modelleringens operationer.", "en": "Lists the operations on tables, geometry and graphs, or the modelling operations."},
       "description": "The operations by address: of Bearbeta on tables, geometry, graphs and plans (group table), or the modelling operations and read tools of a building model (group model). An address such as model.create_wall is also a command of its own on the command line and in flows: its arguments are dataset and the operation's.",
-      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"operations": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "writes"], "additionalProperties": false}}, "groups": {"type": "array", "items": {"type": "string"}, "description": "the groups to ask for"}, "form": {"type": "string"}, "version": {"type": "string"}}, "required": ["operations", "groups"], "additionalProperties": false},
       "example": {"group": "model"},
       "replaces": ["model_operations"]
@@ -145,9 +145,59 @@
       "writes": false,
       "summary": {"sv": "Beskriver en åtgärd eller operation med dess argument.", "en": "Describes an operation with its arguments."},
       "description": "One operation, by its address: what it does and its arguments as JSON Schema. For a modelling operation lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.",
-      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "help": {"type": ["string", "null"]}, "parameters": {"type": "object"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "help", "parameters", "writes"], "additionalProperties": false},
-      "example": {"operation": "model.create_wall"}
+      "example": {"operation": "check.rooms"}
+    },
+    {
+      "name": "list_checks",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks of Kontrollera, for a dataset or all of them."},
+      "description": "The checks by address, such as check.health, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives a check's arguments. An address is also a command of its own.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"checks": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["checks"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "run_check",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Kör en kontroll på en datamängd och ger fynden, och det som inte är prövat.", "en": "Runs a check on a dataset and gives the findings, and what was not tried."},
+      "description": "Runs one check of list_checks and answers its rows as the card's table has them. status: findings; none, nothing found and everything tried; partly, nothing found but untried names what was not tried; untried, nothing could be tried. Never read partly or untried as no findings. Changes nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "check": {"type": "string", "description": "a check from list_checks, such as check.health"}, "arguments": {"type": ["string", "null"], "description": "the check's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "check", "arguments", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["findings", "none", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "checks": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "severity": {"type": "string"}, "status": {"type": "string", "enum": ["fail", "warn", "info", "pass", "unread", "off", "elsewhere"]}, "count": {"type": "integer"}}, "required": ["id", "title", "severity", "status", "count"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "checks"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}
+    },
+    {
+      "name": "list_analyses",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses of Analysera, for a dataset or all of them."},
+      "description": "The analyses by address, such as analysis.trend, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"analyses": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["analyses"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "run_analysis",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Kör en analys på en datamängd och ger tabellen, och det som inte gick att räkna.", "en": "Runs an analysis on a dataset and gives its table, and what could not be reckoned."},
+      "description": "Runs one analysis of list_analyses and answers its rows and facts (single figures). status: done; partly, untried names what is not in the figures; untried, nothing could be reckoned. Changes nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "analysis": {"type": "string", "description": "an analysis from list_analyses, such as analysis.trend"}, "arguments": {"type": ["string", "null"], "description": "the analysis's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "analysis", "arguments", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["done", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "value": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["name", "value"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "facts"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}
     },
     {
       "name": "apply_operation",
@@ -248,7 +298,7 @@
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rules": {"type": ["array", "null"], "items": {"type": "string", "enum": ["fills_opening", "leaf_in_wall", "door_or_window", "slab_stands", "wall_lies", "beam_or_column", "solid_room", "room_missing", "space_misplaced", "name_says"]}, "description": "Only these rules (all)"}, "limit": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000, "description": "The most findings given (200)"}}, "required": ["dataset", "rules", "limit"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"schema": {"type": "string"}, "rules": {"type": "object", "additionalProperties": {"type": "object", "properties": {"title": {"type": "string"}, "count": {"type": "integer"}, "tried": {"type": ["boolean", "string"], "description": "true, or why the rule could not be tried."}}, "required": ["title", "count", "tried"], "additionalProperties": false}, "description": "Each rule tried, by its name."}, "findings": {"type": "array", "items": {"type": "object", "description": "A finding; what was measured is there when it was, in metres.", "properties": {"rule": {"type": "string", "enum": ["fills_opening", "leaf_in_wall", "door_or_window", "slab_stands", "wall_lies", "beam_or_column", "solid_room", "room_missing", "space_misplaced", "name_says"]}, "id": {"type": ["integer", "null"], "description": "The STEP id; null for a place."}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "reason": {"type": "string"}, "certainty": {"type": "string", "enum": ["high", "likely", "uncertain"]}, "proposed_class": {"type": ["string", "null"], "description": "null when no class is to be changed."}, "proposed_predefined_type": {"type": ["string", "null"]}, "width": {"type": ["number", "null"]}, "height": {"type": ["number", "null"]}, "thickness": {"type": ["number", "null"]}, "length": {"type": ["number", "null"]}, "sill": {"type": ["number", "null"]}, "area": {"type": ["number", "null"], "description": "In square metres."}, "share": {"type": ["number", "null"]}, "at": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "x, y and z in the world's axes, in metres."}, "others": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids it was seen against."}}, "required": ["rule", "id", "global_id", "ifc_class", "name", "storey", "reason", "certainty", "proposed_class", "proposed_predefined_type"], "additionalProperties": false}}, "more": {"type": "integer", "description": "How many follow after those listed."}, "steps": {"type": "array", "items": {"type": "object"}, "description": "Steps of change_class."}, "room_steps": {"type": "array", "items": {"type": "object"}, "description": "Steps of create_spaces."}, "bodies": {"type": "integer", "description": "How many bodies were read."}, "unread": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The GlobalIds of elements whose body could not be read."}}, "required": ["schema", "rules", "findings", "more", "steps", "room_steps", "bodies", "unread"], "additionalProperties": false},
       "example": {"dataset": "Huset", "rules": null, "limit": null},
-      "covers": ["check:suspects"]
+      "covers": []
     },
     {
       "name": "compare_versions",
@@ -579,17 +629,19 @@
     const entry = (name) => ENTRIES.get(name) || null;
     /**
      * What a caller asked for, as the command that does it: an old name is the new one, and an address (`table.rename_column`,
-     * `model.create_wall`) is apply_operation, query_model or change_model with one step. Nothing is checked here.
+     * `model.create_wall`) is apply_operation, query_model or change_model with one step,
+     * and `check.health` or `analysis.trend` is run_check or run_analysis, with `limit` beside the arguments. Nothing is checked here.
      * @param {string} name @param {any} [args]
      * @returns {{name: string, args: any, old?: string, address?: string, form?: string}} form: the old answer that name gave
      */
     function resolve(name, args) {
       const asked = String(name); const a = args === undefined || args === null ? {} : args;
       const plain = typeof a === 'object' && !Array.isArray(a);
-      const at = plain ? /^(table|model)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
+      const at = plain ? /^(table|model|check|analysis)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
       if (at) {
         const rest = Object.assign({}, a); delete rest.dataset;
         const to = 'dataset' in a ? { dataset: a.dataset } : {};
+        if (at[1] === 'check' || at[1] === 'analysis') { const { limit = null, ...own } = rest; return { name: 'run_' + at[1], args: Object.assign(to, { [at[1]]: at[2], arguments: JSON.stringify(own), limit }), address: asked }; }
         if (at[1] === 'table') return { name: 'apply_operation', args: Object.assign(to, { operation: at[2], params: JSON.stringify(rest) }), address: asked };
         if (MODEL_READS.includes(at[2])) return { name: 'query_model', args: Object.assign(to, { tool: at[2], arguments: JSON.stringify(rest) }), address: asked };
         const note = rest.note === undefined ? null : rest.note; delete rest.note;

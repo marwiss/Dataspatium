@@ -153,6 +153,23 @@ def text_problems(cmd, tier=True):
     return out
 
 
+OWN = {"dataset", "check", "analysis", "arguments", "args", "tool", "limit"}
+
+
+def address_problems(e):
+    """What is missing in the post of a check or an analysis (src/data/check-register.js)."""
+    out = [f"no {lang} summary" for lang in ("sv", "en") if not (e["summary"].get(lang) or "").strip()]
+    if not e["for"] or not e["covers"]:
+        out.append("it says no kind it is for, or covers nothing")
+    if set(e["needs"]) - {"net", "file", "python"}:
+        out.append("needs is net, file or python")
+    p = e["parameters"]
+    if p.get("additionalProperties") is not False or p["required"] != list(p["properties"]):
+        out.append("its arguments are not a strict schema")
+    out += [f"the argument {n} lacks its words" for n, s in p["properties"].items() if not s.get("description") or not e["arguments_sv"].get(n)]
+    return out
+
+
 def server_tools(folder):
     """The names of the server's tools, read from its checkout; nothing in it is run or changed."""
     found = set()
@@ -175,6 +192,7 @@ def main():
     spec.loader.exec_module(pages)
     register = pages.read_register()
     commands = {c["name"]: c for c in register["commands"]}
+    checks_of = pages.read_register(pages.CHECKS)["entries"]
     ways = json.loads(WAYS.read_text(encoding="utf-8"))
     if "--server" in sys.argv[1:]:
         ways["server"] = server_tools(sys.argv[sys.argv.index("--server") + 1])
@@ -205,6 +223,24 @@ def main():
     covered = {}
     for name, c in commands.items():
         for f in c.get("covers", []):
+            covered[f] = name
+            if f not in have:
+                wrong.append(f"c: {name} covers {f}, which the app no longer has")
+    # The checks and analyses are commands by their addresses: their texts, arguments and examples are held to the same rules.
+    seen = set()
+    for e in checks_of:
+        name = e["address"]
+        if not re.fullmatch(r"(check|analysis)\.[a-z][a-z0-9_]*", name) or name in seen:
+            wrong.append(f"e: {name} is no address of a check or an analysis, or stands twice")
+        seen.add(name)
+        args = e["parameters"]["properties"]
+        wrong += [f"a: {name}: {p}" for p in address_problems(e)]
+        wrong += [f"d: the example of {name}: {p}" for p in fits(e["parameters"], e.get("example") or {})]
+        if set(args) & (OWN | {"note"}):
+            wrong.append(f"e: {name} has an argument with a name the address uses: {', '.join(sorted(set(args) & (OWN | {'note'})))}")
+        for f in e["covers"]:
+            if f in covered:
+                wrong.append(f"c: {f} is covered by both {covered[f]} and {name}")
             covered[f] = name
             if f not in have:
                 wrong.append(f"c: {name} covers {f}, which the app no longer has")

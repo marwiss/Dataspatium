@@ -41,8 +41,9 @@
       if (!fed.epsgOf(d.placement.crs)) return t('georef.state.unknown', { crs: d.placement.crs });
       return t(d.findings.some((f) => f.level !== 'info') ? 'georef.state.map' : 'georef.state.ok', { crs: nameOf(d) });
     }
-    const line = (f) => h('li', { class: (f.level === 'error' ? 'dm-error' : f.level === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', 'data-georef-finding': f.code,
-      text: t('georef.find.' + f.code + (f.code === 'crs_name' && !f.epsg ? '.unknown' : ''), { north: fmt(f.north), expected: fmt(f.expected), rotation: fmt(f.rotation), turn: fmt(Math.abs(f.rotation)), distance: fmt(f.distance), km: fmt(f.distance / 1000, 1), scale: fmt(f.scale, 7), unit: fmt(f.unit, 7), ppm: fmt(georef.perKm(f), 0), context: f.context, name: f.name, crs: f.crs, epsg: f.epsg }) });
+    /** A finding in words. @param {any} f */
+    const told = (f) => t('georef.find.' + f.code + (f.code === 'crs_name' && !f.epsg ? '.unknown' : ''), { north: fmt(f.north), expected: fmt(f.expected), rotation: fmt(f.rotation), turn: fmt(Math.abs(f.rotation)), distance: fmt(f.distance), km: fmt(f.distance / 1000, 1), scale: fmt(f.scale, 7), unit: fmt(f.unit, 7), ppm: fmt(georef.perKm(f), 0), context: f.context, name: f.name, crs: f.crs, epsg: f.epsg });
+    const line = (f) => h('li', { class: (f.level === 'error' ? 'dm-error' : f.level === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', 'data-georef-finding': f.code, text: told(f) });
     /** A file's findings as lines, but those its sentence and the technical values tell; null without any. @param {any} d @param {number} slot */
     function list(d, slot) {
       const said = d.findings.filter((f) => !SAID.has(f.code) && !MINOR.has(f.code) && !(inSite(d) && ALONG.has(f.code)) && (!slot || f.level !== 'info') && mendable(f));
@@ -185,6 +186,6 @@
       }
       return { read, content };
     }
-    return { create, words: { sentence, list, standing, deviations, writesTrue } };
+    return { create, words: { sentence, list, standing, deviations, writesTrue, told } };
   });
 })();
