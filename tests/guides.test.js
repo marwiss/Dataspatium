@@ -121,12 +121,12 @@
     const row = await waitFor(() => p.all('[data-model-structure-tree] [role="treeitem"]').find((/** @type {any} */ x) => /sand bedding/.test(x.textContent)), 15000, 'the element in the tree');
     row.click();
     await press(t('element.edit.open'), '.dm-right', 30000);
-    await fill(t('element.edit.ifcclass.search'), 'fill');
-    const to = await waitFor(() => { const x = field(t('element.edit.ifcclass.to')); return x && x.options.length > 2 && !/…/.test(x.textContent) ? x : null; }, 120000, 'the classes found');
-    say('classes for fill: ' + to.options.map((/** @type {any} */ o) => o.label).join(' | '));
-    await fill(t('element.edit.ifcclass.to'), 'IfcEarthworksFill').catch((/** @type {any} */ err) => { throw new Error(err.message + ' ' + squash(p.see('.dm-right').textContent).slice(0, 600)); });
+    await fill(t('element.edit.ifcclass.search'), 'byggdelsdel');
+    const to = await waitFor(() => { const x = field(t('element.edit.ifcclass.to')); return x && x.options.some((/** @type {any} */ o) => o.value === 'IfcBuildingElementPart') ? x : null; }, 120000, 'the classes found');
+    say('classes for byggdelsdel: ' + to.options.map((/** @type {any} */ o) => o.label).join(' | '));
+    await fill(t('element.edit.ifcclass.to'), 'IfcBuildingElementPart').catch((/** @type {any} */ err) => { throw new Error(err.message + ' ' + squash(p.see('.dm-right').textContent).slice(0, 600)); });
     say('the form: ' + squash(p.see('.dm-right').textContent).slice(0, 700));
-    await fill(t('element.edit.ifcclass.predefined'), 'SUBGRADEBED');
+    await fill(t('element.edit.ifcclass.predefined'), 'USERDEFINED'); await fill(t('element.edit.ifcclass.objecttype'), 'Sandbädd');
     await press(t('element.edit.add'), '.dm-right');
     await press(t('ai.change.preview'), '.dm-right', 30000);
     await waitFor(() => p.see('[data-ai-report], [data-changes-error]') && !named(t('ai.change.preview'), '.dm-right [loading]'), 400000, 'the preview');

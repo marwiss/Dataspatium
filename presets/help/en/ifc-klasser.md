@@ -26,14 +26,16 @@ counts five things and shows examples of each:
 
 A finding is a question, not always a fault. The example has three proxy elements:
 
-- `sand bedding` is the sand under the floor. IFC has a better class for it, so it is worth changing.
+- `sand bedding` is the sand under the floor, a real part of the floor. It can have a class that says so. The file is in IFC4, where
+  IfcBuildingElementPart fits, a part of an element. IFC 4.3 has more classes for ground and fill.
 - `origin` and `geo-reference` are marks that show the model's origin. They are no building elements and can stay.
 
 ## 4. Change a class
 
 1. Go to *Draw*, where the model can be changed. Open *Structure* to the left, write `sand bedding` in *Search the structure* and choose the element.
-2. Press *Change* to the right and find *Find an IFC class*. Write a word, here `fill`.
-3. Choose IfcEarthworksFill in *Change class* and SUBGRADEBED in *Predefined type*.
+2. Press *Change* to the right and find *Find an IFC class*. Write a word, here `element part`.
+3. Choose IfcBuildingElementPart in *Change class* and USERDEFINED in *Predefined type*, because IFC4 has no kind for sand. Write
+   `Sand bedding` in *Object type*.
 4. Press *Add to Changes*. Nothing has changed yet.
 5. Press *Preview*. The app makes the change on a copy and says what happened. Then press *Approve*.
 

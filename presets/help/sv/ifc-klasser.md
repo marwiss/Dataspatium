@@ -26,14 +26,16 @@ Kortet räknar fem saker och visar exempel på var och en:
 
 Ett fynd är en fråga, inte alltid ett fel. Exemplet har tre proxyelement:
 
-- `sand bedding` är sanden under golvet. Den har en bättre klass i IFC, så den är värd att byta.
+- `sand bedding` är sanden under golvet, en verklig del av golvet. Den kan få en klass som säger det. Filen är i IFC4, och där passar
+  IfcBuildingElementPart, en del av en byggdel. I IFC 4.3 finns fler klasser för mark och fyllning.
 - `origin` och `geo-reference` är markeringar som visar modellens nollpunkt. De är inga byggdelar och kan stå kvar.
 
 ## 4. Byt klass
 
 1. Gå till *Rita*, där modellen kan ändras. Öppna *Struktur* till vänster, skriv `sand bedding` i *Sök i strukturen* och välj byggdelen.
-2. Tryck på *Ändra* till höger och leta upp *Sök IFC-klass*. Skriv ett ord, här `fill`.
-3. Välj IfcEarthworksFill i *Byt klass* och SUBGRADEBED i *Fördefinierad typ*.
+2. Tryck på *Ändra* till höger och leta upp *Sök IFC-klass*. Skriv ett ord, här `byggdelsdel`.
+3. Välj IfcBuildingElementPart i *Byt klass* och USERDEFINED i *Fördefinierad typ*, eftersom IFC4 inte har någon sort för sand. Skriv
+   `Sandbädd` i *Objekttyp*.
 4. Tryck på *Lägg i Ändringar*. Inget är ändrat än.
 5. Tryck på *Förhandsvisa*. Appen gör ändringen på en kopia och säger vad som hände. Tryck sedan på *Godkänn*.
 
