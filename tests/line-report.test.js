@@ -43,6 +43,11 @@
     const x = lineOf(alignment, undefined, { vertical: good }); const drawn = { plan: x.a.horizontal.map((/** @type {any} */ g) => ({ x: g.x, y: g.y, direction: g.direction, length: g.length })).concat({ x: 0, y: 0, direction: 0, length: 0 }), profile: good.map((g) => ({ x: g.from, y: g.height, direction: Math.atan(g.g0), length: 100 })) };
     assert.deepEqual(checks(x, drawn), [], 'the curve as the elements say'); drawn.plan[2].y += 0.01; drawn.plan[4].length = 41; assert.deepEqual(checks(x, drawn), [['L07', 'plan', 160], ['L07', 'plan', 310]]); drawn.plan.pop(); drawn.plan.pop(); assert.deepEqual(checks(x, drawn), [['L07', 'plan', 0]], 'one segment short');
     assert.ok(!report.reportOf(x.a, x.line, null, report.LIMITS).drawn, 'nothing drawn to compare with');
+    // The drawn cant (P-2146): the middle lifted by the mean of the rails, and the up leaning by their difference over the gauge.
+    const canted = lineOf(alignment, undefined, { cant: [c(0, 200, 0, 0), c(200, 40, 0, 0.06), c(240, 160, 0.06, 0.06)] }); canted.a.gauge = 1.5; const curve = (/** @type {number} */ d, /** @type {number} */ mid, /** @type {number} */ over) => ({ x: d, y: mid, direction: 0, length: 40, lean: Math.asin(over / 1.5) });
+    const with_ = (/** @type {any[]|null} */ cant) => report.reportOf(canted.a, canted.line, { plan: null, profile: null, cant }, report.LIMITS); const l07 = (/** @type {any[]} */ cant) => with_(cant).finds.filter((/** @type {any} */ y) => y.check === 'L07').map((/** @type {any} */ y) => [y.distance, y.aside ? 'aside' : y.count ? 'count' : Math.round(y.size * 1000)]);
+    const right = [curve(0, 0, 0), curve(200, 0, 0), curve(240, 0.03, 0.06)]; assert.deepEqual([l07(right), with_(right).canted, with_(null).canted], [[], true, false]); assert.deepEqual(l07([right[0], right[1], curve(240, 0.03, 0.02)]), [[240, -40]], 'leans too little'); assert.deepEqual(l07([right[0], right[1], curve(240, 0, 0.06)]), [[240, -30]], 'not lifted');
+    assert.deepEqual(l07([right[0], right[1], Object.assign(curve(240, 0.03, 0.06), { lean: 1.52 })]), [[240, 'aside']], 'an up that lies along the sleeper'); assert.deepEqual(l07(right.slice(0, 2)), [[0, 'count']]);
     return 'ok';
   });
 

@@ -3,8 +3,8 @@
 /**
  * The line report (P-1937): the elements of a model's lines (IfcAlignment) in plan, profile and cant, one after another with where
  * they begin and end, and how well each meets the one before it: the gap, the break in direction or gradient and the step in cant.
- * Where the file has the drawn curve too (IfcCompositeCurve, IfcGradientCurve), each of its segments is held against the element it
- * draws. The limits are the app's own and stand in the report. Lengths in metres, angles in radians; nothing is written.
+ * Where the file has the drawn curve too (IfcCompositeCurve, IfcGradientCurve, IfcSegmentedReferenceCurve), each of its segments is held against
+ * the element it draws: for a cant the middle of the track is lifted by the mean of the rails and leans by their difference over the gauge (P-2146). The limits are the app's own and stand in the report. Lengths in metres, angles in radians; nothing is written.
  */
 (function () {
   'use strict';
@@ -19,7 +19,7 @@
 
     /**
      * One line's elements, joints and faults. @param {any} a an alignment of data/ifc-details @param {any} line data/alignment lineOf
-     * @param {{plan: any[]|null, profile: any[]|null}|null} drawn the drawn curve's segments, data/ifc-details `drawn` @param {{gap: number, angle: number}} limits metres and gon
+     * @param {{plan: any[]|null, profile: any[]|null, cant?: any[]|null}|null} drawn the drawn curve's segments, data/ifc-details `drawn` @param {{gap: number, angle: number}} limits metres and gon
      */
     function reportOf(a, line, drawn, limits) {
       const elements = /** @type {any[]} */ ([]); const joints = /** @type {any[]} */ ([]); const finds = /** @type {any[]} */ ([]); const angle = limits.angle * GON;
@@ -62,8 +62,18 @@
         return true;
       };
       const tried = { plan: !!a.shared || against('plan', line.plan, drawn && drawn.plan, (g) => [g.x, g.y, g.direction]), profile: !line.profile.length || against('profile', line.profile, drawn && drawn.profile, (v) => [v.from, v.height, Math.atan(v.g0)]) };
+      const canted = (drawn && drawn.cant && real(drawn.cant)) || null;
+      if (canted && line.cants.length) {
+        if (canted.length !== line.cants.length) find('L07', 0, { part: 'cant', count: canted.length, of: line.cants.length });
+        else line.cants.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
+          const s = canted[i]; const lean = a.gauge ? Math.asin(Math.max(-1, Math.min(1, (c.right0 - c.left0) / a.gauge))) : null;
+          // A segment whose up lies along the sleeper is no cant of that size: it is said by itself.
+          if (Math.abs(s.lean) > Math.PI / 4) { find('L07', c.from, { part: 'cant', aside: s.lean }); return; }
+          const off = [s.x - c.from, s.y - (c.left0 + c.right0) / 2, lean === null ? 0 : (Math.sin(s.lean) - Math.sin(lean)) * a.gauge].reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0); if (Math.abs(off) > limits.gap) find('L07', c.from, { part: 'cant', size: off });
+        });
+      }
       const most = (/** @type {string} */ part, /** @type {string} */ key) => joints.filter((j) => j.part === part && j[key] !== null).reduce((v, j) => Math.max(v, Math.abs(j[key])), 0);
-      return { elements, joints, finds, drawn: tried.plan && tried.profile, length: line.length, from: line.station(0), to: line.station(line.length), gap: most('plan', 'gap'), turn: most('plan', 'turn'), step: most('profile', 'step') };
+      return { elements, joints, finds, drawn: tried.plan && tried.profile, canted: !line.cants.length || !!canted, length: line.length, from: line.station(0), to: line.station(line.length), gap: most('plan', 'gap'), turn: most('plan', 'turn'), step: most('profile', 'step') };
     }
 
     /** Whether a model has lines. @param {any} ds */
@@ -76,7 +86,7 @@
       const drawn = new Map((await ifcStep.details('drawn', src.key, src.bytes)).drawn.map((/** @type {any} */ x) => [x.id, x]));
       // A road's edge lies at distances from its line and has no elements of its own: it is no line left untried (G750).
       const untried = all.filter((x) => !x.line && !x.a.edge); const lines = all.filter((x) => x.line).map((x) => Object.assign({ id: x.id, guid: x.guid, name: x.name, shared: x.a.shared || '' }, reportOf(x.a, x.line, /** @type {any} */ (drawn.get(x.id)) || null, limits)));
-      const unread = untried.map((x) => ({ name: x.name, key: 'plan', checks: CHECKS.map((c) => c.id) })).concat(lines.filter((x) => !x.drawn).map((x) => ({ name: x.name, key: 'drawn', checks: ['L07'] })));
+      const unread = untried.map((x) => ({ name: x.name, key: 'plan', checks: CHECKS.map((c) => c.id) })).concat(lines.filter((x) => !x.drawn).map((x) => ({ name: x.name, key: 'drawn', checks: ['L07'] })), lines.filter((x) => x.drawn && !x.canted).map((x) => ({ name: x.name, key: 'cant', checks: ['L07'] })));
       const checks = Object.fromEntries(CHECKS.map((c) => {
         const found = lines.flatMap((x) => x.finds.filter((f) => f.check === c.id).map((f) => Object.assign({ id: x.id, guid: x.guid, typ: '', namn: x.name }, f)));
         return [c.id, { count: found.length, ids: Array.from(new Set(found.map((f) => f.id))), examples: found.slice(0, EXAMPLES) }];

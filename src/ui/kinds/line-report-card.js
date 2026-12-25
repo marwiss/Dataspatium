@@ -20,7 +20,7 @@
       const said = c.id === 'L02' ? t('road.report.found.turn', { v: gon(x.turn) }) : c.id === 'L04' ? t('road.report.found.grade', { v: fmt(Math.abs(x.grade) * 100, 3) })
         : c.id === 'L05' ? t(x.end ? 'road.report.found.' + x.end : x.size > 0 ? 'road.report.found.hole' : 'road.report.found.over', { d: fmt(Math.abs(x.size), 3) })
           : c.id !== 'L07' ? t('road.report.found.size', { v: mm(x.size) }) : x.count !== undefined ? t('road.report.found.count', { n: fmt(x.count), of: fmt(x.of) })
-            : x.longer !== undefined ? t('road.report.found.longer', { v: mm(x.longer) }) : t('road.report.found.off', { v: mm(x.size), a: gon(x.turn) });
+            : x.aside !== undefined ? t('road.report.found.aside', { v: fmt(Math.abs(x.aside) * 180 / Math.PI) }) : x.part === 'cant' ? t('road.report.found.size', { v: mm(x.size) }) : x.longer !== undefined ? t('road.report.found.longer', { v: mm(x.longer) }) : t('road.report.found.off', { v: mm(x.size), a: gon(x.turn) });
       return [t('road.report.at', { station: station(x.station) }), part, said].filter(Boolean).join(' · ');
     }
 
