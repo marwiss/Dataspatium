@@ -12,7 +12,8 @@ Only the standard library is used, and nothing outside this computer is called.
 
     python3 -I tools/safari_tests.py "tests/index.html?shard=1/4" [--width 1400] [--height 1000] [--timeout 3600] [--file]
 
-Exit code: 0 all passed, 1 failures or tests not run, 2 timeout or no Safari.
+A test not run is told in its line, in the sum and as a warning on GitHub, with how it ended: it is no pass, and no failure of the app's either.
+Exit code: 0 no failures, 1 failures, no test passed, or tests not run although the machine gave a canvas, 2 timeout or no Safari.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ import argparse
 import functools
 import http.server
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -265,11 +267,19 @@ def run_page(safari: Safari, url: str, until: float) -> dict:
             say('  ' + text)
             passed += text.startswith('OK |')
             failed += text.startswith('FAIL |')
-            not_run += text.startswith('NOT RUN |')
+            if text.startswith('NOT RUN |'):
+                not_run += 1
+                if os.environ.get('GITHUB_ACTIONS') == 'true':
+                    print('::warning title=Not run in Safari::' + text[len('NOT RUN | '):].replace('%', '%25'), flush=True)
         if time.monotonic() - moved > STALL:
             return dict(end='crash', why=f'nothing for {STALL} s', at=at, passed=passed, failed=failed, notrun=not_run)
         time.sleep(1 if state['lines'] else 2)
     return dict(end='timeout', at=at, passed=passed, failed=failed, notrun=not_run)
+
+
+def exit_code(passed: int, failed: int, not_run: int, lacks_canvas: bool) -> int:
+    """Tests not run stop nothing where a page without the app was refused a canvas as well (P-2790); else, or with no test passed, the run has shown nothing."""
+    return 1 if failed or not passed or (not_run and not lacks_canvas) else 0
 
 
 def main() -> int:
@@ -330,7 +340,7 @@ def main() -> int:
     crashes(began)
     say(f'  DATASPATIUM-TESTS: pass={passed} fail={failed} notrun={not_run}{' (software canvas)' if 'canvas=software' in url else ''}')
     say(f'===== wall {int(time.monotonic() - started)} s')
-    return 2 if timed_out else 1 if failed or not_run else 0
+    return 2 if timed_out else exit_code(passed, failed, not_run, 'canvas=' in url)
 
 
 if __name__ == '__main__':

@@ -152,6 +152,23 @@
     return told.join(' | ');
   }, 240000);
 
+  test('check list: a house on the map without a plan beside it is told as tried in part, in Norway and in Germany', async (assert) => {
+    await D.ensure(['kontrollera', 'plan', 'import']); const validation = D.require('data/ifc-validation'); const { outcome } = D.require('docgen/model-quality'); const country = D.require('data/country'); const was = [country.choice(), country.stateChoice()];
+    const text = D.require('tests/house-fixture').house({ windows: true }).text; const ctx = (/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text) || [])[1]; const told = [];
+    const placed = text.replace('ENDSEC;\nEND-ISO', `#90001=IFCPROJECTEDCRS('EPSG:25832',$,'ETRS89','NN2000','UTM','32N',$);\n#90002=IFCMAPCONVERSION(#${ctx},#90001,600050.,6640050.,110.,1.,0.,1.);\nENDSEC;\nEND-ISO`); assert.ok(placed !== text);
+    const ui = { button: (o) => { const b = document.createElement('button'); b.textContent = o.label; return b; } };
+    try {
+      const ds = await D.require('io/import').run(new File([placed], 'hus.ifc'), { format: 'model' }, null, 'Utan plan'); made.push(ds.id);
+      for (const [code, id] of [['NO', 'norway-check'], ['DE', 'germany-check']]) {
+        await country.set(code); if (code === 'DE') await country.setState('HE');
+        const el = /** @type {any} */ (D.require('ui/kinds/' + id + '-card').card({ ui, shell: { log() {} }, store: { get: () => ({ datasets: [ds] }), set() {} } }, ds)); await el.check.ready; assert.equal(await el.check.run(), '', id);
+        const r = validation.latestOf(await validation.results(ds.id), id); const got = outcome(id, r); told.push(`${id}: ${got.state} ${got.text}`);
+        assert.ok(r.left >= 1 && got.state !== 'ok' && got.text.includes(t('modelquality.left', { n: '1' })), told.join(' | ')); assert.ok(el.querySelector(`[data-${code === 'NO' ? 'norway' : 'germany'}-noplan]`), 'and said in the card');
+      }
+    } finally { await country.setState(was[1]).catch(() => {}); await country.set(was[0]); await clean(); }
+    return told.join(' | ');
+  }, 120000);
+
   test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
     const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = ops.nativeReportOf; const told = []; let off = () => {};
