@@ -991,12 +991,14 @@
             progressEl = h('div', { 'data-cde-progress': '' });
             // What the new version changes, for its message on the server (at most what the server's capability git says).
             let message = null;
-            if (own) {
+            // A copy written for somebody else (after a model view, for Bonsai, BIP or Trafikverket) lacks what the model has: it is a document beside it, never its next version.
+            const beside = s.what === 'dataset' && d.kind === 'model' && !!(formats.find((f) => f.id === s.format) || {}).named;
+            const next = !!own && s.what !== 'source' && !beside;
+            if (next) {
               message = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t('cde.send.message'), help: t('cde.send.message.help', { n: i18n.formatNumber(s.messageMax) }), 'data-cde-message': '' }));
               message.value = s.message;
               message.addEventListener('input', () => { s.message = String(message.value || '').slice(0, s.messageMax); });
             }
-            const next = !!own && s.what !== 'source';
             const fresh = ui.button({ label: t(next ? 'cde.send.button.new' : 'cde.send.button'), icon: next ? 'plus' : 'upload', variant: next ? null : 'primary', loading: s.busy === 'send', disabled: waits('send'), title: t(next ? 'cde.send.button.new.hint' : 'cde.send.button.hint'), 'data-cde-send': '', onClick: () => send() });
             // The pictures on a model's surfaces that are files of their own (ui/share/picture-note). A new version stays the IFC file
             // the server compares and merges.

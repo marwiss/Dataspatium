@@ -361,6 +361,30 @@
     return 'ok';
   }, 90000);
 
+  test('opencde IV P-1707: Dela tells of a copy after a model view, names it after the view, and never makes it the model\'s next version', async (assert) => {
+    const ifc = D.require('tests/fixtures/void-walls'); const m = await importer.run(new File([ifc.ifcText({ names: ['plain', 'open'] })], 'vyhus.ifc'), { format: 'model' }, null, 'Vyhus'); created.push(m.id);
+    await datasets.updateMeta(m.id, { source: Object.assign({}, m.source, { cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: PROJECT, kind: 'document', documentId: 'doc-vy', versionIndex: 1, reference: BASE + '/x' } }) });
+    const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); const own = bridge.runIfcView;
+    try {
+      bridge.runIfcView = async () => ({ bytes: new TextEncoder().encode('ISO-10303-21;'), info: { view: 'ReferenceView', header: 'ReferenceView_V1.2', why: null, changed: [], removed: [], left: [], unchecked: [] }, log: [] });
+      const out = await D.require('data/share-scan').exportCopy(await datasets.get(m.id), 'model-view-reference', {}); assert.equal(out.filename, 'Vyhus Reference View.ifc', 'not the model\'s own name');
+      await withApp(async (shell, root) => {
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === m.id), 5000, 'the model'); shell.store.set({ selectedId: m.id }); shell.activate('dela');
+        (await waitFor(() => Array.from(root.querySelectorAll('dm-tabs [role="tab"]')).find((b) => b.textContent.includes(t('dela.tabs.cde'))), 5000, 'the tab')).click();
+        const select = (label) => /** @type {any} */ (Array.from(root.querySelectorAll('dm-select')).find((x) => x.getAttribute('label') === t(label)));
+        const pick = (label, value) => { const el = select(label); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        const version = () => root.querySelector('[data-cde-send-version]'); await waitFor(version, 15000, 'the model itself is its next version');
+        pick('dela.share.what', 'dataset'); await waitFor(() => select('dela.share.format'), 5000, 'the formats');
+        for (const view of ['reference', 'transfer']) {
+          pick('dela.share.format', 'model-view-' + view); const note = await waitFor(() => root.querySelector(`[data-view-note="model-view-${view}"]`), 5000, 'the note');
+          assert.equal(note.textContent, t('export.view.about.' + view)); assert.ok(!version() && !root.querySelector('[data-cde-message]') && root.querySelector('[data-cde-send]'), 'a document beside the model');
+        }
+        pick('dela.share.what', 'original'); await waitFor(version, 5000, 'the next version is offered again'); assert.ok(!root.querySelector('[data-view-note]'));
+      });
+    } finally { bridge.runIfcView = own; }
+    return 'ok';
+  }, 60000);
+
   test('opencde IV: cleanup', async () => {
     for (const id of dashIds) await dashboards.remove(id).catch(() => {});
     for (const id of chartIds) await charts.remove(id).catch(() => {});
