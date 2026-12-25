@@ -33,15 +33,8 @@
 
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>}|null} null without a road in the model */
     function create(ctx, ds) {
-      if (!offered(ds)) return null; const { ui, store, shell } = ctx;
-      async function table(/** @type {any} */ r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('road.parts.title')}` }); if (!name) return;
-        try {
-          const made = tableOf(r); const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('road.parts.table.about') });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      if (!offered(ds)) return null; const { ui } = ctx;
+      const table = (/** @type {any} */ r) => checkList.saveTable(ctx, ds, { title: t('road.parts.title'), ...tableOf(r), description: t('road.parts.table.about') });
       const note = (/** @type {any} */ r) => h('div', { class: 'dm-stack-xs' }, r.asked ? null : h('p', { class: 'dm-small', 'data-road-parts-none': '', text: t('road.parts.none') }),
         h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('road.parts.table'), icon: 'table', size: 'sm', title: t('road.parts.table.hint'), 'data-road-parts-table': '', onClick: () => table(r) })), h('p', { class: 'dm-help dm-xs', text: t('road.parts.judge') }));
       return checkList.create(ctx, ds, { name: 'road-parts', key: 'road.parts', icon: 'route', run, detail: () => '', summary: (/** @type {any} */ r) => t('road.parts.summary', { n: r.parts.length, asked: fmt(r.asked), s: fmt(r.seconds, 1) }), note });

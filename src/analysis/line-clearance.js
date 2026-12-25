@@ -113,8 +113,8 @@
     function sideText(left) { const v = Math.round(Math.abs(left) * 10) / 10; return v ? D.t(left > 0 ? 'clearance.side.left' : 'clearance.side.right', { m: D.require('ui/i18n').formatNumber(v) }) : D.t('clearance.middle'); }
     /** Every part passed as a row. @param {any} r @returns {{columns: any[], rows: any[][]}} */
     function tableOf(r) {
-      const col = (/** @type {string} */ key, type = 'REAL') => ({ name: D.t('clearance.col.' + key), type }); const n = (/** @type {number} */ v) => (Number.isFinite(v) ? Number(v.toFixed(3)) : null); const high = (x) => x.state === 'ok' || x.state === 'low';
-      return { columns: [col('state', 'TEXT'), col('class', 'TEXT'), col('name', 'TEXT'), col('guid', 'TEXT'), col('station'), col('d'), col('side'), col('free'), col('need'), col('margin'), col('from'), col('to'), { name: 'x', type: 'REAL' }, { name: 'y', type: 'REAL' }, { name: 'z', type: 'REAL' }],
+      const col = (/** @type {string} */ key, type = 'number') => ({ name: D.t('clearance.col.' + key), type }); const n = (/** @type {number} */ v) => (Number.isFinite(v) ? Number(v.toFixed(3)) : null); const high = (x) => x.state === 'ok' || x.state === 'low';
+      return { columns: [col('state', 'text'), col('class', 'text'), col('name', 'text'), col('guid', 'text'), col('station'), col('d'), col('side'), col('free'), col('need'), col('margin'), col('from'), col('to'), { name: 'x', type: 'number' }, { name: 'y', type: 'number' }, { name: 'z', type: 'number' }],
         rows: r.passed.map((x) => [D.t('clearance.state.' + x.state), x.typ, x.namn, x.guid, n(x.station), n(x.d), n(x.left), high(x) ? n(x.free) : null, high(x) ? n(x.need) : null, high(x) ? n(-x.short) : null, n(x.from), n(x.to), n(x.at[0]), n(x.at[1]), n(x.at[2])]) };
     }
     /** The faults as defects, one for each part, for ui/share/defect-send. @param {any} r @returns {any[]} */

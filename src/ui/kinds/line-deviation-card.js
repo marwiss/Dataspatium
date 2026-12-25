@@ -28,13 +28,7 @@
         return h('div', { class: 'dm-field-grid', 'data-linedev-choices': '' }, basic.select(t('linedev.cloudId'), list.map((d) => ({ value: d.id, label: d.name })), String(c.cloudId), (v) => { c.cloudId = v; fit(); }, { 'data-linedev-field': 'cloudId' }), s.lines.length > 1 ? pick('line', s.lines.map((x) => ({ value: x.key, label: x.name }))) : null, pick('of', deviation.OF.map((v) => ({ value: v, label: t('linedev.of.' + v) })), { help: t('linedev.of.help') }),
         number('ok', { min: '1', max: '1000', step: '1' }, 1000), reach, few, number('length', { min: '1', max: '1000', step: '1' }), number('left', { min: '0', max: '100', step: '0.1' }), number('right', { min: '0', max: '100', step: '0.1' }));
       }
-      async function table(/** @type {any} */ r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('linedev.title')}` }); if (!name) return;
-        try {
-          const made = deviation.tableOf(r); const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t(r.table ? 'linedev.table.about.points' : 'linedev.table.about', { line: r.line.name, cloud: r.cloud, ok: fmt(r.choices.ok * 1000, 1), reach: fmt(r.choices.reach * 1000, 1) }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok'); ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (/** @type {any} */ r) => checkList.saveTable(ctx, ds, { title: t('linedev.title'), ...deviation.tableOf(r), description: t(r.table ? 'linedev.table.about.points' : 'linedev.table.about', { line: r.line.name, cloud: r.cloud, ok: fmt(r.choices.ok * 1000, 1), reach: fmt(r.choices.reach * 1000, 1) }) });
       /** The road in 3D, each section in the colour of its verdict. @param {any} r */
       async function show(r) {
         try {

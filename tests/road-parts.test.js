@@ -78,7 +78,7 @@
       const card = await D.require('tests/open-check').open(root, 'road-parts'); const press = (/** @type {string} */ q) => { const b = card.querySelector(q); (b.querySelector('button') || b).click(); };
       press('[data-road-parts-run]'); await waitFor(() => card.querySelector('[data-road-parts-counts], [data-road-parts-error]'), 30000, 'the result'); assert.ok(!card.querySelector('[data-road-parts-error]'), card.textContent);
       const count = (/** @type {string} */ id) => { const x = card.querySelector(`[data-road-parts-check="${id}"]`); return x ? x.getAttribute('data-road-parts-count') : ''; }; assert.deepEqual(['V01', 'V02', 'V03', 'V04', 'V06'].map(count), ['1', '1', '2', '', '1'], card.textContent); assert.ok(!/road\.part|undefined|NaN/.test(card.textContent), card.textContent);
-      const asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Vägdelarna'; try { press('[data-road-parts-table]'); const d = await waitFor(async () => (await datasets.list()).find((/** @type {any} */ y) => y.name === 'Vägdelarna'), 10000, 'the table'); made.push(d.id); assert.equal(d.rowCount, 5); } finally { shell.ctx.ui.dialog.prompt = asked; }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-road-parts-table]'), ds, { name: 'Vägdelarna', title: D.t('road.parts.title'), rows: 5, columns: 11 }); made.push(kept.id); }
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);

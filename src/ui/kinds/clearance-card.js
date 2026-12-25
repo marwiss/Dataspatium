@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/clearance-card', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/kinds/check-list', 'analysis/line-clearance', 'data/datasets', 'data/selection', 'ui/consent-way'], (base, basic, _collapsible, checkList, clearance, datasets, selection, consentWay) => {
+  D.define('ui/kinds/clearance-card', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/kinds/check-list', 'analysis/line-clearance', 'data/selection', 'ui/consent-way'], (base, basic, _collapsible, checkList, clearance, selection, consentWay) => {
     const { h, t, i18n } = base;
     const fmt = (/** @type {number} */ n, d = 2) => i18n.formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     /** What a person chose last for a model: the card is made anew when the model is changed, as when the space is saved in it (G754). @type {Map<string, any>} */ const chosen = new Map();
@@ -19,7 +19,7 @@
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>, choices: any}|null} null without a line in the model */
     function create(ctx, ds) {
       if (!clearance.offered(ds)) return null;
-      const { ui, store, shell } = ctx; const c = Object.assign({}, clearance.DEFAULTS, chosen.get(ds.id)); chosen.set(ds.id, c); const s = { lines: /** @type {any[]} */ ([]), saving: false, saved: '', error: '' };
+      const { ui, shell } = ctx; const c = Object.assign({}, clearance.DEFAULTS, chosen.get(ds.id)); chosen.set(ds.id, c); const s = { lines: /** @type {any[]} */ ([]), saving: false, saved: '', error: '' };
       let card = /** @type {any} */ (null);
       const redraw = () => { const old = card.el.querySelector('[data-clearance-choices]'); if (old) old.replaceWith(options()); };
       const number = (/** @type {string} */ key, /** @type {any} */ attrs) => {
@@ -37,15 +37,7 @@
             number('snow', { min: '0', max: '2', step: '0.05' }), number('fall', { min: '0', max: '20' }), pick('way', ['both', 'left', 'right'].map((v) => ({ value: v, label: t('clearance.way.' + v) })))),
           only, how);
       }
-      async function table(/** @type {any} */ r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('clearance.title')}` });
-        if (!name) return;
-        try {
-          const made = clearance.tableOf(r); const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('clearance.table.about', { line: r.line.name, source: clearance.SOURCE }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (/** @type {any} */ r) => checkList.saveTable(ctx, ds, { title: t('clearance.title'), ...clearance.tableOf(r), description: t('clearance.table.about', { line: r.line.name, source: clearance.SOURCE }) });
       /** The faults as issues, on the model's server or in a BCF file, through the review before sharing. @param {any} r */
       async function send(r) {
         const defects = clearance.defectsOf(r).slice(0, MOST);

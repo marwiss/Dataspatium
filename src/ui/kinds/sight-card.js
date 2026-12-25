@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/sight-card', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/kinds/check-list', 'ui/kinds/line-diagram', 'analysis/line-sight', 'data/datasets', 'viz/line-strip', 'ui/consent-way'], (base, basic, _collapsible, checkList, lineDiagram, sight, datasets, strip, consentWay) => {
+  D.define('ui/kinds/sight-card', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/kinds/check-list', 'ui/kinds/line-diagram', 'analysis/line-sight', 'viz/line-strip', 'ui/consent-way'], (base, basic, _collapsible, checkList, lineDiagram, sight, strip, consentWay) => {
     const { h, t, i18n } = base;
     const fmt = (/** @type {number} */ n, d = 0) => i18n.formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     /** What a person chose last for a model: the card is made anew when the model is changed (G754). @type {Map<string, any>} */ const chosen = new Map();
@@ -47,13 +47,7 @@
             crossing ? number('back', { min: String(sight.BACK_LEAST), max: '100' }) : null, number('eye', { min: '0.2', max: '5' }), number('object', { min: '0', max: '5', step: '0.05' }), number('left', { min: '0', max: '60' }), number('right', { min: '0', max: '60' }), crossing ? null : number('every', { min: '1', max: '100', step: '1' })),
           h('div', { class: 'dm-row-wrap' }, toggle('ground'), toggle('parts')));
       }
-      async function table(/** @type {any} */ r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('sight.title')}` }); if (!name) return;
-        try {
-          const made = sight.tableOf(r); const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('sight.table.about', { line: r.line.name, source: sight.sourceOf(r.choices.kind) }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok'); ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (/** @type {any} */ r) => checkList.saveTable(ctx, ds, { title: t('sight.title'), ...sight.tableOf(r), description: t('sight.table.about', { line: r.line.name, source: sight.sourceOf(r.choices.kind) }) });
       async function send(/** @type {any} */ r) {
         const defects = sight.defectsOf(r).slice(0, MOST);
         try { await (await D.ensure(['share'], () => D.require('ui/share/defect-send'))).open(ctx, ds, { defects, approved: [], program: '', application: String((ds.model && ds.model.application) || '') }); } catch (err) { D.require('ui/overlays').failed(shell, err); }
