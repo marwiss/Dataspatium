@@ -33,7 +33,7 @@
         s.form = opForm.create({ name: CHOICE, label: t('common.save'), tip: t('road.part.save.tip'), icon: 'check', grid: true, values: Object.assign({}, before), fields: fields(unit), go: async (/** @type {any} */ values) => {
           const step = roadParts.stepOf(values, before, unit); if (step.bad) return badText(step.bad); if (!step.properties.length && !step.gone.length) return t('road.part.same');
           if (step.properties.length) { const out = await put(options.add, 'set_properties', { ids: [id], pset: roadParts.PSET, properties: step.properties }); if (out.error) return out.error; for (const p of step.properties) before[p.name] = String(values[p.name]).trim(); }
-          if (step.gone.length) { const out = await put(options.add, 'remove_properties', { ids: [id], pset: roadParts.PSET, properties: step.gone, confirm: true }); if (out.error) return out.error; }
+          if (step.gone.length) { const out = await put(options.add, 'remove_properties', { ids: [id], pset: roadParts.PSET, properties: step.gone, confirm: true }); if (out.error) return out.error; for (const name of step.gone) before[name] = ''; }
           if (options.onDone) options.onDone(); return '';
         } });
         base.replace(el, h('p', { class: 'dm-help dm-xs', text: t('road.part.help') }), s.form.el, taken.length ? h('ul', { class: 'dm-stack-xs', 'data-road-part-from': '' }, taken.map((/** @type {string} */ x) => h('li', { class: 'dm-help dm-xs', text: x }))) : null,

@@ -42,7 +42,8 @@
       const list = (n) => waitFor(() => root.querySelector(`.dm-right [data-model-picked="${n}"]`), 8000, n + ' chosen');
       const shown = async (n) => { const el = /** @type {any} */ ((await list(n)).nextElementSibling); return el.items.map((x) => [x.label, x.value]); };
       assert.deepEqual(await shown(1), [[word('FireRating'), 'EI60']]);
-      choose('LoadBearing');
+      // Chosen as a person does it: the menu opened by its button and the property pressed (P-2097).
+      menu().querySelector('button').click(); const line = await waitFor(() => Array.from(document.querySelectorAll('.dm-menu [role^="menuitem"]')).find((x) => x.textContent.includes(word('LoadBearing'))), 5000, 'the property in the open menu'); /** @type {any} */ (line).click();
       assert.deepEqual(await shown(2), [[word('FireRating'), 'EI60'], [word('LoadBearing'), t('common.yes')]]);
       assert.ok(menu().items().find((x) => x.tip === 'Pset_WallCommon.FireRating').checked, 'marked in the menu');
       open(b);
