@@ -21289,7 +21289,7 @@
     'model.types.ask.updated.row': '{name} ({what}; {n} objekt)',
     'model.types.ask.updated.row.one': '{name} ({what}; 1 objekt)',
     'model.types.ask.kept': 'Typer från annat håll, som står kvar',
-    'model.types.ask.kept.row': '{name} (annan {what} i biblioteket)',
+    'model.types.ask.kept.row': '{name} (skiljer sig i biblioteket: {what})',
     'model.types.ask.units': 'Filerna räknar i olika enheter, så form och egenskaper går inte att jämföra i förväg.',
     'model.types.differs.name': 'namn',
     'model.types.differs.shape': 'form',

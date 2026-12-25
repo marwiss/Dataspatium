@@ -14865,7 +14865,7 @@
     'model.types.ask.updated.row': '{name} ({what}; {n} objects)',
     'model.types.ask.updated.row.one': '{name} ({what}; 1 object)',
     'model.types.ask.kept': 'Types from elsewhere, which stay',
-    'model.types.ask.kept.row': '{name} (other {what} in the library)',
+    'model.types.ask.kept.row': '{name} (differs in the library: {what})',
     'model.types.ask.units': 'The files count in different units, so shape and properties cannot be compared beforehand.',
     'model.types.differs.name': 'name',
     'model.types.differs.shape': 'shape',
