@@ -917,25 +917,29 @@
     await waitFor(() => section.details.open, 3000, 'Struktur unfolded');
   }
 
-  test('storey plan: P-2565 measured, where the wall stands on the screen from when the plan is drawn', async () => {
-    const said = [];
-    for (let i = 0; i < 16; i++) {
-      const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
+  test('storey plan: a row that goes while the plan opens moves it only until a pointer is over it, so a press lands on what it was aimed at (P-2565)', async (assert) => {
+    const said = /** @type {string[]} */ ([]);
+    // The wall's place as it was before the row went, its place at the click, and its first place with the pointer over the plan: in turn, four times.
+    for (let i = 0; i < 12; i++) {
+      const how = ['before', 'now', 'pointer'][i % 3]; const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
       try {
         history.replaceState(null, '', location.pathname + location.search);
         const shell = await D.require('app').start(root); const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Planvyhuset'); created.push(meta.id);
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store'); shell.store.set({ selectedId: meta.id }); shell.activate('rita');
-        await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu'); const sel = /** @type {any} */ (storeyView(root));
-        await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
-        sel.value = 'Plan 1'; sel.dispatchEvent(new Event('change'));
-        const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan')); const t0 = performance.now(); while (!mapEl._dmStorey && performance.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 0));
-        const view = mapEl._dmStorey; const at = view.pixelOf([5, 0]); const top = mapEl.getBoundingClientRect().top; const there = () => [at[0], at[1] + top - mapEl.getBoundingClientRect().top]; if (i % 2) mapEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); const wall = view.pickAt(at[0], at[1]); const from = performance.now(); let last = ''; const trace = [];
-        while (performance.now() - from < 1500) { const p = view.pixelOf([5, 0]); const now = `${p.map(Math.round)} of ${view.map.getSize()}${view.pickAt(there()[0], there()[1]) === wall ? '' : ' MISSED'}`; if (now !== last) { last = now; trace.push(`${Math.round(performance.now() - from)} ms ${now}`); } await new Promise((r) => setTimeout(r, 0)); }
-        view.map.dispatchEvent({ type: 'click', pixel: i % 2 ? there() : view.pixelOf([5, 0]), originalEvent: {} }); await new Promise((r) => setTimeout(r, 800));
-        said.push(`${i} ${i % 2 ? 'pointer over it, the first place on the screen' : 'pixel read at the click'}: ${trace.join(' > ')}; ${/Vägg 1\.2/.test(root.querySelector('.dm-right').textContent) ? 'chosen' : 'NOT chosen'}`);
-      } finally { root.remove(); }
+        await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu'); await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
+        const sel = /** @type {any} */ (storeyView(root)); sel.value = 'Plan 1'; sel.dispatchEvent(new Event('change'));
+        const mapEl = /** @type {any} */ (await waitFor(() => { const m = /** @type {any} */ (root.querySelector('[data-model-plan] .dm-model-plan-map')); return m && m._dmStorey ? m : null; }, 30000, 'the plan')); await wait(400);
+        const view = mapEl._dmStorey; const row = document.createElement('div'); row.style.cssText = 'flex:none;height:60px'; const tall = () => mapEl.clientHeight; const full = tall(); mapEl.parentElement.append(row);
+        await waitFor(() => tall() < full - 30 && view.map.getSize()[1] === tall(), 3000, 'the row under the plan'); await wait(150);
+        const at = view.pixelOf([5, 0]); const top = mapEl.getBoundingClientRect().top; assert.ok(view.pickAt(at[0], at[1]), 'the wall is there');
+        if (how === 'pointer') mapEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+        row.remove(); await waitFor(() => tall() === full && view.map.getSize()[1] === full, 3000, 'the row gone'); await wait(150);
+        view.map.dispatchEvent({ type: 'click', pixel: how === 'now' ? view.pixelOf([5, 0]) : [at[0], at[1] + top - mapEl.getBoundingClientRect().top], originalEvent: {} }); await wait(800);
+        said.push(`${how}: ${/Vägg 1\.2/.test((root.querySelector('.dm-right') || {}).textContent || '')}`);
+      } finally { root.remove(); draw.clearCache(); }
     }
-    if (said.some((x) => /NOT chosen/.test(x))) throw new Error(said.join(' | ')); return said.join(' | ');
+    assert.deepEqual(said, Array.from({ length: 4 }, () => ['before: false', 'now: true', 'pointer: true']).flat());
+    return 'ok';
   }, 240000);
 
   test('storey plan: 2D in Rita shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
