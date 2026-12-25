@@ -281,10 +281,11 @@
         },
         export: {
           icon: 'download',
-          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite'] }],
+          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original'] }],
           async run(p) {
             const ds = await datasetOf(p.datasetId);
-            const out = await exporter.exportDataset(ds.id, p.format || 'csv');
+            const own = p.format === 'original' ? exporter.originalFormat(ds) : null; if (p.format === 'original' && !own) throw new Error(t('export.err.nofiles'));
+            const out = await exporter.exportDataset(ds.id, own ? own.id : p.format || 'csv');
             return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }] };
           },
         },

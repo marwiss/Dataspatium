@@ -11,6 +11,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const { waitFor, wait } = D.require('tests/person');
   const { V, begin, calm, open, end } = D.require('tests/walk');
   const a11y = D.require('tests/a11y');

@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier) => {
+  D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier', 'analysis/tool-tables'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier, tables) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify', 'terrain'];
     /** The tools the tier in effect shows. */
@@ -139,19 +139,9 @@
         replace(resultEl, progress, note);
         const onProgress = (done, total) => { progress.setAttribute('value', String(Math.round(done / Math.max(1, total) * 100))); note.textContent = t('geo.progress', { done: i18n.formatNumber(done), total: i18n.formatNumber(total) }); };
         try {
-          await geoAnalysis.ensure();
-          const src = await geoAnalysis.featuresOfDataset(ds.id);
-          let out;
-          if (s.tool === 'measure') out = await geoAnalysis.measure(src, { onProgress });
-          else if (s.tool === 'points') { const other = s.other.startsWith('boundary:') ? await geoAnalysis.featuresOfBoundary(s.other.slice('boundary:'.length)) : await geoAnalysis.featuresOfDataset(s.other); out = await geoAnalysis.pointsInPolygons(src, other, { density: true, mode: s.mode, valueColumn: s.valueColumn || null, countName: s.countName, onProgress }); }
-          else if (s.tool === 'nearest') { const other = await geoAnalysis.featuresOfDataset(s.other); out = await geoAnalysis.nearest(src, other, { onProgress }); }
-          else if (s.tool === 'buffer') out = await geoAnalysis.buffer(src, s.radius, { onProgress });
-          else if (s.tool === 'overlay') { const other = await geoAnalysis.featuresOfDataset(s.other); out = await geoAnalysis.overlay(src, other, { op: s.op, onProgress }); }
-          else if (s.tool === 'dissolve') out = await geoAnalysis.dissolve(src, s.column || null, { onProgress });
-          else if (s.tool === 'terrain') out = await terrainOf(src);
-          else out = await geoAnalysis.simplify(src, s.tolerance, { onProgress });
+          const out = await tables.geoTable(ds.id, s.tool, s, { onProgress });
           if (my !== seq) return;
-          last = Object.assign(out, { contentKey: contentKey(), source: ds, sourceColumns: src.columns, truncated: src.truncated, note: out.note || (s.tool === 'overlay' && !out.rows.length && !out.failed ? t('geo.overlay.none') + ' ' : '') + t('geo.result.note', { rows: i18n.formatNumber(out.rows.length), features: i18n.formatNumber(src.features.length) }) + (out.matched !== undefined ? ' · ' + t('geo.points.matched', { n: i18n.formatNumber(out.matched) }) : '') + (src.truncated ? ' · ' + t('map.truncated', { n: i18n.formatNumber(geoAnalysis.MAX_ROWS) }) : '') });
+          last = Object.assign(out, { contentKey: contentKey(), source: ds });
           renderResult();
         } catch (err) {
           if (my !== seq) return;
@@ -160,28 +150,6 @@
         } finally { running = false; renderFields(); }
       }
 
-      /**
-       * Höjdmodell och höjdkurvor: the terrain model over the dataset's extent (on the person's press, with the key and the consent of
-       * Höjd ur markhöjdmodellen), its contours as rows for a map layer, and its picture kept for a raster.
-       */
-      async function terrainOf(src) {
-        const box = [Infinity, Infinity, -Infinity, -Infinity];
-        const walk = (c) => { if (Array.isArray(c) && typeof c[0] === 'number') { box[0] = Math.min(box[0], c[0]); box[1] = Math.min(box[1], c[1]); box[2] = Math.max(box[2], c[0]); box[3] = Math.max(box[3], c[1]); } else if (Array.isArray(c)) c.forEach(walk); };
-        for (const f of src.features) if (f.geometry) walk(f.geometry.coordinates);
-        if (!Number.isFinite(box[0])) throw new Error(t('geo.err.nogeometry', { name: src.meta.name }));
-        // A margin of a tenth, at least 50 m, so that a point or a line has ground around it.
-        const padX = Math.max((box[2] - box[0]) * 0.1, 0.001); const padY = Math.max((box[3] - box[1]) * 0.1, 0.0005);
-        const area = [box[0] - padX, box[1] - padY, box[2] + padX, box[3] + padY];
-        const heights = await D.ensure(['api'], () => D.require('api/heights'));
-        const grid = await heights.grid(area, { cell: s.cell });
-        const terrain = D.require('analysis/terrain');
-        const r = terrain.range(grid.z);
-        if (!r) throw new Error(t('geo.terrain.none'));
-        const step = Number(String(s.interval).replace(',', '.')) > 0 ? Number(String(s.interval).replace(',', '.')) : terrain.interval(r.min, r.max);
-        const rows = terrain.features(grid, terrain.contours(grid, step)).map((f) => [f.hojd, JSON.stringify(f.geometry)]);
-        return { columns: [{ name: 'hojd', type: 'number', label: t('geo.terrain.height') }, { name: 'geometry', type: 'text', label: 'geometry' }], rows, grid, step, range: r,
-          note: t('geo.terrain.note', { n: i18n.formatNumber(rows.length), step: i18n.formatNumber(step), min: i18n.formatNumber(Math.round(r.min * 10) / 10), max: i18n.formatNumber(Math.round(r.max * 10) / 10), cell: i18n.formatNumber(grid.cell) }) };
-      }
       /** The terrain model of the last run as a raster dataset (heights coloured and shaded, in Web Mercator), for the maps. */
       async function terrainRaster(out) {
         try {

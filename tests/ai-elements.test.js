@@ -4,7 +4,7 @@
  * Tests for more building elements and door and window types (recommendations 4 and 11 of the native IFC study): create_element is a
  * create with a ref for the classes without a tool of their own (never a proxy) that checks its shape, PredefinedType, type, part_of,
  * host and a straight stair; define_type makes covering, column, beam, footing, railing, door and window types; create_opening takes a
- * door or window type with its size and side; the step list describes the new steps in all seven languages; and the build text and
+ * door or window type with its size and side; the step list describes the new steps in every language; and the build text and
  * the class search point to create_element. With the real Pyodide (`?python=1` or cached components) the wheel makes the elements in
  * an IFC4 model in millimetres, with the stair's flight and landing and its railing as parts, and places typed doors and windows in an
  * IFC4.3 model by the known convention: flush with the wall's left face, a door opening toward it with a LEFT door's hinges toward
@@ -523,13 +523,13 @@
     return 'ok';
   });
 
-  test('ai elements: the step list describes the elements, the stair, the new types and the typed openings in all seven languages', async (assert) => {
+  test('ai elements: the step list describes the elements, the stair, the new types and the typed openings in every language', async (assert) => {
     const cs = writeTools.create('elements-languages');
     for (const [name, args] of STEPS) assert.ok(writeTools.call(cs, name, args).ok, name);
     assert.ok(writeTools.call(cs, 'define_type', door()).ok && writeTools.call(cs, 'define_type', windowType()).ok, 'door and window types');
     assert.ok(writeTools.call(cs, 'create_opening', opening({ type: 'new-12', side: 'right' })).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = new Map();
     try {

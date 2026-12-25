@@ -1288,7 +1288,9 @@
           info.crs ? { label: t('plan.field.crs'), value: geo.crsText(info.crs) } : null,
           s.rows.some((r) => known(r.underkant) || known(r.overkant)) ? { label: t('plan.field.hojdsystem'), value: geo.heightLabel(info.hojdsystem) || t('plan.hojdsystem.none') } : null,
         ].filter(Boolean);
-        const parts = [kv];
+        const parts = [kv]; const country = D.require('data/country');
+        // A German plan is read and shown under every package; what the app does with it beyond that belongs to Germany's.
+        if (info.land === 'DE' && !country.is('DE')) parts.push(h('div', { class: 'dm-row-wrap', role: 'status', 'data-plan-country': 'DE' }, h('span', { class: 'dm-small', text: t('plan.land.other', { owner: t('country.DE') }) }), ui.button({ label: t('country.notice.button'), icon: 'globe', size: 'sm', title: t('country.notice.button.tip'), 'data-country-change': '', onClick: () => ctx.shell.openSetting('country') })));
         // A system the app cannot convert: the objects are read, but not drawn in the wrong place.
         if (geo.crsUnknown(info.crs)) parts.push(h('p', { class: 'dm-error dm-small', 'data-plan-crs-unknown': '', text: t('plan.crs.unknown', { crs: String(info.crs) }) }));
         parts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(swedish() ? 'plan.facts.edit' : 'plan.status.edit'), icon: 'pencil', size: 'sm', title: t(!swedish() ? 'plan.status.edit.hint' : s.slag === 'oversiktsplan' ? 'plan.facts.edit.hint.op' : 'plan.facts.edit.hint'), 'data-plan-facts-edit': '', onClick: () => editStatus().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }),

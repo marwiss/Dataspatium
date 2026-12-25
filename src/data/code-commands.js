@@ -49,7 +49,7 @@
      */
     async function help(commands, name, language) {
       if (!name) return listed(commands).map((c) => `${c.name}${c.writes ? ' *' : ''}\n    ${c.what}`).concat(D.t('code.help.more')).join('\n');
-      const cmd = commands.get(name); const at = /^(table|model)\./.test(name);
+      const cmd = commands.get(name); const at = /^(table|model|check|analysis)\./.test(name);
       if (at) {
         const told = await commands.run('describe_operation', { operation: name });
         if (!told.ok) throw new Error(told.error);
@@ -89,7 +89,7 @@
         if (name === '?help') return { ok: true, result: await help(commands, args.name ? String(args.name) : null, String(options.language)) };
         const cmd = commands.get(name);
         // An operation by its address has its own arguments, which its description tells.
-        const told = cmd && /^(table|model)\./.test(name) ? await commands.run('describe_operation', { operation: name }) : null;
+        const told = cmd && /^(table|model|check|analysis)\./.test(name) ? await commands.run('describe_operation', { operation: name }) : null;
         if (cmd) args = fitted(told ? told.ok && told.result.parameters : cmd.parameters, args);
         const approve = options.unattended || !asker || !asker.approve ? undefined : async (c, a) => {
           if (refused || signal.aborted) return false;

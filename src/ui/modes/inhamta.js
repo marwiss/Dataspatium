@@ -18,7 +18,9 @@
     const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'xplanarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
     /** An IFCX file is read as a graph of its layers where the tier has that (P-799), and as a building model when the person says so. */
     const asGraph = (file) => !!file && /\.ifcx$/i.test(file.name || '') && tier.shows('import:ifcx');
-    const formatsOf = (file) => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS);
+    /** A country's own format is listed under its package only (data/country SCOPES); what is in a file is recognised under every one. */
+    const listed = (/** @type {string} */ id) => D.require('data/country').shows('format:' + id);
+    const formatsOf = (file, /** @type {string} */ now = '') => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS).filter((f) => f === now || listed(f));
     /** Formats read whole into columns of their own (issues, a control plan, a permit package): there is nothing to choose but the name. */
     const WHOLE = ['bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage'];
     /** Formats without a header-row switch (structure carries the names). */
@@ -788,7 +790,7 @@
             problem(),
             h('div', { class: 'dm-row' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), variant: 'primary', icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
             // The formats a text is recognised as, from the table that io/sniff recognises them by (io/formats pasted).
-            h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text), 'data-paste-formats'),
+            h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text && listed(f.id)), 'data-paste-formats'),
               h('p', { class: 'dm-help dm-small', text: t('import.paste.formats.other') })));
         }
         // A DWG waits for the user's own converter through the bridge (P-493).
@@ -801,7 +803,7 @@
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.folder'), icon: 'folder', title: t('import.folder.hint'), onClick: async () => chooseFiles(await services.files.pick({ directory: true })) })));
         return h('div', { class: 'dm-stack' }, first, onAgain(), dz,
           problem(),
-          h('details', { class: 'dm-more' }, h('summary', { text: t('import.formats.which') }), formatList(formats.grouped(), 'data-import-formats')),
+          h('details', { class: 'dm-more' }, h('summary', { text: t('import.formats.which') }), formatList(formats.grouped((f) => listed(f.id)), 'data-import-formats')),
           linked.supported() ? h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.linked'), label: t('linked.pick'), icon: 'link', onClick: pickLinked }), h('span', { class: 'dm-help', text: t('linked.pick.hint') })) : null,
           more);
       }
@@ -1082,7 +1084,7 @@
       /** The format a file is read as: OpenStreetMap's by the file's own form, the others by how they are read. @param {any} p */
       function formatName(p) {
         const own = p.importer === 'osm' && wiz.file ? formats.FORMATS.find((f) => f.importer === 'osm' && f.ext.some((e) => wiz.file.name.toLowerCase().endsWith('.' + e))) : null;
-        return own ? formats.nameOf(own) : formatsOf(wiz.file).includes(p.importer) ? t('import.format.' + p.importer) : p.importer;
+        return own ? formats.nameOf(own) : formatsOf(wiz.file, p.importer).includes(p.importer) ? t('import.format.' + p.importer) : p.importer;
       }
       /** The first picture's preview with a row for each of the others that shows above the table. @param {any} p @param {File} first */
       async function everyPicture(p, first) {
@@ -1192,7 +1194,7 @@
         // Lantmäteriet's reference objects of several plans are a map of the plans, not one plan (as an API answer of many, FU-3230).
         if (p && p.planMany) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-plan-many-file': String(p.planMany), text: t('plan.many.file', { n: i18n.formatNumber(p.planMany) }) }));
         const collection = COLLECTIONS.includes(wiz.options.format);
-        const format = select(t('import.format'), formatsOf(wiz.file).map((f) => ({ value: f, label: t('import.format.' + f) })), wiz.options.format, (v) => { wiz.options.format = v; wiz.options.header = undefined; wiz.options.recordTag = ''; wiz.options.table = ''; schedulePreview(); });
+        const format = select(t('import.format'), formatsOf(wiz.file, wiz.options.format).map((f) => ({ value: f, label: t('import.format.' + f) })), wiz.options.format, (v) => { wiz.options.format = v; wiz.options.header = undefined; wiz.options.recordTag = ''; wiz.options.table = ''; schedulePreview(); });
         // Several files are always one collection, so the format is fixed then.
         if (wiz.file && wiz.files.length < 2) how.appendChild(format);
         // An IFCX file can also be read as the graph it is, where the tier has that (G527).

@@ -226,11 +226,11 @@
        */
       async function run(ds, resultEl, hooks) {
         // The area keeps its height while the view is made anew, so that the page stays where the person was (G507). What it holds may reach outside it, as it shrinks to the room there is.
-        const tall = resultEl.scrollHeight; if (tall) resultEl.style.minHeight = tall + 'px';
+        area = resultEl; const tall = resultEl.scrollHeight; if (tall) resultEl.style.minHeight = tall + 'px';
         try {
           // The cards over the result come in the same turn as the result: a later one pushed what the person was at down the page, and the focus had scrolled to where it stood without them (P-2569).
           const got = await drawView(ds, resultEl, hooks); if (got && hooks.isCurrent()) resultEl.prepend(...got.cards);
-        } finally { if (hooks.isCurrent()) { resultEl.style.minHeight = ''; if (wanted) { const to = wanted; wanted = ''; refocus(to); } } }
+        } finally { if (hooks.isCurrent()) { resultEl.style.minHeight = ''; if (wanted) { const to = wanted; wanted = ''; refocus(to, from_); } } }
       }
       /** What stands over the result whichever view is counted from the elements, and what may be wrong in it, made before the view is drawn. @returns {Promise<{cards: HTMLElement[], doubt: any}>} */
       async function overResult(ds, decided, data, rows, site, hooks) {
@@ -620,8 +620,16 @@
         s.busy = '';
       }
 
-      /** The field to go back to when the view has been drawn, for one that is not there yet. */ let wanted = '';
-      const refocus = (selector) => { wanted = selector; requestAnimationFrame(() => { const el = /** @type {any} */ (document.querySelector(selector)); if (el) { if (wanted === selector) wanted = ''; el.focus(); } }); };
+      /** The field to go back to when the view has been drawn, for one that is not there yet. */ let wanted = ''; /** @type {{el: HTMLElement, top: number}|null} */ let from_ = null;
+      /** The result's area, drawn last. @type {HTMLElement|null} */ let area = null;
+      /** What scrolls around the result, and how far down it is. */
+      const placeNow = () => { let el = area; while (el && !(el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; return el ? { el, top: el.scrollTop } : null; };
+      /**
+       * The focus back on the field when it is drawn anew. The page follows it only while it stands where it did as the choice was made: a person
+       * who has scrolled on while a large model was counted was pulled back to the field (P-2791).
+       * @param {string} selector @param {{el: HTMLElement, top: number}|null} [at] where the page stood when the choice was made
+       */
+      const refocus = (selector, at = placeNow()) => { wanted = selector; from_ = at; requestAnimationFrame(() => { const el = /** @type {any} */ (document.querySelector(selector)); if (el) { if (wanted === selector) wanted = ''; el.focus({ preventScroll: !!at && at.el.isConnected && Math.abs(at.el.scrollTop - at.top) > 2 }); } }); };
 
       /** The elements to settle, in groups: what they count as now, why, and a choice of category for the whole group. */
       function settle(ds, resultEl, decided, hooks) {

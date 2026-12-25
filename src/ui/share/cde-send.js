@@ -302,7 +302,7 @@
       }
       if (choice.what === 'original') {
         if (!(await review.warn(ctx, [d.id], { to: whereTo(d, choice), server: serverTo(d, choice) }))) return null;
-        const out = await services.exporter.exportDataset(d.id, kinds.of(d).wholeFormat);
+        const out = await services.exporter.exportDataset(d.id, (services.exporter.originalFormat(d) || { id: kinds.of(d).wholeFormat }).id);
         return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
       }
       const reviewed = await review.review(ctx, [d.id], toOf(d, choice));

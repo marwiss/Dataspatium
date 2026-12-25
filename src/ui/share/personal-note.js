@@ -60,6 +60,8 @@
      * @returns {HTMLElement}
      */
     function create(ds, fmt, state) {
+      // A plan given back as it came is not read, and nothing in it is replaced.
+      if (fmt.id === 'plan-original') { state.choice = 'keep'; return h('div', { 'data-export-personal': 'asis' }, h('p', { class: 'dm-help dm-small', text: t('export.personal.asis') })); }
       const el = h('div', { class: 'dm-stack-sm', 'data-export-personal': '' }, h('p', { class: 'dm-help dm-small', text: t('export.personal.looking') }));
       look(ds).then((found) => {
         const got = carried(found, ds, fmt); const n = got.columns.length + got.parts.length;

@@ -9,6 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const t = D.require('ui/i18n').t;
   const g = (n) => '0Con' + String(n).padStart(18, '0');
   const load = () => D.ensure(['ai', 'analysera', 'import', 'export', 'draw', 'share', 'docgen', 'issues'].filter((x) => !D.groups || D.groups.has(x)));

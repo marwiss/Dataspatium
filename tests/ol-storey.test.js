@@ -951,6 +951,8 @@
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
     document.body.appendChild(root);
     try {
+      // The AI's section is folded at first; a file before this one may have left it unfolded in the page's memory.
+      const folds = D.require('ui/tree').memory('ai.section', false); await folds.ready; folds.setOpen('model', false);
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
       // Two walls of 4 × 0.2 m on each storey, centred at x = 0 and x = 5 m (tests/fixtures/ifc-fixture.js).

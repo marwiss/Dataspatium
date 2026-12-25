@@ -5,6 +5,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.textsize', 'palette:recent');
   const i18n = D.require('ui/i18n');
   const t = i18n.t;
 

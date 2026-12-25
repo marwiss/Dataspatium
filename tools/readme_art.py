@@ -234,7 +234,7 @@ AGPL, LUCIDE = "AGPL-3.0-or-later", "; the mark builds on Lucide (ISC)"
 REPOS = {
     "Dataregium": dict(licence=AGPL, box=32, mark='<path d="M14.26 13.67 17.74 11.11M14.26 18.33 17.74 20.89"/><circle cx="11.1" cy="16" r="2.6"/><circle cx="20.9" cy="8.78" r="2.6"/><circle cx="20.9" cy="23.22" r="2.6"/>'),
     "Dataspatium": dict(licence="LicenseRef-PolyForm-Strict-1.0.0", more=LUCIDE, mark="".join(f'<path d="{d}"/>' for d in MARK)),
-    "IFC-3Way-Merge": dict(licence=AGPL, mark='<path d="M12 7v9M4.5 7c0 5.5 7.5 4 7.5 9M19.5 7c0 5.5-7.5 4-7.5 9"/><circle cx="4.5" cy="4.6" r="2.2"/><circle cx="12" cy="4.6" r="2.2"/><circle cx="19.5" cy="4.6" r="2.2"/><circle cx="12" cy="18.8" r="2.7"/>', art=merge_art, words=dict(
+    "IFC-3Way-Merge": dict(licence=AGPL, mark='<path d="M12 16.9v-9M4.5 16.9c0-5.5 7.5-4 7.5-9M19.5 16.9c0-5.5-7.5-4-7.5-9"/><circle cx="4.5" cy="19.3" r="2.2"/><circle cx="12" cy="19.3" r="2.2"/><circle cx="19.5" cy="19.3" r="2.2"/><circle cx="12" cy="5.1" r="2.7"/>', art=merge_art, words=dict(
         label="IFC-3Way-Merge. Git-like three-way merge of IFC STEP data. Three versions of a house become one, with the changes of both.",
         first="Git-like three-way merge", second="of IFC STEP data", small="In JavaScript and Python, with conflicts reported.")),
     "IFC-DB": dict(licence=AGPL, mark='<ellipse cx="12" cy="5.6" rx="7.5" ry="3"/><path d="M4.5 5.6v12.8c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V5.6M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/>', art=db_art, words=dict(
