@@ -35326,6 +35326,7 @@
     'sight.strip.none': 'Inte bedömt',
     'sight.strip.away': 'Ta bort färgen',
     'sight.strip.away.tip': 'Visar vägen som i modellen igen.',
+    'sight.wider': 'Linjen är så lång att sikten mättes var {m} meter i stället för det avstånd du valde.',
     'sight.untold': 'I {n} {n|punkt|punkter} tar linjen slut före kravet, så de är inte bedömda.',
     'sight.accepted': '{m} m kan godtas efter motivering och godkännande.',
     'sight.bodiless': '{n} {n|del saknar|delar saknar} egen form och skymmer inget här.',
