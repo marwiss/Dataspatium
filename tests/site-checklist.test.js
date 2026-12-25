@@ -210,8 +210,8 @@
       const first = elements[0]; const code = D.require('data/deep-link').linkOf(ds, { element: first.guid });
       assert.ok(elementOfCode(code) === first.guid && elementOfCode(first.guid) === first.guid && elementOfCode('https://x/?element=kort') === null && elementOfCode('dataspatium-kp:x') === null, 'the QR label\'s element, by link or GlobalId');
       const site = app.field.site; assert.ok(site.find('v-17').guid === elements[1].guid && site.find(code).guid === first.guid && site.find('V-1') === null && site.find('https://exempel.se/V-17') === null, 'or by its own mark');
-      await waitFor(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 8000, 'the elements'); const waits = phone.querySelector(`[data-site-element="${first.guid}"] svg`).innerHTML; const drawn = (/** @type {string} */ name) => { const x = D.require('ui/icons').icon(name, 20); return (x.matches('svg') ? x : x.querySelector('svg')).innerHTML; };
-      assert.ok(waits === drawn('square') && waits !== drawn('square-check'), 'nothing answered is not ticked (G810)');
+      await waitFor(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 8000, 'the elements');
+      assert.equal(phone.querySelector(`[data-site-element="${first.guid}"] dm-icon`).getAttribute('name'), 'square', 'nothing answered is not ticked (G810)');
       /** @type {any} */ (phone.querySelector(`[data-site-element="${first.guid}"]`)).click();
       const question = (name) => waitFor(() => Array.from(phone.querySelectorAll('[data-site-question]')).find((x) => x.getAttribute('data-site-question') === name), 5000, name);
       const press = async (name, result) => /** @type {any} */ ((await question(name)).querySelector(`[data-site-result="${result}"] button`)).click();
