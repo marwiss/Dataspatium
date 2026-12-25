@@ -4290,6 +4290,7 @@
     'object.follow.why.missing': 'is missing',
     'object.follow.why.own': 'has data of its own',
     'object.follow.untied': '{n} occurrences do not change, since the file does not say which parts of the type their parts are.',
+    'object.follow.untied.one': 'One occurrence does not change, since the file does not say which parts of the type its parts are.',
     'object.follow.pending': 'The changes that wait are counted in.',
     'object.follow.go': 'Update',
     'object.place': 'Place',

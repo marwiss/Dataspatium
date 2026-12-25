@@ -7996,6 +7996,7 @@
     'object.follow.why.missing': 'saknas',
     'object.follow.why.own': 'har egna uppgifter',
     'object.follow.untied': '{n} förekomster ändras inte, eftersom filen inte säger vilka delar i typen deras delar är.',
+    'object.follow.untied.one': 'En förekomst ändras inte, eftersom filen inte säger vilka delar i typen dess delar är.',
     'object.follow.pending': 'Ändringarna som väntar är medräknade.',
     'object.follow.go': 'Uppdatera',
     'object.place': 'Placera',

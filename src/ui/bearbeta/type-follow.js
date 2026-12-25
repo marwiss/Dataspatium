@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/type-follow', ['ui/base', 'ui/overlays', 'ai/core-words'], (base, overlays, words) => {
+  D.define('ui/bearbeta/type-follow', ['ui/base', 'ui/overlays'], (base, overlays) => {
     const { h, t, i18n } = base;
     /** How many rows a list shows. */ const SHOWN = 12;
     const n = (/** @type {number} */ v) => i18n.formatNumber(v);
@@ -20,12 +20,12 @@
     /** What the core says it would do, in words. @param {any} got @param {boolean} pending whether steps that wait are counted in @returns {HTMLElement[]} */
     function told(got, pending) {
       const p = (/** @type {string} */ key, /** @type {string} */ text) => h('p', { ['data-type-follow-' + key]: '', text });
-      if (got.refused) return [p('refused', words.wordsOf(got.refused))];
+      if (got.refused) return [p('refused', D.require('ai/core-words').wordsOf(got.refused))];
       const lists = ['moved', 'retyped', 'removed', 'added'].filter((k) => (got[k] || []).length).map((k) => [t('object.follow.' + k), counted(got[k])]);
       const kept = counted((got.kept || []).map((/** @type {any} */ x) => t('object.follow.kept.row', { name: x.name, why: t('object.follow.why.' + x.why) }))); if (kept) lists.push([t('object.follow.kept'), kept]);
       return [p('count', got.occurrences ? t('object.follow.count', { n: n(got.follow), of: n(got.occurrences) }) : t('object.follow.alone')),
         Object.assign(/** @type {any} */ (h('dm-kv', { 'data-type-follow-lists': '' })), { items: lists.map(([label, value]) => ({ label, value })) }),
-        ...((got.untied || []).length ? [p('untied', t('object.follow.untied', { n: n(got.untied.length) }))] : []), ...(pending ? [h('p', { class: 'dm-help dm-small', text: t('object.follow.pending') })] : [])];
+        ...((got.untied || []).length ? [p('untied', t('object.follow.untied', { n: got.untied.length }))] : []), ...(pending ? [h('p', { class: 'dm-help dm-small', text: t('object.follow.pending') })] : [])];
     }
     /** @param {{name: string, pending: boolean, read: () => Promise<any>}} o @returns {Promise<boolean>} whether the type is to be updated */
     async function ask(o) {
@@ -33,7 +33,7 @@
       const button = () => { const d = body.closest('dialog'); return d ? /** @type {any} */ (d.querySelector('[data-type-follow-go]')) : null; };
       const done = overlays.dialog.open({ title: t('object.follow.title', { name: o.name }), size: 'sm', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('object.follow.go'), variant: 'primary', value: true, primary: true, attrs: { 'data-type-follow-go': '', disabled: '' }, check: () => may }] });
       const show = (/** @type {string} */ state, /** @type {HTMLElement[]} */ rows) => { body.setAttribute('data-type-follow', state); body.replaceChildren(...rows); const b = button(); if (b) b.disabled = !may; };
-      o.read().then((got) => { may = !got.refused; show(may ? 'told' : 'refused', told(got, o.pending)); }).catch((err) => { D.log('type-follow', err); show('failed', [h('p', { class: 'dm-error', role: 'alert', text: String((err && err.message) || err) })]); });
+      Promise.all([o.read(), D.ensure(['ai'])]).then(([got]) => { may = !got.refused; show(may ? 'told' : 'refused', told(got, o.pending)); }).catch((err) => { D.log('type-follow', err); show('failed', [h('p', { class: 'dm-error', role: 'alert', text: String((err && err.message) || err) })]); });
       return (await done) === true;
     }
     return { ask, told };
