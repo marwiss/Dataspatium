@@ -99,7 +99,7 @@
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
       'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
       'cmd:find_elements': 'kind.model', 'cmd:read_element': 'kind.model', 'cmd:list_rooms': 'kind.model', 'cmd:suspect_classes': 'kind.model', 'cmd:compare_versions': 'kind.model',
-      'cmd:list_quantities': 'kind.model', 'cmd:create_quantity_list': 'kind.model', 'cmd:compute_climate': 'kind.model',
+      'cmd:list_quantities': 'kind.model', 'cmd:create_quantity_list': 'kind.model', 'cmd:list_versions': 'documents', 'cmd:create_version': 'documents', 'cmd:restore_version': 'documents', 'cmd:compute_climate': 'kind.model',
       // Plans and map layers are changed with the AI panel's tools, and a DXF drawing is a model's kind.
       'cmd:query_plan': 'ai.panel', 'cmd:check_plan_changes': 'ai.panel', 'cmd:change_plan': 'ai.panel', 'cmd:query_layer': 'ai.panel', 'cmd:check_layer_changes': 'ai.panel', 'cmd:change_layer': 'ai.panel',
       'cmd:check_drawing_changes': 'kind.model', 'cmd:change_drawing': 'kind.model',

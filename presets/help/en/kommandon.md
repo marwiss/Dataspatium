@@ -227,6 +227,86 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### list_versions
+
+Lists a dataset's saved versions.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `dataset`, `versions`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_versions --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_versions", dataset="Huset")
+```
+
+```r
+dm_run("list_versions", dataset = "Huset")
+```
+
+### create_version
+
+Saves the dataset as it is now as a version.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `label` (text, may be left out): what the version is called; null for Version and its number.
+
+Answer: `dataset`, `version`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_version --args '{"dataset": "Huset", "label": "Före ombyggnaden"}'
+```
+
+```python
+await dm_run("create_version", dataset="Huset", label="Före ombyggnaden")
+```
+
+```r
+dm_run("create_version", dataset = "Huset", label = "Före ombyggnaden")
+```
+
+### restore_version
+
+Puts a dataset back to a saved version.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number): the version's number, from list_versions.
+
+Answer: `dataset`, `version`, `kept`, `waiting_steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run restore_version --args '{"dataset": "Huset", "version": 2}'
+```
+
+```python
+await dm_run("restore_version", dataset="Huset", version=2)
+```
+
+```r
+dm_run("restore_version", dataset = "Huset", version = 2)
+```
+
 ### compare_saved_version
 
 Compares a dataset with a saved version of it.

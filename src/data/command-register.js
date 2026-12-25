@@ -356,6 +356,42 @@
       "covers": ["check:compare"]
     },
     {
+      "name": "list_versions",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": false,
+      "summary": {"sv": "Listar en datamängds sparade versioner.", "en": "Lists a dataset's saved versions."},
+      "description": "The versions saved of a dataset, the latest first, with number, label, when they were saved and what they hold. compare_saved_version tells what has changed since one of them; compare_versions compares two model datasets.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "versions": {"type": "array", "items": {"type": "object", "properties": {"number": {"type": "integer"}, "label": {"type": "string"}, "saved_at": {"type": ["string", "null"]}, "holds": {"type": "string", "description": "what it holds, in the units of its kind"}, "bytes": {"type": "integer"}}, "required": ["number", "label", "saved_at", "holds", "bytes"], "additionalProperties": false}}}, "required": ["dataset", "versions"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "create_version",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Sparar datamängden som den är nu som en version.", "en": "Saves the dataset as it is now as a version."},
+      "description": "Saves the whole dataset as it is now as a version to go back to, a model with its sheets and underlays. The dataset itself is not changed. Do it before larger changes. A version is a copy of the whole file and takes as much room.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "label": {"type": ["string", "null"], "maxLength": 200, "description": "what the version is called; null for Version and its number"}}, "required": ["dataset", "label"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "version": {"type": "object", "properties": {"number": {"type": "integer"}, "label": {"type": "string"}, "saved_at": {"type": ["string", "null"]}, "holds": {"type": "string", "description": "what it holds, in the units of its kind"}, "bytes": {"type": "integer"}}, "required": ["number", "label", "saved_at", "holds", "bytes"], "additionalProperties": false}}, "required": ["dataset", "version"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "label": "Före ombyggnaden"}
+    },
+    {
+      "name": "restore_version",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.4.0",
+      "writes": true,
+      "summary": {"sv": "Återställer en datamängd till en sparad version.", "en": "Puts a dataset back to a saved version."},
+      "description": "Puts a dataset back to one of its saved versions. The present state is saved as a version first and kept names it, so that nothing is lost: undo does not take this back, restoring that version does. waiting_steps is how many steps lie unapproved in the model's Changes; they stay as a draft.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "version": {"type": "integer", "minimum": 1, "description": "the version's number, from list_versions"}}, "required": ["dataset", "version"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"dataset": {"type": "string"}, "version": {"type": "object", "properties": {"number": {"type": "integer"}, "label": {"type": "string"}, "saved_at": {"type": ["string", "null"]}, "holds": {"type": "string", "description": "what it holds, in the units of its kind"}, "bytes": {"type": "integer"}}, "required": ["number", "label", "saved_at", "holds", "bytes"], "additionalProperties": false}, "kept": {"type": ["object", "null"], "description": "the version the state before was saved as; null for a dataset that has a history of its own"}, "waiting_steps": {"type": "integer"}}, "required": ["dataset", "version", "kept", "waiting_steps"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "version": 2}
+    },
+    {
       "name": "compare_saved_version",
       "group": "datasets",
       "tier": "documents",

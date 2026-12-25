@@ -69,6 +69,19 @@
     assert.ok(!wrong.ok && wrong.error.includes('99') && wrong.error.includes(String(v.n)), wrong.error);
   });
 
+  test('commands-figures: versions are listed, saved and put back, and what was before is kept', async (assert) => {
+    const cols = [{ name: 'rum', type: 'text' }]; const d = await datasets.create({ name: 'Tillbakaprov', columns: cols, rows: [['Hall']] }); created.push(d.id);
+    assert.deepEqual(await good('list_versions', { dataset: d.id }), { dataset: 'Tillbakaprov', versions: [] });
+    const no = await commands.run('create_version', { dataset: d.id, label: null }); assert.ok(!no.ok && no.refused, 'never without the person');
+    const first = (await good('create_version', { dataset: d.id, label: 'Ett rum' })).version; assert.ok(first.number === 1 && first.label === 'Ett rum' && first.bytes > 0 && first.holds, JSON.stringify(first));
+    await datasets.rebuild(d.id, { columns: cols, rows: [['Hall'], ['Kök']] });
+    const wrong = await run('restore_version', { dataset: d.id, version: 9 }); assert.equal(wrong.error, t('commands.err.version', { n: 9, list: '1' }));
+    const back = await good('restore_version', { dataset: d.id, version: 1 }); assert.deepEqual([back.version.number, back.kept.number, back.kept.label, back.waiting_steps], [1, 2, t('commands.version.before', { label: 'Ett rum' }), 0]);
+    const count = async () => (await (await datasets.ensureOpen(d.id)).engine.exec('select count(*) from data'))[0].values[0][0]; assert.equal(Number(await count()), 1);
+    await good('restore_version', { dataset: d.id, version: back.kept.number }); assert.equal(Number(await count()), 2, 'and what was before comes back');
+    assert.deepEqual((await good('list_versions', { dataset: d.id })).versions.map((x) => x.number), [3, 2, 1]);
+  });
+
   test('commands-figures: a model is held against a saved version element by element, without Python', async (assert) => {
     const text = house('Version'); const d = await read(text, 'Versionshuset'); await datasets.snapshot(d.id, 'Före');
     const later = await read(text.replace("'V1'", "'V1 ny'"), 'Versionshuset senare');
