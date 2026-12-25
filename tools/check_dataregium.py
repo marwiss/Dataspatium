@@ -48,7 +48,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 NET = "dataspatium-dataregium"
-SERVER = "ghcr.io/marwiss/opencdeserver@sha256:17c291c11e6492db5034e3d60656c84ed538465fae27e2500b3eb7eaad66bef9"  # 0.1.0, the count begun anew after 0.1.0
+SERVER = "ghcr.io/marwiss/opencdeserver@sha256:c36a0844df4f5ab47f5f187c4d7964cc272a40e8d0f809de22090966c6d950ab"  # 0.1.1
 STORE = "postgis/postgis@sha256:894f570c0cf0664ed5576a8fd5d5bfb8fb1b19d592885b686c3a88c8bd90c41f"  # 17-3.5-alpine, as the server's own compose file
 GRAPH = base.IMAGES["neo4j"][0]
 CDE = "http://127.0.0.1:8000"

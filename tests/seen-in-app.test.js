@@ -68,7 +68,8 @@
     const small = D.require('tests/fixtures/small-ifc');
     const one = () => { const m = small.start({ name: 'hus2x3.ifc' }); m.contain(m.storeys[0], [m.add(`IFCWALL('${m.G()}',$,'V',$,$,#${m.place()},#${m.box(4, 0.2, 2.6)},$,$)`)]); return m.file(); };
     const places = (name, lat) => datasets.create({ name, columns: [{ name: 'namn', type: 'text' }, { name: 'lon', type: 'number' }, { name: 'lat', type: 'number' }], rows: [['P', 17.1, lat], ['Q', 17.2, lat + 0.1]] });
-    return withApp(async () => [await model(one(), 'hus2x3'), await model(one(), 'hus2x3'), await places('Parker prov', 60), await places('Skolor prov', 61)], async ({ shell, q, made }) => {
+    const charts = D.require('viz/charts'); const before = new Set((await charts.list()).map((c) => c.id));
+    try { return await withApp(async () => [await model(one(), 'hus2x3'), await model(one(), 'hus2x3'), await places('Parker prov', 60), await places('Skolor prov', 61)], async ({ shell, q, made }) => {
       const batch = D.require('ui/batch-actions'); const now = (i) => shell.store.get().datasets.find((d) => d.id === made[i].id);
       shell.activate('hantera'); const asked = batch.openTogether(shell.ctx, [made[0].id, made[1].id]);
       const host = await until(() => /** @type {any} */ (document.querySelector('dialog[open] [data-together-host]')), 10000, 'the choice of host');
@@ -80,9 +81,10 @@
       press(await until(() => Array.from(document.querySelectorAll('dialog[open] dm-button')).find((b) => (b.textContent || '').trim() === t('datasets.batch.map')), 10000, 'Visa på samma karta')); await both;
       const said = await until(() => Array.from(document.querySelectorAll('.dm-right dm-kv')).map((e) => e.textContent).find((x) => x.includes('Parker prov')), 30000, 'the map\'s datasets');
       assert.ok(said.includes('Skolor prov'), said);
-      const open = shell.store.get().openChartId; const charts = D.require('viz/charts'); for (const c of await charts.list()) if (c.datasetId === made[2].id || c.id === open) await charts.remove(c.id);
       return labels.join(' | ');
     });
+    // The map is a chart of either of the two tables, and stays when they go.
+    } finally { for (const c of await charts.list()) if (!before.has(c.id)) await charts.remove(c.id); }
   }, 120000);
 
   test('seen in the app: a graph of three nodes is not blown up to fill the view (J90)', async (assert) => withApp(async () => [await D.require('data/graph').createGraphDataset({ name: 'Tre noder', graph: { directed: true, nodes: ['a', 'b', 'c'].map((id) => ({ id, label: 'X', name: id })), edges: [{ id: 'e', source: 'a', target: 'b', type: 'R' }] }, source: { kind: 'manual' } })], async ({ shell, q, made }) => {
