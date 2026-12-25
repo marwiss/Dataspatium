@@ -36,7 +36,7 @@
       const service = placeSearch.service();
       if (!service) return null;
       const label = t(service.addresses ? 'mapstart.search.address' : 'mapstart.search');
-      const tip = t(service.addresses ? 'mapstart.search.address.tip' : 'mapstart.search.tip');
+      const tip = service.photon ? t(service.own ? 'mapstart.search.photon.tip.own' : 'mapstart.search.photon.tip', { own: service.own }) : t(service.addresses ? 'mapstart.search.address.tip' : 'mapstart.search.tip');
       const key = options.key || 'map';
       const field = keepText('mapsearch.' + key, h('dm-input', { label, inline: '', maxlength: '100', 'data-map-search': '' }));
       const said = h('p', { class: 'dm-help dm-xs', role: 'status', 'data-map-search-said': '', text: tip });
@@ -58,7 +58,7 @@
         if (!mine()) return;
         if (!box || !map) { said.textContent = t('mapstart.search.none'); return; }
         map.fitExtent(map.ol.proj.transformExtent(box, 'EPSG:4326', map.proj), { maxZoom: place.near });
-        said.textContent = t('mapstart.search.shown', { place: [place.name, place.detail].filter(Boolean).join(', '), credit: service.credit });
+        said.textContent = t('mapstart.search.shown', { place: [place.name, place.detail].filter(Boolean).join(', '), credit: place.credit || service.credit });
       }
       /** @param {string} text */
       async function run(text) {
@@ -75,7 +75,7 @@
       }
       /** The places to choose among. @param {any[]} list */
       function offer(list) {
-        said.textContent = t('mapstart.search.many', { credit: service.credit });
+        said.textContent = t('mapstart.search.many', { credit: (list[0] && list[0].credit) || service.credit });
         replace(hits, ...list.map((p) => basic.button({ label: [p.name, p.detail].filter(Boolean).join(', '), size: 'sm', variant: 'ghost', title: t('mapstart.search.hit.tip'), 'data-map-search-hit': '', onClick: () => { void press((still) => show(p, still)); } })));
       }
       const kept = found.get(key); if (kept && kept.country === service && String(field.value || '').trim()) offer(kept.list);

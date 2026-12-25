@@ -28,8 +28,8 @@
     await D.ensure(['api', 'bearbeta']);
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const prior = {}; const was = country.current();
     localStorage.removeItem(key);
-    for (const p of ['api', 'basemaps']) { prior[p] = await consent.state(p); await consent.set(p, null); }
-    const realFetch = globalThis.fetch;
+    for (const p of ['api', 'basemaps', 'geocode']) { prior[p] = await consent.state(p); await consent.set(p, null); }
+    const realFetch = globalThis.fetch; const choice = D.require('api/place-choice'); const chosen = choice.photonOn(); choice.setPhoton(false);
     const world = { allow: true, asked: /** @type {any[]} */ ([]), fetched: /** @type {URL[]} */ ([]), answer: (/** @type {URL} */ _u) => /** @type {any} */ ({}) };
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {
       const url = String(input && input.url ? input.url : input);
@@ -39,9 +39,9 @@
     });
     consent.setAsker(async (purpose, info) => { world.asked.push(Object.assign({ purpose }, info)); return { allow: world.allow, remember: false }; });
     try { if (was !== code) await country.set(code); return await fn(world); } finally {
-      consent.setAsker(null); globalThis.fetch = realFetch;
+      consent.setAsker(null); globalThis.fetch = realFetch; choice.setPhoton(chosen);
       if (was !== code) await country.set(was);
-      for (const p of ['api', 'basemaps']) await consent.set(p, prior[p] === 'granted' || prior[p] === 'denied' ? prior[p] : null);
+      for (const p of ['api', 'basemaps', 'geocode']) await consent.set(p, prior[p] === 'granted' || prior[p] === 'denied' ? prior[p] : null);
       if (override !== null) localStorage.setItem(key, override);
     }
   }
@@ -90,6 +90,44 @@
     });
     return 'ok';
   });
+
+  /** What Photon answers: an address abroad, the same twice, one in Sweden, a town with an extent (north before south, as Photon gives it), and rows that say no place. */
+  const PHOTON = { type: 'FeatureCollection', features: [
+    { geometry: { type: 'Point', coordinates: [12.5, 55.7] }, properties: { type: 'house', street: 'Prøvegade', housenumber: '3', postcode: '0000', city: 'Prøveby', country: 'Danmark', countrycode: 'DK' } },
+    { geometry: { type: 'Point', coordinates: [12.5, 55.7] }, properties: { type: 'house', street: 'Prøvegade', housenumber: '3', postcode: '0000', city: 'Prøveby', country: 'Danmark', countrycode: 'DK' } },
+    { geometry: { type: 'Point', coordinates: [15, 57] }, properties: { type: 'house', name: '<b>Kiosken</b>', street: 'Provgatan', housenumber: '3', city: 'Provby', country: 'Sverige', countrycode: 'SE' } },
+    { geometry: { type: 'Point', coordinates: [12.4, 55.6] }, properties: { type: 'city', name: 'Prøveby', country: 'Danmark', countrycode: 'DK', extent: [12.3, 55.8, 12.6, 55.5] } },
+    { geometry: { type: 'Point', coordinates: ['x', 55] }, properties: { name: 'Ingenstans' } }, { geometry: null, properties: { name: 'Utan plats' } },
+  ] };
+
+  test('place search: Photon is off from the start, and turned on it has a question of its own, gets only what was written at a press, and credits OpenStreetMap (P-2627)', async (assert) => {
+    const search = D.require('api/place-search'); const choice = D.require('api/place-choice'); const start = D.require('ui/viz/map-start'); const texts = (/** @type {any} */ s) => s.el.querySelector('[data-map-search-said]').textContent;
+    await asking('SE', async (w) => {
+      w.answer = (/** @type {URL} */ u) => (u.host === 'photon.komoot.io' ? PHOTON : { features: [] });
+      assert.ok(!choice.photonOn() && !search.service().addresses && !search.service().photon, 'off'); await search.find('Provgatan 3, Provby'); assert.deepEqual(w.fetched.map((u) => u.host), ['geodata.scb.se'], 'nothing goes there before it is turned on');
+      choice.setPhoton(true); w.fetched.length = 0; w.asked.length = 0;
+      const s = start.search({ map: () => null, key: 'photon' }); const field = s.el.querySelector('[data-map-search]'); assert.equal(field.getAttribute('label'), t('mapstart.search.address')); assert.ok(/Photon/.test(texts(s)) && /SCB/.test(texts(s)), 'who gets what: ' + texts(s));
+      field.value = 'Provgatan 3, Provby'; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); assert.equal(w.fetched.length + w.asked.length, 0, 'nothing while typing');
+      await s.run('Provgatan 3, Provby'); assert.deepEqual(w.fetched.map((u) => u.host + u.pathname), ['photon.komoot.io/api/'], 'an address goes there alone, once'); assert.deepEqual(Array.from(w.fetched[0].searchParams.entries()), [['q', 'Provgatan 3, Provby'], ['limit', '15'], ['lang', 'default']], 'and nothing but the words');
+      assert.deepEqual(w.asked.map((q) => [q.purpose, q.host]), [['geocode', 'photon.komoot.io']], 'its own question');
+      const hits = Array.from(s.el.querySelectorAll('[data-map-search-hit]')); assert.deepEqual(hits.map((x) => x.getAttribute('label')), ['<b>Kiosken</b>, Provgatan 3, Provby, Sverige', 'Prøvegade 3, 0000 Prøveby, Danmark', 'Prøveby, Danmark'], 'the country\'s own first, one of each'); assert.ok(!s.el.querySelector('b'), 'as text');
+      assert.ok(texts(s).includes('© OpenStreetMap'), 'the source: ' + texts(s)); const list = await search.find('Provgatan 3'); assert.deepEqual([await search.extentOf(list[2]), await search.extentOf(list[0])], [[12.3, 55.5, 12.6, 55.8], [15, 57, 15, 57]]);
+      // A locality goes to the authority, and on to Photon only when it has none.
+      w.answer = (/** @type {URL} */ u) => (u.host === 'photon.komoot.io' ? PHOTON : scb(u)); w.fetched.length = 0; const own = await search.find('Provby'); assert.ok(own[0].credit === 'SCB (CC0)' && w.fetched.every((u) => u.host === 'geodata.scb.se'), 'SCB alone');
+      const words = D.require('ui/consent-dialog').words('geocode', { host: 'photon.komoot.io' }); assert.ok(words.service === 'Photon (komoot)' && words.sends === t('consent.sends.geocode') && /Tyskland|Germany/.test(words.sends), JSON.stringify(words));
+      w.allow = false; w.fetched.length = 0; await s.run('Provgatan 4, Provby'); assert.equal(w.fetched.length, 0, 'a no sends nothing'); assert.ok(texts(s).includes(t('consent.purpose.geocode')), texts(s));
+    });
+    await asking('DK', async (w) => {
+      w.answer = () => PHOTON; choice.setPhoton(true); const s = start.search({ map: () => null, key: 'photon-dk' }); assert.ok(s && texts(s) === t('mapstart.search.photon.tip'), 'a country without a service of its own has the field now');
+      await s.run('Prøveby'); assert.deepEqual([w.fetched.map((u) => u.host).join(), s.el.querySelector('[data-map-search-hit]').getAttribute('label')], ['photon.komoot.io', 'Prøvegade 3, 0000 Prøveby, Danmark']);
+    });
+    // The switch in Hantera, Internetåtkomst.
+    const was = choice.photonOn(); choice.setPhoton(false);
+    try {
+      const basic = D.require('ui/basic'); const card = await D.require('ui/settings/network').networkCard({ ui: { icon: () => document.createElement('span'), button: basic.button, toast: { show() {} } }, shell: { log() {} } }, () => {});
+      const sw = card.querySelector('[data-place-photon]'); assert.equal(sw.checked, false); sw.checked = true; sw.dispatchEvent(new Event('change')); assert.ok(choice.photonOn(), 'turned on'); sw.checked = false; sw.dispatchEvent(new Event('change')); assert.ok(!choice.photonOn(), 'and off');
+    } finally { choice.setPhoton(was); }
+  }, 30000);
 
   test('an empty map in Visualisera: Visa karta and Sök ort are there only while nothing is drawn, and the press is kept in the chart', async (assert) => {
     await D.ensure(['visualisera']);

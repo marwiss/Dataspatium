@@ -310,6 +310,7 @@
     'src/ui/share/bundle-dialog.js',
     'src/ui/datasets/file-drop.js',
     'src/ui/datasets/batch-actions.js',
+    'src/api/place-choice.js',
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
     'src/ui/settings/country-card.js',
@@ -1777,7 +1778,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1012';
+  const BUILD = 'dataspatium-0.1.1-20261225-1022';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
