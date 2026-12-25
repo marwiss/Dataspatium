@@ -44,11 +44,12 @@
 
     /**
      * The file as IFC4. @param {Uint8Array} bytes @param {string} name @param {string} [schema] @param {AbortSignal} [signal] stops it, with an AbortError
+     * @param {(info: {done: number, total: number}) => void} [onProgress] how far it has come
      * @returns {Promise<{bytes: Uint8Array, info: any}>}
      */
-    async function upgrade(bytes, name, schema = 'IFC4', signal) {
+    async function upgrade(bytes, name, schema = 'IFC4', signal, onProgress) {
       sizes.python(bytes.byteLength);
-      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema, { signal }));
+      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema, { signal, onProgress }));
       if (res.info) cost.learn(Number(res.info.instances) || 0, Number(res.info.ms) || 0);
       return { bytes: res.bytes, info: res.info || {} };
     }
@@ -107,10 +108,10 @@
       let bytes = input.bytes; let extra = {};
       if (todo.upgrade) {
         // Stopped by the person: the file is taken in as it is, and IFC4 waits for the press in the result.
-        const stopping = new AbortController();
-        say('upgrade', { stop: () => stopping.abort() });
+        const stopping = new AbortController(); const along = cost.follow();
+        say('upgrade', { stop: () => stopping.abort(), along });
         try {
-          const up = await upgrade(input.bytes, input.fileName, undefined, stopping.signal);
+          const up = await upgrade(input.bytes, input.fileName, undefined, stopping.signal, along.tell);
           bytes = up.bytes;
           outcome.upgraded = up.info;
           const { mapped = {}, dropped = {}, lost = {}, unset = {} } = up.info;
@@ -134,9 +135,9 @@
     /**
      * The step that waited or failed, on the person's press, which may ask about the internet: the repairs in the model taken in, or
      * the file as IFC4 in a new model beside it, repaired too when the repairs waited. `outcome` is brought up to date. @param {any} meta @param {Outcome} outcome
-     * @param {'upgrade'|'repair'|'guids'} step guids: new GlobalIds for those that share one @param {AbortSignal} [signal] stops an upgrade, which then waits again @returns {Promise<any>} the new model of an upgrade, else null
+     * @param {'upgrade'|'repair'|'guids'} step guids: new GlobalIds for those that share one @param {AbortSignal} [signal] stops an upgrade, which then waits again @param {(info: {done: number, total: number}) => void} [onProgress] how far an upgrade has come @returns {Promise<any>} the new model of an upgrade, else null
      */
-    async function now(meta, outcome, step, signal) {
+    async function now(meta, outcome, step, signal, onProgress) {
       const settle = () => { outcome.waiting = (outcome.waiting || []).filter((x) => x !== step); outcome.failed = (outcome.failed || []).filter((x) => x.step !== step); };
       try {
         if (step === 'guids') {
@@ -151,7 +152,7 @@
         }
         const own = await D.require('data/model').original(meta.id);
         if (!own) throw new Error(D.t('model.err.nofile'));
-        const up = await upgrade(own.bytes, own.name || meta.name + '.ifc', undefined, signal);
+        const up = await upgrade(own.bytes, own.name || meta.name + '.ifc', undefined, signal, onProgress);
         const name = `${meta.name} (IFC4)`;
         const made = await D.require('io/import').run(new File([/** @type {any} */ (up.bytes)], name + '.ifc'), { format: 'model' }, null, name);
         settle();

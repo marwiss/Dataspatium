@@ -2022,19 +2022,20 @@ def dm_ifc_tree(model):
     return pd.DataFrame(rows, columns=["niva", "guid", "typ", "namn", "foralder", "element"])
 
 
-def _ifc_tell(total):
-    """tell(done) that says to the app how far a long job has come, at most twice a second; None outside the app."""
+def _ifc_tell(total=None):
+    """tell(done) that says to the app how far a long job has come, at most twice a second; tell(done, all) where the job counts them itself.
+    None outside the app."""
     try:
         from js import dataspatiumTell
     except ImportError:
         return None
     last = [time.monotonic()]
 
-    def tell(done):
-        now = time.monotonic()
-        if now - last[0] > 0.5 or done >= total:
+    def tell(done, all_of_them=None):
+        now, most = time.monotonic(), all_of_them or total
+        if most and (now - last[0] > 0.5 or done >= most):
             last[0] = now
-            dataspatiumTell(min(done, total), total)
+            dataspatiumTell(min(done, most), most)
     return tell
 
 
@@ -6212,10 +6213,10 @@ def _ifc_dated_owners(model, report):
 
 def _ifc_upgrade(in_file, out_file, name="", schema="IFC4"):
     """An IFC file (in_file, the file itself) in a later schema, written to out_file by the core's migrate_schema: IFC2X3 as IFC4 or
-    IFC4X3_ADD2, and IFC4 as IFC4X3_ADD2, with every STEP id and GlobalId kept. Returns the core's report as JSON {from, schema, steps,
+    IFC4X3_ADD2, and IFC4 as IFC4X3_ADD2, with every STEP id and GlobalId kept. How far it has come is told to the app. Returns the core's report as JSON {from, schema, steps,
     instances, mapped, dropped, lost, unset, filled, guids}."""
     _ifc_spf_fix()
-    new, report = migrate_schema(_ifc_open(in_file), schema)
+    new, report = migrate_schema(_ifc_open(in_file), schema, progress=_ifc_tell())
     _ifc_dated_owners(new, report)
     _app_header(new, name or None)
     new.write(out_file)
@@ -6898,11 +6899,12 @@ def _ifc_told_after(model, given, ask, out_file, libraries=None):
 def _ifc_type_follow_file(in_file, given_json, out_file):
     """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
     {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
-    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
+    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. With fill true id is a door or
+    window type, and the facts are what dividing it into parts or drawing it as one again would do (fill_split_facts). The original IFC is read
     from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
     given = json.loads(given_json)
     _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
-    return _ifc_told_after(model, given, lambda cs: cs.type_update_facts(given["id"]), out_file)
+    return _ifc_told_after(model, given, lambda cs: (cs.fill_split_facts if given.get("fill") else cs.type_update_facts)(given["id"]), out_file)
 
 
 def _ifc_phases_file(in_file, out_file):

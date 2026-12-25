@@ -90,6 +90,13 @@
       }
 
       // ---- the operations ----
+      /** A door or window type that is divided into parts or drawn as one. @param {any} cs @param {any} a */
+      function fillType(cs, a) {
+        if (!h.given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the door or window type');
+        const id = h.idOrRef(cs, a.type, 'type'); const made = h.stepOf(cs, id);
+        if (made && !(made.tool === 'define_type' ? ['door', 'window'].includes(made.kind) : /^(append_type|lift_type|define_type_from_element)$/.test(made.tool))) throw new Error(`type must name a door or window type; ${id} is made by ${made.tool}`);
+        return id;
+      }
       /** A segment named by a ref is one create_element, split_segment or create_fitting made. @param {any} cs @param {any} x @param {string} key */
       function segment(cs, x, key) {
         const id = h.idOrRef(cs, x, key); const made = h.stepOf(cs, id);
@@ -216,6 +223,8 @@
           if (layers.every((/** @type {any} */ r) => r.as === 'none')) throw new Error('at least one layer must become a part');
           return { tool: 'layers_to_parts', ids, layers };
         },
+        fill_to_parts: (cs, a) => ({ tool: 'fill_to_parts', type: fillType(cs, a) }),
+        parts_to_fill: (cs, a) => put({ tool: 'parts_to_fill', type: fillType(cs, a) }, { lose: a.lose === true ? true : null }),
         parts_to_layers: (cs, a) => put({ tool: 'parts_to_layers', ids: walls(cs, a) }, { lose: a.lose === true ? true : null }),
         create_reinforcing_bar(cs, a) {
           if (!Array.isArray(a.path) || a.path.length < 2 || a.path.length > LIMITS.path_max_points || a.path.some((p) => !Array.isArray(p) || p.length < 2 || p.length > 3 || !p.every(finite))) throw new Error(`path must be 2 to ${LIMITS.path_max_points} points, [x, y] or [x, y, z] in metres`);
@@ -275,6 +284,8 @@
           + (op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : t('ai.change.append_element.same')) + facts('append_element', op, ['z', 'rotation']),
         create_wall_framing: (op) => t('ai.change.create_wall_framing', { ref: op.ref || '', name: named(op), wall: one(op.id), spacing: fmt(has(op.spacing) ? op.spacing : 0.6), thickness: mm(has(op.thickness) ? op.thickness : 0.045) }) + facts('create_wall_framing', op, ['layer', 'top_plates', 'material']) + t('ai.change.create_wall_framing.follow'),
         layers_to_parts: (op) => t('ai.change.layers_to_parts', { ids: h.idsText(op.ids), layers: op.layers.map((/** @type {any} */ r) => t('ai.change.layers_to_parts.layer', { n: r.layer, as: t('ai.change.layers_to_parts.as.' + r.as) }) + (r.as === 'frame' ? t('ai.change.layers_to_parts.frame', { thickness: mm(has(r.thickness) ? r.thickness : 0.045), spacing: fmt(has(r.spacing) ? r.spacing : 0.6) }) + (r.material ? ' ' + r.material : '') + (r.fill ? t('ai.change.layers_to_parts.fill') : '') : r.width ? t('ai.change.layers_to_parts.width', { width: mm(r.width) }) : '')).join('; ') }),
+        fill_to_parts: (op) => t('ai.change.fill_to_parts', { type: one(op.type) }),
+        parts_to_fill: (op) => t('ai.change.parts_to_fill', { type: one(op.type) }) + (op.lose ? t('ai.change.parts_to_layers.lose') : ''),
         parts_to_layers: (op) => t('ai.change.parts_to_layers', { ids: h.idsText(op.ids) }) + (op.lose ? t('ai.change.parts_to_layers.lose') : ''),
         create_reinforcing_bar: (op) => t('ai.change.create_reinforcing_bar', { ref: op.ref || '', name: named(op), n: op.count || 1, diameter: mm(op.diameter), points: op.path.length }) + (op.spacing ? t('ai.change.bar.spacing', { spacing: fmt(op.spacing) }) : '') + barText(op),
         create_stirrups: (op) => t('ai.change.create_stirrups', { ref: op.ref || '', name: named(op), id: one(op.id), diameter: mm(op.diameter), spacing: fmt(op.spacing) }) + (has(op.cover) ? t('ai.change.bar.cover', { cover: mm(op.cover) }) : '') + barText(op),
