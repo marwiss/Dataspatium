@@ -38202,6 +38202,8 @@
     'core.note.framing.joined': 'Stommen följer {wall} som den är sammanfogad i hörnen, från {from} till {to} m längs väggen.',
     'core.note.mirror.parts': '{n} delar i {element} är vridna så att de ligger som sina spegelbilder. Delarnas egna former är inte spegelvända.',
     'core.note.split.whole': 'Följer med bjälklaget {slab} hela, även där de sticker ut ur det: {parts}.',
+    'core.note.frame.counted': 'IFC2X3 kan inte säga att stommen {frame} ligger i väggen {wall}, så väggens nettovolym räknar stommen också.',
+    'core.note.cost.pieces': '{elements} står inte under kostnadsposten {name}, eftersom {quantity} då räknas två gånger. Posten är kvar på den första delen. Koppla de andra till posten om de ska vara med.',
     'core.note.casing': 'Fodren i typen {type} ligger på ena sidan inne i väggen {wall} ({thickness} m), eftersom typens dörrar står i olika tjocka väggar och fodren följer den tunnaste ({least} m). Ge dörrarna i den tjockare väggen en egen typ.',
     'element.edit.ridge.tip': 'Höjden från våningens golvnivå till takets högsta del, med takets tjocklek inräknad. Takfotens höjd står kvar och lutningen räknas ut.',
     'element.edit.ridge.both': 'Ändra antingen lutningen eller nockens höjd, inte båda.',

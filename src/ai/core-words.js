@@ -1209,6 +1209,9 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
+      // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
+      { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.frame.counted', names: ['frame', 'wall'] },
+      { re: /^(.+) \S+ not under the cost item ['"](.*)['"], which would count (.+?) twice; the item stays on the first piece/, key: 'core.note.cost.pieces', names: ['elements', 'name', 'quantity'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
       { of: 'the arcs of the outline are drawn in straight pieces, since %s', key: 'core.note.arcs', names: [] },
       { of: 'the sharp corner of walls %s and %s keeps its point: a cut across it would cut the curved wall elsewhere too', key: 'core.note.corner.point', names: ['a', 'b'] },

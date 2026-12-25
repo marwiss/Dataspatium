@@ -31164,6 +31164,8 @@
     'core.note.framing.joined': 'The frame follows {wall} as its corners are joined, from {from} to {to} m along the wall.',
     'core.note.mirror.parts': '{n} parts of {element} are turned to lie as their mirror images would. Their own shapes are not mirrored.',
     'core.note.split.whole': 'Stay whole with the slab {slab}, also where they reach out of it: {parts}.',
+    'core.note.frame.counted': 'IFC2X3 cannot say that the frame {frame} lies within the wall {wall}, so the wall’s net volume counts the frame too.',
+    'core.note.cost.pieces': '{elements}: not under the cost item {name}, since {quantity} would be counted twice. The item stays on the first piece. Assign the others to the item if they are to be in it.',
     'core.note.casing': 'The casings of type {type} lie on one side inside the wall {wall} ({thickness} m), since the type’s doors stand in walls of different thicknesses and the casings follow the thinnest ({least} m). Give the doors in the thicker wall a type of their own.',
     'element.edit.ridge.tip': 'The height from the storey’s level to the highest part of the roof, its thickness included. The eaves stay where they are and the pitch is worked out.',
     'element.edit.ridge.both': 'Change either the pitch or the ridge’s height, not both.',
