@@ -2154,245 +2154,245 @@ Dataspatium.assets.addEntries({
   "encoding": "text",
   "size": 3648,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/testa.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4365,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/ifc-klasser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 4796,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/fraga-modellen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2745,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/ofullstandigt-underlag.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2731,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/anvandarguide.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 39085,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/lagen.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 43466,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/soka.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 5756,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/bearbeta.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 24782,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/visualisera.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 17646,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/anteckningsbok.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 2962,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/regex.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 10561,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/format.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 39932,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/api-konfiguration.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 23880,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/kallor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 63095,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/snabbstart.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 16018,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/r-guide.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 7943,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/python.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 16933,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/dokument.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 10689,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/kartor.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 31633,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/raster.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 11663,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/planer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 128054,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/grafer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 17946,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/cad-bim.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 219141,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/modelloperationer.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 417857,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/kommandon.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
-  "size": 17384,
+  "size": 17372,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/floden.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 12181,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/statistik.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 5044,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/insamling.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 7972,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/dokumentmallar.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 9491,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/dela.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 24311,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/mobil.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 10176,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/faq.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 23513,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/licenser.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 25401,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "docs/en/sakerhet.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
   "size": 196911,
   "library": "dataspatium",
-  "fileSize": 1516118
+  "fileSize": 1516106
  },
  "README.md": {
   "file": "presets/help/readme.js",

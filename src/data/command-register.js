@@ -413,7 +413,7 @@
       "writes": false,
       "replaces": ["list_cde_sources"],
       "summary": {"sv": "Listar OpenCDE-källorna och om de är inloggade.", "en": "Lists the OpenCDE sources and whether they are signed in."},
-      "description": "The OpenCDE sources the app knows (Dataregium and other servers): id, name, host, and whether each is signed in. Signing in happens under Inhämta, never here.",
+      "description": "The OpenCDE sources the app knows (Dataregium and other servers): id, name, host, and whether each is signed in. Signing in happens under Import, never here.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"sources": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "host": {"type": "string"}, "signed_in": {"type": "boolean"}}, "required": ["id", "name", "host", "signed_in"], "additionalProperties": false}}}, "required": ["sources"], "additionalProperties": false},
       "example": {}
@@ -428,7 +428,7 @@
       "replaces": ["cde_projects"],
       "summary": {"sv": "Listar en servers projekt.", "en": "Lists a server's projects."},
       "description": "The projects of a signed-in OpenCDE source: id and name.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}}, "required": ["source"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}}, "required": ["source"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}}}, "required": ["projects"], "additionalProperties": false},
       "example": {"source": "Dataregium"}
     },
@@ -442,7 +442,7 @@
       "replaces": ["cde_topics"],
       "summary": {"sv": "Listar ett projekts ärenden.", "en": "Lists a project's issues."},
       "description": "The BCF topics (issues) of a project as a table: number, guid, title, type, status, priority, assigned to and dates; at most 200 rows.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "truncated": {"type": "boolean"}, "total": {"type": "integer"}}, "required": ["columns", "rows", "truncated", "total"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov"}
     },
@@ -456,7 +456,7 @@
       "replaces": ["cde_files"],
       "summary": {"sv": "Listar ett projekts filer.", "en": "Lists a project's files."},
       "description": "The files of a project on the server: name, whether it is a model, its version, date and document id.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "model": {"type": "boolean"}, "version": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "date": {"type": ["string", "null"]}, "document_id": {"type": ["string", "null"]}}, "required": ["name", "model", "version", "date", "document_id"], "additionalProperties": false}}}, "required": ["files"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov"}
     },
@@ -469,7 +469,7 @@
       "attended": true,
       "summary": {"sv": "Hämtar en fil från servern till en datamängd.", "en": "Fetches a file from the server as a dataset."},
       "description": "Fetches a project file (by exact name or document id) into the app as a dataset of its kind: a model, a document, a table. Answers the dataset's id and name.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "file": {"type": "string", "description": "the file's exact name or document id"}}, "required": ["source", "project", "file"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "file": {"type": "string", "description": "the file's exact name or document id"}}, "required": ["source", "project", "file"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id", "name", "kind"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"},
       "covers": ["source:opencde"]
@@ -484,7 +484,7 @@
       "sends": true,
       "summary": {"sv": "Skapar ett ärende på servern, efter granskningen före delning.", "en": "Creates an issue on the server, after the review before sharing."},
       "description": "Creates a BCF topic (issue) in a project: a title, and optionally a description, a status, a priority and a type among the values the server allows. Answers the topic's guid and number. The texts go through the review of personal data first: the person may have e-mail addresses, phone and identity numbers masked, and changed_in_review then names the fields.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "title": {"type": "string", "description": "the title"}, "description": {"type": ["string", "null"], "description": "the description"}, "status": {"type": ["string", "null"], "description": "topic_status"}, "priority": {"type": ["string", "null"], "description": "priority"}, "type": {"type": ["string", "null"], "description": "topic_type"}}, "required": ["source", "project", "title", "description", "status", "priority", "type"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "title": {"type": "string", "description": "the title"}, "description": {"type": ["string", "null"], "description": "the description"}, "status": {"type": ["string", "null"], "description": "topic_status"}, "priority": {"type": ["string", "null"], "description": "priority"}, "type": {"type": ["string", "null"], "description": "topic_type"}}, "required": ["source", "project", "title", "description", "status", "priority", "type"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"guid": {"type": "string"}, "number": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "title": {"type": "string"}, "changed_in_review": {"type": "array", "items": {"type": "string"}}}, "required": ["guid", "number", "title"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov", "title": "Fukt i källaren", "description": "Mätt 80 %", "status": "Open"},
       "covers": ["share:issues"]
@@ -500,7 +500,7 @@
       "replaces": ["cde_comment"],
       "summary": {"sv": "Kommenterar ett ärende på servern, efter granskningen före delning.", "en": "Comments on an issue on the server, after the review before sharing."},
       "description": "Adds a comment to a BCF topic (by guid or exact title) in a project. Answers the comment's guid. The texts go through the review of personal data first: the person may have e-mail addresses, phone and identity numbers masked, and changed_in_review then names the fields.",
-      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "topic": {"type": "string", "description": "the topic's guid or exact title"}, "comment": {"type": "string", "description": "the comment"}}, "required": ["source", "project", "topic", "comment"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "topic": {"type": "string", "description": "the topic's guid or exact title"}, "comment": {"type": "string", "description": "the comment"}}, "required": ["source", "project", "topic", "comment"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"guid": {"type": "string"}, "topic": {"type": "string"}, "changed_in_review": {"type": "array", "items": {"type": "string"}}}, "required": ["guid", "topic"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}
     }
