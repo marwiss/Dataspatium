@@ -24,6 +24,10 @@
     const PARTS = ['IFCPLATE', 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCBUILDINGELEMENTPART', 'IFCBUILDINGELEMENTPROXY'];
     /** And of a wall built up in parts alone (P-2643): its finishes and lintels. */
     const FACED = ['IFCCOVERING', 'IFCBEAM'];
+    /** What § 3 of Germany's WoFlV leaves out beside walls and stairs, or needs to be told by (analysis/living-area). */
+    const POSTS = ['IFCCOLUMN', 'IFCCOLUMNSTANDARDCASE', 'IFCCHIMNEY'];
+    const DOORS = ['IFCDOOR', 'IFCDOORSTANDARDCASE'];
+    const SLABS = ['IFCSLAB', 'IFCSLABSTANDARDCASE', 'IFCSLABELEMENTEDCASE'];
     const STAIRS = ['IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCRAMPFLIGHT', 'IFCTRANSPORTELEMENT'];
     /** The heating a room is meant for: IFC's own properties for the lowest temperature, the winter's first. */
     const TEMPERATURE = ['TemperatureWinterMin', 'SpaceTemperatureWinterMin', 'TemperatureMin', 'SpaceTemperatureMin', 'SpaceTemperature', 'TemperatureSetPoint'];
@@ -114,14 +118,15 @@
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const down = await standing.among(list, standing.GONE); let gone = 0;
       // A wall that is to be demolished, or is temporary, bounds nothing in the finished building (P-2484).
-      const bodies = (await ifc.bodies(bytes, ['IFCSPACE', ...WALLS, ...STAIRS, ...(wallOf.size ? PARTS.concat(FACED) : [])])).filter((b) => { if (b.type === 'IFCSPACE' || !down.has(b.id)) return true; gone++; return false; });
+      const bodies = (await ifc.bodies(bytes, ['IFCSPACE', ...WALLS, ...STAIRS, ...(wallOf.size ? PARTS.concat(FACED) : []), ...(options.living ? ['IFCCHIMNEY', ...DOORS, ...SLABS] : [])])).filter((b) => { if (b.type === 'IFCSPACE' || !down.has(b.id)) return true; gone++; return false; });
       const shapes = new Map(bodies.filter((b) => b.type === 'IFCSPACE').map((b) => [b.id, b]));
       const shaped = new Set(bodies.filter((b) => owners.has(b.id) && b.ix.length > 2).map((b) => b.id));
-      const walls = bodies.filter((b) => WALLS.includes(b.type) || (PARTS.includes(b.type) && wallOf.has(b.id)) || (FACED.includes(b.type) && wallOf.has(b.id) && !shaped.has(wallOf.get(b.id)))).map((b) => ({ pos: b.pos, ix: b.ix, external: outsideOf(b.id) }));
+      const walls = bodies.filter((b) => WALLS.includes(b.type) || (PARTS.includes(b.type) && wallOf.has(b.id)) || (FACED.includes(b.type) && wallOf.has(b.id) && !shaped.has(wallOf.get(b.id)))).map((b) => Object.assign({ pos: b.pos, ix: b.ix, external: outsideOf(b.id) }, POSTS.includes(b.type) ? { post: true } : {}));
       const stairs = bodies.filter((b) => STAIRS.includes(b.type)).map((b) => ({ pos: b.pos, ix: b.ix }));
+      const beside = options.living ? { posts: bodies.filter((b) => POSTS.includes(b.type)), doors: bodies.filter((b) => DOORS.includes(b.type)), slabs: bodies.filter((b) => SLABS.includes(b.type)) } : {};
       const order = got.storeys.map((s) => s.name);
       for (const r of rooms) if (!order.includes(r.storey)) order.push(r.storey);
-      const input = { gross: !!options.gross, bands: !!options.living, measures: rulesets.measuresOf('se-area-ss21054'), storeys: order.map((name) => ({ name, walls, stairs,
+      const input = { gross: !!options.gross, bands: !!options.living, measures: rulesets.measuresOf('se-area-ss21054'), storeys: order.map((name) => ({ name, walls, stairs, ...beside,
         rooms: rooms.filter((r) => r.storey === name && !r.external && shapes.has(r.id)).map((r) => { const j = judged.get(r.id); const b = shapes.get(r.id); return { id: r.id, pos: b.pos, ix: b.ix, warm: j.warm, use: j.use, unit: j.unit }; }) })).filter((s) => s.rooms.length) };
       // A balcony is outside the walls: measured by itself, or the storey's own areas would reach out over it.
       const apart = rooms.filter((r) => r.external && shapes.has(r.id)).map((r) => { const b = shapes.get(r.id); return { name: '', out: true, walls: [], stairs: [], rooms: [{ id: r.id, pos: b.pos, ix: b.ix, warm: false, use: '', unit: '' }] }; });

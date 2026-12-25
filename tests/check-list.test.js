@@ -127,6 +127,31 @@
     return 'ok';
   }, 120000);
 
+  // An empty answer that looks like a pass is the worst a check can say: a model with next to nothing in it has passed no check of its parts.
+  test('check list: a model of one thing without a shape, and no plan beside it, passes no check of its parts, in any country', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const { outcome } = D.require('docgen/model-quality'); const country = D.require('data/country'); const consent = D.require('platform/consent'); const was = [country.choice(), country.stateChoice()];
+    // The file itself can be right with nothing in it.
+    const OF_THE_FILE = ['validation', 'native', 'health', 'injection'];
+    const bare = ["ISO-10303-21;", "HEADER;", "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('tom.ifc','2026-12-25T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4X3_ADD2'));", "ENDSEC;", "DATA;", "#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'Tomt',$,$,$,$,(#5),#2);", "#2=IFCUNITASSIGNMENT((#3));", "#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);", "#4=IFCCARTESIANPOINT((0.,0.,0.));", "#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#6,$);", "#6=IFCAXIS2PLACEMENT3D(#4,$,$);", "#7=IFCBUILDINGSTOREY('1YvctVUKr0kugbFTf53O9L',$,'Plan 1',$,$,$,$,$,.ELEMENT.,0.);", "#8=IFCRELAGGREGATES('2YvctVUKr0kugbFTf53O9L',$,$,$,#1,(#7));", "#9=IFCBUILDINGELEMENTPROXY('3YvctVUKr0kugbFTf53O9L',$,'En sak',$,$,$,$,$,$);", "#10=IFCRELCONTAINEDINSPATIALSTRUCTURE('0ZvctVUKr0kugbFTf53O9L',$,$,$,(#9),#7);", "ENDSEC;", "END-ISO-10303-21;", ""].join('\n');
+    const told = []; const clean_ = [];
+    try {
+      consent.setAsker(async () => null); const ds = await D.require('io/import').run(new File([bare], 'tom.ifc'), { format: 'model' }, null, 'Tomt'); made.push(ds.id); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model');
+      const seen = new Set();
+      for (const code of ['SE', 'NO', 'DE']) {
+        await country.set(code); if (code === 'DE') await country.setState('HE'); await shell.activate('hantera'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); await waitFor(() => p.see('[data-check-row="defects"]'), 20000, 'the list');
+        const ids = Array.from(p.root.querySelectorAll('[data-check-row]')).map((r) => r.getAttribute('data-check-row')).filter((id) => !seen.has(id));
+        for (const id of ids) {
+          seen.add(id); const card = await waitFor(() => step(p.root, id), 20000, 'the card ' + id); const check = card.check; if (!check) { told.push(id + ': -'); continue; }
+          await check.ready; const fault = await Promise.race([check.run().catch((e) => String((e && e.message) || e)), new Promise((r) => setTimeout(() => r('slow'), 20000))]);
+          const r = validation.latestOf(await validation.results(ds.id), id); const got = r ? outcome(id, r) : { state: 'none', text: String(fault).slice(0, 60) }; told.push(`${id}: ${got.state} ${got.text}`);
+          if (got.state === 'ok' && !OF_THE_FILE.includes(id)) clean_.push(id);
+        }
+      }
+      assert.deepEqual(clean_, [], 'passed with nothing to try: ' + told.join(' | '));
+    } finally { consent.setAsker(null); await country.setState(was[1]).catch(() => {}); await country.set(was[0]); await p.leave(); await clean(); }
+    return told.join(' | ');
+  }, 240000);
+
   test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
     const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = ops.nativeReportOf; const told = []; let off = () => {};
