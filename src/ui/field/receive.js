@@ -70,7 +70,7 @@
       });
       const ok = await ui.dialog.open({
         title: t('field.receive.title', { device }), help: 'insamling#på-datorn', body, size: 'lg',
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.rows.length + updates.length + conflicts.length) }), variant: 'primary', value: true, primary: true, 'data-field-receive-add': '' }],
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.touched) }), variant: 'primary', value: true, primary: true, 'data-field-receive-add': '' }],
       });
       if (ok !== true) { if (options.later) options.later(); return null; }
       const res = await collect.apply(result, { name: name.value.trim() });

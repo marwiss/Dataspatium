@@ -241,6 +241,18 @@
       return { columns, rows: rows.map((row) => columns.map((name) => cell(row, name))) };
     }
 
-    return { FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, PLACE_COLUMNS, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
+    /** At most this many sendings of a row are remembered beside what the form brought. */
+    const WAS_MAX = 6;
+    /** A sending of a row, told from every other: its revision and when it was kept. @param {{revision?: number, updatedAt?: string}} row @returns {string} '' for a row without its time */
+    const stampOf = (row) => (row.updatedAt ? `${Number(row.revision) || 0}@${row.updatedAt}` : '');
+    /** What a row says now, to compare a later answer with (`row.was`, P-2595). @param {any} row @param {string} [stamp] none for what the form brought */
+    const saidBy = (row, stamp = '') => ({ stamp, values: Object.assign({}, row.values), position: row.position || null, photos: (row.photos || []).map((p) => ({ name: p.name })), place: row.place || null });
+    /** The row's memory of what the computer has been told, with one more. @param {any[]|undefined} was @param {any} said @returns {any[]} */
+    function remember(was, said) {
+      const list = (was || []).filter((x) => x.stamp !== said.stamp).concat([said]);
+      return list.filter((x) => !x.stamp).concat(list.filter((x) => x.stamp).slice(-WAS_MAX));
+    }
+
+    return { stampOf, saidBy, remember, FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, PLACE_COLUMNS, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
   });
 })();

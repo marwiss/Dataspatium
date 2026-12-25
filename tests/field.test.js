@@ -638,6 +638,7 @@
       // The counts follow the saved row a moment later.
       await waitFor(() => app.field.rows[0].revision === 1 && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'kept as a revision');
       assert.deepEqual([app.field.rows[0].id, app.field.counts.get(form.id).unsent], [form.prefilled[0].id, 1]);
+      const was = () => app.field.rows[0].was.map((/** @type {any} */ w) => w.values.antal); assert.deepEqual(was(), [3], 'what the computer had goes along (P-2595)');
       // Sent, then changed again: no longer locked, a new revision that waits.
       await app.field.markSent(form.id, [app.field.rows[0].id]);
       app.go('field'); assert.equal(clear(), t('field.clear', { n: 1 }), 'the sent row can be cleared');
@@ -647,7 +648,7 @@
       press(root, t('common.save'));
       // The counts follow a moment later here too (LD-128, LD-135).
       await waitFor(() => app.field.rows[0].revision === 2 && !app.field.rows[0].sentAt && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'changed after it was sent');
-      assert.equal(app.field.counts.get(form.id).unsent, 1);
+      assert.equal(app.field.counts.get(form.id).unsent, 1); assert.deepEqual(was(), [3, 7], 'and what it has been told since');
       // The same form again does not bring the row back twice.
       await app.field.open(bundle);
       assert.equal(app.field.rows.length, 1);
@@ -718,6 +719,50 @@
     // The phone carries base back with a row it changes (mobile/field).
     assert.ok(/row\.base = e\.base/.test(String(D.require('mobile/field').Field.prototype.saveRow)), 'the phone keeps base');
     return 'ok';
+  }, 45000);
+
+  test('field: a value changed on the computer after the form was sent is not written over: it waits for a choice, and what only one of them changed is kept (P-2595)', async (assert) => {
+    const meta = await inventory('Ändrad på datorn');
+    try {
+      const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true })); const pre = pack.form.prefilled[0];
+      let was = [fieldForm.saidBy(pre)]; let minute = 0;
+      /** The phone's row as mobile/field keeps and sends it. */
+      const say = (/** @type {number} */ revision, /** @type {any} */ values, /** @type {any} */ more = {}) => Object.assign({ id: pre.id, createdAt: '2026-06-02T10:00:00.000Z', updatedAt: `2026-06-02T11:${10 + minute++}:00.000Z`, values: Object.assign({}, pre.values, values), position: pre.position, photos: [], warnings: [], prefilled: true, revision, was }, more);
+      const planOf = async (/** @type {any} */ r) => collect.plan(await fieldForm.readPackage((await fieldForm.packRows(pack.form, [r], async () => null, { device: 'Mobil A' })).blob));
+      const sent = (/** @type {any} */ r) => { was = fieldForm.remember(was, fieldForm.saidBy(r, fieldForm.stampOf(r))); };
+      const onComputer = async (/** @type {string} */ set) => { const h = await datasets.ensureOpen(meta.id); await h.engine.run('update data set ' + set); };
+      const now = async () => (await rowsOf(meta.id, 'antal, plats, anteckning'))[0]; const waiting = async () => ((await datasets.ensureOpen(meta.id)).meta.field.conflicts || []).map((/** @type {any} */ c) => c.values);
+      // The computer changes the count and the place, the phone the count and the note.
+      await onComputer("antal = 11, plats = 'Ny plats'"); let r = say(1, { antal: 7, anteckning: 'Besiktad' });
+      let plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.touched, plan.duplicates], [1, 1, 1, 0], 'one row, partly taken in and partly waiting');
+      const res = await collect.apply(plan); sent(r); assert.equal(res.conflicts, 1);
+      assert.deepEqual(await now(), [11, 'Ny plats', 'Besiktad'], 'the newer count and the place stay, the note comes'); assert.deepEqual(await waiting(), [{ antal: 7 }]);
+      const [shown] = await collect.conflictsOf(meta.id); assert.deepEqual(shown.values.map((/** @type {any} */ v) => [v.label, v.phone, v.table]), [['antal', 7, 11]]);
+      plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.duplicates], [0, 0, 1], 'the same sending again is a copy');
+      // Another value changed on the phone leaves the count waiting; the count changed again is the one that waits.
+      r = say(2, { antal: 7, anteckning: 'Klar' }); await collect.apply(await planOf(r)); sent(r); assert.deepEqual([await now(), await waiting()], [[11, 'Ny plats', 'Klar'], [{ antal: 7 }]]);
+      r = say(3, { antal: 8, anteckning: 'Klar' }); await collect.apply(await planOf(r)); sent(r); assert.deepEqual([(await now())[0], await waiting()], [11, [{ antal: 8 }]]);
+      assert.ok(await collect.settle(meta.id, { id: pre.id, device: 'Mobil A' }, true)); assert.deepEqual([await now(), await waiting()], [[8, 'Ny plats', 'Klar'], []], 'the choice writes the count alone');
+      // The computer has what the phone last said: its next change is written without a question, and clears nothing else.
+      r = say(4, { antal: 9, anteckning: 'Klar' }); plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length], [1, 0]); await collect.apply(plan); assert.deepEqual(await now(), [9, 'Ny plats', 'Klar']);
+      // A sending that never came is not taken for one the computer has: its value is still the phone's change. Revision 4 was not noted as sent here.
+      sent(say(5, { antal: 12, anteckning: 'Klar' })); await onComputer('antal = 13'); r = say(6, { antal: 12, anteckning: 'Klar' });
+      plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length], [0, 1]); await collect.apply(plan); assert.deepEqual([(await now())[0], await waiting()], [13, [{ antal: 12 }]]);
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
+  }, 60000);
+
+  test('field: a photo and a place the table got elsewhere stay when the phone\'s row comes back (P-2595)', async (assert) => {
+    const meta = await inventory('Foto och plats');
+    try {
+      const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true, photo: 'optional', position: 'optional' })); const pre = pack.form.prefilled[0]; const p = fieldForm.positionNames(pack.form);
+      const h = await datasets.ensureOpen(meta.id); await h.engine.run(`update data set foto = 'annan.jpg', "${p.lat}" = 59.5, "${p.lon}" = 18.5`);
+      const send = async (/** @type {number} */ revision, /** @type {any} */ more) => { const r = Object.assign({ id: pre.id, updatedAt: `2026-06-02T11:0${revision}:00.000Z`, values: Object.assign({}, pre.values, { antal: 7 + revision }), position: pre.position, photos: [], warnings: [], prefilled: true, revision, was: [fieldForm.saidBy(pre)] }, more);
+        const plan = await collect.plan(await fieldForm.readPackage((await fieldForm.packRows(pack.form, [r], async () => new Uint8Array([1]), { device: 'Mobil A' })).blob)); return plan; };
+      const of = (/** @type {any} */ plan) => plan.updates[0].write;
+      assert.deepEqual(of(await send(1, {})), { antal: 8 }, 'neither photo nor place is touched');
+      assert.deepEqual(of(await send(2, { photos: [{ name: 'min.jpg', size: 1 }] })), { antal: 9, foto: 'annan.jpg; min.jpg' }, 'the phone\'s photo beside the other');
+      const moved = await send(3, { position: { lat: 60, lon: 17, accuracy: 4 } }); assert.deepEqual([moved.conflicts.length, moved.conflicts[0].values], [1, { [p.lat]: 60, [p.lon]: 17 }], 'a place both moved waits for a choice');
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
   }, 45000);
 
   test('ui: conflicts between phones are listed in Insamling i fält with a choice per row (IB-17)', async (assert) => {

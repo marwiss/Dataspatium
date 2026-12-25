@@ -222,7 +222,7 @@
         let missing = [];
         // A row the phone changed after it was sent, or a prefilled row filled in, comes back with a higher revision than the one
         // the table has: it updates its row instead of being skipped.
-        let revisions = {}; let changes = {}; let current = new Map();
+        let revisions = {}; let changes = {}; let received = {}; let current = new Map();
         if (target) {
           const handle = await datasets.ensureOpen(target.id);
           if (handle.columns.some((c) => c.name === fieldForm.ID_COLUMN)) {
@@ -232,30 +232,42 @@
           revisions = (handle.meta.field && handle.meta.field.revisions) || {};
           changes = (handle.meta.field && handle.meta.field.changes) || {};
           missing = m.form.fields.filter((f) => !handle.columns.some((c) => c.name === f.name)).map((f) => f.name);
-          current = await valuesOf(handle, m, (m.rows || []).filter((r) => changes[String(r.id)] && changes[String(r.id)].device !== (m.device || '')));
+          received = (handle.meta.field && handle.meta.field.received) || {};
+          current = await valuesOf(handle, m, (m.rows || []).filter((r) => r.was || (changes[String(r.id)] && changes[String(r.id)].device !== (m.device || ''))));
         }
         const rows = (m.rows || []).filter((r) => !seen.has(String(r.id)));
         const updates = []; const conflicts = [];
         for (const r of (m.rows || []).filter((x) => seen.has(String(x.id)) && (Number(x.revision) || 0) > 0)) {
           const id = String(r.id);
-          const change = changes[id];
+          const change = changes[id]; const told = received[id] || [];
+          // The phone says what it had been given: each value is compared with that, and with what the table says now (P-2595).
+          const base = (r.was || []).filter((w) => !w.stamp || told.includes(w.stamp)).pop();
+          if (base) {
+            const late = change && change.device === (m.device || '') && (Number(r.revision) || 0) <= (Number(revisions[id]) || 0) && !base.stamp;
+            if (late || told.includes(fieldForm.stampOf(r))) continue;
+            const part = compared(m, r, base, current.get(id) || {});
+            if (Object.keys(part.write).length) updates.push(Object.assign({}, r, { write: part.write, said: part.said }));
+            if (Object.keys(part.clash).length) conflicts.push(Object.assign({}, r, { values: part.clash, said: part.said }));
+            continue;
+          }
           // Another phone changed the row after this one got it: the table keeps its values, and this phone's differing ones wait.
           if (change && change.device !== (m.device || '') && (Number(r.base) || 0) < change.n) {
             if (differs(m, r, current.get(id))) conflicts.push(r);
           } else if (change && change.device !== (m.device || '')) updates.push(r);
           else if ((Number(r.revision) || 0) > (Number(revisions[id]) || 0)) updates.push(r);
         }
+        const known = new Set(rows.concat(updates, conflicts).map((r) => String(r.id)));
         const photos = rows.concat(updates).flatMap((r) => (r.photos || []).filter((p) => pack.entries[fieldForm.PHOTO_DIR + p.name]));
         return {
-          pack, manifest: m, target, rows, updates, conflicts, missing, photos, duplicates: (m.rows || []).length - rows.length - updates.length - conflicts.length,
+          pack, manifest: m, target, rows, updates, conflicts, missing, photos, touched: known.size, duplicates: (m.rows || []).length - known.size,
           positions: rows.filter((r) => r.position).length, flagged: rows.filter((r) => r.warnings && r.warnings.length).length,
         };
       }
 
-      /** The table's values of the form's fields for some rows of a package, by row id. */
+      /** The table's values in the columns a package has, for some of its rows, by row id. */
       async function valuesOf(handle, m, list) {
         const out = new Map();
-        const names = m.form.fields.map((f) => f.name).filter((n) => handle.columns.some((c) => c.name === n));
+        const names = fieldForm.toTable(m, []).columns.filter((n) => n !== fieldForm.ID_COLUMN && handle.columns.some((c) => c.name === n));
         if (!list.length || !names.length) return out;
         const ids = list.map((r) => String(r.id));
         const res = await handle.engine.exec(`select ${[fieldForm.ID_COLUMN].concat(names).map(q).join(', ')} from data where ${q(fieldForm.ID_COLUMN)} in (${ids.map(() => '?').join(', ')})`, ids);
@@ -265,14 +277,44 @@
       /** True when a phone's row says something else than the table's values (compared as the table would store them). */
       function differs(m, row, have) {
         if (!have) return true;
-        const table = fieldForm.toTable(m, [row]);
-        return Object.keys(have).some((n) => {
-          const i = table.columns.indexOf(n);
-          if (i < 0) return false;
-          const a = table.rows[0][i]; const b = have[n];
-          const norm = (v) => (v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
-          return norm(a) !== norm(b) && !(Number.isFinite(Number(a)) && Number.isFinite(Number(b)) && norm(a) !== '' && norm(b) !== '' && Number(a) === Number(b));
-        });
+        const said = cellsOf(m, row);
+        return m.form.fields.some((f) => f.name in have && !same(said[f.name], have[f.name]));
+      }
+      /** A row's cells by column. */
+      const cellsOf = (m, row) => { const table = fieldForm.toTable(m, [row]); return Object.fromEntries(table.columns.map((n, i) => [n, table.rows[0][i]])); };
+      /** True for two values the table would store alike. @param {any} a @param {any} b */
+      function same(a, b) {
+        const norm = (v) => (v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
+        return norm(a) === norm(b) || (norm(a) !== '' && norm(b) !== '' && Number(a) === Number(b));
+      }
+      /**
+       * A changed row against what the phone had been given and what the table says now (P-2595): what the phone did not change stays as
+       * the table has it, a change of a value nobody else has touched is written, and one of a value changed here too waits for a choice.
+       * @param {any} m @param {any} row @param {any} base what the phone had been given @param {Record<string, any>} have the table's
+       * @returns {{write: Record<string, any>, clash: Record<string, any>, said: string[]}} said: the columns the phone has spoken of
+       */
+      function compared(m, row, base, have) {
+        const phone = cellsOf(m, row); const given = cellsOf(m, base); const p = fieldForm.positionNames(m.form);
+        /** @type {{write: Record<string, any>, clash: Record<string, any>, said: string[]}} */ const out = { write: {}, clash: {}, said: [] };
+        const judge = (/** @type {string[]} */ names) => {
+          if (names.every((n) => same(phone[n], given[n]))) return '';
+          out.said.push(...names);
+          if (names.every((n) => same(phone[n], have[n]))) return '';
+          const to = names.every((n) => same(have[n], given[n])) ? 'write' : 'clash';
+          for (const n of names) out[to][n] = phone[n];
+          return to;
+        };
+        const alone = new Set([fieldForm.ID_COLUMN, 'insamlad', 'insamlad_av', 'foto', 'noggrannhet_m', p.lat, p.lon]);
+        // A place is its two coordinates, and its accuracy goes with them.
+        if (p.lat in phone && judge([p.lat, p.lon]) === 'write' && 'noggrannhet_m' in phone) out.write.noggrannhet_m = phone.noggrannhet_m;
+        for (const n of Object.keys(phone)) if (!alone.has(n)) judge([n]);
+        if ('foto' in phone && !same(phone.foto, given.foto)) {
+          // The photos the table has from elsewhere stay beside the phone's.
+          const list = (v) => String(v || '').split('; ').filter(Boolean); const mine = list(phone.foto); const before = list(given.foto);
+          const foto = list(have.foto).filter((n) => !before.includes(n) && !mine.includes(n)).concat(mine).join('; ') || null;
+          if (!same(foto, have.foto)) out.write.foto = foto;
+        }
+        return out;
       }
 
       /** The columns a package needs that the dataset does not have yet. */
@@ -392,8 +434,9 @@
           const cols = table.columns.filter((c) => !keep.has(c) && handle.columns.some((x) => x.name === c));
           const typeOf = new Map(handle.columns.map((c) => [c.name, c.type]));
           for (let i = 0; i < updates.length; i++) {
-            const values = cols.map((c) => { const v = table.rows[i][table.columns.indexOf(c)]; return typeOf.get(c) === 'boolean' && typeof v === 'boolean' ? (v ? 1 : 0) : v; });
-            if (cols.length) await handle.engine.run(`update data set ${cols.map((c) => `${q(c)} = ?`).join(', ')} where ${q(fieldForm.ID_COLUMN)} = ?`, values.concat([String(updates[i].id)]));
+            const write = updates[i].write; const mine = write ? cols.filter((c) => c in write) : cols;
+            const values = mine.map((c) => { const v = write ? write[c] : table.rows[i][table.columns.indexOf(c)]; return typeOf.get(c) === 'boolean' && typeof v === 'boolean' ? (v ? 1 : 0) : v; });
+            if (mine.length) await handle.engine.run(`update data set ${mine.map((c) => `${q(c)} = ?`).join(', ')} where ${q(fieldForm.ID_COLUMN)} = ?`, values.concat([String(updates[i].id)]));
             revisions[String(updates[i].id)] = Number(updates[i].revision) || 0;
             const was = changes[String(updates[i].id)];
             changes[String(updates[i].id)] = { n: (was ? was.n : 0) + 1, device: m.device || '' };
@@ -401,12 +444,19 @@
           await datasets.appendLog(handle, 'field', { device: m.device || '', updated: updates.length });
         }
         const previous = handle.meta.field || {};
-        // A phone's changed row that conflicts with another phone's change waits here, newest last, one per row and phone.
-        const waiting = ((previous.conflicts || []).filter((c) => !(result.conflicts || []).some((r) => String(r.id) === c.id && (m.device || '') === c.device)))
-          .concat((result.conflicts || []).map((r) => ({ id: String(r.id), device: m.device || '', at: r.updatedAt || new Date().toISOString(), values: r.values || {}, base: Number(r.base) || 0 })))
+        // Which sendings of a row have come, so that the phone's memory of them is what its next change is compared with.
+        const received = Object.assign({}, previous.received);
+        for (const r of result.rows.concat(updates, result.conflicts || [])) { const stamp = fieldForm.stampOf(r); const had = received[String(r.id)] || []; if (stamp && !had.includes(stamp)) received[String(r.id)] = had.concat([stamp]).slice(-RECEIVED_MAX); }
+        // A phone's changed row that conflicts with a change made here or on another phone waits, newest last, one per row and phone. What
+        // the phone has not spoken of again goes on waiting as it was.
+        const mine = (c, r) => String(r.id) === c.id && (m.device || '') === c.device; const clashes = result.conflicts || [];
+        const older = (r) => { const c = (previous.conflicts || []).find((x) => mine(x, r)); return c && r.said ? Object.fromEntries(Object.entries(c.values || {}).filter(([n]) => !r.said.includes(n))) : {}; };
+        const waiting = (previous.conflicts || []).filter((c) => !clashes.some((r) => mine(c, r)))
+          .map((c) => { const r = updates.find((x) => x.said && mine(c, x)); return r ? Object.assign({}, c, { values: older(r) }) : c; }).filter((c) => Object.keys(c.values || {}).length)
+          .concat(clashes.map((r) => ({ id: String(r.id), device: m.device || '', at: r.updatedAt || new Date().toISOString(), values: Object.assign(older(r), r.values), base: Number(r.base) || 0 })))
           .slice(-CONFLICTS_MAX);
         handle.meta.field = Object.assign({}, previous, {
-          revisions, changes, conflicts: waiting,
+          revisions, changes, received, conflicts: waiting,
           imagesId: album.id || previous.imagesId || null,
           imports: (previous.imports || []).concat([{ at: new Date().toISOString(), device: m.device || '', rows: added.rows, updated: updates.length, conflicts: (result.conflicts || []).length, skipped: added.skipped + result.duplicates, photos: album.count }]).slice(-50),
         });
@@ -420,6 +470,10 @@
 
       /** At most this many conflicts wait in a dataset; the oldest go first. */
       const CONFLICTS_MAX = 200;
+      /** At most this many sendings are remembered of a row. */
+      const RECEIVED_MAX = 20;
+      /** The columns that are the app's own in a conflict: the photo's place in the model may be chosen as any value may. */
+      const FIXED = new Set([...SYSTEM].filter((n) => !fieldForm.PLACE_COLUMNS.some((c) => c[0] === n)));
       /**
        * The conflicts that wait, in what a person recognises: the row by its place in the table and its first text, and each value that
        * differs, the phone's and the table's (P-2608). @param {string} id dataset
@@ -429,11 +483,10 @@
       async function conflictsOf(id) {
         const handle = await datasets.ensureOpen(id); const field = handle.meta.field || {}; const list = field.conflicts || [];
         if (!list.length) return [];
-        const own = handle.columns.filter((c) => !SYSTEM.has(c.name)); const idCol = q(fieldForm.ID_COLUMN);
+        const own = handle.columns.filter((c) => !FIXED.has(c.name)); const idCol = q(fieldForm.ID_COLUMN);
         const choices = new Map(((field.form && field.form.fields) || []).map((f) => [f.name, new Map((f.options || []).map((o) => [String(o.value), labelOf(o)]))]));
         const names = new Map(((field.form && field.form.fields) || []).map((f) => [f.name, f.label]));
         const said = (c, v) => { const known = v === null || v === undefined ? undefined : (choices.get(c.name) || new Map()).get(String(v)); return known === undefined ? v : known; };
-        const same = (a, b) => { const norm = (v) => (v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); return norm(a) === norm(b) || (norm(a) !== '' && norm(b) !== '' && Number(a) === Number(b)); };
         const out = [];
         for (const c of list) {
           const r = await handle.engine.exec(`select (select count(*) from data d where d.rowid <= data.rowid), ${own.map((x) => q(x.name)).join(', ') || 'null'} from data where ${idCol} = ? limit 1`, [c.id]);
@@ -458,7 +511,7 @@
         if (take) {
           await datasets.snapshot(id, D.t('field.version.conflict', { device: c.device || D.t('p2p.device.phone') }));
           const typeOf = new Map(handle.columns.map((col) => [col.name, col.type]));
-          const cols = Object.keys(c.values).filter((n) => typeOf.has(n) && !SYSTEM.has(n));
+          const cols = Object.keys(c.values).filter((n) => typeOf.has(n) && !FIXED.has(n));
           const values = cols.map((n) => { const v = c.values[n]; return typeof v === 'boolean' ? (v ? 1 : 0) : (v === undefined ? null : v); });
           if (cols.length) await handle.engine.run(`update data set ${cols.map((n) => `${q(n)} = ?`).join(', ')} where ${q(fieldForm.ID_COLUMN)} = ?`, values.concat([c.id]));
           const was = (field.changes || {})[c.id];

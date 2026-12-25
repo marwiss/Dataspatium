@@ -256,7 +256,7 @@
         async seed() {
           const stamp = String(this.form.compiledAt || '');
           if (!(this.form.prefilled || []).length || (await idb.getSetting(seedKey(this.form.id), '')) === stamp) return;
-          for (const p of await this.unseeded(this.form, this.rows)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0, base: Number(p.base) || 0 });
+          for (const p of await this.unseeded(this.form, this.rows)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0, base: Number(p.base) || 0, was: [fieldForm.saidBy(p)] });
           await saveRows(this.form.id, this.rows);
           await idb.setSetting(seedKey(this.form.id), stamp);
           await this.refresh();
@@ -560,6 +560,8 @@
             if (e.timeFrom) { row.timeFrom = e.timeFrom; row.timeBefore = e.timeBefore || null; }
             // How many changes the computer had made to the row when it came: another phone's later change makes this one a conflict (IB-17).
             if (e.base) row.base = e.base;
+            // What the computer had, and has been told since: its own later change is then told from this phone's (P-2595).
+            if (was && was.was) row.was = was.was;
             if (this.photo.active() && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {
@@ -589,16 +591,16 @@
           for (let i = 0; i < parts.length; i++) {
             const pack = await fieldForm.packRows(form, parts[i], (name) => idb.loadBlob(photoKey(name)), { device: this.deviceName(), part: i + 1, parts: parts.length });
             // By chance and not by the clock: two forms packed in the same millisecond go in one sending, which tells them apart by id.
-            out.push({ id: fieldForm.newId('fb'), name: pack.name, type: 'application/zip', data: pack.blob, kind: 'field', rows: parts[i].map((r) => ({ id: r.id, updatedAt: r.updatedAt, revision: Number(r.revision) || 0 })) });
+            out.push({ id: fieldForm.newId('fb'), name: pack.name, type: 'application/zip', data: pack.blob, kind: 'field', rows: parts[i].map((r) => ({ id: r.id, updatedAt: r.updatedAt, revision: Number(r.revision) || 0, said: fieldForm.saidBy(r, fieldForm.stampOf(r)) })) });
           }
           return out;
         }
-        /** @param {string} formId @param {Array<string|{id: string, updatedAt?: string, revision: number}>} packed the rows as they went, or their ids: one changed since is still to be sent, as a change of what went */
+        /** @param {string} formId @param {Array<string|{id: string, updatedAt?: string, revision: number, said?: any}>} packed the rows as they went, or their ids: one changed since is still to be sent, as a change of what went */
         async markSent(formId, packed) {
           const went = new Map(packed.map((r) => (typeof r === 'string' ? [r, null] : [r.id, r])));
           const now = new Date().toISOString();
           const rows = await loadRows(formId); keeperOf(formId).seen(rows, true);
-          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
+          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; const said = p ? p.said : fieldForm.saidBy(r, fieldForm.stampOf(r)); if (said && said.stamp) r.was = fieldForm.remember(r.was, said); if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
           await saveRows(formId, rows);
           if (this.form && this.form.id === formId) this.rows = rows;
           await this.refresh();
