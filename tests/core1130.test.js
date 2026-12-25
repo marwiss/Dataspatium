@@ -28,7 +28,9 @@
     const on = (/** @type {number} */ deg, r = 5) => [60 + r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)]; const by = (/** @type {number} */ deg, r = 5) => { const [a, b] = [on(30), on(deg, r)]; return { dx: b[0] - a[0], dy: b[1] - a[1], dz: 0 }; };
     const read = async (/** @type {any} */ bytes) => { const { storeys } = await D.require('data/ifc-step').plan(bytes); const plan = storeys.find((/** @type {any} */ x) => x.fills.some((/** @type {any} */ f) => f.name === 'Dorr')); const door = plan.fills.find((/** @type {any} */ f) => f.name === 'Dorr'); const hole = plan.voids.find((/** @type {any} */ v) => v.id === door.void); return { plan, door, hole }; };
     const stands = (/** @type {any} */ got, /** @type {number} */ deg, /** @type {string} */ what) => {
-      const p = [0, 1].map((k) => { const v = got.hole.ring.map((/** @type {number[]} */ x) => x[k]); return (Math.min(...v) + Math.max(...v)) / 2; }); const q = on(deg); assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.005, `${what}: ${p} is not ${q}`);
+      const p = [0, 1].map((k) => { const v = got.hole.ring.map((/** @type {number[]} */ x) => x[k]); return (Math.min(...v) + Math.max(...v)) / 2; }); const far = Math.hypot(p[0] - 60, p[1]); const way = (Math.atan2(p[1], p[0] - 60) * 180) / Math.PI;
+      // The hole's sides are straight, so its middle lies half the arc's rise, a centimetre, inside the wall's line.
+      assert.ok(Math.abs(way - deg) < 0.05 && far > 4.98 && far < 5.005, `${what}: at ${way} degrees, ${far} m from the centre`);
       const turn = ((got.door.angle * 180) / Math.PI - (deg + 90)) % 180; assert.ok(Math.min(Math.abs(turn), 180 - Math.abs(turn)) < 0.1, `${what}: turned ${turn} from the wall`);
     };
     try {
