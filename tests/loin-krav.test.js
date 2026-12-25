@@ -115,12 +115,12 @@
     const { bridge } = D.require('data/python-bridge'); const m = D.require('data/loin-model'); const w = D.require('ai/write-tools');
     await bridge.start(); await until(() => bridge.state !== 'busy', 'Python', 60000);
     for (const schema of ['IFC4', 'IFC2X3']) {
-      const ds = keep(await importer.run(new File([D.require('tests/fixtures/analysis-models')[schema].text], schema + '.ifc'), { format: 'model' }, null, schema + ' krav')); const ids = await m.elementsFor(ds.id, 'IfcSpace'); const some = ids.length ? ids : [30];
-      const row = { element: 'IfcSpace', standard: 'SIMBA 2.1', beteckning: 'X', syfte: 'Mängder', uppbyggnad: 'Hel', dokument: 'Rumskort' }; const cs = w.create('loin-' + schema);
+      const ds = keep(await importer.run(new File([D.require('tests/fixtures/analysis-models')[schema].text], schema + '.ifc'), { format: 'model' }, null, schema + ' krav')); const some = await m.elementsFor(ds.id, 'IfcColumn'); assert.ok(some.length, 'columns');
+      const row = { element: 'IfcColumn', standard: 'SIMBA 2.1', beteckning: 'X', syfte: 'Mängder', uppbyggnad: 'Hel', dokument: 'Produktblad' }; const cs = w.create('loin-' + schema);
       for (const x of m.stepsOf(row, some, schema === 'IFC2X3')) assert.ok(w.call(cs, x.tool, x.args).ok);
       const out = await D.require('data/ifc-ops').previewChangeset(ds.id, w.toWheel(cs), { changesetId: cs.id }); assert.equal(out.report.errors, 0, schema + ': ' + JSON.stringify(out.report.findings));
       const after = keep(await importer.run(new File([out.bytes], 'efter.ifc'), { format: 'model' }, null, schema + ' efter')); const got = (await m.stated(after.id)).filter((/** @type {any} */ o) => o.source === 'SIMBA 2.1, X');
-      assert.deepEqual(got.flatMap((/** @type {any} */ o) => o.aspects.map((/** @type {any} */ a) => [a.key, a.value])), [['uppbyggnad', 'Hel'], ['dokument', 'Rumskort']], schema); assert.ok(got.every((/** @type {any} */ o) => o.objects === some.length), schema);
+      assert.deepEqual(got.flatMap((/** @type {any} */ o) => o.aspects.map((/** @type {any} */ a) => [a.key, a.value])), [['uppbyggnad', 'Hel'], ['dokument', 'Produktblad']], schema); assert.ok(got.every((/** @type {any} */ o) => o.objects === some.length), schema);
     }
     return 'ok';
   }, 300000);
