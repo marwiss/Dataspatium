@@ -188,15 +188,24 @@ class Browser:
                 raise TimeoutError(f"{method}: no answer in {timeout:.0f} s")
 
     def close(self):
+        """Never raises: every browser of the run is closed, also when an earlier one would not go."""
         try:
             if self.socket:  # its own processes with it, also when the first one has handed over to another
                 self.call("Browser.close", timeout=10)
         except (OSError, RuntimeError, TimeoutError):
             pass
         self.socket = None
-        if self.process.poll() is None:
-            self.process.kill()
-            self.process.wait(30)
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:  # it did not go by itself: the process and what it started, by its own id
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                self.process.kill()
+            try:
+                self.process.wait(30)
+            except subprocess.TimeoutExpired:
+                print(f"the browser {self.process.pid} did not stop", flush=True)
         for _ in range(20):
             shutil.rmtree(self.profile, ignore_errors=True)
             if not os.path.exists(self.profile):
@@ -468,7 +477,8 @@ def main() -> int:
                     if "FAILED:" in line and line != got["lines"][0]:
                         print(line, flush=True)
 
-        browsers += [Browser(exe) for _ in range(max(1, args.jobs) - 1)]
+        for _ in range(max(1, args.jobs) - 1):
+            browsers.append(Browser(exe))
         threads = [threading.Thread(target=work, args=(b,)) for b in list(browsers)]
         for thread in threads:
             thread.start()

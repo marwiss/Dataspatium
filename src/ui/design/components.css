@@ -543,7 +543,7 @@ dm-view-bar[data-sides] { flex-wrap: nowrap; }
 .dm-view-bar-lead, .dm-view-bar-trail, .dm-view-bar-nav { display: flex; align-items: center; gap: var(--dm-s-1); flex: none; }
 .dm-view-bar-lead { margin-inline-end: auto; }
 .dm-view-bar-trail { margin-inline-start: auto; }
-dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--dm-leading); }
 @media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar[data-sides] :is(dm-button, dm-menu-button)[size] > button { min-width: 44px; min-height: 44px; } dm-view-bar dm-menu-button > button { min-width: 44px; min-height: 44px; } }
 
 /* The model view (ui/bearbeta/model-view, F585 d): the tools in the bar, the line over it, the tool's options in the inspector. */
