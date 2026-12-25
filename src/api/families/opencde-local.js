@@ -38,6 +38,13 @@
     const parse = (url) => { try { return new URL(String(url || '').trim()); } catch (_e) { return null; } };
     /** Whether an address, or a source's, is this computer's own. @param {any} x */
     function isLocal(x) { const u = parse(x && typeof x === 'object' ? x.baseUrl : x); return !!u && /^https?:$/.test(u.protocol) && answers.isLoopback(u.hostname); }
+    /** Whether Anslut reaches what an address names: this computer over http, whatever name it goes by, and no path of its own (P-2814). @param {any} url */
+    function fits(url) { const u = parse(url); return isLocal(url) && !!u && u.protocol === 'http:' && u.pathname === '/'; }
+    /** The source kept for this computer's server on a port, a signed-in one first; localhost, 127.0.0.1 and [::1] are one. @param {any[]} list @param {number} port */
+    function sourceOn(list, port) {
+      const here = list.filter((c) => opencde.isOpenCde(c) && isLocal(c) && portIn(c.baseUrl) === port);
+      return here.find((c) => opencde.signedIn(c)) || here[0] || null;
+    }
     /** The port as typed; empty is the usual one. @param {any} typed */
     function portOf(typed) {
       const text = String(typed === undefined || typed === null ? '' : typed).trim();
@@ -88,7 +95,7 @@
      */
     async function connect(options = {}) {
       const port = portOf(options.port);
-      const known = (await connectors.list()).find((c) => opencde.isOpenCde(c) && isLocal(c) && portIn(c.baseUrl) === port);
+      const known = sourceOn(await connectors.list(), port);
       const base = known ? String(known.baseUrl).replace(/\/+$/, '') : `http://127.0.0.1:${port}`;
       await consent.require('opencde', { host: http.hostOf(base) });
       const reached = async (work) => { try { return await work(); } catch (err) { if (!unanswered(err)) throw err; const out = await why(base, options.page); throw failed(out.reason, out.text); } };
@@ -124,6 +131,6 @@
       try { begin(); } finally { mine.done(); }
       return true;
     }
-    return { PORT, FILES, filesFor, guideFor, isLocal, portOf, portIn, permission, unanswered, why, connect, offerSignIn, takeSignIn };
+    return { PORT, FILES, filesFor, guideFor, isLocal, fits, sourceOn, portOf, portIn, permission, unanswered, why, connect, offerSignIn, takeSignIn };
   });
 })();

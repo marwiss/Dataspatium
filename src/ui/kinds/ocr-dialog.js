@@ -27,7 +27,7 @@
       const signal = { stop: false };
       let running = null;
       const language = /** @type {any} */ (h('dm-select', { label: t('ocr.language') }));
-      language.options = i18n.LANGUAGES.filter((l) => engine.LANGUAGES[l.code]).map((l) => ({ value: l.code, label: l.label }));
+      language.options = i18n.NAMES.filter((l) => engine.LANGUAGES[l.code]).map((l) => ({ value: l.code, label: l.label }));
       language.value = engine.LANGUAGES[remembered()] ? remembered() : (engine.LANGUAGES[i18n.language()] ? i18n.language() : 'sv');
       const size = h('p', { class: 'dm-help dm-small', text: t('ocr.local', { size: i18n.formatBytes(engine.downloadSize(language.value)) }) });
       language.addEventListener('change', () => { size.textContent = t('ocr.local', { size: i18n.formatBytes(engine.downloadSize(language.value)) }); });

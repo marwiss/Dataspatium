@@ -479,13 +479,13 @@
       const shell = await D.require('app').start(root);
       let reloads = 0;
       shell.reload = () => { reloads++; };
-      // The ordinary chooser: clicking Danish saves it and reloads the page.
+      // The ordinary chooser: clicking German saves it and reloads the page.
       let pending = shell.chooseLanguage();
-      await waitFor(() => option('da'), 3000, 'language list');
-      option('da').click();
-      assert.equal(await pending, 'da');
+      await waitFor(() => option('de'), 3000, 'language list');
+      option('de').click();
+      assert.equal(await pending, 'de');
       assert.equal(reloads, 1, 'page reloaded');
-      assert.equal(localStorage.getItem(i18n.KEY), 'da', 'choice saved');
+      assert.equal(localStorage.getItem(i18n.KEY), 'de', 'choice saved');
       assert.ok(!document.querySelector('dialog.dm-dialog'), 'dialog closed');
       i18n.setLanguage(before);
       // Cancel changes nothing.
@@ -496,10 +496,10 @@
       assert.equal(reloads, 1, 'no reload after cancel');
       // The first start: another language reloads, keeping the proposed one only records the choice.
       pending = shell.chooseLanguage({ required: true });
-      await waitFor(() => option('nb'), 3000, 'first-start list');
-      option('nb').click();
-      assert.equal(await pending, 'nb');
-      assert.equal(reloads, 2, 'reloaded for Norwegian');
+      await waitFor(() => option('en'), 3000, 'first-start list');
+      option('en').click();
+      assert.equal(await pending, 'en');
+      assert.equal(reloads, 2, 'reloaded for English');
       i18n.setLanguage(before);
       pending = shell.chooseLanguage({ required: true });
       await waitFor(actionButton, 3000, 'keep button');

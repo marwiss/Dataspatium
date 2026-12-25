@@ -109,7 +109,7 @@
       if (got.cover !== 'tried') list.push(finding('info', 'xplan.cover.' + got.cover));
       if (got.unknown.objects || got.unknown.props || got.seen.curved) list.push(finding('info', 'xplan.check.unknown', { objects: got.unknown.objects, props: got.unknown.props, curved: got.seen.curved }));
       list.push(finding('info', 'xplan.check.untried', words('xplan.untried.', got.untried)));
-      return { id: 'xplan', title: 'kindcheck.plan.xplan', findings: list };
+      return { id: 'xplan', title: 'kindcheck.plan.xplan', findings: list, file: got };
     }
 
     // ---- detailed plan ------------------------------------------------------------------------------------------------

@@ -96,7 +96,7 @@
       assert.ok(/@\d+\.\d+\.\d+\//.test(spec.urls[0]), spec.urls[0]);
       assert.ok(spec.urls[0].startsWith('https://cdn.jsdelivr.net/npm/'), spec.urls[0]);
     }
-    for (const l of i18n.LANGUAGES) assert.ok(engine.LANGUAGES[l.code], `data for ${l.code}`);
+    for (const l of i18n.NAMES) assert.ok(engine.LANGUAGES[l.code], `data for ${l.code}`);
     assert.equal(engine.downloadSize('en'), engine.CORE.size + engine.LANGUAGES.en.size, 'English needs only itself');
     assert.equal(engine.downloadSize('sv'), engine.CORE.size + engine.LANGUAGES.en.size + engine.LANGUAGES.sv.size, 'the others read English alongside');
     return 'ok';

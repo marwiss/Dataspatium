@@ -66,10 +66,10 @@
       const ready = readyOf(options);
       const own = OWN.includes(options.family || '') ? options.family : '';
       const list = () => (group === 'geodata' ? geodata.FAMILIES : own ? [byId(own)] : families.FAMILIES.filter((f) => !OWN.includes(f.id)));
-      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', filter: '', services: null, adding: '', unanswered: '', local: false, localError: '', port: '' };
+      const state = { family: options.family || list()[0].id, values: Object.assign({}, options.values || {}), busy: false, error: '', filter: '', services: null, adding: '', unanswered: '', local: false, localError: '', port: '', other: false };
       // The link the server's start file opens names this computer: then the one press is the card's own.
-      const here = own === 'opencde' && local.isLocal(state.values.baseUrl);
-      if (here && local.portIn(state.values.baseUrl) !== local.PORT) state.port = String(local.portIn(state.values.baseUrl));
+      const here = own === 'opencde' && local.fits(state.values.baseUrl);
+      if (here) state.port = String(local.portIn(state.values.baseUrl));
       const body = h('div', { class: 'dm-stack', 'data-family-form': own || (ready ? 'geodata-ready' : group) });
 
       function render() {
@@ -101,8 +101,7 @@
         // A service of one's own has a name that can be told apart in the list; a catalogue post's title is already written here (G546).
         const fields = fam.fields.filter((f) => !f.advanced).concat(group === 'geodata' ? [{ name: 'name', type: 'text' }] : []).map(fieldEl);
         const advanced = fam.fields.filter((f) => f.advanced).map(fieldEl);
-        replace(body,
-          fam.id === 'opencde' ? localCard() : null,
+        const form = [
           list().length > 1 ? sel : null,
           h('p', { class: 'dm-help', text: t('families.' + fam.id + '.desc') }),
           h('div', { class: 'dm-form-grid' }, fields),
@@ -114,7 +113,11 @@
             h('div', { class: 'dm-row' }, basic.button({ label: t('families.add.anyway'), title: t('families.add.anyway.hint'), icon: 'plus', onClick: () => create(true) }))) : null,
           // A server that does not register the app itself: what to ask its vendor for, open once that has failed.
           fam.id === 'opencde' ? cdeAddresses.vendorBox({ open: !!state.error && !String(state.values.clientId || '').trim() }) : null,
-          h('div', { class: 'dm-row' }, basic.button({ title: t('tip.source.add'), label: t('families.add'), icon: 'plus', variant: here ? null : 'primary', loading: state.busy, onClick: () => create() })));
+          h('div', { class: 'dm-row' }, basic.button({ title: t('tip.source.add'), label: t('families.add'), icon: 'plus', variant: here ? null : 'primary', loading: state.busy, onClick: () => create() }))];
+        // Come by the link of this computer's server, the card is the page; the address of another one waits under it (P-2814).
+        const other = here ? h('details', { class: 'dm-more', open: state.other || state.error || state.unanswered ? '' : null, 'data-local-other': '' }, h('summary', { text: t('opencde.local.other') }), h('div', { class: 'dm-stack' }, form)) : null;
+        if (other) other.addEventListener('toggle', () => { state.other = /** @type {any} */ (other).open; });
+        replace(body, fam.id === 'opencde' ? localCard() : null, other || form);
       }
       /** A Dataregium on this computer: one press finds it, adds it and goes on to the sign-in (P-2110). */
       function localCard() {
@@ -126,8 +129,9 @@
           h('p', { class: 'dm-help dm-small', text: t('opencde.local.hint') }),
           state.localError ? h('p', { class: 'dm-error', role: 'alert', text: state.localError }) : null,
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('opencde.local.connect'), title: t('opencde.local.connect.tip'), icon: 'hard-drive', variant: here ? 'primary' : null, loading: state.local, 'data-local-connect': '', onClick: connectLocal })),
+          here ? port : null,
           installing(),
-          h('details', { class: 'dm-more', open: state.port ? '' : null }, h('summary', { text: t('common.more') }), port));
+          here ? null : h('details', { class: 'dm-more', open: state.port ? '' : null }, h('summary', { text: t('common.more') }), port));
       }
       /** How the server gets onto this computer: its start files once they are released, and the guide. */
       function installing() {

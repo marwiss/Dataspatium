@@ -88,7 +88,7 @@
     const { cs } = box('spaces-languages');
     const every = { tool: 'create_spaces', storey: null, rooms: null, height: 2.5, default_name: null, refs: [] };
     const codes = i18n.LANGUAGES.map((l) => l.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const listed = []; const all = [];
     try {

@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-underlays'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, underlayCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -233,16 +233,19 @@
         if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         // What is wrong with what is to be made is told before the person is asked.
         if (cmd.before) { try { await cmd.before(present(given), { ai: !!options.ai }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
+        let shownAs = /** @type {any} */ (null);
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
           let yes = false;
-          try { yes = (await options.approve({ name: cmd.name, description: cmd.description }, given)) === true; } catch (_e) { yes = false; }
+          // A command that stands for others is shown with them (run_flow its steps), and what was shown is what may run.
+          try { shownAs = cmd.shows ? await cmd.shows(given) : null; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+          try { yes = (await options.approve({ name: cmd.name, description: cmd.description }, shownAs ? shownAs.args : given)) === true; } catch (_e) { yes = false; }
           if (!yes) return { ok: false, refused: true, error: t('commands.err.refused', { name: cmd.name }) };
         }
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -423,13 +426,6 @@
           const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
-        },
-      });
-      define({
-        name: 'check_xplan',
-        async run(a) {
-          const d = await dataset(a.dataset); const xplanOps = D.require('data/xplan-ops'); if (!xplanOps.holds(d)) throw new Error(t('xplan.err.nofile'));
-          const file = await xplanOps.fileOf(d.id); const got = await D.ensure(['xplan'], () => D.require('data/xplan-check')).then((c) => c.check(file.text)); return { version: got.version, findings: got.findings, more: got.more, cover: got.cover, tried: got.tried, not_tried: got.untried, unknown: got.unknown, changes: await xplanOps.changes(d.id) };
         },
       });
       define({
@@ -690,11 +686,30 @@
           return commandFiles.handOut(String(a.file), kept, ctx);
         },
       });
+      /** What a yes to a flow is given to: which flow, its steps and how it goes on. @param {any} flow */
+      const markOf = (flow) => JSON.stringify([flow.id, flow.steps.map((s) => bare(s)), !!flow.continueOnError, !!flow.asks]);
+      /** A step without the target a run finds, which is no change of the person's. @param {any} s @returns {any} */
+      const bare = (s) => ({ type: s.type, id: s.id, params: s.params, steps: (s.steps || []).map(bare), otherwise: (s.otherwise || []).map(bare) });
       define({
         name: 'run_flow',
+        /** Every step in the words of the command it is, for the approval of the whole, and the mark of what was shown. */
+        async shows(a) {
+          const flow = await flows.get((await item('flows', a.flow, 'flow')).id); const all = await datasets.list(); const steps = JSON.parse(JSON.stringify(flow.steps));
+          const every = /** @type {any[]} */ ([]); D.require('data/step-words').walk(steps, (s) => every.push(s));
+          for (const s of every) {
+            const as = s.type === 'command' ? null : await stepAs(s.type, s.params || {});
+            if (as) { s.type = 'command'; s.params = { command: as.cmd.name, args: as.args }; }
+            if (s.type !== 'command') continue;
+            let args = s.params.args; if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_e) { continue; } }
+            const at = args && all.find((d) => d.id === args.dataset); if (at) s.params.args = Object.assign({}, args, { dataset: at.name });
+          }
+          return { mark: markOf(flow), args: { flow: flow.name, description: flow.description || undefined, continue_on_error: !!flow.continueOnError, asks: !!flow.asks, steps } };
+        },
         async run(a, ctx = {}) {
-          const flow = await item('flows', a.flow, 'flow');
-          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended, ai: !!ctx.ai, asks: !ctx.trusted, approve: ctx.approve });
+          const flow = await flows.get((await item('flows', a.flow, 'flow')).id);
+          // A yes is to the steps that were shown: a flow changed since then is asked about anew.
+          if (!ctx.trusted && (!ctx.approved || ctx.approved.mark !== markOf(flow))) throw Object.assign(new Error(t('commands.err.flow.changed', { name: flow.name })), { refused: true });
+          const r = await flows.run(flow, { signal: ctx.signal, unattended: !!ctx.unattended, ai: !!ctx.ai, asks: ctx.trusted ? false : 'unseen', approve: ctx.approve });
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },
@@ -709,7 +724,7 @@
           if (problem) throw new Error(problem);
           // A plan is a flow that is never stored: its own id keeps its files apart, and run() writes nothing back for it.
           const flow = Object.assign(flows.blank(String(a.name || '')), { id: 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), steps });
-          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai });
+          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, asks: options.trusted ? false : 'unseen', approve: options.approve });
           if (r.aborted && options.signal && options.signal.aborted) throw new Error(t('commands.err.aborted'));
           const out = await flows.output(flow.id);
           return { ok: r.ok, stopped: r.stopped || null, steps: r.steps.map((s) => ({ path: s.path, type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
@@ -904,6 +919,8 @@
       underlayCommands.add({ define, dataset, modelDataset });
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
+      // A dataset against its saved versions, a model's quantities and its climate impact (data/commands-figures).
+      figureCommands.add({ define, dataset, modelDataset });
 
       return { define, get, list, tools, validate, run, explain, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };

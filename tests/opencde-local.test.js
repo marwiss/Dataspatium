@@ -35,7 +35,7 @@
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); localStorage.removeItem(key);
     const prior = await D.require('tests/harness').consentKept('opencde'); await consent.set('opencde', null);
     const realFetch = globalThis.fetch; const realOpen = window.open; const before = (await connectors.list()).map((c) => c.id);
-    const world = { mode: 'up', allow: true, asked: /** @type {string[]} */ ([]), calls: /** @type {any[]} */ ([]), opened: /** @type {string[]} */ ([]), paths: /** @type {any} */ (answersOf()) };
+    const world = /** @type {any} */ ({ mode: 'up', allow: true, asked: /** @type {string[]} */ ([]), calls: /** @type {any[]} */ ([]), opened: /** @type {string[]} */ ([]), paths: /** @type {any} */ (answersOf()) });
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {
       const url = String(input && input.url ? input.url : input);
       if (!/^http:\/\/(127\.0\.0\.1|localhost):87\d\d\//.test(url)) return realFetch.call(globalThis, input, init);
@@ -46,7 +46,8 @@
       return new Response(typeof data === 'string' ? data : JSON.stringify(data || { message: 'Not Found' }), { status: data ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
     });
     window.open = /** @type {any} */ ((/** @type {any} */ url) => { world.opened.push(String(url || '')); return null; });
-    consent.setAsker(async (purpose, info) => { world.asked.push(`${purpose} ${info.host}`); return { allow: world.allow, remember: false }; });
+    const asker = async (/** @type {any} */ purpose, /** @type {any} */ info) => { world.asked.push(`${purpose} ${info.host}`); return { allow: world.allow, remember: false }; };
+    world.ask = () => consent.setAsker(asker); world.ask();
     try { return await fn(world); } finally {
       consent.setAsker(null); globalThis.fetch = realFetch; window.open = realOpen;
       for (const c of await connectors.list()) if (!before.includes(c.id)) { await secrets.forget(c.id); await connectors.remove(c.id); }
@@ -134,4 +135,42 @@
       });
     } finally { box.remove(); }
   });
+
+  test('opencde local: the link of the server\'s start file opens the card with its port and calls nothing before the press; a source already there opens on its page with the sign-in offered (P-2814)', async (assert) => {
+    await D.ensure(['sources']); const local = D.require('api/families/opencde-local'); const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+    const names = [BASE, `http://localhost:${PORT}/`, `http://[::1]:${PORT}`];
+    for (const url of names) assert.ok(local.fits(url), url);
+    for (const url of ['https://127.0.0.1:8790', 'http://127.0.0.1:8790/other', 'https://cde.example.org', 'http://192.168.1.4:8000', 'http://127.0.0.1.example.org:8000']) assert.ok(!local.fits(url), url);
+    const link = (/** @type {string} */ server, more = '') => ({ mode: 'inhamta', object: `opencde?server=${server}${more}` });
+    const center = () => /** @type {any} */ (root.querySelector('.dm-center'));
+    const seen = (/** @type {string} */ sel) => { const el = center().querySelector(sel); return el && el.getClientRects().length ? el : null; };
+    try {
+      await own(async (w) => {
+        // As the start file writes it: the whole address escaped.
+        history.replaceState(null, '', location.pathname + location.search + '#/inhamta/opencde?server=' + encodeURIComponent(BASE));
+        const shell = await D.require('app').start(root); w.ask(); // the app sets its own dialog as it starts
+        const go = async (/** @type {string} */ server, more = '') => { await shell.activate('inhamta'); await shell.openRoute(link(server, more)); };
+        await until(() => seen('[data-local-connect]'), 'the card with Anslut');
+        assert.equal(seen('[data-local-port]').value, String(PORT), 'the port of the link, in sight'); assert.ok(!center().querySelector('[data-local-other]').open, 'the address of another server waits folded'); assert.ok(!document.querySelector('dialog[open]'));
+        for (const url of names.slice(1)) {
+          await go('http://127.0.0.1:8001'); await until(() => seen('[data-local-port]') && seen('[data-local-port]').value === '8001', 'another port'); await go(url); await until(() => seen('[data-local-connect]') && seen('[data-local-port]').value === String(PORT), url);
+        }
+        await go('http://127.0.0.1:8000'); await until(() => seen('[data-local-port]') && seen('[data-local-port]').value === '8000', 'the usual port is written out too');
+        await go(BASE, '&project=p1&document=d1&version=2'); await until(() => seen('[data-local-port]') && seen('[data-local-port]').value === String(PORT), 'the port of the newest link');
+        await wait(200); assert.equal(w.calls.length, 0, 'nothing is called before the press: ' + w.calls.map((/** @type {any} */ c) => c.url).join()); assert.equal(w.asked.length, 0, 'and nothing is asked'); assert.equal(w.opened.length, 0);
+        press(center(), '[data-local-connect]');
+        await until(() => center().querySelector('[data-opencde-local]') && w.opened.length, 'the sign-in begun').catch((/** @type {any} */ e) => { throw new Error([e.message, w.asked.join(), w.calls.map((/** @type {any} */ c) => c.path).join(), w.opened.join(), document.querySelectorAll('dialog[open]').length, center().innerText.slice(0, 700)].join(' ## ')); });
+        assert.equal(w.asked.length, 1, 'one question for all of it: ' + w.asked.join());
+        await until(() => center().textContent.includes(t('opencde.deeplink.signin')), 'the document of the link waits for the sign-in');
+        // The same link again, by another of the computer's names: the source's own page, the sign-in offered and not begun.
+        const kept = (await connectors.list()).length; await shell.activate('hantera'); D.require('api/families/opencde').cancelPopup(); await wait(100);
+        w.calls.length = 0; w.asked.length = 0; w.opened.length = 0;
+        await go(names[1], '&project=p1'); await until(() => seen('[data-opencde-local]') && seen('[data-opencde-signin]'), 'the page of the source with its sign-in');
+        await wait(200); assert.equal(w.calls.length + w.asked.length + w.opened.length, 0, 'nothing before the press there either: ' + w.calls.map((/** @type {any} */ c) => c.url).join()); assert.equal((await connectors.list()).length, kept, 'no second source');
+      });
+    } finally {
+      for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close();
+      history.replaceState(null, '', location.pathname + location.search); root.remove();
+    }
+  }, 60000);
 })();

@@ -15,7 +15,7 @@
 .dataspatium$palette <- c("#0072B2", "#E69F00", "#009E73", "#D55E00", "#56B4E9", "#CC79A7", "#F0E442", "#7F7F7F")
 .dataspatium$lang <- "sv"
 
-# ---- user-facing messages in the six UI languages (sv is the fallback) -------------------------
+# ---- user-facing messages in Swedish and English -------------------------
 
 .dataspatium$messages <- list(
   sv = c(
@@ -35,81 +35,6 @@
     run.none = "Appens kommandon nås bara från kod som du kör själv: i konsolen, i en anteckningsbok eller som ett sparat skript. En funktion från en tidigare körning når dem när koden nämner dm_run().",
     run.args = "Ge kommandots argument med namn, till exempel dm_run(\"read_rows\", dataset = \"Namn\", limit = 10).",
     run.changed = "Uttrycket bad om något annat när det kördes om efter ett kommando. Lägg kommandot på en egen rad och spara svaret i en variabel."
-  ),
-  da = c(
-    list.empty = "Ingen datasæt er tilgængelige i R-sessionen endnu. Importér under Hent.",
-    find.none = "Der findes ingen datasæt i R-sessionen. Kør dm_list() for at se, hvad der findes.",
-    find.many = "Flere datasæt matcher \"%s\": %s",
-    find.missing = "Kan ikke finde et datasæt med navnet \"%s\". Kør dm_list() for at se, hvad der findes.",
-    read.notmirrored = "Datasættet \"%s\" er ikke spejlet til R endnu. Prøv igen om et øjeblik.",
-    write.df = "dm_write() kræver en data.frame.",
-    write.nocols = "Datasættet har ingen kolonner.",
-    write.sent = "Datasættet \"%s\" sendes til appen (%d rækker, %d kolonner).",
-    write.log = "Oprettet med dm_write() i R",
-    plot.gone = "Diagrammet findes ikke længere i R-sessionen.",
-    labels.named = "Værdietiketterne skal være en navngivet vektor, for eksempel c(\"Mand\" = 1, \"Kvinde\" = 2).",
-    step.nofunction = "Koden skal være en funktion: function(df) { ... }.",
-    step.notframe = "Funktionen skal returnere en data.frame."
-  ),
-  nb = c(
-    list.empty = "Ingen datasett er tilgjengelige i R-sesjonen ennå. Importer under Hent.",
-    find.none = "Det finnes ingen datasett i R-sesjonen. Kjør dm_list() for å se hva som finnes.",
-    find.many = "Flere datasett matcher \"%s\": %s",
-    find.missing = "Finner ikke noe datasett som heter \"%s\". Kjør dm_list() for å se hva som finnes.",
-    read.notmirrored = "Datasettet \"%s\" er ikke speilet til R ennå. Prøv igjen om et øyeblikk.",
-    write.df = "dm_write() krever en data.frame.",
-    write.nocols = "Datasettet har ingen kolonner.",
-    write.sent = "Datasettet \"%s\" sendes til appen (%d rader, %d kolonner).",
-    write.log = "Opprettet med dm_write() i R",
-    plot.gone = "Diagrammet finnes ikke lenger i R-sesjonen.",
-    labels.named = "Verdietikettene må være en navngitt vektor, for eksempel c(\"Mann\" = 1, \"Kvinne\" = 2).",
-    step.nofunction = "Koden må være en funksjon: function(df) { ... }.",
-    step.notframe = "Funksjonen må returnere en data.frame."
-  ),
-  nn = c(
-    list.empty = "Ingen datasett er tilgjengelege i R-sesjonen enno. Importer under Hent.",
-    find.none = "Det finst ingen datasett i R-sesjonen. Køyr dm_list() for å sjå kva som finst.",
-    find.many = "Fleire datasett samsvarar med \"%s\": %s",
-    find.missing = "Finn ikkje noko datasett som heiter \"%s\". Køyr dm_list() for å sjå kva som finst.",
-    read.notmirrored = "Datasettet \"%s\" er ikkje spegla til R enno. Prøv igjen om ei stund.",
-    write.df = "dm_write() krev ein data.frame.",
-    write.nocols = "Datasettet har ingen kolonnar.",
-    write.sent = "Datasettet \"%s\" blir sendt til appen (%d rader, %d kolonnar).",
-    write.log = "Oppretta med dm_write() i R",
-    plot.gone = "Diagrammet finst ikkje lenger i R-sesjonen.",
-    labels.named = "Verdietikettane må vere ein namngjeven vektor, til dømes c(\"Mann\" = 1, \"Kvinne\" = 2).",
-    step.nofunction = "Koden må vere ein funksjon: function(df) { ... }.",
-    step.notframe = "Funksjonen må returnere ein data.frame."
-  ),
-  fi = c(
-    list.empty = "R-istunnossa ei ole vielä aineistoja. Tuo aineisto Nouda-tilassa.",
-    find.none = "R-istunnossa ei ole aineistoja. Aja dm_list() nähdäksesi, mitä on saatavilla.",
-    find.many = "Useat aineistot vastaavat hakua \"%s\": %s",
-    find.missing = "Aineistoa nimeltä \"%s\" ei löydy. Aja dm_list() nähdäksesi, mitä on saatavilla.",
-    read.notmirrored = "Aineistoa \"%s\" ei ole vielä peilattu R:ään. Yritä hetken kuluttua uudelleen.",
-    write.df = "dm_write() tarvitsee data.frame-olion.",
-    write.nocols = "Aineistossa ei ole sarakkeita.",
-    write.sent = "Aineisto \"%s\" lähetetään sovellukseen (%d riviä, %d saraketta).",
-    write.log = "Luotu dm_write()-funktiolla R:ssä",
-    plot.gone = "Kaaviota ei enää ole R-istunnossa.",
-    labels.named = "Arvoselitteiden on oltava nimetty vektori, esimerkiksi c(\"Mies\" = 1, \"Nainen\" = 2).",
-    step.nofunction = "Koodin on oltava funktio: function(df) { ... }.",
-    step.notframe = "Funktion on palautettava data.frame."
-  ),
-  is = c(
-    list.empty = "Engin gagnasöfn eru tiltæk í R-setunni enn. Flyttu inn undir Sækja.",
-    find.none = "Engin gagnasöfn eru í R-setunni. Keyrðu dm_list() til að sjá hvað er til.",
-    find.many = "Fleiri gagnasöfn passa við \"%s\": %s",
-    find.missing = "Finn ekkert gagnasafn sem heitir \"%s\". Keyrðu dm_list() til að sjá hvað er til.",
-    read.notmirrored = "Gagnasafnið \"%s\" hefur ekki verið speglað til R enn. Reyndu aftur eftir augnablik.",
-    write.df = "dm_write() þarf data.frame.",
-    write.nocols = "Gagnasafnið hefur enga dálka.",
-    write.sent = "Gagnasafnið \"%s\" er sent til forritsins (%d raðir, %d dálkar).",
-    write.log = "Búið til með dm_write() í R",
-    plot.gone = "Myndritið er ekki lengur til í R-setunni.",
-    labels.named = "Gildismerkimiðar verða að vera nefndur vigur, til dæmis c(\"Karl\" = 1, \"Kona\" = 2).",
-    step.nofunction = "Kóðinn verður að vera fall: function(df) { ... }.",
-    step.notframe = "Fallið verður að skila data.frame."
   ),
   en = c(
     list.empty = "No datasets are available in the R session yet. Import one in Import.",
@@ -134,9 +59,9 @@
 # Message in the session language, formatted with sprintf when arguments are given.
 .dm_msg <- function(key, ...) {
   table <- .dataspatium$messages[[.dataspatium$lang]]
-  if (is.null(table)) table <- .dataspatium$messages$sv
+  if (is.null(table)) table <- .dataspatium$messages$en
   text <- table[[key]]
-  if (is.null(text)) text <- .dataspatium$messages$sv[[key]]
+  if (is.null(text)) text <- .dataspatium$messages$en[[key]]
   if (is.null(text)) text <- key
   if (...length()) sprintf(text, ...) else text
 }

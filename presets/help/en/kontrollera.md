@@ -5,8 +5,8 @@ country's catalogue. You get a list of findings, and every finding can be shown 
 
 ## How to start
 
-1. Choose a dataset and go to *Check*. The list shows the checks that suit it.
-2. Begin with *Model health* for a building model. It shows what is missing or wrong in the file.
+1. Choose a dataset and go to *Check*. For a building model there are three questions at the top. Press *Is the file whole?* first.
+2. Open *All checks* and choose yourself, for example *Model health*, which shows what is missing or wrong in the file.
 3. Choose a finding and show it in the model or the table.
 4. Correct it in *Draw* or *Process* and run the check again.
 

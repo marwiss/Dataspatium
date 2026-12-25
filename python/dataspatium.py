@@ -156,151 +156,6 @@ MESSAGES = {
         "ids.invalid": "IDS-filen kunde inte läsas: %s",
         "ids.missing": "IDS-filen hittades inte: %s",
     },
-    "da": {
-        "list.empty": "Ingen datasæt er tilgængelige i Python-sessionen endnu. Importér under Hent.",
-        "find.none": "Der findes ingen datasæt i Python-sessionen. Kør dm_list() for at se, hvad der findes.",
-        "find.many": "Flere datasæt matcher \"%s\": %s",
-        "find.missing": "Kan ikke finde et datasæt med navnet \"%s\". Kør dm_list() for at se, hvad der findes.",
-        "read.notmirrored": "Datasættet \"%s\" er ikke spejlet til Python endnu. Prøv igen om et øjeblik.",
-        "write.df": "dm_write() kræver en pandas DataFrame.",
-        "write.nocols": "Datasættet har ingen kolonner.",
-        "write.sent": "Datasættet \"%s\" sendes til appen (%d rækker, %d kolonner).",
-        "write.log": "Oprettet med dm_write() i Python",
-        "write.default": "Fra Python",
-        "plot.gone": "Diagrammet findes ikke længere i Python-sessionen.",
-        "labels.named": "Værdietiketterne skal være en dict fra kode til etiket, for eksempel {1: \"Mand\", 2: \"Kvinde\"}.",
-        "labels.column": "Kolonnen \"%s\" findes ikke i tabellen.",
-        "step.nofunction": "Koden skal definere en funktion step(df).",
-        "step.notframe": "step(df) skal returnere en pandas DataFrame.",
-        "plot.plotly": "Et plotly-diagram eksporteres af appen, ikke af Python.",
-        "ifc.notmodel": "Datasættet er ingen IFC-model (mangler originalfil).",
-        "ifc.nofile": "Modellens originalfil mangler i datasættet.",
-        "ifc.needs": "Hjælperen skal have en model fra dm_ifc().",
-        "ifc.written": "Modellen \"%s\" sendes til appen som nyt datasæt.",
-        "ifc.changed": "ændret",
-        "ifc.default": "Model",
-        "ifc.step.nofunction": "Koden skal definere en funktion step(model).",
-        "ifc.step.notmodel": "step(model) skal returnere modellen (eller None).",
-        "ifc.key.missing": "Tabellen mangler nøglekolonnen \"%s\".",
-        "ids.invalid": "IDS-filen kunne ikke læses: %s",
-        "ids.missing": "IDS-filen blev ikke fundet: %s",
-    },
-    "nb": {
-        "list.empty": "Ingen datasett er tilgjengelige i Python-sesjonen ennå. Importer under Hent.",
-        "find.none": "Det finnes ingen datasett i Python-sesjonen. Kjør dm_list() for å se hva som finnes.",
-        "find.many": "Flere datasett matcher \"%s\": %s",
-        "find.missing": "Finner ikke noe datasett som heter \"%s\". Kjør dm_list() for å se hva som finnes.",
-        "read.notmirrored": "Datasettet \"%s\" er ikke speilet til Python ennå. Prøv igjen om et øyeblikk.",
-        "write.df": "dm_write() krever en pandas DataFrame.",
-        "write.nocols": "Datasettet har ingen kolonner.",
-        "write.sent": "Datasettet \"%s\" sendes til appen (%d rader, %d kolonner).",
-        "write.log": "Opprettet med dm_write() i Python",
-        "write.default": "Fra Python",
-        "plot.gone": "Diagrammet finnes ikke lenger i Python-sesjonen.",
-        "labels.named": "Verdietikettene må være en dict fra kode til etikett, for eksempel {1: \"Mann\", 2: \"Kvinne\"}.",
-        "labels.column": "Kolonnen \"%s\" finnes ikke i tabellen.",
-        "step.nofunction": "Koden må definere en funksjon step(df).",
-        "step.notframe": "step(df) må returnere en pandas DataFrame.",
-        "plot.plotly": "Et plotly-diagram eksporteres av appen, ikke av Python.",
-        "ifc.notmodel": "Datasettet er ingen IFC-modell (mangler originalfil).",
-        "ifc.nofile": "Modellens originalfil mangler i datasettet.",
-        "ifc.needs": "Hjelperen trenger en modell fra dm_ifc().",
-        "ifc.written": "Modellen \"%s\" sendes til appen som nytt datasett.",
-        "ifc.changed": "endret",
-        "ifc.default": "Modell",
-        "ifc.step.nofunction": "Koden må definere en funksjon step(model).",
-        "ifc.step.notmodel": "step(model) må returnere modellen (eller None).",
-        "ifc.key.missing": "Tabellen mangler nøkkelkolonnen \"%s\".",
-        "ids.invalid": "IDS-filen kunne ikke leses: %s",
-        "ids.missing": "IDS-filen ble ikke funnet: %s",
-    },
-    "nn": {
-        "list.empty": "Ingen datasett er tilgjengelege i Python-sesjonen enno. Importer under Hent.",
-        "find.none": "Det finst ingen datasett i Python-sesjonen. Køyr dm_list() for å sjå kva som finst.",
-        "find.many": "Fleire datasett samsvarar med \"%s\": %s",
-        "find.missing": "Finn ikkje noko datasett som heiter \"%s\". Køyr dm_list() for å sjå kva som finst.",
-        "read.notmirrored": "Datasettet \"%s\" er ikkje spegla til Python enno. Prøv igjen om ei stund.",
-        "write.df": "dm_write() krev ein pandas DataFrame.",
-        "write.nocols": "Datasettet har ingen kolonnar.",
-        "write.sent": "Datasettet \"%s\" blir sendt til appen (%d rader, %d kolonnar).",
-        "write.log": "Oppretta med dm_write() i Python",
-        "write.default": "Frå Python",
-        "plot.gone": "Diagrammet finst ikkje lenger i Python-sesjonen.",
-        "labels.named": "Verdietikettane må vere ein dict frå kode til etikett, til dømes {1: \"Mann\", 2: \"Kvinne\"}.",
-        "labels.column": "Kolonnen \"%s\" finst ikkje i tabellen.",
-        "step.nofunction": "Koden må definere ein funksjon step(df).",
-        "step.notframe": "step(df) må returnere ein pandas DataFrame.",
-        "plot.plotly": "Eit plotly-diagram blir eksportert av appen, ikkje av Python.",
-        "ifc.notmodel": "Datasettet er ingen IFC-modell (manglar originalfil).",
-        "ifc.nofile": "Originalfila til modellen manglar i datasettet.",
-        "ifc.needs": "Hjelparen treng ein modell frå dm_ifc().",
-        "ifc.written": "Modellen \"%s\" blir send til appen som nytt datasett.",
-        "ifc.changed": "endra",
-        "ifc.default": "Modell",
-        "ifc.step.nofunction": "Koden må definere ein funksjon step(model).",
-        "ifc.step.notmodel": "step(model) må returnere modellen (eller None).",
-        "ifc.key.missing": "Tabellen manglar nøkkelkolonnen \"%s\".",
-        "ids.invalid": "IDS-fila kunne ikkje lesast: %s",
-        "ids.missing": "IDS-fila vart ikkje funnen: %s",
-    },
-    "fi": {
-        "list.empty": "Python-istunnossa ei ole vielä aineistoja. Tuo aineisto Nouda-tilassa.",
-        "find.none": "Python-istunnossa ei ole aineistoja. Aja dm_list() nähdäksesi, mitä on saatavilla.",
-        "find.many": "Useat aineistot vastaavat hakua \"%s\": %s",
-        "find.missing": "Aineistoa nimeltä \"%s\" ei löydy. Aja dm_list() nähdäksesi, mitä on saatavilla.",
-        "read.notmirrored": "Aineistoa \"%s\" ei ole vielä peilattu Pythoniin. Yritä hetken kuluttua uudelleen.",
-        "write.df": "dm_write() tarvitsee pandas DataFrame -olion.",
-        "write.nocols": "Aineistossa ei ole sarakkeita.",
-        "write.sent": "Aineisto \"%s\" lähetetään sovellukseen (%d riviä, %d saraketta).",
-        "write.log": "Luotu dm_write()-funktiolla Pythonissa",
-        "write.default": "Pythonista",
-        "plot.gone": "Kaaviota ei enää ole Python-istunnossa.",
-        "labels.named": "Arvoselitteiden on oltava dict koodista selitteeseen, esimerkiksi {1: \"Mies\", 2: \"Nainen\"}.",
-        "labels.column": "Saraketta \"%s\" ei ole taulukossa.",
-        "step.nofunction": "Koodin on määriteltävä funktio step(df).",
-        "step.notframe": "step(df):n on palautettava pandas DataFrame.",
-        "plot.plotly": "Sovellus vie plotly-kaavion, ei Python.",
-        "ifc.notmodel": "Tietoaineisto ei ole IFC-malli (alkuperäinen tiedosto puuttuu).",
-        "ifc.nofile": "Mallin alkuperäinen tiedosto puuttuu tietoaineistosta.",
-        "ifc.needs": "Apufunktio tarvitsee mallin dm_ifc()-kutsusta.",
-        "ifc.written": "Malli \"%s\" lähetetään sovellukseen uutena tietoaineistona.",
-        "ifc.changed": "muutettu",
-        "ifc.default": "Malli",
-        "ifc.step.nofunction": "Koodin on määriteltävä funktio step(model).",
-        "ifc.step.notmodel": "step(model)-funktion on palautettava malli (tai None).",
-        "ifc.key.missing": "Taulukosta puuttuu avainsarake \"%s\".",
-        "ids.invalid": "IDS-tiedostoa ei voitu lukea: %s",
-        "ids.missing": "IDS-tiedostoa ei löytynyt: %s",
-    },
-    "is": {
-        "list.empty": "Engin gagnasöfn eru tiltæk í Python-setunni enn. Flyttu inn undir Sækja.",
-        "find.none": "Engin gagnasöfn eru í Python-setunni. Keyrðu dm_list() til að sjá hvað er til.",
-        "find.many": "Fleiri gagnasöfn passa við \"%s\": %s",
-        "find.missing": "Finn ekkert gagnasafn sem heitir \"%s\". Keyrðu dm_list() til að sjá hvað er til.",
-        "read.notmirrored": "Gagnasafnið \"%s\" hefur ekki verið speglað til Python enn. Reyndu aftur eftir augnablik.",
-        "write.df": "dm_write() þarf pandas DataFrame.",
-        "write.nocols": "Gagnasafnið hefur enga dálka.",
-        "write.sent": "Gagnasafnið \"%s\" er sent til forritsins (%d raðir, %d dálkar).",
-        "write.log": "Búið til með dm_write() í Python",
-        "write.default": "Frá Python",
-        "plot.gone": "Myndritið er ekki lengur til í Python-setunni.",
-        "labels.named": "Gildismerkimiðar verða að vera dict frá kóða í merkimiða, til dæmis {1: \"Karl\", 2: \"Kona\"}.",
-        "labels.column": "Dálkurinn \"%s\" er ekki í töflunni.",
-        "step.nofunction": "Kóðinn verður að skilgreina fall step(df).",
-        "step.notframe": "step(df) verður að skila pandas DataFrame.",
-        "plot.plotly": "Forritið flytur út plotly-myndrit, ekki Python.",
-        "ifc.notmodel": "Gagnasafnið er ekki IFC-líkan (upprunalegu skrána vantar).",
-        "ifc.nofile": "Upprunalegu skrá líkansins vantar í gagnasafnið.",
-        "ifc.needs": "Hjálparfallið þarf líkan frá dm_ifc().",
-        "ifc.written": "Líkanið \"%s\" er sent til forritsins sem nýtt gagnasafn.",
-        "ifc.changed": "breytt",
-        "ifc.default": "Líkan",
-        "ifc.step.nofunction": "Kóðinn þarf að skilgreina fallið step(model).",
-        "ifc.step.notmodel": "step(model) þarf að skila líkaninu (eða None).",
-        "ifc.key.missing": "Töfluna vantar lykildálkinn \"%s\".",
-        "ids.invalid": "Ekki tókst að lesa IDS-skrána: %s",
-        "ids.missing": "IDS-skráin fannst ekki: %s",
-    },
     "en": {
         "list.empty": "No datasets are available in the Python session yet. Import one in Import.",
         "find.none": "There are no datasets in the Python session. Run dm_list() to see what exists.",
@@ -2022,21 +1877,29 @@ def _ifc_items(model, ifc_class, elements):
     if elements is not None:
         return list(elements)
     gone = _ifc_placeholders(model)
-    return [e for e in model.by_type(str(ifc_class or "IfcElement")) if e.id() not in gone]
+    return [e for e in model.by_type(str(ifc_class or "IfcElement")) if e.id() not in gone and (ifc_class or not e.is_a("IfcFeatureElementSubtraction"))]
 
 
-def dm_ifc_elements(model, ifc_class="IfcElement", elements=None):
+def _ifc_storey(e):
+    """The storey an element stands on, through its room, its whole and the opening it fills, as the dataset's column vaning and the
+    core's find_elements say it (P-2806); without a storey what it lies in, such as a part of a road."""
+    import ifcopenshell.util.element as el
+    try:
+        return el.get_container(e, ifc_class="IfcBuildingStorey") or el.get_container(e)
+    except Exception:
+        return None
+
+
+def dm_ifc_elements(model, ifc_class=None, elements=None):
     """Elements straight from the model as a DataFrame with the dataset's column names: guid, typ, namn, beskrivning,
-    objekttyp, tagg, vaning (the storey), typnamn, material and id (the file's #id)."""
+    objekttyp, tagg, vaning (the storey), typnamn, material and id (the file's #id). A class is taken with its subclasses; without one
+    the building elements are given, without the openings, as find_elements does."""
     import pandas as pd
     import ifcopenshell.util.element as el
     m = _ifc_of(model)
     rows = []
     for e in _ifc_items(m, ifc_class, elements):
-        try:
-            container = el.get_container(e)
-        except Exception:
-            container = None
+        container = _ifc_storey(e)
         try:
             typ = el.get_type(e)
         except Exception:
@@ -2052,7 +1915,7 @@ def dm_ifc_elements(model, ifc_class="IfcElement", elements=None):
     return pd.DataFrame(rows, columns=["guid", "typ", "namn", "beskrivning", "objekttyp", "tagg", "vaning", "typnamn", "material", "id"])
 
 
-def dm_ifc_psets(model, ifc_class="IfcElement", psets=None, qtos=False, elements=None):
+def dm_ifc_psets(model, ifc_class=None, psets=None, qtos=False, elements=None):
     """Property sets as one wide table: guid, typ, namn and one column per "Set.Property" (qtos=True: the quantity sets too).
 
     psets: optional list of set names to keep. Nested values become JSON text.
@@ -2280,7 +2143,7 @@ def dm_ifc_set(model, df, key="guid"):
     return changed
 
 
-def dm_ifc_geometry(model, ifc_class="IfcElement", elements=None):
+def dm_ifc_geometry(model, ifc_class=None, elements=None):
     """Measured on the geometry (OpenCASCADE, metres): guid, typ, namn, volym_m3, yta_m2 (surface), bredd_m, djup_m, hojd_m
     (the bounding box), hornpunkter; elements without a shape get empty measures. Slow for big models."""
     import pandas as pd
@@ -2506,7 +2369,7 @@ def _ifc_tool(in_file, tool, params_json, out_file):
 
 def _ifc_tool_table(model, tool, p):
     """(DataFrame, extra facts or None) of one of the model tools."""
-    ifc_class = p.get("ifc_class") or "IfcElement"
+    ifc_class = p.get("ifc_class") or None
     if tool == "validate":
         df = dm_ifc_validate(model, express=bool(p.get("express")))
         return df, {"volumes": df.attrs["volumes"]} if df.attrs["volumes"] else None
@@ -2861,22 +2724,7 @@ def _ifc_placement_depth(e, most=32):
     return n
 
 
-def _ifc_shape_differs(base, cand, b, c):
-    """Whether a product's shape (its Representation and all under it, which the proposal's form leaves out) differs between
-    the base and the candidate: another representation, or one whose instances read otherwise in the file."""
-    rb = getattr(b, "Representation", None)
-    rc = getattr(c, "Representation", None)
-    if rb is None or rc is None:
-        return (rb is None) != (rc is None)
-    if rb.id() != rc.id():
-        return True
-    try:
-        return sorted(str(x) for x in base.traverse(rb)) != sorted(str(x) for x in cand.traverse(rc))
-    except Exception:
-        return False
-
-
-def _ifc_proposal_between(base, cand):
+def _ifc_proposal_between(base, cand, said):
     """The changes from a base version to a changed file of the same model (decision F123 a: a change made in the table or with
     Python, proposed as Dataregium's DataregiumIfcChangeSet), in the form of _ChangeSet.proposal: `changes` (at most
     _ChangeSet.MAX_PROPOSAL), `truncated`, `instances` and `unexpressed`.
@@ -2884,12 +2732,16 @@ def _ifc_proposal_between(base, cand):
     The candidate is written from the base, so the instances both have keep their STEP ids. The rooted entities that both files
     have with the same GlobalId, STEP id and class are compared with _Proposal: the products first, in the order of their placements
     (the spatial structure before what it contains), so that a placement others build on is named from the product that owns it,
-    then the relationships, property sets and types by id. What the form cannot say is counted in `unexpressed`: `created` and
+    then the relationships, property sets and types by id. `said` is the core's compare_versions of the two files, which says what was
+    added, what was removed and whose shape differs, so that a proposal counts what every other comparison does (P-2805). What the form cannot say is counted in `unexpressed`: `created` and
     `deleted` products (also a product whose STEP id or class changed under the same GlobalId), `relations` for the other rooted
     entities only one file has and the new members and properties _Proposal meets, and `geometry`, the products whose shape
     differs (the form leaves the Representation out)."""
     p = _Proposal(base, cand)
-    created = deleted = relations = geometry = 0
+    product = lambda model, side: {x["guid"] for x in said[side] if model.by_guid(x["guid"]).is_a("IfcProduct")}
+    created, deleted = len(product(cand, "added")), len(product(base, "removed"))
+    shaped = {x["guid"] for x in said["changed"] if any(a["path"] == "Representation" for a in x["attributes"])}
+    relations = geometry = 0
     pairs = []
     known = set()
     for b in base.by_type("IfcRoot"):
@@ -2903,23 +2755,19 @@ def _ifc_proposal_between(base, cand):
             c = None
         if c is not None and c.id() == b.id() and c.is_a() == b.is_a():
             pairs.append((b, c))
-        elif b.is_a("IfcProduct"):
-            deleted += 1
-            if c is not None:
-                created += 1
-        else:
+        elif not b.is_a("IfcProduct"):
             relations += 1
+        elif c is not None:  # the same GlobalId on another instance or class: the form names neither the old nor the new
+            deleted += 1
+            created += 1
     for c in cand.by_type("IfcRoot"):
         guid = _Proposal.guid_of(c)
-        if guid and guid not in known:
-            if c.is_a("IfcProduct"):
-                created += 1
-            else:
-                relations += 1
+        if guid and guid not in known and not c.is_a("IfcProduct"):
+            relations += 1
     order = lambda pair: (0, _ifc_placement_depth(pair[0]), pair[0].id()) if pair[0].is_a("IfcProduct") else (1, 0, pair[0].id())
     for b, c in sorted(pairs, key=order):
         p.diff(b, c)
-        if b.is_a("IfcProduct") and _ifc_shape_differs(base, cand, b, c):
+        if b.is_a("IfcProduct") and _Proposal.guid_of(b) in shaped:
             geometry += 1
     most = _ChangeSet.MAX_PROPOSAL
     return {"changes": p.changes[:most], "truncated": len(p.changes) > most, "instances": len(p.instances),
@@ -2929,7 +2777,8 @@ def _ifc_proposal_between(base, cand):
 def _ifc_proposal_files(base_path, model_path):
     """_ifc_proposal_between on two IFC files, for the app (data/python-bridge runIfcProposal): the base version as the server
     keeps it and the model's current file. Nothing is written; returns the JSON text."""
-    return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path)), ensure_ascii=False, default=str)
+    said = compare_versions(base_path, model_path, entries=10 ** 9)
+    return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path), said), ensure_ascii=False, default=str)
 
 
 def _ifc_global_new(base, model):
@@ -3318,7 +3167,7 @@ class _Rules:
         ok = q.is_applicable(decl, applicable, pt, tt, self.family)
         if not ok and kind == "type":
             try:
-                ok = any(q.is_applicable(q.schema.declaration_by_name(c).as_entity(), applicable, pt, "", self.family) for c in types.get_applicable_entities(obj.is_a(), self.family))
+                ok = any(q.is_applicable(q.schema.declaration_by_name(c).as_entity(), applicable, pt, "", self.family) for c in (getattr(x, "ifc_class", x) for x in types.get_applicable_entities(obj.is_a(), self.family)))
             except Exception:
                 ok = False
         if ok:
@@ -5464,7 +5313,7 @@ def _ifc_own_templates(model, e, predefined_type=""):
     if is_type:
         try:
             import ifcopenshell.util.type
-            classes += list(ifcopenshell.util.type.get_applicable_entities(e.is_a(), model.schema) or ())
+            classes += [getattr(x, "ifc_class", x) for x in ifcopenshell.util.type.get_applicable_entities(e.is_a(), model.schema) or ()]  # a tuple since 0.9.1
         except Exception:
             pass
 
