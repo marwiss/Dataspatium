@@ -34,6 +34,22 @@
     }
   }
 
+  test('country: Norway, Denmark, Finland and Iceland work with the interface in Swedish, English and German, on words of their own (B-411)', async (assert) => keeping(async () => {
+    const i18n = D.require('ui/i18n'); const before = i18n.language(); const cards = D.require('ui/settings/country'); const own = { NO: 'nb', DK: 'da', FI: 'fi', IS: 'is' }; const raw = /** @type {string[]} */ ([]);
+    try {
+      for (const lang of ['sv', 'en', 'de']) {
+        assert.ok(await i18n.loadLanguage(lang) && i18n.setLanguage(lang, { persist: false }));
+        for (const [code, term] of Object.entries(own)) {
+          await country.set(code); assert.equal(country.termLanguage(), term, code + ' keeps its term language in ' + lang); assert.ok(country.terms().length && country.terms().every((k) => country.term(k)), code + ': a word for each term');
+          const text = cards.countryCard({}).textContent; assert.ok(country.terms().every((k) => text.includes(String(country.term(k)))), code + ' in ' + lang + ': the country\'s words on the card'); assert.ok(!/undefined|\[object/.test(text), text);
+          for (const m of text.matchAll(/\b[a-z]+(?:\.[a-z]+){2,}\b/g)) if (!/\.(no|dk|fi|is|se|eu|org|com)$/.test(m[0])) raw.push(`${code} ${lang}: ${m[0]}`);
+        }
+      }
+      assert.deepEqual(raw, [], 'no key without a text'); assert.deepEqual(i18n.loaded().filter((x) => !['sv', 'en', 'de'].includes(x)), []);
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  }));
+
   test('country: Sweden by default, a choice kept and heard, and the IDS templates of the country only', async (assert) => keeping(async () => {
     await country.set(null);
     assert.ok(country.current() === 'SE' && country.choice() === null && country.is('se'), 'Sweden by default');

@@ -32,7 +32,9 @@
       const r = await answer(check, id);
       if (check === 'health' || check === 'design') {
         const checks = r.checks.filter((c) => c.count).map((c) => ({ id: c.id, severity: c.severity, count: c.count }));
-        await validation.record(id, check, { checks, ...validation.triedOf(r) });
+        const all = await validation.record(id, check, { checks, ...validation.triedOf(r) });
+        // The whole answer too, so that the check's own card shows what was found and not only that it was tried (ui/kinds/check-memory).
+        await validation.keepAnswer(id, check, String((validation.latestOf(all, check) || {}).at || ''), r);
         return { n: failing(r), checks };
       }
       if (check === 'schema') {

@@ -67,7 +67,8 @@ HELP_DOCS = [
     "visualisera", "grafer", "dokument", "floden", "insamling", "kartor", "planer", "cad-bim", "modellera", "kontrollera", "mangder", "ai", "arenden",
     "dela", "server", "faq", "kommandon", "modelloperationer", "licenser", "sakerhet",
 ]
-HELP_LANGS = ["sv", "da", "de", "nb", "nn", "fi", "is", "en"]
+# The help in Danish, Norwegian, Finnish and Icelandic is kept in the tag v0.2.0 (B-411; tools/shared_glossary.py tells how one comes back).
+HELP_LANGS = ["sv", "de", "en"]
 # The languages that must have every document; the others fall back to English, then Swedish (ui/help).
 HELP_COMPLETE = ["sv", "en"]
 MANIFEST = ROOT / "presets" / "local-assets.js"

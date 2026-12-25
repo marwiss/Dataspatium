@@ -15,41 +15,11 @@
       'lang.first.hint': 'Välj språk',
       'lang.first.keep': 'Fortsätt på {language}',
     },
-    'da': {
-      'lang.title': 'Sprog',
-      'lang.first.title': 'Velkommen til Dataspatium',
-      'lang.first.hint': 'Vælg sprog',
-      'lang.first.keep': 'Fortsæt på {language}',
-    },
     'de': {
       'lang.title': 'Sprache',
       'lang.first.title': 'Willkommen bei Dataspatium',
       'lang.first.hint': 'Sprache wählen',
       'lang.first.keep': 'Weiter auf {language}',
-    },
-    'nb': {
-      'lang.title': 'Språk',
-      'lang.first.title': 'Velkommen til Dataspatium',
-      'lang.first.hint': 'Velg språk',
-      'lang.first.keep': 'Fortsett på {language}',
-    },
-    'nn': {
-      'lang.title': 'Språk',
-      'lang.first.title': 'Velkomen til Dataspatium',
-      'lang.first.hint': 'Vel språk',
-      'lang.first.keep': 'Hald fram på {language}',
-    },
-    'fi': {
-      'lang.title': 'Kieli',
-      'lang.first.title': 'Tervetuloa Dataspatiumiin',
-      'lang.first.hint': 'Valitse kieli',
-      'lang.first.keep': 'Jatka kielellä {language}',
-    },
-    'is': {
-      'lang.title': 'Tungumál',
-      'lang.first.title': 'Velkomin í Dataspatium',
-      'lang.first.hint': 'Veldu tungumál',
-      'lang.first.keep': 'Halda áfram á {language}',
     },
     'en': {
       'lang.title': 'Language',

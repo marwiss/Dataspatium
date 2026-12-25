@@ -199,7 +199,7 @@
         assert.ok(!asked.length && !hd.info.basemapDenied, 'nothing asked');
         hd.finalize();
       });
-      // The labels in all seven languages.
+      // The labels in all languages.
       const before = i18n.language();
       try {
         for (const code of i18n.LANGUAGES.map((l) => l.code)) {
