@@ -15,7 +15,8 @@
  * `each` runs its steps for every value of a list or every row of a dataset (`dataset`, a row as an object by column) and
  * `repeat` until a condition holds, both within `max_rounds` and `max_seconds`
  * and answering `rounds` and `reason`; `stop` ends the flow; `ask` asks the person through the asker the shell gives (F34 a), and a
- * flow that asks never runs at start. Cancelling is checked before every step and after every round, and a
+ * flow that asks never runs at start. A flow a command made (`asks`) asks the person before each step that changes something, sends or
+ * runs code, whoever runs it, and so does any flow that somebody other than the person starts (P-2807). Cancelling is checked before every step and after every round, and a
  * pause ends at once.
  */
 (function () {
@@ -321,8 +322,8 @@
           async run(p, ctx) {
             const commands = D.require('data/commands');
             const args = conditions.fill(argsOf(p.args), ctx.scope || {});
-            const out = await commands.run(String(p.command || ''), args, { trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai) });
-            if (!out.ok) throw new Error(out.error);
+            const out = await commands.run(String(p.command || ''), args, Object.assign({ trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai) }, ctx && ctx.approve ? { trusted: false, approve: ctx.approve } : {}));
+            if (!out.ok) throw Object.assign(new Error(out.error), { refused: !!out.refused });
             const made = ((out.result && out.result.files) || []).map((name) => commands.take(name)).filter(Boolean);
             return { message: t('flows.done.command'), value: out.result, files: made, problems: (out.result && out.result.problems) || [] };
           },
@@ -355,6 +356,9 @@
       /** @type {((q: {question: string, options: any[], free: boolean, signal?: AbortSignal}) => Promise<any>)|null} */ let asker = null;
       /** Who answers the step ask: the shell's dialog, a test's stand-in, or nobody (the step then fails). */
       function setAsker(fn) { asker = typeof fn === 'function' ? fn : null; }
+      /** @type {((cmd: any, args: any, options: any) => Promise<boolean>)|null} */ let approver = null;
+      /** Who approves the steps of a flow that asks (`asks`) when the person runs it: the app's own dialog, or a test's stand-in. */
+      function setApprover(fn) { approver = typeof fn === 'function' ? fn : null; }
       /** A command step's arguments: an object, or JSON text from the editor. */
       function argsOf(a) {
         if (a && typeof a === 'object') return a;
@@ -401,6 +405,8 @@
           lastRun: input.lastRun || null, lastOutput: input.lastOutput || null, history: input.history || [], createdAt: input.createdAt || now, updatedAt: now,
         };
         rec = await idb.changeSetting(PREFIX + rec.id, null, (was) => {
+          // A flow a command made goes on asking, whoever saves it (P-2807).
+          for (const mark of ['asks', 'ai']) if (input[mark] || (was && was[mark])) rec[mark] = true;
           if (!was) return rec;
           const ran = !!was.lastRun && was.lastRun.endedAt !== (input.lastRun || {}).endedAt;
           return Object.assign({}, rec, was.lastRun ? { lastRun: was.lastRun, lastOutput: was.lastOutput || null, history: was.history || [] } : {}, ran ? { steps: foundFor(rec.steps, was.steps) } : {});
@@ -411,18 +417,18 @@
       async function remove(id) { await idb.deleteSetting(PREFIX + id); await idb.deleteBlob(OUT_PREFIX + id); outputs.delete(id); notify('deleted', { id }); }
       /** A flow as a file: references to datasets and scripts stay ids, and no run history or secrets travel. */
       function exportJson(flow) {
-        return JSON.stringify({ format: FORMAT, id: flow.id, name: flow.name, description: flow.description, onStart: false, continueOnError: !!flow.continueOnError, steps: flow.steps.map((s) => cleanStep(s || {})) }, null, 2) + '\n';
+        return JSON.stringify({ format: FORMAT, id: flow.id, name: flow.name, description: flow.description, onStart: false, continueOnError: !!flow.continueOnError, asks: flow.asks ? true : undefined, ai: flow.ai ? true : undefined, steps: flow.steps.map((s) => cleanStep(s || {})) }, null, 2) + '\n';
       }
       /** A flow from a file. It never starts by itself until the user says so here. */
       async function importJson(text) {
         let obj;
         try { obj = JSON.parse(String(text).replace(/^\ufeff/, '')); } catch (_e) { throw new Error(t('err.invalid.json')); }
         if (!obj || obj.format !== FORMAT || !Array.isArray(obj.steps)) throw new Error(t('flows.err.file'));
-        const flow = { name: obj.name, description: obj.description, onStart: false, continueOnError: obj.continueOnError, steps: obj.steps };
+        const flow = { name: obj.name, description: obj.description, onStart: false, continueOnError: obj.continueOnError, asks: !!obj.asks, ai: !!obj.ai, steps: obj.steps };
         // A flow here with the file's id stays as it is, with its history: another one in the file is added beside it.
         const had = obj.id ? await get(String(obj.id)) : null;
         if (!had) return save(Object.assign({ id: obj.id ? String(obj.id) : undefined }, flow));
-        const same = (f) => JSON.stringify([String(f.name || '').trim(), String(f.description || ''), !!f.continueOnError, f.steps.map((s) => cleanStep(s || {}))]);
+        const same = (f) => JSON.stringify([String(f.name || '').trim(), String(f.description || ''), !!f.continueOnError, !!f.asks, !!f.ai, f.steps.map((s) => cleanStep(s || {}))]);
         return same(had) === same(flow) ? had : save(flow);
       }
 
@@ -445,9 +451,10 @@
       /**
        * Runs a flow's steps in order. It stops at the first error unless the flow says to go on.
        * @param {any} flow a stored flow
-       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
+       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean, asks?: boolean, approve?: (cmd: any, args: any) => Promise<boolean>}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
        *   unattended (a run at start): no step asks for anything, so charts and code get only the consents already kept;
        *   ai: an AI started it, so no step approves or signs in a model (data/commands)
+       *   asks: every step that changes something, sends or runs code asks `approve` (the app's dialog when there is none) when it runs, as a flow made by a command always does
        * @returns {Promise<{flowId: string, name: string, ok: boolean, aborted: boolean, startedAt: string, endedAt: string, steps: any[], files: string[]}>}
        */
       async function run(flow, options = {}) {
@@ -457,7 +464,7 @@
         const working = JSON.parse(JSON.stringify(flow));
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
-        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai };
+        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null };
         notify('start', current());
         try {
           await runSteps(working.steps, frame, '');
@@ -507,6 +514,13 @@
         const timer = setTimeout(done, ms);
         signal.addEventListener('abort', done, { once: true });
       });
+      /** Who approves the steps of a run that asks; nobody does in one that nobody watches, so its changing steps are refused. */
+      const asking = (options) => async (cmd, args) => { const ask = options.unattended ? null : options.approve || approver; return ask ? (await ask(cmd, args, { source: 'flow' })) === true : false; };
+      /** A step that is not written as a command asks as the command that does the same. */
+      async function approveStep(step, approve) {
+        const like = await D.require('data/commands').stepAs(step.type, step.params || {});
+        if (like && like.cmd.writes && !(await approve({ name: like.cmd.name, description: like.cmd.description }, like.args))) throw Object.assign(new Error(t('commands.err.refused', { name: like.cmd.name })), { refused: true });
+      }
       /** Runs a list of steps; a halt (cancelled, stopped by the plan, an error that ends the flow) is thrown upwards. */
       async function runSteps(list, frame, path) {
         for (let i = 0; i < list.length; i++) {
@@ -536,7 +550,8 @@
               logLine(frame, { type: 'stop', path: at, ok: true, ms: 0, message });
               throw { halt: 'stop', message };
             }
-            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai });
+            if (frame.approve && step.type !== 'command') await approveStep(step, frame.approve);
+            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai, approve: frame.approve });
             for (const f of out.files || []) { frame.made.push(f); frame.result.files.push(f.name); }
             if (step.id) frame.scope[step.id] = out.value !== undefined ? out.value : { message: out.message || '', files: (out.files || []).map((f) => f.name) };
             logLine(frame, { type: step.type, name: nameOf(step), path: at, ok: true, ms: ms(), message: out.message || '' });
@@ -546,7 +561,8 @@
             if (err && err.halt) throw err;
             logLine(frame, { type: step.type, name: nameOf(step), path: at, ok: false, ms: ms(), message: D.require('data/query').words(err) });
             frame.result.ok = false;
-            if (!frame.continueOnError) throw { halt: 'error' };
+            // A no ends the flow also when it goes on after an error: what follows was built on the step.
+            if (!frame.continueOnError || (err && err.refused)) throw { halt: 'error' };
           }
         }
       }
@@ -637,6 +653,11 @@
           }
         };
         await walk(flow.steps, 0);
+        if (flow.asks) {
+          const commands = D.require('data/commands'); let asks = false;
+          D.require('data/step-words').walk(flow.steps, (step) => { const cmd = step.type === 'command' ? commands.get((step.params || {}).command) : commands.stepCommand(step.type); if (cmd && cmd.writes) asks = true; });
+          if (asks) out.push(t('flows.block.asks'));
+        }
         return Array.from(new Set(out));
       }
       let startDone = false;
@@ -663,6 +684,6 @@
         return results;
       }
 
-      return { nameOf, STEPS, STEP_TYPES, DEFAULT_ROUNDS, MAX_ROUNDS, MAX_SECONDS, setAsker, check, list, get, blank, save, remove, exportJson, importJson, current, cancel, run, output, hasOutput, blockers, runOnStart, subscribe };
+      return { nameOf, STEPS, STEP_TYPES, DEFAULT_ROUNDS, MAX_ROUNDS, MAX_SECONDS, setAsker, setApprover, check, list, get, blank, save, remove, exportJson, importJson, current, cancel, run, output, hasOutput, blockers, runOnStart, subscribe };
     });
 })();

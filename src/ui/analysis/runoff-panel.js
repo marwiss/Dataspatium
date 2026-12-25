@@ -24,6 +24,9 @@
         rows: way.path.map((/** @type {number[]} */ p, /** @type {number} */ i) => { if (i) far += Math.hypot(p[0] - way.path[i - 1][0], p[1] - way.path[i - 1][1]); return [round(far), round(p[0]), round(p[1]), round(p[2]), p[3]]; }) };
     }
 
+    /** Where a way ends. @param {any} way */
+    const sentence = (way) => t('runoff.ends.' + way.ends, { place: place(way.end) });
+
     /**
      * @param {any} ctx @param {any} ds the model's record @param {HTMLElement} host
      * @param {{isCurrent: () => boolean, save: (out: any) => void}} hooks
@@ -58,7 +61,7 @@
       /** What the way says, in words. */
       function told() {
         const b = way.basin; const line = (/** @type {string} */ key, /** @type {string} */ text) => h('p', { class: 'dm-small', ['data-runoff-' + key]: '', text });
-        replace(answer, h('p', { 'data-runoff-ends': way.ends, 'data-runoff-area': String(Math.round(b.area * 100) / 100) }, h('strong', { text: t('runoff.ends.' + way.ends, { place: place(way.end) }) })),
+        replace(answer, h('p', { 'data-runoff-ends': way.ends, 'data-runoff-area': String(Math.round(b.area * 100) / 100) }, h('strong', { text: sentence(way) })),
           line('length', way.path.length > 1 ? t('runoff.length', { length: n(way.length, 1), drop: n(way.drop, 2) }) : t('runoff.still')), way.ends === 'lost' ? null : line('leads', b.area ? t('runoff.leads.' + (b.kind === 'flat' ? 'flat' : 'place'), { area: areaOf(b.area), share: n(100 * b.area / water.build.total, 1) }) : t('runoff.leads.none')),
           way.ends === 'low' && b.deep !== null ? line('deep', t('runoff.deep', { d: n(b.deep, 2) })) : null, way.path.some((/** @type {number[]} */ q) => q[3]) ? line('filled', t('runoff.over')) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('runoff.save.way'), icon: 'table', size: 'sm', title: t('runoff.save.way.tip'), 'data-runoff-save-way': '', onClick: () => hooks.save(Object.assign(wayOf(way), { name: `${ds.name}: ${t('model.tool.runoff')}` })) }),
@@ -104,6 +107,6 @@
       replace(host, h('div', { class: 'dm-stack-sm', 'data-runoff': ds.id }, h('p', { class: 'dm-help dm-small', 'data-runoff-method': '', text: t('runoff.method') }), h('div', { class: 'dm-row-wrap' }, got.terrains.length > 1 ? ground : null, fill), busy, canvas, h('div', { class: 'dm-row-wrap' }, xs, ys, go), answer, below));
       watch.observe(host, { childList: true }); await build();
     }
-    return { show, basinsOf, wayOf };
+    return { show, basinsOf, wayOf, areaOf, sentence };
   });
 })();

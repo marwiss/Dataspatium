@@ -522,6 +522,7 @@
         wireFlows() {
           const flows = D.require('data/flows');
           flows.setAsker((q) => D.require('ui/ask').ask(q));
+          flows.setApprover((cmd, args, options) => D.require('ui/approve').approve(cmd, args, options));
           this.follow((fn) => flows.subscribe(fn), (type, p) => {
             if (type === 'step') {
               this.flowEl.hidden = false; this.flowStopEl.hidden = false;

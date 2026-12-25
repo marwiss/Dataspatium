@@ -77,6 +77,33 @@
       return read && at && all(at) ? { name: read.name, at: (e, n) => { const p = geo.swerefToWgs84(e, n); return at(p[0], p[1]); } } : null;
     }
 
+    /**
+     * A Norwegian technical word in the package's term language (data/country `term`, F591 a: bokmål or nynorsk, whatever the
+     * interface's language), with a capital first letter. @param {string} key eaves, ridge, bya or bta
+     */
+    const word = (key) => { const w = D.require('data/country').term(key, 'NO'); return w ? w.charAt(0).toUpperCase() + w.slice(1) : t('norway.' + key); };
+    /** The word a measure's line begins with. */
+    const TERM_OF = { eaves: 'eaves', ridge: 'ridge', area: 'bya' };
+    /** The distance a facade has, and what the boundary line is worth. @param {any} has */
+    const hasOf = (has) => (!has ? t('norway.has.none') : t('norway.has', { distance: m(has.distance) }) + ' ' + (has.aid ? t('norway.has.aid') : has.dispute ? t('norway.has.dispute')
+      : has.accuracy === null ? t('norway.has.unknown') : t('norway.has.accuracy', { accuracy: m(has.accuracy) })));
+    /** Where a finding's measures have their words. */
+    const PREFIX = { height: 'norway.height.', exempt: 'norway.exempt.', extension: 'norway.extension.' };
+    /**
+     * A finding's lines in words, for the card and for run_check. A plan's height has the value, the limit (two when the plan has
+     * several) and what they are counted from. @param {any} f @returns {Array<{x: any, status: string, said: string}>}
+     */
+    function linesOf(f) {
+      if (f.check === 'plan') return f.measures.map((/** @type {any} */ x) => ({ x, status: x.status, said: t(x.basis === 'level' ? 'norway.plan.level' : 'norway.plan.ground', { term: word(TERM_OF[x.what]), value: m(x.value), limit: x.least < x.limit ? m(x.least) + '–' + m(x.limit) : m(x.limit), ground: x.ground }) }));
+      if (f.check === 'distance') return f.facades.map((/** @type {any} */ x) => ({ x, status: x.status || '', said: t('norway.distance.facade', { bearing: x.bearing, height: m(x.height), needs: m(x.needs) }) + (x.status ? ' ' + hasOf(x.has) : '') }));
+      return (f.check === 'height' ? f.measures : f.conditions).map((/** @type {any} */ x) => {
+        const unit = x.what === 'area' || x.what === 'bra' ? m2 : m;
+        return { x, status: x.status, said: t((PREFIX[f.check] || 'norway.small.') + x.what, { term: TERM_OF[x.what] ? word(TERM_OF[x.what]) : '', value: unit(x.value), limit: unit(x.limit) }) };
+      });
+    }
+    /** @param {any} f */
+    const titleOf = (f) => t('norway.check.' + f.check) + (f.label ? ' ' + f.label : '') + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')';
+
     /** @param {any} ctx @param {any} ds the model dataset */
     function card(ctx, ds) {
       const { ui } = ctx;
@@ -93,33 +120,12 @@
           delete st.result.building; memo.keep(); } catch (err) { st.error = String((err && err.message) || err); }
         st.busy = false; draw();
       }
-      /**
-       * A Norwegian technical word in the package's term language (data/country `term`, F591 a: bokmål or nynorsk, whatever the
-       * interface's language), with a capital first letter. @param {string} key eaves, ridge, bya or bta
-       */
-      const word = (key) => { const w = D.require('data/country').term(key, 'NO'); return w ? w.charAt(0).toUpperCase() + w.slice(1) : t('norway.' + key); };
-      /** The word a measure's line begins with. */
-      const TERM_OF = { eaves: 'eaves', ridge: 'ridge', area: 'bya' };
-      /** A measure against its limit as a line. @param {any} x @param {string} prefix */
-      const line = (x, prefix) => h('li', { class: 'dm-small', 'data-norway-measure': x.what, 'data-status': x.status },
-        h('dm-badge', { text: t('norway.status.' + x.status), kind: BADGE[x.status] }), ' ',
-        t(prefix + x.what, { term: TERM_OF[x.what] ? word(TERM_OF[x.what]) : '', value: x.what === 'area' || x.what === 'bra' ? m2(x.value) : m(x.value), limit: x.what === 'area' || x.what === 'bra' ? m2(x.limit) : m(x.limit) }));
-      /** A plan's height against the building: the value, the limit (two when the plan has several) and what they are counted from. @param {any} x */
-      const planLine = (x) => h('li', { class: 'dm-small', 'data-norway-measure': x.what, 'data-norway-basis': x.basis, 'data-status': x.status },
-        h('dm-badge', { text: t('norway.status.' + x.status), kind: BADGE[x.status] }), ' ',
-        t(x.basis === 'level' ? 'norway.plan.level' : 'norway.plan.ground', { term: word(TERM_OF[x.what]), value: m(x.value), limit: x.least < x.limit ? m(x.least) + '–' + m(x.limit) : m(x.limit), ground: x.ground }));
-      /** The distance a facade has, and what the boundary line is worth. @param {any} has */
-      const hasOf = (has) => (!has ? t('norway.has.none') : t('norway.has', { distance: m(has.distance) }) + ' ' + (has.aid ? t('norway.has.aid') : has.dispute ? t('norway.has.dispute')
-        : has.accuracy === null ? t('norway.has.unknown') : t('norway.has.accuracy', { accuracy: m(has.accuracy) })));
       function findingOf(f) {
-        const head = h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('norway.check.' + f.check) + (f.label ? ' ' + f.label : '') + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')' }),
-          h('dm-badge', { text: t('norway.status.' + f.status), kind: BADGE[f.status] }));
-        const body = f.check === 'plan' ? h('ul', { class: 'dm-stack-xs' }, f.measures.map(planLine)) : f.check === 'height' ? h('ul', { class: 'dm-stack-xs' }, f.measures.map((x) => line(x, 'norway.height.')))
-          : f.check === 'distance' ? h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-small', 'data-norway-needs': String(f.needs), text: t(f.parcel ? 'norway.distance.parcel' : 'norway.distance.needs', { needs: m(f.needs), parcel: f.parcel || '' }) }),
-            f.facades.length ? h('ul', { class: 'dm-stack-xs' }, f.facades.map((x) => h('li', { class: 'dm-small', 'data-norway-facade': String(x.bearing), 'data-status': x.status || null },
-              x.status ? h('dm-badge', { text: t('norway.status.' + x.status), kind: BADGE[x.status] }) : null, x.status ? ' ' : null,
-              t('norway.distance.facade', { bearing: x.bearing, height: m(x.height), needs: m(x.needs) }), x.status ? ' ' + hasOf(x.has) : null))) : null)
-            : h('ul', { class: 'dm-stack-xs' }, f.conditions.map((x) => line(x, f.check === 'exempt' ? 'norway.exempt.' : f.check === 'extension' ? 'norway.extension.' : 'norway.small.')));
+        const head = h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: titleOf(f) }), h('dm-badge', { text: t('norway.status.' + f.status), kind: BADGE[f.status] }));
+        const far = f.check === 'distance'; const lines = linesOf(f);
+        const list = h('ul', { class: 'dm-stack-xs' }, lines.map((l) => h('li', { class: 'dm-small', 'data-norway-measure': far ? null : l.x.what, 'data-norway-basis': f.check === 'plan' ? l.x.basis : null, 'data-norway-facade': far ? String(l.x.bearing) : null, 'data-status': l.status || null },
+          l.status ? [h('dm-badge', { text: t('norway.status.' + l.status), kind: BADGE[l.status] }), ' '] : null, l.said)));
+        const body = !far ? list : h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-small', 'data-norway-needs': String(f.needs), text: t(f.parcel ? 'norway.distance.parcel' : 'norway.distance.needs', { needs: m(f.needs), parcel: f.parcel || '' }) }), lines.length ? list : null);
         return h('div', { class: 'dm-stack-xs', 'data-norway-finding': f.check, 'data-status': f.status }, head, body,
           h('p', { class: 'dm-help dm-xs', text: f.assume.filter((a) => a !== 'sunk').map((a) => t('norway.assume.' + a)).join(' ') }));
       }
@@ -150,6 +156,6 @@
       const memo = memory.of(el, ds, 'norway-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (r) => memory.counted(r.findings.filter((f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plansHere || []).length ? 0 : 1 }), set: (r) => { if (!st.busy) { st.result = r; draw(); } } });
       return el;
     }
-    return { card, run };
+    return { card, run, titleOf, linesOf };
   });
 })();

@@ -102,6 +102,25 @@
     const span = (v, unit, most = 2, least = 0) => (!v ? t('germany.nothing') : !Number.isFinite(v.hi) ? t('germany.atleast', { value: n(v.lo, most, least) + unit }) : Math.abs(v.hi - v.lo) < 1e-9 ? n(v.lo, most, least) + unit : n(v.lo, most, least) + '–' + n(v.hi, most, least) + unit);
     const UNIT = { mass: '\u00a0m³', area: '\u00a0m²', floor: '\u00a0m²', eaves: '\u00a0m', top: '\u00a0m', length: '\u00a0m', inside: '\u00a0m', outside: '\u00a0m' };
 
+    /** A finding's line in words, for the card and for run_check. @param {any} x @param {boolean} [bare] without the house, where a heading names it @returns {string} */
+    function saidOf(x, bare = false) {
+      const house = !bare && x.extra && x.extra.house ? x.extra.house + ': ' : '';
+      if (x.what === 'facade') {
+        const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.facade.' + x.note, { beside: x.extra.beside }) : '');
+        return house + t('germany.facade', { bearing: x.extra.bearing, height: span(x.value, '\u00a0m', 2, 2), needs: span(x.limit, '\u00a0m', 2, 2) }) + has;
+      }
+      if (x.what === 'apart') return t('germany.apart.' + x.status, { name: x.extra.name, other: x.extra.other, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : '');
+      if (x.what === 'beside') return t('germany.beside.' + x.status, { name: x.extra.name, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : '');
+      const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' || x.what === 'mass' ? 1 : unit ? 2 : 3);
+      return house + t('germany.line.' + x.what, { value, limit: x.limit && x.limit.most !== null && x.limit.most !== undefined ? n(x.limit.most) + unit : '' });
+    }
+    /** @param {any} f */
+    const titleOf = (f) => t('germany.check.' + f.check) + (f.rule ? ' (' + f.rule.replace(/(§§?) /g, '$1\u00a0') + ')' : '');
+    /** What a finding rests on, in words. @param {any} f */
+    const assumedOf = (f) => f.assume.map((/** @type {string} */ a) => t('germany.assume.' + a, { margin: n(germany.MARGIN) + '\u00a0m' })).join(' ');
+    /** What the person has said of the plot, kept for the model. @param {string} id @returns {Promise<{plot: number|null, side: number|null, zone: string}|null>} */
+    const factsOf = (id) => idb.getSetting(KEPT + id, null);
+
     /** @param {any} ctx @param {any} ds the model dataset */
     function card(ctx, ds) {
       const { ui } = ctx; const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'germany-check' });
@@ -125,24 +144,15 @@
         st.busy = false; draw();
       }
       const badge = (/** @type {string} */ s) => h('dm-badge', { text: t('germany.status.' + s), kind: /** @type {any} */ (BADGE)[s] });
-      const rule = (/** @type {string} */ s) => s.replace(/(§§?) /g, '$1\u00a0');
       /** @param {any} x */
-      function lineOf(x) {
-        if (x.what === 'facade') {
-          const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.facade.' + x.note, { beside: x.extra.beside }) : '');
-          return h('li', { class: 'dm-small', 'data-germany-facade': String(x.extra.bearing), 'data-status': x.status }, badge(x.status), ' ', t('germany.facade', { bearing: x.extra.bearing, height: span(x.value, '\u00a0m', 2, 2), needs: span(x.limit, '\u00a0m', 2, 2) }) + has);
-        }
-        if (x.what === 'apart') return h('li', { class: 'dm-small', 'data-germany-apart': '', 'data-status': x.status }, badge(x.status), ' ', t('germany.apart.' + x.status, { name: x.extra.name, other: x.extra.other, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : ''));
-        if (x.what === 'beside') return h('li', { class: 'dm-small', 'data-germany-beside': x.extra.name, 'data-status': x.status }, badge(x.status), ' ', t('germany.beside.' + x.status, { name: x.extra.name, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : ''));
-        const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' || x.what === 'mass' ? 1 : unit ? 2 : 3);
-        return h('li', { class: 'dm-small', 'data-germany-line': x.what, 'data-status': x.status }, badge(x.status), ' ', t('germany.line.' + x.what, { value, limit: x.limit && x.limit.most !== null && x.limit.most !== undefined ? n(x.limit.most) + unit : '' }), x.text ? [' ', h('q', { lang: 'de', text: x.text })] : null);
-      }
+      const lineOf = (x) => h('li', { class: 'dm-small', 'data-germany-facade': x.what === 'facade' ? String(x.extra.bearing) : null, 'data-germany-beside': x.what === 'beside' ? x.extra.name : null, 'data-germany-apart': x.what === 'apart' ? '' : null, 'data-germany-line': ['facade', 'beside', 'apart'].includes(x.what) ? null : x.what, 'data-status': x.status },
+        badge(x.status), ' ', saidOf(x, true), x.text ? [' ', h('q', { lang: 'de', text: x.text })] : null);
       /** @param {any} f */
       const findingOf = (f) => h('div', { class: 'dm-stack-xs', 'data-germany-finding': f.check, 'data-status': f.status },
-        h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('germany.check.' + f.check) + (f.rule ? ' (' + rule(f.rule) + ')' : '') }), badge(f.status)),
+        h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: titleOf(f) }), badge(f.status)),
         f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) }) : null,
         f.lines.length ? h('ul', { class: 'dm-stack-xs' }, f.lines.flatMap((/** @type {any} */ x, /** @type {number} */ i) => { const house = x.extra && x.extra.house; const last = i && (f.lines[i - 1].extra || {}).house; return house && house !== last ? [h('li', { class: 'dm-small', 'data-germany-house': house }, h('strong', { text: house })), lineOf(x)] : [lineOf(x)]; })) : null,
-        f.assume.length ? h('p', { class: 'dm-help dm-xs', text: f.assume.map((/** @type {string} */ a) => t('germany.assume.' + a, { margin: n(germany.MARGIN) + '\u00a0m' })).join(' ') }) : null);
+        f.assume.length ? h('p', { class: 'dm-help dm-xs', text: assumedOf(f) }) : null);
       /** @param {any} r */
       function measuresOf(r) {
         const m = r.measures; const kv = /** @type {any} */ (h('dm-kv', { 'data-germany-measures': '' })); const metres = (/** @type {any} */ v) => (v === null ? t('germany.nothing') : n(v, 2, 2) + '\u00a0m');
@@ -167,9 +177,9 @@
       draw();
       // Without a plan the use of the plot, the heights and the building area are not tried: the list says so and gives no clean bill.
       const memo = memory.of(el, ds, 'germany-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plans.length ? 0 : 1) + (r.othersLeft ? 1 : 0) + (r.housesLeft || (r.housesMay || []).length ? 1 : 0) }), set: (/** @type {any} */ r) => { if (!st.busy) { st.result = r; draw(); } } });
-      idb.getSetting(KEPT + ds.id, null).then((/** @type {any} */ kept) => { if (!kept || touched) return; for (const k of Object.keys(fields)) { /** @type {any} */ (facts)[k] = kept[k] ?? (k === 'zone' ? '' : null); fields[k].value = kept[k] === null || kept[k] === undefined ? '' : String(kept[k]); } }).catch((/** @type {any} */ err) => D.log('germany-check', err));
+      factsOf(ds.id).then((/** @type {any} */ kept) => { if (!kept || touched) return; for (const k of Object.keys(fields)) { /** @type {any} */ (facts)[k] = kept[k] ?? (k === 'zone' ? '' : null); fields[k].value = kept[k] === null || kept[k] === undefined ? '' : String(kept[k]); } }).catch((/** @type {any} */ err) => D.log('germany-check', err));
       return el;
     }
-    return { card, run };
+    return { card, run, saidOf, titleOf, assumedOf, factsOf };
   });
 })();

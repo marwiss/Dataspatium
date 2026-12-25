@@ -110,6 +110,6 @@
       simplify: (ds, a) => geo(ds, 'simplify', given(a, { tolerance: 'tolerance' })),
       terrain_model: (ds, a) => geo(ds, 'terrain', { cell: a.cell || 2, interval: a.interval || '' }),
     };
-    return { RUNS };
+    return { RUNS, told };
   });
 })();
