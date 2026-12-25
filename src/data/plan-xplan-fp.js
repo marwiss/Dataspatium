@@ -135,7 +135,7 @@
         uppgifter: steps.map(([label, key]) => ({ label, value: day(key) })).concat({ label: 'Sachgebiet', value: str(p.sachgebiet) }).filter((x) => x.value) };
       xplan.addPapers(plan, plans[0], sections);
       plan.olast = xplan.unread(features, (f) => READ.test(f.type) && !/^(SO|LP)_(Plan|Bereich)$/.test(f.type));
-      return { plan, rows, plans: plans.length };
+      return { plan, rows, plans: plans.length, sheets: xplan.sheetsOf(plans[0], features, /^(FP_Bereich|\w+_Raster\w+)$/) };
     }
 
     return { read, placeOf, isUse, THEMES, OUTLINE };

@@ -257,18 +257,21 @@
     }
     /**
      * A file checked before any pixel is decoded: a TIFF, with a place, not rotated, in a compression the app reads. Returns what it
-     * says, its box and its system.
-     * @param {File} file
+     * says, its box and its system. `given.place` is where a file without a place of its own lies (its world file's), and `given.crs`
+     * the system of one that names none.
+     * @param {File} file @param {{place?: {origin: number[], res: number[]}|null, crs?: number}} [given]
      */
-    async function check(file) {
+    async function check(file, given = {}) {
       await sniff(file);
       let info;
       try { info = /** @type {RasterInfo} */ (await engines.open(file)); } catch (err) { throw engineError(err, file); }
+      if (!info.georef && given.place) Object.assign(info, given.place, { georef: 'tiepoint', rotated: false, pixelIsPoint: false });
       if (!info.georef) throw fail('nogeo', 'raster.err.nogeo', { name: file.name });
       if (info.rotated) throw fail('rotated', 'raster.err.rotated', { name: file.name });
       if (!COMPRESSIONS.includes(info.compression)) throw fail('compression', 'raster.err.compression', { name: file.name });
       const bbox = /** @type {number[]} */ (extentOf(info));
-      return { info, bbox, crs: crsOf(info, bbox) };
+      const crs = crsOf(info, bbox);
+      return { info, bbox, crs: given.crs && crs.source === 'assumed' ? crsOf(Object.assign({}, info, { geoKeys: { ProjectedCSTypeGeoKey: given.crs } }), bbox) : crs };
     }
     /** A file's row of the table. */
     function rowOf(file, info, crs, fp, resolution, year) {
@@ -345,12 +348,12 @@
      * (Web Mercator itself is drawn as it is), the thumbnail made from the preview, and the original kept when it is at most
      * `limits.keepBytes` and the dataset's originals stay within `limits.totalKeep`.
      * @param {File} file
-     * @param {{side?: number, keptSoFar?: number, keepPixels?: boolean, signal?: AbortSignal, onProgress?: (p: {done: number, total: number}) => void}} [options]
+     * @param {{side?: number, place?: any, crs?: number, keptSoFar?: number, keepPixels?: boolean, signal?: AbortSignal, onProgress?: (p: {done: number, total: number}) => void}} [options]
      * @returns {Promise<{row: any[], meta: RasterFile, files: Array<{name: string, kind: string, type: string, bytes: Uint8Array}>, keptBytes: number, pixels: Uint8ClampedArray|null, level: number}>}
      */
     async function readFile(file, options = {}) {
       const side = options.side || limits.preview;
-      const { info, bbox, crs } = await check(file);
+      const { info, bbox, crs } = await check(file, options);
       const m = mosaicOf(info, bbox, side, file.name);
       const { fp, resolution } = placeOf(info, bbox, crs);
       let warp = null; let bounds = null;
@@ -367,7 +370,7 @@
         }
       }
       let out;
-      try { out = await engines.render(file, { r: m.r, Wm: m.Wm, Hm: m.Hm, display: displayOf(info), warp, keepPixels: !!options.keepPixels, thumb: limits.thumb }, { signal: options.signal, onProgress: options.onProgress }); } catch (err) { throw engineError(err, file); }
+      try { out = await engines.render(file, { r: m.r, Wm: m.Wm, Hm: m.Hm, res: info.res, display: displayOf(info), warp, keepPixels: !!options.keepPixels, thumb: limits.thumb }, { signal: options.signal, onProgress: options.onProgress }); } catch (err) { throw engineError(err, file); }
       // The worker draws the thumbnail too; only without OffscreenCanvas there does the page decode the picture for it.
       let thumb = out.thumb;
       if (!thumb) {
@@ -407,9 +410,10 @@
      * One dataset of the kind raster from the files, read one at a time (`progress({file, index, total})` before each): at most
      * `limits.maxFiles`, the rest left out with `raster.err.many` (code 'many', with the limit); a file that cannot be read is left
      * out with its words and their code, and when none can, the first one's error is thrown.
-     * @param {File[]} list @param {any} [_options] @param {string} [name] @param {Function} [progress]
+     * @param {File[]} list @param {any} [options] `place` and `crs` as for check, and a `source` and an `attribution` of the caller's
+     * @param {string} [name] @param {Function} [progress]
      */
-    async function importFiles(list, _options = {}, name, progress) {
+    async function importFiles(list, options = {}, name, progress) {
       const all = uniqueNames(Array.from(list || []));
       const taken = all.slice(0, limits.maxFiles); const rest = all.slice(limits.maxFiles);
       const skipped = rest.map((f) => ({ name: f.name, code: 'many', max: limits.maxFiles, error: t('raster.err.many', { max: limits.maxFiles, n: rest.length }) }));
@@ -418,7 +422,7 @@
       for (let i = 0; i < taken.length; i++) {
         if (progress) progress({ file: taken[i].name, index: i, total: taken.length });
         try {
-          const item = await readFile(taken[i], { side, keptSoFar: kept });
+          const item = await readFile(taken[i], { side, keptSoFar: kept, place: options.place, crs: options.crs });
           kept += item.keptBytes;
           items.push(item);
         } catch (err) {
@@ -431,8 +435,8 @@
       const credits = Array.from(new Set(items.map((x) => x.row[8]).filter(Boolean)));
       return create({
         name: name || (all.length === 1 ? baseName(all[0].name) : t('import.collection.raster', { n: all.length })),
-        items, attribution: credits.length ? credits.join('; ') : null, license: null, processed: false, skipped,
-        source: { kind: 'files', format: 'raster', files: items.map((x) => ({ name: x.meta.name, size: x.meta.size, type: x.meta.type })), skipped },
+        items, attribution: credits.length ? credits.join('; ') : options.attribution || null, license: null, processed: false, skipped,
+        source: options.source ? Object.assign({ format: 'raster' }, options.source) : { kind: 'files', format: 'raster', files: items.map((x) => ({ name: x.meta.name, size: x.meta.size, type: x.meta.type })), skipped },
       });
     }
     /**
@@ -538,7 +542,7 @@
     }
 
     return {
-      COLUMNS, limits, PERSONAL, COMPRESSIONS, sniff, crsOf, extentOf, footprint, groundResolution, forward, webGrid, controlPoints, displayOf, mosaicOf,
+      COLUMNS, limits, PERSONAL, COMPRESSIONS, sniff, check, crsOf, extentOf, footprint, groundResolution, forward, webGrid, controlPoints, displayOf, mosaicOf,
       boundsOf, preview, readFile, importFiles, create, fromView, geoTiffZip, creditText,
     };
   });

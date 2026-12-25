@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 W, H = 1280, 420
@@ -353,8 +354,25 @@ def write(path, text):
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def wait_for_memory(least=3 << 30):
+    """Waits until the computer has 3 GB of free memory: a browser started with less may bring other work down."""
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ("total", "free", "page_total", "page_free", "virtual_total", "virtual_free", "extended")]
+
+    while True:
+        now = Status(size=ctypes.sizeof(Status))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(now))
+        if now.free >= least:
+            return
+        print(f"{now.free / (1 << 30):.1f} GB free, waiting for 3 GB", flush=True)
+        time.sleep(10)
+
+
 def screenshot(svg, png, width, height):
-    """The drawing as a PNG, through Edge without a window."""
+    """The drawing as a PNG, through Edge without a window, once there is memory for it."""
+    wait_for_memory()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         page = pathlib.Path(tmp) / "page.html"
         page.write_text(f"<!DOCTYPE html><meta charset=utf-8><style>body{{margin:0}}svg{{display:block}}</style>{svg}", encoding="utf-8")

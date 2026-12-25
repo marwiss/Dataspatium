@@ -11903,5 +11903,16 @@
     'map.basemap.topo-de': 'Karte – Deutschland (basemap.de)',
     'map.basemap.topo-de-grey': 'Karte, grau – Deutschland (basemap.de)',
     'map.basemap.topo-he-parcels': 'Liegenschaftskarte – Hessen (ab größerer Zoomstufe)',
+    'plan.xplan.outline.sheet': 'Die Datei enthält nur die Grenze des Plans und keine Flächen oder Linien mit Festsetzungen. Die gescannte Planzeichnung liegt auf der Karte; die Festsetzungen stehen darin und im Text des Plans, den die App nicht gelesen hat.',
+    'plan.sheet.name': '{plan}: {file}',
+    'plan.xplanarchive.left.sheet.noplace': 'gespeichert, aber nicht auf der Karte gezeichnet: Die Datei sagt nicht, wo sie liegt',
+    'plan.xplanarchive.left.sheet.elsewhere': 'gespeichert, aber nicht auf der Karte gezeichnet: Sie liegt nicht beim Plan',
+    'plan.xplanarchive.left.sheet.large': 'gespeichert, aber nicht auf der Karte gezeichnet: Das Bild ist zu groß',
+    'plan.xplanarchive.left.sheet.rotated': 'gespeichert, aber nicht auf der Karte gezeichnet: Das Bild ist gedreht',
+    'plan.xplanarchive.left.sheet.compression': 'gespeichert, aber nicht auf der Karte gezeichnet: Die App liest die Kompression des Bildes nicht',
+    'plan.xplanarchive.left.sheet.unread': 'gespeichert, konnte aber nicht auf der Karte gezeichnet werden',
+    'plan.xplanarchive.left.sheet.many': 'gespeichert, aber nicht auf der Karte gezeichnet: Die App zeichnet höchstens 12 Kartenblätter aus einem Archiv',
+    'mapstart.search.de.tip': 'Städte und Gemeinden in Deutschland, keine Adressen. Der Ortsname wird erst beim Drücken von Suchen an das BKG gesendet.',
+    'mapstart.search.none.places.de': 'Keine Gemeinde beginnt so. Die Suche kennt die Städte und Gemeinden in Deutschland, aber keine Ortsteile und keine Adressen. Diese finden Sie, wenn die Adresssuche unter Internetzugriff in Verwalten eingeschaltet ist.',
   }));
 })();

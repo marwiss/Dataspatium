@@ -174,8 +174,9 @@
       const signal = job.controller.signal;
       const spec = job.msg.spec;
       const { levels, info } = await openFile(job.msg.file);
-      if (!info.res) throw new Error('The file has no place.');
-      const [rx, ry] = info.res;
+      const res = info.res || spec.res;
+      if (!res) throw new Error('The file has no place.');
+      const [rx, ry] = res;
       const level = chooseLevel(levels.map((l) => ({ res: (rx * info.width) / l.width })), spec.r);
       const lv = levels[level]; const image = lv.image;
       const lrx = (rx * info.width) / lv.width; const lry = (ry * info.height) / lv.height;
@@ -388,9 +389,9 @@
     /**
      * The level that fits painted into a mosaic of `Wm` × `Hm` pixels of `r` native units, warped when `warp` holds control points
      * (data/raster controlPoints), and encoded. `display` is data/raster displayOf's; `keepPixels` also gives the RGBA pixels;
-     * `thumb` (a longest side in pixels) also gives a thumbnail when the worker can draw one (`thumb` null otherwise).
+     * `res` is the pixel size of a file that has no place of its own; `thumb` (a longest side in pixels) also gives a thumbnail when the worker can draw one (`thumb` null otherwise).
      * @param {File|Blob} file
-     * @param {{r: number, Wm: number, Hm: number, display: any, warp?: any, keepPixels?: boolean, thumb?: number}} spec
+     * @param {{r: number, Wm: number, Hm: number, res?: number[]|null, display: any, warp?: any, keepPixels?: boolean, thumb?: number}} spec
      * @param {{signal?: AbortSignal, onProgress?: (p: {done: number, total: number}) => void}} [options]
      * @returns {Promise<{blob: Blob, width: number, height: number, empty: number, stretch: {min: number, max: number}|null, level: number, pixels?: Uint8ClampedArray|null, thumb: {bytes: Uint8Array, type: string, width: number, height: number}|null}>}
      */
