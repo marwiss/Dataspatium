@@ -177,12 +177,13 @@
      * Draws one storey's plan into an element and gives the view's handle.
      * @param {HTMLElement} el an element with a size
      * @param {{name: string, elevation: number|null, frame: any, axes: any[], outlines: any[]}} storey one storey of data/ifc-step's `plan`
-     * @param {{onSelect?: (id: number|null, how?: {whole: boolean, part: boolean, of?: {i: number, n: number}|null}) => void, onHandle?: (id: number, end: string) => void, onEdit?: (id: number) => boolean, below?: {axes?: any[], outlines?: any[]}, north?: {turn: number, tip: string}|null, northUp?: boolean, onNorth?: () => void, paper?: boolean, stop?: () => boolean}} [options] paper: squares of a metre under an empty storey; onSelect: the
+     * @param {{onSelect?: (id: number|null, how?: {whole: boolean, part: boolean, of?: {i: number, n: number}|null}) => void, onHandle?: (id: number, end: string) => void, onEdit?: (id: number) => boolean, below?: {axes?: any[], outlines?: any[]}, north?: {turn: number, tip: string}|null, within?: [number, number[], (number[]|null)?], northUp?: boolean, onNorth?: () => void, paper?: boolean, stop?: () => boolean}} [options] paper: squares of a metre under an empty storey; onSelect: the
      *   element chosen by a click, `whole` when a part chosen was clicked again and its whole chosen, `part` when the one clicked is a
      *   part of a whole, `of` {i, n} when n elements lie under the click and Tab steps to the next (#7); onHandle: a click on
      *   a handle at an end of the one element chosen (G7), which the tools take to move that end; below: another storey's axes and
      *   outlines in this storey's plane, drawn faintly, snapped to and fitted to while this one has nothing of its own; onEdit: a
      *   double click on the one element chosen, or Enter with it chosen (Redigera form, F604 a), true when its holder took it;
+     *   within: what setWithin takes, so that the first picture is of the one opened alone (P-2682);
      *   north, northUp, onNorth: see setNorth, and what a press on the north arrow does; stop: true when the view is not wanted any
      *   more (another storey chosen), which ends the drawing, done in turns (P-893), with null
      */
@@ -654,8 +655,8 @@
       /** Where the view stood when the whole storey was last fitted into it; '' when something else has been chosen to be in view. */
       let fitted = ''; /** Whether it was the drawings under an empty storey. */ let byDrawing = false; /** Whether it was the lines a tool shows on a storey with nothing at all. */ let byLines = false; /** Whether what stands round the storey was asked for too. */ let wide = false; /** The view's width then. */ let fittedWidth = 0;
       const stands = () => String([view.getCenter(), view.getResolution(), view.getRotation()]);
-      /** Fits the view to the elements given, or to the whole storey when none of them is drawn in it. @param {Array<number>} [ids] */
-      function fit(ids, around = false) {
+      /** Fits the view to the elements given, or to the whole storey when none of them is drawn in it. @param {Array<number>} [ids] @param {boolean} [around] @param {boolean} [later] the caller draws it, in a turn of its own (P-2682) */
+      function fit(ids, around = false, later = false) {
         const only = ids && ids.length ? new Set(ids) : null;
         const extentOf = (wanted) => {
           const ext = ol.extent.createEmpty();
@@ -689,7 +690,7 @@
           if (room && show(room[0]) > show(room[1])) show(room[1]); else if (room) show(room[0]);
         }
         fitted = only ? '' : stands(); wide = !only && around; fittedWidth = (map.getSize() || [0])[0];
-        map.renderSync();
+        if (!later) map.renderSync();
       }
       /** A tool in hand whose next click is meant for a place on the screen: the pointer is over the plan, or it has begun something there. */
       let over = false; let begun = false; const drawsHere = () => !!tool && (over || begun);
@@ -703,7 +704,8 @@
       // The first picture is a turn of its own, and until the view is whole no press on it goes to anyone.
       el.style.pointerEvents = 'none';
       await turns.next();
-      if (!stopped()) { fit(); await turns.next(); }
+      if (options.within) setWithin(...options.within);
+      if (!stopped()) { fit(undefined, false, true); await turns.next(); if (!stopped() && map.getTargetElement()) map.renderSync(); await turns.next(); }
       el.style.pointerEvents = '';
       if (stopped()) { map.setTarget(null); return null; }
 
