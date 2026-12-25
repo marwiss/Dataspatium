@@ -96,6 +96,28 @@
     return 'ok';
   }, 60000);
 
+  test('model surfaces: a colour map with one colour is laid only where the engine has not drawn that colour (P-2457)', async (assert) => {
+    const { surfaces } = await load(); const ifc = D.require('engines/ifc');
+    /** The fixture with one colour in each map: the styled square's as given, the two without a style blue. @param {string} colour @param {string} [clear] */
+    const textOf = (colour, clear = '$') => fixture.ifc().replace(/(IFCINDEXEDCOLOURMAP\(#\d+,)([^,]+)(,#(\d+)),\(1,2\)\)/g, (_all, head, _clear, list) => `${head}${clear}${list},(2,2))`).replace(/IFCCOLOURRGBLIST\(\(\(1\.,0\.,0\.\),\(0\.,0\.,1\.\)\)\)/, `IFCCOLOURRGBLIST(((1.,0.,0.),(${colour})))`);
+    const idOf = (/** @type {string} */ text, /** @type {string} */ name) => Number((new RegExp(`#(\\d+)=IFCBUILDINGELEMENTPROXY\\('[^']*',\\$,'${name}'`).exec(text) || [])[1]);
+    const drawn = (/** @type {any} */ m, /** @type {number} */ id) => { const out = []; for (let i = 0; i < m.ranges.length; i += 4) if (m.ranges[i] === id) out.push(m.batches[m.ranges[i + 1]].color.map(r2).join() + ' x' + m.ranges[i + 3] / 3); return out; };
+    const same = textOf('0.2,0.4,0.6'); const got = await surfaces.read(bytesOf(same)); const ids = got.elements.map((/** @type {any} */ e) => e.id);
+    assert.ok(!ids.includes(idOf(same, 'Colour map')) && ids.includes(idOf(same, 'Polygons')) && ids.includes(idOf(same, 'Shared')), 'the map that says what the style says is not laid');
+    const other = await surfaces.read(bytesOf(textOf('0.2,0.4,0.5'))); const clear = await surfaces.read(bytesOf(textOf('0.2,0.4,0.6', '0.5')));
+    for (const x of [other, clear]) assert.ok(x.elements.some((/** @type {any} */ e) => e.id === idOf(same, 'Colour map')), 'another colour, and another opacity, is');
+    const had = await ifc.engine();
+    try {
+      for (const name of ['ifclite', 'web-ifc']) {
+        await ifc.setEngine(name); let raw = /** @type {any} */ (null); let before = /** @type {any[]} */ ([]);
+        const m = await surfaces.meshed(bytesOf(same), null, async (b) => { raw = await ifc.meshes(b); before = raw.batches.slice(); return raw; });
+        assert.deepEqual(['Colour map', 'Polygons', 'Shared'].map((n) => drawn(m, idOf(same, n))), [[PLAIN + ' x2'], [BLUE + ' x4'], [BLUE + ' x2']], name);
+        const kept = before.filter((b) => b.color.map(r2).join() === BLUE); assert.equal(kept.length > 0 && kept.every((b) => m.batches.includes(b)), name === 'ifclite', name + ': the engine\'s own triangles stay where it knows the map');
+      }
+    } finally { await ifc.setEngine(had); }
+    return 'ok';
+  }, 60000);
+
   test('model surfaces: a photo on a surface is kept without where it was taken, and the review before sharing names it and can leave it out', async (assert) => {
     const { files, surfaces } = await load(); await D.ensure(['dela']); const share = D.require('data/share-scan'); const exif = D.require('data/exif'); const datasets = D.require('data/datasets'); const made = [];
     try {

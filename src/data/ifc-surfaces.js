@@ -110,19 +110,19 @@
       var loopsOf = function (face) { return refs(args(face)[0]).map(function (b) { var l = ref(args(b)[0]); return type(l) === 'IFCPOLYLOOP' ? refs(args(l)[0]).map(point).filter(Boolean) : []; }); };
       if (one) return numbered(one.id, one.holder);
 
-      // The colours of a B-rep's faces: the styled items whose item is a face.
-      var styled = new Map();
+      // The colours of a B-rep's faces: the styled items whose item is a face. And those of the face sets that have a colour map too.
+      var styled = new Map(); var ownColor = new Map(); var mapped = new Set((by.IFCINDEXEDCOLOURMAP || []).map(function (j) { return ref(argsOf(f, j)[0]); }));
       (by.IFCSTYLEDITEM || []).forEach(function (j) {
-        var a = argsOf(f, j); var item = ref(a[0]); var n = type(item);
-        if (n !== 'IFCFACE' && n !== 'IFCFACESURFACE') return;
+        var a = argsOf(f, j); var item = ref(a[0]); var n = type(item); var set = mapped.has(item);
+        if (!set && n !== 'IFCFACE' && n !== 'IFCFACESURFACE') return;
         var todo = refs(a[1]);
         while (todo.length) {
           var id = todo.shift(); var t = type(id); var x = args(id);
           if (t === 'IFCPRESENTATIONSTYLEASSIGNMENT') todo = refs(x[0]).concat(todo);
           else if (t === 'IFCSURFACESTYLE') todo = refs(x[2]).concat(todo);
           else if (t === 'IFCSURFACESTYLESHADING' || t === 'IFCSURFACESTYLERENDERING') {
-            var c = args(ref(x[0]));
-            styled.set(item, looks.push({ color: [num(c[1], 0.8), num(c[2], 0.8), num(c[3], 0.8), 1 - num(x[1], 0)] }) - 1);
+            var c = args(ref(x[0])); var color = [num(c[1], 0.8), num(c[2], 0.8), num(c[3], 0.8), 1 - num(x[1], 0)];
+            if (set) ownColor.set(item, color); else styled.set(item, looks.push({ color: color }) - 1);
             break;
           }
         }
@@ -185,9 +185,13 @@
         return { id: id, count: count, points: new Float64Array(pts), loops: new Uint32Array(loops), faces: new Uint32Array(starts), look: new Uint32Array(no) };
       }
       (by.IFCINDEXEDCOLOURMAP || []).forEach(function (j) {
-        var a = argsOf(f, j); var item = ref(a[0]); var set = faceSet(item); var colours = args(ref(a[2]))[0];
+        var a = argsOf(f, j); var item = ref(a[0]); var colours = args(ref(a[2]))[0]; var alpha = Math.min(1, Math.max(0, num(a[1], 1)));
+        // Some programs write a map with one colour, the item's own, on every body: the engine has drawn it so already. Laid once more
+        // face by face a house of 80 MB took ten minutes to be shown (P-2457).
+        var no = a[3]; var own = ownColor.get(item); var only = own && Array.isArray(colours) && Array.isArray(no) && no.length && no.every(function (x) { return x === no[0]; }) ? colours[no[0] - 1] : null;
+        if (only && own.every(function (v, k) { return Math.abs(v - (k < 3 ? num(only[k], 0.8) : alpha)) < 0.002; })) return;
+        var set = faceSet(item);
         if (!set || !Array.isArray(colours) || !Array.isArray(a[3])) { unread++; return; }
-        var alpha = Math.min(1, Math.max(0, num(a[1], 1)));
         var first = looks.length;
         colours.forEach(function (c) { looks.push({ color: [num(c[0], 0.8), num(c[1], 0.8), num(c[2], 0.8), alpha] }); });
         var list = [];
