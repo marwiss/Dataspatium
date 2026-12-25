@@ -26570,6 +26570,7 @@
     'changes.draft.remove.tip': 'Tar bort utkastets steg utan att röra modellen',
     'changes.draft.remove.confirm': 'Ta bort utkastet med {n} steg? Stegen går inte att få tillbaka. Modellen ändras inte.',
     'changes.draft.remove.confirm.one': 'Ta bort utkastet med {n} steg? Steget går inte att få tillbaka. Modellen ändras inte.',
+    'changes.approve.again': 'Ändringarna är inte godkända: stegen ändrades eller öppnades på nytt medan de prövades. Se över dem och tryck Godkänn igen.',
     'changes.draft.failed': 'Stegen i Ändringar kunde inte sparas i webbläsaren ({error}). De försvinner om sidan stängs eller laddas om. Godkänn dem, eller gör plats i webbläsarens lagring.',
     'changes.ifc': 'I IFC: {classes}',
     'changes.ifc.nothing': 'inga nya objekt',

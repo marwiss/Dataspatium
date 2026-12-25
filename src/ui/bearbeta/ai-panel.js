@@ -102,7 +102,15 @@
         /** The model's file has changed since the steps were made, while they stood here (P-594); a preview on the new file settles it. */
         s.moved = false;
         let gone = false;
-        const newKeeper = () => drafts.keeper(options.datasetId, (words) => { s.unsaved = words; if (words) log(t('changes.draft.failed', { error: words }), 'error'); if (!gone && options.changesApart) replace(changesEl, renderChanges()); });
+        /** Ändringar drawn anew, though never between the press and the release on one of its buttons: a button that is gone by the release gets no click (P-2603). */
+        let holding = false; let owed = false;
+        function drawChanges() { if (holding) { owed = true; return; } owed = false; replace(changesEl, renderChanges()); }
+        changesEl.addEventListener('pointerdown', (e) => {
+          if (holding || !(/** @type {Element} */ (e.target).closest('button'))) return;
+          holding = true; const ends = ['pointerup', 'pointercancel', 'dragend'];
+          const free = () => { for (const x of ends) document.removeEventListener(x, free, true); setTimeout(() => { holding = false; if (owed && !gone) drawChanges(); }, 40); }; for (const x of ends) document.addEventListener(x, free, true);
+        });
+        const newKeeper = () => drafts.keeper(options.datasetId, (words) => { s.unsaved = words; if (words) log(t('changes.draft.failed', { error: words }), 'error'); if (!gone && options.changesApart) drawChanges(); });
         let keeper = options.drafts ? newKeeper() : null;
         // The file changed by something else than these steps' approval: another program, an undo, a new version from the server, another tab (P-638).
         let movedTimer = 0;
@@ -992,7 +1000,9 @@
           const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview; const own = ownSteps();
           if (!seen) await previewNow();
           const now = markOf(s.changeset);
-          if (gone || !s.preview || now.cs !== cs || now.last !== last || s.changeset.ops.length !== n || (!seen && !own)) return;
+          // The panel was closed or drawn into a new one, or a step came, while they were tried: the press was for what is not there any more, and that is said (P-2603).
+          if (gone || now.cs !== cs || now.last !== last || s.changeset.ops.length !== n) { overlays.toast.show(t('changes.approve.again'), { kind: 'warn', timeout: 9000 }); return; }
+          if (!s.preview || (!seen && !own)) return;
           await approveNow();
         }
         /**
@@ -1230,7 +1240,7 @@
             s.exchanges.length > 1 ? h('p', { class: 'dm-help dm-xs', text: t('ai.history', { n: String(s.exchanges.length) }) }) : null,
             talk.said(s) && !s.busy ? h('div', { class: 'dm-row' }, basic.button({ label: t('ai.clear'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('ai.clear.hint'), 'data-ai-clear': '', onClick: clearTalk })) : null);
           renderSteps();
-          if (options.changesApart) replace(changesEl, renderChanges());
+          if (options.changesApart) drawChanges();
           const asked = s.questionBox ? s.questionBox.q : null;
           if (asked && asked !== shownQuestion) aiRun.reveal(el);
           shownQuestion = asked;

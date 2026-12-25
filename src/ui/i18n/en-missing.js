@@ -10,7 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'mode.rita': 'Draw',
     'mode.rita.desc': 'Change the form of a building model, a drawing, a plan or a map layer.',
     'shell.sheet.close': 'Close the panel',
     'shell.textsize': 'Text size',
@@ -19839,6 +19838,7 @@
     'changes.draft.remove.tip': 'Removes the draft\'s steps without touching the model',
     'changes.draft.remove.confirm': 'Remove the draft with {n} steps? The steps cannot be brought back. The model does not change.',
     'changes.draft.remove.confirm.one': 'Remove the draft with {n} step? The step cannot be brought back. The model does not change.',
+    'changes.approve.again': 'The changes are not approved: the steps changed or were opened anew while they were tried. Look them over and press Approve again.',
     'changes.draft.failed': 'The steps in Changes could not be saved in the browser ({error}). They are lost if the page is closed or reloaded. Approve them, or free some of the browser\'s storage.',
     'changes.ifc': 'In IFC: {classes}',
     'changes.ifc.nothing': 'no new objects',
@@ -26394,7 +26394,6 @@
     'apifile.drop.hint': 'or click to choose a JSON file',
     'boundaries.lead': 'Simplified municipal and regional boundaries for thematic maps ship with the app: Sweden (SCB, CC0), Denmark (DAGI), Norway (Kartverket, CC BY 4.0) and Finland (Statistics Finland, CC BY 4.0). Nothing is fetched from the internet.',
     'boundaries.right': 'The boundaries become a dataset with a code, a name and a geometry in longitude and latitude (WGS 84). Join it to your statistics by the code and show it on a map in Visualise.',
-    'examples.title': 'Example data',
     'examples.hint': 'Open data to try the app with',
     'examples.lead': 'Small open datasets that ship with the app, so that you can try the modes without files of your own. The comprehensive plan, the detailed plan and the house lie in the same place in Lomma. Each example says where it comes from and under which licence. Nothing is fetched from the internet.',
     'examples.attribution': 'Credit and changes',

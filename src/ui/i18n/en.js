@@ -26548,6 +26548,7 @@
     'changes.draft.remove.tip': 'Removes the draft\'s steps without touching the model',
     'changes.draft.remove.confirm': 'Remove the draft with {n} steps? The steps cannot be brought back. The model does not change.',
     'changes.draft.remove.confirm.one': 'Remove the draft with {n} step? The step cannot be brought back. The model does not change.',
+    'changes.approve.again': 'The changes are not approved: the steps changed or were opened anew while they were tried. Look them over and press Approve again.',
     'changes.draft.failed': 'The steps in Changes could not be saved in the browser ({error}). They are lost if the page is closed or reloaded. Approve them, or free some of the browser\'s storage.',
     'changes.ifc': 'In IFC: {classes}',
     'changes.ifc.nothing': 'no new objects',

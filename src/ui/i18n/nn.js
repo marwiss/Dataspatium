@@ -13,6 +13,8 @@
     'app.version': 'Versjon {version}',
     'mode.inhamta': 'Hent',
     'mode.hantera': 'Handter',
+    'mode.rita': 'Teikn',
+    'examples.title': 'Eksempeldata',
     'mode.bearbeta': 'Bearbeid',
     'mode.kontrollera': 'Kontroller',
     'mode.analysera': 'Analyser',
