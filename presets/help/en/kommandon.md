@@ -1028,3 +1028,116 @@ For the kinds: `model`.
 - `ok` (number, may be left out): the deviation that is accepted (mm).
 - `reach` (number, may be left out): how far from the surface a point counts (mm).
 - `few` (whole number, may be left out): the least points a section of a table is judged by.
+
+### check.native
+
+Looks for what the model writes in a way of its own where IFC has a place (Native IFC).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.basics
+
+Tries the basic facts: header, coordinate system, names, room numbers, own sets and units (Basic requirements).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.classes
+
+Tries the IFC classes: proxies, USERDEFINED without a name, elements without a type and outside the structure (IFC classes).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.topology
+
+Tries whether the walls close the storeys: rooms, loose ends and external walls per direction (Topology).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.georef
+
+Tries where the model and its linked models lie on the map and what other programs may read differently (Georeferencing).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.naming
+
+Tries the names against the workspace's own naming rules (Naming rules).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.designations
+
+Tries the reference designations and the names of the installations: form, doubles and elements without one (Designations and systems).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.federated
+
+Tries the model against other models: the same GlobalId, the same part twice, storeys, schema, place and grid (Duplicates between models).
+
+For the kinds: `model`.
+
+- `against` (list): the other models, by id or name.
+- `overlap` (number, may be left out): how much of the larger part the other must cover to be the same (percent).
+
+### check.plan
+
+Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### check.comprehensive_plan
+
+Tries a comprehensive plan: themes, content, the county board's statement, the catalogue, the links to the text and the rules (The comprehensive plan's check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### check.layers
+
+Tries the geometries of map layers: empty, broken, crossing themselves, doubles and layers without a coordinate system (The map layers' check).
+
+For the kinds: `layers`.
+
+No arguments.
+
+### check.graph
+
+Tries the graph: edges without a node, nodes without edges, ids twice and nodes that look alike (The graph's check).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### check.document
+
+Tries whether the documents' pages have text or need OCR (The documents' check).
+
+For the kinds: `document`.
+
+No arguments.
+
+### check.images
+
+Tries whether the pictures have a place and a time (The pictures' check).
+
+For the kinds: `images`.
+
+No arguments.

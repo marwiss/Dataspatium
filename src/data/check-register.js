@@ -226,6 +226,160 @@
       "parameters": {"type": "object", "properties": {"cloud": {"type": "string", "description": "the point cloud or the table of points, a dataset by id or name"}, "line": {"type": ["string", "null"], "description": "the line by its name or GlobalId; left out, the first"}, "of": {"type": ["string", "null"], "enum": ["road", "all"], "description": "what is held against the points: the road's layers or every part"}, "left": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "the width to the left of the line (m)"}, "right": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "the width to the right of the line (m)"}, "length": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "a section's length (m)"}, "ok": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "the deviation that is accepted (mm)"}, "reach": {"type": ["number", "null"], "minimum": 1, "maximum": 5000, "description": "how far from the surface a point counts (mm)"}, "few": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "the least points a section of a table is judged by"}}, "required": ["cloud", "line", "of", "left", "right", "length", "ok", "reach", "few"], "additionalProperties": false},
       "arguments_sv": {"cloud": "punktmolnet eller tabellen med punkter, en datamängd med id eller namn", "line": "linjen med namn eller GlobalId; utelämnad den första", "of": "vad som jämförs med punkterna: vägens lager eller alla delar", "left": "bredden till vänster om linjen (m)", "right": "bredden till höger om linjen (m)", "length": "sektionens längd (m)", "ok": "avvikelsen som godtas (mm)", "reach": "hur långt från ytan en punkt räknas (mm)", "few": "det minsta antal punkter som en sektion ur en tabell bedöms av"},
       "example": {"cloud": "Skanning", "length": 20}
+    },
+    {
+      "address": "check.native",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:native"],
+      "summary": {"sv": "Letar det som modellen skriver på ett eget sätt där IFC har en plats (Native IFC).", "en": "Looks for what the model writes in a way of its own where IFC has a place (Native IFC)."},
+      "description": "Proposes nothing: the steps that mend it stay in the card.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.basics",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:basics"],
+      "summary": {"sv": "Prövar grunduppgifterna: filhuvud, koordinatsystem, namn, rumsnummer, egna uppsättningar och enheter (Grunduppgifter).", "en": "Tries the basic facts: header, coordinate system, names, room numbers, own sets and units (Basic requirements)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.classes",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:classes"],
+      "summary": {"sv": "Prövar IFC-klasserna: proxyelement, USERDEFINED utan namn, element utan typ och utanför strukturen (IFC-klasser).", "en": "Tries the IFC classes: proxies, USERDEFINED without a name, elements without a type and outside the structure (IFC classes)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.topology",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:topology"],
+      "summary": {"sv": "Prövar om väggarna sluter våningarna: rum, lösa ändar och ytterväggar per väderstreck (Topologi).", "en": "Tries whether the walls close the storeys: rooms, loose ends and external walls per direction (Topology)."},
+      "description": "Each storey is a check; the rows are the loose wall ends.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.georef",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:georef"],
+      "summary": {"sv": "Prövar var modellen och de länkade modellerna ligger på kartan och vad andra program kan läsa olika (Georeferering).", "en": "Tries where the model and its linked models lie on the map and what other programs may read differently (Georeferencing)."},
+      "description": "Each file is a check. Moves nothing.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.naming",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:naming"],
+      "summary": {"sv": "Prövar namnen mot arbetsytans egna namnregler (Namnregler).", "en": "Tries the names against the workspace's own naming rules (Naming rules)."},
+      "description": "Each rule is a check. The rules are made on the card or read from a file there.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.designations",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:designations"],
+      "summary": {"sv": "Prövar referensbeteckningarna och installationernas namn: form, dubbletter och element utan beteckning (Beteckningar och system).", "en": "Tries the reference designations and the names of the installations: form, doubles and elements without one (Designations and systems)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.federated",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:federated"],
+      "summary": {"sv": "Prövar modellen mot andra modeller: samma GlobalId, samma del två gånger, våningar, schema, läge och rutnät (Dubbletter mellan modeller).", "en": "Tries the model against other models: the same GlobalId, the same part twice, storeys, schema, place and grid (Duplicates between models)."},
+      "description": "The rows have both sides of each finding.",
+      "parameters": {"type": "object", "properties": {"against": {"type": "array", "items": {"type": "string"}, "description": "the other models, by id or name"}, "overlap": {"type": ["number", "null"], "minimum": 50, "maximum": 100, "description": "how much of the larger part the other must cover to be the same (percent)"}}, "required": ["against", "overlap"], "additionalProperties": false},
+      "arguments_sv": {"against": "de andra modellerna, med id eller namn", "overlap": "hur mycket av den större delen den andra måste täcka för att vara samma (procent)"},
+      "example": {"against": ["Konstruktion"], "overlap": 80}
+    },
+    {
+      "address": "check.plan",
+      "for": ["plan"],
+      "needs": [],
+      "covers": ["kind-check:plan-catalog", "kind-check:plan-structure"],
+      "summary": {"sv": "Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).", "en": "Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.comprehensive_plan",
+      "for": ["plan"],
+      "needs": [],
+      "covers": ["kind-check:op-themes", "kind-check:op-content", "kind-check:op-statement", "kind-check:op-catalog", "kind-check:op-sections", "kind-check:op-rules"],
+      "summary": {"sv": "Prövar översiktsplanen: teman, innehåll, länsstyrelsens yttrande, ÖP-katalogen, kopplingen till texten och reglerna (Översiktsplanens kontroll).", "en": "Tries a comprehensive plan: themes, content, the county board's statement, the catalogue, the links to the text and the rules (The comprehensive plan's check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.layers",
+      "for": ["layers"],
+      "needs": [],
+      "covers": ["kind-check:layers-geometry"],
+      "summary": {"sv": "Prövar kartlagrens geometrier: tomma, trasiga, självkorsande, dubbletter och lager utan koordinatsystem (Kartlagrens kontroll).", "en": "Tries the geometries of map layers: empty, broken, crossing themselves, doubles and layers without a coordinate system (The map layers' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.graph",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["kind-check:graph-graph"],
+      "summary": {"sv": "Prövar grafen: kanter utan nod, noder utan kanter, id två gånger och noder som liknar varandra (Grafens kontroll).", "en": "Tries the graph: edges without a node, nodes without edges, ids twice and nodes that look alike (The graph's check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.document",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["kind-check:document-text"],
+      "summary": {"sv": "Prövar om dokumentens sidor har text eller behöver läsas med OCR (Dokumentens kontroll).", "en": "Tries whether the documents' pages have text or need OCR (The documents' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.images",
+      "for": ["images"],
+      "needs": [],
+      "covers": ["kind-check:images-pictures"],
+      "summary": {"sv": "Prövar om bilderna har plats och tid (Bildernas kontroll).", "en": "Tries whether the pictures have a place and a time (The pictures' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
     }
   ]
 }

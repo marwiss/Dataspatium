@@ -39,6 +39,34 @@
       return { columns: o.table ? o.table.columns : COLUMNS, rows: o.table ? o.table.rows : rows, total: o.table ? 0 : found.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0), summary: o.summary || '',
         checks: r.checks.map((/** @type {any} */ c) => ({ id: c.id, title: title(c.id), severity: c.severity, status: c.status, count: c.count })), untried, notes: o.notes || [] };
     }
+    /**
+     * An answer of checks made here, each {id, title, severity, status, count, rows: [[class, name, guid, id, what was found]]}: a check that was
+     * not tried has the status `unread`, and its reason in `o.untried`. @param {any[]} checks @param {{summary?: string, notes?: any[], untried?: any[], table?: any}} [o]
+     */
+    function plainly(checks, o = {}) {
+      const rows = checks.flatMap((c) => (c.rows || []).map((/** @type {any[]} */ r) => [c.id, c.title, c.severity, ...r]));
+      return { columns: o.table ? o.table.columns : COLUMNS, rows: o.table ? o.table.rows : rows, total: checks.reduce((n, c) => n + (['fail', 'warn', 'info'].includes(c.status) ? c.count : 0), 0), summary: o.summary || '',
+        checks: checks.map((c) => ({ id: c.id, title: c.title, severity: c.severity, status: c.status, count: c.count })), untried: o.untried || [], notes: o.notes || [] };
+    }
+    /** Findings that say that something could not be tried, and those that only say what it was tried against. */
+    const NOT_TRIED = /^(op\.(rules\.untried|sections\.(none|no))|plan\.(force\.unsure|status\.empty)|graph\.alike\.untried)$/; const SAID = /^op\.(catalog\.version|sections\.(later|origin)$)/;
+    /** The checks of a kind that is no table or model (data/kind-checks) as an answer. @param {any} ds @param {string} checker @param {any[]} [untried] */
+    async function kindly(ds, checker, untried = []) {
+      const sections = await need('data/kind-checks').run(ds, checker); const checks = /** @type {any[]} */ ([]); const notes = /** @type {string[]} */ ([]); const seen = new Map();
+      for (const f of sections.flatMap((/** @type {any} */ s) => s.findings)) {
+        const key = f.key.replace('kindcheck.', ''); const said = t(f.key, Object.fromEntries(Object.entries(f.params).map(([k, v]) => [k, typeof v === 'number' && k !== 'n' ? fmt(v, 2) : v]))); if (SAID.test(key)) { notes.push(said); continue; }
+        const base = key + (f.params.rule ? ' ' + f.params.rule : ''); const times = (seen.get(base) || 0) + 1; seen.set(base, times); const id = times > 1 ? `${base} ${times}` : base; const no = NOT_TRIED.test(key);
+        if (no && key === 'op.rules.untried' && !f.params.rules) continue; if (no) untried.push(left('unread', said, [id]));
+        const law = (f.requirements || []).join(', '); const bad = !no && f.status !== 'ok';
+        checks.push({ id, title: said, severity: f.status === 'fail' ? 'major' : f.status === 'warn' ? 'minor' : 'info', status: no ? 'unread' : f.status === 'ok' ? 'pass' : f.status, count: bad ? f.count || 1 : 0,
+          rows: !bad ? [] : f.objects.length ? f.objects.map((/** @type {any} */ o) => [null, o.label, null, o.objektid || o.id || null, law]) : [[null, null, null, null, law]] });
+      }
+      return { sections, answer: plainly(checks, { notes, untried, summary: ds.name }) };
+    }
+    /** The counts of a report the wheel makes ({count, examples}) as checks. @param {any} r @param {string[]} keys @param {string} prefix @param {(x: any) => string} said @param {boolean} [bare] nothing to try */
+    const counted = (r, keys, prefix, said, bare = false) => keys.map((k) => { const c = r[k] || { count: 0, examples: [] }; const n = Number(c.count) || 0; return { id: k, title: t(prefix + k), severity: 'minor', status: n ? 'warn' : bare || !r[k] ? 'unread' : 'pass', count: n, rows: (c.examples || []).map((/** @type {any} */ x) => [x.ifc_class, x.name, x.guid, x.id, said(x)]) }; });
+    /** What a check left as `unread` was not tried for. @param {any[]} checks @param {string} reason */
+    const bareOf = (checks, reason) => { const ids = checks.filter((c) => c.status === 'unread').map((c) => c.id); return ids.length ? [left('absent', reason, ids)] : []; };
     /** The arguments given, by the names the module has for them, each times its factor. @param {any} args @param {Record<string, string|[string, number]>} names */
     function given(args, names) {
       const out = /** @type {Record<string, any>} */ ({});
@@ -161,7 +189,82 @@
         return listed('linedev', r, { table: m.tableOf(r), untried: [r.checks.some((/** @type {any} */ c) => c.id === 'L02' && c.count) ? left('points', t('linedev.L02'), ['L01']) : null, r.table && r.table.left ? left('rows', t('linedev.unread', { n: r.table.left })) : null].filter(Boolean),
           summary: t('linedev.summary', { line: r.line.name, n: fmt(r.sections.length), used: fmt(r.used), points: fmt(r.points), s: fmt(r.seconds, 1) }), notes: [r.of !== r.choices.of ? t('linedev.nolayers') : ''] });
       },
+      async native(ds) {
+        const r = await need('data/ifc-ops').nativeReportOf(ds.id); const key = 'kontrollera.native.'; const checks = counted(r, need('ui/modes/kontrollera').NATIVE_CHECKS, key, (x) => [x.found || '', x.native ? '→ ' + x.native : ''].filter(Boolean).join(' '));
+        const notes = checks.flatMap((c) => { const x = r[c.id] || {}; return [x.unplaced ? t(`${key}${c.id}.unplaced`, { n: fmt(x.unplaced) }) : '', x.spaces ? t(key + 'structure.spaces', { n: fmt(x.spaces) }) : '', x.header ? t(key + 'people.header', { n: fmt(x.header) }) : '']; });
+        return plainly(checks, { summary: ds.name, notes, untried: bareOf(checks, t('commands.check.unread', { list: checks.filter((c) => c.status === 'unread').map((c) => c.title).join(' · ') })) });
+      },
+      async classes(ds) {
+        const r = await need('data/ifc-ops').classReportOf(ds.id); const bare = r.elements === 0;
+        const checks = counted(r, need('ui/modes/kontrollera').CLASS_CHECKS, 'kontrollera.classes.', (x) => (x.type ? `${x.predefined_type} / ${x.type.ifc_class} ${x.type.predefined_type}` : (x.type_classes || []).length ? '→ ' + x.type_classes.join(', ') : x.object_type || ''), bare);
+        return plainly(checks, { summary: t('kontrollera.classes.summary', { n: fmt(r.elements), schema: String(r.schema || '') }), untried: bareOf(checks, t('modelquality.state.empty')) });
+      },
+      async basics(ds) {
+        const r = await need('data/ifc-ops').basicsOf(ds.id); const key = 'kontrollera.basics.'; const notes = /** @type {string[]} */ ([]);
+        const checks = need('ui/modes/kontrollera').BASICS_CHECKS.map((/** @type {string} */ id) => {
+          const c = (r.checks || []).find((/** @type {any} */ x) => x && x.key === id); const facts = c ? Object.entries(c.facts || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined) : [];
+          if (facts.length) notes.push(`${t(key + id)}: ${facts.map(([k, v]) => `${t(key + 'fact.' + k)} ${v}`).join(' · ')}`);
+          const no = !c || (id === 'rooms' && (c.facts || {}).spaces === 0); const faults = no ? [] : c.faults || []; // No room is nothing to try, not a requirement met.
+          return { id, title: t(key + id), severity: c && c.status === 'fail' ? 'major' : 'minor', status: no ? 'unread' : c.status === 'ok' ? 'pass' : c.status, count: faults.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + (Number(f.count) || 1), 0),
+            rows: faults.flatMap((/** @type {any} */ f) => { const said = t(`${key}fault.${f.code}`, { n: Number(f.count) || 0 }); return (f.examples && f.examples.length ? f.examples : [null]).map((/** @type {any} */ x) => [null, x === null ? null : String(x), null, null, said]); }) };
+        });
+        return plainly(checks, { summary: t(key + 'summary', { schema: String(r.schema || '') }), notes, untried: bareOf(checks, t('modelquality.state.empty')) });
+      },
+      async topology(ds) {
+        const key = 'kontrollera.topology.'; const got = (await need('data/ifc-ops').topologyOf(ds.id)).filter((/** @type {any} */ s) => s && (s.walls || s.unread)); if (!got.length) return { absent: t(key + 'none') };
+        const { FACINGS } = need('ui/modes/kontrollera'); const names = t(key + 'facings').split(','); const notes = /** @type {string[]} */ ([]); const untried = /** @type {any[]} */ ([]);
+        const checks = got.map((/** @type {any} */ s, /** @type {number} */ i) => {
+          const id = String(i + 1); const title = String(s.storey || id); const ends = s.dangles || []; const out = FACINGS.map((/** @type {string} */ f, /** @type {number} */ k) => [names[k], (s.external || []).filter((/** @type {any} */ w) => w.facing === f).length]).filter((/** @type {any[]} */ x) => x[1]);
+          if (out.length) notes.push(t('commands.check.facings', { name: title, list: out.map((/** @type {any[]} */ x) => x.join(' ')).join(' · ') })); if (s.unread) untried.push(left('unread', t('commands.check.storey', { name: title, n: Number(s.unread) }), [id]));
+          return { id, title: `${title}: ${t(key + 'rooms')} ${(s.rooms || []).length}`, severity: 'minor', status: !s.walls ? 'unread' : s.closed ? 'pass' : 'fail', count: s.closed ? 0 : Math.max(1, ends.length), rows: s.closed ? [] : ends.length ? ends.map((/** @type {any} */ p) => ['IfcBuildingStorey', title, null, null, `${t(key + 'dangles')} (${fmt(p[0], 2)}; ${fmt(p[1], 2)})`]) : [['IfcBuildingStorey', title, null, null, t(key + 'open')]] };
+        });
+        return plainly(checks, { summary: ds.name, untried, notes: notes.concat([t(key + 'north.' + (['map', 'true_north'].includes(got[0].north) ? got[0].north : 'model'))]) });
+      },
+      async georef(ds) {
+        const { words } = need('ui/bearbeta/georef-section'); const draw = need('viz/model-draw'); const bounds = await draw.meshesOf(ds.id).then((/** @type {any} */ m) => (m.elements ? draw.boundsOf(m) : null)).catch((/** @type {any} */ err) => { D.log('check-runs', err); return null; });
+        const got = await need('data/model-links').georefOf(ds.id, { bounds, extents: true }); if (!got) return { absent: t('model.err.nofile') }; const notes = /** @type {string[]} */ ([]);
+        const checks = [{ slot: 0, name: ds.name, d: got.host, c: null }].concat(got.links.map((/** @type {any} */ l, /** @type {number} */ i) => ({ slot: l.slot, name: l.name, d: l.diagnosis, c: got.compare.links[i] }))).map((f) => {
+          const n = words.deviations(f.d, f.c); const list = f.d.findings.filter((/** @type {any} */ x) => x.level !== 'info'); const stands = f.c ? words.standing(f.c, ds.name) : null; if (f.c) notes.push(`${f.name}: ${words.sentence(f.d)}`); if (stands) notes.push(`${f.name}: ${stands.textContent}`);
+          return { id: String(f.slot), title: f.name, severity: list.some((/** @type {any} */ x) => x.level === 'error') ? 'major' : 'minor', status: n ? 'fail' : 'pass', count: n, rows: !n ? [] : list.map((/** @type {any} */ x) => ['IfcProject', f.name, null, null, x.code === 'no_map_conversion' || x.code.startsWith('map_in_') ? words.sentence(f.d) : words.told(x)]).concat(f.c && f.c.level === 'warn' && f.c.state !== 'mixed' && stands ? [['IfcProject', f.name, null, null, stands.textContent]] : []) };
+        });
+        return plainly(checks, { summary: words.sentence(got.host), notes, untried: bounds ? [] : [left('form', t('commands.check.extent', { name: ds.name }), ['0'])] });
+      },
+      async naming(ds) {
+        const found = await need('data/naming').run(ds.id); if (!found.length) return { absent: t('commands.check.none.rules') }; const { words } = need('ui/kinds/naming-card'); const untried = /** @type {any[]} */ ([]);
+        const checks = found.map((/** @type {any} */ x, /** @type {number} */ i) => {
+          const id = String(i + 1); const title = words(x.rule); const no = x.slow || !x.tried; if (no) untried.push(left(x.slow ? 'slow' : 'absent', `${title}: ${t(x.slow ? 'naming.slow.hint' : 'naming.untried')}`, [id])); const named = new Set(x.examples.map((/** @type {any} */ e) => e.id));
+          return { id, title, severity: 'minor', status: no ? 'unread' : x.count ? 'fail' : 'pass', count: no ? 0 : x.count, rows: no ? [] : x.examples.map((/** @type {any} */ e) => [e.typ, e.value || null, e.guid, e.id, e.why === 'empty' ? t('naming.empty') : t('naming.why.' + e.why)]).concat(x.ids.filter((/** @type {any} */ n) => !named.has(n)).map((/** @type {any} */ n) => [null, null, null, n, null])) };
+        });
+        return plainly(checks, { summary: ds.name, untried });
+      },
+      async designations(ds) {
+        const r = await need('data/designations').read(ds.id); const key = 'designations.'; const tried = r.used || r.invalid.length > 0; if (!tried && !r.names) return { absent: t(key + 'summary.none') };
+        const of = (/** @type {any} */ e, /** @type {string} */ said) => [e.typ, e.namn, e.guid, e.id, said]; const missing = r.systems.flatMap((/** @type {any} */ s) => s.missing.map((/** @type {any} */ e) => of(e, s.name)));
+        const check = (/** @type {string} */ id, /** @type {string} */ title, /** @type {any[][]} */ rows, /** @type {boolean} */ ok = tried, count = rows.length) => ({ id, title, severity: 'minor', status: !ok ? 'unread' : count ? 'fail' : 'pass', count: ok ? count : 0, rows: ok ? rows : [] });
+        const checks = [check('invalid', t(key + 'invalid'), r.invalid.map((/** @type {any} */ x) => of(x.element, x.tag))), check('duplicates', t(key + 'duplicates'), r.duplicates.flatMap((/** @type {any} */ x) => x.elements.map((/** @type {any} */ e) => of(e, x.designation)))), check('missing', t('commands.check.undesignated'), missing, r.used && r.systems.length > 0)];
+        const n = r.names; if (n) checks.push(check('tags', t(key + 'names.title') + ': ' + t('commands.check.sametag'), n.duplicates.flatMap((/** @type {any} */ x) => x.elements.map((/** @type {any} */ e) => of(e, x.tag))), true), check('unnamed', t(key + 'names.title') + ': ' + t(key + 'names.none'), n.systems.concat(n.types).filter((/** @type {any} */ x) => !x.name).map((/** @type {any} */ x) => [x.cls, null, null, x.id, null]), true));
+        return plainly(checks, { summary: t(key + (r.used ? r.findings ? 'summary.findings' : 'summary.ok' : 'summary.none'), { n: r.findings || r.designations.length }), untried: bareOf(checks, t(r.used ? 'commands.check.none.systems' : key + 'summary.none')),
+          notes: [r.other ? t(key + 'other', { n: r.other }) : '', n && n.several ? t(key + 'names.several', { n: n.several }) : '', n && n.outside ? t(key + 'names.outside', { n: n.outside }) : '', n && n.untyped ? t(key + 'names.untyped', { n: n.untyped }) : ''] });
+      },
+      async federated(ds, args) {
+        const m = need('analysis/federated'); const ids = [ds.id]; for (const ref of args.against) ids.push((await other(ref, (d) => d.id !== ds.id && d.kind === 'model')).id); const r = await m.run({ datasetIds: ids, threshold: args.overlap ? args.overlap / 100 : undefined });
+        // Fewer than two models with a shape leave nothing to try the parts against (G499).
+        const bare = r.models.filter((/** @type {any} */ x) => x.elements).length < 2; const key = 'kontrollera.federated.'; const checks = m.KINDS.map((/** @type {string} */ k) => ({ id: k, title: t(key + 'check.' + k), severity: k === 'guid' ? 'major' : 'minor', status: r.counts[k] ? 'fail' : bare ? 'unread' : 'pass', count: r.counts[k] || 0 }));
+        return plainly(checks, { table: m.tableOf(r), summary: t(key + 'note', { n: fmt(r.models.reduce((/** @type {number} */ n, /** @type {any} */ x) => n + (x.elements || 0), 0)), models: fmt(r.models.length), pairs: fmt(r.pairs), s: fmt(r.seconds) }), untried: bareOf(checks, t('modelquality.state.empty')).concat(r.missing ? [left('form', t(key + 'missing', { n: r.missing }), ['element'])] : []), notes: [r.shared ? t(key + 'shared', { n: r.shared }) : ''] });
+      },
+      async plan(ds) {
+        if (ds.plan && ds.plan.slag === 'oversiktsplan') return { absent: t('commands.check.none.detailplan') }; const abroad = !!(ds.plan && ds.plan.land && ds.plan.land !== 'SE'); const { sections, answer } = await kindly(ds, 'plan', abroad ? [left('abroad', t('commands.check.abroad'))] : []);
+        if (!abroad && !sections.some((/** @type {any} */ s) => s.id === 'catalog')) answer.untried.push(left('catalog', t('commands.check.catalog'))); return answer;
+      },
+      async comprehensive_plan(ds) {
+        if (!ds.plan || ds.plan.slag !== 'oversiktsplan') return { absent: t('commands.check.none.comprehensiveplan') }; const abroad = !!(ds.plan.land && ds.plan.land !== 'SE'); const { sections, answer } = await kindly(ds, 'plan', abroad ? [left('abroad', t('commands.check.abroad'))] : []);
+        if (!abroad && !sections.some((/** @type {any} */ s) => s.id === 'catalog')) answer.untried.push(left('catalog', t('commands.check.catalog'))); return answer;
+      },
+      layers: async (ds) => (await kindly(ds, 'layers')).answer,
+      graph: async (ds) => (await kindly(ds, 'graph')).answer,
+      document: async (ds) => (await kindly(ds, 'document')).answer,
+      images: async (ds) => (await kindly(ds, 'images')).answer,
     };
-    return { RUNS, listed, given, one, other, lineBy, COLUMNS };
+    return { RUNS, listed, plainly, given, one, other, lineBy, COLUMNS };
   });
 })();

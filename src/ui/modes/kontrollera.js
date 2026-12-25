@@ -973,6 +973,6 @@
 
       return { id: 'kontrollera', activate, deactivate, get photo() { return photo; } };
     }
-    return { createMode, checkTable, AUTO_ROWS };
+    return { createMode, checkTable, AUTO_ROWS, FACINGS, CLASS_CHECKS, NATIVE_CHECKS, BASICS_CHECKS };
   });
 })();

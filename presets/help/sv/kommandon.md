@@ -1028,3 +1028,116 @@ För slagen: `model`.
 - `ok` (tal, får utelämnas): avvikelsen som godtas (mm).
 - `reach` (tal, får utelämnas): hur långt från ytan en punkt räknas (mm).
 - `few` (heltal, får utelämnas): det minsta antal punkter som en sektion ur en tabell bedöms av.
+
+### check.native
+
+Letar det som modellen skriver på ett eget sätt där IFC har en plats (Native IFC).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.basics
+
+Prövar grunduppgifterna: filhuvud, koordinatsystem, namn, rumsnummer, egna uppsättningar och enheter (Grunduppgifter).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.classes
+
+Prövar IFC-klasserna: proxyelement, USERDEFINED utan namn, element utan typ och utanför strukturen (IFC-klasser).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.topology
+
+Prövar om väggarna sluter våningarna: rum, lösa ändar och ytterväggar per väderstreck (Topologi).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.georef
+
+Prövar var modellen och de länkade modellerna ligger på kartan och vad andra program kan läsa olika (Georeferering).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.naming
+
+Prövar namnen mot arbetsytans egna namnregler (Namnregler).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.designations
+
+Prövar referensbeteckningarna och installationernas namn: form, dubbletter och element utan beteckning (Beteckningar och system).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.federated
+
+Prövar modellen mot andra modeller: samma GlobalId, samma del två gånger, våningar, schema, läge och rutnät (Dubbletter mellan modeller).
+
+För slagen: `model`.
+
+- `against` (lista): de andra modellerna, med id eller namn.
+- `overlap` (tal, får utelämnas): hur mycket av den större delen den andra måste täcka för att vara samma (procent).
+
+### check.plan
+
+Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### check.comprehensive_plan
+
+Prövar översiktsplanen: teman, innehåll, länsstyrelsens yttrande, ÖP-katalogen, kopplingen till texten och reglerna (Översiktsplanens kontroll).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### check.layers
+
+Prövar kartlagrens geometrier: tomma, trasiga, självkorsande, dubbletter och lager utan koordinatsystem (Kartlagrens kontroll).
+
+För slagen: `layers`.
+
+Inga argument.
+
+### check.graph
+
+Prövar grafen: kanter utan nod, noder utan kanter, id två gånger och noder som liknar varandra (Grafens kontroll).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### check.document
+
+Prövar om dokumentens sidor har text eller behöver läsas med OCR (Dokumentens kontroll).
+
+För slagen: `document`.
+
+Inga argument.
+
+### check.images
+
+Prövar om bilderna har plats och tid (Bildernas kontroll).
+
+För slagen: `images`.
+
+Inga argument.
