@@ -68,7 +68,8 @@
       const touch = async (/** @type {number[]} */ p) => { const v = await waitFor(view, 60000, 'the 3D view'); await point(v.renderer.domElement, v.screenOf(p), undefined, FINGER); };
       const box = view().boundsIfc([await idOf('F C')]); const middle = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
       await choose('array'); await field('[data-model-tools-array-count]', '2'); await touch(middle); await touch([6.4, -2, 0]); await touch([11.4, -2, 0]); assert.equal(said(), ''); n = await more(n, 'the row with a finger in 3D');
-      await approve();
+      // What is taken away is asked about at the approval.
+      const done = approve(); const ask = await Promise.race([done, waitFor(() => Array.from(document.querySelectorAll('dialog[open]')).find((d) => d.querySelector('dm-button[variant="danger"]')), 300000, 'the question of what is removed')]); assert.ok(ask, 'the approval asks first'); yes(/** @type {any} */ (ask).querySelector('.dm-dialog-body')); await done;
 
       const st = (await step.plan((await model.original(id)).bytes)).storeys[0]; const windows = st.fills.filter((/** @type {any} */ f) => /^F /.test(f.name)); const at = (/** @type {any} */ f) => [f.origin[0] + Math.cos(f.angle) * f.width / 2, f.origin[1] + Math.sin(f.angle) * f.width / 2];
       const along = windows.filter((/** @type {any} */ f) => Math.abs(at(f)[1]) < 0.3 && at(f)[0] < 15).map((/** @type {any} */ f) => Math.round(at(f)[0] * 10) / 10).sort((/** @type {number} */ x, /** @type {number} */ y) => x - y);
