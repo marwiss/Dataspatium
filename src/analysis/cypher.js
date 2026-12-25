@@ -544,6 +544,8 @@
      * @returns {Array<{title: string, query: string}>}
      */
     function ready(meta) {
+      // The graph of an IFC file has the parts of types as nodes too, marked since P-2637: how many building elements there are is asked without them.
+      if (meta && meta.graph && meta.graph.ifcGraph && meta.graph.ifcGraph.typeParts !== undefined) return [{ title: 'built', query: 'MATCH (n:IfcElement)\nWHERE n.part_of_type IS NULL AND NOT n.ifc_class STARTS WITH \'IfcOpening\'\nRETURN n.ifc_class AS class, count(*) AS elements\nORDER BY elements DESC' }];
       const x = meta && meta.kind === 'ifcx' ? meta.ifcx : null;
       if (!x || x.left) return [];
       const q = [

@@ -28,7 +28,8 @@
      * The tables of an IFC file, delivered chunk by chunk so that a large model never sits in the page twice.
      * @param {Uint8Array} bytes
      * @param {{onRows: (table: 'elements'|'properties'|'quantities'|'entities', rows: any[][]) => Promise<void>, onProgress?: (share: number) => void,
-     *   onGroups?: (rows: {properties: any[][], quantities: any[][]}) => void}} options onGroups the groups' and the ports' own properties and quantities
+     *   onGroups?: (rows: {properties: any[][], quantities: any[][]}) => void, onTypeParts?: (list: Array<[number, number]>) => void}} options onGroups the groups' and the ports' own properties and quantities;
+     *   onTypeParts the parts of types that stand nowhere, each with its type
      * @returns {Promise<any>} the summary
      */
     async function tables(bytes, options) {
@@ -38,6 +39,7 @@
       try {
         const head = await own.call({ type: 'tables', bytes: copy }, options.onProgress, [copy]);
         if (options.onGroups) options.onGroups(head.grouped);
+        if (options.onTypeParts && head.typeParts.length) options.onTypeParts(head.typeParts);
         for (;;) {
           const part = await own.call({ type: 'next' });
           if (part.done) break;

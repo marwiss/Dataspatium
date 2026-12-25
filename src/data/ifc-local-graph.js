@@ -50,7 +50,7 @@
       const g = toGraph(made, { modelId, fileName: file.name || '' });
       const meta = await graph.createGraphDataset({ name: options.name || file.name || datasetId, graph: g,
         description: D.t('ifcgraph.local.description'), source: { kind: 'derived', from: datasetId, format: 'ifc-graph', schema: made.fileSchema },
-        meta: { ifcGraph: { modelId, schema: made.fileSchema, formVersion: FORM_VERSION, skipped: made.skipped, unknown: made.unknown } } });
+        meta: { ifcGraph: { modelId, schema: made.fileSchema, formVersion: FORM_VERSION, skipped: made.skipped, unknown: made.unknown, typeParts: made.nodes.filter((n) => n.props.part_of_type !== undefined).length } } });
       return { meta, nodes: made.nodes.length, edges: made.edges.length, skipped: made.skipped, schema: made.fileSchema };
     }
     return { FORM_VERSION, toGraph, build };

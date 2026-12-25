@@ -450,7 +450,7 @@
       }
       /** A property as a row of the inspector; in an IFC5 model by its own name, with what the file says in the tip. @param {string} k @param {any} v @param {string[]} among */
       function said(k, v, among) {
-        if (!ds || ds.kind !== 'ifcx') return { label: k, value: typeof v === 'object' ? JSON.stringify(v) : String(v) };
+        if (!ds || ds.kind !== 'ifcx') return { label: graph.propLabel(k), value: typeof v === 'object' ? JSON.stringify(v) : String(v) };
         const words = D.require('ui/bearbeta/ifcx-words'); const label = words.nameOf(k, among);
         return { label, value: words.valueOf(v), tip: words.rawOf(k, v, label) };
       }

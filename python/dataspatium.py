@@ -1932,7 +1932,8 @@ def _ifc_material_name(mat):
 def _ifc_items(model, ifc_class, elements):
     if elements is not None:
         return list(elements)
-    return list(model.by_type(str(ifc_class or "IfcElement")))
+    gone = _ifc_placeholders(model)
+    return [e for e in model.by_type(str(ifc_class or "IfcElement")) if e.id() not in gone]
 
 
 def dm_ifc_elements(model, ifc_class="IfcElement", elements=None):
@@ -2135,7 +2136,8 @@ def dm_ifc_select(model, query):
         raise DataspatiumError(_msg("ifc.select.at", rest) if rest else _msg("ifc.select.end", text[-20:])) from None
     except lark.exceptions.LarkError:
         raise DataspatiumError(_msg("ifc.select.at", str(query)[:20])) from None
-    return dm_ifc_elements(m, elements=found)
+    gone = _ifc_placeholders(m)
+    return dm_ifc_elements(m, elements=[e for e in found if e.id() not in gone])
 
 
 def dm_ifc_set(model, df, key="guid"):
@@ -5753,8 +5755,9 @@ def _ifc_native_more(model, add, bucket):
     unused = [t for t in model.by_type("IfcTypeProduct") if t.id() not in declared and not el.get_types(t)]
     for t in unused:
         add(leftovers, t, found="IfcRelDefinesByType = ()", native="purge_unused")
+    placeholders = _ifc_placeholders(model)
     for e in model.by_type("IfcElement"):
-        if e.Representation is None and not e.is_a("IfcFeatureElement") and not getattr(e, "IsDecomposedBy", None):
+        if e.id() not in placeholders and e.Representation is None and not e.is_a("IfcFeatureElement") and not getattr(e, "IsDecomposedBy", None):
             add(leftovers, e, found="Representation = $")
     orphans = 0  # ports without element and relationships without objects, which purge_unused removes too (core 1.36.0)
     if model.schema != "IFC2X3":
