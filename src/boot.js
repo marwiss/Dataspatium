@@ -594,7 +594,7 @@
       'src/data/ids-lint.js',
       'src/data/bsdd-ids.js', 'src/data/standard-words.js', 'src/data/requirement-sheet.js',
       'src/data/loin.js',
-      'src/data/loin-matrix.js',
+      'src/data/loin-matrix.js', 'src/data/loin-standards.js',
       'src/data/delivery-plan.js',
     ] },
     // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is (with its code lists and its DCAT
@@ -1431,6 +1431,7 @@
       'src/analysis/buried-pipes.js',
       'src/ui/kinds/profile-view.js', 'src/ui/kinds/buried-card.js',
       'src/docgen/model-quality.js',
+      'src/data/loin-model.js', 'src/ui/kinds/loin-card.js',
       'src/ui/kinds/quality-cards.js',
       'src/ui/kinds/requirement-sheet-card.js', 'src/ui/kinds/handover-cards.js',
       'src/data/ifc-needed.js',
@@ -1801,7 +1802,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1145';
+  const BUILD = 'dataspatium-0.1.1-20261225-1206';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

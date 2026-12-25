@@ -770,6 +770,7 @@
       } },
       { name: 'p740-byggnadsanalys', async run() { const ds = await s.house(); D.shell.store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'building' } }); await D.shell.activate('analysera'); await wait(6000); await shot('analysera'); } },
       { name: 'p740-loin', take: ['loin', 'loin: the need of an IDS file'] },
+      { name: 'p2657-loin-krav', take: ['loin-krav', 'loin card: a requirement'] },
       { name: 'p740-versionskontroller', take: ['version-checks', 'version checks: the card'] },
       { name: 'p1231-kontrollista', async run() {
         const ds = await s.house(); await s.mode('kontrollera', ds, 'health'); for (const id of ['health', 'design', 'rooms']) q(`[data-check-row="${id}"] [data-part="box"]`).click();
