@@ -39948,5 +39948,9 @@
     'energy.x.means.judge': '{what} har {value} i medeltal, högst {limit}. Det behöver bedömas, för modellen säger inte allt: vilka golv som ligger mot mark eller ouppvärmda rum, vilka dörrar som är av glas eller väggarnas nettoyta.',
     'ruledate.none': 'Appen har inga regler inlagda för ett ärende från {day}.',
     'ruledate.chosen': '{name} är vald under Regler och normer i Hantera och används oavsett datum.',
+    'map.basemap.ortho-he': 'Ortofoto – Hessen',
+    'map.basemap.topo-de': 'Karta – Tyskland (basemap.de)',
+    'map.basemap.topo-de-grey': 'Karta, grå – Tyskland (basemap.de)',
+    'map.basemap.topo-he-parcels': 'Fastighetskarta – Hessen (syns när du zoomar in)',
   }));
 })();

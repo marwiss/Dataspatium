@@ -59,9 +59,11 @@
 
   test('orthophoto: the presets parse and carry an open licence, an attribution, a source in Web Mercator and, where a key is asked, its parameter and sign-up page', async (assert) => {
     const list = await orthophotos.list();
-    assert.deepEqual(list.map((b) => b.id), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey'], 'Denmark, Finland, Iceland and Sweden, and Sweden\'s topographic map in two looks');
+    assert.deepEqual(list.map((b) => b.id), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey', 'ortho-he', 'topo-de', 'topo-de-grey', 'topo-he-parcels'], 'Denmark, Finland, Iceland, Germany with Hesse, and Sweden, and Sweden\'s topographic map in two looks');
     for (const b of list) {
-      assert.ok(/^CC (BY 4\.0|0)/.test(b.license.name) && b.license.url.startsWith('https://creativecommons.org/'), b.id + ': an open licence: ' + b.license.name);
+      // Hesse's act lets anyone use its geodata for any purpose, without a licence to name (HVGG § 18).
+      const act = /-he(-|$)/.test(b.id) && b.license.name === 'HVGG § 18' && b.license.url.startsWith('https://www.rv.hessenrecht.hessen.de/');
+      assert.ok(act || (/^CC (BY 4\.0|0)/.test(b.license.name) && b.license.url.startsWith('https://creativecommons.org/')), b.id + ': an open licence: ' + b.license.name);
       assert.ok(b.attribution.includes(b.publisher), b.id + ': the attribution names the provider: ' + b.attribution);
       // Sweden's are read from Lantmäteriet's files per view (tests/orthophoto-cog.test.js, tests/topo-map.test.js), not from tiles.
       const files = b.service === 'gpkg' ? b.gpkg.connector === 'lantmateriet-stac' && /^https:\/\//.test(b.gpkg.items) : !!b.stac && b.stac.connector === 'lantmateriet-stac' && /^https:\/\//.test(b.stac.search);
@@ -179,9 +181,11 @@
     try {
       await withConsent(() => { throw new Error('the consent must not be asked'); }, async (asked) => {
         const values = async (where) => (await choice.options(where)).map((o) => o.value);
-        assert.deepEqual(await values(), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey'], 'all in Web Mercator');
+        assert.deepEqual(await values(), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey', 'ortho-he', 'topo-de', 'topo-de-grey', 'topo-he-parcels'], 'all in Web Mercator');
+        assert.deepEqual(await values({ box: { minX: 8.64, minY: 49.86, maxX: 8.66, maxY: 49.88 } }), ['ortho-he', 'topo-de', 'topo-de-grey', 'topo-he-parcels'], 'Darmstadt');
+        assert.deepEqual(await values({ box: { minX: 13.35, minY: 52.5, maxX: 13.4, maxY: 52.55 } }), ['topo-de', 'topo-de-grey'], 'Berlin: not Hesse\'s');
         assert.deepEqual(await values({ grid: 3057 }), ['ortho-is'], 'ISN93');
-        assert.deepEqual(await values({ grid: 25832 }), ['ortho-dk'], 'UTM 32N');
+        assert.deepEqual(await values({ grid: 25832 }), ['ortho-dk', 'ortho-he', 'topo-he-parcels'], 'UTM 32N');
         assert.deepEqual(await values({ grid: 3006 }), ['ortho-se', 'topo-se', 'topo-se-grey'], 'Sweden\'s in SWEREF 99 TM');
         assert.deepEqual(await values({ box: { minX: 12.5, minY: 55.6, maxX: 12.6, maxY: 55.7 } }), ['ortho-dk'], 'a place in Copenhagen: not Sweden\'s, by its outline');
         assert.deepEqual(await values({ box: { minX: 18.0, minY: 59.3, maxX: 18.1, maxY: 59.4 } }), ['ortho-se', 'topo-se', 'topo-se-grey'], 'Stockholm');
@@ -271,7 +275,7 @@
       shell.store.set({ openChartId: chartId });
       shell.activate('visualisera');
       const side = await waitFor(() => { const s = root.querySelector('[data-map-basemap]'); return s && values(s).includes('ortho-is') ? s : null; }, 8000, 'the choice in Visualisera');
-      assert.deepEqual(values(side), ['none', 'osm', 'ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey', 'custom', 'wms', 'tiles'], 'Visualisera: the orthophotos and the topographic maps after OpenStreetMap');
+      assert.deepEqual(values(side), ['none', 'osm', 'ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey', 'ortho-he', 'topo-de', 'topo-de-grey', 'topo-he-parcels', 'custom', 'wms', 'tiles'], 'Visualisera: the orthophotos and the topographic maps after OpenStreetMap');
       return 'ok';
     } finally {
       if (chartId) await charts.remove(chartId).catch(() => {});

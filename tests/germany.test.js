@@ -125,4 +125,32 @@
     } finally { await dates.setDay(ds.id, ''); await D.require('data/datasets').remove(ds.id, { permanent: true }).catch(() => {}); }
     return 'ok';
   }), 60000);
+
+  test('germany: its maps need no key and are asked for with the host named; Hesse\'s parcels are asked for with the latitude first and come as areas', async (assert) => {
+    await D.ensure(['api', 'maps', 'import']); const photos = D.require('viz/orthophotos'); const by = Object.fromEntries((await photos.list()).filter((/** @type {any} */ b) => b.country === 'DE').map((/** @type {any} */ b) => [b.id, b]));
+    assert.deepEqual(Object.keys(by), ['ortho-he', 'topo-de', 'topo-de-grey', 'topo-he-parcels']); assert.ok(Object.values(by).every((b) => !b.key && photos.ready(b) && !photos.isView(b)));
+    const el = document.createElement('div'); el.style.cssText = 'position:absolute; left:-10000px; width:600px; height:400px;'; document.body.appendChild(el);
+    try {
+      const made = /** @type {any[]} */ ([]); const tileFactory = (/** @type {string} */ url, /** @type {any} */ opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
+      for (const id of Object.keys(by)) { const hd = await D.require('viz/ol-map').create(el, { kind: 'map', map: { layers: [], basemap: id } }, { tileFactory }); hd.finalize(); }
+      assert.deepEqual(made.map((m) => new URL(m.url).host), ['www.gds-srv.hessen.de', 'sgx.geodatenzentrum.de', 'sgx.geodatenzentrum.de', 'www.gds-srv.hessen.de']);
+      assert.ok(/\{z\}\/\{y\}\/\{x\}\.png$/.test(made[1].url) && made[0].opts.layers === 'he_dop_rgb' && made[3].opts.layers === 'he_alk' && made[1].opts.attribution.includes('BKG') && made[3].opts.attribution.includes('HVGG'), JSON.stringify(made));
+    } finally { el.remove(); }
+    const serviceOf = D.require('ui/consent-dialog').serviceOf; assert.deepEqual(['sgx.geodatenzentrum.de', 'www.gds.hessen.de', 'hessen.de.example.org'].map(serviceOf), ['BKG', 'Hessen', 'hessen.de.example.org']);
+    const list = JSON.parse(await D.assets.loadText('presets/geodata/services.json')).services.filter((/** @type {any} */ s) => s.country === 'DE');
+    assert.deepEqual(list.map((/** @type {any} */ s) => [s.id, s.kind, !!s.key, !!(s.about.sv && s.about.en)]), [['bkg-vg250', 'wfs', false, true], ['hessen-alkis', 'wfs', false, true]]);
+    // The service as Hesse's answers, with a made-up parcel: GML only, its systems EPSG's, the positions with the latitude first.
+    const caps = '<?xml version="1.0"?><wfs:WFS_Capabilities xmlns:ows="http://www.opengis.net/ows/1.1" xmlns:wfs="http://www.opengis.net/wfs/2.0" version="2.0.0"><ows:OperationsMetadata><ows:Operation name="GetFeature"><ows:Parameter name="outputFormat"><ows:AllowedValues><ows:Value>text/xml; subtype=gml/3.1.1</ows:Value><ows:Value>text/xml; subtype=gml/3.2.1</ows:Value></ows:AllowedValues></ows:Parameter></ows:Operation></ows:OperationsMetadata><wfs:FeatureTypeList><wfs:FeatureType><wfs:Name>ave:Flurstueck</wfs:Name><wfs:Title>Flurstueck</wfs:Title><wfs:DefaultCRS>urn:ogc:def:crs:EPSG::25832</wfs:DefaultCRS><wfs:OtherCRS>urn:ogc:def:crs:EPSG::4326</wfs:OtherCRS></wfs:FeatureType></wfs:FeatureTypeList></wfs:WFS_Capabilities>';
+    const parcel = '<?xml version="1.0"?><wfs:FeatureCollection numberReturned="1" numberMatched="unknown" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0"><wfs:member><Flurstueck gml:id="X1"><gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:X1</gml:identifier><flstkennz>069999001000010002__</flstkennz><gemeinde>Musterstadt</gemeinde><flstnrzae>1</flstnrzae><aktualit>2020-01-01Z</aktualit><geometrie><gml:MultiSurface gml:id="g0" srsName="urn:ogc:def:crs:EPSG::4326" srsDimension="2"><gml:surfaceMember><gml:Polygon gml:id="g1"><gml:exterior><gml:LinearRing><gml:posList>49.868 8.650 49.868 8.651 49.869 8.651 49.869 8.650 49.868 8.650</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></geometrie></Flurstueck></wfs:member></wfs:FeatureCollection>';
+    const name = 'tests/germany/ave'; const asked = /** @type {string[]} */ ([]); const geodata = D.require('api/families/geodata'); const connectors = D.require('api/connectors'); let id = '';
+    D.net.virtual(name, (/** @type {string} */ url) => { asked.push(url); return Promise.resolve({ kind: 'text', data: new URL(url).searchParams.get('request') === 'GetCapabilities' ? caps : parcel }); });
+    try {
+      const r = await geodata.createConnector('wfs', { baseUrl: 'dataspatium-asset://' + name }); id = r.connector.id; assert.equal(r.discoveryError, null); asked.length = 0;
+      const table = await D.require('api/runner').fetchTable(r.connector, r.connector.endpoints[0], { bbox: '8.65,49.868,8.652,49.869' });
+      assert.equal(new URL(asked[0]).searchParams.get('bbox'), '49.868,8.65,49.869,8.652,urn:ogc:def:crs:EPSG::4326', 'the latitude first, in the system the server names');
+      const row = Object.fromEntries(table.columns.map((/** @type {string} */ c, /** @type {number} */ i) => [c, table.rows[0][i]])); const shape = Object.values(row).map(String).find((v) => /coordinates/.test(v));
+      assert.ok(row.gemeinde === 'Musterstadt' && shape && Math.abs(JSON.parse(shape).coordinates.flat(3)[0] - 8.65) < 1e-6, JSON.stringify(row));
+    } finally { if (id) await connectors.remove(id).catch(() => {}); D.net.unvirtual(name); }
+    return 'ok';
+  }, 60000);
 })();

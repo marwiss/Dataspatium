@@ -39926,5 +39926,9 @@
     'energy.x.means.judge': '{what} have {value} on average, at most {limit}. It needs judging, for the model does not say everything: which floors lie against the ground or unheated rooms, which doors are of glass or the net area of the walls.',
     'ruledate.none': 'The app has no rules for a case from {day}.',
     'ruledate.chosen': '{name} is chosen under Rules and standards in Manage and is used whatever the date.',
+    'map.basemap.ortho-he': 'Orthophoto – Hesse',
+    'map.basemap.topo-de': 'Map – Germany (basemap.de)',
+    'map.basemap.topo-de-grey': 'Map, grey – Germany (basemap.de)',
+    'map.basemap.topo-he-parcels': 'Cadastral map – Hesse (shows when you zoom in)',
   }));
 })();
