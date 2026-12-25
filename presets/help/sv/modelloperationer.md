@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.111.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.112.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -198,6 +198,8 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`edit_surface_layer`](#editsurfacelayer) | Ger ett lager som följer en yta, som i en korsning, en annan yta på plats, med GlobalId, egenskaper och helhet kvar. | ändrar | – |
 | [`create_annotation`](#createannotation) | Skriver in punkter eller en yta som berättar något, till exempel inmätta punkter eller ytan ett fordon sveper över (IfcAnnotation). | skapar | en |
 | [`fill_wall_opening`](#fillwallopening) | Sätter igen en öppning i en vägg med en ny väggbit, eller visar väggbiten som sågas ut för öppningen. | skapar | en |
+| [`create_action_request`](#createactionrequest) | Skriver vad någon har bett om, som ett fel som anmälts i ett rum (IfcActionRequest). | skapar | en |
+| [`create_project_order`](#createprojectorder) | Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder). | skapar | en |
 
 ## create_storeys_and_grid
 
@@ -985,7 +987,7 @@ Gränser: `text_length` 200 tecken.
 
 Lägger till en uppgift eller en milstolpe i en tidplan, med dagar och de uppgifter den följer (IfcTask).
 
-Argument: `schedule` (heltal | text | null), `parent` (heltal | text | null), `name` (text), `identification` (text | null), `description` (text | null), `predefined_type` (text | null), `milestone` (sant eller falskt | null), `start` (text | null), `finish` (text | null), `duration` (heltal | null), `worktime` (sant eller falskt | null), `after` (lista med heltal | text | null).
+Argument: `schedule` (heltal | text | null), `parent` (heltal | text | null), `name` (text), `identification` (text | null), `description` (text | null), `predefined_type` (text | null), `milestone` (sant eller falskt | null), `start` (text | null), `finish` (text | null), `duration` (heltal | null), `worktime` (sant eller falskt | null), `after` (lista med heltal | text | null), `procedures` (lista med text | null).
 
 Gränser: `text_length` 200 tecken, `max_ids` 500, `max_days` 36500.
 
@@ -1662,6 +1664,22 @@ Sätter igen en öppning i en vägg med en ny väggbit, eller visar väggbiten s
 Argument: `id` (heltal | text), `status` (text), `type` (heltal | text | null), `load_bearing` (sant eller falskt | null), `name` (text | null).
 
 Gränser: `text_length` 200 tecken.
+
+## create_action_request
+
+Skriver vad någon har bett om, som ett fel som anmälts i ett rum (IfcActionRequest).
+
+Argument: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (lista med heltal | text | null).
+
+Gränser: `text_length` 200 tecken, `entity_text_length` 10000 tecken, `max_ids` 500.
+
+## create_project_order
+
+Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder).
+
+Argument: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (lista med heltal | text | null), `requests` (lista med heltal | text | null), `tasks` (lista med heltal | text | null).
+
+Gränser: `text_length` 200 tecken, `entity_text_length` 10000 tecken, `max_ids` 500.
 
 ## manage_changeset
 

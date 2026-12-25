@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.111.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.112.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -198,6 +198,8 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`edit_surface_layer`](#editsurfacelayer) | Give a layer under a surface of triangles another surface in place, keeping its GlobalId. | changes | – |
 | [`create_annotation`](#createannotation) | Write points or an area that tell of something, such as surveyed points or the ground a vehicle sweeps (IfcAnnotation). | creates | one |
 | [`fill_wall_opening`](#fillwallopening) | Close an opening in a wall with a piece of wall, or show the piece that is sawn out for a new opening (IfcWall that fills the opening). | creates | one |
+| [`create_action_request`](#createactionrequest) | Write what someone has asked for, such as a fault reported in a room. | creates | one |
+| [`create_project_order`](#createprojectorder) | Write an order for work, such as the work order a reported fault leads to. | creates | one |
 
 ## create_storeys_and_grid
 
@@ -1185,9 +1187,9 @@ Limits: `text_length` 200 characters.
 
 Create a task or a milestone of a work schedule, also as a part of another task.
 
-A task of the work (an IfcTask) named name, with identification (such as 2.1), description and predefined_type (its IfcTaskTypeEnum, such as CONSTRUCTION, INSTALLATION or DEMOLITION), or null. schedule names the work schedule it belongs to; null is the model's only one. parent names the task it is a part of instead, whose schedule it is then in (IfcRelNests); it comes last in it. milestone true makes it a point in time: its day is start or finish, and it has no duration. start and finish are its scheduled days as YYYY-MM-DD, both included, and duration its whole days (elapsed time); two of the three give the third, and null leaves out what is not known. after lists the tasks it follows (each FINISH_START; another type or a lag is given with link_tasks). Tasks and schedules are named by GlobalId, id, ref or name. The ref is the task: assign_phase gives it its elements, set_task_time its times, and remove_phase removes it. create_phase is the shorter way to a phase of a renovation. IFC2X3 requires identification and has no predefined_type. Since catalogue 1.67.0 worktime true counts the duration in the days the task's work calendar works (its whole's or its schedule's, given with assign_work_calendar) instead of elapsed time; not in IFC2X3. Since catalogue 1.91.0 a logbook, an ACTUAL work schedule whose Identification is LOGBOOK, is never the schedule meant by null, and a note says that it was passed over; name it to write in it.
+A task of the work (an IfcTask) named name, with identification (such as 2.1), description and predefined_type (its IfcTaskTypeEnum, such as CONSTRUCTION, INSTALLATION or DEMOLITION), or null. schedule names the work schedule it belongs to; null is the model's only one. parent names the task it is a part of instead, whose schedule it is then in (IfcRelNests); it comes last in it. milestone true makes it a point in time: its day is start or finish, and it has no duration. start and finish are its scheduled days as YYYY-MM-DD, both included, and duration its whole days (elapsed time); two of the three give the third, and null leaves out what is not known. after lists the tasks it follows (each FINISH_START; another type or a lag is given with link_tasks). Tasks and schedules are named by GlobalId, id, ref or name. The ref is the task: assign_phase gives it its elements, set_task_time its times, and remove_phase removes it. create_phase is the shorter way to a phase of a renovation. IFC2X3 requires identification and has no predefined_type. Since catalogue 1.67.0 worktime true counts the duration in the days the task's work calendar works (its whole's or its schedule's, given with assign_work_calendar) instead of elapsed time; not in IFC2X3. Since catalogue 1.91.0 a logbook, an ACTUAL work schedule whose Identification is LOGBOOK, is never the schedule meant by null, and a note says that it was passed over; name it to write in it. Since catalogue 1.112.0 procedures lists the points of the task in order, such as what must be done before a work order is closed, each a name written as an IfcProcedure nested in the task; remove_phase takes them with it. IFC2X3 is refused them.
 
-Arguments: `schedule` (whole number | text | null), `parent` (whole number | text | null), `name` (text), `identification` (text | null), `description` (text | null), `predefined_type` (text | null), `milestone` (true or false | null), `start` (text | null), `finish` (text | null), `duration` (whole number | null), `worktime` (true or false | null), `after` (list of whole number | text | null).
+Arguments: `schedule` (whole number | text | null), `parent` (whole number | text | null), `name` (text), `identification` (text | null), `description` (text | null), `predefined_type` (text | null), `milestone` (true or false | null), `start` (text | null), `finish` (text | null), `duration` (whole number | null), `worktime` (true or false | null), `after` (list of whole number | text | null), `procedures` (list of text | null).
 
 Limits: `text_length` 200 characters, `max_ids` 500, `max_days` 36500.
 
@@ -2038,6 +2040,26 @@ Close an opening in a wall with a piece of wall, or show the piece of wall that 
 Arguments: `id` (whole number | text), `status` (text), `type` (whole number | text | null), `load_bearing` (true or false | null), `name` (text | null).
 
 Limits: `text_length` 200 characters.
+
+## create_action_request
+
+Write what someone has asked for, such as a fault reported in a room.
+
+Something asked for (an IfcActionRequest), such as the report of a fault, named name, with identification (its number), description (a line), long_description (all that was said), status (a text, such as Reported or Closed), predefined_type how the request came: EMAIL, FAX, PHONE, POST or VERBAL, or null, and ids what it is about: elements, rooms, storeys, buildings, sites or groups. It is declared to the project, and the ref is the request: create_project_order's requests names it, and set_entity_attributes changes its Status. Who asked is personal data and has no field here: never write a person's name, address or telephone number in the texts. delete_elements removes it. IFC2X3 requires identification and has only the name, the identification and the description.
+
+Arguments: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (list of whole number | text | null).
+
+Limits: `text_length` 200 characters, `entity_text_length` 10000 characters, `max_ids` 500.
+
+## create_project_order
+
+Write an order for work, such as the work order a reported fault leads to.
+
+An order for work (an IfcProjectOrder) named name, with identification (its number), description, long_description (what is to be done), status (a text, such as Ordered or Completed), predefined_type MAINTENANCEWORKORDER, WORKORDER, CHANGEORDER, MOVEORDER, PURCHASEORDER or NOTDEFINED, or null, and ids what it is about: elements, rooms, storeys, buildings, sites or groups. requests names the requests it answers (create_action_request), and tasks the tasks that carry it out (create_task), which stay in their work schedule: their days, their points (procedures) and what they are done to are the tasks' own. It is declared to the project, and the ref is the order. assign_actor with the order in ids gives the organisation that carries it out, set_properties its priority in Pset_ProjectOrderMaintenanceWorkOrder, and set_entity_attributes changes its Status. Never write a person's name in the texts. delete_elements removes it and leaves its tasks and requests. IFC2X3 requires identification and has no long_description.
+
+Arguments: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (list of whole number | text | null), `requests` (list of whole number | text | null), `tasks` (list of whole number | text | null).
+
+Limits: `text_length` 200 characters, `entity_text_length` 10000 characters, `max_ids` 500.
 
 ## manage_changeset
 

@@ -133,6 +133,6 @@
       /** Over a row being filled in: the element and the question. */
       head(raw) { return this.active() ? h('section', { class: 'dm-m-card', 'data-site-head': raw.globalid }, h('h2', { text: raw.objekt }), h('p', { text: raw.kontroll || t('sitecheck.status') })) : null; }
     }
-    return { SiteChecklist, elementOfCode };
+    return { SiteChecklist, elementOfCode, markOf };
   });
 })();

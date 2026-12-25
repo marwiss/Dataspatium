@@ -42,7 +42,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.129.0"
+__version__ = "1.131.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -1243,7 +1243,7 @@ OPERATION_FIELDS = {
     "join_walls": "ids join ends corners(walls join through)",
     "clip_elements": "ids by keep remove",
     "create_work_schedule": "name:200 identification:200 description:200 predefined_type start finish plan",
-    "create_task": "schedule parent name:200 identification:200 description:200 predefined_type milestone start finish duration worktime after",
+    "create_task": "schedule parent name:200 identification:200 description:200 predefined_type milestone start finish duration worktime after procedures",
     "set_task_time": "task start finish duration worktime completion actual_start actual_finish recurrence(type interval months days weekdays position occurrences)",
     "link_tasks": "from to type lag worktime remove",
     "move_task": "task parent schedule before",
@@ -1331,6 +1331,8 @@ OPERATION_FIELDS = {
     "edit_surface_layer": "id surface(points triangles) thickness underside length",
     "create_annotation": "name:200 kind points faces element description:200 object_type:200",
     "fill_wall_opening": "id status type load_bearing name:200",
+    "create_action_request": "name:200 identification:200 description:200 long_description predefined_type status:200 ids",
+    "create_project_order": "name:200 identification:200 description:200 long_description predefined_type status:200 ids requests tasks",
 }
 # ---- the operations' fields: end ----
 
@@ -5623,6 +5625,10 @@ class _Schedules:
         for t in tasks:
             b = new[t.id()]
             inside = [new[x.id()] for x in self.nested_under(t, "IfcTask")]
+            points = [twin(x) for x in self.nested_under(t, "IfcProcedure")]  # the points of a task go with its copy (1.131.0)
+            for x in points:
+                self.register(x, ref=False)
+            inside += points
             if inside:
                 self.relate("IfcRelNests", b, "RelatingObject", "RelatedObjects", inside)
             time_ = self.old_time(t)[1] if old else t.TaskTime
@@ -5660,8 +5666,10 @@ class _Schedules:
         milestone or not, with its scheduled days (planned). It is a root task of the schedule (IfcRelAssignsToControl; without one
         named the model's only schedule) or nested last in the task `parent` (IfcRelNests), and follows the tasks of `after`, each by an
         IfcRelSequence FINISH_START. IFC2X3 requires an identification (its TaskId), has no PredefinedType and holds the days in an
-        IfcScheduleTimeControl. worktime (1.77.0) counts the duration in the days its work calendar works."""
+        IfcScheduleTimeControl. worktime (1.77.0) counts the duration in the days its work calendar works. procedures (1.131.0) are the
+        points of the task, an IfcProcedure of each name nested in it."""
         name = self.own_name(op, "task")
+        points = self.procedures_given(op)
         identification, description = self.own_texts(op, "identification", "description")
         kind = self.one_of(op, "predefined_type", self.TASK_TYPES, "IFC's IfcTaskTypeEnum")
         if op.get("milestone") not in (None, True, False):
@@ -5718,6 +5726,7 @@ class _Schedules:
         self.note_inside(task)
         self.span_schedule(schedule)
         self.touch_old(schedule)
+        self.nest_procedures(task, points)
         self.register(task)
 
     def op_set_task_time(self, op):
@@ -22414,6 +22423,140 @@ class _Alike:
             self.touch(a)
 
 
+class _Requests:
+    """What someone has asked for and what was ordered for it (1.131.0, catalogue 1.112.0; Dataspatium's P-2549): an IfcActionRequest, such as the
+    report of a fault, an IfcProjectOrder, such as the work order it led to, and the points of a task as the IfcProcedures nested in it.
+    A request controls what it is about and the orders that answer it, an order the tasks that carry it out (IfcRelAssignsToControl).
+    Who asked is personal data: neither step has a field for it, and nothing here writes it."""
+
+    REQUEST_TYPES = ("EMAIL", "FAX", "PHONE", "POST", "VERBAL", "NOTDEFINED")  # IfcActionRequestTypeEnum without USERDEFINED: how the request came
+    ORDER_TYPES = ("CHANGEORDER", "MAINTENANCEWORKORDER", "MOVEORDER", "PURCHASEORDER", "WORKORDER", "NOTDEFINED")  # IfcProjectOrderTypeEnum without USERDEFINED
+
+    def control_about(self, op, what):
+        """The things a request or an order is about: elements, rooms, storeys, buildings, sites and groups."""
+        if op.get("ids") is None:
+            return []
+        out = list(dict.fromkeys(self.elements(op)))
+        for e in out:
+            if not (e.is_a("IfcProduct") or e.is_a("IfcGroup")):
+                raise DataspatiumError("#%d is an %s: %s is about elements, rooms, storeys, buildings, sites and groups" % (e.id(), e.is_a(), what))
+        return out
+
+    def named_list(self, op, key, cls, what):
+        """The objects of a class that a field lists, each once."""
+        given = op.get(key)
+        given = [] if given is None else list(given) if isinstance(given, (list, tuple)) else [given]
+        if len(given) > self.MAX_IDS:
+            raise DataspatiumError("at most %d in %s" % (self.MAX_IDS, key))
+        return list(dict.fromkeys(self.one_named(x, "%s[%d]" % (key, i), cls, what) for i, x in enumerate(given)))
+
+    def long_text(self, op, key):
+        """An IfcText of a step, None for null or blank."""
+        text = str(op.get(key) or "").strip() or None
+        if text is not None and len(text) > ENTITY_TEXT:
+            raise DataspatiumError("%s is at most %d characters" % (key, ENTITY_TEXT))
+        return text
+
+    def control_ident(self, cls, attribute, identification, what):
+        """IFC2X3 requires an identification of its own of every request and order."""
+        if not identification or any(getattr(x, attribute) == identification for x in self.m.by_type(cls)):
+            raise DataspatiumError("IFC2X3 requires an identification of every %s, which no other has (its %s); give identification" % (what, attribute))
+
+    def controls(self, control, things):
+        if things:
+            self.relate("IfcRelAssignsToControl", control, "RelatingControl", "RelatedObjects", things)
+            for x in things:
+                self.touch(x)
+
+    def op_create_action_request(self, op):
+        """Something asked for (1.131.0), such as a fault reported, with a ref: an IfcActionRequest of the name with its Identification,
+        Description, LongDescription, Status and PredefinedType, how it came, declared to the project and controlling what it is about.
+        IFC2X3 has only the name, the identification, which it requires (RequestID), and the description."""
+        name = self.own_name(op, "request")
+        identification, description, status = self.own_texts(op, "identification", "description", "status")
+        about = self.long_text(op, "long_description")
+        kind = self.one_of(op, "predefined_type", self.REQUEST_TYPES, "IFC's IfcActionRequestTypeEnum")
+        things = self.control_about(op, "a request")
+        old = self.m.schema == "IFC2X3"
+        if old:
+            lacks = [k for k, v in (("predefined_type", kind), ("status", status), ("long_description", about)) if v]
+            if lacks:
+                raise DataspatiumError("IFC2X3's IfcActionRequest has no %s; leave it out, or upgrade the model to IFC4 or IFC 4.3" % " and no ".join(lacks))
+            self.control_ident("IfcActionRequest", "RequestID", identification, "request")
+        r = self.root("IfcActionRequest", name)
+        r.Description = description
+        if old:
+            r.RequestID = identification
+        else:
+            r.Identification, r.PredefinedType, r.Status, r.LongDescription = identification, kind, status, about
+        self.declare(r)
+        self.controls(r, things)
+        self.register(r)
+
+    def op_create_project_order(self, op):
+        """An order for work (1.131.0) with a ref: an IfcProjectOrder of the name with its Identification, Description, LongDescription,
+        Status and PredefinedType, declared to the project. It is controlled by the requests it answers and controls what it is about and
+        the tasks that carry it out, which stay in their work schedule. IFC2X3 requires the identification (ID) and the type, NOTDEFINED
+        when null, and has no LongDescription."""
+        name = self.own_name(op, "order")
+        identification, description, status = self.own_texts(op, "identification", "description", "status")
+        about = self.long_text(op, "long_description")
+        kind = self.one_of(op, "predefined_type", self.ORDER_TYPES, "IFC's IfcProjectOrderTypeEnum")
+        things = self.control_about(op, "an order")
+        requests = self.named_list(op, "requests", "IfcActionRequest", "request")
+        tasks = self.named_list(op, "tasks", "IfcTask", "task")
+        old = self.m.schema == "IFC2X3"
+        if old:
+            if about:
+                raise DataspatiumError("IFC2X3's IfcProjectOrder has no long_description; leave it out, or upgrade the model to IFC4 or IFC 4.3")
+            self.control_ident("IfcProjectOrder", "ID", identification, "order")
+        o = self.root("IfcProjectOrder", name)
+        o.Description, o.Status = description, status
+        if old:
+            o.ID, o.PredefinedType = identification, kind or "NOTDEFINED"
+        else:
+            o.Identification, o.PredefinedType, o.LongDescription = identification, kind, about
+        self.declare(o)
+        self.controls(o, things + tasks)
+        for r in requests:
+            self.controls(r, [o])
+            self.touch(r)
+        self.register(o)
+
+    def unreport(self, copy):
+        """A copy is not what a request or an order of its original is about: copy_class puts it beside the original in their relationships."""
+        for r in list(getattr(copy, "HasAssignments", None) or ()):
+            if r.is_a("IfcRelAssignsToControl") and (r.RelatingControl.is_a("IfcActionRequest") or r.RelatingControl.is_a("IfcProjectOrder")):
+                left = [o for o in r.RelatedObjects if o != copy]
+                if left:
+                    r.RelatedObjects = left
+                else:
+                    self.m.remove(r)
+
+    def procedures_given(self, op):
+        """create_task's procedures checked: the names of a task's points, in order."""
+        given = op.get("procedures")
+        if given is None:
+            return []
+        if not isinstance(given, (list, tuple)) or len(given) > self.MAX_IDS:
+            raise DataspatiumError("procedures is a list of at most %d names, the points of the task in order" % self.MAX_IDS)
+        names = [str(x if x is not None else "").strip() for x in given]
+        for i, name in enumerate(names):
+            if not name or len(name) > self.IFC_TEXT:
+                raise DataspatiumError("procedures[%d] is a point's name, 1 to %d characters" % (i, self.IFC_TEXT))
+        if names and self.m.schema == "IFC2X3":
+            raise DataspatiumError("procedures are written as IFC4 and later nest them in a task; leave them out, or upgrade the model")
+        return names
+
+    def nest_procedures(self, task, names):
+        """The points of a task: an IfcProcedure of each name nested in it, in order."""
+        if names:
+            made = [self.root("IfcProcedure", name) for name in names]
+            self.relate("IfcRelNests", task, "RelatingObject", "RelatedObjects", made)
+            for p in made:
+                self.register(p, ref=False)
+
+
 class _References:
     """The further storeys and other spatial elements an element belongs to beside the one it is contained in
     (IfcRelReferencedInSpatialStructure), 1.74.0, catalogue 1.64.0."""
@@ -23167,7 +23310,7 @@ class _Created(list):
         return self._of.get(i, ())
 
 
-class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules, _Costs, _Units, _Actors, _Many, _Landscape, _Shapes, _CurtainGrid, _FormsBack, _Calendars, _CostEdits, _FillMoves, _WallPieces, _NestedHeld, _CoveringFits, _Constituents, _StairParts, _TurningStairs, _Alignments, _SecondBoundaries, _Structures, _Resources, _Objectives, _Layers, _FaceStyles, _Pipes, _Networks, _Insulation, _Takeovers, _Framing, _Rebars, _RoomFinishes, _RoomParts, _Earthworks, _Grading, _Leaders, _DrawingAxes, _Pictures, _PlanSymbols, _Arrays, _Wholes, _Alike, _References, _ServiceLives, _SlabSplits):
+class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules, _Costs, _Units, _Actors, _Many, _Landscape, _Shapes, _CurtainGrid, _FormsBack, _Calendars, _CostEdits, _FillMoves, _WallPieces, _NestedHeld, _CoveringFits, _Constituents, _StairParts, _TurningStairs, _Alignments, _SecondBoundaries, _Structures, _Resources, _Objectives, _Layers, _FaceStyles, _Pipes, _Networks, _Insulation, _Takeovers, _Framing, _Rebars, _RoomFinishes, _RoomParts, _Earthworks, _Grading, _Leaders, _DrawingAxes, _Pictures, _PlanSymbols, _Arrays, _Wholes, _Alike, _Requests, _References, _ServiceLives, _SlabSplits):
     """Applies a change set to an IfcOpenShell model and reports what it created, changed and deleted.
 
     The operations are the form "dataspatium-tools/1", which Dataregium takes in a change proposal as well; new operations and fields
@@ -24411,9 +24554,16 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
             Status gets DEMOLISH or NEW with it.
         create_elements repeats create_annotation too, such as a surveyor's points with a name each.
         a sectioned solid that varies along its line has the area of its surfaces, and a pavement that of its upper side.
+
+    Since 1.131.0 (catalogue 1.112.0; requests and orders, _Requests):
+        create_action_request {name, identification, description, long_description, predefined_type, status, ids}: something asked for,
+            such as a fault reported in a room, as an IfcActionRequest that controls what it is about.
+        create_project_order {name, identification, description, long_description, predefined_type, status, ids, requests, tasks}: an
+            order for work, such as a maintenance work order, as an IfcProjectOrder that answers requests and controls its tasks.
+        create_task {procedures}: the points of the task, each an IfcProcedure nested in it, which remove_phase and copy_work_schedule take.
     """
 
-    CREATES = ("create_wall", "fill_wall_opening", "create_line", "create_annotation", "create_surface_feature", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "split_slab", "split_space", "create_footings", "create_assembly", "create_pavement", "split_along", "create_surface_layer", "array_along", "array_elements", "create_coverings", "split_segment", "create_fitting", "insert_in_segment", "append_element", "create_wall_framing", "create_reinforcing_bar", "create_stirrups", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line", "copy_building", "create_drawing", "create_phase", "create_site", "create_grid", "create_dimension", "create_spatial", "create_group", "create_port", "create_work_schedule", "copy_work_schedule", "create_task", "create_cost_schedule", "create_cost_item", "create_work_calendar", "create_context", "create_elements", "create_geographic_element", "create_alignment", "create_structural_model", "create_structural_connection", "create_structural_member", "create_load_group", "create_structural_load", "create_resource", "create_objective", "add_classification")
+    CREATES = ("create_wall", "fill_wall_opening", "create_line", "create_annotation", "create_surface_feature", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "split_slab", "split_space", "create_footings", "create_assembly", "create_pavement", "split_along", "create_surface_layer", "array_along", "array_elements", "create_coverings", "split_segment", "create_fitting", "insert_in_segment", "append_element", "create_wall_framing", "create_reinforcing_bar", "create_stirrups", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line", "copy_building", "create_drawing", "create_phase", "create_site", "create_grid", "create_dimension", "create_spatial", "create_group", "create_port", "create_work_schedule", "copy_work_schedule", "create_task", "create_cost_schedule", "create_cost_item", "create_work_calendar", "create_context", "create_elements", "create_geographic_element", "create_alignment", "create_structural_model", "create_structural_connection", "create_structural_member", "create_load_group", "create_structural_load", "create_resource", "create_objective", "add_classification", "create_action_request", "create_project_order")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF", "gambrel": "GAMBREL_ROOF", "mansard": "MANSARD_ROOF"}
     # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
     # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
@@ -28661,7 +28811,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         added = {e.id() for e in along}
         loose = [p for e in flow + along for p in self.own_ports(e) if self.movable(p) and not self.placed_in(p, e)]  # placed in the storey by another program
         moved += [e for e in along + loose if all(e.id() != x.id() for x in moved)]
-        self.relocate(moved, lambda e, plane: self.shift(e, base if e.id() in added or e.is_a("IfcPort") else plane, d), "move")
+        self.relocate(moved, lambda e, plane: self.shift(e, base if e.id() in added or e.is_a("IfcPort") else plane, d), "move", 0.0)
         self.set_ends(ends)
         for run in runs:
             self.follow_run(run)
@@ -28867,12 +29017,15 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
                                                                                     "; " + self.BY_NODES if e.is_a("IfcStructuralItem") or e.is_a("IfcStructuralActivity") else ""))
         return moved
 
-    def relocate(self, moved, place, verb):
+    def relocate(self, moved, place, verb, angle=None):
         """Move the elements of relocating by place(e, plane), each that is not placed in another of them, in the absolute matrix of
         its plane (plane_of): a wall's joins undone first (unjoin, draw_out), so that join_walls makes them anew, and its spaces fitted
-        afterwards (moving_wall, fit_spaces). An opening that moves without its wall must stay within the wall's body."""
+        afterwards (moving_wall, fit_spaces). An opening that moves without its wall must stay within the wall's body; with angle, how far place
+        turns (radians, 0 for a move), it goes along a curved wall (lay_along, 1.130.0)."""
         for e in moved:
             self.seat(e)
+        ids = {e.id() for e in moved}
+        spots = {e.id(): self.arc_spot(e) for e in moved if angle is not None and e.is_a("IfcOpeningElement") and self.host_of(e) is not None and self.host_of(e).id() not in ids}
         stood = {e.id(): _cs_placement(e.ObjectPlacement) for e in moved if any(r.RelatingPositioningElement.is_a("IfcAlignment") or r.RelatingPositioningElement.is_a("IfcReferent")
                                                                                 for r in getattr(e, "PositionedRelativeTo", None) or ())}
         for e in moved:
@@ -28895,6 +29048,8 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
             for wall in (r.RelatingBuildingElement for r in (getattr(o, "VoidsElements", None) or ())):
                 if wall.id() in hosts:
                     continue
+                if spots.get(o.id()) is not None:
+                    self.lay_along(o, spots[o.id()], angle)
                 why = self.opening_outside(o, wall)
                 if why:
                     raise DataspatiumError("opening #%d %r would %s; move it within the wall with edit_element (offset, sill), or %s the wall with it"
@@ -28931,7 +29086,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         extra = added + self.laid_round(added) + [p for e in flow + added for p in self.own_ports(e) if self.movable(p) and not self.placed_in(p, e)]  # placed in the storey by another program
         extra = [e for e in extra if all(e.id() != x.id() for x in moved)]
         own = {e.id() for e in extra}
-        self.relocate(moved + extra, lambda e, plane: self.turn(e, base if e.id() in own else plane, c, a), "turn")
+        self.relocate(moved + extra, lambda e, plane: self.turn(e, base if e.id() in own else plane, c, a), "turn", a)
         if added:
             self.note_once("%s went along, connected to what turned" % _ifc_list([self.full_label(x) for x in added], 10))
         self.carry_along(going)
@@ -29353,6 +29508,9 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
             new = copies[e.id()]
             if new.is_a("IfcOpeningElement"):
                 for wall in (r.RelatingBuildingElement for r in (getattr(new, "VoidsElements", None) or ())):
+                    spot = self.arc_spot(e) if wall == self.host_of(e) and (dx or dy or turns) else None
+                    if spot is not None:
+                        self.lay_along(new, spot, math.radians(angle) if turns else 0.0)
                     why = self.opening_outside(new, wall)
                     if why:
                         raise DataspatiumError("the copy of opening #%d %r would %s; copy it to a place within the wall, or copy the wall with it"
@@ -29535,6 +29693,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
             self.m.remove(r)
         self.unshare_drawings(copy)
         self.unposition(copy)  # a copy lies elsewhere than where the alignment places its original (1.102.0)
+        self.unreport(copy)
         self.share_phases(e, copy)
         return copy
 
@@ -30114,7 +30273,81 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         if _is_piece(f):
             hole = self.hole(f.FillsVoids[0].RelatingOpeningElement)
             return self.plan_point(f, (hole["x"][1] - hole["x"][0]) / 2.0) if hole is not None else None
-        return self.plan_point(f, float(getattr(f, "OverallWidth", None) or 0.0) / 2.0)
+        opening = next((r.RelatingOpeningElement for r in (getattr(f, "FillsVoids", None) or ())), None)
+        alone = opening is not None and sum(1 for r in (opening.HasFillings or ()) if not _is_piece(r.RelatedBuildingElement)) == 1
+        mid = self.opening_middle(opening) if alone else None
+        return mid if mid is not None else self.plan_point(f, float(getattr(f, "OverallWidth", None) or 0.0) / 2.0)
+
+    def opening_middle(self, opening):
+        """Where the middle of an opening's own body stands in the world's plan, in metres, on the middle of its wall where the wall's form is read:
+        a door's or a window's placement may lie at either side or in the middle of it, as each program has it (1.130.0). None if unknown."""
+        wall = self.host_of(opening)
+        at, W = self.middle_in(opening, wall) if wall is not None else None, _cs_placement(getattr(wall, "ObjectPlacement", None))
+        if at is None or W is None:
+            return None
+        form = self.wall_form(wall) if wall.is_a("IfcWall") else None
+        if form is not None and form["arc"] is not None:
+            c, r = form["arc"]["c"], form["arc"]["r"]
+            k = r / (math.dist(at, c) or r)
+            at = (c[0] + (at[0] - c[0]) * k, c[1] + (at[1] - c[1]) * k)
+        elif form is not None and form["slant"] == 0.0:
+            at = (at[0], (form["y0"] + form["y1"]) / 2.0)
+        p = _cs_at(W, (at[0], at[1], 0.0))
+        return p[0] * self.scale, p[1] * self.scale
+
+    def middle_in(self, opening, wall):
+        """The middle of an opening's body in the plan of its wall's coordinates, file units: its box or circle (hole), on its own line, or the
+        extent of a body of another form (opening_extent); None when neither is read."""
+        hole = self.hole(opening)
+        W, O = _cs_placement(getattr(wall, "ObjectPlacement", None)), _cs_placement(getattr(opening, "ObjectPlacement", None))
+        if hole is not None and W is not None and O is not None:
+            return tuple(_cs_at(_cs_compose(_cs_invert(W), O), (sum(hole["x"]) / 2.0, 0.0, 0.0))[:2])
+        box = self.opening_extent(opening, wall)
+        return ((box[0] + box[1]) / 2.0, (box[4] + box[5]) / 2.0) if box is not None else None
+
+    # -- openings that move along a curved wall (1.130.0)
+    def arc_spot(self, opening):
+        """Where an opening stands in a curved wall that create_wall draws: (the wall, its arc, how far its middle is from the arc's centre and at
+        what angle), file units and radians, for lay_along; None in another wall."""
+        wall = self.host_of(opening)
+        form = self.wall_form(wall) if wall is not None and wall.is_a("IfcWall") else None
+        at = self.middle_in(opening, wall) if form is not None and form["arc"] is not None else None
+        if at is None:
+            return None
+        c = form["arc"]["c"]
+        return wall, form["arc"], math.dist(at, c), math.atan2(at[1] - c[1], at[0] - c[0])
+
+    def lay_along(self, opening, spot, angle=0.0):
+        """Turn an opening that has moved in the plan, from its place `spot` (arc_spot), with its curved wall, so that it lies across the wall as
+        before, its middle as far from the wall's line, and its doors and windows with it, as move_opening lays them. angle: how far the step
+        itself turned it (radians), which it keeps as nearly as the wall lets it, turned round or not. Refused, where its middle left the wall."""
+        wall, arc, was, stood = spot
+        at, c = self.middle_in(opening, wall), arc["c"]
+        off, now = math.dist(at, c), math.atan2(at[1] - c[1], at[0] - c[0])
+        along = (arc["sign"] * (now - arc["a0"])) % (2.0 * math.pi) * arc["r"]
+        length, hole, label = abs(arc["sweep"]) * arc["r"], self.hole(opening), "opening #%d %r" % (opening.id(), _ifc_text(opening.Name) or "")
+        if abs(off - was) > abs(arc["left"] - arc["right"]) / 2.0 + self.u(0.001) or (hole is None and along > length):
+            offset = (along - (hole["x"][1] - hole["x"][0]) / 2.0) * self.scale if hole is not None else None
+            fits = offset is not None and offset >= 0.0 and along * 2.0 * self.scale - offset <= length * self.scale
+            raise DataspatiumError("%s would stand %.3g m off the line of the curved wall %s; %s" % (
+                label, abs(off - was) * self.scale, self.element_label(wall),
+                "move_opening with offset %.4g lays it in the wall at the nearest place" % offset if fits else "move it along the wall with move_opening, or move the wall with it"))
+        wrap = lambda a: math.remainder(a, 2.0 * math.pi)  # noqa: E731
+        turns = [wrap(now - stood - angle)] + ([wrap(now - stood - angle + math.pi)] if abs(wrap(angle)) > 1e-9 else [])
+        turn = min(turns, key=abs)
+        if len(turns) > 1 and abs(turn) > math.pi / 4.0 - 1e-9:
+            raise DataspatiumError("%s would stand across the curved wall %s, turned %.3g degrees; turn the wall with it" % (label, self.element_label(wall), math.degrees(angle)))
+        if abs(turn) < 1e-9 and abs(off - was) < self.u(1e-6):
+            return
+        before, loose, pl = _cs_placement(opening.ObjectPlacement), self.loose_fillings(opening), opening.ObjectPlacement
+        cos, sin, k, W = math.cos(turn), math.sin(turn), was / off, _cs_placement(wall.ObjectPlacement)
+        to = (c[0] + (at[0] - c[0]) * k, c[1] + (at[1] - c[1]) * k)
+        t = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0], [to[0] - cos * at[0] + sin * at[1], to[1] - sin * at[0] - cos * at[1], 0.0]]
+        world = _cs_compose(W, _cs_compose(t, _cs_compose(_cs_invert(W), before)))
+        self.set_local(pl, _cs_compose(_cs_invert(_cs_placement(pl.PlacementRelTo)), world))
+        self.follow(opening, before, loose)
+        if hole is not None and len(turns) > 1 and turn != turns[0]:  # turned round: it reaches as far past the inner and the outer face as before
+            self.set_hole(self.hole(opening), y=(-hole["y"][1], -hole["y"][0]))
 
     def refill(self, f, done):
         """A door or window that moved along a wall the change set did not move (done: the walls fit_storey followed) bounds the wall's
@@ -30122,7 +30355,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         wall = self.host_of(f)
         if wall is None or wall.id() in done or not (f.is_a("IfcDoor") or f.is_a("IfcWindow")):
             return
-        mid = self.plan_point(f, float(getattr(f, "OverallWidth", None) or 0.0) / 2.0)
+        mid = self.fill_middle(f)
         tol = self.wall_thickness(wall) * self.scale / 2.0 + 0.05
         have = {b.RelatingSpace.id(): b for b in (getattr(f, "ProvidesBoundaries", None) or ()) if not self.is_second(b)}
         for b in list(getattr(wall, "ProvidesBoundaries", None) or ()):
@@ -32941,7 +33174,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         left, holders, going = [], {}, []  # ids of the placements and relationships the deleted products used, for afterwards
         for e in targets:
             eid = e.id()
-            parts = list({p.id(): p for p in self.parts_of(e) + self.nested_of(e) + ([] if contents == "move" else self.coverings_of(e)) + self.surface_features_of(e) + self.ports_of(e) + self.structure_below(e) + self.resources_nested(e)
+            parts = list({p.id(): p for p in self.parts_of(e) + self.nested_of(e) + ([] if contents == "move" else self.coverings_of(e)) + self.markings_of(e) + self.ports_of(e) + self.structure_below(e) + self.resources_nested(e)
                           if p.id() not in ids}.values())
             ids |= {p.id() for p in parts}
             # What fills their openings goes with them, or it hangs in the air: the element's own, since 1.127.1 its parts' too, such as the
@@ -33348,7 +33581,7 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         out = {r.RelatedOpeningElement.id() for r in (getattr(e, "HasOpenings", None) or ())}
         out |= {f.RelatedBuildingElement.id() for r in (getattr(e, "HasOpenings", None) or ()) for f in (getattr(r.RelatedOpeningElement, "HasFillings", None) or ())}
         out |= {f.RelatedBuildingElement.id() for f in (getattr(e, "HasFillings", None) or ())}
-        return out | {x.id() for x in self.parts_of(e) + self.nested_of(e) + self.coverings_of(e) + self.surface_features_of(e) + self.ports_of(e)}
+        return out | {x.id() for x in self.parts_of(e) + self.nested_of(e) + self.coverings_of(e) + self.markings_of(e) + self.ports_of(e)}
 
     @staticmethod
     def counted(items):
@@ -35373,6 +35606,10 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
     def surface_features_of(self, e):
         """The surface features that adhere to an element (IfcRelAdheresToElement, IFC 4.3), which cannot exist without it."""
         return [f for r in (getattr(e, "HasSurfaceFeatures", None) or ()) for f in (r.RelatedSurfaceFeatures or ())]
+
+    def markings_of(self, e):
+        """The surface features on an element and on its parts and components, such as the lane line on a pavement's course, which go with it (1.130.0)."""
+        return [f for x in [e] + self.parts_of(e) + self.nested_of(e) for f in self.surface_features_of(x)]
 
     def flat_face(self, given, i):
         """create_surface_feature's face i as (its corners in metres, counter-clockwise seen from above where it is not upright, its area):
@@ -39976,11 +40213,11 @@ class _ChangeSet(_Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules
         while todo:
             t = todo.pop()
             going.append(t)
-            todo += [o for o in self.nested_under(t, "IfcTask") if o not in going]
+            todo += [o for o in self.nested_under(t, "IfcProcess") if o not in going]  # its points too (1.131.0)
         for t in going:
             for e in [o for r in (getattr(t, "OperatesOn", None) or ()) for o in r.RelatedObjects]:
                 self.touch(e)
-            time_ = self.old_time(t)[1] if self.m.schema == "IFC2X3" else t.TaskTime
+            time_ = None if not t.is_a("IfcTask") else self.old_time(t)[1] if self.m.schema == "IFC2X3" else t.TaskTime
             history = t.OwnerHistory
             self.detach(t)
             self.deleted.append(self.record(t))

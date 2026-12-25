@@ -218,7 +218,9 @@
       // catalogue 1.77.0: set_run_fall's
       'outlet',
       // catalogue 1.54.0: a member's or a load's model, on and group, and a resource's and an objective's; a combination's groups are rows
-      ...writeAnalysis.NAMING, 'tasks'];
+      ...writeAnalysis.NAMING, 'tasks',
+      // catalogue 1.112.0: create_project_order's
+      'requests'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -230,7 +232,7 @@
       return shiftRefs(refPaths.shift(Object.assign({}, args), offset), shift);
     }
     /** What a step says in words of the person's own, where a text like new-3 is no ref. */
-    const WORDS = ['name', 'description', 'text', 'note', 'value', 'ref', 'refs', 'app'];
+    const WORDS = ['name', 'description', 'long_description', 'procedures', 'text', 'note', 'value', 'ref', 'refs', 'app'];
     /** Every ref in a step, at any depth, through f; the person's own words and the step's own refs stay. @param {any} v @param {(ref: string) => string} f @returns {any} */
     const throughRefs = (v, f) => (typeof v === 'string' ? (REF.test(v) ? f(v) : v) : Array.isArray(v) ? v.map((x) => throughRefs(x, f))
       : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WORDS.includes(k) ? x : throughRefs(x, f)])) : v);
@@ -4235,6 +4237,7 @@
         if (repairs.has(o.tool)) for (const key of writeRepairs.NAMING) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         if (planning.has(o.tool)) for (const key of writePlanning.NAMING) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         if (o.tool === 'create_task' && o.after) o.after = o.after.map(swap);
+        if (o.tool === 'create_project_order') for (const key of ['requests', 'tasks']) if (o[key]) o[key] = o[key].map(swap);
         if (analysis.has(o.tool)) analysis.names(o, swap);
         if (Array.isArray(o.pairs)) o.pairs = o.pairs.map((d) => Object.assign({}, d, { id: swap(d.id) }));
         if ((o.tool === 'delete_elements' || o.tool === 'assign') && o.container !== undefined) o.container = swap(o.container);  // catalogue 1.47.0

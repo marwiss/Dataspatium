@@ -1129,6 +1129,8 @@
       { name: 'p2421-status-utan-server', async run() {
         const ds = await s.house(); await s.mode('kontrollera', ds, 'site-checklist'); await shot('kortet', { show: '[data-card="site-checklist"]' }); press('[data-site-tophone]'); await until(() => q('dialog[open] [data-site-leaves]'), 'the dialog'); await wait(600); await shot('till-telefonen');
       } },
+      { name: 'p2549-telefonen', widths: [390], take: ['faults', 'code on the phone'], at: [['formularet', "// The label's link"], ['rummet', "press(t('common.save')); await waitFor(() => Array"], ['felet', "press(t('common.save')); await waitFor(() => app.field.rows.length"], ['granskningen', "assert.ok(d.querySelector('[data-review-issue-people]')"]] },
+      { name: 'p2549-loggboken', widths: [1280, 390], take: ['faults', 'the logbook takes in'], at: [['raderna', "press('[data-log-fault-take]')"], ['bestall', 'Object.assign(form.state.values, { organisation'], ['klart', 'close.state.values.point0 = true'], ['nytt', "fresh.state.values.words = "]] },
       { name: 'p2548-anmarkning', widths: [390], take: ['plan-remarks', 'from a press on the plan'], at: [['planen', '// Two fingers apart make it larger'], ['anmarkningen', '// Moved to the basin'], ['efter', '// No in the review'], ['granskningen', "assert.ok(d.querySelector('[data-review-issue-texts]')"]] },
       { name: 'p2421-leverans', async run() {
         const v = (x) => `<ids:simpleValue>${x}</ids:simpleValue>`; const ds = await s.model(D.require('tests/fixtures/logbook').ifcText(), 'Kvarnen A-modell');

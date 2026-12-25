@@ -158,6 +158,8 @@ SV = {
     "move_task": "Flyttar en uppgift med dess deluppgifter till en annan uppgift, till tidplanens rot eller före en uppgift.",
     "copy_work_schedule": "Kopierar en hel tidplan med uppgifterna och deras ordning, som en referensplan att jämföra med.",
     "create_task": "Lägger till en uppgift eller en milstolpe i en tidplan, med dagar och de uppgifter den följer (IfcTask).",
+    "create_action_request": "Skriver vad någon har bett om, som ett fel som anmälts i ett rum (IfcActionRequest).",
+    "create_project_order": "Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder).",
     "set_task_time": "Ger en uppgift dess planerade och verkliga dagar, dess varaktighet och hur mycket som är färdigt.",
     "link_tasks": "Anger ordningen mellan två uppgifter, med fördröjning, eller tar bort den (IfcRelSequence).",
     "create_cost_schedule": "Skapar en kostnadskalkyl, som en budget eller ett anbud (IfcCostSchedule).",

@@ -8,7 +8,8 @@
  * step in the person's language. Since catalogue 1.50.0 (core 1.59.0) a cost item is changed and removed, and the schedule has work
  * calendars (create_work_calendar, edit_work_calendar, assign_work_calendar). Since catalogue 1.67.0 (core 1.77.0) a schedule is copied
  * whole (copy_work_schedule), days and lags are counted in working time (worktime) and a cost item is
- * moved; since catalogue 1.71.0 (core 1.81.0) a task too (move_task). A message never quotes what was sent.
+ * moved; since catalogue 1.71.0 (core 1.81.0) a task too (move_task). Since catalogue 1.112.0 (core 1.131.0) what is asked for and what is
+ * ordered for it are written (create_action_request, create_project_order), and a task has its points (procedures). A message never quotes what was sent.
  */
 (function () {
   'use strict';
@@ -16,7 +17,7 @@
   D.define('ai/write-planning', ['ai/model-ops'], (/** @type {any} */ catalogue) => {
     const { LIMITS, ENUMS } = catalogue;
     /** The steps that make an object with a ref, none of them an element. */
-    const CREATES = ['create_work_schedule', 'copy_work_schedule', 'create_task', 'create_cost_schedule', 'create_cost_item', 'create_context', 'create_work_calendar'];
+    const CREATES = ['create_work_schedule', 'copy_work_schedule', 'create_task', 'create_cost_schedule', 'create_cost_item', 'create_context', 'create_work_calendar', 'create_action_request', 'create_project_order'];
     /** How a task may come back (set_task_time's recurrence), and what IFC gives each pattern: all of it and nothing else. @type {Record<string, string[]>} */
     const RECURRENCES = { YEARLY_BY_DAY_OF_MONTH: ['months', 'days'], MONTHLY_BY_DAY_OF_MONTH: ['days'], MONTHLY_BY_POSITION: ['weekdays', 'position'], WEEKLY: ['weekdays'], DAILY: [] };
     /** The components, with the highest number each lists. @type {Record<string, number>} */
@@ -207,6 +208,21 @@
           return out;
         });
       }
+      /** What a request and an order have in common: their texts, their kind and what they are about. */
+      function asked(cs, a, tool, what, kinds) {
+        const op = named(a, tool, what);
+        texts(a, op, ['identification', 'description', 'status']);
+        const long = String(given(a.long_description) ? a.long_description : '').trim();
+        if (long.length > LIMITS.entity_text_length) throw new Error(`long_description is at most ${LIMITS.entity_text_length} characters`);
+        if (long) op.long_description = long;
+        const kind = oneOf(a, 'predefined_type', kinds); if (kind) op.predefined_type = kind;
+        if (Array.isArray(a.ids) && a.ids.length) {
+          op.ids = [...new Set(h.idList(cs, a.ids))];
+          const wrong = op.ids.find((/** @type {any} */ id) => CREATES.includes(h.madeBy(cs, id)));
+          if (wrong !== undefined) throw new Error(`${wrong} is made by ${h.madeBy(cs, wrong)}; ids are the elements, rooms and storeys that the ${what} is about`);
+        }
+        return op;
+      }
       const BUILD = {
         create_work_schedule(_cs, a) {
           const op = named(a, 'create_work_schedule', 'work schedule');
@@ -243,6 +259,21 @@
             const after = [...new Set(a.after.map((x) => thing(cs, x, 'after', TASK, 'task')))];
             if (op.parent !== undefined && after.some((x) => String(x) === String(op.parent))) throw new Error('a task cannot follow the task it is a part of');
             if (after.length) op.after = after;
+          }
+          if (given(a.procedures)) {
+            if (!Array.isArray(a.procedures) || a.procedures.length > LIMITS.max_ids) throw new Error(`procedures is a list of at most ${LIMITS.max_ids} names, the points of the task in order`);
+            const points = a.procedures.map((x, i) => { const v = String(x === null || x === undefined ? '' : x).trim(); if (!v || v.length > 255) throw new Error(`procedures[${i}] is a point's name, 1 to 255 characters`); return v; });
+            if (points.length) op.procedures = points;
+          }
+          return op;
+        },
+        create_action_request(cs, a) { return asked(cs, a, 'create_action_request', 'request', ENUMS.request_types); },
+        create_project_order(cs, a) {
+          const op = asked(cs, a, 'create_project_order', 'order', ENUMS.order_types);
+          for (const [key, made, what] of /** @type {[string, string[], string][]} */ ([['requests', ['create_action_request'], 'request'], ['tasks', TASK, 'task']])) {
+            if (!given(a[key])) continue;
+            if (!Array.isArray(a[key]) || a[key].length > LIMITS.max_ids) throw new Error(`${key} is a list of at most ${LIMITS.max_ids} ${what}s, or null`);
+            const list = [...new Set(a[key].map((/** @type {any} */ x) => thing(cs, x, key, made, what)))]; if (list.length) op[key] = list;
           }
           return op;
         },
@@ -448,7 +479,9 @@
         copy_work_schedule: (op) => t('ai.change.copy_work_schedule', { ref: op.ref || '', name: op.name, schedule: name(op.schedule) }) + facts([op.identification, op.predefined_type ? t('ai.change.schedule.type.' + op.predefined_type) : null, op.progress ? t('ai.change.schedule.progress') : null]),
         create_task: (op) => t(op.milestone ? 'ai.change.create_task.milestone' : 'ai.change.create_task', { ref: op.ref || '', name: op.name }) + facts([/^[0-3][0-9A-Za-z_$]{21}$/.test(op.identification || '') ? null : op.identification, op.predefined_type ? t('model.phase.type.' + op.predefined_type) : null,
           op.milestone ? op.start || op.finish : span(op), op.duration ? durationText(op) : op.worktime ? t('ai.change.task.worktime') : null, op.parent !== undefined ? t('ai.change.task.parent', { parent: name(op.parent) }) : op.schedule !== undefined ? t('ai.change.phase.schedule', { schedule: name(op.schedule) }) : null,
-          op.after ? t('ai.change.phase.after', { phase: op.after.map(name).join(', ') }) : null]),
+          op.after ? t('ai.change.phase.after', { phase: op.after.map(name).join(', ') }) : null, op.procedures ? t('ai.change.task.points', { n: op.procedures.length }) : null]),
+        create_action_request: (op) => t('ai.change.create_action_request', { ref: op.ref || '', name: op.name }) + facts([op.identification, op.ids ? t('ai.change.request.about', { ids: idsText(op.ids) }) : null]),
+        create_project_order: (op) => t('ai.change.create_project_order', { ref: op.ref || '', name: op.name }) + facts([op.identification, op.ids ? t('ai.change.request.about', { ids: idsText(op.ids) }) : null, op.requests ? t('ai.change.order.requests', { list: op.requests.map(name).join(', ') }) : null, op.tasks ? t('ai.change.order.tasks', { list: op.tasks.map(name).join(', ') }) : null]),
         set_task_time: (op) => t('ai.change.set_task_time', { task: name(op.task), facts: dayFacts(op).join(', ') }),
         move_task: (op) => t('ai.change.move_task', { task: name(op.task), place: op.parent !== undefined ? t('ai.change.task.parent', { parent: name(op.parent) }) : op.before !== undefined ? t('ai.change.cost.before', { item: name(op.before) }) : t('ai.change.phase.schedule', { schedule: name(op.schedule) }) }),
         link_tasks: (op) => t(op.remove ? 'ai.change.link_tasks.remove' : 'ai.change.link_tasks', { from: name(op.from), to: name(op.to) }) + (op.type && !op.remove ? ` (${t('ai.change.link_tasks.' + op.type)})` : '') + (op.lag && !op.remove ? t(op.lag > 0 ? 'ai.change.link_tasks.lag' : 'ai.change.link_tasks.lead', { n: Math.abs(op.lag) }) : '')
