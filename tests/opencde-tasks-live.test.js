@@ -1858,7 +1858,7 @@
     } finally { sizes.LIMITS.change = most; document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (panel) { panel.destroy(); panel.el.remove(); } if (ds) await datasets.remove(ds.id).catch(() => null); }
   }, 1200000);
 
-  runTest('opencde tasks live: a run is stopped in the middle of its work: nothing is made of it, and the next one gets its turn (P-2519)', async (assert) => {
+  runTest('opencde tasks live: a run is stopped in the middle of its work: no version is made of it, its issue stays untried, and the next one gets its turn (P-2519)', async (assert) => {
     const pid = shared.project; const runs = D.require('data/ifc-runs'); const text = house({ walls: 6000, name: 'stort.ifc' }); const guid = (/IFCWALL\('([^']{22})'/.exec(text) || [])[1];
     const doc = String((await put('officer', 'Avbryts ' + RUN, ifcFile(text, 'stort.ifc'))).container.document_id); await checked(who.officer, doc, 1, null, 600000);
     const order = async (/** @type {string} */ name, /** @type {string} */ of, /** @type {string} */ id) => runs.order(who.officer, pid, { kind: 'change', propose: true, title: name + ' ' + RUN, change_set: await runs.changeSetOf(who.officer, { cde: { documentId: of, versionIndex: 1 }, user: 'prov', ops: [{ tool: 'set_attributes', items: [{ id, description: name }] }] }) });
@@ -1869,7 +1869,8 @@
     assert.equal(seen[seen.length - 1], 'running', 'caught at its work: ' + short(seen)); await new Promise((go) => setTimeout(go, 700)); await runs.cancel(who.officer, pid, first.run_id); const t1 = performance.now();
     const gone = await waitFor(async () => { const r = await runs.get(who.officer, pid, first.run_id); return r.state === 'running' ? null : r; }, 60000, 'the end of it'); assert.equal(gone.state, 'cancelled', short(gone)); log(`stopped after ${Math.round(t1 - t0)} ms of ${short(seen)}, told ${Math.round(performance.now() - t1)} ms later`);
     const kept = await runs.follow(who.officer, pid, next.run_id, { pollMs: 500 }); assert.equal(kept.state, 'done', 'the next: ' + short(kept)); assert.equal((await runs.get(who.officer, pid, first.run_id)).state, 'cancelled', 'and it stays stopped');
-    assert.equal((await opencde.documentVersions(who.officer, [doc])).length, 1, 'no version'); assert.equal(await topics(), before + 1, 'one proposal, the second\'s'); return seen.join(', ');
+    assert.equal((await opencde.documentVersions(who.officer, [doc])).length, 1, 'no version'); assert.equal(await topics(), before + 2, 'an issue each: the stopped one\'s stays, as the app says');
+    const left = (await opencde.topics(who.officer, pid, { $top: 500 })).find((/** @type {any} */ x) => x.title === 'Mitt i ' + RUN); assert.ok(left, 'the stopped one\'s issue'); const end = await opencde.api(who.officer, `${opencde.bcfBase(who.officer)}/projects/${pid}/topics/${left.guid}/ifc-proposal`); assert.equal(end.state, 'failed', 'never clean, so never approved: ' + short(end)); log('the stopped one: ' + short(end)); return seen.join(', ');
   }, 1500000);
 
   runTest('opencde tasks live: a version is checked again on the server from the list of files, without being fetched (P-2108)', async (assert) => {
