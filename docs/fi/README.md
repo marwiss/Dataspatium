@@ -37,7 +37,7 @@ tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
 | | |
 |---|---|
-| **Rakennusmallit** | Katsele, piirrä ja muokkaa IFC-malleja 3D:nä ja pohjapiirroksena. Tarkista ne IFC-standardia ja IDS:ää vasten, etsi törmäykset ja vertaa versioita. |
+| **Rakennusmallit** | Katsele, piirrä ja muokkaa IFC-malleja 3D:nä ja pohjapiirroksena. Tarkista ne IFC-standardeja ja IDS:ää vasten, etsi törmäykset ja vertaa versioita. |
 | **Kaavat ja kartat** | Piirrä ja tarkasta ruotsalaisia asemakaavoja ja yleiskaavoja, ja lisää avointa paikkatietoa kartalle. |
 | **Aineistot ja analyysi** | Tuo tiedostoja ja avoimia tilastoja, siivoa ja yhdistä painikkeilla, tai kirjoita R:ää, Pythonia ja SQL:ää. |
 | **Tulokset** | Tee kaavioita, karttoja, piirustuksia ja raportteja avoimissa muodoissa, ja jaa ne, kun henkilötiedot on tarkastettu. |

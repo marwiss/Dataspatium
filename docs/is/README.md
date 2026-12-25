@@ -37,7 +37,7 @@ eigin tölvu og forritið spyr áður en það notar netið.
 
 | | |
 |---|---|
-| **Byggingarlíkön** | Skoðaðu, teiknaðu og breyttu IFC, í þrívídd og á grunnmynd. Athugaðu líkanið miðað við IFC-staðalinn og IDS, finndu árekstra og berðu saman útgáfur. |
+| **Byggingarlíkön** | Skoðaðu, teiknaðu og breyttu IFC, í þrívídd og á grunnmynd. Athugaðu líkanið miðað við IFC-staðlana og IDS, finndu árekstra og berðu saman útgáfur. |
 | **Skipulag og kort** | Teiknaðu og farðu yfir sænskt deiliskipulag og aðalskipulag, og settu opin landupplýsingagögn á kortið. |
 | **Gögn og greining** | Sæktu skrár og opnar hagtölur, hreinsaðu og tengdu með hnöppum, eða skrifaðu R, Python og SQL. |
 | **Niðurstöður** | Gerðu myndrit, kort, teikningar og skýrslur á opnum sniðum og deildu þeim þegar farið hefur verið yfir persónuupplýsingar. |

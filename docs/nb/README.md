@@ -37,7 +37,7 @@ egen datamaskin, og appen spør før den bruker internett.
 
 | | |
 |---|---|
-| **Bygningsmodeller** | Se, tegn og endre IFC, i 3D og i plan. Kontroller mot IFC-standarden og IDS, finn kollisjoner og sammenlign versjoner. |
+| **Bygningsmodeller** | Se, tegn og endre IFC, i 3D og i plan. Kontroller mot IFC-standardene og IDS, finn kollisjoner og sammenlign versjoner. |
 | **Planer og kart** | Tegn og gå gjennom svenske detaljplaner og översiktsplaner (tilsvarer reguleringsplaner og kommuneplaner), og legg åpne geodata på kartet. |
 | **Data og analyse** | Hent filer og åpen statistikk, rens og koble med knapper, eller skriv R, Python og SQL. |
 | **Resultater** | Lag diagrammer, kart, tegninger og rapporter i åpne formater, og del dem når personopplysningene er gjennomgått. |
