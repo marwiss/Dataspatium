@@ -558,6 +558,12 @@
         await s.menu('build', 'slab'); await clicks([[13, 0], [18, 0]]); await set('[data-model-tools-sides]', 'arc'); await clicks([[18, 5]]); await hover([20.5, 2.5]); await wait(300); await shot('sidan-foljer', { show: '[data-model-tools-sides]' });
         await clicks([[20.5, 2.5]]); await set('[data-model-tools-sides]', 'straight'); await clicks([[13, 5], [13, 0]]); await wait(600); await shot('bjalklaget', { show: '.dm-right [data-ai-changes]' });
       } },
+      // A tool's fields under the plan while its hint is long: what the text covers is scrolled clear of it, and the plan keeps its height.
+      { name: 'ritkort', widths: [390], async run() {
+        const ds = await s.drawn({ style: true }); const ids = (await D.require('data/model').rowsOf(ds.id, "select id from data where namn = 'V1'")).map((x) => Number(x.id)); await s.draw(ds, ids); await storey();
+        await s.menu('build', 'slab'); await storey('Tak'); const view = q('[data-model-plan] .dm-model-plan-map')._dmStorey; view.map.getView().setCenter([14, 4]); view.map.renderSync(); await wait(400);
+        await clicks([[13, 0], [18, 0], [18, 5], [13, 5]]); await wait(300); if (!q('[data-model-tools-dropped]')) state.errors.push('ritkort: nothing is said of the element let go'); await shot('langt', { show: '[data-model-tools-heading]' });
+      } },
       { name: 'k184-falt', async run() {
         const text = D.require('tests/fixtures/drawing-house').ifcText({ style: true }); const id = Number(s.ids(text, 'IFCWALL')[0] || s.ids(text, 'IFCWALLSTANDARDCASE')[0]); await D.ensure(['ai']); const ops = D.require('data/ifc-ops'); const keep = ops.editInfoOf; let given = /** @type {any} */ (null);
         ops.editInfoOf = async () => ({ parameters: given, types: [], templates: [] });

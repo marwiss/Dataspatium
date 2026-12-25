@@ -44,8 +44,8 @@
   const english = new URLSearchParams(location.search).get('lang') === 'en';
   /** Names of others, as they are written. */
   const NAMES = ['Boverket Planbestämmelsekatalogen', 'Statistiska centralbyrån'];
-  /** The models' own words: a storey, a roof and the columns of the tables read from a model. */
-  const DATA = ['Plan 1', 'Tak', 'namn', 'klassificering', 'egenskaper', 'beskrivning'];
+  /** The models' own words: the site, a storey, a roof and the columns of the tables read from a model. */
+  const DATA = ['Tomten', 'Plan 1', 'Tak', 'namn', 'klassificering', 'egenskaper', 'beskrivning'];
   const left = (/** @type {string} */ x) => NAMES.some((n) => x.includes(n)) || DATA.includes(x) || (!english && /** @type {any} */ (words).atStart.some((/** @type {string} */ y) => x === y || (y.length > 5 && x.includes(y)) || (y.length > 200 && y.includes(x))));
 
   /** What is still in Swedish in a part of the page: its texts, tips and names. @param {Element} root @returns {string[]} */
@@ -53,7 +53,8 @@
     const out = new Set(); const own = 'table, dm-table, pre, code, .CodeMirror, [data-user-text]';
     const look = (/** @type {string} */ text, /** @type {Element} */ el, /** @type {string} */ how) => { const x = squash(text); if (!x || left(x)) return; const key = /** @type {any} */ (words).swedish.get(x); if (key) out.add(`SWEDISH ${how} "${x.slice(0, 80)}" (${key})`); else if (/[åäöÅÄÖ]/.test(x) && !/** @type {any} */ (words).english.has(x)) out.add(`SWEDISH? ${how} "${x.slice(0, 120)}" in ${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`); };
     for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
-      if (el.closest(own) || !seen(el)) continue;
+      // A dataset's and a folder's name in the list is the person's own.
+      if (el.closest(own) || !seen(el) || el.closest(':is([data-key^="f:"], [data-key^="d:"]) .dm-tree-label')) continue;
       for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) look(String(n.nodeValue), el, 'text');
       for (const name of ['data-tip', 'aria-label', 'placeholder', 'title']) if (el.hasAttribute(name)) look(String(el.getAttribute(name)), el, name);
     }

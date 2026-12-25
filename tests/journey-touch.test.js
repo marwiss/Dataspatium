@@ -332,7 +332,10 @@
       const r = plan().getBoundingClientRect(); await pinch(r.left + r.width / 2, r.top + r.height / 2, 60, 66); await wait(400);
       await rowTool(t('model.edit.undo'));
       assert.equal(steps(), before, 'a corner taken back, no step'); const high = plan().clientHeight;
-      await at([3, 1]); await at([3, 3]); await at([1, 3]); assert.equal(plan().clientHeight, high, 'the plan as high at the last corner as at the second: a longer hint takes nothing from it'); await at([1, 1]);
+      await at([3, 1]); await at([3, 3]);
+      const said = inside('.dm-model-hint')[0].getBoundingClientRect().top; const over = inside('.dm-model-tool-dock :is(button, summary, input, select)').filter((el) => seen(el) && el.getBoundingClientRect().bottom > said + 8); assert.deepEqual(over.map(nameOf), [], 'the hint lies over none of the tool\'s fields'); assert.ok(inside('[data-model-tools-dropped]').some(seen), 'with the long note beside the step');
+      const mark = inside('.dm-model-tool-dock button').find((el) => nameOf(el) === 'Lägg efter det markerade'); await reach(mark); const more = inside('.dm-model-tool-dock [data-model-tools-more] > summary')[0]; const open = more.parentElement.open; await press(more); assert.equal(more.parentElement.open, !open, 'Fler alternativ answers'); await press(more); await wait(200);
+      await at([1, 3]); assert.equal(plan().clientHeight, high, 'the plan as high at the last corner as at the second: a longer hint takes nothing from it'); await at([1, 1]);
       await until(() => steps() === before + 1, 5000, 'the slab as a step');
       await rowTool(t('model.edit.undo')); await until(() => steps() === before, 5000, 'and taken back when nothing is being drawn');
     });
