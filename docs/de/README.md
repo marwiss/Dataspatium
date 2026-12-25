@@ -23,12 +23,12 @@
   <a href="../da/README.md">Dansk</a> · <b>Deutsch</b> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
 </p>
 
-> Die App selbst gibt es nicht auf Deutsch: Wählen Sie Englisch. Die kursiven Wörter unten stehen so in der englischen Fassung.
+> Die App ist noch nicht vollständig übersetzt. Was auf Deutsch fehlt, erscheint auf Englisch.
 
 **Öffnen Sie eine Tabelle, einen Bebauungsplan oder ein IFC-Modell in Ihrem gewohnten Webbrowser. Zeichnen, prüfen, auswerten und teilen.**
 Alles geschieht auf Ihrem eigenen Rechner, und die App fragt, bevor sie das Internet nutzt.
 
-![Ein föderiertes Gebäudemodell in 3D: das Haus, die Straße, die Brücke und das Gelände in zehn verknüpften IFC-Dateien](../images/readme-en-modell.png)
+![Ein föderiertes Gebäudemodell in 3D: das Haus, die Straße, die Brücke und das Gelände in zehn verknüpften IFC-Dateien](../images/readme-de-modell.png)
 
 ## Was Sie tun können
 
@@ -41,16 +41,16 @@ Alles geschieht auf Ihrem eigenen Rechner, und die App fragt, bevor sie das Inte
 
 | Bebauungsplan | Karte |
 |---|---|
-| ![Ein Bebauungsplan mit Wohnungen, einer Schule, einer Straße und einem Park](../images/readme-en-plan.png) | ![Bevölkerung je Provinz (län) als Karte](../images/readme-en-karta.png) |
+| ![Ein Bebauungsplan mit Wohnungen, einer Schule, einer Straße und einem Park](../images/readme-de-plan.png) | ![Bevölkerung je Provinz (län) als Karte](../images/readme-de-karta.png) |
 
 ## Erste Schritte
 
 1. **Laden** Sie die ZIP-Datei unter *Assets* in der [neuesten Version](https://github.com/marwiss/Dataspatium/releases/latest) herunter und entpacken Sie sie.
-2. **Öffnen** Sie `index.html` in Edge, Chrome oder Firefox und wählen Sie eine Sprache. Der Einstiegskurs **Beginner's course** dauert etwa zehn Minuten.
-3. **Lesen Sie Daten ein** unter *Import*: Legen Sie eine Datei ab und klicken Sie auf *Next* und *Import*, oder wählen Sie *Example data*.
-4. **Machen Sie weiter** in *Manage*, *Search*, *Draw*, *Process*, *Check*, *Analyse*, *Visualise*, *Export* und *Share*.
+2. **Öffnen** Sie `index.html` in Edge, Chrome oder Firefox und wählen Sie eine Sprache. Der **Einstiegskurs** dauert etwa zehn Minuten.
+3. **Lesen Sie Daten ein** unter *Importieren*: Legen Sie eine Datei ab und klicken Sie auf *Weiter* und *Importieren*, oder wählen Sie *Beispieldaten*.
+4. **Machen Sie weiter** in *Verwalten*, *Suchen*, *Zeichnen*, *Bearbeiten*, *Prüfen*, *Analysieren*, *Visualisieren*, *Exportieren* und *Teilen*.
 
-Ihre Arbeit wird im Browser gespeichert. Erstellen Sie eine Sicherungskopie unter *Manage > Workspace*. **F1** öffnet die Hilfe.
+Ihre Arbeit wird im Browser gespeichert. Erstellen Sie eine Sicherungskopie unter *Verwalten > Arbeitsbereich*. **F1** öffnet die Hilfe.
 
 ## Zusammenarbeiten
 
