@@ -1079,6 +1079,200 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
 ```
 
+### list_sheets
+
+Lists a model's sheets with their settings and title block.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `sheets`, `title_block`, `defined`, `storeys`, `documents`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_sheets --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_sheets", dataset="Huset")
+```
+
+```r
+dm_run("list_sheets", dataset = "Huset")
+```
+
+### list_sheet_settings
+
+Lists the settings a sheet can have.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `kind` (text, may be left out): only those of this kind, null for all: `plan`, `ceiling`, `section`, `elevation`, `schedule`.
+
+Answer: `settings`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_sheet_settings --args '{"kind": "plan"}'
+```
+
+```python
+await dm_run("list_sheet_settings", kind="plan")
+```
+
+```r
+dm_run("list_sheet_settings", kind = "plan")
+```
+
+### add_sheet
+
+Adds a sheet to a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `settings` (text): the settings as a JSON object {name: value}, as list_sheet_settings has them; in update_sheet null takes one away.
+- `before` (whole number, may be left out): the number of the sheet it goes before, null for last.
+
+Answer: `sheet`, `title`, `settings`, `sheets`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_sheet --args '{"dataset": "Huset", "settings": {"kind": "plan", "storey": "Plan 1", "paper": "A3", "scale": 100}}'
+```
+
+```python
+await dm_run("add_sheet", dataset="Huset", settings={"kind": "plan", "storey": "Plan 1", "paper": "A3", "scale": 100})
+```
+
+```r
+dm_run("add_sheet", dataset = "Huset", settings = list(kind = "plan", storey = "Plan 1", paper = "A3", scale = 100))
+```
+
+### update_sheet
+
+Changes a sheet's settings.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `sheet` (whole number): the sheet's number, from list_sheets.
+- `settings` (text): the settings as a JSON object {name: value}, as list_sheet_settings has them; in update_sheet null takes one away.
+
+Answer: `sheet`, `title`, `settings`, `before`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_sheet --args '{"dataset": "Huset", "sheet": 1, "settings": {"scale": 50, "paper": "A2", "notes": [{"text": "Ny dörr", "at": [1.0, 2.0], "to": [2.5, 0.3]}]}}'
+```
+
+```python
+await dm_run("update_sheet", dataset="Huset", sheet=1, settings={"scale": 50, "paper": "A2", "notes": [{"text": "Ny dörr", "at": [1.0, 2.0], "to": [2.5, 0.3]}]})
+```
+
+```r
+dm_run("update_sheet", dataset = "Huset", sheet = 1, settings = list(scale = 50, paper = "A2", notes = list(list(text = "Ny dörr", at = c(1.0, 2.0), to = c(2.5, 0.3)))))
+```
+
+### delete_sheet
+
+Takes a sheet away from a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `sheet` (whole number): the sheet's number, from list_sheets.
+
+Answer: `deleted`, `sheets`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_sheet --args '{"dataset": "Huset", "sheet": 2}'
+```
+
+```python
+await dm_run("delete_sheet", dataset="Huset", sheet=2)
+```
+
+```r
+dm_run("delete_sheet", dataset = "Huset", sheet = 2)
+```
+
+### update_title_block
+
+Changes the title block of a model's sheets.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `property` (text, may be left out): the property's designation, empty for the model's own.
+- `drawn` (text, may be left out): who has drawn the sheets.
+- `responsible` (text, may be left out): who answers for them.
+- `logo` (text, may be left out): the logotype: the id or exact name of a dataset with the picture (PNG, JPEG or SVG), empty to take it away.
+- `logo_file` (text, may be left out): the picture in that dataset, null for the first.
+
+Answer: `title_block`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_title_block --args '{"dataset": "Huset", "property": "Exempelby 1:2"}'
+```
+
+```python
+await dm_run("update_title_block", dataset="Huset", property="Exempelby 1:2")
+```
+
+```r
+dm_run("update_title_block", dataset = "Huset", property = "Exempelby 1:2")
+```
+
+### render_sheet
+
+Draws a sheet as a picture or a PDF.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `sheet` (whole number): the sheet's number, from list_sheets.
+- `format` (text, may be left out): null for png: `png`, `svg`, `pdf`.
+
+Answer: `file`, `title`, `note`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_sheet --args '{"dataset": "Huset", "sheet": 1, "format": "png"}'
+```
+
+```python
+await dm_run("render_sheet", dataset="Huset", sheet=1, format="png")
+```
+
+```r
+dm_run("render_sheet", dataset = "Huset", sheet = 1, format = "png")
+```
+
 ### add_underlay
 
 Lays a PDF page, a DXF drawing or a picture under a model.
