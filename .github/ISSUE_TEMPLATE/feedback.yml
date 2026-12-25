@@ -36,6 +36,12 @@ body:
     attributes:
       label: Files / Filer
       description: Pictures and files. Put IFC files in a ZIP file first, at most 25 MB. / Bilder och filer. Lägg IFC-filer i en ZIP-fil först, högst 25 MB.
+  - type: input
+    id: links
+    attributes:
+      label: Link to larger files / Länk till större filer
+      description: Any place you control where the file can be downloaded without an account. Anyone can follow the link, and you can remove the file afterwards. / En plats som du själv råder över, där filen kan laddas ner utan konto. Alla kan följa länken, och du kan ta bort filen efteråt.
+      placeholder: https://
   - type: dropdown
     id: author
     attributes:
