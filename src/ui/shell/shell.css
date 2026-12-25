@@ -787,6 +787,11 @@ body.dm-presenting { overflow: hidden; }
 .dm-type-gallery { grid-template-columns: repeat(auto-fill, minmax(var(--dm-type-thumb-w), 1fr)); gap: var(--dm-s-2); padding: 0; max-height: var(--dm-floating-max-h); }
 .dm-type-gallery-view { position: relative; height: var(--dm-type-view-h); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface-2); overflow: hidden; }
 .dm-type-gallery-view > .dm-help { padding: var(--dm-s-3); }
+/* What a storey's plan says of the whole storey and its site is not of the object shown by itself. */
+.dm-model-pane[data-object-open] .dm-model-plan > .dm-model-plan-map ~ :not(.dm-model-plan-empty) { display: none; }
+/* A type without occurrences in Objekt, over the model that shows nothing then. */
+.dm-object-type-view { position: absolute; inset: 0; z-index: 7; background: var(--dm-surface); overflow: hidden; }
+.dm-object-type-view > .dm-help { padding: var(--dm-s-3); }
 /* Hantera's overview: the first pictures of a collection, smaller and without scrolling */
 .dm-photos-preview-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); overflow: visible; padding: 0; }
 .dm-photos-preview img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; }

@@ -610,6 +610,7 @@
       if (options.paper) { map.on('moveend', drawPaper); map.on('change:size', drawPaper); drawPaper(); }
       /** How far clockwise of straight up in the plan north lies, in radians, and whether north is up in the view. */
       let northTurn = 0; let northUp = false;
+      /** How far the object that Objekt shows is turned in the storey's plan, in radians: its own x axis is level then (P-2638). */ let ownTurn = /** @type {number|null} */ (null);
       /**
        * Which north is up (P-17): `turn` how far clockwise of the plan's own up north lies, in radians, with the arrow's tip. `up` turns
        * the view so that north is up; else the storey's own axes are, as the building was drawn. The arrow always points north. Without a north it
@@ -618,7 +619,7 @@
        */
       function setNorth(north, up) {
         northTurn = north ? Number(north.turn) || 0 : 0; northUp = !!up && !!north;
-        view.setRotation(northUp ? -northTurn : 0);
+        view.setRotation(ownTurn !== null ? ownTurn : northUp ? -northTurn : 0);
         arrow.button.style.transform = `rotate(${northTurn + view.getRotation()}rad)`;
         arrow.button.setAttribute('data-tip', (north && north.tip) || ''); arrow.button.setAttribute('aria-label', (north && north.tip) || '');
         arrow.button.setAttribute('aria-pressed', String(northUp));
@@ -626,6 +627,11 @@
         el.setAttribute('data-storey-rotation', String(Math.round(view.getRotation() * 18000 / Math.PI) / 100));
       }
       setNorth(options.north, options.northUp);
+      /** The plan turned with the x axis of the object shown by itself, given in the model's coordinates; null: as the storey is. @param {{x: number[]}|null} own */
+      function setOwnTurn(own) {
+        const next = own && Math.hypot(own.x[0], own.x[1]) > 1e-6 ? Math.atan2(own.x[1], own.x[0]) - (Number(frame.angle) || 0) : null; if (next === ownTurn) return;
+        ownTurn = next; const north = arrow.button.hidden ? null : { turn: northTurn, tip: String(arrow.button.getAttribute('data-tip') || '') }; setNorth(north, northUp);
+      }
       /** The view has nothing to be fitted to yet; and the extent of the lines a tool shows before anything is drawn. */
       let bare = true; let standing = ol.extent.createEmpty();
       /** Where the view of an empty storey stands until someone moves it: at 0, 0, or where holdStill has put it since. */
@@ -1458,7 +1464,7 @@
         }
         return c;
       }
-      const api = { map, frame, still, name: storey.name, setHidden, setShaped, setLeaving, leavingIds: () => [...leaving], showGrid, drawnIds: () => Array.from(drawn()), setDiff, setLinked, showLinked, linkedDrawn, setPale, holdStill, standAs, left, whole: () => !!fitted && fitted === stands(), fittedAt: () => fittedWidth,
+      const api = { map, frame, still, name: storey.name, setOwnTurn, setHidden, setShaped, setLeaving, leavingIds: () => [...leaving], showGrid, drawnIds: () => Array.from(drawn()), setDiff, setLinked, showLinked, linkedDrawn, setPale, holdStill, standAs, left, whole: () => !!fitted && fitted === stands(), fittedAt: () => fittedWidth,
         // Turned while the whole plan is in view, it is fitted into it anew.
         setNorth: (/** @type {any} */ north, /** @type {boolean} */ up) => { const whole = !!fitted && fitted === stands(); setNorth(north, up); if (whole) fit(); }, north: () => ({ turn: northTurn, up: northUp }), rayIfc, marked: () => [...chosen], middleOf, pickAt, hitsAt, spaceAt, wholeOf, topOf, cornerNear, snapNear, lineNear, setHelpLines, setRoutes, fitRoute, routesDrawn: () => routes.getFeatures().length, setSketch, setFigures, sketchLabels, setDraft, draftSeen, drafted, draftedSlabs, draftedKinds, draftedSite, draftAt, draftOn, axisOf, fixedOf, homeOf, outlineOf, typeOf, dim, setWithin, focus: () => el.focus({ preventScroll: true }), gridNear, setUnderlay, underlaid, setDrawing, drawingStyle, dropDrawing, drawingsShown, belowShown: () => below.getFeatures().length, dimensionsShown: () => annotated.getFeatures().length, gridAt, gridsOf: () => [...gridInfo.values()], gridTags, bubblesShown: () => grids.getFeatures().filter((ft) => ft.get('dmGrid')).reduce((n, ft) => { const c = ft.getGeometry().getCoordinates(); const a = c[0]; const b = c[c.length - 1]; return n + (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-9 ? 1 : 2); }, 0), onDestroy, getCenter: () => view.getCenter(), setTool, select, handleAt, handlesShown, fit, pixelOf, screenOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.

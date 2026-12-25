@@ -1270,7 +1270,7 @@
       // Wholes in wholes (P-944 to P-947): going in and out, and what is done with parts.
       'src/data/model-wholes.js', 'src/ui/bearbeta/whole-mode.js', 'src/data/alike-parts.js',
       // One object, or a type, by itself (P-2638).
-      'src/data/object-parts.js', 'src/ui/bearbeta/object-view.js',
+      'src/data/object-parts.js', 'src/ui/bearbeta/object-view.js', 'src/ui/bearbeta/object-type.js',
       'src/ui/bearbeta/delete-contents.js',
       'src/ui/bearbeta/merge-report.js',
       'src/ui/bearbeta/georef-site.js',

@@ -443,7 +443,7 @@
        */
       const mark = h('div', { class: 'dm-snap-mark', 'data-model-snap-mark': '', hidden: true, 'aria-hidden': 'true' }, h('span', { class: 'dm-snap-mark-sign' }), h('span', { class: 'dm-snap-mark-name' }), h('span', { class: 'dm-snap-mark-dim', hidden: true }));
       /** The measures of the wall, door or window chosen, written in the view while no tool takes its clicks (P-910). */
-      const gapsInView = gapMarks.create({ view: () => options.handle(), one: () => { const one = s.tool || s.shape ? null : chosenOne(); return one && !one.formOn ? one : null; }, num: measureText.metres, shapeOf: options.shapeOf,
+      const gapsInView = gapMarks.create({ view: () => options.handle(), one: () => { const one = s.tool || s.shape || (options.byItself && options.byItself()) ? null : chosenOne(); return one && !one.formOn ? one : null; }, num: measureText.metres, shapeOf: options.shapeOf,
         plan: (one) => (options.planOf ? options.planOf(one.storey || (storey() ? keyOf(storey()) : '')) : null), ops: () => (options.pending ? options.pending() : []), world: (one, q) => fromStorey(frameFor(one.storey), q, 0.01),
         standing: (plan) => wallMover.standing(plan), move: (ids, d) => { const ok = wallMover.move(ids, d); render(); return ok; },
         add: (name, args, was) => { const ok = add(name, args, was); render(); return ok; } });
@@ -4438,7 +4438,7 @@
           : in3d ? toolOrder.inside({ name: 'shape', icon: ICONS.shape, tip: t('model.shape.leave.tip'), done: t('model.shape.leave.tip'), leave: () => (options.actions || {}).form(), buttons: [snapRow()] })
           : many ? toolOrder.group({ order: toolOrder.forMany(many.types), label: t('model.edit.own.many', { n: many.ids.length }), mark: 'many', button: (n) => manyButton(n, many), item: (n) => manyItem(n, many) })
           : one ? toolOrder.group({ order: orderOf(one), label: t('model.edit.own', { name: String(one.type || '') }), mark: String(one.type || ''), button: (n) => ownButton(n, one), item: (n) => ownItem(n, one), after: [
-            ...(one && !s.tool && options.planOf ? wallGap.fields({ one, plan: wallMover.standing(options.planOf(one.storey || (storey() ? keyOf(storey()) : ''))), ops: [], view: options.handle(), num: measureText.metres, redraw: drawSketch,
+            ...(one && !s.tool && options.planOf && !(options.byItself && options.byItself()) ? wallGap.fields({ one, plan: wallMover.standing(options.planOf(one.storey || (storey() ? keyOf(storey()) : ''))), ops: [], view: options.handle(), num: measureText.metres, redraw: drawSketch,
               world: (q) => fromStorey(frameFor(one.storey), q, 0.01), move: (args) => { const ok = wallMover.move(args.ids, [args.dx, args.dy]); render(); return ok; } }) : []), one && !s.tool && ((isHost(one.type) && one.axis) || runLine.isFlow(one.type)) ? wallMover.button() : null, /^IfcAnnotation$/i.test(String(one.type || '')) ? dimensionName(one) : null] }) : null;
         const only = options.only ? options.only() : null;
         replace(strip, only ? null : ownGroup, sh || in3d ? null :
