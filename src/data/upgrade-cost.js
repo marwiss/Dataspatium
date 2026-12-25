@@ -12,34 +12,37 @@
   const D = globalThis.Dataspatium;
   D.define('data/upgrade-cost', ['ui/i18n', 'data/model-size'], (i18n, sizes) => {
     /**
-     * By browser: milliseconds for an instance, seconds for the start, and the most instances for Python's 4 GB. Measured on 2026-12-25
-     * with the core 1.135.0 at 10, 41 and 104 MB, from IFC2X3 to IFC4, which takes the longer: Edge 0.16, 0.15 and 0.12 ms, Firefox 0.11,
-     * 0.14 and 0.10 ms (from IFC4 to IFC4X3 0.11 to 0.07 and 0.06 to 0.04; with the core 1.129.0 it was 0.4 to 0.6). The memory grows by 0.9 kB
-     * an instance as before, and 5.2 million were too many.
+     * By browser: milliseconds for an instance of IFC4 (to IFC4X3) and of an older file (`old`), seconds for the start, and the most instances
+     * for Python's 4 GB. Measured on 2026-12-25 with the core 1.135.0 at 10, 41 and 104 MB. From IFC2X3 to IFC4: Edge 0.16, 0.15 and 0.12 ms,
+     * Firefox 0.11, 0.14 and 0.10 ms. From IFC4 to IFC4X3 (P-2717): Edge 0.11, 0.09 and 0.07 ms, Firefox 0.06, 0.05 and 0.04 ms. The memory
+     * grows by 0.9 kB an instance, and 5.2 million were too many.
      */
     const COST = {
-      chromium: { each: 0.16, start: 10, most: 4e6 },
-      firefox: { each: 0.14, start: 10, most: 4e6 },
+      chromium: { each: 0.11, old: 0.16, start: 10, most: 4e6 },
+      firefox: { each: 0.06, old: 0.14, start: 10, most: 4e6 },
     };
     const KEY = 'dataspatium.upgrade.speed';
     /** The fewest instances that tell a speed, and how many times larger a file it is taken for. */
     const TELLS = { from: 50000, times: 10 };
-    /** The speed of the last larger file on this computer, null before one or with another version of the app. @returns {{version: string, instances: number, each: number}|null} */
-    function known() {
-      try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); return x && x.version === D.version && x.instances > 0 && x.each > 0 ? x : null; } catch (_err) { return null; }
+    /** Whether a file is older than IFC4, or not known to be IFC4: the longer time is said then. @param {string} [from] its schema */
+    const isOld = (from) => !/^IFC4/i.test(String(from || ''));
+    const keyFor = (/** @type {string|undefined} */ from) => KEY + (isOld(from) ? '' : '.ifc4');
+    /** The speed of the last larger file from a schema on this computer, null before one or with another version of the app. @param {string} [from] @returns {{version: string, instances: number, each: number}|null} */
+    function known(from) {
+      try { const x = JSON.parse(localStorage.getItem(keyFor(from)) || 'null'); return x && x.version === D.version && x.instances > 0 && x.each > 0 ? x : null; } catch (_err) { return null; }
     }
-    /** What a rewriting took, without the start. @param {number} instances @param {number} ms */
-    function learn(instances, ms) {
+    /** What a rewriting took, without the start. @param {number} instances @param {number} ms @param {string} [from] the file's schema */
+    function learn(instances, ms, from) {
       if (!(instances >= TELLS.from && ms > 0)) return;
-      try { localStorage.setItem(KEY, JSON.stringify({ version: D.version, instances, each: ms / instances })); } catch (_err) { /* not kept: private mode */ }
+      try { localStorage.setItem(keyFor(from), JSON.stringify({ version: D.version, instances, each: ms / instances })); } catch (_err) { /* not kept: private mode */ }
     }
     /**
-     * @param {number} instances the file's instances @param {{firefox?: boolean}} [here] the browser, for the tests
+     * @param {number} instances the file's instances @param {string} [from] its schema @param {{firefox?: boolean}} [here] the browser, for the tests
      * @returns {{seconds: number, full: boolean}} full: probably more than Python's memory holds
      */
-    function expected(instances, here = { firefox: !!(D.capabilities && D.capabilities.isFirefox) }) {
+    function expected(instances, from, here = { firefox: !!(D.capabilities && D.capabilities.isFirefox) }) {
       const c = here.firefox ? COST.firefox : COST.chromium;
-      const own = known(); const each = own && instances <= own.instances * TELLS.times ? own.each : c.each;
+      const own = known(from); const each = own && instances <= own.instances * TELLS.times ? own.each : isOld(from) ? c.old : c.each;
       return { seconds: c.start + (instances * each) / 1000, full: instances > c.most };
     }
     /** A time to wait in words, no more exact than it is known. @param {number} seconds */
@@ -51,14 +54,14 @@
     }
     /**
      * What is said before the rewriting, the warnings after the time; empty when the file's instances are not known.
-     * @param {number|undefined} instances @param {number} [bytes] the IFC file @param {{firefox?: boolean}} [here]
+     * @param {number|undefined} instances @param {number} [bytes] the IFC file @param {string} [from] its schema @param {{firefox?: boolean}} [here]
      * @returns {Array<{kind: 'info'|'warn', text: string}>}
      */
-    function words(instances, bytes = 0, here) {
+    function words(instances, bytes = 0, from, here) {
       const max = sizes.LIMITS.python;
       if (bytes > max) return [{ kind: 'warn', text: D.t('upgrade.large', { size: i18n.formatBytes(bytes), max: i18n.formatBytes(max) }) }];
       if (!instances) return [];
-      const e = expected(instances, here);
+      const e = expected(instances, from, here);
       const out = [{ kind: /** @type {'info'|'warn'} */ ('info'), text: D.t('upgrade.time', { n: i18n.formatNumber(instances), time: time(e.seconds) }) }];
       if (e.full) out.push({ kind: 'warn', text: D.t('upgrade.full') });
       return out;
