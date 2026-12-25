@@ -12,10 +12,15 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/r-bridge', ['engines/r', 'engines/r/packages', 'data/datasets', 'engines/r/remote-packages', 'data/selected-frame'], (rmod, packages, datasets, remote, selectedFrame) => {
+  D.define('data/r-bridge', ['engines/r', 'engines/r/packages', 'data/datasets', 'engines/r/remote-packages', 'data/selected-frame', 'data/code-commands'], (rmod, packages, datasets, remote, selectedFrame, codeCommands) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const MIRROR_LIMIT = 50 * 1024 * 1024;
+    /** What R answers a command with, on its way in. */
+    const ANSWER = `${DATA_DIR}/answer.json`;
+    const ASKS = /\bdm_(?:run|commands|help)\b/;
+    /** An R error as webR prints it. */
+    const isError = (o) => o.type === 'stderr' && /^(Error|Fel)\b/.test(String(o.data));
 
     class RBridge {
       constructor() {
@@ -37,6 +42,9 @@
          */
         this.pages = [[]];
         this.plotSeq = 0;
+        /** The way to the app's commands of the code that runs, when it has one (data/code-commands). @type {any} */ this.calls = null;
+        /** The session that has jsonlite, which carries the answers. @type {any} */ this.jsonlite = null;
+        /** The session whose code has mentioned a command: its later runs may ask for one through a function. @type {any} */ this.asking = null;
         this.listeners = new Set();
       }
 
@@ -198,8 +206,9 @@
       /**
        * Run user code. Resolves with the console entries to display. `ask: false` (a flow at start): packages from webR's
        * repository come only with a consent already kept. `frame`: the dataset chosen, which code that uses `df` without making it
-       * gets as df (data/selected-frame).
-       * @param {string} code @param {{ask?: boolean, frame?: {id: string, name: string}|null}} [options]
+       * gets as df (data/selected-frame). `commands`: code that somebody runs as code, which may ask for the app's commands with
+       * dm_run (data/code-commands); any other code is refused them. `ai`: an AI started it.
+       * @param {string} code @param {{ask?: boolean, commands?: boolean, ai?: boolean, frame?: {id: string, name: string}|null}} [options]
        * @returns {Promise<{entries: any[], ms: number}>}
        */
       async run(code, options = {}) {
@@ -211,6 +220,7 @@
         const entries = [{ kind: 'input', text: code }];
         const installed = [];
         this.interrupted = false;
+        const made = /** @type {any[]} */ ([]);
         try {
           if (this.warmup) { await this.warmup; this.warmup = null; }
           const list = await datasets.list();
@@ -224,8 +234,9 @@
           await this.engine.ensurePackages(referenced);
           await this.ensureRemote(referenced, options);
           if (frame && (await this.engine.evalRString(`.dm_offer_df(${JSON.stringify(frame.id)})`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
-          const res = await this.engine.capture(code, { captureConditions: false });
-          for (const o of res.output) {
+          if (options.commands && ASKS.test(code)) this.asking = this.engine;
+          const output = options.commands && this.asking === this.engine ? await this.inTurn(code, options, made) : (await this.engine.capture(code, { captureConditions: false })).output;
+          for (const o of output) {
             const text = String(o.data);
             if (o.type === 'stderr') {
               // library() installs bundled packages on first use; collapse the progress lines.
@@ -245,9 +256,68 @@
         if (installed.length) entries.splice(1, 0, { kind: 'packages', names: installed });
         try {
           await this.collectPages(entries);
-          for (const meta of await this.collectOutputs()) entries.push({ kind: 'dataset', meta });
+          for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
         } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
         return { entries, ms: performance.now() - t0 };
+      }
+
+      /**
+       * Code that may ask for the app's commands: one expression at a time (r/dataspatium.R `.dm_go`). One that asks is stopped, what
+       * it printed and drew is left out, the command runs, and the expression is evaluated again with the answer.
+       * @param {string} code @param {{ask?: boolean, ai?: boolean}} options @param {any[]} made the datasets that came in on the way
+       * @returns {Promise<Array<{type: string, data: string}>>}
+       */
+      async inTurn(code, options, made) {
+        const engine = this.engine; const out = /** @type {any[]} */ ([]); let line = '';
+        if (this.jsonlite !== engine) { await engine.installPackages(['jsonlite']); this.jsonlite = engine; }
+        const calls = codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'r', around: (run, writes) => this.lend(run, writes, made) });
+        this.calls = calls;
+        const capture = async (r) => (await engine.capture(r, { captureConditions: false })).output;
+        try {
+          out.push(...await capture(`.dm_start(${JSON.stringify(code)})`));
+          for (let then = out.some(isError) ? {} : { more: true }; then.more || then.name;) {
+            const pages = this.pages.map((p) => p.slice());
+            const said = await capture('.dm_go()');
+            then = JSON.parse(await engine.evalRString('.dm_then()'));
+            if (then.name) {
+              const answer = await calls.ask(then.name, then.args);
+              if (this.interrupted) break;
+              this.pages = pages;
+              await engine.writeFile(ANSWER, new TextEncoder().encode(JSON.stringify(answer)));
+              await engine.evalRVoid(`.dm_answer("${ANSWER}")`);
+              continue;
+            }
+            for (const o of said) {
+              // The call is the app's own way of evaluating, nothing the person wrote.
+              if (o.type === 'stderr') { out.push({ type: o.type, data: o.data.replace(/^(Error|Warning) in (?:eval|withVisible|withRestarts)\(.*?\.dm_calls.*?\) ?:\s*/s, '$1: ') }); continue; }
+              const ends = o.data.endsWith('\u0001'); const text = line + (ends ? o.data.slice(0, -1) : o.data); line = '';
+              if (ends) line = text; else out.push({ type: o.type, data: text });
+            }
+          }
+        } finally {
+          if (line) out.push({ type: 'stdout', data: line });
+          await calls.end(); if (this.calls === calls) this.calls = null;
+          if (this.engine === engine) await engine.evalRVoid('.dm_done()').catch(() => {});
+        }
+        return out;
+      }
+
+      /**
+       * One of the app's commands for the code that runs: what the code has written with dm_write() comes in first, so that the command
+       * finds it, and what the command changed is there to read afterwards.
+       * @param {() => Promise<any>} run @param {boolean} writes @param {any[]} made
+       */
+      async lend(run, writes, made) {
+        const before = await this.collectOutputs(); made.push(...before);
+        const out = await run();
+        if ((writes && out.ok) || before.length) {
+          // What was done is done, whether R gets to see it at once or at the next command.
+          try {
+            const list = await datasets.list();
+            await this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT || this.mirrored.has(m.id)).map((m) => m.id), { start: true });
+          } catch (err) { D.log('r', 'mirror after a command failed', err); }
+        }
+        return out;
       }
 
       /** The plots of a run, one entry per page. @param {any[]} entries */
@@ -288,7 +358,6 @@
           await this.ensureRemote(referenced, options);
           const q = (s) => JSON.stringify(String(s));
           const res = await this.engine.capture(`.dm_run_step(${q(code)}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'NULL'}, ${q(options.name || '')})`, { captureConditions: false });
-          const isError = (o) => o.type === 'stderr' && /^(Error|Fel)\b/.test(String(o.data));
           const failed = res.output.find(isError);
           if (failed) throw new Error(cleanError(String(failed.data)));
           const out = await this.engine.readFile('/data/step/out.sqlite');
@@ -350,6 +419,7 @@
       interrupt() {
         if (!this.engine || this.state !== 'busy' || !this.canInterrupt) return false;
         this.interrupted = true;
+        if (this.calls) this.calls.end();
         this.engine.interrupt();
         return true;
       }
@@ -357,6 +427,8 @@
       /** Stop and start a fresh session. */
       async restart() {
         const old = this.engine;
+        if (this.calls) this.calls.end();
+        this.calls = null; this.asking = null;
         this.engine = null; this.ready = null; this.mirrored.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
         if (old) { try { await old.close(); } catch (_err) { /* ignore */ } }
         this.setState('idle');

@@ -48,7 +48,7 @@ Without written consent, AI (machine learning, language models, automated agents
 
 The right to text and data mining is reserved under Article 4(3) of Directive (EU) 2019/790 and section 15 a of the Swedish Copyright Act.
 
-Still allowed: the app's own AI functions, AI on your own data and results, asking an AI for help with the app (also with screenshots),
+Still allowed: the app's own AI functions, AI on your own data and results, letting an AI program of your own choice run the app's commands on your own data (through the command line, the bridge or MCP), asking an AI for help with the app (also with screenshots),
 assistive technology, translation, virus protection and security review. Rights that the law gives and that cannot be waived remain, and
 parts with their own licences follow those.
 

@@ -11,6 +11,8 @@ Usage, from the repository's root:
     python -I tools/commands.py --check    exit 1 when one of them is not what the register gives
 """
 import json
+import keyword
+import re
 import sys
 from pathlib import Path
 
@@ -154,12 +156,14 @@ SV = {
 WORDS = {
     "sv": {
         "title": "Kommandon", "groups": {"datasets": "Datamängder", "operations": "Åtgärder och operationer", "checks": "Kontroller och analyser", "model": "Byggnadsmodeller", "places": "Planer, kartlager och ritningar", "charts": "Diagram, kartor och dashboards", "documents": "Dokument", "files": "Filer", "flows": "Flöden", "code": "Kod", "server": "OpenCDE-servern"},
-        "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP). Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
+        "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP), och i appens Python och R. Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
         "rules": ["Ett kommando som ändrar något godkänns i appen innan det körs, utom i ett flöde som du själv startar.",
                   "Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.",
                   "Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.",
                   "En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md); planernas, kartlagrens och ritningarnas listar `list_operations`.",
-                  "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`."],
+                  "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`.",
+                  "I appens Python och R kör `dm_run` ett kommando, `dm_commands` listar dem och `dm_help` visar argumenten. I Python skrivs `await` framför. Det gäller kod som du själv kör: konsolen, en anteckningsbok eller ett sparat skript, aldrig ett steg i ett recept eller ett diagrams kod. Efter ett nej frågar körningen inte igen.",
+                  "I R körs ett uttryck om från början när det bett om ett kommando, med svaret på plats. Variabler, filer och slumptal återställs först. Skriv därför helst `svar <- dm_run(…)` på en egen rad, i synnerhet i en lång slinga. En lista med ett enda värde skrivs `list(…)`."],
         "for": "För slagen", "needs": "Behöver", "need": {"net": "nätet", "file": "en fil", "python": "appens Python"}, "addresses": "Varje kontroll och analys",
         "addresses.intro": "Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.",
         "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
@@ -167,12 +171,14 @@ WORDS = {
         "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
     "en": {
         "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "checks": "Checks and analyses", "model": "Building models", "places": "Plans, map layers and drawings", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
-        "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
+        "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP), and in the app's Python and R. The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
         "rules": ["A command that changes something is approved in the app before it runs, except in a flow you start yourself.",
                   "Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.",
                   "Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.",
                   "An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md); `list_operations` lists those of plans, map layers and drawings.",
-                  "An old name works but is not listed. The answer gives the new one in `renamed_to`."],
+                  "An old name works but is not listed. The answer gives the new one in `renamed_to`.",
+                  "In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.",
+                  "In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`."],
         "for": "For the kinds", "needs": "Needs", "need": {"net": "the network", "file": "a file", "python": "the app's Python"}, "addresses": "Every check and analysis",
         "addresses.intro": "Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.",
         "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
@@ -204,6 +210,37 @@ def argument(name, schema, w, lang, own=None):
     facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
     values = ": " + ", ".join(f"`{v}`" for v in schema["enum"] if v is not None) if schema.get("enum") else ""
     return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+
+
+def in_python(value):
+    """A JSON value as Python writes it."""
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{json.dumps(k, ensure_ascii=False)}: {in_python(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(in_python(v) for v in value) + "]"
+    return repr(value) if value is None or isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
+
+
+def r_name(name):
+    return name if re.fullmatch(r"[A-Za-z.][\w.]*", name) and name not in ("if", "else", "repeat", "while", "function", "for", "next", "break", "in") else f"`{name}`"
+
+
+def in_r(value):
+    """A JSON value as R writes it: a list of plain values of one kind with c(), any other with list()."""
+    if isinstance(value, dict):
+        return "list(" + ", ".join(f"{r_name(k)} = {in_r(v)}" for k, v in value.items()) + ")"
+    if isinstance(value, list):
+        plain = len(value) > 1 and len({type(v) for v in value}) == 1 and isinstance(value[0], (str, int, float))
+        return ("c(" if plain else "list(") + ", ".join(in_r(v) for v in value) + ")"
+    return {None: "NULL", True: "TRUE", False: "FALSE"}[value] if value is None or isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
+
+
+def in_code(name, example, language):
+    """The example as a call of dm_run in Python or R."""
+    if language == "python":
+        given = [f"{k}_={in_python(v)}" if keyword.iskeyword(k) else f"{k}={in_python(v)}" for k, v in example.items()]
+        return "await dm_run(" + ", ".join([f'"{name}"'] + given) + ")"
+    return "dm_run(" + ", ".join([f'"{name}"'] + [f"{r_name(k)} = {in_r(v)}" for k, v in example.items()]) + ")"
 
 
 def listed(entries, w, lang):
@@ -238,6 +275,8 @@ def page(register, lang):
                 out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]
             given = f" --args '{json.dumps(c['example'], ensure_ascii=False)}'" if c["example"] else ""
             out += [f"{w['example']}:", "", "```sh", f"python tools/dataspatium.py run {c['name']}{given}", "```", ""]
+            for language in ("python", "r"):
+                out += [f"```{language}", in_code(c["name"], c["example"], language), "```", ""]
     out += [f"## {w['addresses']}", "", w["addresses.intro"], ""] + listed(read_register(CHECKS)["entries"], w, lang)
     left = {c["group"] for c in register["commands"]} - set(w["groups"])
     if left:

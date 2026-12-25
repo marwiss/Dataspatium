@@ -437,7 +437,7 @@
         const empty = v.outputEl.querySelector('.dm-console-empty');
         if (empty) empty.remove();
         try {
-          const res = await bridges[lang].run(code, { frame: store.get().datasets.find((d) => d.id === store.get().selectedId) || null });
+          const res = await bridges[lang].run(code, { commands: true, frame: store.get().datasets.find((d) => d.id === store.get().selectedId) || null });
           appendEntries(lang, res.entries);
           appendEntries(lang, [{ kind: 'meta', text: t(res.entries.some((e) => e.kind === 'error') ? 'analysera.stopped' : 'analysera.took', { ms: i18n.formatNumber(Math.round(res.ms)) }) }]);
           for (const e of res.entries) if (e.kind === 'dataset') { shell.log(t(CONSOLE[lang].datasetCreated, { name: e.meta.name, rows: i18n.formatNumber(e.meta.rowCount) }), 'ok'); }
