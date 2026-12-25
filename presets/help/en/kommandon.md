@@ -478,32 +478,6 @@ await dm_run("apply_operation", dataset="Befolkning", operation="rename_column",
 dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", params = list(column = "antal", name = "invånare"))
 ```
 
-### check_xplan
-
-Checks a German plan (XPlanGML) with the app's own checks.
-
-Reads.
-
-Arguments:
-
-- `dataset` (text): dataset id or exact name, from list_datasets.
-
-Answer: `version`, `findings`, `more`, `cover`, `tried`, `not_tried`, `unknown`, `changes`.
-
-Example:
-
-```sh
-python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
-```
-
-```python
-await dm_run("check_xplan", dataset="Am Probeweg")
-```
-
-```r
-dm_run("check_xplan", dataset = "Am Probeweg")
-```
-
 ### undo
 
 Undoes the last step of a dataset's recipe.
@@ -598,7 +572,7 @@ Arguments:
 - `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
 
-Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
 Example:
 

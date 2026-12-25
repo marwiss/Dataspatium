@@ -7275,7 +7275,6 @@
     'op.xplan_edit': 'Tyska planen ändrad',
     'op.xplan_edit.changes': 'Ändringarna som JSON-lista: [{"do":"set","id":"planens eller ytans gml:id","name":"GRZ","value":"0.4"}, …]. do är set, purpose, height, shape, corners, add, text, link eller remove',
     'op.xplan_edit.note': 'Planen ändrades i sin egen fil (XPlanGML) i appen',
-    'commands.do.check_xplan': 'Kontrollera den tyska planen',
     'export.format.plan-xplan': 'Planen med ändringarna (XPlanGML)',
     'export.format.plan-xplan.archive': 'Arkivet med den ändrade planen (XPlanArchiv)',
     'export.personal.asis.changed': 'Filen är planens egen med dina ändringar. Appen har inte letat efter personuppgifter i den.',

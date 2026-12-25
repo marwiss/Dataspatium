@@ -478,32 +478,6 @@ await dm_run("apply_operation", dataset="Befolkning", operation="rename_column",
 dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", params = list(column = "antal", name = "invånare"))
 ```
 
-### check_xplan
-
-Kontrollerar en tysk plan (XPlanGML) med appens egna kontroller.
-
-Läser.
-
-Argument:
-
-- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-
-Svar: `version`, `findings`, `more`, `cover`, `tried`, `not_tried`, `unknown`, `changes`.
-
-Exempel:
-
-```sh
-python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
-```
-
-```python
-await dm_run("check_xplan", dataset="Am Probeweg")
-```
-
-```r
-dm_run("check_xplan", dataset = "Am Probeweg")
-```
-
 ### undo
 
 Ångrar det senaste steget i en datamängds recept.
@@ -598,7 +572,7 @@ Argument:
 - `arguments` (text, får utelämnas): kontrollens argument som JSON (describe_operation), eller null för dess egna förval.
 - `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
 
-Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
 Exempel:
 
