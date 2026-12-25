@@ -474,6 +474,7 @@
       'src/data/no-height.js',
       'src/data/plan-nordic.js',
       'src/data/plan-xplan.js',
+      'src/data/plan-xplan-fp.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -861,6 +862,7 @@
       'src/data/model-intake.js',
       'src/io/importers/ifcx-layers.js',
       'src/io/archive.js',
+      'src/io/importers/xplan-archive.js',
       'src/io/importers/model.js',
       'src/io/importers/permit-package.js',
       'src/io/importers/icdd.js',
@@ -1812,7 +1814,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1821';
+  const BUILD = 'dataspatium-0.1.1-20261225-1852';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

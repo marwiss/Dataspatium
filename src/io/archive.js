@@ -78,6 +78,23 @@
       return out;
     }
     /**
+     * The first bytes of a ZIP's entry as text (UTF-8), without unpacking the rest: what its contents are told by.
+     * @param {Blob} file @param {{path: string, size: number, compressed: number, method: number, encrypted: boolean, offset: number}} entry @param {number} [max] @returns {Promise<string>}
+     */
+    async function entryHead(file, entry, max = 8192) {
+      if (entry.encrypted || (entry.method !== 0 && entry.method !== 8) || (entry.method === 8 && !canUnpack())) return '';
+      const head = await bytesOf(file, entry.offset, entry.offset + 30);
+      if (u32(head, 0) !== 0x04034b50) return '';
+      const start = entry.offset + 30 + u16(head, 26) + u16(head, 28);
+      const packed = file.slice(start, start + entry.compressed);
+      if (entry.method === 0) return new TextDecoder('utf-8').decode(await packed.slice(0, max).arrayBuffer());
+      const reader = packed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const decoder = new TextDecoder('utf-8'); let text = ''; let seen = 0;
+      while (seen < max) { const { done, value } = await reader.read(); if (done) break; const part = value.subarray(0, max - seen); seen += part.length; text += decoder.decode(part, { stream: true }); }
+      reader.cancel().catch(() => {});
+      return text;
+    }
+    /**
      * A gzip file unpacked: the file inside under the name without `.gz` (`.tgz` becomes `.tar`), at most `limits.entry` of it.
      * @param {File} file @returns {Promise<File>}
      */
@@ -121,6 +138,6 @@
       return { take, left, total };
     }
 
-    return { limits, canUnpack, entries, entryFile, gunzip, isGzip, choose };
+    return { limits, canUnpack, entries, entryFile, entryHead, gunzip, isGzip, choose };
   });
 })();

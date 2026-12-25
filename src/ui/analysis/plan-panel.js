@@ -117,7 +117,7 @@
           const info = ds.plan || {};
           const counts = op ? countBy(rows, (r) => r.tema) : countBy(rows, (r) => r.objekttyp);
           const list = [
-            [t('plan.field.slag'), t('plan.slag.' + slagOf(ds))], [t('common.name'), info.namn || ds.name], info.beteckning && [t('plan.field.beteckning'), info.beteckning],
+            [t('plan.field.slag'), D.require('data/kinds').planName(ds)], [t('common.name'), info.namn || ds.name], info.beteckning && [t('plan.field.beteckning'), info.beteckning],
             (info.kommun || info.kommunkod) && [t('plan.field.kommun'), [info.kommun, info.kommunkod].filter(Boolean).join(' ')], info.typ && [t('plan.field.typ'), info.typ], info.status && [t('plan.field.status'), info.status],
             info.datumPaborjat && [t('plan.field.paborjat'), info.datumPaborjat], info.datumAntagande && [t('plan.field.antagande'), info.datumAntagande], info.datumLagakraft && [t('plan.field.lagakraft'), info.datumLagakraft],
             info.genomforandetid && [t('plan.field.genomforandetid'), info.genomforandetid], info.anvandbarhet && [t('plan.field.anvandbarhet'), info.anvandbarhet], info.syfte && [t('plan.field.syfte'), info.syfte],
@@ -205,7 +205,7 @@
         const explain = (text) => h('p', { class: 'dm-help dm-small', text });
         return [
           { id: 'tool', title: t('plan.tool.' + s.tool), tip: t('plan.catalog.source'), content: explain(t('plan.tool.about.' + s.tool)) },
-          { id: 'dataset', title: t('text.dataset'), content: usable(ds) ? explain(t('plan.dataset.about', { name: ds.name, n: i18n.formatNumber(ds.rowCount || 0), slag: t('plan.slag.' + slagOf(ds)) })) : h('p', { class: 'dm-help dm-small', 'data-pane-hint': '', text: t('shell.select.dataset') }) },
+          { id: 'dataset', title: t('text.dataset'), content: usable(ds) ? explain(t('plan.dataset.about', { name: ds.name, n: i18n.formatNumber(ds.rowCount || 0), slag: D.require('data/kinds').planName(ds) })) : h('p', { class: 'dm-help dm-small', 'data-pane-hint': '', text: t('shell.select.dataset') }) },
         ];
       }
       function datasetChanged() { if (fieldsEl) { renderFields(); renderResult(); } }

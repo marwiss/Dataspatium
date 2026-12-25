@@ -36,6 +36,8 @@
       const body = h('div', { class: 'dm-stack-sm', 'data-op-legend-body': '' });
       const el = collapsible.create({ heading: t('map.legend'), memory: MEMORY, fold: 'section', attrs: { 'data-op-legend': '' } }, [body]);
       let groups = [];
+      /** Whether the plan is a German Flächennutzungsplan (data/plan-xplan-fp), whose order is not Boverket's. */
+      const german = () => groups.some((g) => g.entries.some((e) => e.key.startsWith('de|')));
       let hiddenLayers = o.hidden || new Set();
       const st = () => (o.state ? o.state() : { hiddenCats: new Set(), picked: [] });
       /** A land use's name without what the entry says of its status. */
@@ -44,7 +46,7 @@
       const entryLine = (g, e, now) => {
         const off = now.hiddenCats.has(e.key);
         const marked = !off && e.rows.length > 0 && e.rows.every((r) => now.picked.has(r));
-        const ha = g.id === 'markochvattenanvandning' && e.sym.mark === 'polygon' ? e.rows.reduce((s, r) => s + plan.areaM2(geo.parseGeometry(r.geometri), o.grid), 0) / 10000 : 0;
+        const ha = (g.id === 'markochvattenanvandning' || (e.sym.own && e.key.startsWith('de|'))) && e.sym.mark === 'polygon' ? e.rows.reduce((s, r) => s + plan.areaM2(geo.parseGeometry(r.geometri), o.grid), 0) / 10000 : 0;
         const extra = [i18n.formatNumber(e.rows.length), ha >= 0.05 ? `${i18n.formatNumber(Math.round(ha * 10) / 10)} ha` : ''].filter(Boolean).join(' · ');
         const eyeLabel = t(off ? 'op.legend.show' : 'op.legend.hide', { name: e.label });
         const eye = basic.button({ label: eyeLabel, icon: off ? 'eye-off' : 'eye', 'icon-only': true, variant: 'ghost', size: 'sm', title: eyeLabel, pressed: String(!off), 'data-op-eye': e.key, onClick: () => { if (o.toggleCategory) o.toggleCategory(e.key); } });
@@ -80,8 +82,8 @@
         if (!groups.length) { replace(body, h('p', { class: 'dm-help dm-small', text: t('layers.legend.none') })); return; }
         const marked = now.picked.size;
         replace(body,
-          h('p', { class: 'dm-help dm-small', text: t('op.legend.lead') }),
-          h('p', { class: 'dm-help dm-small', 'data-op-legend-manner': '', text: t('op.legend.manner') }),
+          h('p', { class: 'dm-help dm-small', text: t(german() ? 'op.legend.lead.de' : 'op.legend.lead') }),
+          german() ? null : h('p', { class: 'dm-help dm-small', 'data-op-legend-manner': '', text: t('op.legend.manner') }),
           marked && o.clear ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('op.legend.clear', { n: marked }), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.select.clear.hint'), 'data-op-clear': '', onClick: () => o.clear() })) : null,
           groups.map((g) => collapsible.create({ heading: g.label, level: 1, memory: MEMORY, fold: g.id, count: g.entries.length, attrs: { 'data-op-legend-group': g.id, title: g.law ? t('op.legend.law', { law: g.law }) : null } },
             g.entries.map((e) => entryLine(g, e, now)).concat([statementsOf(g, now)].filter(Boolean)))));

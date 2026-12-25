@@ -51,6 +51,7 @@
       { id: 'planbeskrivning', nameKey: 'import.formats.planbeskrivning', ext: ['docx'], group: 'plans', kind: 'table', importer: 'planbeskrivning', content: true },
       { id: 'plangpkg', nameKey: 'import.formats.plangpkg', ext: ['gpkg'], group: 'plans', kind: 'plan', importer: 'sqlite', content: true },
       { id: 'planarchive', nameKey: 'import.formats.planarchive', ext: ['zip'], group: 'plans', kind: 'plan', importer: 'planarchive', content: true },
+      { id: 'xplanarchive', nameKey: 'import.formats.xplanarchive', ext: ['zip'], group: 'plans', kind: 'plan', importer: 'xplanarchive', content: true },
       { id: 'opdelivery', nameKey: 'import.formats.opdelivery', ext: ['zip'], group: 'plans', kind: 'plan', importer: 'opdelivery', content: true },
       { id: 'geojson', name: 'GeoJSON', ext: ['geojson'], group: 'geo', kind: 'table', importer: 'json', text: true },
       { id: 'geojsonseq', name: 'GeoJSON Lines', ext: ['geojsonl', 'geojsons', 'geojsonseq'], group: 'geo', kind: 'table', importer: 'json' },
