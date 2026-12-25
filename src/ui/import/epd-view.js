@@ -20,12 +20,12 @@
       const kv = /** @type {any} */ (h('dm-kv')); const old = epds.expired(epd);
       const name = 'EN 15804+' + epd.standard; const standard = !epd.standard ? t('epd.standard.unknown') : epd.standardBy === 'said' ? name : t('epd.standard.indicators', { name });
       kv.items = [{ label: t('epd.product'), value: epd.name }, { label: t('epd.unit'), value: unitText(epd.unit) }, epd.owner ? { label: t('epd.owner'), value: epd.owner } : null, epd.program ? { label: t('epd.program'), value: epd.program } : null,
-        { label: t('epd.number'), value: epd.number }, { label: t('epd.valid'), value: epd.valid || t('epd.valid.unknown') }, { label: t('epd.standard'), value: standard }].filter(Boolean);
+        { label: t('epd.number'), value: epd.number }, { label: t('epd.valid'), value: epd.valid || t('epd.valid.unknown') }, { label: t('epd.standard'), value: standard }, epd.kind ? { label: t('epd.kind'), value: t('epd.kind.' + epd.kind) } : null].filter(Boolean);
       const warn = (key, p) => h('p', { class: 'dm-warn dm-small', 'data-epd-warning': key, text: t('epd.warn.' + key, p) });
       const of = (key) => epd.warnings.filter((w) => w.key === key).map((w) => w.value).slice(0, 8).join(', ');
       const unknown = epd.indicators.filter((x) => !x.code);
       return h('div', { class: 'dm-stack-sm', 'data-epd-facts': epd.uuid }, h('div', { class: 'dm-card' }, kv),
-        old ? warn('expired', { day: epd.valid }) : null, epd.clash ? warn('clash', {}) : null, of('unit') ? warn('unit', { list: of('unit') }) : null, of('module') ? warn('module', { list: of('module') }) : null, of('twice') ? warn('twice', { list: of('twice') }) : null,
+        epd.kind === 'generic' ? warn(epd.margin ? 'generic.margin' : 'generic', { n: i18n.formatNumber(epd.margin || 0) }) : null, old ? warn('expired', { day: epd.valid }) : null, epd.clash ? warn('clash', {}) : null, of('unit') ? warn('unit', { list: of('unit') }) : null, of('module') ? warn('module', { list: of('module') }) : null, of('twice') ? warn('twice', { list: of('twice') }) : null,
         unknown.length ? h('p', { class: 'dm-help dm-small', 'data-epd-unknown': String(unknown.length), text: t('epd.unknown.n', { n: unknown.length, list: unknown.slice(0, 5).map((x) => x.name || x.id).join(', ') }) }) : null);
     }
     /** The climate values and the stages the declaration lacks, for a wide place. @param {any} epd */

@@ -18,7 +18,7 @@
     const A2 = { total: { 'A1-A3': 10, A4: 1, C1: 0.5, 'C3@Återvinning': 2, 'C3@Förbränning': 9, C4: 0.25, D: -3 }, fossil: { 'A1-A3': 14, A4: 1, 'C3@Återvinning': 2 }, biogenic: { 'A1-A3': -4.5 }, luluc: { 'A1-A3': 0.5 }, renewable: { 'A1-A3': 20 }, rest: { 'A1-A3': 180 }, water: { 'A1-A3': 0.3 }, waste: { 'A1-A3': 0.01 }, unknown: { 'A1-A3': 7 } };
     const A1 = { old: { A1: 5, A2: 1, A3: 2, A4: 0.4, C4: 0.1 }, oldAp: { A1: 0.01, A2: 0.02, A3: 0.03 }, renewable: { A1: 4, A2: 0, A3: 1 } };
     /**
-     * @param {{name?: string, uuid?: string, number?: string, values?: Record<string, Record<string, any>>, standard?: string, valid?: string, until?: string, amount?: number, type?: string, head?: string, extra?: string, groups?: Record<string, string>, uri?: string}} [o]
+     * @param {{name?: string, uuid?: string, number?: string, values?: Record<string, Record<string, any>>, standard?: string, valid?: string, until?: string, amount?: number, type?: string, head?: string, extra?: string, groups?: Record<string, string>, uri?: string, kind?: string, margin?: number}} [o]
      *   values: indicator → module or module@scenario → value; `head` before the root element, `extra` inside it
      */
     function xml(o = {}) {
@@ -28,10 +28,10 @@
       return `${o.head === undefined ? '<?xml version="1.0" encoding="UTF-8"?>' : o.head}
 <processDataSet xmlns="http://lca.jrc.it/ILCD/Process" xmlns:common="http://lca.jrc.it/ILCD/Common" xmlns:epd="http://www.iai.kit.edu/EPD/2013" xmlns:epd2="http://www.indata.network/EPD/2019" version="1.1" epd2:epd-version="1.2">
 <processInformation><dataSetInformation><common:UUID>${o.uuid || id(1)}</common:UUID><name><baseName xml:lang="en">${o.name || 'Made-up board'}</baseName>${o.name ? '' : '<baseName xml:lang="sv">Påhittad skiva</baseName>'}</name>
-<common:other><epd:scenarios><epd:scenario epd:name="Återvinning" epd:group="EoL" epd:default="true"/><epd:scenario epd:name="Förbränning" epd:group="EoL"/></epd:scenarios></common:other></dataSetInformation>
+<common:other>${o.margin ? `<epd:safetyMargins><epd:margins>${o.margin}</epd:margins></epd:safetyMargins>` : ''}<epd:scenarios><epd:scenario epd:name="Återvinning" epd:group="EoL" epd:default="true"/><epd:scenario epd:name="Förbränning" epd:group="EoL"/></epd:scenarios></common:other></dataSetInformation>
 <quantitativeReference><referenceToReferenceFlow>5</referenceToReferenceFlow></quantitativeReference>
 <time><common:referenceYear>2025</common:referenceYear><common:dataSetValidUntil>${o.valid === undefined ? '2030' : o.valid}</common:dataSetValidUntil>${o.until ? `<common:other><epd2:expirationDateOfEPD>${o.until}</epd2:expirationDateOfEPD></common:other>` : ''}</time></processInformation>
-<modellingAndValidation><LCIMethodAndAllocation><typeOfDataSet>${o.type || 'EPD'}</typeOfDataSet></LCIMethodAndAllocation><validation><review type="Independent external review"/></validation>
+<modellingAndValidation><LCIMethodAndAllocation><typeOfDataSet>${o.type || 'EPD'}</typeOfDataSet>${o.kind ? `<common:other><epd:subType>${o.kind} dataset</epd:subType></common:other>` : ''}</LCIMethodAndAllocation><validation><review type="Independent external review"/></validation>
 <complianceDeclarations>${o.standard === '' ? '' : `<compliance>${ref('common:referenceToComplianceSystem', o.standard || 'c0016b33-8cf7-415c-ac6e-deba0d21440d', 'x')}</compliance>`}</complianceDeclarations></modellingAndValidation>
 <administrativeInformation><publicationAndOwnership><common:dataSetVersion>01.00.000</common:dataSetVersion><common:permanentDataSetURI>${o.uri || 'https://exempel.invalid/epd/1'}</common:permanentDataSetURI>${ref('common:referenceToRegistrationAuthority', id(3), 'Påhittat program')}<common:registrationNumber>${o.number || 'PÅ-0001'}</common:registrationNumber>${ref('common:referenceToOwnershipOfDataSet', id(2), 'Skivbolaget')}</publicationAndOwnership></administrativeInformation>
 <exchanges><exchange dataSetInternalID="5">${ref('referenceToFlowDataSet', FLOW, 'the board')}<meanAmount>${o.amount || 1}</meanAmount></exchange>
