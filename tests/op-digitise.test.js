@@ -118,6 +118,28 @@
     return 'ok';
   });
 
+  test('op digitise P-1127: the small boxes of a large map are read as finely as it is searched, each a colour and none a hatching of its neighbours', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const datasets = D.require('data/datasets'); const work = D.require('data/plan-work'); const made = [];
+    // Twelve boxes 23 pixels high, 16 apart, and a hatched one, on a sheet that is shown at 2048 pixels; to the right an area of each.
+    const colour = (/** @type {number} */ i) => [[255, 220, 112], [208, 255, 208], [176, 240, 176], [208, 240, 255], [208, 208, 255], [255, 255, 176], [192, 255, 96], [255, 200, 160], [255, 176, 208], [160, 200, 240], [224, 176, 255], [240, 160, 120]][i];
+    const slanted = (/** @type {number} */ x, /** @type {number} */ y) => ((x + y) % 14 < 3 ? [200, 30, 30] : [255, 255, 255]);
+    const pixel = (/** @type {number} */ x, /** @type {number} */ y) => {
+      if (x >= 40 && x < 100) { const i = Math.floor((y - 60) / 39); if (y >= 60 && i < 12 && (y - 60) % 39 < 23) return colour(i); if (y >= 600 && y < 690) return slanted(x, y); }
+      if (x >= 600 && x < 4920 && y >= 60 && y < 660) { const i = Math.floor((x - 600) / 360); if ((x - 600) % 360 < 300) return y < 400 ? colour(i) : i < 2 ? slanted(x, y) : [255, 255, 255]; } return [255, 255, 255];
+    };
+    try {
+      await D.ensure(['recipes', 'raster', 'draw']); const file = D.require('tests/fixtures/geotiff').file({ width: 5000, height: 760, strips: 40, geo: { res: 3.6, east: 560000, north: 6720000, epsg: 3006 }, pixel }, 'stor-karta.tif');
+      const ds = await D.require('io/import').run(file, {}, null, 'Stor karta'); made.push(ds.id); const plan = await D.require('data/plan-new').create({ name: 'ÖP 1990', kommunkod: '1880', boundary: false }); made.push(plan.id);
+      const [m] = op.maps((await datasets.list('all')).filter((d) => d.id === ds.id), work.normalize(null)); assert.ok(m.kept && m.width === 2048, `shown at ${m.width}`); const own = await op.fine(m); assert.equal(own.width, 5000, 'searched at'); const place = op.placeOf(own);
+      const rows = []; for (let i = 0; i < 12; i++) { const at = place.toGround([70, 60 + 39 * i + 12]); const got = await op.pick(m, at); assert.ok(got.sure && !got.hatch && got.colour.every((v, k) => Math.abs(v - colour(i)[k]) <= 2), `box ${i}: ${JSON.stringify(got)}`); rows.push({ id: 'r' + i, colour: got.colour, at, heading: 'Rad ' + i, skip: false, tema: 'markochvattenanvandning', typ: 'Bostadsbebyggelse' }); }
+      const at = place.toGround([70, 645]); const got = await op.pick(m, at); assert.ok(got.hatch && Math.abs(got.hatch.gap * own.width / m.width - 14 / Math.SQRT2) < 1.5, JSON.stringify(got)); rows.push({ id: 'h', colour: got.colour, hatch: got.hatch, at, heading: 'Streckad', skip: false, tema: 'markochvattenanvandning', typ: 'Bostadsbebyggelse' });
+      await op.keepLegend(plan.id, m, rows); const entry = await op.find(plan.id, m); const by = new Map(); for (const a of entry.areas) by.set(a.row, (by.get(a.row) || 0) + 1);
+      assert.deepEqual(rows.map((r) => by.get(r.id) || 0), [...Array(12).fill(1), 2], 'each colour its area, and the hatched ones');
+    } finally { for (const id of made.reverse()) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('op digitise: a map\'s pixels lie where the map has them, and nothing is in the plan before it is approved, as one step to undo', async (assert) => {
     if (typeof document === 'undefined') return 'ok';
     const datasets = D.require('data/datasets'); const edit = D.require('data/plan-edit'); const work = D.require('data/plan-work'); const made = [];

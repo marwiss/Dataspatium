@@ -89,7 +89,7 @@
       /** Point in the map: the legend's colours, the map's two corners, or the proposals; '' ends it. @param {''|'colour'|'frame'|'area'} what */
       function point(what) {
         if (what === s.pointing) return; const hd = o.map(); if (what && (!hd || !hd.alive())) return;
-        if (what) o.before(); disarm(); s.pointing = what; s.corner = null; if (what) arm();
+        if (what) o.before(); disarm(); s.pointing = what; s.corner = null; if (what) arm(); const m = what === 'colour' ? map() : null; if (m) void op.fine(m); // read while the person moves to the legend
         mark(); draw(); o.hinted();
       }
       function arm() {

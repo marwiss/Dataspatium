@@ -64,14 +64,17 @@
      *   the colour is then that of its lines
      */
     async function pick(map, at) {
-      const p = placeOf(map).toPixel(at);
+      let p = placeOf(map).toPixel(at);
       if (!(p[0] >= 0 && p[1] >= 0 && p[0] < map.width && p[1] < map.height)) throw new Error(t('opdigi.err.outside'));
+      // The original as finely as it is searched: in the picture shown the boxes of a legend are smaller than the square, and those over and under look like a hatching.
+      const own = await fine(map); const wider = own ? own.width / map.width : 1; if (own) p = placeOf(own).toPixel(at);
       const square = async (side) => {
+        if (own) return cut(own, Math.floor(p[0]), Math.floor(p[1]), side);
         const half = (side - 1) / 2; const image = await createImageBitmap(blob, Math.floor(p[0]) - half, Math.floor(p[1]) - half, side, side); const c = document.createElement('canvas'); c.width = side; c.height = side;
         const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); if (side === WIDE) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, side, side); } g.drawImage(image, 0, 0); image.close(); return g.getImageData(0, 0, side, side).data;
       };
-      const blob = await previewOf(map); const got = colours.colourOf(await square(SQUARE), SQUARE * SQUARE);
-      if (got.share < PURE || (Math.min(...got.colour) > 215 && Math.max(...got.colour) - Math.min(...got.colour) < 30)) { const f = colours.hatchOf(await square(WIDE), WIDE); if (f) return { colour: f.line, share: got.share, sure: true, hatch: Object.assign({ angle: f.angle, gap: f.gap, ground: f.ground }, f.across ? { across: f.across } : {}) }; }
+      const blob = own ? new Blob([]) : await previewOf(map); const got = colours.colourOf(await square(SQUARE), SQUARE * SQUARE);
+      if (got.share < PURE || (Math.min(...got.colour) > 215 && Math.max(...got.colour) - Math.min(...got.colour) < 30)) { const f = colours.hatchOf(await square(WIDE), WIDE); const gap = (/** @type {number} */ v) => Math.round(v / wider * 100) / 100; if (f) return { colour: f.line, share: got.share, sure: true, hatch: Object.assign({ angle: f.angle, gap: gap(f.gap), ground: f.ground }, f.across ? { across: { angle: f.across.angle, gap: gap(f.across.gap) } } : {}) }; }
       return Object.assign(got, { sure: got.share >= SURE });
     }
     const close = (a, b) => Math.min(Math.abs(a.angle - b.angle), 180 - Math.abs(a.angle - b.angle)) <= 12 && Math.abs(a.gap - b.gap) <= 0.25 * a.gap;
@@ -82,7 +85,7 @@
     /** A row of the legend as it is kept. @param {any} r */
     function legendRow(r) {
       const text = (v, max) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); const tema = text(r.tema, 80);
-      const rgb = (c) => [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(Number(c[i]) || 0)))); const lines = (x) => ({ angle: ((Math.round(Number(x.angle) || 0) % 180) + 180) % 180, gap: Math.round(Number(x.gap) * 10) / 10 }); const f = r.hatch && Number(r.hatch.gap) > 0 && Array.isArray(r.hatch.ground) ? { hatch: Object.assign(lines(r.hatch), { ground: rgb(r.hatch.ground) }, r.hatch.across && Number(r.hatch.across.gap) > 0 ? { across: lines(r.hatch.across) } : {}) } : {};
+      const rgb = (c) => [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(Number(c[i]) || 0)))); const lines = (x) => ({ angle: ((Math.round(Number(x.angle) || 0) % 180) + 180) % 180, gap: Math.round(Number(x.gap) * 100) / 100 }); const f = r.hatch && Number(r.hatch.gap) > 0 && Array.isArray(r.hatch.ground) ? { hatch: Object.assign(lines(r.hatch), { ground: rgb(r.hatch.ground) }, r.hatch.across && Number(r.hatch.across.gap) > 0 ? { across: lines(r.hatch.across) } : {}) } : {};
       return { id: text(r.id, 40), colour: rgb(r.colour), ...f, at: r.at.map(Number), heading: text(r.heading, 200), skip: !!r.skip, open: !!(r.skip && r.open), tema: r.skip ? '' : tema, typ: r.skip ? '' : text(r.typ, 200) };
     }
     /** Whether a legend's row is answered: it is left out, has no counterpart today (`open`, left out too and told as such), or says what it became. @param {any} r */
@@ -117,6 +120,19 @@
       }
       return { blob: await previewOf(map), width: map.width, height: map.height, bounds: map.bounds, shown: true };
     }
+    /** The original's pixels while colours are pointed out in it, one map at a time and for two minutes after the last. @type {{key: string, picture: Promise<any>}|null} */ let held = null; let letGo = /** @type {any} */ (0);
+    /** The map finer than the picture shown, read when it is first asked for; null where there is nothing finer. @param {any} map @returns {Promise<any>} */
+    function fine(map) {
+      if (!map.kept || !(map.side > 1.05 * Math.max(map.width, map.height))) return Promise.resolve(null);
+      const key = keyOf(map); const own = held && held.key === key ? held : { key, picture: pictureOf(map).then((x) => (x.shown ? null : x)) }; held = own;
+      clearTimeout(letGo); letGo = setTimeout(() => { if (held === own) held = null; }, 120000); return own.picture;
+    }
+    /** A square of a picture around a pixel, white outside it. @param {any} picture @param {number} x @param {number} y @param {number} side */
+    function cut(picture, x, y, side) {
+      const out = new Uint8ClampedArray(side * side * 4).fill(255); const half = (side - 1) / 2; const { rgba, width, height } = picture;
+      for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { const [a, b] = [x - half + i, y - half + j]; if (a >= 0 && b >= 0 && a < width && b < height) { const q = (b * width + a) * 4; out.set(rgba.subarray(q, q + 4), (j * side + i) * 4); } }
+      return out;
+    }
     /**
      * The areas of the map, found by its legend and kept as proposals; those found before are replaced. The plan is not touched.
      * @param {string} planId @param {any} map @param {{least?: number|null, signal?: AbortSignal}} [o] least: the smallest area, in square metres
@@ -125,7 +141,7 @@
     async function find(planId, map, o = {}) {
       const notes = await work.read(planId); const before = entryOf(notes, map); const legend = before.legend;
       if (!legend.some((r) => !r.skip)) throw new Error(t('opdigi.err.nolegend')); if (!legend.every(whole)) throw new Error(t('opdigi.err.untyped'));
-      const picture = await pictureOf(map, o.signal); const place = placeOf(picture); const least = Number(o.least) > 0 ? Number(o.least) : null;
+      const had = held && held.key === keyOf(map) ? await held.picture : null; held = null; const picture = had || await pictureOf(map, o.signal); if (o.signal && o.signal.aborted) throw new DOMException('stopped', 'AbortError'); const place = placeOf(picture); const least = Number(o.least) > 0 ? Number(o.least) : null;
       const wider = (picture.width || map.width) / map.width;
       const got = await colours.run(Object.assign({}, picture, { bounds: undefined, shown: undefined, legend: legend.map((r) => ({ id: r.id, colour: r.colour, at: place.toPixel(r.at), skip: r.skip, hatch: r.hatch ? Object.assign({}, r.hatch, { gap: r.hatch.gap * wider }, r.hatch.across ? { across: { angle: r.hatch.across.angle, gap: r.hatch.across.gap * wider } } : {}) : undefined })), frame: framed(place, before.frame), least: least ? least / (place.pixel * place.pixel) : undefined }), o.signal);
       const entry = Object.assign({}, before, { width: got.width, height: got.height, bounds: picture.bounds, least, cut: got.cut, small: picture.shown ? reducedOf(notes, map) : null, day: D.require('ui/i18n').formatDate(), areas: got.areas.map((a, i) => ({ id: 'a' + (i + 1), row: a.row, rings: a.rings, area: a.area, clear: a.clear, out: false, as: [] })) });
@@ -168,6 +184,6 @@
     /** The groups an area found can be of: every one but the plan's own geometry and its underlag. @returns {Array<[string, string]>} */
     const groups = () => Object.entries(plan.OP_CATEGORIES).filter(([k]) => !planEdit.NO_GROUP.has(k));
 
-    return { SURE, maps, keyOf, entryOf, entries, placeOf, pick, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, stateOf: proposals.stateOf, groups };
+    return { SURE, maps, keyOf, entryOf, entries, placeOf, fine, pick, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, stateOf: proposals.stateOf, groups };
   });
 })();
