@@ -151,8 +151,28 @@
         return false;
       }
 
+      /** Resolved when the pointer held down on the map is let go; null while none is. @type {Promise<void>|null} */
+      let dragging = null;
+      /** The map is not taken away from under a pointer held down on it: a change is drawn twice, and the second time may come as the next drag goes on. */
+      function hold() {
+        if (dragging) return;
+        dragging = new Promise((resolve) => {
+          const ENDS = ['pointerup', 'pointercancel', 'blur', 'pointermove'];
+          const end = (/** @type {any} */ e) => {
+            // A move with no button down: the release was outside the window and never came.
+            if (e.type === 'pointermove' && e.buttons) return;
+            for (const x of ENDS) window.removeEventListener(x, end, true);
+            // After OpenLayers' own handling of the release, which keeps what was dragged.
+            setTimeout(() => { dragging = null; resolve(); }, 0);
+          };
+          for (const x of ENDS) window.addEventListener(x, end, true);
+        });
+      }
+      /** Waited for before the map is drawn anew. */
+      async function settled() { while (dragging) await dragging; }
       /** The map drawn (again): in drawing mode a new feature is chosen, and a shape being edited stays so. @param {any} hd viz/ol-map's handle */
       function mapDrawn(hd) {
+        hd.el.addEventListener('pointerdown', hold);
         // A shape dragged before the map was drawn again stands where it was dragged to.
         if (copy && copy.changed && st.shape && handle) st.shape = Object.assign({}, st.shape, { geometry: geometryOut(copy.feature.getGeometry()), changed: true });
         handle = hd; drawing = null; copy = null;
@@ -371,7 +391,7 @@
       /** Lets go of what is being drawn or changed, for another layer. */
       function release() { stopDrawing(true); dropShape(); }
       function destroy() { stopDrawing(true); removeCopy(); handle = null; }
-      return { get can() { return available(); }, buttons, barActions, barAttrs, barState, drawTools, hint, escape, release, exactSection, mapDrawn, resnap, inspector, system, read, destroy, begin, start, stop, half, begun, resume, state: st, get editing() { return active(); }, get busy() { return st.drawing || !!st.shape; }, get copy() { return copy; }, get drawing() { return drawing; } };
+      return { get can() { return available(); }, settled, buttons, barActions, barAttrs, barState, drawTools, hint, escape, release, exactSection, mapDrawn, resnap, inspector, system, read, destroy, begin, start, stop, half, begun, resume, state: st, get editing() { return active(); }, get busy() { return st.drawing || !!st.shape; }, get copy() { return copy; }, get drawing() { return drawing; } };
     }
     return { create, nearPlane };
   });

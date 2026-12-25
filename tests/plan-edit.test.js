@@ -460,6 +460,9 @@
       const finish = /** @type {any} */ (await waitFor(() => (right.querySelector('[data-plan-draw-finish]') || center.querySelector('[data-plan-draw-finish]')), 3000, 'Avsluta formen'));
       const measure = () => /** @type {HTMLElement} */ (center.querySelector('[data-plan-measure]'));
       assert.equal(measure().textContent, t('plan.edit.measure.none'), 'no measurements before the first point');
+      // Pressed before the first corner it says what is missing, and the drawing goes on.
+      const few = () => Array.from(document.querySelectorAll('.dm-toast-text')).filter((x) => x.textContent === t('measure.exact.err.few')).length; const before = few();
+      finish.click(); assert.equal(few(), before + 1, 'too few corners is said'); assert.equal(mapEl.getAttribute('data-plan-drawing'), 'polygon', 'still drawing');
       for (const at of [[15.21, 59.27], [15.215, 59.27], [15.215, 59.275]]) await olh.clickAt(view, at);
       // The pointer moved on: the segment it draws is from the last point to it (B-105 c), geodesic like ol.sphere's.
       // Twice: Draw lets the first move after a click go when it is farther than a click from it, as a hand never moves only once.

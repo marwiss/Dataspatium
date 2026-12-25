@@ -184,6 +184,7 @@
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) { fillEdit(); renderInspector(); } });
         try { await load(dataset); } catch (err) { replace(target.center, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); return; }
+        await editor.settled();
         if (my !== seq || !slots) return;
         const mine = back && back.id === dataset.id ? back : null;
         if (mine && mine.into) s.into = mine.into;

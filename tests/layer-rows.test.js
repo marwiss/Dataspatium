@@ -162,7 +162,7 @@
     const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root);
     const ds = await importOne('Lager att rita'); const id = ds.id;
     // The drawing tools, as the views make them.
-    const tools = D.require('ui/bearbeta/layer-draw'); const make = tools.create; const editors = /** @type {any[]} */ ([]); tools.create = (...a) => { const e = make(...a); editors.push(e); return e; };
+    const tools = D.require('ui/bearbeta/layer-draw'); const make = tools.create; const editors = /** @type {any[]} */ ([]); tools.create = (...a) => { const e = make(...a); editors.push(e); apis.set(e, a[1]); return e; }; const apis = new Map();
     /** The one that holds a shape being changed. */
     const held = () => editors.find((e) => e.copy);
     try {
@@ -210,8 +210,12 @@
       press(await waitFor(() => q(`.dm-right [data-layer-feature="${line._rowid}"] [data-layer-shape-edit="move"]`), 15000, 'Flytta again')); await waitFor(() => q('.dm-center [data-layer-edit-shape="move"]') && held(), 5000, 'moving again');
       // The row read first: the map may be drawn again meanwhile, and what is being moved is then another copy.
       const stored = JSON.stringify(geom((await now(id)).row('ledningar', 6))); map().renderSync();
-      const first = held().copy; const from = first.feature.getGeometry().getFirstCoordinate().slice(); const mid = first.feature.getGeometry().getCoordinateAt(0.5); const by = 30 * map().getView().getResolution();
-      await D.require('tests/ol-helpers').drag({ handle: { map: map(), toMap: (x) => x } }, mid, [mid[0] + by, mid[1] + by]); const to = first.feature.getGeometry().getFirstCoordinate().slice();
+      const at0 = held().copy; const from = at0.feature.getGeometry().getFirstCoordinate().slice(); const mid = at0.feature.getGeometry().getCoordinateAt(0.5); const by = 30 * map().getView().getResolution();
+      const { pointer } = D.require('tests/ol-helpers'); const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); const view2 = { handle: { get map() { return map(); }, toMap: (/** @type {any} */ x) => x } };
+      pointer(view2, 'pointermove', mid, { buttons: 0 }); await wait(20); pointer(view2, 'pointerdown', mid); const under = map(); const first = held().copy;
+      // The map asked to be drawn again in the middle of the drag, as it is when the change before it is told of late: not until the pointer is let go.
+      const again0 = apis.get(held()).changed(); for (let i = 1; i <= 4; i++) { pointer(view2, 'pointermove', [mid[0] + (by * i) / 4, mid[1] + (by * i) / 4]); await wait(150); assert.equal(map(), under, 'the map stays under the pointer'); }
+      pointer(view2, 'pointerup', [mid[0] + by, mid[1] + by]); await again0; await waitFor(() => map() && map() !== under && held(), 15000, 'drawn again after the drag'); const to = first.feature.getGeometry().getFirstCoordinate().slice();
       assert.ok(first.changed && near(to[0], from[0] + by, by / 5) && near(to[1], from[1] + by, by / 5), 'dragged: ' + JSON.stringify([from, to, by])); assert.equal(held().half().lost, t('viewbar.moveShape'));
       q(`.dm-right [data-layer-feature="${line._rowid}"] [data-layer-value="dim"]`).value = '170'; press(q('.dm-right [data-layer-values-save]')); await waitFor(async () => JSON.parse((await now(id)).row('ledningar', 6).egenskaper).dim === 170, 15000, 'the other value');
       await waitFor(() => map() && held() && held().copy !== first, 15000, 'the map drawn again, the shape still being moved'); const again = held().copy.feature.getGeometry().getFirstCoordinate();
