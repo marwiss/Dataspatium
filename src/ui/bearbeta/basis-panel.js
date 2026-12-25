@@ -79,7 +79,7 @@
       const step = async (tool, args) => { const out = (await hooks.add(tool, args)) || {}; if (!out.error) ctx.ui.toast.show(t('basis.added'), { kind: 'ok' }); return out.error || ''; };
       const FORMS = {
         units: () => {
-          const now = (kind) => { const u = s.read.units.find((x) => x.kind === kind); return u ? unitText(u.symbol) : ''; };
+          const now = (kind) => { const u = s.read.units.filter((x) => x.kind === kind); return u.length === 1 ? unitText(u[0].symbol) : ''; }; // of two, nothing says which holds
           const own = Object.fromEntries(Object.entries(FIELDS).map(([k, kind]) => [k, (/** @type {string[]} */ (catalogue.ENUMS[k + '_units'])).find((u) => unitText(u) === now(kind)) || '']));
           return opForm.create({ name: 'units', label: t('basis.units.change'), tip: t('basis.units.change.tip'), values: Object.assign({ currency: now('MONETARYUNIT'), convert: 'true' }, own),
             fields: Object.entries(FIELDS).map(([key, kind]) => /** @type {any} */ ({ key, type: 'select', label: t('basis.unit.' + kind), tip: t('basis.units.pick.tip'), options: () => opForm.choices(catalogue.ENUMS[key + '_units'], unitText, own[key] ? undefined : now(kind) || '–') }))

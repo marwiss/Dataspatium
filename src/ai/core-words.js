@@ -882,6 +882,7 @@
       // Walls, joints and openings.
       { re: /^wall (.*?) would be so short that its mitred ends cross$/, key: 'core.err.wall.sliver', names: ['wall'] },
       { re: /^walls (.*?) and (.*?) cannot be joined so: their faces do not meet there, or a wall would be shorter than ([-+\d.e]+) m/, key: 'core.err.wall.join.not', names: ['a', 'b', 'least'] },
+      { re: /^the model's unit of length cannot be read, so nothing is written/, key: 'core.err.unit.length', names: [] },
       { re: /^the model's (\w+) cannot be read, so its measures cannot be told/, key: 'core.err.unit.unread', names: ['unit'] },
       { re: /^the axis of wall (.*?) cannot be read$/, key: 'core.err.wall.axis', names: ['wall'] },
       // Core 1.127.0: the holes of a profile whose outline changes.
@@ -1587,6 +1588,8 @@
       { re: /^(.+?): not covered by the cost item ['"](.*)['"]/, key: 'core.note.cost.notcovered', names: ['elements', 'item'] },
       { re: /^units converted \((.+?)\): (\d+) values recalculated in (\d+)/, key: 'core.note.units.done', names: ['units', 'n', 'm'] },
       { re: /^the unit alone is changed \((.+?)\)/, key: 'core.note.units.alone', names: ['units'] },
+      { re: /^the unit of length could not be read \(.*\): (\S+) is named in its place/, key: 'core.note.units.mended', names: ['unit'] },
+      { re: /^the file names no unit of length, so its numbers are taken for metres$/, key: 'core.note.units.metres', names: [] },
       { re: /^the project has these units already/, key: 'core.note.units.same', names: [] },
       { re: /^the currency alone is changed, from (\S+) to (\S+): (\d+)/, key: 'core.note.units.currency', names: ['from', 'to', 'n'] },
       { re: /^the model's currency is set to (\S+)$/, key: 'core.note.units.money', names: ['currency'] },
