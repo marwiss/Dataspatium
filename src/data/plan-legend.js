@@ -7,6 +7,9 @@
  * Gränslinjer with the boundaries the plan has; Användning av allmän plats, kvartersmark and vattenområde with their colours and
  * designations; Egenskapsbestämmelser by form and category; Administrativa bestämmelser; Genomförandetid last. A swatch is a
  * description that viz/plan-symbols draws ({kind: line|use|pattern|symbol|block}); headings are i18n keys.
+ *
+ * A plan of another country (`info.land`, data/plan-nordic) has that country's own words, in its language whatever the interface's is,
+ * and no allmän plats and kvartersmark, which are Swedish law's (P-2601): its uses stand under the groups its file has.
  */
 (function () {
   'use strict';
@@ -15,6 +18,18 @@
     const FORMS = ['allman', 'kvarter', 'vatten'];
     /** The line types of BFS 2020:6 3.1–3.4, highest first, with their names (as viz/plan-symbols' LINE_TYPES). */
     const LINES = ['plan', 'use', 'prop', 'sec', 'both'];
+    /**
+     * The words of the other countries' plans: `title` the list's, `by` the column whose groups the uses stand under. Norway: plan- og
+     * bygningsloven §§ 12-5–12-7 and the SOSI types' boundaries; Denmark: planloven § 15 stk. 2 nr. 2 and Plandata's byggefelter; Finland and
+     * Iceland: the names of the national data models (kaavatietomalli, stafrænt deiliskipulag).
+     * @type {Record<string, {title: string, use: string, by: string, prop: string, admin: string, other: string, lines: string, line: Record<string, string>}>}
+     */
+    const ABROAD = {
+      NO: { title: 'Reguleringsbestemmelser', use: 'Arealformål', by: 'kategori', prop: 'Bestemmelser', admin: 'Hensynssoner og andre bestemmelser', other: 'Annet', lines: 'Grenser', line: { plan: 'Plangrense', use: 'Formålsgrense', prop: 'Bestemmelsegrense' } },
+      DK: { title: 'Lokalplanens bestemmelser', use: 'Områdets anvendelse', by: 'anvandningsform', prop: 'Byggefelter', admin: 'Andre bestemmelser', other: 'Andet', lines: 'Grænser', line: { plan: 'Lokalplangrænse', use: 'Delområdegrænse', prop: 'Byggefelt' } },
+      FI: { title: 'Kaavamerkinnät ja -määräykset', use: 'Käyttötarkoitus', by: '', prop: 'Kaavamääräykset', admin: 'Yleiset määräykset', other: 'Muut', lines: 'Rajat', line: { plan: 'Kaava-alueen raja', use: 'Alueen raja', prop: 'Osa-alueen raja' } },
+      IS: { title: 'Skilmálar', use: 'Landnotkun', by: 'kategori', prop: 'Lóðir', admin: 'Kvaðir', other: 'Annað', lines: 'Mörk', line: { plan: 'Mörk skipulagssvæðis', use: 'Mörk landnotkunar', prop: 'Lóðamörk' } },
+    };
     const str = (v) => (v === null || v === undefined ? '' : String(v));
 
     /** Text for comparing: lower case, single spaces, no closing punctuation. */
@@ -78,7 +93,8 @@
      * The list of a plan.
      * @param {{rows: any[], info?: any, lineTypes?: string[]|null, entryOf?: (row: any) => any}} o lineTypes the boundaries the map
      *   drew (else computed here), entryOf the catalogue's entry of a row (its symbol)
-     * @returns {{unmarked: boolean, parts: Array<{id: string, headingKey: string, subKey?: string, items?: any[], groups?: Array<{id: string, category: string, items: any[]}>, text?: string}>}}
+     * @returns {{unmarked: boolean, title: string, parts: Array<{id: string, headingKey: string, subKey?: string, heading?: string, sub?: string, items?: any[], groups?: Array<{id: string, category: string, items: any[]}>, text?: string}>}}
+     *   title, heading, sub: another country's own words, used before the keys; title '' for a Swedish plan;
      *   items: {swatch, text, note, value, part, rows, line?}; `line` a boundary's type; `note` the use's huvudmannaskap, `value` the value with its unit where the
      *   wording has no number, `part` the uses a property provision applies to when only some of an area's
      */
@@ -86,6 +102,7 @@
       const all = o.rows || [];
       const rows = all.filter((r) => r.objekttyp && r.objekttyp !== 'planomrade');
       const info = o.info || {};
+      const abroad = ABROAD[str(info.land).toUpperCase()] || null;
       const entryOf = o.entryOf || (() => null);
       const codes = pg.designations(all);
       const types = o.lineTypes || lineTypesOf(all);
@@ -110,7 +127,7 @@
       /** A list's provisions under their categories (in italics), the categories in alphabetical order. */
       const categories = (prefix, list) => {
         const byCat = new Map();
-        for (const r of list) { const k = str(r.kategori).trim() || i18n.t('plan.provisions.uncategorised'); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
+        for (const r of list) { const k = str(r.kategori).trim() || (abroad ? abroad.other : i18n.t('plan.provisions.uncategorised')); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
         return Array.from(byCat.entries()).sort((a, b) => a[0].localeCompare(b[0], 'sv')).map(([category, rs]) => ({ id: prefix + ':' + category, category, items: distinct(rs).map((e) => {
           const v = valueText(e.row);
           // The value only where the wording has no number and does not already say it.
@@ -121,26 +138,30 @@
       // The standard sentences (BFS 2020:6), the last only when some provision holds where there is no designation.
       const unmarked = rows.some((r) => !str(r.beteckning).trim() && r.objekttyp !== 'anvandning' && !pg.patternOf(r, entryOf(r)) && !pg.lineSymbolOf(r, entryOf(r)));
       const lines = LINES.filter((id) => types.includes(id));
-      if (lines.length) parts.push({ id: 'lines', headingKey: 'plan.provisions.lines', items: lines.map((id) => ({ swatch: { kind: 'line', id }, line: id, text: i18n.t('plan.line.' + id), note: '', value: '', part: '', rows: [] })) });
+      if (lines.length) parts.push({ id: 'lines', headingKey: 'plan.provisions.lines', heading: abroad ? abroad.lines : undefined, items: lines.map((id) => ({ swatch: { kind: 'line', id }, line: id, text: (abroad && abroad.line[id]) || i18n.t('plan.line.' + id), note: '', value: '', part: '', rows: [] })) });
       const uses = rows.filter((r) => r.objekttyp === 'anvandning');
-      for (const form of FORMS) {
+      const useItem = (/** @type {any} */ e) => item(e, { swatch: { kind: 'use', color: plan.fillOf(e.row), code: codes.has(e.row) ? codes.get(e.row) : pg.subscript(e.row.beteckning) }, note: str(e.row.huvudmannaskap) });
+      if (abroad) {
+        const groups = new Map(); for (const r of uses) { const k = abroad.by ? str(r[abroad.by]).trim() : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+        Array.from(groups).forEach(([sub, list], n) => parts.push({ id: 'use.' + (n + 1), headingKey: 'plan.provisions.use', heading: abroad.use, sub, items: distinct(list).map(useItem) }));
+      } else for (const form of FORMS) {
         const list = distinct(uses.filter((r) => pg.formOf(r) === form));
         // One heading for the uses, Användning av mark och vatten, with the forms below it, as Boverket's plan maps have it.
-        if (list.length) parts.push({ id: 'use.' + form, headingKey: 'plan.provisions.use', subKey: 'plan.provisions.use.' + form, items: list.map((e) => item(e, { swatch: { kind: 'use', color: plan.fillOf(e.row), code: codes.has(e.row) ? codes.get(e.row) : pg.subscript(e.row.beteckning) }, note: str(e.row.huvudmannaskap) })) });
+        if (list.length) parts.push({ id: 'use.' + form, headingKey: 'plan.provisions.use', subKey: 'plan.provisions.use.' + form, items: list.map(useItem) });
       }
       const props = rows.filter((r) => r.objekttyp === 'egenskap');
-      for (const form of FORMS) {
+      if (abroad) { if (props.length) parts.push({ id: 'prop', headingKey: 'plan.provisions.prop.kvarter', heading: abroad.prop, groups: categories('prop', props) }); } else for (const form of FORMS) {
         const mine = props.filter((r) => pg.formOf(r) === form);
         if (mine.length) parts.push({ id: 'prop.' + form, headingKey: 'plan.provisions.prop.' + form, groups: categories('prop.' + form, mine) });
       }
       const admin = rows.filter((r) => r.objekttyp === 'administrativ' || r.objekttyp === 'overgang');
       const otherAdmin = admin.filter((r) => !isTime(r));
-      if (otherAdmin.length) parts.push({ id: 'admin', headingKey: 'plan.provisions.admin', groups: categories('admin', otherAdmin) });
+      if (otherAdmin.length) parts.push({ id: 'admin', headingKey: 'plan.provisions.admin', heading: abroad ? abroad.admin : undefined, groups: categories('admin', otherAdmin) });
       const time = admin.filter(isTime);
       if (time.length || info.genomforandetid) parts.push({ id: 'time', headingKey: 'plan.provisions.time', items: distinct(time).map((e) => item(e, { text: plan.shownTemplate(e.row.formulering) })), text: time.length ? '' : (timeOf(info) || { text: str(info.genomforandetid) }).text });
       const other = rows.filter((r) => !['anvandning', 'egenskap', 'administrativ', 'overgang'].includes(r.objekttyp));
-      if (other.length) parts.push({ id: 'other', headingKey: 'plan.type.annan', items: distinct(other).map((e) => item(e)) });
-      return { unmarked, parts };
+      if (other.length) parts.push({ id: 'other', headingKey: 'plan.type.annan', heading: abroad ? abroad.other : undefined, items: distinct(other).map((e) => item(e)) });
+      return { unmarked, title: abroad ? abroad.title : '', parts };
     }
     return { sections, lineTypesOf, distinct, timeOf, isTime, inWording, FORMS };
   });

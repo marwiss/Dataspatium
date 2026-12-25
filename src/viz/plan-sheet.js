@@ -562,8 +562,9 @@
       const out = [];
       const lh = (size) => size * PT * 1.3;
       const text = (s, size, opts = {}) => { const lines = wrap(s, size, width - (opts.indent || 0), opts.bold, opts.italic); out.push({ kind: 'text', tag: opts.tag || 'P', name: opts.name, lines, size, bold: !!opts.bold, italic: !!opts.italic, indent: opts.indent || 0, h: lines.length * lh(size) + (opts.after || 0), keep: !!opts.keep }); };
-      text(upper(t('plan.provisions')), SIZE.name, { bold: true, after: 1.5, keep: true, tag: 'H2', name: t('plan.provisions') });
-      text(t('plan.provisions.lead') + (model.unmarked ? ' ' + t('plan.provisions.lead.all') : ''), SIZE.body, { after: 2 });
+      const title = model.title || t('plan.provisions');
+      text(upper(title), SIZE.name, { bold: true, after: 1.5, keep: true, tag: 'H2', name: title });
+      if (!model.title) text(t('plan.provisions.lead') + (model.unmarked ? ' ' + t('plan.provisions.lead.all') : ''), SIZE.body, { after: 2 });
       const item = (it) => {
         const sw = it.swatch ? symbols.swatchOf(it.swatch) : null;
         const swW = sw ? sw.w * SWATCH * PT : 0; const swH = sw ? sw.h * SWATCH * PT : 0;
@@ -578,9 +579,10 @@
       let heading = '';
       for (const part of model.parts) {
         // The uses' forms share one heading (Användning av mark och vatten), each form below it in italics.
-        if (part.headingKey !== heading) text(upper(t(part.headingKey)), SIZE.head, { bold: true, after: 1, keep: true, tag: 'H3', name: t(part.headingKey) });
-        heading = part.headingKey;
-        if (part.subKey) text(t(part.subKey), SIZE.body, { italic: true, after: 0.6, keep: true, tag: 'H4' });
+        const own = part.heading || t(part.headingKey); const below = part.subKey ? t(part.subKey) : part.sub || '';
+        if (own !== heading) text(upper(own), SIZE.head, { bold: true, after: 1, keep: true, tag: 'H3', name: own });
+        heading = own;
+        if (below) text(below, SIZE.body, { italic: true, after: 0.6, keep: true, tag: 'H4' });
         for (const it of part.items || []) item(it);
         for (const grp of part.groups || []) { text(grp.category, SIZE.body, { italic: true, after: 0.6, keep: true, tag: 'H4' }); for (const it of grp.items) item(it); }
         if (part.text) text(part.text, SIZE.body);
