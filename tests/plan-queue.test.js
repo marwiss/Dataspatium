@@ -114,7 +114,7 @@
     console.log(`DATASPATIUM-LOG: plan list, 40 plans more: first after ${Math.round(first)} ms, all after ${Math.round(all)} ms, longest hold ${Math.round(longest)} ms`);
     // Of several datasets made in a row the shell shows the last (ui/shell): the plan on the page is open, and only that one.
     const on = p.shell.store.get().selectedId; assert.deepEqual(ids.filter((id) => datasets.isOpen(id) && id !== on).map((id) => ids.indexOf(id)), [], `none left open but the one shown (${ids.indexOf(on)})`); assert.ok(shown);
-    assert.ok(p.all('[data-planlist-near="rough.beside"]').length >= 2, 'each beside the next by the list\'s areas'); assert.ok(all < 60000, 'all read in ' + Math.round(all) + ' ms');
+    assert.ok(p.all('[data-planlist-near="rough.beside"]').length >= 2, 'each beside the next by the list\'s areas'); assert.ok(all < 60000, 'all read in ' + Math.round(all) + ' ms'); for (const d of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (d).close();
   }, 180000);
   end();
 })();
