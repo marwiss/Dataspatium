@@ -843,6 +843,16 @@
       }
       /** The same from other sides, in small pictures beside the view (P-431, viz/model-sides). */
       const sides = modelSides.create({ THREE, renderer, scene, cull: cullU, size: () => [width(), height()], box: () => boxShown(null), direction: (name) => fromIfcDir(meshes.coordination, VIEWS[name]), redraw: () => draw(), busy: () => destroyed || starting || renderer.xr.isPresenting });
+      /** The object's own origin where it lies in the view (setOwnPlacement). */ let ownAt = /** @type {number[]|null} */ (null);
+      /** How many times its radius an object's origin may lie away and still be in the picture from the start (P-2725). */ const ORIGIN_NEAR = 8;
+      /** The sphere round a sphere and the own origin, when that lies outside it and at most `reach` radii away. @param {{centre: any, radius: number}} s @param {number} reach */
+      function sphereWithOrigin(s, reach) {
+        if (!ownAt || !reach) return s; const to = new THREE.Vector3().fromArray(ownAt).sub(s.centre); const away = to.length();
+        if (away <= s.radius || away > reach * s.radius) return s; const radius = (away + s.radius) / 2;
+        return { centre: s.centre.clone().addScaledVector(to, (radius - s.radius) / away), radius };
+      }
+      /** Whether the own origin lies too far away to be in the picture from the start. @param {number[]} ids */
+      const originFar = (ids) => { if (!ownAt) return false; const s = sphereOf(ids); return new THREE.Vector3().fromArray(ownAt).distanceTo(s.centre) > ORIGIN_NEAR * s.radius; };
       /** The frustum of the orthographic camera for a height of the view in metres; the zoom is left as it is. */
       function frameOrtho(viewHeight) {
         const aspect = width() / height();
@@ -854,9 +864,10 @@
        * by default from above in the south-east).
        * @param {number[]|null} [ids] @param {number[]} [dir] @param {Map<number, {min: number[], max: number[]}>} [among] the boxes of
        *   elements that are not this model's (fitOverlay)
+       * @param {boolean} [origin] with the own origin of the object shown by itself, however far away it lies
        */
-      function fit(ids, dir, among) {
-        const { centre, radius } = sphereOf(ids, among);
+      function fit(ids, dir, among, origin = false) {
+        const { centre, radius } = sphereWithOrigin(sphereOf(ids, among), ids && ids.length && !among ? (origin ? Infinity : ORIGIN_NEAR) : 0);
         const towards = new THREE.Vector3().fromArray(dir || [0.6, 0.5, 0.62]); if (!dir && ownTurn) towards.applyAxisAngle(new THREE.Vector3(0, 1, 0), ownTurn);
         towards.normalize();
         const aspect = width() / height();
@@ -876,7 +887,7 @@
         camera.updateProjectionMatrix();
         controls.target.copy(centre);
         controls.update();
-        fitted = { camera, at: camera.position.clone(), zoom: camera.zoom, args: [ids, dir, among], narrow: aspect < 1 };
+        fitted = { camera, at: camera.position.clone(), zoom: camera.zoom, args: [ids, dir, among, origin], narrow: aspect < 1 };
         schedule();
       }
       /** The last fit's camera: while nobody has moved it, a view that turns narrower or wider is fitted anew, not cut (resize). */
@@ -893,13 +904,20 @@
        * The object shown by itself stands in its own placement (P-2638): its axes at its origin, as long as a quarter of it, and the views
        * turned about the vertical with its x axis; one that stands along the vertical (a column's) turns nothing. null: the model's again.
        * A view nobody has moved is fitted anew. `better`, in its own coordinates, is where the app proposes that the origin lies: a cross (P-2707).
+       * A dashed line shows the way to an origin outside the object (P-2725).
        * @param {{o: number[], x: number[], y: number[], z: number[]}|null} own @param {number[]} [ids] @param {number[]|null} [better]
        */
       function setOwnPlacement(own, ids, better = null) {
         for (const l of ownAxes.children.splice(0)) { const x = /** @type {any} */ (l); x.geometry.dispose(); x.material.dispose(); }
         const was = ownTurn; ownTurn = own && Math.hypot(own.x[0], own.x[1]) > 1e-6 ? Math.atan2(own.x[1], own.x[0]) : 0; if (Math.abs(ownTurn) < 1e-9) ownTurn = 0;
+        const stood = ownAt; ownAt = own ? fromIfc(meshes.coordination, own.o) : null;
         if (own) {
-          const { radius } = sphereOf(ids || null); const at = fromIfc(meshes.coordination, own.o); const tk = theme.tokens();
+          const { centre, radius } = sphereOf(ids || null); const at = /** @type {number[]} */ (ownAt); const tk = theme.tokens();
+          const away = centre.distanceTo(new THREE.Vector3().fromArray(at)); canvas.toggleAttribute('data-model-own-away', away > radius);
+          if (away > radius) {
+            const way = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), centre.clone().sub(new THREE.Vector3().fromArray(at))]), new THREE.LineDashedMaterial({ color: new THREE.Color(tk.text), dashSize: radius / 8, gapSize: radius / 8, depthTest: false, transparent: true, opacity: 0.6 }));
+            way.computeLineDistances(); way.position.fromArray(at); way.renderOrder = 11; ownAxes.add(way);
+          }
           [own.x, own.y, own.z].forEach((d, i) => {
             const to = fromIfcDir(meshes.coordination, d); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, ...to.map((v) => v * radius / 4)], 3));
             const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(tk.palette[[3, 2, 0][i]]), depthTest: false, transparent: true })); line.position.fromArray(at); line.renderOrder = 12; ownAxes.add(line);
@@ -912,8 +930,9 @@
             canvas.setAttribute('data-model-own-better', better.map((v) => Math.round(v * 1000) / 1000 + 0).join(' '));
           } else canvas.removeAttribute('data-model-own-better');
           canvas.setAttribute('data-model-own-placement', [...own.o, ownTurn * 180 / Math.PI].map((v) => Math.round(v * 1000) / 1000).join(' '));
-        } else { canvas.removeAttribute('data-model-own-placement'); canvas.removeAttribute('data-model-own-better'); }
-        if (was !== ownTurn && stillFitted() && fitted.args[0] && !fitted.args[1]) fit(...fitted.args); else schedule();
+        } else { canvas.removeAttribute('data-model-own-placement'); canvas.removeAttribute('data-model-own-better'); canvas.removeAttribute('data-model-own-away'); }
+        const moved = !!ownAt && (!stood || ownAt.some((v, k) => Math.abs(v - /** @type {number[]} */ (stood)[k]) > 1e-6));
+        if (stillFitted() && fitted.args[0] && (moved || (was !== ownTurn && !fitted.args[1]))) fit(...fitted.args); else schedule();
       }
       /** How the camera is turned against the axes the standard views follow, for the view cube. @param {any} cam @returns {number[]} */
       const orientation = (cam) => (ownTurn ? cam.matrixWorldInverse.clone().multiply(new THREE.Matrix4().makeRotationY(ownTurn)).elements : cam.matrixWorldInverse.elements);
@@ -2430,7 +2449,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, boundsAlong, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, originFar, boundsAlong, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,

@@ -38,6 +38,34 @@
     }
     /** @param {Box} box @param {number[]} share @returns {number[]} */
     const pointOf = (box, share) => [0, 1, 2].map((k) => box.min[k] + (box.max[k] - box.min[k]) * share[k]);
+    /** @typedef {{o: number[], x: number[], y: number[], z: number[]}} Frame an origin and its axes, in metres */
+    const dot = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const unit = (/** @type {number[]} */ v) => { const n = Math.hypot(...v); return n > 1e-9 ? v.map((c) => c / n) : null; };
+    /** A frame said in another's coordinates, as the other says its own. @param {Frame} own @param {Frame} f @returns {Frame} */
+    function within(own, f) {
+      const way = (/** @type {number[]} */ v) => [0, 1, 2].map((k) => v[0] * own.x[k] + v[1] * own.y[k] + v[2] * own.z[k]); const at = way(f.o);
+      return { o: at.map((c, k) => c + own.o[k]), x: way(f.x), y: way(f.y), z: way(f.z) };
+    }
+    /** A point of the old coordinates in a frame's own. @param {Frame} f @param {number[]} p @returns {number[]} */
+    const pointIn = (f, p) => { const d = [0, 1, 2].map((k) => (p[k] || 0) - f.o[k]); return [dot(d, f.x), dot(d, f.y), dot(d, f.z)]; };
+    /** The axes a step asks for, as the core reads them (new_frame): x is made square to z, and is another when z lies along it. @param {any} op @returns {Frame|null} */
+    function frameOf(op) {
+      const z = unit(op.z_axis || [0, 0, 1]); if (!z) return null;
+      for (const way of op.x_axis ? [op.x_axis] : [[1, 0, 0], [0, -z[2] || -1, z[1]]]) {
+        const v = unit(way); if (!v) return null; const along = dot(v, z); const flat = v.map((c, k) => c - along * z[k]); const x = Math.hypot(...flat) > 1e-6 ? unit(flat) : null;
+        if (x) return { o: (op.point || [0, 0, 0]).map(Number), x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z };
+      }
+      return null;
+    }
+    /**
+     * Where the steps that wait put the origin of what the names stand for, in the coordinates it has in the file drawn; null when none
+     * moves it. Each move_origin counts from where the one before left it. @param {any[]} ops @param {string[]} names @returns {Frame|null}
+     */
+    function movedBy(ops, names) {
+      let at = /** @type {Frame|null} */ (null);
+      for (const op of ops) { if (op.tool !== 'move_origin' || !names.includes(String(op.id))) continue; const f = frameOf(op); if (f) at = at ? within(at, f) : f; }
+      return at;
+    }
     /** The kinds the app knows without a rule of their own; another class than these gets a proposal that is said to be uncertain. */
     const KNOWN = /^Ifc(Furniture|SystemFurnitureElement|FurnishingElement|ElementAssembly|Sign|TransportElement|Footing|Signal)$/;
     /** What the file says of an object that its box does not. @typedef {{overall?: number[]|null, axis?: number[]|null, hung?: boolean}} Known overall: a door's or window's width and height; axis: where a wall's axis begins; hung: a window, whose casing goes round it too */
@@ -72,6 +100,6 @@
       const leans = up && !['axis', 'flat', 'drawn'].includes(kind) && up[2] < UPRIGHT ? Math.acos(Math.max(-1, up[2])) * 180 / Math.PI : 0;
       return { kind, stated, sure: kind !== 'floor' || KNOWN.test(name), at: got.at, on: got.on, away: got.at && !got.on ? Math.hypot(...got.at) : 0, leans };
     }
-    return { kindOf, placeOf, told, shareOf, pointOf, SHARES, FRONTS, ON };
+    return { within, pointIn, movedBy, kindOf, placeOf, told, shareOf, pointOf, SHARES, FRONTS, ON };
   });
 })();
