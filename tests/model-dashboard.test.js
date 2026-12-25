@@ -16,13 +16,13 @@
   test('model dashboard: ready charts of a house, read again without losing the person\'s order, and offered in Visualisera (P-431)', async (assert) => {
     await D.ensure(['visualisera']);
     const md = D.require('viz/model-dashboard'); const datasets = D.require('data/datasets'); const dashboards = D.require('viz/dashboards'); const charts = D.require('viz/charts'); const t = D.t;
-    const made = []; let dash = null;
+    const made = []; let dash = null; let shell = /** @type {any} */ (null);
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
     document.body.appendChild(root);
     try {
       history.replaceState(null, '', location.pathname + location.search);
-      const shell = await D.require('app').start(root);
+      shell = await D.require('app').start(root);
       // Two walls with quantities: one with a net and a gross volume, of which the net counts, and one with only the gross.
       const text = D.require('tests/house-fixture').house().text; const end = text.lastIndexOf('ENDSEC;'); const walls = Array.from(text.matchAll(/#(\d+)\s*=\s*IFCWALL\(/g), (m) => m[1]);
       const id = (n) => '0mdash' + String(n).padStart(16, '0');
@@ -81,6 +81,8 @@
       (button.querySelector('button') || button).click();
       await waitFor(() => { const x = root.querySelector('[data-dashboard]'); return x && x.textContent.includes('Min') && x.querySelectorAll('.dm-dashboard-grid article').length === third.dash.items.length; }, 60000, 'the dashboard open');
     } finally {
+      // The open dashboard notices that its charts go and saves itself, after it was removed: it is left first.
+      if (shell) { await shell.activate('hantera'); await new Promise((r) => setTimeout(r, 100)); }
       root.remove(); D.require('viz/model-draw').clearCache();
       for (const d of (await dashboards.list()).filter((x) => made.includes(x.modelId))) { for (const it of d.items) await charts.remove(it.chartId); await dashboards.remove(d.id); }
       for (const id of made) await datasets.remove(id).catch(() => {});

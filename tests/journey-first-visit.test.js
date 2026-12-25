@@ -19,7 +19,7 @@
   const say = (what, data) => console.log('DATASPATIUM-LOG: first visit ' + what + ' ' + JSON.stringify(data));
 
   /** The person, the datasets by kind, and how to put back what the parts replace. */
-  const V = { p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), undo: /** @type {Array<() => any>} */ ([]), before: /** @type {Set<string>} */ (new Set()) };
+  const V = { p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), undo: /** @type {Array<() => any>} */ ([]), before: /** @type {Set<string>} */ (new Set()), kept: /** @type {any[]} */ ([]) };
   /** The faults since the last part, each with the first place it was seen, and those already told. */
   const faults = new Map(); const told = new Set(); const notes = new Map();
   const fault = (what, where) => { if (!told.has(what) && !faults.has(what)) faults.set(what, where); };
@@ -110,7 +110,7 @@
   function part(name, fn, ms = 120000) {
     test('the first visit: ' + name, async (assert) => {
       if (!V.p) {
-        V.before = new Set((await datasets.list('all')).map((d) => d.id));
+        V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.kept = await D.require('tests/harness').kept();
         V.p = await start();
         const files = D.require('platform/files');
         const pick = files.pick; const open_ = window.open; const full = Element.prototype.requestFullscreen;
@@ -434,6 +434,7 @@
       for (const undo of V.undo.reverse()) await undo();
       await V.p.leave();
       for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
+      await D.require('tests/harness').takeAway(V.kept);
     }
     i18n.unloadLanguage('en');
     return 'ok';
