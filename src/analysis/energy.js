@@ -119,14 +119,14 @@
      * The envelope summed per part and as a whole, with Um and the requirements of the rules for a kind of building.
      * The thermal bridges' loss (W/K, linear and point ones together) belongs to Um (BFS 2026:9 1 kap. 14 §); a building without it told,
      * or with elements that do not say whether they are external, is never said to be within the limit.
-     * @param {{elements: any[], unknown: number}} env envelopeOf's result @param {'bfs2026'|'bbr29'} rules @param {string} building @param {number|null} [bridges] @param {string} [kase] what the case is, where a country's parts go by that (data/part-cases)
+     * @param {{elements: any[], unknown: number}} env envelopeOf's result @param {'bfs2026'|'bbr29'} rules @param {string} building @param {number|null} [bridges] @param {string} [kase] what the case is, where a country's parts go by that (data/part-cases) @param {string} [day] the case's, where a country's editions go by that
      * @returns {{parts: Array<{part: string, count: number, area: number, u: number|null, ua: number, withoutU: number, withoutArea: number, alter: number|null, alterOk: boolean|null, knownArea: number, untold: any[], bare: any[], names: string[], strict?: number, judge?: boolean}>,
      *   area: number, ua: number, um: number|null, limit: number|null, verdict: 'pass'|'fail'|'incomplete'|'open'|'none'|'measured'|'empty', bridges: number|null, missing: string[], withoutU: number, withoutArea: number, source: string}}
      */
-    function summary(env, rules, building, bridges = null, kase = '') {
+    function summary(env, rules, building, bridges = null, kase = '', day = undefined) {
       // The person's own figures (data/ruleset-choice) go before the edition's.
-      const f = choice.figures('energy'); const set = f.set && f.set.values; const std = ruled() ? RULES[rules] || RULES.bfs2026 : { source: Object.keys(f.own).length || !set ? f.source : f.set.name, um: (set && set.um) || {}, alter: (partCases.pick(kase) || set || {}).alter || {} }; const own = f.own; const mine = (group) => Object.assign({}, std[group], ...Object.keys(own).filter((k) => k.startsWith(group + '.')).map((k) => ({ [k.slice(group.length + 1)]: own[k] })));
-      const rule = { source: std.source, um: mine('um'), alter: mine('alter') }; const held = ruled() ? {} : /** @type {any} */ (partCases.pick(kase)) || {}; const strict = held.strict || {};
+      const f = choice.figures('energy', day); const set = f.set && f.set.values; const std = ruled() ? RULES[rules] || RULES.bfs2026 : { source: Object.keys(f.own).length || !set ? f.source : f.set.name, um: (set && set.um) || {}, alter: (partCases.pick(kase, day) || set || {}).alter || {} }; const own = f.own; const mine = (group) => Object.assign({}, std[group], ...Object.keys(own).filter((k) => k.startsWith(group + '.')).map((k) => ({ [k.slice(group.length + 1)]: own[k] })));
+      const rule = { source: std.source, um: mine('um'), alter: mine('alter') }; const held = ruled() ? {} : /** @type {any} */ (partCases.pick(kase, day)) || {}; const strict = held.strict || {};
       // A person's own figure for windows holds for the roof lights too.
       if (own['alter.window'] !== undefined && rule.alter.rooflight !== undefined) rule.alter.rooflight = own['alter.window'];
       const parts = PARTS.map((part) => {
@@ -161,9 +161,9 @@
 
     /** Whether the app's own editions are those of the country in effect; without them Um is counted and held against the person's own figures alone. */
     const ruled = () => choice.ruledBy('energy', 'SE');
-    /** What the comparison rests on, in a sentence: the edition counted by, and the person's own figures. @param {string} rules @param {(key: string, p?: any) => string} t */
-    function basis(rules, t) {
-      const f = choice.figures('energy'); const set = (ruled() && rulesets.list('SE', 'energy').find((s) => s.key === rules)) || f.set;
+    /** What the comparison rests on, in a sentence: the edition counted by, and the person's own figures. @param {string} rules @param {(key: string, p?: any) => string} t @param {string} [day] the case's */
+    function basis(rules, t, day) {
+      const f = choice.figures('energy', day); const set = (ruled() && rulesets.list('SE', 'energy').find((s) => s.key === rules)) || f.set;
       return choice.basis(Object.assign({}, f, { set, chosen: f.chosen && f.set === set }), 'energy', t);
     }
 

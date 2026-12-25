@@ -380,6 +380,9 @@
       hessen('fire', '§§ 36, 38, 40', { rules: true, escape: { DE35: 35 }, level: 1, way: { common: 1, straight: true } }),
       // § 50 (2): the raw openings of the windows, not their glass.
       hessen('daylight', '§ 50', { glass: 0.125, opening: true }),
+      // The federation's energy act (GModG, called GEG until 2026-07-28), two editions by the day of the application (§ 111). The figures the app holds are the same in both; the calculation standards differ. They stand in data/part-cases.
+      ...[['2026', '2026-07-29', '2027-01-01', 'DIN V 18599:2018-09'], ['2027', '2027-01-01', '', 'DIN/TS 18599:2025-10']].map(([year, from, before, standard]) => Object.assign({ id: 'de-energy-gmodg' + year, key: 'gmodg' + year, country: 'DE', subject: 'energy', name: `GModG §§ 19, 36, 39, ${year}`, from, terms: 'act', read: '2026-12-25',
+        acts: [{ id: 'DE-GMODG', name: 'GModG, BGBl. 2026 I Nr. 226', from, url: 'https://www.gesetze-im-internet.de/geg/' }], values: { um: {}, alter: {} }, standards: [standard] }, before ? { before } : {})),
       ...names('DE', 'classification', ['DIN 276']),
       ...names('DE', 'heights', ['DHHN2016']),
       // ---- The EU's, and the app's own assumptions, everywhere ----

@@ -85,4 +85,44 @@
     const { files } = await D.require('data/workspace').collect({ kind: 'workspace-backup' }); const manifest = Object.values(files).map((x) => { try { return typeof x === 'string' ? JSON.parse(x) : null; } catch (_e) { return null; } }).find((x) => x && x.app === 'Dataspatium' && x.package); assert.ok(manifest.package === 'DE' && manifest.state === 'HE', 'the state in the backup');
     return 'ok';
   }));
+
+  test('germany: the energy act by the day of the case, annex 7 for altered parts and annex 3 as means for premises; what DIN alone gives is not tried', async (assert) => keeping(async () => {
+    await D.ensure(['analysera']); const energy = D.require('analysis/energy'); const checks = D.require('analysis/part-checks'); const cases = D.require('data/part-cases');
+    await country.set('DE'); await country.setState(null); assert.ok(cases.dated());
+    assert.deepEqual(['2026-07-28', '2026-07-29', '2026-12-31', '2027-01-01', '2028-05-01'].map((d) => { const { set } = choice.current('energy', d); return set && set.id; }), [null, 'de-energy-gmodg2026', 'de-energy-gmodg2026', 'de-energy-gmodg2027', 'de-energy-gmodg2027'], 'federal, so without a state');
+    assert.deepEqual([choice.current('energy', '2026-12-01').set.standards[0], choice.current('energy', '2027-12-01').set.standards[0]], ['DIN V 18599:2018-09', 'DIN/TS 18599:2025-10']);
+    const n = (/** @type {number} */ v, d = 0) => v.toFixed(d); const day = '2027-02-01';
+    const e = (/** @type {string} */ part, /** @type {number|null} */ u, area = 10, areaFrom = 'NetSideArea') => ({ id: 1, name: part, part, area, u, areaFrom });
+    const of = (/** @type {any[]} */ elements, /** @type {string} */ kase, more = {}) => { const env = Object.assign({ elements, unknown: 0 }, more); const sum = energy.summary(env, 'bfs2026', 'multi', 0, kase, day); return { sum, extra: checks.extra(env, sum, cases.pick(kase, day), 'DE', null, t, n) }; };
+    const all = [e('wall', 0.2), e('window', 1.2), e('door', 1.7), e('roof', 0.22), e('floor', 0.27), e('rooflight', 1.8), e('curtainwall', 1.6)]; const verdicts = (/** @type {any} */ x) => Object.fromEntries(x.sum.parts.map((/** @type {any} */ p) => [p.part, p.judge ? 'judge' : p.alterOk]));
+    assert.deepEqual(verdicts(of(all, 'altered')), { wall: true, curtainwall: false, window: true, rooflight: 'judge', door: true, roof: 'judge', floor: 'judge' });
+    assert.equal(cases.pick('', day).id, 'altered'); assert.deepEqual(verdicts(of(all, 'alteredmild')), { wall: true, curtainwall: true, window: true, rooflight: true, door: true, roof: true, floor: null }, 'no requirement for the floor');
+    // A dwelling, and a case older than the act in the app, are held to nothing.
+    const dwelling = of(all, 'dwelling'); assert.ok(dwelling.sum.parts.every((p) => p.alterOk === null && p.alter === null) && !dwelling.extra.rows.length && !dwelling.extra.note.includes(t('energy.x.fine', { what: '' }).slice(0, 12)), dwelling.extra.note);
+    assert.equal(cases.pick('altered', '2026-07-01'), null); assert.ok(energy.summary({ elements: all, unknown: 0 }, 'bfs2026', 'multi', 0, 'altered', '2026-07-01').parts.every((p) => p.alter === null)); assert.ok(energy.basis('', t, '2026-07-01').includes(t('country.DE')) && !energy.basis('', t, '2026-07-01').includes('GModG'), 'no act in the app that day');
+    // The means: by area, a floor in full or by half, a door with the walls or the windows.
+    const means = (/** @type {any[]} */ elements, kase = 'premises', more = {}) => Object.fromEntries(checks.meansOf(Object.assign({ elements, unknown: 0 }, more), cases.pick(kase, day).means).map((m) => [m.id, m]));
+    const a = means([e('wall', 0.2, 30), e('wall', 0.4, 10), e('window', 1.4)]); assert.ok(Math.abs(a.opaque.value - 0.25) < 1e-9 && a.opaque.low === a.opaque.value); assert.deepEqual([a.opaque.state, a.window.state, a.curtainwall], ['within', 'within', undefined]);
+    assert.equal(means([e('wall', 0.3)]).opaque.state, 'over'); assert.equal(means([e('wall', 0.3)], 'annex').opaque.state, 'within', '1.25 times, one decimal');
+    const floor = means([e('wall', 0.25), e('floor', 0.4)]).opaque; assert.ok(floor.state === 'judge' && Math.abs(floor.low - 0.225) < 1e-9 && Math.abs(floor.value - 0.325) < 1e-9, JSON.stringify(floor));
+    assert.equal(means([e('wall', 0.4), e('floor', 0.8)]).opaque.state, 'over', 'over however the floor lies'); assert.equal(means([e('wall', 0.2), e('floor', 0.25)]).opaque.state, 'within', 'within however it lies');
+    assert.equal(means([e('wall', 0.2, 100), e('window', 1.4), e('door', 1.8)]).window.state, 'judge', 'the door may be of glass'); assert.equal(means([e('wall', 0.2), e('wall', null)]).opaque.state, 'missing');
+    assert.equal(means([e('wall', 0.2)], 'premises', { unknown: 1 }).opaque.state, 'judge'); assert.equal(means([e('wall', 0.2, 10, 'GrossSideArea'), e('window', 1.4)]).opaque.state, 'judge');
+    const said = of([e('wall', 0.3), e('window', 1.4)], 'premises').extra; assert.ok(said.rows.length === 2 && said.rows[0][7] === t('energy.notok') && said.rows[1][7] === t('energy.ok') && !/energy\.x|undefined|NaN/.test(said.note), said.note);
+    const { has } = D.require('ui/i18n'); for (const id of Object.keys(cases.CASES['de-energy-gmodg2027'])) assert.ok(has('energy.case.' + id) && has('energy.case.note.DE.' + id), id);
+    return 'ok';
+  }));
+
+  test('germany: the energy tool asks for the day of the case and says which edition holds', async (assert) => keeping(async () => {
+    await D.ensure(['analysera']); await country.set('DE'); const dates = D.require('data/rule-dates');
+    const ds = await D.require('io/import').run(new File([D.require('tests/house-fixture').house({ windows: true }).text], 'hus.ifc'), { format: 'model' }, null, 'Hus');
+    try {
+      const panel = D.require('ui/analysis/energy-panel').create({ refresh() {}, redraw() {} }); const draw = async () => { const el = document.createElement('div'); el.append(...await panel.bridgeFields(ds)); return el; };
+      await dates.setDay(ds.id, '2026-11-01'); let el = await draw(); assert.ok(el.querySelector('[data-rule-date="own"]') && el.querySelector('[data-rule-editions="gmodg2026"]') && el.querySelector('[data-energy-case]'));
+      assert.ok((await panel.partCase(ds)).note.includes('Anlage 7')); await dates.setDay(ds.id, '2027-03-01'); el = await draw(); assert.ok(el.querySelector('[data-rule-editions="gmodg2027"]'));
+      await dates.setDay(ds.id, '2024-03-01'); el = await draw(); assert.ok(el.querySelector('[data-rule-editions=""]').textContent.includes(t('ruledate.none', { day: '2024-03-01' })) && !el.querySelector('[data-energy-case]'), 'no rules that day'); assert.equal((await panel.partCase(ds)).id, '');
+      await country.set('DK'); el = await draw(); assert.ok(!el.querySelector('[data-rule-date]') && el.querySelector('[data-energy-case]'), 'Denmark as before');
+    } finally { await dates.setDay(ds.id, ''); await D.require('data/datasets').remove(ds.id, { permanent: true }).catch(() => {}); }
+    return 'ok';
+  }), 60000);
 })();
