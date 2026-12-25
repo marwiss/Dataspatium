@@ -111,14 +111,15 @@
         render();
       }
 
-      const cell = (v, measure) => (v.of ? i18n.formatNumber(v.value, { maximumFractionDigits: DIGITS[measure] }) + (v.of < v.count ? ' *' : '') : '–');
+      const lacks = (v) => v.of + v.told < v.count;
+      const cell = (v, measure) => (!v.of && v.told ? t('designs.compare.told') : v.of ? i18n.formatNumber(v.value, { maximumFractionDigits: DIGITS[measure] }) + (lacks(v) ? ' *' : '') : '–');
       function table(q) {
         if (!s.rows || !s.rows.length) return h('p', { class: 'dm-help dm-small', text: t('designs.compare.none') });
-        const partly = s.rows.some((r) => r.values.some((v) => v.of && v.of < v.count));
+        const partly = s.rows.some((r) => r.values.some((v) => v.of && lacks(v))); const told = s.rows.some((r) => r.values.some((v) => v.told));
         return h('div', { class: 'dm-stack-xs' }, h('div', { class: 'dm-clash-matrix' }, h('table', { class: 'dm-columns-table', 'data-model-designs-table': '' },
           h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('designs.compare.what') }), ...q.alternatives.map((a) => h('th', { scope: 'col', text: a.name })))),
           h('tbody', null, ...s.rows.map((r) => h('tr', { 'data-model-designs-row': r.type + '|' + r.measure }, h('th', { scope: 'row', text: t('designs.measure.' + r.measure, { cls: r.type }) }), ...r.values.map((v) => h('td', { class: 'dm-num', text: cell(v, r.measure) }))))))),
-        h('p', { class: 'dm-help dm-xs', text: t('designs.compare.source') + (partly ? ' ' + t('designs.compare.partly') : '') }));
+        h('p', { class: 'dm-help dm-xs', text: t('designs.compare.source') + (partly ? ' ' + t('designs.compare.partly') : '') + (told ? ' ' + t('designs.compare.told.help') : '') }));
       }
       function questionPart(q) {
         const show = basic.select(t('designs.show'), [{ value: '', label: t('designs.show.all') }].concat(q.alternatives.map((a) => ({ value: a.name, label: a.name }))), q.shown || '', (v) => run(change(q, { shown: v || null })), { inline: '', title: t('designs.show.tip'), 'data-model-designs-show': q.name });

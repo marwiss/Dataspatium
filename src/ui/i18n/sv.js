@@ -9385,6 +9385,8 @@
     'designs.compare.none': 'Alternativens element finns inte i modellen.',
     'designs.compare.source': 'Volym, area och längd är filens egna mängder (IfcElementQuantity). Netto är med hålen uttagna, brutto före hålen.',
     'designs.compare.partly': '* Några av elementen saknar mängden; Räkna mängder lägger in den.',
+    'designs.compare.told': 'räknad en gång',
+    'designs.compare.told.help': 'En byggdel och de delar som fyller den mäts en gång, så att volym, area och längd inte dubblas.',
     'designs.measure.count': '{cls}, antal',
     'designs.measure.volume': '{cls}, nettovolym (m³)',
     'designs.measure.area': '{cls}, nettoarea (m²)',

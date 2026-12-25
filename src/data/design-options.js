@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/design-options', ['data/datasets', 'data/model'], (datasets, model) => {
+  D.define('data/design-options', ['data/datasets', 'data/model', 'data/counted-once', 'analysis/element-quantities'], (datasets, model, once, elementQuantities) => {
     const FORM = 'dataspatium-alternatives/1';
     /** The elements asked for in one query. */
     const PORTION = 500;
@@ -77,38 +77,44 @@
 
     /**
      * The alternatives of a question beside each other: per IFC class the number of elements and their volume, area and length as the
-     * file's own quantities say, a sum with how many of the elements have it.
+     * file's own quantities say, a sum with how many of the elements have it. A whole and the parts that fill it are measured once, by
+     * the rule of data/counted-once; `told` is how many of the elements are measured in the others (P-2655).
      * @param {Array<{name: string, guids: string[]}>} alternatives @param {Map<string, {id: number, type: string}>} elements
      * @param {Array<{id: number, namn: string, varde: number}>} quantities data/model quantitiesOf
-     * @returns {Array<{type: string, measure: string, values: Array<{value: number, of: number, count: number}>}>}
+     * @param {Map<number, number[]>} [covers] the parts each whole is counted in, by their ids
+     * @returns {Array<{type: string, measure: string, values: Array<{value: number, of: number, count: number, told: number}>}>}
      */
-    function compare(alternatives, elements, quantities) {
+    function compare(alternatives, elements, quantities, covers = new Map()) {
       const by = new Map();
       for (const x of quantities) { if (!by.has(Number(x.id))) by.set(Number(x.id), new Map()); by.get(Number(x.id)).set(String(x.namn), Number(x.varde)); }
-      /** @type {Map<string, Array<{value: number, of: number, count: number}>>} */ const rows = new Map();
+      /** @type {Map<string, Array<{value: number, of: number, count: number, told: number}>>} */ const rows = new Map();
+      const valueOf = (/** @type {number} */ eid, /** @type {string} */ measure) => { const own = by.get(eid); const name = own && MEASURES[measure].find((n) => Number.isFinite(own.get(n))); return name ? own.get(name) : null; };
       alternatives.forEach((a, no) => {
+        const ids = a.guids.flatMap((g) => { const el = elements.get(g); return el ? [el.id] : []; });
+        const out = new Map(Object.keys(MEASURES).map((m) => [m, once.leftOut(ids.filter((x) => valueOf(x, m) !== null), covers)]));
         for (const g of a.guids) {
           const el = elements.get(g);
           if (!el) continue;
-          const own = by.get(el.id) || new Map();
           for (const measure of ['count', ...Object.keys(MEASURES)]) {
             const key = el.type + '|' + measure;
-            if (!rows.has(key)) rows.set(key, alternatives.map(() => ({ value: 0, of: 0, count: 0 })));
-            const cell = /** @type {any} */ (rows.get(key))[no]; const name = measure === 'count' ? '' : MEASURES[measure].find((n) => Number.isFinite(own.get(n)));
+            if (!rows.has(key)) rows.set(key, alternatives.map(() => ({ value: 0, of: 0, count: 0, told: 0 })));
+            const cell = /** @type {any} */ (rows.get(key))[no];
             cell.count++;
-            if (measure === 'count') { cell.value++; cell.of++; } else if (name) { cell.value += own.get(name); cell.of++; }
+            if (measure === 'count') { cell.value++; cell.of++; continue; }
+            const v = valueOf(el.id, measure); if (v === null) continue;
+            if (/** @type {any} */ (out.get(measure)).has(el.id)) cell.told++; else { cell.value += v; cell.of++; }
           }
         }
       });
       const order = ['count', ...Object.keys(MEASURES)];
       return [...rows].map(([key, values]) => { const [type, measure] = key.split('|'); return { type, measure, values }; })
-        .filter((r) => r.values.some((v) => v.of)).sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : order.indexOf(a.measure) - order.indexOf(b.measure)));
+        .filter((r) => r.values.some((v) => v.of || v.told)).sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : order.indexOf(a.measure) - order.indexOf(b.measure)));
     }
     /** The comparison read from the model. @param {string} id @param {Array<{name: string, guids: string[]}>} alternatives */
     async function comparison(id, alternatives) {
       const elements = await elementsOf(id, [...new Set(alternatives.flatMap((a) => a.guids))]); const ids = [...elements.values()].map((x) => x.id); const quantities = [];
       for (let i = 0; i < ids.length; i += PORTION) quantities.push(...await model.quantitiesOf(id, ids.slice(i, i + PORTION)).catch(() => []));  // a model read from a server has no _quantities
-      return compare(alternatives, elements, quantities);
+      return compare(alternatives, elements, quantities, ids.length ? await elementQuantities.wholesOf(id, { measure: true, among: ids }) : new Map());
     }
     return { FORM, clean, read, write, hiddenOf, chosen, elementsOf, guidsOf, compare, comparison };
   });
