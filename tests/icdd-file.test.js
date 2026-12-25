@@ -87,9 +87,9 @@
       assert.ok(rows().some((r) => r.textContent.includes(t('icddfile.gone.long'))), 'the one that is missing'); assert.ok(!P.see('.dm-center [data-icdd-documents] a'), 'an address is no link');
       await P.choose(`.dm-center dm-select[label="${t('import.table')}"]`, 'links', 'Länkar'); await waitFor(() => { const w = P.see('.dm-center .dm-two-col'); return w && w.textContent.includes('1abc'); }, 'the links shown');
       await P.press(P.named(t('common.import')), 'Importera'); await P.until('.dm-center .dm-success', 'the table made', 20000);
-      const table = P.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === t('icddfile.name.links', { name: 'låda' })); assert.ok(table && table.rowCount === 3, 'the links as a table'); made.push(table.id);
+      const linked = () => P.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === t('icddfile.name.links', { name: 'låda' })); await waitFor(linked, 'the links among the datasets'); const table = linked(); assert.ok(table && table.rowCount === 3, 'the links as a table'); made.push(table.id);
       await drop(); await P.press('.dm-center [data-icdd-document="Hus.IFC"] [data-icdd-open]', 'Öppna'); await waitFor(() => !P.see('.dm-center [data-import-icdd]') && P.named(t('common.import'))(), 'the model\'s own page');
-      await P.press(P.named(t('common.import')), 'Importera'); await P.until('.dm-center .dm-success', 'the model made', 60000); const model = P.shell.store.get().datasets.find((/** @type {any} */ d) => d.kind === 'model'); assert.ok(model, 'an IFC file is a model'); made.push(model.id);
+      await P.press(P.named(t('common.import')), 'Importera'); await P.until('.dm-center .dm-success', 'the model made', 60000); const hus = () => P.shell.store.get().datasets.find((/** @type {any} */ d) => d.kind === 'model'); await waitFor(hus, 'the model among the datasets'); const model = hus(); assert.ok(model, 'an IFC file is a model'); made.push(model.id);
       await drop(); await P.press('.dm-center [data-icdd-several]', 'Ta in dokumenten'); await waitFor(() => P.root.querySelectorAll('.dm-center .dm-sort-row dm-switch').length === 3, 'all three to choose among');
     } finally { P.leave(); for (const id of made) await datasets.remove(id); }
   }, 180000);
