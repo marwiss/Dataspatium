@@ -36,6 +36,7 @@
         case 'copy': return D.t('log.copy', { name: d.name || '' });
         case 'received': return D.t('log.received', { name: d.name || '', author: d.author || D.t('comments.anonymous') });
         case 'field': return fieldText(d);
+        case 'bcf': return D.t('log.bcf', { added: fmt(d.added), changed: fmt(d.changed), same: fmt(d.unchanged) });
         default: return typeof entry.details === 'string' ? entry.details : (d.description || d.message || actionLabel(entry.action));
       }
     }

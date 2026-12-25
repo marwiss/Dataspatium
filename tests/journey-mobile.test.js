@@ -5,6 +5,8 @@
  * frame of that size, paired with this page as its computer. Every view is walked and looked at: nothing sideways, every control at
  * least 44 px, named, whole and possible to reach, every field in sight when the keyboard takes its part of the screen; and the page is
  * closed and opened again where a phone may drop it. The computer's side is only called to send and to read what came.
+ * A remark on a plan goes the whole way on the page m/index.html itself where it is served, else on the page as it is written there: only
+ * the phone's own list of files is loaded, so a module that is missing in it stops the journey (P-2548).
  * What a person would stumble on is written to the run's log as `RESA | <part> | …`.
  */
 (function () {
@@ -22,8 +24,8 @@
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > Math.max(ms, 10000)) throw new Error(`waited ${Math.round(Math.max(ms, 10000) / 1000)} s for ${typeof what === 'function' ? what() : what}`); await wait(30); }
   }
 
-  /** A phone: the page m/index.html in a frame, and the finger on it. @param {number} width @param {number} height */
-  function phoneOf(width, height) {
+  /** A phone: the page m/index.html in a frame, and the finger on it. @param {number} width @param {number} height @param {boolean} [served] the page itself, where this one is served too */
+  function phoneOf(width, height, served) {
     const at = (path) => new URL(path, location.href).href;
     let frame = /** @type {any} */ (null); let app = /** @type {any} */ (null); let a11y = /** @type {any} */ (null); let certificate = /** @type {any} */ (null); let next = 60;
     const camera = { code: '', refuse: false };
@@ -47,7 +49,8 @@
       await close();
       frame = document.createElement('iframe'); frame.title = 'Mobil'; frame.style.cssText = `position:fixed; left:0; top:0; width:${width}px; height:${height}px; border:0; z-index:9999; background:white;`;
       // A page of its own first: the empty one a frame starts with has no history for the phone's Back.
-      frame.srcdoc = '<!doctype html><title>Mobil</title>';
+      const itself = !!served && location.protocol !== 'file:';
+      if (itself) frame.src = at('../m/index.html'); else frame.srcdoc = '<!doctype html><title>Mobil</title>';
       await new Promise((resolve) => { frame.onload = resolve; document.body.appendChild(frame); }); frame.onload = null;
       const w = win();
       const media = w.navigator.mediaDevices;
@@ -55,11 +58,13 @@
       if (media) Object.defineProperty(Object.getPrototypeOf(media), 'getUserMedia', { configurable: true, value: async () => { if (camera.refuse) throw new w.DOMException('Permission denied', 'NotAllowedError'); return picture(); } });
       const css = ['src/ui/design/tokens.css', 'src/ui/design/base.css', 'src/ui/design/components.css', 'src/mobile/mobile.css'];
       const js = (path) => `<script src="${at('../' + path)}"><\/script>`;
+      if (!itself) {
       w.document.open();
       // The entry Back comes home to has the written page's address, not the empty one's.
       w.history.replaceState(null, '', location.href.split('#')[0]);
       w.document.write(`<!doctype html><html lang="sv"><head><meta charset="utf-8"><title>Dataspatium Mobil</title>${css.map((x) => `<link rel="stylesheet" href="${at('../' + x)}">`).join('')}${js('src/mobile/profile.js')}${js('src/boot.js')}</head><body><div id="app"></div>${js('src/mobile/start.js')}</body></html>`);
       w.document.close();
+      }
       await until(() => w.Dataspatium && w.Dataspatium.mobile && root() && root().querySelector('.dm-m'), 40000, 'the phone\'s page');
       app = w.Dataspatium.mobile;
       if (!a11y || a11y.of !== w) await new Promise((resolve, reject) => { const s = w.document.createElement('script'); s.src = at('a11y.js'); s.onload = resolve; s.onerror = () => reject(new Error('a11y.js')); w.document.head.appendChild(s); });
@@ -419,6 +424,61 @@
       return notes.join('; ');
     } finally { p.close(); }
   }, 60000);
+  test('journey: a remark on the plan with a finger, on the phone\'s own page, from the form to the BCF file', async (assert) => {
+    await D.ensure(['mobile', 'field', 'families']);
+    const p = phoneOf(360, 740, true); const handoff = D.require('platform/storage/handoff'); const bcfXml = D.require('data/bcf-xml'); const idb = D.require('platform/storage/idb'); const mobile = D.require('mobile/app');
+    const G = (n) => ('0Anm' + n).padEnd(22, '0'); const lines = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0];
+    const wall = { g: G('Vagg'), t: 'IfcWall', n: 'Mellanvägg', b: [0, 3.8, 10, 4.2], l: lines(0, 3.8, 10, 4.2) };
+    const room = { g: G('Rum'), n: 'Kök', tris: [0, 0, 10, 0, 10, 3.8, 0, 0, 10, 3.8, 0, 3.8], outline: lines(0, 0, 10, 3.8) };
+    const plans = { version: 1, cut: 1.2, short: true, storeys: [{ name: 'Plan 1', guid: G('Plan'), floor: 0, box: [0, 0, 10, 8], elements: [wall], rooms: [room], over: { total: 6200, left: 1200, boxed: 0 } }] };
+    const form = { id: 'mresa_anm', title: 'Anmärkningar på Provhuset', datasetId: '', datasetName: '', position: 'off', photo: 'optional', maxPhotos: 5, photoMaxSide: 1500, rules: [], leftToComputer: [],
+      fields: [{ name: 'anmarkning', type: 'text', label: 'Anmärkning', long: true, required: true, options: [] }], remarks: { modelId: 'm', name: 'Provhuset', header: [], plans } };
+    const clear = async () => {
+      for (const r of (await idb.getSetting('mobile.field.rows.' + form.id, [])) || []) for (const x of r.photos || []) await idb.deleteBlob('mfield:' + x.name).catch(() => {});
+      for (const key of ['rows', 'draft', 'seeded']) await idb.deleteSetting(`mobile.field.${key}.${form.id}`).catch(() => {});
+      for (const b of await mobile.listBundles()) await mobile.removeBundle(b.id);
+      for (const box of ['mobile', 'app']) await handoff.clear(box);
+    };
+    const out = async () => {
+      await p.click(t('field.local')); await until(p.dialogEl, 5000, 'the review'); assert.ok(p.dialogEl().querySelector('[data-review-issue-texts]') && p.dialogEl().querySelector('[data-review-issue-photo]'), 'the texts and the photo are asked about');
+      await p.look('granskningen'); await p.press(p.all('.dm-dialog-actions dm-button button', p.dialogEl()).pop());
+      const item = await until(async () => (await handoff.list('app'))[0], 10000, 'the file for the app'); assert.ok(/\.bcfzip$/.test(item.name), item.name);
+      const read = await bcfXml.read(new Uint8Array(await (await handoff.blobOf('app', item)).arrayBuffer())); await handoff.clear('app'); return read;
+    };
+    try {
+      await clear();
+      const pack = await D.require('data/field-form').packForm(form); await handoff.put('mobile', pack.blob, pack.name, { kind: 'field-form', label: form.title });
+      await p.step('formuläret kommer in', async () => {
+        await p.open(); const own = p.win().Dataspatium;
+        assert.ok(own.has('mobile/remark') && !own.has('data/remark-form') && !own.has('ui/modes/kontrollera'), 'the phone\'s own list, not the app\'s');
+        p.log(location.protocol === 'file:' ? 'the page as written' : 'the page itself: ' + p.win().location.pathname);
+        await p.click(form.title, true); await until(() => p.at('field') && p.root().querySelector('svg[data-remark-plan]'), 5000, 'the plan'); await p.look('planen');
+        assert.ok(squash(p.root().querySelector('[data-remark-over]').textContent).includes('6'), 'told that the storey has more than the plan');
+      }, true);
+      await p.step('tryck, foto och text', async () => {
+        await p.press(p.root().querySelector('svg[data-remark-plan]')); await until(() => p.at('fieldrow') && p.app().field.edit && p.app().field.edit.place, 5000, 'the remark');
+        assert.equal(p.app().field.edit.place.guid, wall.g, 'the wall under the finger'); await p.look('anmärkningen');
+        const c = document.createElement('canvas'); c.width = 800; c.height = 600; /** @type {any} */ (c.getContext('2d')).fillRect(50, 50, 300, 300);
+        const jpg = /** @type {any} */ (await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9)));
+        await p.app().field.addPhotos([new (p.win().File)([jpg], 'IMG.jpg', { type: 'image/jpeg' })]); await until(() => p.root().querySelector('.dm-m-photo img'), 5000, 'the photo');
+        await p.type('[data-field="anmarkning"]', 'Spricka vid dörren, ring 070-123 45 67'); await p.leave(); await p.click(t('common.save'));
+        await until(() => p.at('field') && p.app().field.rows.length === 1 && p.root().querySelector('[data-remark-pin]'), 5000, 'kept, and on the plan'); await p.look('planen med en anmärkning');
+      }, true);
+      await p.step('ut som BCF, ändrad och ut igen', async () => {
+        const first = await out(); const [topic] = first.topics;
+        assert.ok(first.topics.length === 1 && topic.title.startsWith('Mellanvägg: Spricka vid dörren') && !JSON.stringify(first.topics).includes('123 45 67'), JSON.stringify(first.topics));
+        assert.ok(first.components.length === 2 && first.components.every((x) => x.ifc_guid === wall.g) && first.snapshots.length === 2, JSON.stringify([first.components, first.snapshots.length]));
+        await until(() => p.app().field.rows[0].sentAt, 5000, 'marked as sent');
+        await p.press(await until(() => p.all('.dm-m-list button').find((x) => squash(x.textContent).includes('Spricka vid dörren')), 5000, 'the remark in the list'));
+        await until(() => p.at('fieldrow'), 5000, 'the remark again'); await p.type('[data-field="anmarkning"]', 'Sprickan är längre, ring 070-123 45 67'); await p.leave(); await p.click(t('common.save')); await until(() => p.at('field') && !p.app().field.rows[0].sentAt, 5000, 'to be sent again');
+        const again = await out();
+        assert.ok(again.topics[0].guid === topic.guid && again.topics[0].title.includes('Sprickan är längre') && again.topics[0].modified_date, 'the same topic, changed: ' + JSON.stringify(again.topics[0]));
+        assert.deepEqual(again.viewpoints.map((x) => x.guid), first.viewpoints.map((x) => x.guid), 'with the same pictures');
+      });
+      p.end();
+      return 'ok';
+    } finally { await p.close(); await clear(); }
+  }, 180000);
   test('journey: Dataspatium Mobil with a finger from the first start to the computer and back, 360 × 740', (assert) => walk(assert, 360, 740), 240000);
   test('journey: Dataspatium Mobil with a finger from the first start to the computer and back, 412 × 915', (assert) => walk(assert, 412, 915), 240000);
 })();

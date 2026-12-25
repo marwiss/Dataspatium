@@ -7,13 +7,13 @@
  * as they are taken. Rows stay on the phone until the user clears them. A row that has been sent can be changed again: it gets a
  * higher revision and is sent anew, and the computer updates its row instead of skipping it as a second copy. A form may bring the
  * table's rows to complete (`form.prefilled`): they wait on the phone, and only those filled in are sent. A form made for a model's photos brings
- * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo).
+ * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo); one for remarks on a model's plans leaves as BCF (mobile/remark).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo', 'platform/storage/handoff', 'mobile/checklist', 'data/exif'],
-    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod, handoff, checklistMod, exif) => {
+  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo', 'platform/storage/handoff', 'mobile/checklist', 'data/exif', 'mobile/remark'],
+    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod, handoff, checklistMod, exif, remarkMod) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -161,6 +161,8 @@
           this.photo = new photoMod.PhotoPlace(this);
           /** The elements and questions of a form with checklists (P-336). */
           this.site = new checklistMod.SiteChecklist(this);
+          /** The remarks of a form with a model's plans (P-2548). */
+          this.remark = new remarkMod.PlanRemark(this);
         }
         forms() { return this.app.state.bundles.filter((b) => b.kind === 'form'); }
         async refresh() {
@@ -350,7 +352,7 @@
         async discardRow() {
           const e = this.edit;
           if (!e) return;
-          if (!(await dialog.confirm(t('field.row.discard.confirm'), { danger: true }))) return;
+          if (!(await dialog.confirm(this.remark.say('field.row.discard.confirm'), { danger: true }))) return;
           const kept = new Set(((this.rows.find((r) => r.id === e.id) || {}).photos || []).map((p) => p.name));
           // The photos go last, here and below: a page closed in between leaves no row without its pictures.
           await this.clearDraft();
@@ -362,7 +364,7 @@
         async deleteRow() {
           const e = this.edit;
           if (!e) return;
-          if (!(await dialog.confirm(t('field.row.delete.confirm'), { danger: true }))) return;
+          if (!(await dialog.confirm(this.remark.say('field.row.delete.confirm'), { danger: true }))) return;
           this.rows = this.rows.filter((r) => r.id !== e.id);
           await saveRows(this.form.id, this.rows);
           await this.clearDraft();
@@ -498,7 +500,9 @@
         }
         check() {
           const e = this.edit;
-          return fieldForm.validate(this.form, e.raw, { position: e.position, photos: e.photos.length, place: this.photo.active() ? e.place || null : undefined });
+          const res = fieldForm.validate(this.form, e.raw, { position: e.position, photos: e.photos.length, place: this.photo.active() ? e.place || null : undefined });
+          if (this.remark.active() && !e.place) { res.ok = false; res.errors.__place = this.remark.say('field.err.place'); }
+          return res;
         }
         showErrors() {
           const e = this.edit; const els = this.els;
@@ -514,7 +518,7 @@
           }
           if (els.positionError) { const m = e.showAll ? res.errors.__position || '' : ''; els.positionError.textContent = m; els.positionError.hidden = !m; }
           if (els.photoError) { const m = e.showAll ? res.errors.__photo || '' : ''; els.photoError.textContent = m; els.photoError.hidden = !m; }
-          if (this.photo.active()) this.photo.showError(e.showAll ? res.errors.__place || '' : '');
+          for (const p of [this.photo, this.remark]) if (p.active()) p.showError(e.showAll ? res.errors.__place || '' : '');
           if (els.rules) {
             const other = e.broken.filter((r) => !(r.columns && r.columns.some((c) => this.form.fields.some((f) => f.name === c))));
             replace(els.rules, other.map((r) => h('p', { class: 'dm-field-error', role: 'alert', text: r.text })));
@@ -531,7 +535,7 @@
         /** What still stops the row, by the fields' own names, for a second press on Spara (J175). @param {Record<string, string>} errors */
         missing(errors) {
           const names = this.form.fields.filter((f) => errors[f.name]).map((f) => f.label || f.name);
-          for (const [key, label] of [['__position', 'field.position'], ['__photo', 'field.photos'], ['__place', 'field.err.place']]) if (errors[key]) names.push(t(label).replace(/\.$/, ''));
+          for (const [key, label] of [['__position', 'field.position'], ['__photo', 'field.photos'], ['__place', 'field.err.place']]) if (errors[key]) names.push(this.remark.say(label).replace(/\.$/, ''));
           return names;
         }
         /** Says once why the row was not saved, clear of the field it speaks of. @param {string} text */
@@ -560,7 +564,7 @@
             if (e.timeFrom) { row.timeFrom = e.timeFrom; row.timeBefore = e.timeBefore || null; }
             // How many changes the computer had made to the row when it came: another phone's later change makes this one a conflict (IB-17).
             if (e.base) row.base = e.base;
-            if (this.photo.active() && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
+            if ((this.photo.active() || this.remark.active()) && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {
               e.broken = broken; e.accept = true;
@@ -577,13 +581,14 @@
             await this.refresh();
             this.clearUrls();
             this.edit = null;
-            toast.show(t('field.row.saved'), { kind: 'ok' });
+            toast.show(this.remark.say('field.row.saved'), { kind: 'ok' });
             if (another) this.newRow(res.values); else this.app.go('field');
           } finally { e.saving = false; }
         }
 
         // ---- sending ----
         async packages(rows, form = this.form) {
+          if (form.remarks) return this.remark.packages(rows, form, (name) => idb.loadBlob(photoKey(name)));
           const parts = fieldForm.batches(rows);
           const out = [];
           for (let i = 0; i < parts.length; i++) {
@@ -612,6 +617,7 @@
           const session = this.app.state.session;
           if (session && session.state === 'connected') {
             const built = await item.build();
+            if (!built.items.length) return;
             const res = await this.app.sendItems(built.items);
             if (res) await built.done(res);
             this.app.go('field');
@@ -636,9 +642,11 @@
           const rows = pending.length ? pending : this.rows.filter((r) => r.sentAt);
           if (!rows.length) { toast.show(t('field.send.none'), { kind: 'info' }); return; }
           const items = await this.packages(rows);
+          // The person said no in the review of what leaves the phone.
+          if (!items.length) return;
           for (const it of items) await handoff.put('app', it.data, it.name, { kind: it.kind, label: this.form.title });
           await this.markSent(this.form.id, items.flatMap((it) => it.rows));
-          toast.show(t('field.local.sent', { n: i18n.formatNumber(rows.length) }), { kind: 'ok' });
+          toast.show(this.remark.say('field.local.sent', { n: i18n.formatNumber(rows.length) }), { kind: 'ok' });
           this.app.render();
         }
         /** The rows as files through the system's share sheet, or as downloads where there is none. */
@@ -647,6 +655,8 @@
           const rows = pending.length ? pending : this.rows.filter((r) => r.sentAt);
           if (!rows.length) { toast.show(t('field.send.none'), { kind: 'info' }); return; }
           const items = await this.packages(rows);
+          // The person said no in the review of what leaves the phone.
+          if (!items.length) return;
           const list = items.map((it) => new File([it.data], it.name, { type: it.type }));
           if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: list })) {
             try {
@@ -657,7 +667,7 @@
             return;
           }
           for (const file of list) files.download(file, file.name);
-          toast.show(t('field.file.saved'), { kind: 'ok' });
+          toast.show(this.remark.say('field.file.saved'), { kind: 'ok' });
         }
         async clearSent() {
           const sent = this.rows.filter((r) => r.sentAt);
@@ -689,7 +699,7 @@
 
         // ---- screens ----
         title() {
-          if (this.app.state.screen === 'fieldrow') return t(this.edit && !this.edit.isNew ? 'field.row.edit' : 'field.row.new');
+          if (this.app.state.screen === 'fieldrow') return this.remark.say(this.edit && !this.edit.isNew ? 'field.row.edit' : 'field.row.new');
           return this.form ? this.form.title : t('field.title');
         }
         /** The card on the start page; only there when a form has arrived. */
@@ -718,11 +728,11 @@
         rowSub(row) {
           const parts = row.createdAt ? [i18n.formatDateTime(row.createdAt)] : [];
           if (row.position) parts.push(t('field.row.position'));
-          if (row.place) parts.push(row.place.storey);
+          if (row.place) parts.push(row.place.name || '', row.place.storey);
           if (row.photos && row.photos.length) parts.push(t('field.row.photos', { n: row.photos.length }));
           if (row.warnings && row.warnings.length) parts.push(t('field.row.warnings'));
           parts.push(row.sentAt ? t('field.row.sent') : waiting(row) ? t(row.revision ? 'field.row.changed' : 'field.row.unsent') : t('field.row.prefilled'));
-          return parts.join(' · ');
+          return parts.filter(Boolean).join(' · ');
         }
         formScreen() {
           const form = this.form;
@@ -738,24 +748,24 @@
             form.instructions ? h('p', { text: form.instructions }) : null,
             notice,
             h('div', { class: 'dm-m-actions' },
-              worked(this.draft) ? button({ label: t('field.draft.resume'), icon: 'pencil', variant: 'primary', title: t('field.draft.hint'), onClick: () => this.resumeDraft() }) : null,
-              site ? null : button({ label: t('field.row.add'), icon: 'plus', variant: worked(this.draft) ? 'default' : 'primary', onClick: () => { this.begin(null, () => this.newRow()).catch((err) => this.app.fail(err)); } })));
+              worked(this.draft) ? button({ label: t('field.draft.resume'), icon: 'pencil', variant: 'primary', title: this.remark.say('field.draft.hint'), onClick: () => this.resumeDraft() }) : null,
+              site || this.remark.active() ? null : button({ label: t('field.row.add'), icon: 'plus', variant: worked(this.draft) ? 'default' : 'primary', onClick: () => { this.begin(null, () => this.newRow()).catch((err) => this.app.fail(err)); } })));
           const list = this.rows.length
             ? h('div', { class: 'dm-m-list' }, this.rows.map((r) => this.app.item(icon(r.sentAt ? 'circle-check' : 'file', 20), this.rowSummary(r), this.rowSub(r), () => { this.begin(r.id, () => this.openRow(r)).catch((err) => this.app.fail(err)); })))
-            : h('p', { class: 'dm-help', text: t('field.rows.none') });
+            : h('p', { class: 'dm-help', text: this.remark.say('field.rows.none') });
           const send = h('section', { class: 'dm-m-card' },
-            h('h2', { text: t('field.rows.title', { n: i18n.formatNumber(this.rows.length) }) }), list,
+            h('h2', { text: this.remark.say('field.rows.title', { n: i18n.formatNumber(this.rows.length) }) }), list,
             this.rows.length ? h('div', { class: 'dm-m-actions' },
-              button({ label: t('field.send', { n: i18n.formatNumber(unsent) }), icon: 'upload', disabled: !unsent, title: t('field.send.hint'), onClick: () => this.send().catch((err) => this.app.fail(err)) }),
-              button({ label: t('field.share'), icon: 'share-2', title: t('field.share.hint'), onClick: () => this.shareFile().catch((err) => this.app.fail(err)) }),
-              button({ label: t('field.local'), icon: 'monitor', variant: 'ghost', title: t('field.local.hint'), 'data-field-local': '', onClick: () => this.toLocalApp().catch((err) => this.app.fail(err)) }),
+              button({ label: t('field.send', { n: i18n.formatNumber(unsent) }), icon: 'upload', disabled: !unsent, title: this.remark.say('field.send.hint'), onClick: () => this.send().catch((err) => this.app.fail(err)) }),
+              button({ label: t('field.share'), icon: 'share-2', title: this.remark.say('field.share.hint'), onClick: () => this.shareFile().catch((err) => this.app.fail(err)) }),
+              button({ label: t('field.local'), icon: 'monitor', variant: 'ghost', title: this.remark.say('field.local.hint'), 'data-field-local': '', onClick: () => this.toLocalApp().catch((err) => this.app.fail(err)) }),
               sent ? button({ label: t('field.send.again'), icon: 'upload', variant: 'ghost', title: t('field.send.again.hint'), onClick: () => this.send({ all: true }).catch((err) => this.app.fail(err)) }) : null,
               sent ? button({ label: t('field.clear', { n: i18n.formatNumber(sent) }), icon: 'trash-2', variant: 'ghost', title: t('field.clear.hint'), onClick: () => this.clearSent().catch((err) => this.app.fail(err)) }) : null) : null);
           const more = h('section', { class: 'dm-m-card' },
             h('details', { class: 'dm-more' }, h('summary', { text: t('field.form.more') }),
               (form.leftToComputer || []).length ? h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-help', text: t('field.form.left') }), h('ul', null, form.leftToComputer.map((x) => h('li', { class: 'dm-help', text: x })))) : null,
               h('div', { class: 'dm-m-actions' }, button({ label: t('field.form.delete'), icon: 'trash-2', variant: 'danger', onClick: () => this.removeForm().catch((err) => this.app.fail(err)) }))));
-          return [start, this.pointsCard(), this.site.card(), send, more].filter(Boolean);
+          return [start, this.remark.card(), this.pointsCard(), this.site.card(), send, more].filter(Boolean);
         }
         inputFor(field, els) {
           const e = this.edit;
@@ -846,8 +856,8 @@
           this.els = els;
           const fieldsCard = h('section', { class: 'dm-m-card' }, form.fields.filter((f) => this.site.shows(f.name, e.raw)).map((f) => this.inputFor(f, els)), els.rules, els.acceptNote);
           // A photo in a model: the place on the storey first, then the photo, then the note.
-          const placed = this.photo.active();
-          const sections = placed ? [this.photo.section(e)] : [fieldsCard];
+          const placed = this.photo.active() ? this.photo : this.remark.active() ? this.remark : null;
+          const sections = placed ? [placed.section(e)] : [fieldsCard];
           const head = this.pointHead(e) || this.site.head(e.raw);
           if (head) sections.unshift(head);
           if (form.position !== 'off') {
@@ -876,10 +886,10 @@
           }
           if (placed) sections.push(fieldsCard);
           sections.push(h('section', { class: 'dm-m-card' }, h('div', { class: 'dm-m-actions' },
-            this.site.active() ? null : button({ label: t('field.save.next'), icon: 'plus', variant: 'primary', onClick: () => this.saveRow(true).catch((err) => this.app.fail(err)) }),
-            button({ label: t('common.save'), icon: 'check', variant: this.site.active() ? 'primary' : 'default', onClick: () => this.saveRow(false).catch((err) => this.app.fail(err)) }),
-            e.isNew ? button({ label: t('field.row.discard'), icon: 'x', variant: 'ghost', onClick: () => this.discardRow().catch((err) => this.app.fail(err)) })
-              : button({ label: t('field.row.delete'), icon: 'trash-2', variant: 'danger', onClick: () => this.deleteRow().catch((err) => this.app.fail(err)) }))));
+            this.site.active() || this.remark.active() ? null : button({ label: t('field.save.next'), icon: 'plus', variant: 'primary', onClick: () => this.saveRow(true).catch((err) => this.app.fail(err)) }),
+            button({ label: t('common.save'), icon: 'check', variant: this.site.active() || this.remark.active() ? 'primary' : 'default', onClick: () => this.saveRow(false).catch((err) => this.app.fail(err)) }),
+            e.isNew ? button({ label: this.remark.say('field.row.discard'), icon: 'x', variant: 'ghost', onClick: () => this.discardRow().catch((err) => this.app.fail(err)) })
+              : button({ label: this.remark.say('field.row.delete'), icon: 'trash-2', variant: 'danger', onClick: () => this.deleteRow().catch((err) => this.app.fail(err)) }))));
           setTimeout(() => this.showErrors(), 0);
           return sections;
         }
@@ -887,6 +897,7 @@
         back() {
           this.els = null;
           this.photo.leave();
+          this.remark.leave();
           if (this.app.state.screen === 'fieldrow') {
             const keep = this.edit;
             this.clearUrls();

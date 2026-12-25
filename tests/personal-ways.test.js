@@ -29,13 +29,16 @@
 
   test('personal ways: no place saves a BCF file but through the review (K22)', async (assert) => {
     // The test page has every group of scripts (tests/setup.js).
-    const own = D.moduleNames().filter((n) => !/^tests\//.test(n) && n !== 'ui/share/review' && n !== 'ui/modes/exportera').filter((n) => {
+    const own = D.moduleNames().filter((n) => !/^tests\//.test(n) && n !== 'ui/share/review' && n !== 'ui/modes/exportera' && n !== 'mobile/remark').filter((n) => {
       // A file made for an importer stays in the app.
       const src = D.moduleSource(n).replace(/new File\([^;]*;/g, '');
       return /safeName\([^;]*['"]bcfzip['"]/.test(src) || /`[^`]*\.bcfzip`/.test(src);
     });
     assert.deepEqual(own, [], 'these save one by themselves');
     assert.ok(/bcfzip/.test(D.moduleSource('ui/share/review')), 'the search finds the one way');
+    // The phone page has no datasets, and so not the whole review: its remarks go through the review's own part for issues, the same dialog.
+    const phone = D.moduleSource('mobile/remark');
+    assert.ok(phone.indexOf('issueReview.issue(') > 0 && phone.indexOf('issueReview.issue(') < phone.indexOf('bcfzip') && D.require('ui/share/review').issue === D.require('ui/share/issue-review').issue, 'the phone asks first');
     return 'ok';
   }, 60000);
 
