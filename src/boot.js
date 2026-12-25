@@ -519,7 +519,7 @@
     { name: 'recipes', needs: ['plan', 'model', 'maps'], scripts: [
       'src/data/regex-syntax.js',
       'src/analysis/regex.js',
-      'src/data/operations.js',
+      'src/data/operations.js', 'src/data/check-args.js',
       'src/data/operations-extra.js',
       'src/data/operations-regex.js',
       'src/data/code-steps.js',
@@ -1621,7 +1621,7 @@
       'src/ui/analysis/stats-panel.js',
       'src/ui/analysis/text-panel.js',
       'src/ui/analysis/images-panel.js',
-      'src/analysis/terrain.js',
+      'src/analysis/terrain.js', 'src/analysis/geo-tables.js',
       'src/ui/analysis/geo-panel.js',
       'src/data/analysis-runs.js',
       'src/ui/analysis/plan-panel.js',
@@ -1833,7 +1833,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2117';
+  const BUILD = 'dataspatium-0.2.0-20261225-2119';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
