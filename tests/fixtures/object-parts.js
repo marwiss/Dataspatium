@@ -5,11 +5,43 @@
  * with a place and no shape) with one sign set out from it, and four walls of 4 x 2.5 m: the same one by layers and by parts, each with an
  * opening of 1 x 1 m; one by layers with a cladding as a part, whose boards are one element; and one that has both its body and the parts
  * that fill it. It validates with IfcOpenShell, its EXPRESS rules too.
+ * `more` adds what else is made of parts (P-2637): a door without a body of a frame, a leaf and a handle, a steel node of a plate and two bolts
+ * by a column, and a duct through all four walls.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('tests/fixtures/object-parts', [], () => ({ text: () => TEXT, kept }));
+  D.define('tests/fixtures/object-parts', [], () => ({ text: () => TEXT, kept, more: () => TEXT.replace(/ENDSEC;\s*END-ISO/, (end) => MORE + end) }));
+  let next = 10000; const line = (/** @type {string} */ s) => { next++; return `#${next}=${s};\n`; }; const guid = () => '0Mera' + String(next).padStart(17, '0');
+  /**
+   * An element, with a box for its body unless `box` is null. @param {string} cls @param {string} name @param {string} at the placement it stands in @param {number[]|null} box x, y, z, width, depth, height @param {string} [tail] what stands after the Tag
+   * @returns {{id: string, place: string, text: string}}
+   */
+  function element(cls, name, at, box, tail = '$') {
+    const [x, y, z, w, d, h] = box || [0, 0, 0, 0, 0, 0]; let text = line(`IFCCARTESIANPOINT((${[x, y, z].map((v) => v.toFixed(4)).join(',')}))`); text += line(`IFCAXIS2PLACEMENT3D(#${next},$,$)`); text += line(`IFCLOCALPLACEMENT(${at},#${next})`); const place = '#' + next; let shape = '$';
+    if (box) {
+      text += line(`IFCCARTESIANPOINT((${(w / 2).toFixed(4)},${(d / 2).toFixed(4)}))`); text += line(`IFCAXIS2PLACEMENT2D(#${next},$)`); text += line(`IFCRECTANGLEPROFILEDEF(.AREA.,$,#${next},${w.toFixed(4)},${d.toFixed(4)})`);
+      text += line(`IFCEXTRUDEDAREASOLID(#${next},#2,#20,${h.toFixed(4)})`); text += line(`IFCSHAPEREPRESENTATION(#4,'Body','SweptSolid',(#${next}))`); text += line(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${next}))`); shape = '#' + next;
+    }
+    text += line(`${cls}('${guid()}',$,'${name}',$,$,${place},${shape},$,${tail})`); return { id: '#' + next, place, text };
+  }
+  /**
+   * More of it: a door of frame, leaf and handle; a steel node of a plate and two bolts, beside the column it holds; a duct through the wall by layers, the wall by parts and the wall that
+   * stands twice; and the sign's parts tied to the type's (IfcRelDefinesByObject, as the core writes them since 1.133.0).
+   */
+  const MORE = (() => {
+    const out = []; const put = (/** @type {Parameters<typeof element>} */ ...a) => { const e = element(...a); out.push(e.text); return e; }; const say = (/** @type {string} */ s) => out.push(line(s));
+    const whole = (/** @type {any} */ w, /** @type {any[]} */ parts) => say(`IFCRELAGGREGATES('${guid()}',$,$,$,${w.id},(${parts.map((p) => p.id).join(',')}))`);
+    const door = put('IFCDOOR', 'Dorr', '#18', null, '2.1,0.9,.DOOR.,.SINGLE_SWING_LEFT.,$');
+    whole(door, [put('IFCBUILDINGELEMENTPART', 'Karm', door.place, [6, 0, 0, 0.05, 0.1, 2.1], '.USERDEFINED.'), put('IFCBUILDINGELEMENTPART', 'Blad', door.place, [6.05, 0, 0, 0.8, 0.04, 2.05], '.USERDEFINED.'), put('IFCDISCRETEACCESSORY', 'Handtag', door.place, [6.75, 0.04, 1, 0.1, 0.05, 0.02], '.USERDEFINED.')]);
+    const column = put('IFCCOLUMN', 'Pelare', '#18', [8, 0, 0, 0.2, 0.2, 3], '.COLUMN.');
+    const node = put('IFCELEMENTASSEMBLY', 'Knut', '#18', null, '$,.USERDEFINED.');
+    whole(node, [put('IFCPLATE', 'Knutplat', node.place, [8.2, 0.05, 1, 0.3, 0.01, 0.3], '.SHEET.')].concat([0.05, 0.2].map((x, i) => put('IFCMECHANICALFASTENER', 'Skruv ' + (i + 1), node.place, [8.2 + x, 0.03, 1.1, 0.02, 0.05, 0.02], '0.02,0.05,.BOLT.'))));
+    const duct = put('IFCDUCTSEGMENT', 'Kanal', '#18', [3.2, -1, 2, 0.3, 11, 0.2], '.RIGIDSEGMENT.');
+    say(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guid()}',$,$,$,(${[door, column, node, duct].map((x) => x.id).join(',')}),#17)`);
+    for (const [part, of] of [['#57', '#38'], ['#61', '#39']]) say(`IFCRELDEFINESBYOBJECT('${guid()}',$,$,$,(${part}),${of})`);
+    return out.join('');
+  })();
   const KEPT = `#900=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('FootPrint','Model',*,*,*,*,#3,$,.PLAN_VIEW.,$);
 #901=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Box','Model',*,*,*,*,#3,$,.MODEL_VIEW.,$);
 #902=IFCCARTESIANPOINTLIST2D(((0.,0.),(4.,0.),(4.,0.217),(0.,0.217)));

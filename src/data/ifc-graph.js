@@ -151,16 +151,19 @@
       return models.find((m) => m.latest) || models[0] || null;
     }
 
+    /** The parts of types are no elements in the building (P-2637): what is asked of the elements is asked without them. @param {string} kept the names that go on */
+    const inBuilding = (kept) => `OPTIONAL MATCH (e)<-[:IS_DECOMPOSED_BY|IS_NESTED_BY|RELATED_OBJECTS*2..12]-(q:IfcTypeObject)\nWITH ${kept}, q\nWHERE q IS NULL\n`;
     /**
      * Ready-made views of one model. `graph: false` answers with a table only. Every view has a limit, since a large architectural model
      * has millions of entities; the app says when an answer reached it.
      */
+    // An element's type is reached by IsTypedBy from IFC4 on, and by IsDefinedBy in IFC2X3.
     const VIEWS = [
       { id: 'spatial', layout: 'dagre', cypher: (m) => `MATCH (p:IfcProject {model_id: ${m}})-[:IS_DECOMPOSED_BY|RELATED_OBJECTS*0..12]->(x)\nOPTIONAL MATCH (x)-[r:IS_DECOMPOSED_BY|RELATED_OBJECTS]->(y)\nRETURN x, r, y\nLIMIT 1000` },
       { id: 'elements', layout: 'dagre', cypher: (m) => `MATCH (s:Entity {model_id: ${m}})-[a:CONTAINS_ELEMENTS]->(c)-[b:RELATED_ELEMENTS]->(e)\nRETURN s, a, c, b, e\nLIMIT 1000` },
-      { id: 'types', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:IS_DEFINED_BY]->(r:IfcRelDefinesByType)-[b:RELATING_TYPE]->(y)\nRETURN e, a, r, b, y\nLIMIT 1000` },
-      { id: 'materials', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:HAS_ASSOCIATIONS]->(r:IfcRelAssociatesMaterial)-[b:RELATING_MATERIAL]->(x)\nRETURN e, a, r, b, x\nLIMIT 1000` },
-      { id: 'properties', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:IS_DEFINED_BY]->(r:IfcRelDefinesByProperties)-[b:RELATING_PROPERTY_DEFINITION]->(s)-[c:HAS_PROPERTIES|QUANTITIES]->(p)\nRETURN e, a, r, b, s, c, p\nLIMIT 1000` },
+      { id: 'types', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:IS_TYPED_BY|IS_DEFINED_BY]->(r:IfcRelDefinesByType)-[b:RELATING_TYPE]->(y)\n${inBuilding('e, a, r, b, y')}RETURN e, a, r, b, y\nLIMIT 1000` },
+      { id: 'materials', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:HAS_ASSOCIATIONS]->(r:IfcRelAssociatesMaterial)-[b:RELATING_MATERIAL]->(x)\n${inBuilding('e, a, r, b, x')}RETURN e, a, r, b, x\nLIMIT 1000` },
+      { id: 'properties', layout: 'fcose', cypher: (m) => `MATCH (e:IfcProduct {model_id: ${m}})-[a:IS_DEFINED_BY]->(r:IfcRelDefinesByProperties)-[b:RELATING_PROPERTY_DEFINITION]->(s)-[c:HAS_PROPERTIES|QUANTITIES]->(p)\n${inBuilding('e, a, r, b, s, c, p')}RETURN e, a, r, b, s, c, p\nLIMIT 1000` },
       { id: 'issues', layout: 'dagre', cypher: (m) => `MATCH (t:Topic)-[a:HAS_VIEWPOINT]->(v:Viewpoint)-[b:HAS_COMPONENT]->(c:Component)\nMATCH (e:Entity {model_id: ${m}, GlobalId: c.ifc_guid})\nRETURN t, a, v, b, c, e\nLIMIT 1000` },
       { id: 'whole', layout: 'fcose', cypher: (m) => `MATCH (a:Entity {model_id: ${m}})-[r]->(b:Entity)\nWHERE ${notGeometry('a')} AND ${notGeometry('b')}\nRETURN a, r, b\nLIMIT 1000` },
       { id: 'classes', layout: 'fcose', graph: false, cypher: (m) => `MATCH (e:Entity {model_id: ${m}})\nWHERE ${notGeometry('e')}\nRETURN e.ifc_class AS klass, count(*) AS antal\nORDER BY antal DESC` },

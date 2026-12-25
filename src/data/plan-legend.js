@@ -19,16 +19,23 @@
     /** The line types of BFS 2020:6 3.1–3.4, highest first, with their names (as viz/plan-symbols' LINE_TYPES). */
     const LINES = ['plan', 'use', 'prop', 'sec', 'both'];
     /**
-     * The words of the other countries' plans: `title` the list's, `by` the column whose groups the uses stand under. Norway: plan- og
-     * bygningsloven §§ 12-5–12-7 and the SOSI types' boundaries; Denmark: planloven § 15 stk. 2 nr. 2 and Plandata's byggefelter; Finland and
-     * Iceland: the names of the national data models (kaavatietomalli, stafrænt deiliskipulag).
+     * The words of the other countries' plans, each from the country's law or an authority's page (P-2601, P-2672): `title` the list's,
+     * `by` the column whose groups the uses stand under.
+     * Norway: plan- og bygningsloven §§ 12-5 to 12-7; the ministry's drawing rules (tegneregler 2.6.2, 2.6.3) for plangrense, formålsgrense
+     * and bestemmelseområde. Denmark: planloven § 15 stk. 2 nr. 2; VEJ 9922/2009 2.2.5 and 2.2.6 for afgrænsning, delområde and byggefelt.
+     * Finland: alueidenkäyttölaki 55 § for rajat and käyttötarkoitus; decree 311/2024 and its memorandum for kaavamääräys and yleismääräys;
+     * marking 84 of the ministry's plan markings for the area's boundary, Helsinki's plan maps for the part's.
+     * Germany: Planzeichenverordnung, annex 15.13 and 15.14 for the boundaries; its headings are the rows' own (data/plan-xplan).
+     * Iceland: skipulagslög 123/2010 art. 2 for skipulagsskilmálar, landnotkun and kvaðir; skipulagsreglugerð 90/2013 5.5.3, 7 and 8.4 for the
+     * boundaries; the data specification of stafrænt deiliskipulag for lóðir.
      * @type {Record<string, {title: string, use: string, by: string, prop: string, admin: string, other: string, lines: string, line: Record<string, string>}>}
      */
     const ABROAD = {
-      NO: { title: 'Reguleringsbestemmelser', use: 'Arealformål', by: 'kategori', prop: 'Bestemmelser', admin: 'Hensynssoner og andre bestemmelser', other: 'Annet', lines: 'Grenser', line: { plan: 'Plangrense', use: 'Formålsgrense', prop: 'Bestemmelsegrense' } },
-      DK: { title: 'Lokalplanens bestemmelser', use: 'Områdets anvendelse', by: 'anvandningsform', prop: 'Byggefelter', admin: 'Andre bestemmelser', other: 'Andet', lines: 'Grænser', line: { plan: 'Lokalplangrænse', use: 'Delområdegrænse', prop: 'Byggefelt' } },
-      FI: { title: 'Kaavamerkinnät ja -määräykset', use: 'Käyttötarkoitus', by: '', prop: 'Kaavamääräykset', admin: 'Yleiset määräykset', other: 'Muut', lines: 'Rajat', line: { plan: 'Kaava-alueen raja', use: 'Alueen raja', prop: 'Osa-alueen raja' } },
-      IS: { title: 'Skilmálar', use: 'Landnotkun', by: 'kategori', prop: 'Lóðir', admin: 'Kvaðir', other: 'Annað', lines: 'Mörk', line: { plan: 'Mörk skipulagssvæðis', use: 'Mörk landnotkunar', prop: 'Lóðamörk' } },
+      NO: { title: 'Reguleringsbestemmelser', use: 'Arealformål', by: 'kategori', prop: 'Bestemmelser', admin: 'Hensynssoner og andre bestemmelser', other: 'Annet', lines: 'Grenser', line: { plan: 'Plangrense', use: 'Formålsgrense', prop: 'Grense for bestemmelseområde' } },
+      DK: { title: 'Lokalplanens bestemmelser', use: 'Områdets anvendelse', by: 'anvandningsform', prop: 'Byggefelter', admin: 'Andre bestemmelser', other: 'Andet', lines: 'Afgrænsning', line: { plan: 'Lokalplanens afgrænsning', use: 'Delområdets afgrænsning', prop: 'Byggefelt' } },
+      FI: { title: 'Kaavamerkinnät ja -määräykset', use: 'Käyttötarkoitus', by: '', prop: 'Kaavamääräykset', admin: 'Yleismääräykset', other: 'Muut', lines: 'Rajat', line: { plan: 'Kaava-alueen raja', use: 'Korttelin, korttelinosan ja alueen raja', prop: 'Osa-alueen raja' } },
+      DE: { title: 'Festsetzungen', use: 'Art der baulichen Nutzung und Flächen', by: 'kategori', prop: 'Weitere Festsetzungen', admin: 'Textliche Festsetzungen, Übernahmen, Kennzeichnungen und Hinweise', other: 'Sonstiges', lines: 'Grenzen', line: { plan: 'Grenze des räumlichen Geltungsbereichs', use: 'Abgrenzung unterschiedlicher Nutzung', prop: 'Abgrenzung unterschiedlicher Festsetzungen' } },
+      IS: { title: 'Skipulagsskilmálar', use: 'Landnotkun', by: 'kategori', prop: 'Lóðir', admin: 'Kvaðir', other: 'Annað', lines: 'Mörk', line: { plan: 'Mörk skipulagssvæðis', use: 'Jaðar landnotkunarreits', prop: 'Lóðamörk' } },
     };
     const str = (v) => (v === null || v === undefined ? '' : String(v));
 

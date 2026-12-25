@@ -280,8 +280,10 @@
           const src = `${sAlias}.${q(o.column)}`;
           if (o.kind === 'node' || o.kind === 'rel') {
             const alias = newAlias(o.kind === 'node' ? 'n' : 'e');
-            const v = { kind: o.kind, alias, optional: false, col: col(alias, o.kind), fromSql: o.kind === 'node' ? `${NODES} as ${alias}` : `${EDGES} as ${alias}` };
-            from.push(v.fromSql); whereParts.push(`${alias}.id = ${src}`);
+            const v = { kind: o.kind, alias, optional: !!o.optional, col: col(alias, o.kind), fromSql: o.kind === 'node' ? `${NODES} as ${alias}` : `${EDGES} as ${alias}` };
+            // One from an OPTIONAL MATCH can be null, and its row must stay for `WITH … WHERE q IS NULL`.
+            if (o.optional) joins.push(`left join ${v.fromSql} on ${alias}.id = ${src}`);
+            else { from.push(v.fromSql); whereParts.push(`${alias}.id = ${src}`); }
             vars.set(o.name, v);
           } else vars.set(o.name, { kind: 'value', alias: sAlias, optional: false, col: () => src, sql: src });
         }
@@ -400,7 +402,7 @@
           if (!v) throw error('cypher.err.unbound', { name: item.expr.name });
           const as = item.alias || item.expr.name;
           if (!last) {
-            if (v.kind === 'node' || v.kind === 'rel') { const name = uniqueName(as + '__id'); const sql = v.col('id'); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: v.kind, column: name }); continue; }
+            if (v.kind === 'node' || v.kind === 'rel') { const name = uniqueName(as + '__id'); const sql = v.col('id'); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: v.kind, column: name, optional: v.optional }); continue; }
             const sql = v.kind === 'walk' ? v.col('depth') : v.sql; const name = uniqueName(as);
             selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: 'value', column: name }); continue;
           }
@@ -544,6 +546,8 @@
      * @returns {Array<{title: string, query: string}>}
      */
     function ready(meta) {
+      // The graph of an IFC file has the parts of types as nodes too, marked since P-2637: how many building elements there are is asked without them.
+      if (meta && meta.graph && meta.graph.ifcGraph && meta.graph.ifcGraph.typeParts !== undefined) return [{ title: 'built', query: 'MATCH (n:IfcElement)\nWHERE n.part_of_type IS NULL AND NOT n.ifc_class STARTS WITH \'IfcOpening\'\nRETURN n.ifc_class AS class, count(*) AS elements\nORDER BY elements DESC' }];
       const x = meta && meta.kind === 'ifcx' ? meta.ifcx : null;
       if (!x || x.left) return [];
       const q = [

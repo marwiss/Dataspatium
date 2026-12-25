@@ -81,6 +81,9 @@
     const systems = (/** @type {string} */ source, /** @type {number} */ back, /** @type {number} */ supply, /** @type {number} */ exhaust, /** @type {number} */ air) => ({ source, back, supply, exhaust, air, ratio: 0.8, least: 0.73, pump: 2.4, aid: 2.5 });
     // 1010/2017 28 § and 868/2026 32 §: U of what parts a cooled cold room, or a half-warm one, from the rest.
     const between = (/** @type {string} */ source, /** @type {number} */ heated) => Object.assign({ source, cold: { part: 0.27, door: 1.4 }, half: { part: 0.6, opening: 2.8 } }, heated ? { heated } : {});
+    // Hesse's building act as it stands after the third amendment (in force 2025-10-14). The official gazette was searched issue by issue up to 2026-12-22 (nr. 127): no later change to the act was found.
+    const HBO = { id: 'DE-HE-HBO2018', name: 'Hessische Bauordnung (HBO) vom 28. Mai 2018', short: 'HBO', from: '2025-10-14', url: 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf', amended: 'GVBl. 2025 Nr. 66', amendedFrom: '2025-10-14' };
+    const hessen = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {any} */ values, /** @type {string[]} */ standards = []) => Object.assign({ id: `de-he-${subject}-hbo2025`, key: 'hbo2025', country: 'DE', state: 'HE', subject, name: `HBO ${part}, Oktober 2025`, from: '2025-10-14', terms: 'act', read: '2026-12-25', coming: 'baupaket2', acts: [HBO], values }, standards.length ? { standards } : {});
     const names = (/** @type {string} */ country, /** @type {string} */ subject, /** @type {string[]} */ list) => list.map((name) => ({ id: `${country}-${subject}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), key: name, country, subject, name, terms: 'name' }));
 
     // The line of a road by its reference speed (data/road-rules): the first of a pair is asked of a new road, the second holds when one is rebuilt, or for the transition curves with the client's approval. `bus`: the crest where a bus decides, the only figures that differ between the editions.
@@ -369,6 +372,19 @@
         set('GL', 'area', 'br06', 'BR06 kap. 2.4, 3.1', [BR06], { small: { etage: 10, other: null }, smallShare: 0.25, basement: 1.25, storeys: 2, height: 7.5, road: 7.5, lane: 3 }, '2006-09-01'),
       ].map((s) => Object.assign(s, { coming: 'br24' })),
       ...names('GL', 'heights', ['GVR2016']),
+      // ---- Germany ---- (P-2732, read 2026-12-25). The federation's sets carry no `state`; a building act belongs to its state. `standards`: what the act leaves to licensed standards, which the app names and never tries.
+      { id: 'de-area-baunvo', key: 'baunvo', country: 'DE', subject: 'area', name: 'BauNVO §§ 19, 20', terms: 'act', read: '2026-12-25', acts: [{ id: 'DE-BAUNVO', name: 'BauNVO', from: '', url: 'https://www.gesetze-im-internet.de/baunvo/' }] },
+      hessen('access', '§§ 40, 42, 50', { rules: true }, ['DIN 18040-1:2010-10', 'DIN 18040-2:2011-09']),
+      hessen('safety', '§§ 37, 41', { rules: true }, ['DIN 18065:2020-08']),
+      // § 38 (2): the way to a notwendiger Treppenraum or out; the act does not say how it is measured (`along`), so a longer way along the walls than the straight one is for a person.
+      hessen('fire', '§§ 36, 38, 40', { rules: true, escape: { DE35: 35 }, level: 1, way: { common: 1, straight: true } }),
+      // § 50 (2): the raw openings of the windows, not their glass.
+      hessen('daylight', '§ 50', { glass: 0.125, opening: true }),
+      // The federation's energy act (GModG, called GEG until 2026-07-28), two editions by the day of the application (§ 111). The figures the app holds are the same in both; the calculation standards differ. They stand in data/part-cases.
+      ...[['2026', '2026-07-29', '2027-01-01', 'DIN V 18599:2018-09'], ['2027', '2027-01-01', '', 'DIN/TS 18599:2025-10']].map(([year, from, before, standard]) => Object.assign({ id: 'de-energy-gmodg' + year, key: 'gmodg' + year, country: 'DE', subject: 'energy', name: `GModG §§ 19, 36, 39, ${year}`, from, terms: 'act', read: '2026-12-25',
+        acts: [{ id: 'DE-GMODG', name: 'GModG, BGBl. 2026 I Nr. 226', from, url: 'https://www.gesetze-im-internet.de/geg/' }], values: { um: {}, alter: {} }, standards: [standard] }, before ? { before } : {})),
+      ...names('DE', 'classification', ['DIN 276']),
+      ...names('DE', 'heights', ['DHHN2016']),
       // ---- The EU's, and the app's own assumptions, everywhere ----
       { id: 'eu-lifecycle-2026-52', key: '2026-52', country: 'EU', subject: 'lifecycle', name: '(EU) 2026/52', from: '2026-05-24', terms: 'act', read: '2026-12-23', values: { years: 50 } },
       // A fall deeper than this is an edge to look at, and a guard reaches at least this high (metres): BFS 2024:9 gives no figure.

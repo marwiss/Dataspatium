@@ -5,7 +5,8 @@
  * after a quick check, with `ifc_validation_status` `pending`, and the whole check may find errors afterwards. Such a version is never shown
  * as checked, and the person is told when errors were found. The server sends no word of it, so its metadata is asked sparsely: the first
  * time after about as long as the check takes (two seconds a megabyte), then with growing gaps up to a limit, only while the view that wants
- * to know is there and the page is seen, only with the consent kept for good and while signed in. Nothing here ever asks the person.
+ * to know is there and the page is seen, only with the consent kept for good and while signed in. Following never asks the person. Where the
+ * yes was given for one time, the person gets a button to ask with instead (P-2714).
  */
 (function () {
   'use strict';
@@ -83,6 +84,31 @@
       return over;
     }
 
+    /** Whether the app asks again by itself: the consent is kept for good and the person is signed in. @param {any} opencde @param {any} connector */
+    const byItself = async (opencde, connector) => (await consent.state('opencde')) === 'granted' && opencde.signedIn(connector);
+    /**
+     * Asks the server once, at the person's press; the consent is asked for as with any other request. What is still going on stays waiting.
+     * @param {any} ctx @param {any} opencde @param {any} connector @param {any} what as follow's @returns {Promise<{status: string, text: string}>}
+     */
+    async function askOnce(ctx, opencde, connector, what) {
+      const said = await consent.during(() => validation.askServer(opencde, connector, what.cde));
+      if (said.status === 'pending') return { status: 'pending', text: t('validation.follow.still') };
+      await keep(String(what.datasetId || ''), what.cde, said);
+      tell(ctx, what, said);
+      return { status: String(said.status || ''), text: words(what, said) };
+    }
+    /** The word and the button in a notice that stays, for a view without a place of its own for them. @param {any} ctx @param {any} opencde @param {any} connector @param {any} what @param {string} text */
+    function offer(ctx, opencde, connector, what, text) {
+      const ask = async () => {
+        try {
+          const got = await askOnce(ctx, opencde, connector, what);
+          if (got.status === 'pending') offer(ctx, opencde, connector, what, got.text); else if (got.status !== 'issues') ctx.ui.toast.show(got.text, { kind: 'info', timeout: 8000 });
+        } catch (err) { D.log('check-follow', err); offer(ctx, opencde, connector, what, text + ' ' + String((err && /** @type {any} */ (err).message) || err)); }
+      };
+      const el = ctx.ui.toast.show(text, { kind: 'info', timeout: 0, action: { label: t('validation.follow.ask'), title: t('validation.follow.ask.tip'), onClick: () => { void ask(); } } });
+      if (el && el.setAttribute) el.setAttribute('data-check-follow', 'ask');
+    }
+
     /**
      * After a version went up: one the server has not checked in full is kept as waiting and followed.
      * @param {any} ctx @param {any} opencde @param {any} connector @param {any} version what the upload gave (`checking` {size}) @param {any} what as follow's, `cde.documentId` as known
@@ -95,6 +121,6 @@
       follow(ctx, opencde, connector, Object.assign({}, what, { cde, size: version.checking.size })).catch((err) => D.log('check-follow', err));
       return t('validation.follow.waits');
     }
-    return { LIMITS, firstWait, follow, sent, following: (/** @type {any} */ connector, /** @type {any} */ cde) => followed.has(`${connector.id}|${cde.documentId}|${cde.versionIndex}`) };
+    return { LIMITS, firstWait, follow, sent, byItself, askOnce, offer, following: (/** @type {any} */ connector, /** @type {any} */ cde) => followed.has(`${connector.id}|${cde.documentId}|${cde.versionIndex}`) };
   });
 })();

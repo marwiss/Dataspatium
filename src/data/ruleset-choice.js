@@ -45,7 +45,7 @@
         for (const [subject, e] of Object.entries(by && typeof by === 'object' ? /** @type {Record<string, any>} */ (by) : {})) {
           if (!e || typeof e !== 'object' || !rulesets.SUBJECTS.includes(subject)) continue;
           const keep = /** @type {any} */ ({}); const s = rulesets.of(e.set);
-          if (s && s.subject === subject && country.applies(s.country, code)) keep.set = s.id;
+          if (s && s.subject === subject && country.fits(s, code)) keep.set = s.id;
           const source = typeof e.source === 'string' ? e.source.trim().slice(0, 300) : '';
           const own = Object.fromEntries((FIGURES[subject] || []).filter((f) => e.own && valid(e.own[f.path])).map((f) => [f.path, e.own[f.path]]));
           if (source && Object.keys(own).length) { keep.own = own; keep.source = source; }
@@ -55,7 +55,7 @@
       return out;
     }
     /** The sets that a workspace under the package in effect has in a subject: the country's, the EU's and the international ones. @param {string} subject */
-    const options = (subject) => rulesets.SETS.filter((s) => s.subject === subject && country.applies(s.country));
+    const options = (subject) => rulesets.SETS.filter((s) => s.subject === subject && country.fits(s));
     const entryOf = (/** @type {string} */ subject) => (chosen[country.current()] || {})[subject] || {};
 
     /**
@@ -65,9 +65,9 @@
      */
     function current(subject, day) {
       const code = country.current(); const id = entryOf(subject).set;
-      if (id) return { set: rulesets.of(id), chosen: true, country: code };
+      const own = id ? rulesets.of(id) : null; if (own && country.fits(own)) return { set: own, chosen: true, country: code }; // a set of another state than the chosen one is kept for when that is chosen again
       for (const c of [code, 'EU', country.INT]) {
-        const open = rulesets.at(rulesets.list(c, subject), day || today()).open;
+        const open = rulesets.at(rulesets.list(c, subject).filter((s) => country.fits(s)), day || today()).open;
         if (open.length) return { set: open[open.length - 1], chosen: false, country: code };
       }
       return { set: null, chosen: false, country: code };
@@ -93,7 +93,7 @@
      */
     function basis(f, subject, t) {
       const word = t('rulesets.s.' + subject);
-      const p = { subject: word.charAt(0).toLocaleLowerCase() + word.slice(1), country: t('country.' + (f.set ? f.set.country : f.country)), name: f.set ? f.set.name : '', source: f.source };
+      const p = { subject: word.charAt(0).toLocaleLowerCase() + word.slice(1), country: f.set ? country.nameOf(t, f.set.country, f.set.state || null) : country.nameOf(t, f.country, /** @type {any} */ (f).state), name: f.set ? f.set.name : '', source: f.source };
       const first = !f.set ? t('rulesets.basis.none', p) : f.set.terms === 'app' ? t('rulesets.basis.app', p) : !held(f.set) ? t('rulesets.basis.name', p) : t(f.chosen ? 'rulesets.basis.chosen' : 'rulesets.basis.default', p);
       return first + (f.set && f.set.values && f.set.values.guide ? ' ' + t('rulesets.basis.guide') : '') + (f.set && f.set.values && f.set.values.limits ? ' ' + t('rulesets.basis.limits') : '') + (Object.keys(f.own).length ? ' ' + t(f.source ? 'rulesets.basis.own' : 'rulesets.basis.own.bare', p) : '');
     }
@@ -115,11 +115,11 @@
         const f = figures(subject); const id = sets[subject] || (f.set ? f.set.id : null);
         by[subject] = Object.assign({ set: id }, f.chosen && f.set && f.set.id === id ? { chosen: true } : {}, Object.keys(f.own).length ? { own: f.own, source: f.source } : {});
       }
-      return { country: country.current(), by };
+      const here = country.state(); return Object.assign({ country: country.current(), by }, here ? { state: here.code } : {});
     }
     /** A stamp to be kept with a dataset, which may be shared: without the words the person wrote as the source. @param {any} kept */
-    const bare = (kept) => ({ country: kept.country, by: Object.fromEntries(Object.entries(kept.by).map(([s, { source: _own, ...e }]) => [s, e])) });
-    const figuresOf = (/** @type {any} */ kept, /** @type {any} */ e) => ({ set: rulesets.of(e.set), chosen: !!e.chosen, country: kept.country, own: e.own || {}, source: e.source || '', values: null });
+    const bare = (kept) => Object.assign(kept.state ? { state: kept.state } : {}, { country: kept.country, by: Object.fromEntries(Object.entries(kept.by).map(([s, { source: _own, ...e }]) => [s, e])) });
+    const figuresOf = (/** @type {any} */ kept, /** @type {any} */ e) => ({ set: rulesets.of(e.set), chosen: !!e.chosen, country: kept.country, state: kept.state, own: e.own || {}, source: e.source || '', values: null });
     const ownText = (/** @type {any} */ e) => Object.entries(e.own || {}).sort().join(';');
     /** The subjects of a kept stamp in which the workspace now uses other rules or figures. @param {any} kept stamp's @returns {string[]} */
     function changed(kept) {
@@ -130,9 +130,9 @@
     /** A stamp in words: the sets of one country together, else a sentence per subject. @param {any} kept stamp's @param {(key: string, p?: any) => string} t */
     function lineOf(kept, t) {
       const list = Object.entries((kept && kept.by) || {}).filter(([s]) => rulesets.SUBJECTS.includes(s)).map(([subject, e]) => ({ subject, f: figuresOf(kept, e) }));
-      const plain = list.length > 1 && list.every((x) => x.f.set && held(x.f.set) && !x.f.chosen && x.f.set.terms !== 'app' && !(x.f.set.values && x.f.set.values.guide) && x.f.set.country === /** @type {any} */ (list[0].f.set).country && !Object.keys(x.f.own).length);
+      const plain = list.length > 1 && list.every((x) => x.f.set && held(x.f.set) && !x.f.chosen && x.f.set.terms !== 'app' && !(x.f.set.values && x.f.set.values.guide) && x.f.set.country === /** @type {any} */ (list[0].f.set).country && x.f.set.state === /** @type {any} */ (list[0].f.set).state && !Object.keys(x.f.own).length);
       if (!plain) return list.map((x) => basis(x.f, x.subject, t)).join(' ');
-      return t('rulesets.basis.many', { names: Array.from(new Set(list.map((x) => x.f.set.name))).join('; '), country: t('country.' + list[0].f.set.country) });
+      return t('rulesets.basis.many', { names: Array.from(new Set(list.map((x) => x.f.set.name))).join('; '), country: country.nameOf(t, list[0].f.set.country, list[0].f.set.state || null) });
     }
     /** What a kept result says when the workspace has changed its rules since, or ''. @param {any} kept @param {(key: string, p?: any) => string} t */
     const changedOf = (kept, t) => { const list = changed(kept); return list.length ? t('rulesets.changed', { now: lineOf(stamp(list), t) }) : ''; };

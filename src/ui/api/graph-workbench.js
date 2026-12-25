@@ -341,7 +341,7 @@
         kv.items = (sel.kind === 'node'
           ? [{ label: t('common.name'), value: d.namn || '' }, { label: t('graph.field.label'), value: d.etikett || t('graph.nolabel') }]
           : [{ label: t('graph.field.type'), value: d.typ || t('graph.notype') }, { label: t('graph.field.source'), value: d.source }, { label: t('graph.field.target'), value: d.target }])
-          .concat(Object.entries(props).map(([k, v]) => ({ label: k, value: typeof v === 'object' ? JSON.stringify(v) : String(v) })))
+          .concat(Object.entries(props).map(([k, v]) => ({ label: graph.propLabel(k), value: typeof v === 'object' ? JSON.stringify(v) : String(v) })))
           .concat(Array.isArray(labels) ? [{ label: t('ifcgraph.labels'), value: labels.join(', ') }] : []);
         const product = sel.kind === 'node' && Array.isArray(labels) && labels.includes('IfcProduct') && ifcShown();
         const step = (id, icon) => basic.button({ label: t('ifcgraph.act.' + id), icon, size: 'sm', loading: s.acting === id, title: t('ifcgraph.act.' + id + '.hint'), 'data-ifcgraph-act': id, onClick: () => act(/** @type {any} */ (id)) });

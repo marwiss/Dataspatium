@@ -288,6 +288,7 @@
         return sent;
       }
 
+      /** The files of a model's logbook go before the model (P-2647). */ const logbook = () => D.require('data/logbook-server');
       /** A new container in WIP at the folder's path, with its first version. */
       async function sendContainer(opencde, cdeSend, connector, at, d) {
         const tpl = await opencde.containerTemplate(connector, at.project).catch(() => null);
@@ -299,7 +300,7 @@
         const details = D.require('ui/datasets/server-fields').details(tpl && tpl.data);
         const team = await teamField(connector, at.project);
         const reviewed = reviewedFile(cdeSend, connector, at, d);
-        let body = /** @type {any} */ ({}); let made = /** @type {any} */ (null); let sent = '';
+        let body = /** @type {any} */ ({}); let made = /** @type {any} */ (null); let files = /** @type {any} */ (null); let sent = '';
         const ok = await ask({
           title: t('cde.container.new.title', { name: d.name }), help: 'anvandarguide#servern-i-hantera',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'create' }, h('p', { class: 'dm-help', text: t('cde.container.new.hint', { server: connector.name }) }), team.el, title, path, fields.els, fields.preview, details.els, choice.els, message),
@@ -314,7 +315,7 @@
           if (Object.keys(f).length) body.fields = f;
           if (String(message.value || '').trim()) body.message = String(message.value).trim();
           if (team.value()) body.team_id = team.value();
-          try { made = await opencde.createContainer(connector, at.project, body, file); } catch (err) { if (!(await team.wanted(err))) throw err; return false; }
+          try { files = await logbook().before(opencde, connector, { project: at.project, path: body.path, team: body.team_id }, d, file); made = await opencde.createContainer(connector, at.project, body, file); } catch (err) { if (!(await team.wanted(err))) throw err; return false; }
         });
         if (!ok || !made) return;
         team.keep();
@@ -322,7 +323,7 @@
         const version = made.version || {};
         await cdeSend.remember(await reviewed(choice.value()), connector, cont.document_id || version.document_id, version.version_index || 1);
         await follow(opencde, connector, at, d, { documentId: String(cont.document_id || version.document_id || ''), versionIndex: Number(version.version_index) || 1, fileName: sent });
-        toast(t('cde.container.new.done', { name: cont.information_id || body.title, server: connector.name }) + await checked(opencde, connector, made.version, d, String(cont.document_id || version.document_id || '')));
+        toast(t('cde.container.new.done', { name: cont.information_id || body.title, server: connector.name }) + logbook().said(files) + await checked(opencde, connector, made.version, d, String(cont.document_id || version.document_id || '')));
         return true;
       }
 
@@ -389,10 +390,12 @@
         await D.require('data/home-link').write(connector, d.id);
       }
 
-      /** What is said of a version the server has not checked in full (P-2679), with a space before it; followed while Hantera is shown. @param {any} opencde @param {any} connector @param {any} version @param {any} d @param {string} documentId */
+      /** What is said of a version the server has not checked in full (P-2679), with a space before it; followed while Hantera is shown, or with a button to ask with in a notice of its own when the consent was given for one time (P-2714). @param {any} opencde @param {any} connector @param {any} version @param {any} d @param {string} documentId */
       async function checked(opencde, connector, version, d, documentId) {
-        const mode = store.get().mode;
-        const text = await D.require('ui/datasets/check-follow').sent(ctx, opencde, connector, version, { cde: { documentId }, name: d.name, datasetId: d.id, alive: () => store.get().mode === mode });
+        const mode = store.get().mode; const follow = D.require('ui/datasets/check-follow');
+        const what = { cde: { documentId, versionIndex: Number(version && version.version_index) || 1 }, name: d.name, datasetId: d.id, alive: () => store.get().mode === mode };
+        const text = await follow.sent(ctx, opencde, connector, version, what);
+        if (text && !(await follow.byItself(opencde, connector))) { follow.offer(ctx, opencde, connector, what, text); return ''; }
         return text ? ' ' + text : '';
       }
 
@@ -412,6 +415,7 @@
             has('template') ? { id: 'server-template', label: t('cde.template'), icon: 'tags', onSelect: () => projectTemplate(node) } : null,
             has('template') ? { id: 'server-template-lists', label: t('cde.lists'), icon: 'list-checks', onSelect: () => templateOf('lists', node) } : null,
             has('template') && has('list') ? { id: 'server-template-check', label: t('cde.against'), icon: 'circle-check', onSelect: () => templateOf('check', node) } : null,
+            has('trash') ? { id: 'server-trash-list', label: t('cde.trash'), icon: 'trash-2', onSelect: () => trash('list', node) } : null,
             has('handover') ? { id: 'server-handover', label: t('cde.handover'), icon: 'package', onSelect: () => projectHandover(node) } : null].concat(has('list') ? viewItems(at.projectRow) : []).filter(Boolean);
         }
         if (!at.doc) return [];
@@ -440,6 +444,8 @@
         // The decision on the latest revision (L4): read by anyone in the project, recorded by its manager when the revision is shared
         // or published.
         if (info.container && Array.isArray(info.parts) && info.parts.includes('decision') && (info.state === 'shared' || info.state === 'published')) items.push({ id: 'server-decision', label: t('cde.decision'), icon: 'square-check', tip: t('permitreview.server.who'), onSelect: () => decision(node) });
+        // The server tells a writer's rights, not who is the project's manager: the dialog says that it takes one, and so does the server.
+        if (info.container && actions && actions.includes('update') && Array.isArray(info.parts) && info.parts.includes('trash') && info.state !== 'published') items.push({ id: 'server-trash', label: t('cde.trash.put'), icon: 'trash-2', onSelect: () => trash('put', node) });
         return items;
       }
 
@@ -1327,6 +1333,9 @@
       /** @param {'choose'|'lists'|'check'} what the template chosen, its own code lists written, or the containers held against it @param {any} node the project's row */
       async function templateOf(what, node) { await family(); return D.require('ui/datasets/server-template').create({ ctx, whereOf, signedIn, ask, toast, fail, reload })[what](node); }
 
+      /** The project's trash on the server (P-2741). @param {'put'|'list'} what @param {any} node */
+      async function trash(what, node) { await family(); return D.require('ui/datasets/server-trash').create({ ctx, whereOf, signedIn, ask, toast, fail, reload })[what](node); }
+
       /** The dataset fetched from a container or document goes back as its next version, built on the version it came from. */
       async function newVersion(node) { return sendVersion(whereOf(node), node.label, node.data || {}); }
       /**
@@ -1374,19 +1383,20 @@
           const where = () => ({ pl: { connectorId: connector.id }, project: String(project.value), path: '/' });
           if (!c || !c.parts.includes('create')) { await sendDocument(opencde, cdeSend, connector, where(), ds); return true; }
           const reviewed = reviewedFile(cdeSend, connector, where(), ds); const own = services.exporter.ownChoice(ds, { geometry: false });
-          let file = /** @type {any} */ (null); let made = /** @type {any} */ (null);
+          let file = /** @type {any} */ (null); let made = /** @type {any} */ (null); let files = /** @type {any} */ (null);
           const ok = await ask({ title: t('ownsave.first.title', { name: ds.name }), help: 'anvandarguide#servern-i-hantera',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'own' }, h('p', { class: 'dm-help', text: t('ownsave.first.hint', { server: connector.name }) }), project, message),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] }, { message }, async () => {
             file = await reviewed(own); if (!file) return;
             const words = String(message.value || '').trim();
+            files = await logbook().before(opencde, connector, { project: where().project, path: '/' }, ds, file);
             made = await opencde.createContainer(connector, where().project, Object.assign({ title: await cdeSend.wordsWith(ds, file, ds.name), path: '/' }, words ? { message: words } : {}), file);
           });
           if (!ok || !made) return null;
           const id = String((made.container && made.container.document_id) || (made.version && made.version.document_id) || ''); const n = Number(made.version && made.version.version_index) || 1;
           await cdeSend.remember(file, connector, id, n);
           await follow(opencde, connector, where(), ds, { documentId: id, versionIndex: n, fileName: file.name });
-          toast(t('cde.container.new.done', { name: ds.name, server: connector.name }) + await checked(opencde, connector, made.version, ds, id));
+          toast(t('cde.container.new.done', { name: ds.name, server: connector.name }) + logbook().said(files) + await checked(opencde, connector, made.version, ds, id));
           return made;
         } catch (err) { if (!(err && err.name === 'AbortError') && !(await refusedFor(err, ds.id))) fail(err); return null; }
       }
@@ -1422,7 +1432,7 @@
           const own = !!(d.source && d.source.cde && d.source.cde.documentId === at.doc);
           const base = info.copyOn || (own ? d.source.cde.versionIndex : undefined);
           const reviewed = reviewedFile(cdeSend, connector, at, d);
-          let file = /** @type {any} */ (null); let version = /** @type {any} */ (null);
+          let file = /** @type {any} */ (null); let version = /** @type {any} */ (null); let files = /** @type {any} */ (null);
           const ok = await ask(dialog, { message }, async () => {
             file = await reviewed(Object.assign(choice.value(), { versionOf: own, to: { kind: 'server', connectorId: connector.id, documentId: String(at.doc) } }));
             if (!file) return;
@@ -1431,6 +1441,7 @@
             if (!info.container && !(await D.require('ui/share/upload-lock').ask(ui, connector, at.project, at.doc, label))) return;
             // A server that does not look at the version a file builds on gets nothing over a later one (P-166).
             if (!info.container && base !== undefined && !(await D.require('ui/share/version-guard').clear(ui, connector, { documentId: at.doc, versionIndex: base, name: d.name }))) return;
+            files = await logbook().before(opencde, connector, { project: at.project, documentId: String(at.doc) }, d, file);
             version = info.container
               ? await opencde.containerVersion(connector, at.project, at.doc, file, { baseVersionIndex: base, message: words })
               : await opencde.uploadDocument(connector, file, { documentId: at.doc, baseVersionIndex: base, message: words, popup: cdeSend.askedPopup(ui) });
@@ -1440,6 +1451,7 @@
           await cdeSend.remember(file, connector, at.doc, version.version_index);
           let done = t('cde.send.done.document', { name: version.title || file.name, version: String(version.version_number || version.version_index) });
           if (version.sent && version.sent.form === 'patch') done += ' ' + t('cde.send.patch', { sent: formatBytes(version.sent.bytes), file: formatBytes(version.sent.fileBytes), n: String(version.sent.lines) });
+          done += logbook().said(files);
           // Merged by the server with what came between (ifc3way) or with ids moved: the stored version becomes the model, as Dela's
           // sending does, so that the next version does not undo a colleague's changes with the file that went up.
           if (info.copyOn) { /* the dataset is a copy of its own document still, whatever this one became */ } else if (base !== undefined && (version.merged || version.renumbered)) {

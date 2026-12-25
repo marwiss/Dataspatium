@@ -1516,9 +1516,10 @@
      * A new version as a STEP patch in the upload's session (Dataregium's F284 a, `ifc_changes.version_patch_url`): one request in
      * place of the instructions, the parts and the completion, answered as the completion is. Null when there is no patch to send or
      * the server refused it (base changed, not the file, too large), so that the session goes on with the whole file.
-     * @param {any} connector @param {string} instructionsUrl @param {File} file @param {any} options @param {boolean} metadata
+     * @param {any} connector @param {string} instructionsUrl an address in the session @param {File} file @param {any} options @param {boolean} metadata
+     * @param {string} [fileId] the file's `session_file_id` in the session
      */
-    async function versionPatch(connector, instructionsUrl, file, options, metadata) {
+    async function versionPatch(connector, instructionsUrl, file, options, metadata, fileId = 'f1') {
       if (options.patch === false || !options.documentId || !(Number(options.baseVersionIndex) >= 1) || !/\.ifc$/i.test(file.name)) return null;
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.ifc_changes;
@@ -1529,7 +1530,7 @@
       const patch = await patchFor(connector, caps, { document_id: String(options.documentId), version_index: Number(options.baseVersionIndex) }, bytes)
         .catch((err) => { D.log('opencde', 'no STEP patch for the version', err); return null; });
       if (!patch) return null;
-      const url = template.replace('{session_id}', session[1]).replace('{session_file_id}', 'f1');
+      const url = template.replace('{session_id}', session[1]).replace('{session_file_id}', encodeURIComponent(fileId));
       try {
         const finished = await api(connector, url, { method: 'POST', body: patch.json, headers: { 'Content-Type': 'application/json' } });
         const out = await afterUpload(connector, finished, url, file.name, bytes, metadata);
@@ -1600,6 +1601,7 @@
         decision: ext.decision_url || (typeof ext.container_url === 'string' ? ext.container_url + '/revisions/{revision_id}/decision' : ''),
         elementStatus: ext.element_status_url || (typeof ext.information_model_url === 'string' ? ext.information_model_url + '/element-status' : ''),
         elementStatusBatch: ext.element_status_batch_url || (typeof ext.information_model_url === 'string' ? ext.information_model_url + '/element-status/batch' : ''),
+        trash: ext.trash_url || (typeof ext.list_url === 'string' ? ext.list_url.replace(/containers$/, 'trash') : ''),
         // A whole model's containers published in one call (SA-297).
         modelPublication: ext.model_publication_url || (typeof ext.information_model_url === 'string' ? ext.information_model_url + '/publication' : '') };
       const url = (what, project, doc, model, requirement, organisation, asset) => {
@@ -1647,6 +1649,22 @@
       }
       return out;
     }
+    /**
+     * The containers of a project whose latest file has one of these sums, by the sum (P-2647): asked for one by one where the server searches by
+     * `sha256` (the part `search_sha256`), else looked for in the whole list. Only what the person sees is found.
+     * @param {any} connector @param {string} project @param {string[]} sums SHA-256 in hex @returns {Promise<Map<string, any[]>>}
+     */
+    async function containersBySum(connector, project, sums) {
+      const c = await containersOf(connector); const out = /** @type {Map<string, any[]>} */ (new Map());
+      const want = new Set(sums.map((x) => String(x).toLowerCase()).filter((x) => /^[0-9a-f]{64}$/.test(x)));
+      if (!want.size || !c || !c.parts.includes('list')) return out;
+      const take = (/** @type {any[]} */ list) => {
+        for (const x of list) for (const f of (x && x.latest_version && x.latest_version.files) || []) { const sum = String((f && f.sha256) || '').toLowerCase(); if (want.has(sum)) out.set(sum, (out.get(sum) || []).concat([x])); }
+      };
+      if (c.parts.includes('search_sha256')) for (const sum of want) take(await containersIn(connector, null, c.url('list', project) + '?sha256=' + sum));
+      else take(await containersIn(connector, project));
+      return out;
+    }
     /** One container with its ETag. */
     async function container(connector, project, documentId) {
       const c = await containersOf(connector);
@@ -1673,7 +1691,8 @@
     }
     /**
      * A new version of a container under If-Match (its ETag from the last GET, or read now): in the open WIP revision, or a new
-     * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API.
+     * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
+     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
      * @param {{etag?: string, baseVersionIndex?: number, message?: string, onProgress?: Function}} [options]
      */
@@ -1687,7 +1706,10 @@
       const started = await api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } });
       const todo = started && started.upload && (started.upload.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
-      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true });
+      const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
+      const sentAs = (/** @type {string} */ form) => (/** @type {any} */ err) => { if (err && typeof err === 'object' && !err.sent) err.sent = { form, base }; throw err; };
+      const patched = await versionPatch(connector, String((todo.upload_completion && todo.upload_completion.url) || ''), file, { documentId, baseVersionIndex: base }, true, String(todo.session_file_id || 'f1')).catch(sentAs('patch'));
+      return patched || uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true }).catch(sentAs('file'));
     }
     /**
      * Change a container's metadata under If-Match (fields, title, description, type, classification, path); what is not sent
@@ -1716,6 +1738,17 @@
       if (options.status) json.status = options.status;
       return api(connector, c.url('one', project, documentId) + '/transitions', { method: 'POST', json, headers: { 'If-Match': match }, withEtag: true });
     }
+    /** The containers' extension of a server with a trash (P-2741). @param {any} connector */
+    async function withTrash(connector) { const c = await containersOf(connector); if (!c || !c.parts.includes('trash')) throw new Error(t('cde.trash.none')); return c; }
+    /** Put a document in the project's trash, by its manager under If-Match; 409 with `reason` for one that stays. @param {any} connector @param {string} project @param {string} documentId @param {{etag: string, reason?: string}} options */
+    async function trashContainer(connector, project, documentId, options) {
+      const c = await withTrash(connector);
+      await api(connector, c.url('one', project, documentId) + '/trash', { method: 'POST', json: options.reason ? { reason: String(options.reason).slice(0, 1000) } : {}, headers: { 'If-Match': options.etag } });
+    }
+    /** What lies in a project's trash, the latest first, for its manager. @param {any} connector @param {string} project @returns {Promise<any[]>} */
+    async function trashOf(connector, project) { const c = await withTrash(connector); const list = await api(connector, c.url('trash', project)); return (Array.isArray(list) ? list : []).filter((x) => x && typeof x.document_id === 'string'); }
+    /** Take a document back from the trash; 409 with `field` information_id when another has its identifier by now. */
+    async function restoreContainer(connector, project, documentId) { const c = await withTrash(connector); return api(connector, c.url('trash', project) + '/' + encodeURIComponent(documentId) + '/restore', { method: 'POST' }); }
     /** The most containers one call publishes. */
     const PUBLISH_MAX = 200;
     /**
@@ -3097,7 +3130,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { containersBySum, elementHistory, opensOnProject, shaOf, commentEvents, baseBytesOf, keepBase, keptBase, canCommitFile, commitFile, documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, trashContainer, trashOf, restoreContainer, setContainerTemplate, putContainerTemplate, containersIn, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, addElementStatuses, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, publishModel, PUBLISH_MAX, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, patchFor, PATCH_FORM, putFile, addDeployed, ifcProposals, opsForm, opsTools, mostCopies, OPS_FORM, canPropose, manages, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, ifcQueriesOffered, whenReady, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, capPath, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, setAddresses, askAgain, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, linkDocument, projectOfDocument, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, trialId, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, boundTo, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, relatedTopics, relateTopic, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

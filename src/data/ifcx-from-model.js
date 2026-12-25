@@ -19,9 +19,9 @@
     const TOOL = 'model:ifcx';
     const t = (k, p) => D.t(k, p);
     /** What is lost, in the order it is said. */
-    const KEYS = ['shapes', 'plans', 'relations', 'documents', 'addresses', 'layers', 'attributes', 'values', 'types', 'holes', 'aside', 'groups', 'bounds', 'history', 'other', 'guids', 'twins'];
+    const KEYS = ['shapes', 'plans', 'relations', 'documents', 'addresses', 'layers', 'attributes', 'values', 'types', 'typeparts', 'holes', 'aside', 'groups', 'bounds', 'history', 'other', 'guids', 'twins'];
     /** Why: the format has no form for it (P-896: its published schemas have no key for an address, a profile or a layer's offsets), or the file has it wrong; else the app leaves it out. */
-    const WHY = { shapes: 'form', plans: 'form', relations: 'form', documents: 'form', addresses: 'form', layers: 'form', guids: 'file', twins: 'file' };
+    const WHY = { shapes: 'form', plans: 'form', relations: 'form', documents: 'form', addresses: 'form', layers: 'form', typeparts: 'form', guids: 'file', twins: 'file' };
     /** The relationships that IFCX's children, inherits, attributes and shapes say. */
     const CARRIED = new Set(['IfcRelAggregates', 'IfcRelNests', 'IfcRelContainedInSpatialStructure', 'IfcRelDefinesByType', 'IfcRelDefinesByProperties', 'IfcRelAssociatesMaterial', 'IfcRelAssociatesClassification', 'IfcRelVoidsElement', 'IfcRelFillsElement'].map((x) => x.toUpperCase()));
     /** Rooted classes that are written, or that the lines above them count. */
@@ -85,6 +85,12 @@
         }
         await new Promise((r) => setTimeout(r, 0));
       }
+      // What a type is made of: IFC5's alpha has no place for it, since whatever lies under a type is inherited by each that has it (P-2637).
+      const within = new Map(); for (const [text] of await all("select attribut from _entities where upper(typ) in ('IFCRELAGGREGATES', 'IFCRELNESTS')")) { const a = schedule.argsOf(String(text || '')); const up = ref(a[4]); within.set(up, (within.get(up) || []).concat((Array.isArray(a[5]) ? a[5] : []).map(ref))); }
+      const inTypes = new Map();
+      if (within.size) for (const [id] of await all("select id from _entities where upper(typ) like 'IFC%TYPE' or upper(typ) like 'IFC%STYLE'")) for (let open = (within.get(Number(id)) || []).slice(); open.length;) { const x = open.pop(); if (inTypes.has(x)) continue; inTypes.set(x, ''); open = open.concat(within.get(x) || []); }
+      const asideOf = new Map(); const held = Array.from(inTypes.keys());
+      for (let i = 0; i < held.length; i += 500) for (const [typ] of await all(`select typ from _entities where id in (${held.slice(i, i + 500).join(',')})`)) { add('typeparts', typ); asideOf.set(typ, (asideOf.get(typ) || 0) + 1); }
       const used = new Set((await all("select attribut from _entities where upper(typ) = 'IFCRELDEFINESBYTYPE'")).map(([x]) => ref(schedule.argsOf(String(x || ''))[5])));
       // The types without an occurrence: one by one, since the others are written with the elements that have them.
       for (const [id, typ, text] of await all("select id, typ, attribut from _entities where (upper(typ) like 'IFC%TYPE' or upper(typ) like 'IFC%STYLE') and upper(typ) not like 'IFCREL%' and substr(attribut, 1, 1) = '''' and substr(attribut, 24, 1) = ''''")) if (used.has(Number(id))) further(typ, schedule.argsOf(String(text || ''))); else add('types', typ);
@@ -102,8 +108,8 @@
       for (const [text] of await all("select attribut from _entities where upper(typ) = 'IFCRELASSIGNSTOGROUP'")) if (!groups.has(ref(schedule.argsOf(String(text || ''))[6]))) add('relations', 'IfcRelAssignsToGroup');
       // A boundary of a room is written without its surface and the boundaries it belongs with, and only to an element that is written.
       for (const [typ, text] of await all("select typ, attribut from _entities where upper(typ) like 'IFCRELSPACEBOUNDARY%'")) { const a = schedule.argsOf(String(text || '')); if (!rooms.has(ref(a[4])) || !parts.has(ref(a[5])) || [6, 9, 10].some((i) => ref(a[i]) !== null)) add('bounds', typ); }
-      for (const [typ, n, rooted] of await all("select typ, count(*), sum(substr(attribut, 1, 1) = '''' and substr(attribut, 24, 1) = '''') from _entities group by typ")) {
-        const u = String(typ).toUpperCase();
+      for (const [typ, all0, rooted0] of await all("select typ, count(*), sum(substr(attribut, 1, 1) = '''' and substr(attribut, 24, 1) = '''') from _entities group by typ")) {
+        const n = all0 - (asideOf.get(typ) || 0); const rooted = rooted0 - (asideOf.get(typ) || 0); if (n < 1) continue; const u = String(typ).toUpperCase();
         if (HOLES.test(u)) { add('holes', typ, n); continue; }
         if (more.NETWORK.test(u)) continue;
         if (ASIDE.test(u)) { add('aside', typ, n); continue; }

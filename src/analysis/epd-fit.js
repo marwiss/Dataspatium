@@ -155,7 +155,7 @@
       if (target.target.length) {
         const old = new Map(); for (const e of [target.of].concat(target.kind === 'material' ? target.ids : []).filter((x) => x !== null)) for (const d of impact.epdDocuments(model.entities, e)) if (d.number && d.number !== number && !d.fromType) old.set(d.number, (old.get(d.number) || new Set()).add(target.kind === 'type' ? target.target[0] : model.guid(e)));
         for (const [had, on] of old) for (const some of chunks(Array.from(on))) steps.push({ tool: 'set_document', args: { ids: some, identification: had, remove: true } });
-        const name = (/^epd/i.test(epd.name) ? epd.name : 'EPD ' + epd.name).slice(0, TEXT);
+        const name = (/^epd/i.test(epd.name) || epd.kind === 'generic' ? epd.name : 'EPD ' + epd.name).slice(0, TEXT);
         for (const some of chunks(target.target)) steps.push({ tool: 'set_document', args: Object.assign({ ids: some, name, identification: number }, epd.link ? { location: epd.link } : {}, choice.about ? { description: choice.about.slice(0, TEXT) } : {}) });
       }
       return { steps, perUnit, left, replaced, hidden, groups };
@@ -179,10 +179,11 @@
     async function keep(id, epd, target, fitted, choice, perUnit) {
       const life = D.require('analysis/climate-life'); const number = String(epd.number || epd.uuid).slice(0, TEXT); const later = laterOf(epd, fitted, choice);
       if (perUnit === null) return;
+      const made = epd.kind === 'generic' ? { generic: true, margin: epd.margin || 0 } : {};
       const key = declaration.modelKey({ source: number, unitId: fitted.unitId, unit: fitted.unitId, perUnit });
-      if (target.target.length) { await declaration.setEpd(id, key, { indicator: choice.as, reviewed: choice.reviewed, waste: false }); await life.keepLater(id, key, Object.keys(later).length ? { indicator: choice.as, values: later } : null); }
+      if (target.target.length) { await declaration.setEpd(id, key, Object.assign({ indicator: choice.as, reviewed: choice.reviewed, waste: false }, made)); await life.keepLater(id, key, Object.keys(later).length ? { indicator: choice.as, values: later } : null); }
       if (choice.shared && target.kind === 'material' && target.mixed.length) {
-        await declaration.setEpd(id, target.key, { file: true, number, name: epd.name, perUnit, unitId: fitted.unitId, indicator: choice.as, reviewed: choice.reviewed, waste: false });
+        await declaration.setEpd(id, target.key, Object.assign({ file: true, number, name: epd.name, perUnit, unitId: fitted.unitId, indicator: choice.as, reviewed: choice.reviewed, waste: false }, made));
         const had = (await life.entries(id))[target.key] || null;
         if (Object.keys(later).length) await life.setEntry(id, target.key, { source: number, kind: 'epd', unitId: fitted.unitId, indicator: choice.as, noBio: !!(had && had.noBio), life: had ? had.life : null, values: later });
       }

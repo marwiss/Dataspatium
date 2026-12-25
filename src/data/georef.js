@@ -134,7 +134,7 @@
     const SYSTEMS = geo.SYSTEMS.filter((x) => x.value !== '3857');
     /** Where the projected systems are used, [west, south, east, north] in degrees, but the zones of SWEREF 99, which `areaOf` reckons. */
     const SWEDEN = [10.5, 55, 24.5, 69.3];
-    const AREAS = { 3006: SWEDEN, 3021: SWEDEN, 25832: [4, 54.5, 13.5, 64.5], 25833: [9, 54.5, 32, 71.5], 25834: [17, 54.5, 25, 71], 25835: [22, 59, 32, 71.5], 3067: [19, 59, 32, 70.5], 3057: [-25, 62.8, -13, 67], 5325: [-25, 62.8, -13, 67], 8088: [-25, 62.8, -13, 67],
+    const AREAS = { 3006: SWEDEN, 3021: SWEDEN, 25832: [4, 47.2, 13.5, 64.5], 25833: [9, 47.2, 32, 71.5], 25834: [17, 54.5, 25, 71], 25835: [22, 59, 32, 71.5], 3067: [19, 59, 32, 70.5], 3057: [-25, 62.8, -13, 67], 5325: [-25, 62.8, -13, 67], 8088: [-25, 62.8, -13, 67],
       25829: [-8, 61.2, -6, 62.6], 5316: [-8, 61.2, -6, 62.6] };
     /** @param {string} value a system of SYSTEMS */
     function areaOf(value) {

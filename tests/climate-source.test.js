@@ -103,6 +103,20 @@
     });
   });
 
+  test('climate source: a generic value out of the German database counts in Norway only, with what its margin lacks of 25 per cent (P-1767)', async (assert) => {
+    await load(); await D.ensure(['epd']); const files = D.require('data/epd-file'); const F = D.require('tests/fixtures/epd-files'); const country = D.require('data/country'); const dec = D.require('analysis/climate-declaration');
+    const epd = await files.read(F.xml({ kind: 'generic', margin: 20 })); assert.deepEqual([epd.kind, epd.margin], ['generic', 20]);
+    const plain = await files.read(F.xml()); assert.deepEqual([plain.kind, plain.margin], ['', null], 'a file that says neither'); assert.equal((await files.read(F.xml({ kind: 'specific' }))).kind, 'specific');
+    await apart(async () => {
+      const post = { id: 1, key: 'm:x', volume: 2, area: 10, mass: null, label: 'x' }; const entry = { number: 'N', perUnit: 12, unitId: 'm2', indicator: 'GWP-fossil', reviewed: false, waste: false, generic: true, margin: 20 };
+      const count = (/** @type {any} */ more = {}) => dec.specificOf([post], new Map(), { 'm:x': Object.assign({}, entry, more) })(post, null, null);
+      await country.set('SE'); assert.equal(count().reason, 'generic', 'Sweden has a database of its own'); assert.equal(count({ generic: false }).reason, 'review');
+      await country.set('NO'); if (!dec.othersCount()) return 'other rules are chosen here';
+      const near = (/** @type {number} */ x, /** @type {number} */ y) => assert.ok(Math.abs(x - y) < 1e-9, `${x} is not ${y}`);
+      near(count().a1a3, 125); near(count({ margin: 0 }).a1a3, 150); near(count({ margin: 30 }).a1a3, 120); near(count({ generic: false, reviewed: true }).a1a3, 120); assert.equal(count({ perUnit: -1 }).reason, 'uptake');
+      return 'ok';
+    });
+  });
   test('climate source: CO2data taken in with the tool under Finnish rules, to the limit', async (assert) => {
     await load(); const datasets = D.require('data/datasets'); const country = D.require('data/country'); const files = D.require('platform/files'); const pickFiles = files.pick; const made = /** @type {string[]} */ ([]);
     for (const x of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (x).close();

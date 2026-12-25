@@ -94,7 +94,7 @@
         if (handle) items.push({ id: 'labels', title: t('graph.labels'), content: h('ul', { class: 'dm-map-legend-list dm-graph-legend' }, handle.legend.slice(0, 40).map((l) => h('li', null, h('span', { class: 'dm-graph-swatch', style: { background: l.color } }), h('span', { class: 'dm-truncate', text: `${l.label || t('graph.nolabel')} · ${i18n.formatNumber(l.count)}` })))) });
         if (selected) {
           const d = selected.data; const kv = /** @type {any} */ (h('dm-kv')); const props = graph.parseProps(d.egenskaper);
-          kv.items = (selected.kind === 'node' ? [{ label: t('graph.field.id'), value: d.id }, { label: t('graph.field.label'), value: d.etikett || t('graph.nolabel') }, { label: t('common.name'), value: d.namn || '' }] : [{ label: t('graph.field.type'), value: d.typ || t('graph.notype') }, { label: t('graph.field.source'), value: d.source }, { label: t('graph.field.target'), value: d.target }]).concat(Object.entries(props).map(([k, v]) => ({ label: k, value: typeof v === 'object' ? JSON.stringify(v) : String(v) })));
+          kv.items = (selected.kind === 'node' ? [{ label: t('graph.field.id'), value: d.id }, { label: t('graph.field.label'), value: d.etikett || t('graph.nolabel') }, { label: t('common.name'), value: d.namn || '' }] : [{ label: t('graph.field.type'), value: d.typ || t('graph.notype') }, { label: t('graph.field.source'), value: d.source }, { label: t('graph.field.target'), value: d.target }]).concat(Object.entries(props).map(([k, v]) => ({ label: graph.propLabel(k), value: typeof v === 'object' ? JSON.stringify(v) : String(v) })));
           items.push({ id: 'selected', title: t(selected.kind === 'node' ? 'graph.selected.node' : 'graph.selected.edge'), content: kv });
         }
         return items;

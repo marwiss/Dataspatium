@@ -418,6 +418,7 @@
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes,
     // the merge of IFC versions in a worker of its own (IfcMerge, for Dela's Till CDE), and a version as a STEP patch on the one before.
     { name: 'model', needs: ['places'], scripts: [
+      'src/data/log-files.js',
       'src/viz/contrast.js',
       'src/data/ifc-structures.js',
       'src/data/import-scan.js', 'src/data/names-worker.js', 'src/data/derived-graph.js', 'src/data/shape-marks.js', 'src/data/changed-parts.js',
@@ -437,7 +438,7 @@
       'src/data/model.js', 'src/data/model-drafts.js',
       'src/data/model-parties.js',
       'src/data/element-standing.js',
-      'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js',
+      'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js', 'src/data/loin-stale.js',
       'src/data/draw-status.js',
       'src/analysis/element-quantities.js',
       'src/analysis/formula.js',
@@ -473,6 +474,7 @@
       'src/data/plan-themes.js',
       'src/data/no-height.js',
       'src/data/plan-nordic.js',
+      'src/data/plan-xplan.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -707,11 +709,13 @@
       // Clashes and the federated model, drawn with the IFC engine (Kontrollera and Analysera).
       'src/analysis/clash-triage.js',
       'src/analysis/clash-coverings.js',
+      'src/analysis/clash-wholes.js',
       'src/analysis/profile-insulation.js',
       'src/analysis/clash-sides.js',
       'src/analysis/clash.js',
       'src/analysis/clash-remedy.js',
       'src/analysis/clash-matrix.js',
+      'src/analysis/clash-earlier.js',
       'src/analysis/clash-review.js',
       'src/analysis/federated.js',
       'src/analysis/model-health.js',
@@ -880,6 +884,7 @@
       'src/ui/import/model-part.js', 'src/ui/import/epd-view.js', 'src/ui/import/icdd-view.js',
       'src/ui/import/ifcx-layers-form.js',
       'src/ui/import/dwg-convert.js',
+      'src/io/link-import.js', 'src/ui/import/link-card.js',
     ] },
     // IFC5 models as graphs of their layers (tier Experimentell, P-799): the reader of IFCX, where the layers are kept, the importer.
     { name: 'ifcx', needs: ['graph', 'places'], scripts: [
@@ -942,8 +947,8 @@
       'src/ui/datasets/server-views.js',
       'src/ui/datasets/server-fields.js',
       'src/data/container-template.js',
-      'src/ui/datasets/server-template.js',
-      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js',
+      'src/ui/datasets/server-template.js', 'src/ui/datasets/server-trash.js',
+      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js', 'src/data/logbook-server.js',
       'src/ui/datasets/server-revisions.js',
       'src/ui/datasets/server-actions.js',
       'src/api/families/opencde-admin.js',
@@ -1142,6 +1147,7 @@
       'src/ui/bearbeta/plan-queue.js',
       'src/ui/bearbeta/plan-step-place.js',
       'src/ui/bearbeta/plan-digitise.js',
+      'src/data/op-legend-text.js',
       'src/data/op-digitise.js',
       'src/data/op-headings.js',
       'src/data/op-text.js',
@@ -1170,7 +1176,7 @@
       'src/ui/approval-person.js',
       'src/analysis/void-provision-core.js', 'src/analysis/void-provisions.js', 'src/ui/analysis/void-proposal.js',
       'src/data/model-sheet.js',
-      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/data/log-files.js', 'src/ui/bearbeta/log-section.js',
+      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/ui/bearbeta/log-section.js',
       // The modelling tools' module stands with the model view, which reads its storey keys and commands before Modellera is
       // opened; their AI-side modules come with the group ai when the tools open (D.ensure).
       'src/data/terrain-source.js',
@@ -1505,6 +1511,7 @@
       'src/viz/sheet-grid.js',
       'src/viz/sheet-marks.js',
       'src/viz/sheet-far.js',
+      'src/viz/sheet-wholes.js',
       'src/viz/sheet-cells.js',
       'src/viz/model-ground.js',
       'src/viz/model-sheets.js',
@@ -1808,7 +1815,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1656';
+  const BUILD = 'dataspatium-0.2.0-20261225-1845';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

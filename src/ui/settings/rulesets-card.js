@@ -35,15 +35,16 @@
     /** The facts of the sets that hold for a subject: one, or for a subject of names alone (the classification systems) all. @param {string} subject */
     function facts(subject) {
       const got = choice.figures(subject);
-      if (!got.set) return h('p', { class: 'dm-help', 'data-rulesets-none': '', text: t('rulesets.none', { country: t('country.' + got.country) }) });
+      if (!got.set) return h('p', { class: 'dm-help', 'data-rulesets-none': '', text: t('rulesets.none', { country: country.nameOf(t) }) });
       const names = got.set.terms === 'name' ? choice.options(subject).map((s) => s.name).join(', ') : got.set.name;
       const kv = /** @type {any} */ (h('dm-kv'));
       kv.items = [
         { label: t('rulesets.edition'), value: names + (got.chosen ? ` (${t('rulesets.chosen')})` : '') },
-        { label: t('rulesets.country'), value: t('country.' + got.set.country) },
+        { label: t('rulesets.country'), value: country.nameOf(t, got.set.country, got.set.state || null) },
         { label: t('rulesets.days'), value: days(got.set) },
         got.set.cases ? { label: t('rulesets.cases'), value: t('rulesets.cases.' + got.set.cases) } : null,
         got.set.coming ? { label: t('rulesets.coming'), value: t('rulesets.coming.' + got.set.coming) } : null,
+        got.set.standards ? { label: t('rulesets.standards'), value: t('rulesets.standards.text', { names: got.set.standards.join(', ') }) } : null,
         { label: t('rulesets.source'), value: source(got.set) },
         { label: t('rulesets.read'), value: read(got.set) },
         used(got.set),
@@ -122,7 +123,7 @@
       const code = country.current(); const all = /** @type {Array<() => void>} */ ([]); const rest = rulesets.SUBJECTS.filter((s) => !FIRST.includes(s));
       return h('div', { class: 'dm-card dm-stack', 'data-settings': 'rulesets', 'data-rulesets-country': code },
         h('h3', null, icons.icon('book-open', 18), ' ', t('rulesets.title')),
-        h('p', { class: 'dm-help', text: t('rulesets.hint', { country: t('country.' + code) }) }),
+        h('p', { class: 'dm-help', text: t('rulesets.hint', { country: country.nameOf(t) }) }),
         h('div', null, FIRST.map((s) => section(s, ctx, all))),
         collapsible.create({ heading: t('common.more'), closed: true, memory: 'rulesets.card', fold: 'more', attrs: { 'data-rulesets-more': '' } }, h('div', null, rest.map((s) => section(s, ctx, all)))));
     }

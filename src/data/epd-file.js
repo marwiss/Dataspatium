@@ -139,9 +139,10 @@
     /**
      * @typedef {{id: string, code: string, set: string, name: string, unit: string, unitOk: boolean, amounts: Array<[string, string, number|null]>}} Indicator
      *   `code` '' for one the app does not know; `amounts` [module, scenario, value], a value null where the file has the module without one
-     * @typedef {{uuid: string, version: string, format: string, name: string, owner: string, program: string, number: string, link: string, review: string, valid: string, published: string,
+     * @typedef {{uuid: string, version: string, format: string, kind: string, margin: number|null, name: string, owner: string, program: string, number: string, link: string, review: string, valid: string, published: string,
      *   standard: string, standardBy: string, clash: boolean, unit: {id: string, amount: number}|null, others: Array<{unit: string, amount: number}>, amount: number, flow: string, material: Record<string, number>,
      *   scenarios: Array<{name: string, group: string, chosen: boolean, about: string}>, indicators: Indicator[], warnings: Array<{key: string, value: string}>}} Epd
+     *   `kind` what the format calls the data: generic, representative, average, specific or template, '' when it is not said; `margin` the per cent added to a generic value for safety;
      *   `amount` the reference flow as the process gives it, `unit` what it is by its flow (null: the file does not say)
      */
     /**
@@ -192,7 +193,8 @@
       const files = source ? kids(at(source, 'sourceInformation', 'dataSetInformation'), 'referenceToDigitalFile').map((x) => web(x.attrs.uri)).filter(Boolean) : [];
       const named = at(info, 'name');
       return {
-        uuid, version: textOf(at(publication, 'dataSetVersion')), format: clean(xml.attr(root, 'epd-version'), 20), name: said(kids(named, 'baseName')) || uuid,
+        uuid, version: textOf(at(publication, 'dataSetVersion')), format: clean(xml.attr(root, 'epd-version'), 20),
+        kind: (/^(generic|representative|average|specific|template) dataset$/i.exec(textOf(at(model, 'LCIMethodAndAllocation', 'other', 'subType'))) || ['', ''])[1].toLowerCase(), margin: numberOf((at(info, 'other', 'safetyMargins', 'margins') || {}).text), name: said(kids(named, 'baseName')) || uuid,
         owner: refText(at(publication, 'referenceToOwnershipOfDataSet')), program: refText(at(publication, 'referenceToRegistrationAuthority')) || refText(at(publication, 'other', 'referenceToPublisher')),
         number: textOf(at(publication, 'registrationNumber')) || uuid, link: files[0] || web(textOf(at(publication, 'permanentDataSetURI'))),
         review: clean((at(model, 'validation', 'review') || { attrs: {} }).attrs.type, 80), valid: until || year, published: dayOf(at(other, 'publicationDateOfEPD')),

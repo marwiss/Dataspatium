@@ -136,7 +136,7 @@
           const holder = h('div', { class: 'dm-chart-preview' });
           const card = h('article', { class: 'dm-gallery-card dm-card', style: { gridColumn: `span ${Math.min(item.span || 1, cols)}` } },
             h('div', { class: 'dm-gallery-head' },
-              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })),
+              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', title: chart.name, text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })),
               h('div', { class: 'dm-row' },
                 basic.button({ label: t('dash.item.wider'), icon: 'columns-3', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } }),
                 basic.button({ label: t('dash.item.up'), icon: 'arrow-up', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === 0, onClick: () => move(index, -1) }),

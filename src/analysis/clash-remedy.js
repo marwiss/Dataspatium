@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/clash-remedy', ['data/model', 'data/datasets', 'engines/ifc', 'analysis/clash', 'analysis/clash-coverings', 'data/ifc-step'], (model, datasets, ifc, clash, coverings, ifcStep) => {
+  D.define('analysis/clash-remedy', ['data/model', 'data/datasets', 'engines/ifc', 'analysis/clash', 'analysis/clash-coverings', 'data/ifc-step', 'analysis/clash-wholes'], (model, datasets, ifc, clash, coverings, ifcStep, wholes) => {
     /** What stays and gets a hole: walls, slabs and roofs. */
     const HOST = /^Ifc(Wall|Slab|Roof|Plate|Covering|CurtainWall)/;
     /** What a hole is never made for: what fills or lines the host itself. */
@@ -68,10 +68,9 @@
       const side = yields({ a, b }, o.moves); const mover = units[side]; const other = units[side === 'a' ? 'b' : 'a'];
       const gap = o.gap !== undefined && o.gap >= 0 ? o.gap : c.kind === 'clearance' ? Number(result.spec.clearance) || 0.05 : 0.05;
       const host = HOST.test(a.typ) && !NOT_THROUGH.test(b.typ) ? units.a : HOST.test(b.typ) && !NOT_THROUGH.test(a.typ) ? units.b : null;
-      // A wall built up in parts has its shape in them.
-      const walls = new Map(); for (const id of new Set([a.datasetId, b.datasetId])) walls.set(id, Array.from(await clash.wallOfParts(id)));
-      const partsOf = (/** @type {any} */ el) => walls.get(el.datasetId).filter((/** @type {number[]} */ x) => x[1] === Number(el.id)).map((/** @type {number[]} */ x) => x[0]);
-      const ref = (u) => ({ model: at(u.el), id: Number(u.el.id), with: u.with.map((x) => x.id).concat(partsOf(u.el)) });
+      // A whole is one body with its parts (P-2637), also in a report from a server, which does not say them all.
+      const trees = new Map(); for (const id of new Set([a.datasetId, b.datasetId])) trees.set(id, await wholes.read(id, await coverings.read(id)));
+      const ref = (u) => ({ model: at(u.el), id: Number(u.el.id), with: u.with.map((x) => x.id).concat(wholes.partsOf(trees.get(u.el.datasetId), Number(u.el.id))) });
       let got;
       try {
         got = await ifc.remedy(files, { mover: ref(mover), other: ref(other), host: host ? ref(host) : null, through: host ? ref(host === units.a ? units.b : units.a) : null }, { gap, most: MOST, tolerance: Number(result.spec.tolerance) || 0.002 });

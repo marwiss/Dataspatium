@@ -7,6 +7,7 @@
  * and 284, 22 and 30 per cent) and the Faroes' (BK17 7.3.2 stk. 2). The whole envelope's loss is held to that with the act's own U-values in
  * Iceland (13.2.3), in Greenland's heat loss frame (8.3), in an extension's in Denmark (BR18 §§ 272, 273) and the Faroes (BK17 7.3.3) and in a Danish holiday home (§ 284 stk. 2), and Greenland's joints to their most (8.2 stk. 2-4, 8.5 stk. 2-3): the
  * person writes them, for a model has no property for them. The figures stand in data/part-cases. A window is a roof light by its PredefinedType, else by what its opening is cut in, else by its body's slope.
+ * Germany (P-2732): premises are held to the mean U-value of each group of parts (GModG annex 3).
  * Pure but for `split`.
  */
 (function () {
@@ -24,7 +25,7 @@
      * @param {string} id the model dataset @param {any} env energy.envelopeOf's result @param {any} kase data/part-cases' pick @returns {Promise<any>} with `leaning`: how many whose slope does not say
      */
     async function split(id, env, kase) {
-      if (!kase || kase.alter.rooflight === undefined) return env;
+      if (!kase || (kase.alter.rooflight === undefined && !kase.means)) return env;
       const glass = env.elements.filter((e) => e.part === 'window' || e.part === 'curtainwall'); if (!glass.length) return env;
       const { engine } = await datasets.ensureOpen(id); const rows = async (sql) => { try { const r = await engine.exec(sql); return r[0] ? r[0].values : []; } catch (_e) { return []; } };
       const ref = (x) => (x && x.r !== undefined ? Number(x.r) : 0); const windows = glass.filter((e) => e.part === 'window'); const typed = new Set(); const host = new Map();
@@ -52,6 +53,27 @@
       const here = env.elements.filter((e) => WALLS.includes(e.part)); const known = here.filter((e) => sized(e) && e.u !== null); const area = sum(known, (e) => e.area); const ua = sum(known, (e) => e.area * e.u);
       const value = area > 0 ? ua / area : null; const missing = here.length - known.length; const gross = grossOf(here);
       return { count: here.length, area: sum(here.filter(sized), (e) => e.area), ua, value, limit, missing, state: !here.length ? 'none' : value === null || missing ? 'missing' : value > limit + 1e-9 ? 'over' : gross || env.unknown || env.leaning ? 'judge' : 'within' };
+    }
+    /**
+     * Each group of parts on the average (GModG annex 3). Floors against the ground or an unheated room count half, and a slab on the ground only within 5 m of the edge; a door may be of glass, and then belongs
+     * with the windows. The model says neither, so those parts are taken in or left out as they lower and as they raise the mean the most: over or within only where both agree.
+     * @param {any} env split's @param {Record<string, number>} limits W/m²K by group @returns {Array<{id: string, count: number, area: number, low: number|null, value: number|null, limit: number, missing: number, state: 'missing'|'over'|'judge'|'within'}>}
+     */
+    function meansOf(env, limits) {
+      const of = (...parts) => env.elements.filter((e) => parts.includes(e.part)); const known = (e) => sized(e) && e.u !== null;
+      return Object.entries(limits).map(([id, limit]) => {
+        const sure = id === 'opaque' ? of('wall', 'roof') : of(id); const some = id === 'opaque' ? of('floor', 'door') : id === 'window' && sure.length ? of('door') : [];
+        const here = sure.concat(some); const missing = here.filter((e) => !known(e)).length;
+        const mean = (up) => {
+          let area = sum(sure.filter(known), (e) => e.area); let ua = sum(sure.filter(known), (e) => e.area * e.u);
+          const rest = some.filter(known).map((e) => ({ area: e.area, u: !up && e.part === 'floor' ? e.u / 2 : e.u })).sort((a, b) => (up ? b.u - a.u : a.u - b.u));
+          for (const e of rest) if (!area || (up ? e.u > ua / area : e.u < ua / area)) { area += e.area; ua += e.area * e.u; }
+          return area > 0 ? ua / area : null;
+        };
+        const low = mean(false); const value = mean(true); const gross = id === 'opaque' && grossOf(env.elements);
+        return { id, count: here.length, area: sum(here.filter(sized), (e) => e.area), low, value, limit, missing,
+          state: /** @type {'missing'|'over'|'judge'|'within'} */ (low === null || value === null || missing ? 'missing' : low > limit + 1e-9 && !gross ? 'over' : value > limit + 1e-9 || gross || env.unknown || env.leaning ? 'judge' : 'within') };
+      }).filter((g) => g.count);
     }
     /**
      * The windows and doors as a share of the heated floor. @param {any} env @param {number|null} heated m² @param {number} limit per cent
@@ -110,6 +132,14 @@
         if (m.count) { rows.push([t('energy.x.mean'), m.count, r(m.area, 2), r(m.value, 3), r(m.ua, 2), m.missing, m.limit, m.state === 'over' ? t('energy.notok') : m.state === 'within' ? t('energy.ok') : m.state === 'judge' ? t('energy.judge') : '']); said.push(t('energy.x.mean.' + m.state, { value: m.value === null ? '' : n(m.value, 2), limit: n(m.limit, 2), n: n(m.missing) })); }
         if (env.leaning) said.push(t('energy.x.leaning', { n: n(env.leaning) }));
       }
+      if (kase.means) {
+        for (const m of meansOf(env, kase.means)) {
+          const what = t('energy.x.means.' + m.id); rows.push([t('energy.x.means.row', { what }), m.count, r(m.area, 2), r(m.value, 3), null, m.missing, m.limit, t({ missing: 'energy.open', over: 'energy.notok', within: 'energy.ok', judge: 'energy.judge' }[m.state])]);
+          const span = m.value === null || m.low === null ? '' : n(m.low, 2) === n(m.value, 2) ? n(m.value, 2) : `${n(m.low, 2)}–${n(m.value, 2)}`;
+          said.push(t('energy.x.means.' + m.state, { what, value: span, limit: n(m.limit, 2), n: n(m.missing) }));
+        }
+        if (env.leaning) said.push(t('energy.x.leaning', { n: n(env.leaning) }));
+      }
       if (kase.openings) { const s = shareOf(env, heated, kase.openings); said.push(t('energy.x.share.' + s.state, { else: s.state === 'over' ? t(`energy.x.share.else.${code}.${kase.id}`, { limit: n(s.limit) }) : '', area: n(s.area, 1), value: s.value === null ? '' : n(s.value, 1), limit: n(s.limit) }), s.missing ? t('energy.x.share.missing', { n: n(s.missing) }) : ''); }
       for (const x of linearOf(kase, joints)) {
         const what = t('energy.x.joint.' + x.id); rows.push([t('energy.x.linear', { what }), null, null, r(x.value, 3), null, null, x.limit, t({ over: 'energy.notok', judge: 'energy.judge', within: 'energy.ok' }[x.state])]);
@@ -124,6 +154,6 @@
       for (const p of summary.parts) if (p.slack) said.push(t('energy.x.slack.' + code, { what: t('energy.part.' + p.part), limit: n(p.alter, 2) })); else if (p.judge) said.push(t('energy.x.strict', { what: t('energy.part.' + p.part), strict: n(p.strict, 2), alter: n(p.alter, 2), why: t(`energy.x.why.${code}.${p.part}`) }));
       return { rows, note: said.filter(Boolean).join(' ') };
     }
-    return { JOINTS, split, meanOf, shareOf, jointsLoss, linearOf, wholeOf, extra };
+    return { JOINTS, split, meanOf, meansOf, shareOf, jointsLoss, linearOf, wholeOf, extra };
   });
 })();

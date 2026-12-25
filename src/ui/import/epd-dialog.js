@@ -32,7 +32,7 @@
       const given = () => { const x = chosen(); const own = x && x.density; return { unit: s.given.unitSaid ? s.given.unit : null, density: s.given.density || own || null, thickness: s.given.thickness || null, piece: s.given.piece || null, from: { density: s.given.density || !own ? 'person' : 'model' } }; };
       const heldOf = (x) => (x.ids.length ? x.ids : x.mixed).map((e) => (x.ids.length ? s.model.held.get(e) : fits.heldOf((s.model.posts.get(e) || []).filter((p) => p.key === x.key)))).filter(Boolean);
       const fitted = () => { const x = chosen(); return x ? fits.fit(epd, heldOf(x), given()) : null; };
-      const about = () => { const until = epd.valid ? t('epd.about.valid', { day: epd.valid }) : ''; return t('epd.about', { standard: epd.standard ? 'EN 15804+' + epd.standard : 'EN 15804', indicator: view.indicatorName({ code: s.indicator, set: '' }), unit: view.unitText(epd.unit || s.given.unit) }) + (until ? ' ' + until : ''); };
+      const about = () => { const until = epd.valid ? t('epd.about.valid', { day: epd.valid }) : ''; return t('epd.about', { standard: epd.standard ? 'EN 15804+' + epd.standard : 'EN 15804', indicator: view.indicatorName({ code: s.indicator, set: '' }), unit: view.unitText(epd.unit || s.given.unit) }) + (until ? ' ' + until : '') + (epd.kind === 'generic' ? ' ' + t('epd.about.generic') : ''); };
       const plan = (fit) => fits.stepsOf(epd, s.model, chosen(), fit, { indicator: s.indicator, picked: s.picked, whole: s.whole, about: about() });
 
       async function load() {
@@ -55,7 +55,7 @@
       }
       function drawAll() {
         const x = chosen(); asked = '-'; drawNeeds();
-        replace(more, x ? [check('reviewed', 'reviewed', t('climate.epd.reviewed')), epd.review ? h('p', { class: 'dm-help dm-small', text: t('epd.lay.review', { type: epd.review }) }) : null, impact.unitProperty(s.model.schema) && x.ids.length ? check('whole', 'whole', t('epd.lay.whole')) : null, x.kind === 'material' && x.mixed.length ? h('div', { class: 'dm-stack-xs' }, check('shared', 'shared', t('epd.lay.shared', { n: x.mixed.length })), h('p', { class: 'dm-help dm-small', text: t('epd.lay.shared.help') })) : null] : null);
+        replace(more, x ? [epd.kind === 'generic' ? h('p', { class: 'dm-help dm-small', 'data-epd-generic': '', text: t('epd.lay.generic') }) : check('reviewed', 'reviewed', t('climate.epd.reviewed')), epd.review ? h('p', { class: 'dm-help dm-small', text: t('epd.lay.review', { type: epd.review }) }) : null, impact.unitProperty(s.model.schema) && x.ids.length ? check('whole', 'whole', t('epd.lay.whole')) : null, x.kind === 'material' && x.mixed.length ? h('div', { class: 'dm-stack-xs' }, check('shared', 'shared', t('epd.lay.shared', { n: x.mixed.length })), h('p', { class: 'dm-help dm-small', text: t('epd.lay.shared.help') })) : null] : null);
       }
       /** The fields for what is not known; they stay while the same things are asked for, so that a field keeps its focus. */
       function drawNeeds() {
@@ -88,7 +88,9 @@
         if (epds.expired(epd)) say('expired', { day: epd.valid }, 'dm-warn dm-small');
         if (Object.keys(later).length) say('later', { list: Object.entries(fits.LATER).filter(([, m]) => later[m] !== undefined).map(([k]) => k).join(', ') });
         say('leftout', {});
-        const why = out.perUnit === null ? 'value' : !s.reviewed ? 'review' : !s.as ? 'indicator' : s.basis && s.as !== 'GWP-total' ? 'basis' : !s.basis && (s.as === 'GWP-total' || out.perUnit < 0) ? 'uptake' : fit.needs.length ? 'unit' : '';
+        const generic = epd.kind === 'generic'; const raise = generic && declaration.othersCount() && out.perUnit !== null ? declaration.raiseOf({ generic, margin: epd.margin, perUnit: out.perUnit }) : 1;
+        if (raise > 1) say('raised', { value: number(/** @type {number} */ (out.perUnit) * raise), unit, n: base.i18n.formatNumber(epd.margin || 0) });
+        const why = out.perUnit === null ? 'value' : generic && !declaration.othersCount() ? 'generic' : !generic && !s.reviewed ? 'review' : !s.as ? 'indicator' : s.basis && s.as !== 'GWP-total' ? 'basis' : !s.basis && (s.as === 'GWP-total' || out.perUnit < 0) ? 'uptake' : fit.needs.length ? 'unit' : '';
         lines.push(h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: why ? 'warn' : 'ok', text: t(why ? 'climate.epd.why.' + why : 'climate.epd.counts'), 'data-epd-counts': why || 'ok' })));
         replace(result, lines);
       }

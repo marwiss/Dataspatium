@@ -218,8 +218,8 @@
         } catch (err) { results.push({ rule, failures: null, total, share: 0, sample: [], sampleColumns: [], ok: false, error: wordsOf(err) }); }
       }
       const summary = { rules: all.length, passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, ran: new Date().toISOString() };
-      // `quiet`: the rules are looked at beside another check (Kontrollera), which is no run to note in the history.
-      if (all.length && !options.quiet) await datasets.appendLog(handle, 'validate', { summary, results: results.map((r) => ({ rule: r.rule.id, text: describe(r.rule), failures: r.failures, ok: r.ok })) });
+      // `quiet`: the rules are looked at beside another check (Kontrollera), which is no run to note in the history. The note is no change of the data: it goes along with the next save.
+      if (all.length && !options.quiet) await datasets.appendLog(handle, 'validate', { summary, results: results.map((r) => ({ rule: r.rule.id, text: describe(r.rule), failures: r.failures, ok: r.ok })) }, true);
       return { results, summary, total };
     }
 

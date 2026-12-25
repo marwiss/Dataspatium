@@ -187,6 +187,7 @@
           if (changed.includes('pendingSource') && state.pendingSource && slots) { consumePendingSource(state); return; }
           if (changed.includes('pendingImportSource') && state.pendingImportSource && slots) { consumeRoute(state); return; }
           if (changed.includes('pendingFiles') && state.pendingFiles && slots) { consumeFiles(state); return; }
+          if (changed.includes('pendingLink') && state.pendingLink && slots) { void consumeLink(state); return; }
           if (!changed.includes('datasets') || !slots) return;
           if (source === examplesFor && examplesUi) examplesUi.render(slots.center);
         });
@@ -195,12 +196,13 @@
         reloadConnectors();
         render();
         if (store.get().pendingFiles) consumeFiles(store.get());
+        if (store.get().pendingLink) void consumeLink(store.get());
         services.importer.loadAhead();
       }
       /** The geodata portal is left: the next file is fetched from the same list, at the same place in it (J132). */
       function leaveGeoportal() { if (geoportalShown && slots) { geoportalTop = slots.center.scrollTop; geoportalUi.leave(); } geoportalShown = false; }
       function deactivate() {
-        leaveGeoportal();
+        leaveGeoportal(); if (linkCard) linkCard.stop();
         slots = null;
         freeThumbs();
         if (unsubConnectors) unsubConnectors();
@@ -262,6 +264,17 @@
         choose('file');
         if (wiz.step !== 'file') restart();
         void chooseFiles(files);
+      }
+      /** The card for a file that a link to the app names (ui/import/link-card), under Webbadress until it is fetched or closed. @type {any} */ let linkCard = null;
+      const leaveLink = () => { if (linkCard) { linkCard.stop(); linkCard = null; } };
+      async function consumeLink(state) {
+        const { query } = state.pendingLink; store.set({ pendingLink: null });
+        if (wiz.busy) { ui.toast.show(t('import.drop.busy'), { kind: 'info' }); return; }
+        if (!(await importersReady())) return;
+        leaveLink(); choose('url'); if (wiz.step !== 'file') restart();
+        linkCard = D.require('ui/import/link-card').create({ address: D.require('io/link-import').addressIn(query),
+          onFile: (url, file, license) => { leaveLink(); if (slots) { choose('url'); void useFetched(url, file, { config: false, license }); } }, onClose: () => { leaveLink(); render(); } });
+        render();
       }
       /** The presets the user has added; the other presets wait in the catalogue of open APIs. */
       let addedPresets = new Set();
@@ -349,7 +362,7 @@
       function choose(id) {
         if (id !== 'geoportal') leaveGeoportal();
         const other = source !== id;
-        source = id;
+        source = id; if (other) leaveLink();
         // What went wrong with one source says nothing about the next.
         // The same source pressed again starts over: the card of a DWG waits only for the one who comes back from the bridge.
         if (other) { wiz.error = ''; wiz.hidden = ''; } else wiz.dwg = null;
@@ -679,7 +692,7 @@
             if (urlImport.configFormat(text) || /\.ipynb$/i.test(file.name)) { await addConfig(text, file.name); wiz.busy = false; render(); return; }
           }
           fresh();
-          wiz.file = file; wiz.fetched = { url, file }; wiz.files = []; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined;
+          wiz.file = file; wiz.fetched = { url, file, license: options.license || null }; wiz.files = []; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined;
           wiz.busy = false;
           await runPreview();
           return;
@@ -742,6 +755,7 @@
       }
 
       function stepFile() {
+        if (source === 'url' && linkCard) return linkCard.el;
         if (source === 'url') {
           const input = /** @type {any} */ (h('dm-input', { type: 'url', label: t('import.url.label'), placeholder: 'https://', value: typed.url || wiz.url || '' }));
           input.addEventListener('input', () => { typed.url = input.value; });
@@ -1614,13 +1628,14 @@
       /**
        * A dataset fetched from an address remembers it (`source.url`), and a GitHub file its repository, branch, path and blob,
        * so that a proposal on GitHub goes to the same file and merges against what was fetched. Its import has succeeded either way.
-       * @param {string} id @param {{url: string, file: File}} fetched
+       * The licence that a link's host told goes into the description. @param {string} id @param {{url: string, file: File, license?: {name: string, url: string}|null}} fetched
        */
       async function rememberAddress(id, fetched) {
         try {
           const add = await D.require('io/url-import').sourceOf(fetched.url, new Uint8Array(await fetched.file.arrayBuffer()));
           const meta = await services.datasets.get(id);
-          await services.datasets.updateMeta(id, { source: Object.assign({}, (meta && meta.source) || {}, add) });
+          const l = fetched.license; const said = l ? `${t('api.license')}: ${l.name}${l.url ? ` (${l.url})` : ''}` : '';
+          await services.datasets.updateMeta(id, Object.assign({ source: Object.assign({}, (meta && meta.source) || {}, add, l ? { license: l.name } : {}) }, said ? { description: [meta && meta.description, said].filter(Boolean).join('\n') } : {}));
         } catch (err) { D.log('import', 'the address not remembered', err); }
       }
       async function runImport() {
