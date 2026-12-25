@@ -20,13 +20,18 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <b>Norsk nynorsk</b> · <a href="../fi/README.md">Suomi</a> · <a href="../is/README.md">Íslenska</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../de/README.md">Deutsch</a>
+  <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <b>Norsk nynorsk</b> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
+</p>
+
+<p align="center">
+  Fleire repo om IFC:<br>
+  <a href="https://github.com/marwiss/Dataregium">Dataregium</a> · <b>Dataspatium</b> · <a href="https://github.com/marwiss/IFC-3Way-Merge">IFC-3Way-Merge</a> · <a href="https://github.com/marwiss/IFC-DB">IFC-DB</a> · <a href="https://github.com/marwiss/IFC-Examples">IFC-Examples</a> · <a href="https://github.com/marwiss/IFC-Model-Ops">IFC-Model-Ops</a> · <a href="https://github.com/marwiss/IFC-Schema-Viewer">IFC-Schema-Viewer</a>
 </p>
 
 **Opne ein tabell, ein plan eller ein IFC-modell i den vanlege nettlesaren din. Teikn, kontroller, analyser og del.** Alt skjer på di
 eiga datamaskin, og appen spør før han bruker internett.
 
-![Ein føderert bygningsmodell i 3D: huset, vegen, brua og terrenget i ti samankopla IFC-filer](../images/readme-en-modell.png)
+![Ein føderert bygningsmodell i 3D: huset, vegen, brua og terrenget i ti samankopla IFC-filer](../images/readme-sv-modell.png)
 
 ## Kva du kan gjere
 
@@ -39,7 +44,7 @@ eiga datamaskin, og appen spør før han bruker internett.
 
 | Detaljplan | Kart |
 |---|---|
-| ![Ein detaljplan med bustader, skule, gate og park](../images/readme-en-plan.png) | ![Folketal per län som kart](../images/readme-en-karta.png) |
+| ![Ein detaljplan med bustader, skule, gate og park](../images/readme-sv-plan.png) | ![Folketal per län som kart](../images/readme-sv-karta.png) |
 
 ## Kom i gang
 

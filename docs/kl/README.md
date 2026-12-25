@@ -20,7 +20,12 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../is/README.md">Íslenska</a> · <a href="../fo/README.md">Føroyskt</a> · <b>Kalaallisut</b> · <a href="../de/README.md">Deutsch</a>
+  <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <b>Kalaallisut</b> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
+</p>
+
+<p align="center">
+  Repositoryt allat IFC pillugu:<br>
+  <a href="https://github.com/marwiss/Dataregium">Dataregium</a> · <b>Dataspatium</b> · <a href="https://github.com/marwiss/IFC-3Way-Merge">IFC-3Way-Merge</a> · <a href="https://github.com/marwiss/IFC-DB">IFC-DB</a> · <a href="https://github.com/marwiss/IFC-Examples">IFC-Examples</a> · <a href="https://github.com/marwiss/IFC-Model-Ops">IFC-Model-Ops</a> · <a href="https://github.com/marwiss/IFC-Schema-Viewer">IFC-Schema-Viewer</a>
 </p>
 
 > **Missingersuut.** Una nutserneq qarasaasiamik suliaavoq, kalaallisullu oqaasilimmit suli misissorneqarnikuunngilaq.
@@ -31,7 +36,7 @@
 **Tabeli, pilersaarut imaluunniit IFC-model browserinni ammaruk. Titartaagit, misissuigit, avitseqatigiigillu.** Suut tamarmik
 qarasaasianni nammineq pisarput, appillu internetti atortinnagu aperisarpoq.
 
-![Illup ilusiliaa 3D-mi: illu, aqqusineq, ikaartarfik nunalu IFC-filini qulini](../images/readme-en-modell.png)
+![Illup ilusiliaa 3D-mi: illu, aqqusineq, ikaartarfik nunalu IFC-filini qulini](../images/readme-sv-modell.png)
 
 ## Suut sapinngilatit
 
@@ -44,7 +49,7 @@ qarasaasianni nammineq pisarput, appillu internetti atortinnagu aperisarpoq.
 
 | Detaljplan (Sverige) | Nunap assinga |
 |---|---|
-| ![Detaljplan: inissiat, atuarfik, aqqusineq parkilu](../images/readme-en-plan.png) | ![Innuttaasut amerlassusaat nunap assingani](../images/readme-en-karta.png) |
+| ![Detaljplan: inissiat, atuarfik, aqqusineq parkilu](../images/readme-sv-plan.png) | ![Innuttaasut amerlassusaat nunap assingani](../images/readme-sv-karta.png) |
 
 ## Aallartigit
 
