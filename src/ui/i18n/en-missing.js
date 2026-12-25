@@ -11581,6 +11581,7 @@
     'commands.err.args': 'Wrong arguments for {name}: {detail}',
     'commands.err.approval': 'The command {name} {name|change|changes} the app and must be approved first.',
     'commands.err.refused': 'The command {name} was not approved and did not run.',
+    'commands.err.review': 'The review of personal data was cancelled, so nothing was sent.',
     'commands.err.cancelled': 'Cancelled before the command ran.',
     'commands.err.attended': 'The command {name} may have to ask you, so a flow at start does not run it. Run the flow by hand.',
     'commands.err.aborted': 'Cancelled while the command was running.',

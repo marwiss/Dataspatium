@@ -168,7 +168,8 @@ Program på datorn kan köra appens kommandon genom bryggan: samma kommandon som
 datamängder, åtgärder i Bearbeta, export, R, Python, flöden). Det är av vid varje start och kräver två steg: starta bryggan med
 `--allow-commands` (`-AllowCommands`) och slå på **Låt program på datorn styra appen via bryggan** under *Internetåtkomst* i Hantera,
 där du bekräftar en gång för sessionen. Kommandon som bara läser körs direkt; allt som ändrar något visas i en dialog med kommandot och
-dess argument och körs bara om du godkänner det. Statusraden visar en terminalikon medan styrningen är på.
+dess argument och körs bara om du godkänner det. Ett ärende eller en kommentar till en server går därefter genom granskningen före
+delning, om texten har personuppgifter. Statusraden visar en terminalikon medan styrningen är på.
 
 Kommandoraden `tools/dataspatium.py` (Python 3, standardbiblioteket) använder bryggans adress och token (`--bridge` och `--token`, eller
 `DATASPATIUM_BRIDGE` och `DATASPATIUM_TOKEN`):

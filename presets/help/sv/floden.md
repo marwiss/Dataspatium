@@ -35,7 +35,9 @@ Kommandona som bara läser är `list_datasets`, `describe_dataset`, `read_rows`,
 Fler kommandon (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` och `make_document` gör diagram, kartor och
 dokument från grunden (dokumentet blir en fil som hämtas som andra); `list_cde_sources`, `cde_projects`, `cde_topics` och `cde_files` läser
 från en OpenCDE-källa som är inloggad under Inhämta, och `cde_create_topic`, `cde_comment` och `cde_fetch_file` skriver ärenden,
-kommentarer och hämtar filer efter godkännande. Grafer redigeras med `apply_operation` och åtgärderna `graph_add_node`,
+kommentarer och hämtar filer. Det som `cde_create_topic` och `cde_comment` skriver går först genom
+[granskningen före delning](dela.md#granskning-före-delning): finns där e-postadresser, telefonnummer eller identitetsnummer frågar appen om
+de ska maskeras, också i ett flöde som du kör för hand, och Avbryt skickar inget. Grafer redigeras med `apply_operation` och åtgärderna `graph_add_node`,
 `graph_set_node`, `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` och `graph_merge_nodes`.
 Byggnadsmodeller läses med `model_operations`, `query_model` och `check_model_changes` och ändras med `change_model`, med
 modelleringens operationer (se [Styra appen utifrån](kallor.md#styra-appen-utifrån)); ett flöde vid start ändrar aldrig en modell.

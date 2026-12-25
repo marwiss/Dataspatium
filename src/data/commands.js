@@ -133,10 +133,12 @@
       /**
        * Adds a command. `attended`: it may have to ask the person (signing in, a consent of its own), so a flow at start never
        * runs it. The run's ctx says `unattended` for a flow at start; whatever the command fetches then gets `ask: false`.
-       * @param {{name: string, writes: boolean, description: string, parameters: any, attended?: boolean, run: (args: any, ctx: any) => Promise<any>}} cmd
+       * `sends`: words of its arguments leave the app, so it runs them through the review before sharing (`reviewed`) and must be attended.
+       * @param {{name: string, writes: boolean, description: string, parameters: any, attended?: boolean, sends?: boolean, run: (args: any, ctx: any) => Promise<any>}} cmd
        */
       function define(cmd) {
         if (!/^[a-z][a-z0-9_]*$/.test(cmd.name)) throw new Error('A command name is snake_case: ' + cmd.name);
+        if (cmd.sends && !(cmd.writes && cmd.attended)) throw new Error('A command that sends must be writing and attended: ' + cmd.name);
         registry.set(cmd.name, cmd);
         return cmd;
       }
@@ -203,7 +205,7 @@
           return { ok: true, result: result === undefined ? null : JSON.parse(JSON.stringify(result)) };
         } catch (err) {
           console.error('[commands] ' + cmd.name, err);
-          return { ok: false, error: D.require('data/query').words(err) };
+          return Object.assign({ ok: false, error: D.require('data/query').words(err) }, err && err.refused ? { refused: true } : {});
         }
       }
 
@@ -582,8 +584,8 @@
       const COUNT = { field: null, type: 'quantitative', aggregate: 'count', bin: false, timeUnit: '', sort: '', title: '', format: '' };
       define({
         name: 'create_chart', writes: true,
-        description: `Makes and saves a chart of a dataset in the chart builder (Vega-Lite): type one of ${CHART_TYPES.join(', ')}; x and y are column names (y null counts the rows for bar, barh, histogram and pie), color a column that gives one series per value or null, aggregate sum, mean, min, max, count or none for y (null: the type's own). Answers the chart's id; the person finds it under Visualisera.`,
-        parameters: S.obj({ dataset: DATASET, name: S.str('the chart\'s name'), type: S.str('the chart type'), x: S.str('the column on the x axis'), y: S.strOrNull('the column on the y axis, or null to count rows'), color: S.strOrNull('the column that colours the series, or null'), aggregate: S.strOrNull('the aggregate for y, or null') }),
+        description: `Makes and saves a chart of a dataset in the chart builder (Vega-Lite): type one of ${CHART_TYPES.join(', ')}; x and y are column names (y null counts the rows for bar, barh, histogram and pie), color a column that gives one series per value or null, aggregate sum, mean, median, min, max, count, distinct or none for y (null: the type's own). Answers the chart's id; the person finds it under Visualisera.`,
+        parameters: S.obj({ dataset: DATASET, name: S.str('the chart\'s name'), type: S.oneOf(CHART_TYPES, 'the chart type'), x: S.str('the column on the x axis'), y: S.strOrNull('the column on the y axis, or null to count rows'), color: S.strOrNull('the column that colours the series, or null'), aggregate: S.strOrNull('the aggregate for y, or null') }),
         async run(a) {
           const d = await dataset(a.dataset);
           const type = String(a.type || '');
@@ -609,7 +611,7 @@
       define({
         name: 'create_map', writes: true,
         description: 'Makes and saves a map chart with one layer from a dataset that has geometry or coordinates; basemap none or osm (OpenStreetMap, drawn after the person\'s consent). Answers the chart\'s id.',
-        parameters: S.obj({ dataset: DATASET, name: S.str('the map\'s name'), basemap: S.strOrNull('none or osm') }),
+        parameters: S.obj({ dataset: DATASET, name: S.str('the map\'s name'), basemap: S.strOrNull('none (also null) or osm') }),
         async run(a) {
           const d = await dataset(a.dataset);
           const leaflet = D.require('viz/leaflet');
@@ -648,8 +650,8 @@
       });
       define({
         name: 'make_document', writes: true,
-        description: 'Renders a document template (by id or exact name) with a dataset into a file: format docx, pdf, html or md. The file stays in the app until the person fetches it (list_files). Answers the file\'s name.',
-        parameters: S.obj({ document: S.str('the template\'s id or exact name'), dataset: DATASET, format: S.str('docx, pdf, html or md') }),
+        description: 'Renders a document template (by id or exact name) with a dataset into a file: format docx, pdf, html, md, or tex (LaTeX with its pictures, in a ZIP). The file stays in the app until the person fetches it (list_files). Answers the file\'s name.',
+        parameters: S.obj({ document: S.str('the template\'s id or exact name'), dataset: DATASET, format: S.oneOf(['docx', 'pdf', 'html', 'md', 'tex'], 'file format') }),
         async run(a, ctx = {}) {
           const doc = await item('documents', a.document, 'document');
           const d = await dataset(a.dataset);
@@ -684,6 +686,20 @@
         throw new Error(t(named.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('commands.what.' + what), ref: String(ref) }));
       };
       const cdeProject = async (opencde, connector, ref) => one(await opencde.projects(connector), ref, (p) => p.project_id, (p) => p.name, 'project');
+      /**
+       * The words a command writes to a server, through the review of personal data that the issues panel uses (ui/share/issue-review):
+       * masked unless the person keeps them, whoever asked for the command. Cancelled there or stopped meanwhile, nothing is sent.
+       * @param {Record<string, any>} given the texts by field; empty ones are left out @param {any} connector @param {any} project @param {any} ctx
+       * @returns {Promise<{texts: Record<string, string>, changed: string[]}>} changed: the fields the review changed
+       */
+      async function reviewed(given, connector, project, ctx) {
+        const texts = Object.fromEntries(Object.entries(given).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
+        const out = await D.require('ui/share/issue-review').issue(null, { texts, server: connector.name, project: project.name });
+        if (ctx && ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+        if (!out) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
+        return { texts: out.texts, changed: Object.keys(texts).filter((k) => out.texts[k] !== texts[k]) };
+      }
+      const SENT = ' The texts go through the review of personal data first: the person may have e-mail addresses, phone and identity numbers masked, and changed_in_review then names the fields.';
       const SOURCE = S.str('the OpenCDE source\'s id or name (list_cde_sources); it must be signed in under Inhämta');
       const PROJECT = S.str('the project\'s id or exact name (cde_projects)');
       define({
@@ -710,31 +726,28 @@
         },
       });
       define({
-        name: 'cde_create_topic', attended: true, writes: true,
-        description: 'Creates a BCF topic (issue) in a project: a title, and optionally a description, a status, a priority and a type among the values the server allows. Answers the topic\'s guid and number.',
+        name: 'cde_create_topic', attended: true, sends: true, writes: true,
+        description: 'Creates a BCF topic (issue) in a project: a title, and optionally a description, a status, a priority and a type among the values the server allows. Answers the topic\'s guid and number.' + SENT,
         parameters: S.obj({ source: SOURCE, project: PROJECT, title: S.str('the title'), description: S.strOrNull('the description'), status: S.strOrNull('topic_status'), priority: S.strOrNull('priority'), type: S.strOrNull('topic_type') }),
-        async run(a) {
+        async run(a, ctx = {}) {
           const { opencde, connector } = await cde(a.source, 'cmd:cde_create_topic');
           const p = await cdeProject(opencde, connector, a.project);
-          const body = { title: String(a.title || '') };
-          if (a.description) body.description = String(a.description);
-          if (a.status) body.topic_status = String(a.status);
-          if (a.priority) body.priority = String(a.priority);
-          if (a.type) body.topic_type = String(a.type);
-          const topic = await opencde.createTopic(connector, p.project_id, body);
-          return { guid: topic.guid, number: topic.server_assigned_id || null, title: topic.title };
+          const { texts, changed } = await reviewed({ title: a.title, description: a.description, topic_status: a.status, priority: a.priority, topic_type: a.type }, connector, p, ctx);
+          const topic = await opencde.createTopic(connector, p.project_id, Object.assign({ title: '' }, texts));
+          return Object.assign({ guid: topic.guid, number: topic.server_assigned_id || null, title: topic.title }, changed.length ? { changed_in_review: changed } : {});
         },
       });
       define({
-        name: 'cde_comment', attended: true, writes: true,
-        description: 'Adds a comment to a BCF topic (by guid or exact title) in a project. Answers the comment\'s guid.',
+        name: 'cde_comment', attended: true, sends: true, writes: true,
+        description: 'Adds a comment to a BCF topic (by guid or exact title) in a project. Answers the comment\'s guid.' + SENT,
         parameters: S.obj({ source: SOURCE, project: PROJECT, topic: S.str('the topic\'s guid or exact title'), comment: S.str('the comment') }),
-        async run(a) {
+        async run(a, ctx = {}) {
           const { opencde, connector } = await cde(a.source, 'cmd:cde_comment');
           const p = await cdeProject(opencde, connector, a.project);
           const tp = one(await opencde.allTopics(connector, p.project_id), a.topic, (x) => x.guid, (x) => x.title, 'topic');
-          const c = await opencde.createComment(connector, p.project_id, tp.guid, { comment: String(a.comment || '') });
-          return { guid: c.guid, topic: tp.guid };
+          const { texts, changed } = await reviewed({ comment: a.comment }, connector, p, ctx);
+          const c = await opencde.createComment(connector, p.project_id, tp.guid, { comment: texts.comment || '' });
+          return Object.assign({ guid: c.guid, topic: tp.guid }, changed.length ? { changed_in_review: changed } : {});
         },
       });
       define({

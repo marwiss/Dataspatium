@@ -112,6 +112,64 @@
     return 'ok';
   });
 
+  test('commands: what a command writes to a CDE goes through the review of personal data, whoever asks for it', async (assert) => {
+    const overlays = D.require('ui/overlays'); const flows = D.require('data/flows');
+    const connector = { id: 'cde-review-test', name: 'Granskningsserver', baseUrl: 'https://cde.example.test/', family: { type: 'opencde' }, endpoints: [], auth: { type: 'none' } };
+    const kept = { list: connectors.list, open: overlays.dialog.open }; const stubbed = {}; const calls = [];
+    const stub = (name, fn) => { stubbed[name] = opencde[name]; opencde[name] = fn; };
+    connectors.list = async (...args) => (await kept.list.apply(connectors, args)).concat([connector]);
+    let shown = 0; let answer = async (/** @type {any} */ _body) => true;
+    overlays.dialog.open = async (o) => { if (!o.body.matches('[data-review-issue]')) throw new Error('another dialog'); shown++; return answer(o.body); };
+    try {
+      stub('signedIn', (c) => c.id === connector.id);
+      stub('projects', async () => { calls.push('projects'); return [{ project_id: 'p1', name: 'Bygglov' }]; });
+      stub('allTopics', async () => [{ guid: 'g1', title: 'Spricka' }]);
+      stub('createTopic', async (_c, _p, body) => { calls.push(body); return Object.assign({ guid: 'g2' }, body); });
+      stub('createComment', async (_c, _p, _g, body) => { calls.push(body); return { guid: 'c1' }; });
+      const sent = () => calls.filter((x) => x !== 'projects');
+      const at = { source: connector.name, project: 'p1' };
+      const topic = Object.assign({ title: 'Fukt', description: 'Ring 070-123 45 67', status: 'Open', priority: null, type: null }, at);
+      const comment = Object.assign({ topic: 'g1', comment: 'Skriv till nagon@example.test' }, at);
+      // The bridge, MCP and the assistant: approved, then reviewed; masked unless the person keeps it, and the answer says so.
+      let out = await commands.run('cde_create_topic', topic, { approve: yes });
+      assert.ok(out.ok && shown === 1, JSON.stringify(out));
+      assert.ok(sent()[0].title === 'Fukt' && sent()[0].topic_status === 'Open' && sent()[0].description.includes('[***]') && !sent()[0].description.includes('070'), JSON.stringify(sent()[0]));
+      assert.deepEqual(out.result.changed_in_review, ['description']);
+      answer = async (body) => { const sel = body.querySelector('[data-review-issue-texts]'); sel.value = 'keep'; sel.dispatchEvent(new Event('change')); return true; };
+      out = await commands.run('cde_comment', comment, { approve: yes });
+      assert.ok(out.ok && sent()[1].comment === comment.comment && !out.result.changed_in_review, JSON.stringify(out));
+      // Cancelled in the review, or stopped by the program while it is open: nothing is sent.
+      answer = async () => false;
+      out = await commands.run('cde_comment', comment, { approve: yes });
+      assert.ok(!out.ok && out.refused && out.error === t('commands.err.review'), JSON.stringify(out));
+      const stop = new AbortController(); answer = async () => { stop.abort(); return true; };
+      out = await commands.run('cde_comment', comment, { approve: yes, signal: stop.signal });
+      assert.ok(!out.ok && out.error === t('commands.err.cancelled'), JSON.stringify(out));
+      assert.equal(sent().length, 2);
+      // A flow run by hand, whose steps are not approved one by one, is reviewed too; one that nobody watches is refused before the net.
+      answer = async () => true; shown = 0;
+      const flow = Object.assign(flows.blank('Granskas'), { id: 'flow_review_test', steps: [{ type: 'command', params: { command: 'cde_comment', args: comment } }] });
+      const ran = await flows.run(flow, {});
+      assert.ok(ran.ok && shown === 1 && sent()[2].comment.includes('[***]'), JSON.stringify(ran));
+      const before = calls.length; shown = 0;
+      for (const [name, args] of [['cde_create_topic', topic], ['cde_comment', comment]]) {
+        out = await commands.run(name, args, { trusted: true, unattended: true });
+        assert.ok(!out.ok && out.error === t('commands.err.attended', { name }), JSON.stringify(out));
+      }
+      assert.deepEqual([calls.length, shown], [before, 0]);
+      // Nothing personal: no question.
+      out = await commands.run('cde_comment', Object.assign({}, comment, { comment: 'Åtgärdat' }), { approve: yes });
+      assert.ok(out.ok && shown === 0);
+      // Every command that sends is marked, and one that is not attended cannot be defined.
+      assert.deepEqual(commands.list({ all: true }).map((c) => c.name).filter((n) => commands.get(n).sends), ['cde_create_topic', 'cde_comment']);
+      let refused = ''; try { commands.define({ name: 'send_test', writes: true, sends: true, description: '', parameters: {}, run: async () => null }); } catch (err) { refused = err.message; }
+      assert.ok(/attended/.test(refused) && !commands.get('send_test'), 'a command that sends must be attended');
+    } finally {
+      for (const [name, fn] of Object.entries(stubbed)) opencde[name] = fn;
+      connectors.list = kept.list; overlays.dialog.open = kept.open;
+    }
+  });
+
   test('commands: the modelling operations for programs on the computer: the catalogue, local reads, steps checked without change, and a change applied as an undoable change set after approval and a clean preview (PLAN AE)', async (assert) => {
     const recipes = D.require('data/recipes');
     const ifcOps = D.require('data/ifc-ops');
