@@ -19,10 +19,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures', 'data/commands-underlays', 'data/commands-sheets', 'data/commands-issues'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands, underlayCommands, sheetCommands, issueCommands) => {
       const t = (k, p) => D.t(k, p);
-      const MAX_ROWS = 200;
+      const MAX_ROWS = 200; const MAX_PARTS = 500;
       const MAX_TEXT = 8000;
       const MAX_FILES = 50;
       /** @type {Map<string, any>} */ const registry = new Map();
@@ -850,6 +850,18 @@
         },
       });
       define({
+        name: 'cde_read_topic',
+        async run(a) {
+          const { opencde, connector } = await cde(a.source, 'cmd:cde_read_topic'); const p = await cdeProject(opencde, connector, a.project);
+          const tp = one(await opencde.allTopics(connector, p.project_id), a.topic, (x) => x.guid, (x) => x.title, 'topic'); const list = [Object.assign({}, tp, { title: tp.title || '' })];
+          const [said, about] = await Promise.all([opencde.fetchComments(connector, p.project_id, list), opencde.fetchComponents(connector, p.project_id, list)]);
+          const rows = (tb) => tb.rows.map((r) => Object.fromEntries(tb.columns.map((c, i) => [c, r[i] === undefined ? null : r[i]]))); const comments = rows(said); const parts = rows(about).filter((x) => x.ifc_guid);
+          return { topic: tp, comments: comments.slice(0, MAX_ROWS).map((c) => ({ guid: c.guid, author: c.author, date: c.date, comment: c.comment || '', viewpoint: c.viewpoint_guid })),
+            elements: parts.slice(0, MAX_PARTS).map((x) => ({ guid: x.ifc_guid, role: x.role, color: x.color, viewpoint: x.viewpoint_guid })),
+            viewpoints: new Set(parts.map((x) => x.viewpoint_guid)).size, truncated: comments.length > MAX_ROWS || parts.length > MAX_PARTS };
+        },
+      });
+      define({
         name: 'cde_create_topic',
         async run(a, ctx = {}) {
           const { opencde, connector } = await cde(a.source, 'cmd:cde_create_topic');
@@ -917,6 +929,8 @@
       sharedCommands.add({ define, dataset, modelDataset });
       // A drawing under a model and the parts read out of it (data/commands-underlays).
       underlayCommands.add({ define, dataset, modelDataset });
+      // The issues kept in the app (data/commands-issues).
+      issueCommands.add({ define, dataset, modelDataset });
       // The model's sheets and their title block (data/commands-sheets).
       sheetCommands.add({ define, dataset, modelDataset, keep, origin: commandFiles.origin });
       // A flow and a dashboard from scratch (data/commands-flows).

@@ -134,13 +134,13 @@
     const createBeside = (meta, kind, tb) => datasets.create({ name: `${meta.name}: ${t('opencde.kind.' + kind)}`, columns: tb.columns.map((c) => ({ name: c, type: 'text' })), rows: tb.rows, source: meta.source });
 
     /**
-     * Take the file in as `plan` says. Each dataset that changes is first kept as a version. @param {any} p of plan @returns {Promise<any>} the dataset of topics
+     * Take the file in as `plan` says. Each dataset that changes is first kept as a version, named by `p.label` when there is one. @param {any} p of plan @returns {Promise<any>} the dataset of topics
      */
     async function apply(p) {
       const { meta, read } = p; const touched = new Set(p.fresh.concat(p.changed).map((x) => x.guid));
       const silent = p.topics.some((x) => Object.keys(x.take).length);
       if (!touched.size && !silent) return datasets.get(meta.id);
-      const label = t('bcf.merge.version', { date: i18n.formatDateTime(new Date().toISOString()) });
+      const label = p.label || t('bcf.merge.version', { date: i18n.formatDateTime(new Date().toISOString()) });
       const merged = await mergedFile(p.base, read);
       await datasets.snapshot(meta.id, label);
       const handle = await datasets.ensureOpen(meta.id);
@@ -179,6 +179,6 @@
       }
       return datasets.get(meta.id);
     }
-    return { find, plan, apply, createBeside, labelOf };
+    return { find, plan, apply, createBeside, labelOf, isTopics, beside, rowsIn, lastRead };
   });
 })();

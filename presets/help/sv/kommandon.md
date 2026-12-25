@@ -307,6 +307,112 @@ await dm_run("restore_version", dataset="Huset", version=2)
 dm_run("restore_version", dataset = "Huset", version = 2)
 ```
 
+### list_issues
+
+Listar ärendena i appen, med kommentarer och utpekade element.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text, får utelämnas): datamängden med ärenden: id eller exakt namn; null för alla.
+- `issue` (text, får utelämnas): bara det här: dess guid eller exakta titel; null för alla.
+- `status` (text, får utelämnas): bara de med den här statusen; null för alla.
+
+Svar: `datasets`, `issues`, `total`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_issues --args '{"status": "Open"}'
+```
+
+```python
+await dm_run("list_issues", status="Open")
+```
+
+```r
+dm_run("list_issues", status = "Open")
+```
+
+### create_issue
+
+Skapar ett ärende i appen, med element i en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text, får utelämnas): datamängden med ärenden som det läggs i: id eller exakt namn, från list_issues; null för en ny.
+- `name` (text, får utelämnas): vad en ny datamängd ska heta; null för Ärenden och modellens namn.
+- `title` (text): rubriken.
+- `description` (text, får utelämnas): vad det gäller; null för inget.
+- `type` (text, får utelämnas): ärendets slag, till exempel Issue, Request eller Clash; null för Issue.
+- `status` (text, får utelämnas): statusen, null för Open; en som säger godkänt är personens egen att sätta och nekas.
+- `priority` (text, får utelämnas): prioriteten; null för ingen.
+- `assigned_to` (text, får utelämnas): vem som ska ta hand om det, som projektet skriver det; null för ingen.
+- `due_date` (text, får utelämnas): dagen det ska vara klart, som 2026-12-31; null för ingen.
+- `labels` (text, får utelämnas): etiketter med komman emellan; null för inga.
+- `comment` (text, får utelämnas): en första kommentar; null för ingen.
+- `model` (text, får utelämnas): modellen som elementen finns i: datamängdens id eller exakta namn; null utan element.
+- `elements` (lista, får utelämnas): GlobalId för modellens element som det pekar ut; de får en kamera mot sig. null för inga.
+- `author` (text, får utelämnas): vem som skriver det, som personen anger; null för Dataspatium.
+
+Svar: `dataset`, `issue`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_issue --args '{"title": "Dörren saknar brandklass", "model": "Huset", "elements": ["1hqIFTRjfV6AWq_bMtnZwI"], "priority": "High"}'
+```
+
+```python
+await dm_run("create_issue", title="Dörren saknar brandklass", model="Huset", elements=["1hqIFTRjfV6AWq_bMtnZwI"], priority="High")
+```
+
+```r
+dm_run("create_issue", title = "Dörren saknar brandklass", model = "Huset", elements = list("1hqIFTRjfV6AWq_bMtnZwI"), priority = "High")
+```
+
+### change_issue
+
+Ändrar eller kommenterar ett ärende i appen.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängden med ärenden: id eller exakt namn, från list_issues.
+- `issue` (text): ärendet: dess guid eller exakta titel.
+- `title` (text, får utelämnas): titeln; null låter den vara.
+- `description` (text, får utelämnas): vad det gäller; null låter det vara, tomt tar bort det.
+- `type` (text, får utelämnas): ärendets slag, till exempel Issue, Request eller Clash; null låter det vara, tomt tar bort det.
+- `status` (text, får utelämnas): statusen; en som säger godkänt är personens egen att sätta och nekas; null låter den vara.
+- `priority` (text, får utelämnas): prioriteten; null låter den vara, tomt tar bort den.
+- `assigned_to` (text, får utelämnas): vem som ska ta hand om det, som projektet skriver det; null låter det vara, tomt tar bort det.
+- `due_date` (text, får utelämnas): dagen det ska vara klart, som 2026-12-31; null låter den vara, tomt tar bort den.
+- `labels` (text, får utelämnas): etiketter med komman emellan; null låter dem vara, tomt tar bort dem.
+- `comment` (text, får utelämnas): en kommentar att lägga till; null för ingen.
+- `model` (text, får utelämnas): modellen som elementen finns i: datamängdens id eller exakta namn; null utan element.
+- `elements` (lista, får utelämnas): GlobalId för fler element som det pekar ut; null för inga.
+- `author` (text, får utelämnas): vem som skriver det, som personen anger; null för Dataspatium.
+
+Svar: `dataset`, `changed`, `issue`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_issue --args '{"dataset": "Ärenden Huset", "issue": "Dörren saknar brandklass", "status": "Closed", "comment": "Åtgärdat"}'
+```
+
+```python
+await dm_run("change_issue", dataset="Ärenden Huset", issue="Dörren saknar brandklass", status="Closed", comment="Åtgärdat")
+```
+
+```r
+dm_run("change_issue", dataset = "Ärenden Huset", issue = "Dörren saknar brandklass", status = "Closed", comment = "Åtgärdat")
+```
+
 ### compare_saved_version
 
 Jämför en datamängd med en sparad version av den.
@@ -2578,6 +2684,34 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_read_topic
+
+Läser ett ärende på servern, med kommentarer och utpekade element.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `source` (text): OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta.
+- `project` (text): projektets id eller exakta namn (cde_list_projects).
+- `topic` (text): ärendets guid eller exakta rubrik.
+
+Svar: `topic`, `comments`, `elements`, `viewpoints`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_read_topic --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren"}'
+```
+
+```python
+await dm_run("cde_read_topic", source="Dataregium", project="Bygglov", topic="Fukt i källaren")
+```
+
+```r
+dm_run("cde_read_topic", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren")
 ```
 
 ### cde_create_topic

@@ -307,6 +307,112 @@ await dm_run("restore_version", dataset="Huset", version=2)
 dm_run("restore_version", dataset = "Huset", version = 2)
 ```
 
+### list_issues
+
+Lists the issues in the app, with comments and the elements they point at.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): the issues' dataset: id or exact name; null for all.
+- `issue` (text, may be left out): only this one: its guid or exact title; null for all.
+- `status` (text, may be left out): only those with this status; null for all.
+
+Answer: `datasets`, `issues`, `total`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_issues --args '{"status": "Open"}'
+```
+
+```python
+await dm_run("list_issues", status="Open")
+```
+
+```r
+dm_run("list_issues", status = "Open")
+```
+
+### create_issue
+
+Makes an issue in the app, with elements of a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text, may be left out): the dataset of issues it goes into: id or exact name, from list_issues; null for a new one.
+- `name` (text, may be left out): what a new dataset is called; null for Issues and the model's name.
+- `title` (text): the title.
+- `description` (text, may be left out): what it is about; null for none.
+- `type` (text, may be left out): the kind of issue, such as Issue, Request or Clash; null for Issue.
+- `status` (text, may be left out): the status, null for Open; one that says approved is the person's own to give and is refused.
+- `priority` (text, may be left out): the priority; null for none.
+- `assigned_to` (text, may be left out): who is to see to it, as the project writes it; null for nobody.
+- `due_date` (text, may be left out): the day it is to be done, as 2026-12-31; null for none.
+- `labels` (text, may be left out): labels with commas between; null for none.
+- `comment` (text, may be left out): a first comment; null for none.
+- `model` (text, may be left out): the model the elements are in: dataset id or exact name; null without elements.
+- `elements` (list, may be left out): GlobalId of the model's elements it points at; they get a camera towards them. null for none.
+- `author` (text, may be left out): who writes it, as the person says; null for Dataspatium.
+
+Answer: `dataset`, `issue`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_issue --args '{"title": "Dörren saknar brandklass", "model": "Huset", "elements": ["1hqIFTRjfV6AWq_bMtnZwI"], "priority": "High"}'
+```
+
+```python
+await dm_run("create_issue", title="Dörren saknar brandklass", model="Huset", elements=["1hqIFTRjfV6AWq_bMtnZwI"], priority="High")
+```
+
+```r
+dm_run("create_issue", title = "Dörren saknar brandklass", model = "Huset", elements = list("1hqIFTRjfV6AWq_bMtnZwI"), priority = "High")
+```
+
+### change_issue
+
+Changes or comments on an issue in the app.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the dataset of issues: id or exact name, from list_issues.
+- `issue` (text): the issue: its guid or exact title.
+- `title` (text, may be left out): the title; null leaves it.
+- `description` (text, may be left out): what it is about; null leaves it, empty takes it away.
+- `type` (text, may be left out): the kind of issue, such as Issue, Request or Clash; null leaves it, empty takes it away.
+- `status` (text, may be left out): the status; one that says approved is the person's own to give and is refused; null leaves it.
+- `priority` (text, may be left out): the priority; null leaves it, empty takes it away.
+- `assigned_to` (text, may be left out): who is to see to it, as the project writes it; null leaves it, empty takes it away.
+- `due_date` (text, may be left out): the day it is to be done, as 2026-12-31; null leaves it, empty takes it away.
+- `labels` (text, may be left out): labels with commas between; null leaves it, empty takes it away.
+- `comment` (text, may be left out): a comment to add; null for none.
+- `model` (text, may be left out): the model the elements are in: dataset id or exact name; null without elements.
+- `elements` (list, may be left out): GlobalId of more elements it points at; null for none.
+- `author` (text, may be left out): who writes it, as the person says; null for Dataspatium.
+
+Answer: `dataset`, `changed`, `issue`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_issue --args '{"dataset": "Ärenden Huset", "issue": "Dörren saknar brandklass", "status": "Closed", "comment": "Åtgärdat"}'
+```
+
+```python
+await dm_run("change_issue", dataset="Ärenden Huset", issue="Dörren saknar brandklass", status="Closed", comment="Åtgärdat")
+```
+
+```r
+dm_run("change_issue", dataset = "Ärenden Huset", issue = "Dörren saknar brandklass", status = "Closed", comment = "Åtgärdat")
+```
+
 ### compare_saved_version
 
 Compares a dataset with a saved version of it.
@@ -2578,6 +2684,34 @@ await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus
 
 ```r
 dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
+```
+
+### cde_read_topic
+
+Reads an issue on the server, with comments and the elements it points at.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
+- `project` (text): the project's id or exact name (cde_list_projects).
+- `topic` (text): the topic's guid or exact title.
+
+Answer: `topic`, `comments`, `elements`, `viewpoints`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_read_topic --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren"}'
+```
+
+```python
+await dm_run("cde_read_topic", source="Dataregium", project="Bygglov", topic="Fukt i källaren")
+```
+
+```r
+dm_run("cde_read_topic", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren")
 ```
 
 ### cde_create_topic

@@ -102,6 +102,11 @@
       assert.ok(files.ok && files.result.files[0].name === 'hus.ifc' && files.result.files[0].model === true && files.result.files[0].version === 2);
       const fetched = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'hus.ifc' }, trusted);
       assert.ok(fetched.ok && fetched.result.id === 'ds-x' && calls[2][0] === 'import' && calls[2][1] === 'p1', JSON.stringify(fetched));
+      stub('fetchComments', async (_c, projectId, list) => ({ columns: ['topic_guid', 'topic', 'guid', 'date', 'author', 'comment', 'viewpoint_guid'], rows: [[list[0].guid, list[0].title, 'c9', '2026-12-01T10:00:00Z', 'Granskaren', 'Se väggen', 'v1']] }));
+      stub('fetchComponents', async (_c, projectId, list) => ({ columns: ['topic', 'topic_guid', 'viewpoint_guid', 'role', 'ifc_guid', 'color'], rows: [[list[0].title, list[0].guid, 'v1', 'selection', '0Vagg', null], [list[0].title, list[0].guid, 'v1', 'coloring', '0Dorr', 'FF0000']] }));
+      const whole = await commands.run('cde_read_topic', { source: 'Kommandoserver', project: 'Bygglov', topic: 'spricka i vägg' });
+      assert.ok(whole.ok && whole.result.topic.guid === 'g1' && whole.result.comments[0].comment === 'Se väggen' && whole.result.viewpoints === 1 && !whole.result.truncated, JSON.stringify(whole));
+      assert.deepEqual(whole.result.elements.map((x) => [x.guid, x.role, x.color]), [['0Vagg', 'selection', null], ['0Dorr', 'coloring', 'FF0000']]);
       const missing = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'finns-inte.ifc' }, trusted);
       assert.ok(!missing.ok && missing.error === t('commands.err.missing', { what: t('commands.what.file'), ref: 'finns-inte.ifc' }));
       const noProject = await commands.run('cde_list_topics', { source: 'Kommandoserver', project: 'Okänt' });
