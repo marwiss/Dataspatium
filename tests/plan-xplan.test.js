@@ -70,6 +70,14 @@
     return 'ok';
   });
 
+  test('plan-xplan: on the map the plan\'s designations are written as they are, no index of the app\'s own and each value beside its word (P-2737)', async (assert) => {
+    const pg = D.require('data/plan-geometry'); const area = (id, more) => x('BP_BaugebietsTeilFlaeche', id, v('rechtscharakter', '1000') + `<xplan:position>${poly(id === 'a' ? 0 : 60, 0, 50, 50)}</xplan:position>` + v('flaechenschluss', 'true') + v('GFZ', '0.8') + v('GRZ', '0.4') + v('Z', '2') + v('besondereArtDerBaulNutzung', '1200') + v('bauweise', '1000') + more);
+    const { rows } = await readOf(file('6/0', plan() + area('a', '') + area('b', v('nutzungText', 'nur Wohngebäude'))));
+    const blocks = pg.labelBlocks(pg.featuresOf(rows, (p) => D.require('data/geo').wgs84ToSweref(p[0], p[1])).areas).map((b) => b.block).filter((b) => b.big);
+    assert.equal(blocks.length, 2); for (const b of blocks) assert.ok(b.big === 'WA' && ['GRZ 0,4', 'GFZ 0,8', 'II', 'o'].every((w) => b.rows.some((r) => r.split('  ').includes(w))) && b.rows.every((r) => r.split('  ').length <= 2), JSON.stringify(b));
+    return JSON.stringify(blocks[0]);
+  });
+
   test('plan-xplan: what does not bind stands apart, by the codes of the file\'s own version, and texts lie where they hold (P-2732)', async (assert) => {
     const by = rowsBy((await readOf(PLAN6)).rows);
     assert.deepEqual([by.ke.objekttyp, by.ke.kategori, by.ke.formulering], ['administrativ', 'Kennzeichnungen', 'Kennzeichnung: Boden mit umweltgefährdenden Stoffen belastet']);

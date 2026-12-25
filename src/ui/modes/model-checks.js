@@ -184,7 +184,19 @@
       }
 
       /** The line that says when the check shown was tried, and of which version. */
-      function drawLine() {
+      const drawLine = () => still(writeLine);
+      /**
+       * Safari does not keep what is read in its place when a line comes above it, as Edge and Firefox do (overflow-anchor): the lines shown when
+       * a check has just been kept pushed its last button out of the window (P-2760). There the panel is scrolled as far as the card moved.
+       * @param {() => void} write
+       */
+      function still(write) {
+        const card = /** @type {HTMLElement|null} */ (line.parentElement && rule.nextElementSibling); let box = card && card.parentElement;
+        while (box && !(box.scrollTop > 0)) box = box.parentElement;
+        const before = card && box ? card.getBoundingClientRect().top : 0; write();
+        if (card && box && /** @type {any} */ (getComputedStyle(box)).overflowAnchor !== 'auto') box.scrollTop += card.getBoundingClientRect().top - before;
+      }
+      function writeLine() {
         const x = keep.open ? stateOf(keep.open) : null;
         line.hidden = !x; line.textContent = x ? tried(x) : '';
         line.className = x && x.old ? 'dm-warn dm-xs' : 'dm-help dm-xs';

@@ -111,6 +111,22 @@
     return 'ok';
   }, 180000);
 
+  test('check list: a card\'s last button stays where it is when the lines over the card come, also without scroll anchoring as in Safari (P-2760)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const plain = document.createElement('style'); plain.textContent = '* { overflow-anchor: none !important; }'; document.head.append(plain);
+    try {
+      const ds = await model('Paketets hus'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      await waitFor(() => p.see('[data-check-row="permit"]'), 20000, 'the list'); step(p.root, 'permit'); await waitFor(() => p.see('[data-permit-run]'), 20000, 'the card');
+      const run = p.see('[data-permit-run]'); (run.querySelector('button') || run).click(); await waitFor(() => p.see('[data-permit-package]') && p.root.querySelector('[data-check-kept="permit"]')?.hidden === false, 60000, 'the answer, kept');
+      // As the moment before the answer is kept: the lines are not there yet, and the person has scrolled down to the last button.
+      const last = p.see('[data-permit-package]'); const lines = ['kept', 'rules'].map((k) => p.root.querySelector(`[data-check-${k}="permit"]`)); for (const l of lines) l.hidden = true; const high = () => lines.reduce((a, l) => a + l.offsetHeight, 0);
+      last.scrollIntoView({ block: 'center' }); let box = last.parentElement; while (box && !(box.scrollTop > 0)) box = box.parentElement; assert.ok(box, 'the panel is scrolled to the button'); const top = last.getBoundingClientRect().top;
+      await D.require('data/ifc-validation').record(ds.id, 'permit', { state: 'warn' }); await waitFor(() => high() > 10, 10000, 'the lines');
+      assert.ok(last.isConnected && Math.abs(last.getBoundingClientRect().top - top) <= 2, `the button went from ${top} to ${last.getBoundingClientRect().top} when ${high()} px came above it`);
+      return `${high()} px came above it`;
+    } finally { plain.remove(); await p.leave(); await clean(); }
+    return 'ok';
+  }, 120000);
+
   test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
     await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
     const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = ops.nativeReportOf; const told = []; let off = () => {};

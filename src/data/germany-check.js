@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/germany-check', ['data/plan-check', 'data/plan-xplan', 'data/norway-check', 'data/rulesets'], (planCheck, xplan, norway, rulesets) => {
+  D.define('data/germany-check', ['data/plan-check', 'data/plan-xplan', 'data/norway-check', 'data/rulesets', 'data/georef'], (planCheck, xplan, norway, rulesets, georef) => {
     const HBO = rulesets.valuesOf('de-he-permit-hbo2025'); const USE = rulesets.valuesOf('de-area-baunvo');
     /** Metres, and the share of an area, within which a measure is too near its limit to say. */
     const TOL = 0.05;
@@ -211,7 +211,7 @@
               if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (building.area <= HBO.small.area && h && h.lo <= HBO.small.height + TOL) { status = 'unknown'; note = 'garage'; }
             }
           }
-          return { what: 'facade', status, value: h, limit: needs, note, extra: { bearing: x.bearing, distance: has ? has.distance : null, beside: has ? has.beside : '' } };
+          return { what: 'facade', status, value: h, limit: needs, note, extra: { bearing: georef.fromTrueNorth(x.bearing, x.from), distance: has ? has.distance : null, beside: has ? has.beside : '' } };
         });
         const nearest = near && !near.why ? Math.min(...near.facades.map((/** @type {any} */ x) => (x ? x.distance : Infinity))) : Infinity; const wing = !!near && !near.why && near.least !== null && near.least < nearest - 0.5;
         let status = lines.length ? worst(lines.map((/** @type {any} */ x) => x.status)) : 'unknown'; if (status === 'ok' && wing) status = 'unknown';
