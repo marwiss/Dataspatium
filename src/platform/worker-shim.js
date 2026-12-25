@@ -352,7 +352,10 @@ function dataspatiumWorkerShim(config, makeXHR) {
       };
       setTimeout(function () {
         if (typeof w.onerror !== 'function') return;
-        try { w.onerror.call(w, typeof ErrorEvent === 'function' ? new ErrorEvent('error', { message: text }) : { type: 'error', message: text }); }
+        // An Error that reads as the event: a handler may reject a promise with what it is given, and Python waits for ever for one
+        // rejected with anything but an Error (urllib3's wait_for_streaming_ready, P-2836).
+        var event = new Error(text); event.type = 'error'; event.preventDefault = function () {};
+        try { w.onerror.call(w, event); }
         catch (e) { /* the handler's own failure */ }
       }, 0);
       return w;

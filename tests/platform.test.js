@@ -283,7 +283,7 @@
         var echo = URL.createObjectURL(new Blob(['postMessage("started");'], { type: 'text/javascript' }));
         var w = new Worker(echo);
         w.onmessage = function () { out.workerAnswered = true; };
-        w.onerror = function (e) { out.workerError = e.message; };
+        w.onerror = function (e) { out.workerError = e.message; out.workerErrorIs = [e instanceof Error, e.type]; };
         w.postMessage('hi');
         out.workerNative = /\[native code\]/.test(String(Worker)) || /\[native code\]/.test(String(SharedWorker));
       }
@@ -465,6 +465,7 @@
     D.workers.provider('tests-net', { initial: async () => [{ name: 'tests-net/a.txt', kind: 'text', data: 'hej' }], net: async (url) => { asked.push('probe ' + url); return false; } });
     const probe = await askWorker({ namespace: 'tests-net', source: D.workers.functionSource(dataspatiumNetProbeWorker), net: 'fetch', netText: 'Ingen internet ({api}).' });
     assert.ok(probe.types.Worker === 'function' && probe.types.SharedWorker === 'function' && probe.workerNative === false, 'Worker and SharedWorker are stand-ins, not the native ones');
+    assert.deepEqual(probe.workerErrorIs, [true, 'error'], 'what the stand-in fails with is an Error that reads as the event, since Python waits for ever for a promise rejected with anything else (P-2836)');
     for (const k of Object.keys(probe.types)) if (k !== 'Worker' && k !== 'SharedWorker') assert.equal(probe.types[k], 'undefined', 'fetch: ' + k);
     for (const k of Object.keys(probe.under)) assert.ok(hiddenEverywhere(probe.under[k]), 'fetch: ' + k + ' on every level: ' + probe.under[k]);
     assert.equal(probe.navigator, 'string true true true', 'fetch: navigator is the frozen copy');
