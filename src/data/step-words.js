@@ -41,7 +41,7 @@
      */
     function details(command, args) {
       const now = today(command, args); command = now.name; const a = object(now.args); if (command !== 'apply_operation' || !a.operation) return null;
-      return Object.entries(object(a.params)).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([name, v]) => [known(`op.${a.operation}.${name}`) || known('op.param.' + name) || name, shown(v)]);
+      return Object.entries(object(a.params)).filter(([, v]) => v !== null && v !== undefined).map(([name, v]) => [known(`op.${a.operation}.${name}`) || known('op.param.' + name) || name, v === '' ? '""' : shown(v)]);
     }
     return { title, details };
   });

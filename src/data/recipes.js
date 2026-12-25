@@ -161,7 +161,7 @@
         case 'split_column': return D.t('recipe.split_column', { column: params.column, delimiter: params.delimiter });
         case 'pivot_longer': return D.t('recipe.pivot_longer', { cols });
         case 'pivot_wider': return D.t('recipe.pivot_wider', { names: params.names, values: params.values });
-        case 'sql': return `SQL: ${String(params.statement).slice(0, 80)}`;
+        case 'sql': { const sql = String(params.statement); return `SQL: ${sql.length > 80 ? sql.slice(0, 79) + '…' : sql}`; }
         case 'python_step': return D.t('recipe.python_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
         case 'r_step': return D.t('recipe.r_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
         case 'geo_centroid': return D.t('recipe.geo_centroid', { column: params.column, lon: params.lonName || 'lon', lat: params.latName || 'lat', n });

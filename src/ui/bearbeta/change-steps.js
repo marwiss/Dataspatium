@@ -22,6 +22,11 @@
       if (typeof app.table === 'string') out.push(h('dm-badge', { kind: app.table ? 'ok' : 'warn', 'data-step-table': app.table, 'data-tip': t(app.table ? 'changes.table.tip' : 'changes.table.none.tip'), text: app.table ? t('changes.table', { table: app.table }) : t('changes.table.none') }));
       return out;
     }
+    /** All that a step holds, folded in, when its line in words has shortened a text or a list of it (P-2795). @param {any} op @returns {HTMLElement|null} */
+    function whole(op) {
+      const long = (/** @type {any} */ v) => (typeof v === 'string' ? v.length > 79 : Array.isArray(v) ? v.length > 8 || v.some(long) : !!v && typeof v === 'object' && (Object.keys(v).length > 8 || Object.values(v).some(long)));
+      const { app, tool, ...rest } = op || {}; return Object.values(rest).some(long) ? D.require('ui/whole').folded(rest) : null;
+    }
     /**
      * Who made the steps of a proposal under review, as its server gives it (`made_by`, one word for each step in their order): steps in
      * a row by the same maker as one line with the maker's mark. Null when the list is not one of known words.
@@ -34,11 +39,8 @@
       const n = D.require('ui/i18n').formatNumber;
       return h('div', { class: 'dm-stack-xs', 'data-step-makers': list.join(',') },
         h('p', { class: 'dm-help dm-xs', text: t('changes.makers') }),
-        h('ul', { class: 'dm-list dm-xs' }, runs.slice(0, 50).map((r) => h('li', { class: 'dm-small' }, h('span', { text: r.from === r.to ? t('changes.makers.step', { step: n(r.from) }) : t('changes.makers.steps', { from: n(r.from), to: n(r.to) }) }), ' ', ...marks({ app: { by: r.by } })))),
-        runs.length > 50 ? h('p', { class: 'dm-help dm-xs', text: '…' }) : null);
+        h('ul', { class: 'dm-list dm-xs' }, runs.map((r) => h('li', { class: 'dm-small' }, h('span', { text: r.from === r.to ? t('changes.makers.step', { step: n(r.from) }) : t('changes.makers.steps', { from: n(r.from), to: n(r.to) }) }), ' ', ...marks({ app: { by: r.by } })))));
     }
-    /** The most lines shown of a proposal's steps, as the server gives them, and the length of one. */
-    const MOST_LINES = 200; const LINE = 500;
     /**
      * What a proposal on the server does, step by step (P-699): the app's own words first when it holds the change set, then the
      * server's own lines, which are English, at most 200 and last how many more there are. All is text, never markup.
@@ -48,15 +50,14 @@
      */
     function lines(steps, own) {
       const n = D.require('ui/i18n').formatNumber;
-      const said = (Array.isArray(steps) ? steps : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, MOST_LINES + 1).map((x) => x.slice(0, LINE));
+      const said = (Array.isArray(steps) ? steps : []).filter((x) => typeof x === 'string' && x.trim());
       const more = said.length && /^(…|\.\.\.) and \d+ more\b/.test(said[said.length - 1]) ? said.pop() : '';
-      if (said.length > MOST_LINES) said.length = MOST_LINES;
       const mine = own || [];
       const part = (key, list, last, open, attrs, lang) => h('details', Object.assign({ class: 'dm-more', open: open || null }, attrs), h('summary', { class: 'dm-small', text: t(key, { n: n(list.length) }) }),
         h('ol', { class: 'dm-list dm-xs', lang }, list.map((x) => h('li', { text: x }))), last ? h('p', { class: 'dm-help dm-xs', lang, text: last }) : null);
       if (!mine.length && !said.length) return null;
       return h('div', { class: 'dm-stack-xs' },
-        mine.length ? part('proposals.steps', mine.slice(0, MOST_LINES), mine.length > MOST_LINES ? '…' : '', true, { 'data-proposal-steps': 'own' }) : null,
+        mine.length ? part('proposals.steps', mine, '', true, { 'data-proposal-steps': 'own' }) : null,
         said.length ? part('proposals.steps.server', said, more, !mine.length, { 'data-proposal-steps': 'server' }, 'en') : null);
     }
     /**
@@ -212,6 +213,6 @@
         forget() { known.clear(); money = null; alike.n = -1; placesAsked = false; },
       };
     }
-    return { marks, makers, lines, backPart, namer, placeIn, wordsOf };
+    return { marks, whole, makers, lines, backPart, namer, placeIn, wordsOf };
   });
 })();

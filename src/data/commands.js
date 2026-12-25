@@ -574,6 +574,35 @@
       // Plans, map layers and drawings (data/commands-places).
       const places = commandsPlaces.add({ define, dataset, stepArgs, firstSentence, check });
 
+      /**
+       * What a command holds, for the person who approves it (ui/approve): every step in words with all it was sent with, or the code
+       * a saved script runs. A step that cannot be done has its error. Null for a command without steps. Nothing is changed.
+       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
+       */
+      async function explain(name, args) {
+        const asked = resolve(name, args); const a = asked.args || {}; const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
+        if (kind) {
+          const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
+          const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, args: rest }; }) };
+        }
+        if (asked.name === 'run_plan' || asked.name === 'run_flow') {
+          const steps = []; const D_ = flows.STEPS;
+          // A command's own arguments one by one, so that the code in one stands in its lines.
+          const laidOut = (s, rest) => (s.type === 'command' && rest.args && typeof rest.args === 'object' && !Array.isArray(rest.args) && !Object.keys(rest.args).some((k) => k !== 'args' && k in rest) ? (({ args, ...more }) => Object.assign(more, args))(rest) : rest);
+          const walk = (list, before, under = '') => (Array.isArray(list) ? list : []).forEach((s, i) => {
+            const n = before + (i + 1); const branches = ((D_[s.type] || {}).branches || []); const rest = Object.assign({}, s.params, Object.fromEntries(Object.entries(s).filter(([k]) => !['type', 'params', 'id'].includes(k) && !branches.includes(k))));
+            const command = s.type === 'command' && s.params ? D.require('data/step-words').title(s.params.command, s.params.args) : '';
+            steps.push({ n, title: [under, D_[s.type] ? t('flows.step.' + s.type) : String(s.type), command].filter(Boolean).join(': '), args: laidOut(s, rest) });
+            branches.forEach((b, k) => walk(s[b], branches.length > 1 ? `${n}.${'abcdef'[k]}` : n + '.', t('flows.branch.' + (branches.length > 1 ? b : 'loop'))));
+          });
+          walk(asked.name === 'run_plan' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, ''); return { steps };
+        }
+        if (asked.name === 'replay_recipe') return { steps: (await recipes.steps((await dataset(a.from)).id)).map((s, i) => ({ n: String(i + 1), title: s.description || String(s.op), args: s.params })) };
+        if (asked.name === 'run_script') return { code: String((await item('scripts', a.script, 'script')).code || '') };
+        return null;
+      }
+
       // ---------------------------------------------------------------------------- the steps of flows
       /**
        * A command from a flow step: the same code, with references by id or name and the files kept here. `step` tells data/flows
@@ -814,7 +843,7 @@
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
       sourceCommands.add({ define, dataset, modelDataset, pick, keep });
 
-      return { define, get, list, tools, validate, run, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
+      return { define, get, list, tools, validate, run, explain, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };
     });
 })();
