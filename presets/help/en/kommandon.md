@@ -1625,28 +1625,6 @@ Example:
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
 
-### cde_query_graph
-
-Asks the server's graph of the model a ready-made query.
-
-Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
-
-Arguments:
-
-- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
-- `query` (text, may be left out): the query's name, or null to list them.
-- `class` (text, may be left out): an IFC class, such as IfcWall.
-- `pset` (text, may be left out): the property set's name.
-- `property` (text, may be left out): the property's name.
-- `global_id` (text, may be left out): an object's GlobalId.
-- `since` (text, may be left out): a version index.
-
-Example:
-
-```sh
-python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
-```
-
 ```python
 await dm_run("cde_add_comment", source="Dataregium", project="Bygglov", topic="Fukt i källaren", comment="Åtgärdat")
 ```
