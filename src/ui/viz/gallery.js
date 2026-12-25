@@ -49,7 +49,7 @@
         }
         return h('article', { class: 'dm-gallery-card dm-card' },
           h('div', { class: 'dm-gallery-head' },
-            h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: [chart.datasetName, i18n.formatDateTime(chart.updatedAt)].filter(Boolean).join(' · ') })),
+            h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', title: chart.name, text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: [chart.datasetName, i18n.formatDateTime(chart.updatedAt)].filter(Boolean).join(' · ') })),
             h('dm-badge', { text: t('viz.kind.badge.' + chart.kind) })),
           picture,
           h('div', { class: 'dm-row-wrap' },
