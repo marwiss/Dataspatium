@@ -368,7 +368,7 @@
           if (!slots || !ds || ds.id !== id) return;
           const was = trial; trial = null;
           const shown = session(found.current ? found.current.mode : 'change').offer(found, was);
-          if (shown) { s.preview = shown; madeRefs = shown.refs; } else if (was) setPreview(null).catch((err) => D.log('model-view', err));
+          if (shown) { s.preview = shown; drawnWith = heldBy(shown); madeRefs = shown.refs; } else if (was) setPreview(null).catch((err) => D.log('model-view', err));
           if (later) renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
         later = true;
@@ -404,7 +404,7 @@
         // STEP-kod's lines changed by the change set's steps (Ändra attribut) take the change colour at once.
         if (step) step.setColors(stepColors());
         if (approvalsPanel) approvalsPanel.sync(); if (phasesPanel) phasesPanel.sync();
-        syncWaiting(); syncStrip();
+        syncWaiting(); syncStrip(); if (s.object.open && originPart) quietly(ownPlacement());
       }
       /** The panel Jämför versioner, when open. */ let compare = null;
       /** The card Ändringsförslag på servern, for a model fetched from a Dataregium (decision F43 b, step 5). */ let proposals = null;
@@ -1323,7 +1323,7 @@
        */
       async function setPreview(preview) {
         const hadBytes = !!(s.preview && s.preview.bytes) || !!begunCandidate;
-        s.preview = preview && !preview.keep ? preview : null;
+        s.preview = preview && !preview.keep ? preview : null; if (!preview || !preview.keep) drawnWith = heldBy(preview);
         if (preview && preview.refs) madeRefs = preview.refs;
         if (isDxf() || !host || (preview && preview.keep)) return;
         if (step) { step.setColors(stepColors()); if (s.view === 'step') showStep(); }
@@ -3523,24 +3523,39 @@
         withTools((tools) => { shell.showInspector(); Promise.resolve(renderInspector()).then(() => tools.openType(name)); });
       }
       /** Objektets nollpunkt (P-2707) for what Objekt shows, the object or a type by itself. */ let originPart = /** @type {any} */ (null); let shapeKnown = /** @type {any} */ (null);
+      /** The change set whose first steps the file drawn holds already, as its preview. @type {{of: any, steps: number}|null} */ let drawnWith = null; const heldBy = (/** @type {any} */ p) => (p && p.bytes && p.refs ? { of: p.refs.of, steps: Number(p.steps) || 0 } : null); /** The object's placement in the file drawn, and whether its shape lies in it as in its type. */ let ownRead = /** @type {any} */ (null); let ownStill = true;
+      /**
+       * Where the steps that wait and are not drawn yet put the origin of what Objekt shows (P-2725): the type's, when the object has one with a form.
+       * @param {number} id @returns {any} the place in the coordinates it has in the file drawn, null when none moves it
+       */
+      function originMoved(id) {
+        const x = objectView ? objectView.typeOf(id) : null; const one = x !== null && !noForm(x) ? x : id; const ops = opsNow(); if (!ops.some((/** @type {any} */ op) => op.tool === 'move_origin')) return null;
+        const has = drawnWith && ai && drawnWith.of === ai.state.changeset ? drawnWith.steps : 0;
+        return D.require('data/object-origin').movedBy(ops.slice(has), [String(stepName(one)), String((structureNodes[one] || {}).g || '')]);
+      }
       /** Draws it anew. @returns {number[]|null} where the origin is proposed to lie, for the 3D view to mark */
       function drawOrigin() {
         if (!originPart) return null; const type = objectView ? objectView.lone() : null; const id = type === null ? s.object.id : type; const cls = String((structureNodes[id] || {}).c || '');
+        const moved = id === null ? null : originMoved(Number(id)); if (typeView) typeView.at(type === null ? null : moved); const known = type === null && moved && ownStill && shapeKnown ? Object.assign({}, shapeKnown, { axis: shapeKnown.axis ? D.require('data/object-origin').pointIn(moved, shapeKnown.axis) : null, up: ownPlaced ? ownPlaced.z : shapeKnown.up }) : shapeKnown;
         const box = type !== null ? (typeView ? typeView.box() : null) : ownPlaced && handle ? handle.boundsAlong(alone() || [], ownPlaced) : null;
-        const better = originPart.draw({ id, cls, box, known: type !== null ? {} : ownPlaced ? shapeKnown || {} : null, move: id === null ? null : moveOriginOf(Number(id)) }); if (type !== null && typeView && box) typeView.mark(better);
+        const better = originPart.draw({ id, cls, box, known: type !== null ? {} : ownPlaced ? known || {} : null, move: id === null ? null : moveOriginOf(Number(id)), waiting: !moved ? '' : type !== null || ownStill ? 'shown' : 'unseen', far: farOrigin }); if (type !== null && typeView && box) { typeView.mark(better); if (typeView.far() !== farOrigin) { farOrigin = !farOrigin; return drawOrigin(); } }
         return better;
       }
+      /** Whether the origin lies outside the picture, so that the inspector offers to show it. */ let farOrigin = false;
+      /** Lays the object in its own placement in the 3D view, with the place proposed for its origin. */
+      function layOwn() { if (!handle) return; handle.setOwnPlacement(ownPlaced, alone(), drawOrigin()); const far = !!ownPlaced && handle.originFar(alone() || []); if (far !== farOrigin) { farOrigin = far; drawOrigin(); } }
+      const seeOrigin = () => { if (objectView && objectView.lone() !== null) { if (typeView) typeView.see(); } else if (handle && alone()) handle.fit(alone(), undefined, undefined, true); };
       function originSection() {
         const type = s.object.open && objectView ? objectView.lone() : null; const id = s.object.open && objectView && !isDxf() ? (type === null ? s.object.id : type) : null; if (id === null || fed.isLinked(Number(id))) return null;
-        const first = !originPart; if (first) originPart = D.require('ui/bearbeta/object-origin').create({ changed: () => { const at = drawOrigin(); if (objectView && objectView.lone() === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), at); } }); const better = drawOrigin(); if (first && type === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), better);
+        const first = !originPart; if (first) originPart = D.require('ui/bearbeta/object-origin').create({ changed: () => { if (objectView && objectView.lone() === null && ownPlaced) layOwn(); else drawOrigin(); }, see: seeOrigin }); if (first && type === null && ownPlaced) layOwn(); else drawOrigin();
         return section('origin', t('object.origin'), false, [originPart.el]);
       }
       /** The object shown by itself in its own placement: its axes at its origin, and the views along them; the model's again without one. */
       async function ownPlacement() {
-        const id = s.object.open ? s.object.id : null; const src = shownFile(); const laid = (/** @type {any} */ own) => { ownPlaced = own; if (handle) handle.setOwnPlacement(own, alone(), drawOrigin()); if (plan) plan.setOwnTurn(own); };
-        if (id === null || !src || fed.isLinked(id)) { if (ownPlaced) laid(null); return; }
+        const id = s.object.open ? s.object.id : null; const src = shownFile(); const laid = (/** @type {any} */ own) => { ownRead = own; const moved = own && ownStill && id !== null ? originMoved(id) : null; ownPlaced = moved ? D.require('data/object-origin').within(own, moved) : own; if (handle) layOwn(); else drawOrigin(); if (plan) plan.setOwnTurn(ownPlaced); };
+        if (id === null || !src || fed.isLinked(id)) { if (ownRead) laid(null); else if (objectView && objectView.lone() !== null) drawOrigin(); return; }
         let got = null; try { got = await ifcStep.shape(src.key, src.bytes, id); } catch (err) { D.log('model-view', 'own placement', err); }
-        if (s.object.open && s.object.id === id) { shapeKnown = got && got.placement ? { overall: got.overall ? [got.overall.width, got.overall.height] : null, axis: got.axis && got.axis.pts.length ? got.axis.pts[0] : null, up: got.placement.z } : null; laid((got && got.placement) || null); }
+        if (s.object.open && s.object.id === id) { ownStill = !got || !got.items.some((/** @type {any} */ x) => x.kind === 'mapped' && !x.still); shapeKnown = got && got.placement ? { overall: got.overall ? [got.overall.width, got.overall.height] : null, axis: got.axis && got.axis.pts.length ? got.axis.pts[0] : null, up: got.placement.z } : null; laid((got && got.placement) || null); }
       }
       /** Objekt in plan: the storey where it, or a part of it, is drawn. @param {number[]} ids */
       async function objectInPlan(ids) {
