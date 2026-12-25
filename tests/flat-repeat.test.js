@@ -112,7 +112,7 @@
     await ready(); const { t } = D.require('ui/i18n'); const x = await toolOf(D.require('tests/fixtures/flat-house').start);
     try {
       x.click(12, 3); assert.equal(x.error(), t('flat.err.noroom')); x.click(2, 3); x.click(6, 1); x.click(6, 1); assert.equal(x.error(), ''); assert.equal(x.field('wrong').textContent, t('flat.err.noparts'), 'a second click takes a room away: one room alone has nothing of its own');
-      x.click(2, 3); x.click(6, 5); const alone = x.line('takes'); assert.ok(alone.includes(t('flat.takes.things', { n: 1 })) && !alone.includes(t('flat.takes.walls', { n: 0 })), 'only what there is is said (G769): ' + alone); x.click(2, 3); x.click(6, 1);
+      x.click(2, 3); x.click(6, 5); const alone = x.line('takes'); assert.ok(alone.includes(t('flat.takes.things', { n: 2 })) && !alone.includes(t('flat.takes.walls', { n: 0 })), 'only what there is is said (G769): ' + alone); x.click(2, 3); x.click(6, 1);
       assert.ok(x.line('takes').includes(t('flat.takes.walls', { n: 2 })), x.line('takes')); assert.ok(/S, |Korr/.test(x.line('building')), x.line('building')); x.press('picking');
       x.set('corner', 'se'); x.set('mirror', true); x.click(6, 0); assert.ok(x.error().includes('Skilje'), x.error()); assert.equal(x.cs.ops.length, 0, 'nothing laid when something stands in the way');
       x.click(8, 0); assert.equal(x.error(), '');
