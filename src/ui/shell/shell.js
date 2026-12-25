@@ -1307,7 +1307,7 @@
           let chosen = await overlays.dialog.open({
             title: required ? t('lang.first.title') : t('lang.title'),
             body: (close) => { done = close; return h('div', { class: 'dm-stack' }, intro, list); },
-            actions: required ? [{ label: t('lang.first.keep', { language: i18n.language() === 'en' ? currentLabel : currentLabel.toLowerCase() }), value: 'keep' }] : [{ label: t('common.cancel'), value: false }],
+            actions: required ? [{ label: t('lang.first.keep', { language: ['en', 'de'].includes(i18n.language()) ? currentLabel : currentLabel.toLowerCase() }), value: 'keep' }] : [{ label: t('common.cancel'), value: false }],
             closable: !required,
           });
           if (chosen === 'keep' || (required && !chosen)) chosen = i18n.language();

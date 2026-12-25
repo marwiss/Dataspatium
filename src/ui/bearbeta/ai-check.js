@@ -26,10 +26,10 @@
       const KIND = { good: 'ok', fair: 'accent', poor: 'warn', critical: 'error', low: null, medium: 'accent', high: 'warn', urgent: 'error' };
       /** The priorities of a BCF file: the words Dataregium's projects use by default. */
       const BCF_PRIORITY = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Critical' };
-      /** A server's own priorities, matched by their words in the seven languages and the usual English ones. */
-      const PRIORITY_WORDS = { low: /low|minor|låg|lav|matala|lítil/i, medium: /medium|normal|medel|middel|keski|miðl/i, high: /high|major|hög|høj|høy|høg|korkea|mikil|hár/i, urgent: /urgent|critical|akut|kritisk|kiire|kriitt|brýn/i };
+      /** A server's own priorities, matched by their words in the app's languages and the usual English ones. */
+      const PRIORITY_WORDS = { low: /low|minor|låg|lav|niedrig|gering|matala|lítil/i, medium: /medium|normal|medel|middel|mittel|keski|miðl/i, high: /high|major|hög|høj|høy|høg|hoch|korkea|mikil|hár/i, urgent: /urgent|critical|akut|kritisk|kritisch|dringend|kiire|kriitt|brýn/i };
       /** The topic type of a finding on a server: an inspection when the project has one, an issue otherwise. */
-      const TOPIC_TYPES = [/inspection|besiktning|kontroll|inspektion|tarkast|skoðun/i, /issue|ärende|defect|fault|sag|sak|asia|mál/i];
+      const TOPIC_TYPES = [/inspection|besiktning|kontroll|inspektion|prüfung|begehung|tarkast|skoðun/i, /issue|ärende|defect|fault|mangel|problem|sag|sak|asia|mál/i];
       /** The topic type and status of a finding in a BCF file when the person chooses no status. */
       const FILE_TYPE = 'Inspection';
       const FILE_STATUS = 'Open';
