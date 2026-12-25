@@ -35,7 +35,8 @@
     /** The facts of the sets that hold for a subject: one, or for a subject of names alone (the classification systems) all. @param {string} subject */
     function facts(subject) {
       const got = choice.figures(subject);
-      if (!got.set) return h('p', { class: 'dm-help', 'data-rulesets-none': '', text: t('rulesets.none', { country: country.nameOf(t) }) });
+      const unused = !got.set && rulesets.OPTIONAL.includes(subject) && choice.options(subject).length > 0;
+      if (!got.set) return h('p', { class: 'dm-help', 'data-rulesets-none': '', text: unused ? t('rulesets.unused.text') : t('rulesets.none', { country: country.nameOf(t) }) });
       const names = got.set.terms === 'name' ? choice.options(subject).map((s) => s.name).join(', ') : got.set.name;
       const kv = /** @type {any} */ (h('dm-kv'));
       kv.items = [
@@ -45,6 +46,7 @@
         got.set.cases ? { label: t('rulesets.cases'), value: t('rulesets.cases.' + got.set.cases) } : null,
         got.set.coming ? { label: t('rulesets.coming'), value: t('rulesets.coming.' + got.set.coming) } : null,
         got.set.standards ? { label: t('rulesets.standards'), value: t('rulesets.standards.text', { names: got.set.standards.join(', ') }) } : null,
+        ((rulesets.UNTRIED[country.current()] || {})[subject] || []).length ? { label: t('rulesets.standards'), value: rulesets.UNTRIED[country.current()][subject].join(', ') } : null,
         { label: t('rulesets.source'), value: source(got.set) },
         { label: t('rulesets.read'), value: read(got.set) },
         used(got.set),
@@ -54,7 +56,7 @@
     }
     /** The heading of a subject: its name and what holds. @param {string} subject */
     function heading(subject) {
-      const got = choice.figures(subject); const names = got.set && got.set.terms === 'name' ? choice.options(subject).map((s) => s.name).join(', ') : got.set ? got.set.terms === 'app' ? t('rulesets.app') : got.set.name : t('rulesets.nothing');
+      const got = choice.figures(subject); const names = got.set && got.set.terms === 'name' ? choice.options(subject).map((s) => s.name).join(', ') : got.set ? got.set.terms === 'app' ? t('rulesets.app') : got.set.name : t(rulesets.OPTIONAL.includes(subject) && choice.options(subject).length ? 'rulesets.unused' : 'rulesets.nothing');
       return `${t('rulesets.s.' + subject)}: ${names}${Object.keys(got.own).length ? ', ' + t('rulesets.own.short') : ''}`;
     }
 
@@ -107,7 +109,7 @@
       const draw = () => { const now = choice.current(subject); if (pick) pick.value = now.chosen ? now.set.id : ''; replace(box, facts(subject), togetherPart(subject, () => { redraw(); say(); })); if (el.section) el.section.setAttribute('heading', heading(subject)); };
       const sets = choice.options(subject); const usable = sets.filter((s) => s.values);
       const plain = choice.current(subject); const std = () => { const now = choice.current(subject); return now.chosen ? null : now.set; };
-      const pick = usable.length > 1 ? basic.select(t('rulesets.choose'), [{ value: '', label: t('rulesets.default') }].concat(usable.map((s) => ({ value: s.id, label: s.name }))), plain.chosen ? plain.set.id : '',
+      const pick = usable.length > (rulesets.OPTIONAL.includes(subject) ? 0 : 1) ? basic.select(t('rulesets.choose'), [{ value: '', label: t(rulesets.OPTIONAL.includes(subject) ? 'rulesets.unused.choice' : 'rulesets.default') }].concat(usable.map((s) => ({ value: s.id, label: s.name }))), plain.chosen ? plain.set.id : '',
         async (v) => { try { await choice.choose(subject, v || null); redraw(); say(); } catch (err) { failed(err); } }, { 'data-rulesets-choice': subject, title: t('rulesets.choose.hint') }) : null;
       const other = sets.filter((s) => !s.values && s.terms !== 'name' && s !== std());
       draw(); all.push(draw);
