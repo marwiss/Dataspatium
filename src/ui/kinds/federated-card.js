@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/federated-card', ['ui/base', 'data/kinds', 'data/datasets', 'data/selection', 'analysis/federated', 'analysis/clash', 'platform/tier', 'ui/kinds/check-memory', 'ui/sign-in'], (base, kinds, datasets, selection, federated, clash, tier, memory, signIn) => {
+  D.define('ui/kinds/federated-card', ['ui/base', 'data/kinds', 'data/datasets', 'data/selection', 'analysis/federated', 'analysis/clash', 'platform/tier', 'ui/kinds/check-memory', 'ui/sign-in', 'ui/kinds/check-list'], (base, kinds, datasets, selection, federated, clash, tier, memory, signIn, checkList) => {
     const { h, t, i18n, replace } = base;
     const PREVIEW_ROWS = 2000;
     const fmt = (n) => i18n.formatNumber(Number(n) || 0);
@@ -182,17 +182,7 @@
           shell.log(msg, 'error'); ui.toast.show(msg, { kind: 'error' });
         }
       }
-      async function createDataset(r) {
-        const out = rowsOf(r);
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('kontrollera.federated')}` });
-        if (!name) return;
-        try {
-          const meta = await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: c.label })), rows: out.rows, description: t('kontrollera.federated.help'), source: { kind: 'derived', beside: true } });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) });
-          shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
-      }
+      const createDataset = (r) => checkList.saveTable(ctx, ds, { title: t('kontrollera.federated'), ...rowsOf(r), description: t('kontrollera.federated.help'), source: { kind: 'derived', beside: true } });
 
       draw();
       const memo = memory.of(el, ds, 'federated', { run, get: () => s.result, error: () => s.error, found: (r) => memory.counted(r.findings.length, triedOf(r)), set: (r) => { if (!s.busy) { s.result = r; draw(); } } });

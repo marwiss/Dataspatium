@@ -69,8 +69,8 @@
       const said = quality.outcome('cant', { checks: some, exempt: r.exempt }); assert.deepEqual([said.state, said.text], ['exempt', D.t('modelquality.exempt', { n: r.exempt })]); assert.equal(quality.outcome('cant', { checks: r.checks.filter((/** @type {any} */ c) => c.count), exempt: r.exempt }).state, 'warn');
       const shown = Array.from(card.querySelectorAll('[data-cant-check]')).map((x) => /** @type {Element} */ (x).getAttribute('data-cant-check')); for (const id of ['S05', 'S06', 'S10']) assert.ok(shown.includes(id), `${id} of ${shown}`);
       assert.ok(card.textContent.includes(r.edition) && /K30561/.test(card.textContent), card.textContent); assert.ok(!/rail\.cant\.|road\.line\.|road\.report\.|undefined|NaN/.test(card.textContent), card.textContent);
-      const sent = await checks.defectsOf(ds.id, r); assert.equal(sent.defects.length, 3); const asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Spåret';
-      try { press('[data-cant-table]'); const d = await waitFor(async () => (await datasets.list()).find((/** @type {any} */ y) => y.name === 'Spåret'), 10000, 'the table'); made.push(d.id); assert.equal(d.rowCount, r.rows.length); } finally { shell.ctx.ui.dialog.prompt = asked; }
+      const sent = await checks.defectsOf(ds.id, r); assert.equal(sent.defects.length, 3);
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-cant-table]'), ds, { name: 'Spåret', title: D.t('rail.cant.title'), rows: r.rows.length, columns: 10, about: r.edition }); made.push(kept.id); }
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);

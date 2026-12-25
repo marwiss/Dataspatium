@@ -1428,8 +1428,8 @@
     ] },
     { name: 'kontrollera', needs: ['bearbeta', 'road'], scripts: [
       'src/ui/kinds/check-memory.js',
-      'src/ui/kinds/federated-card.js',
       'src/ui/kinds/check-list.js',
+      'src/ui/kinds/federated-card.js',
       'src/ui/kinds/health-card.js',
       'src/ui/kinds/design-card.js',
       'src/ui/kinds/furniture-rules.js',

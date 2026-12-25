@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/terrain-card', ['ui/base', 'ui/collapsible', 'ui/kinds/check-list', 'analysis/tin-checks', 'data/datasets'], (base, _collapsible, checkList, tin, datasets) => {
+  D.define('ui/kinds/terrain-card', ['ui/base', 'ui/collapsible', 'ui/kinds/check-list', 'analysis/tin-checks'], (base, _collapsible, checkList, tin) => {
     const { h, t, i18n } = base;
     const fmt = (n, d = 0) => i18n.formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     /** What a check found, in words, with its place in the model. @param {any} c @param {any} x @returns {string} */
@@ -23,20 +23,11 @@
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>}|null} null without ground in the model */
     function create(ctx, ds) {
       if (!tin.offered(ds)) return null;
-      const { ui, store, shell } = ctx; const s = { spike: tin.SPIKE };
+      const { ui } = ctx; const s = { spike: tin.SPIKE };
       const spike = /** @type {any} */ (h('dm-input', { type: 'number', min: '0.01', max: '100', step: '0.1', label: t('tincheck.spike'), help: t('tincheck.spike.help'), 'data-terrain-spike': '' }));
       spike.value = String(s.spike);
       spike.addEventListener('change', () => { const v = Number(spike.value); if (spike.value !== '' && v >= 0.01) s.spike = Math.min(100, v); spike.value = String(s.spike); });
-      async function table(made, what, r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t(what)}` });
-        if (!name) return;
-        try {
-          const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('tincheck.table.about', { limit: fmt(r.limit, 2) }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) });
-          shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (made, what, r) => checkList.saveTable(ctx, ds, { title: t(what), ...made, description: t('tincheck.table.about', { limit: fmt(r.limit, 2) }) });
       const word = (id) => `${t('tincheck.' + id)} (${id})`;
       const help = (text, at = {}) => h('p', { class: 'dm-help dm-xs', ...at, text });
       /** What stands under the list: each terrain in figures, what was not tried, and what the check cannot tell. */

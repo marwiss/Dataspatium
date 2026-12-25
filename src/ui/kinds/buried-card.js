@@ -40,16 +40,7 @@
       const chosen = () => { const list = grounds(); if (!list.some((x) => x.value === s.ground)) s.ground = ''; return basic.select(t('buried.ground'), list, s.ground, (v) => { s.ground = v; }, { title: t('buried.ground.tip'), 'data-buried-ground': '' }); };
       const shown = () => { for (const f of fields) f.show(); source.value = s.source; };
 
-      async function table(made, what) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t(what)}` });
-        if (!name) return;
-        try {
-          const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('buried.table.about') });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) });
-          shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (made, what) => checkList.saveTable(ctx, ds, { title: t(what), ...made, description: t('buried.table.about') });
       const word = (id) => `${t('buried.' + id)} (${id})`;
       const help = (text, at = {}) => h('p', { class: 'dm-help dm-xs', ...at, text });
       /** What stands under the list: the ground counted from, what was not tried and why, and the tables. */

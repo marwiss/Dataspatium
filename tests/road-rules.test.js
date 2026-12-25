@@ -61,8 +61,7 @@
       assert.ok(card.textContent.includes(r.edition) && /K\d{6}/.test(card.textContent), card.textContent); assert.ok(!/road\.line\.|road\.report\.|align\.type\.|undefined|NaN/.test(card.textContent), card.textContent);
       const sent = await checks.defectsOf(ds.id, r); const issues = await D.require('analysis/defect-issues').issuesOf(await datasets.get(ds.id), sent.defects, sent);
       assert.equal(issues.length, r.checks.filter((/** @type {any} */ c) => c.count).length); for (const x of issues) assert.ok(x.description.includes(r.edition) && /K\d{6}/.test(x.description), 'the issue names the edition and the requirement: ' + x.description);
-      const asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Måtten';
-      try { press('[data-line-check-table]'); const d = await waitFor(async () => (await datasets.list()).find((/** @type {any} */ y) => y.name === 'Måtten'), 10000, 'the table'); made.push(d.id); assert.equal(d.rowCount, r.rows.length); } finally { shell.ctx.ui.dialog.prompt = asked; }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-line-check-table]'), ds, { name: 'Måtten', title: D.t('road.line.title'), rows: r.rows.length, columns: 10, about: r.edition }); made.push(kept.id); }
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
