@@ -5,20 +5,20 @@
  * requirements of a list (data/loin-matrix), each stated against an existing standard or a person's own table with the designation that
  * source has; the form for a new one, in the standard's three parts; the requirements the model states itself, and a requirement put in
  * the model as IFC's own entities through Ändringar (data/loin-model); and the register of standards and scales (data/loin-standards),
- * where an own table is chosen. No level is computed and none is proposed: a person judges the form with the object before them.
+ * where an own table is chosen. The information asked for goes out as an IDS 1.0 file, with what could not go along told (data/loin-ids, P-2662). No level is computed and none is proposed: a person judges the form with the object before them.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: ui/collapsible */
-  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'data/loin-review', 'data/open-in', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel, review, openIn) => {
+  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'data/loin-review', 'data/loin-ids', 'data/open-in', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel, review, out, openIn) => {
     const { h, t, i18n, replace } = base;
     /** Requirements shown at once. */
     const SHOWN = 30;
     const words = (/** @type {any} */ err) => String((err && err.message) || err);
     const str = (/** @type {any} */ v) => (v === null || v === undefined ? '' : String(v)).trim();
     /** The parts of the form in ISO 7817-1's order. @type {Array<[string, string[]]>} */
-    const PARTS = [['what', ['element', 'predefinedtype', 'klassifikation']], ['why', ['syfte', 'skede', 'leverantor', 'mottagare']],
+    const PARTS = [['what', ['element', 'predefinedtype', 'klassifikation']], ['why', ['syfte', 'skede', 'leverantor', 'mottagare', 'ursprung']],
       ['geometry', ['uppbyggnad', 'detaljering', 'dimensionalitet', 'lage', 'utseende', 'parametrik']], ['information', ['egenskap', 'ids_fil']], ['documentation', ['dokument']]];
 
     /** What is written and open, by dataset: the mode is drawn anew whenever a dataset of the workspace changes, and a requirement half written stays. @type {Map<string, any>} */
@@ -29,7 +29,7 @@
       const { store, shell } = ctx; const datasets = D.require('data/datasets'); const model = ds.kind === 'model' ? ds : null;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin-need' });
       const s = states.get(ds.id) || { list: model ? '' : ds.id, lists: /** @type {any[]} */ ([]), rows: /** @type {any[]} */ ([]), counts: /** @type {Map<string, number[]>} */ (new Map()), far: /** @type {any[]} */ ([]), stated: /** @type {any[]|null} */ (null), own: /** @type {any[]} */ ([]), designations: /** @type {any[]} */ ([]), texts: /** @type {Map<string, string>} */ (new Map()),
-        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', unread: '', busy: false, all: false, at: '', live: null };
+        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', unread: '', need: '', rest: false, busy: false, all: false, at: '', live: null };
       states.set(ds.id, s); s.live = draw; if (s.at !== str(ds.updatedAt)) { s.at = str(ds.updatedAt); s.stated = null; }
       const workspace = () => store.get().datasets.filter((/** @type {any} */ d) => !d.trashed);
       const schema = () => { const x = str(model && model.model && model.model.schema).toUpperCase(); return x.startsWith('IFC2X') ? 'IFC2X3' : x.startsWith('IFC4') && !x.startsWith('IFC4X3') ? 'IFC4' : 'IFC4X3'; };
@@ -69,7 +69,7 @@
         if (!s.list) { const meta = await emptyList(); s.list = meta.id; }
         await matrix.add(s.list, v); overlays.toast.show(t('loin.need.added', { what: whatOf(v) }), { kind: 'ok' });
         // The purpose, the stage and who it is between are mostly the same for the next one.
-        s.values = Object.fromEntries(['standard', 'syfte', 'skede', 'leverantor', 'mottagare'].map((k) => [k, v[k] || ''])); await load();
+        s.values = Object.fromEntries(['standard', 'syfte', 'skede', 'leverantor', 'mottagare', 'ursprung'].map((k) => [k, v[k] || ''])); await load();
       });
       const put = (/** @type {any} */ r) => {
         const ids = s.counts.get(whatOf(r)) || []; if (!ids.length) return; const stated = s.stated || []; const old = schema() === 'IFC2X3';
@@ -79,7 +79,7 @@
 
       const fold = (/** @type {string} */ key, /** @type {any} */ heading, /** @type {any} */ count, /** @type {any[]} */ ...parts) => {
         const box = h('dm-collapsible', Object.assign({ heading, 'data-loin-part': key }, count === null ? {} : { count: i18n.formatNumber(count) }, s.open[key] ? {} : { closed: '' }), ...parts);
-        box.addEventListener('toggle', (ev) => { const d = /** @type {any} */ (ev.target); if (d && typeof d.open === 'boolean' && d.closest('[data-loin-part]') === box) s.open[key] = d.open; }, true);
+        box.addEventListener('toggle', (ev) => { const d = /** @type {any} */ (ev.target); if (d && typeof d.open === 'boolean' && d.closest('[data-loin-part]') === box) { s.open[key] = d.open; if (key === 'ids' && d.open) needTables(); } }, true);
         return box;
       };
       /** One requirement: what it is of and against which source, why and between whom, and its aspects. */
@@ -89,12 +89,14 @@
         return h('li', { class: 'dm-stack-xs', 'data-loin-need-row': whatOf(r) },
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: whatOf(r) || t('loin.need.noelement') }), model ? h('dm-badge', { text: t('loin.need.count', { n: ids.length }), 'data-loin-need-count': String(ids.length) }) : null),
           source ? h('p', { class: 'dm-small', 'data-loin-need-source': '', text: source }) : null, text ? h('p', { class: 'dm-help dm-small', 'data-loin-need-text': '', text }) : null,
-          h('p', { class: 'dm-help dm-xs', text: ['syfte', 'skede', 'leverantor', 'mottagare'].filter((k) => r[k]).map((k) => `${t('loin.matrix.col.' + k)}: ${r[k]}`).join(' · ') }),
+          h('p', { class: 'dm-help dm-xs', text: ['syfte', 'skede', 'leverantor', 'mottagare', 'ursprung'].filter((k) => r[k]).map((k) => `${t('loin.matrix.col.' + k)}: ${r[k]}`).join(' · ') }),
           inModel.ASPECTS.filter(([k]) => r[k]).map(([k]) => h('p', { class: 'dm-xs', 'data-loin-need-aspect': k, text: `${t('loin.matrix.col.' + k)}: ${r[k]}` })),
           far && far.of ? h('p', { class: 'dm-small', 'data-loin-need-far': `${far.done}/${far.of}/${far.no}`, text: [t('loin.review.far', { done: i18n.formatNumber(far.done), of: i18n.formatNumber(far.of) }), far.no ? t('loin.review.far.no', { n: i18n.formatNumber(far.no) }) : ''].filter(Boolean).join(' ') }) : null,
           model && ids.length ? h('div', { class: 'dm-row-wrap' }, at && openIn.hasRita() ? basic.button({ label: t('loin.review.look'), icon: 'shapes', size: 'sm', variant: 'ghost', title: t('loin.review.look.tip'), 'data-loin-need-look': '', onClick: () => { openIn.open(ctx, ds.id, { openModelObject: { datasetId: ds.id, id: at, needs: true } }); } }) : null, basic.button({ label: t('loin.need.put'), icon: 'box', size: 'sm', variant: 'ghost', title: t('loin.need.put.tip'), 'data-loin-need-put': '', onClick: () => put(r) })) : null);
       }
 
+      /** The schemas' tables, once: for the form's suggestions and the IDS file. @param {string} [focus] */
+      const needTables = (focus) => { if (!s.tables) D.require('data/ids-lint').tables().then((/** @type {any} */ got) => { s.tables = got; draw(focus); }).catch((/** @type {any} */ err) => { s.error = words(err); draw(); }); };
       function form() {
         const set = (/** @type {string} */ key, /** @type {string} */ v) => { s.values[key] = v; };
         const classes = () => { const e = s.tables && s.tables[schema()] && s.tables[schema()].entities; return e || {}; };
@@ -107,7 +109,8 @@
         fields.element.suggestions = Object.keys(classes()).filter((k) => Array.isArray(classes()[k].p)).map((k) => String(classes()[k].n || k)).sort(); types();
         fields.element.addEventListener('change', () => { types(); if (s.own.some((o) => o.value === s.values.standard)) readDesignations().then(() => draw()); });
         // Asked for the first time the form is used: the schema's tables come from a worker.
-        fields.element.addEventListener('focusin', () => { if (!s.tables) D.require('data/ids-lint').tables().then((/** @type {any} */ got) => { s.tables = got; draw('element'); }).catch((/** @type {any} */ err) => D.log('loin-card', err)); }, { once: true });
+        fields.element.addEventListener('focusin', () => needTables('element'), { once: true });
+        fields.ursprung = basic.select(t('loin.matrix.col.ursprung'), [{ value: '', label: '–' }, ...matrix.ORIGINS.map((/** @type {string} */ o) => ({ value: o, label: t('loin.origin.' + o) }))], s.values.ursprung || '', (/** @type {string} */ v) => set('ursprung', v), { title: t('loin.need.tip.ursprung'), inline: '', 'data-loin-need-field': 'ursprung' });
         const common = standards.LIST.filter((x) => x.state !== 'replaced').map((x) => ({ value: standards.nameOf(x), label: standards.nameOf(x) + (x.state === 'draft' ? ` (${t('loin.std.state.draft')})` : '') }));
         const standard = basic.select(t('loin.matrix.col.standard'), [{ value: '', label: t('loin.need.nostandard') }, ...s.own.map((x) => ({ value: x.value, label: x.value })), ...common], s.values.standard || '', (/** @type {string} */ v) => { set('standard', v); set('beteckning', ''); readDesignations().then(() => draw()); }, { title: t('loin.need.tip.standard'), inline: '', 'data-loin-need-field': 'standard' });
         const own = s.own.some((x) => x.value === s.values.standard); const chosen = s.designations.find((d) => d.designation === s.values.beteckning);
@@ -117,6 +120,22 @@
           h('div', { class: 'dm-field-grid' }, standard, designation), chosen && chosen.text ? h('p', { class: 'dm-help dm-small', 'data-loin-own-text': '', text: chosen.text }) : null,
           PARTS.map(/** @type {any} */ (part)),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('loin.need.add'), icon: 'plus', size: 'sm', loading: s.busy, title: t('loin.need.add.tip'), 'data-loin-need-add': '', onClick: add })));
+      }
+
+      /** The information asked for as an IDS file: of which need, how much of it goes along, and what is left with why. */
+      function idsPart() {
+        const needs = out.needs(s.rows); if (!needs.some((x) => x.key === s.need)) s.need = ''; const name = () => ((s.lists.find((d) => d.id === s.list) || ds).name) + (s.need ? ' ' + needs.find((x) => x.key === s.need).label.replace(/ · /g, ' ') : '');
+        const got = s.tables ? out.make(s.rows, s.tables, { title: name(), need: s.need }) : null; if (!got) return h('p', { class: 'dm-help dm-small', role: 'status', text: t('object.reading') });
+        const save = () => run(async () => { const meta = await D.require('io/import').run(new File([got.xml], name().replace(/[\\/:*?"<>|]+/g, '-') + '.ids', { type: 'application/xml' }), { format: 'ids', beside: true }, null, name()); overlays.toast.show(t('loin.ids.made', { name: meta.name }), { kind: 'ok', action: { label: t('kontrollera.ids.show'), onClick: () => { store.set({ selectedId: meta.id }); shell.activate('kontrollera'); } } }); });
+        const keep = () => run(async () => { const table = out.tableOf(got.left); const meta = await datasets.create({ name: t('loin.ids.rest.name', { name: name() }), description: t('loin.ids.rest.about'), columns: table.columns, rows: table.rows, source: { kind: 'derived', from: [s.list], beside: true } }); overlays.toast.show(t('loin.table.saved', { name: meta.name }), { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { openIn.open(ctx, meta.id); } } }); });
+        const shown = s.rest ? got.left : got.left.slice(0, SHOWN);
+        return h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help dm-small', text: t('loin.ids.help') }),
+          needs.length > 1 ? basic.select(t('loin.ids.need'), [{ value: '', label: t('loin.ids.need.all', { n: i18n.formatNumber(s.rows.length) }) }, ...needs.map((x) => ({ value: x.key, label: `${x.label || t('loin.ids.need.none')} (${i18n.formatNumber(x.rows)})` }))], s.need, (/** @type {string} */ v) => { s.need = v; draw(); }, { title: t('loin.ids.need.tip'), 'data-loin-ids-need': '' }) : null,
+          h('p', { class: 'dm-small', role: 'status', 'data-loin-ids-sum': `${got.specifications}/${got.properties}`, text: got.xml ? t('loin.ids.sum', { n: i18n.formatNumber(got.specifications), p: i18n.formatNumber(got.properties) }) : t('loin.ids.nothing') }),
+          got.left.length ? h('div', { class: 'dm-stack-xs' }, h('strong', { class: 'dm-small', text: t('loin.ids.left', { n: i18n.formatNumber(got.left.length) }) }), h('ul', { class: 'dm-stack-xs', 'data-loin-ids-left': String(got.left.length) }, shown.map((x) => h('li', { class: 'dm-xs' }, h('span', { text: `${t('loin.ids.row', { n: i18n.formatNumber(x.row) })} ${x.what ? x.what + ' · ' : ''}${t('loin.matrix.col.' + x.part)}: ${x.text}. ` }), h('span', { class: 'dm-help', text: t('loin.ids.why.' + x.why) })))),
+            got.left.length > shown.length ? basic.button({ label: t('loin.need.more', { n: i18n.formatNumber(got.left.length - shown.length) }), size: 'sm', variant: 'ghost', title: t('tip.more'), onClick: () => { s.rest = true; draw(); } }) : null) : null,
+          h('div', { class: 'dm-row-wrap' }, got.xml ? basic.button({ label: t('loin.ids.make'), icon: 'list-checks', size: 'sm', loading: s.busy, title: t('loin.ids.make.tip'), 'data-loin-ids-make': '', onClick: save }) : null,
+            got.left.length ? basic.button({ label: t('loin.ids.keep'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.ids.keep.tip'), 'data-loin-ids-keep': '', onClick: keep }) : null));
       }
 
       /** The register: a line each, with the way to the source. */
@@ -164,7 +183,7 @@
             s.list ? basic.button({ label: t('import.open.bearbeta'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.need.open.tip'), 'data-loin-need-open': '', onClick: () => { openIn.open(ctx, s.list); } }) : null) : null,
           rows.length ? h('ul', { class: 'dm-stack-sm', 'data-loin-need-rows': String(s.rows.length) }, rows.map(requirement)) : h('p', { class: 'dm-help dm-small', 'data-loin-need-none': '', text: t('loin.need.none') }),
           s.rows.length > rows.length ? basic.button({ label: t('loin.need.more', { n: i18n.formatNumber(s.rows.length - rows.length) }), size: 'sm', variant: 'ghost', title: t('tip.more'), onClick: () => { s.all = true; draw(); } }) : null,
-          fold('new', t('loin.need.new'), null, form()),
+          fold('new', t('loin.need.new'), null, form()), s.rows.some((r) => r.egenskap) ? fold('ids', t('loin.ids.title'), null, idsPart()) : null,
           model && s.stated && s.stated.length ? fold('stated', t('loin.need.stated'), s.stated.length, h('p', { class: 'dm-help dm-small', text: t('loin.need.stated.help') }), h('ul', { class: 'dm-stack-sm' }, s.stated.map((o) => h('li', { class: 'dm-stack-xs', 'data-loin-stated': String(o.id) },
             h('strong', { class: 'dm-small', text: o.name || '#' + o.id }), o.source ? h('p', { class: 'dm-small', 'data-loin-stated-source': '', text: o.source }) : null, o.text ? h('p', { class: 'dm-help dm-xs', text: o.text }) : null,
             o.aspects.map((/** @type {any} */ a) => h('p', { class: 'dm-xs', 'data-loin-stated-aspect': a.key, text: `${a.key ? t('loin.matrix.col.' + a.key) : a.name}: ${a.value}` })), h('p', { class: 'dm-help dm-xs', text: t('loin.need.count', { n: o.objects }) }))))) : null,

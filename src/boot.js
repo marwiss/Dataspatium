@@ -1434,7 +1434,7 @@
       'src/analysis/buried-pipes.js',
       'src/ui/kinds/profile-view.js', 'src/ui/kinds/buried-card.js',
       'src/docgen/model-quality.js',
-      'src/ui/kinds/loin-card.js',
+      'src/data/loin-ids.js', 'src/ui/kinds/loin-card.js',
       'src/ui/kinds/quality-cards.js',
       'src/ui/kinds/requirement-sheet-card.js', 'src/ui/kinds/handover-cards.js',
       'src/data/ifc-needed.js',
