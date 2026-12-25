@@ -919,7 +919,7 @@
 
   test('storey plan: P-2565 measured, where the wall stands on the screen from when the plan is drawn', async () => {
     const said = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 16; i++) {
       const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
       try {
         history.replaceState(null, '', location.pathname + location.search);
@@ -929,13 +929,13 @@
         await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
         sel.value = 'Plan 1'; sel.dispatchEvent(new Event('change'));
         const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan')); const t0 = performance.now(); while (!mapEl._dmStorey && performance.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 0));
-        const view = mapEl._dmStorey; const at = view.pixelOf([5, 0]); const wall = view.pickAt(at[0], at[1]); const from = performance.now(); let last = ''; const trace = [];
-        while (performance.now() - from < 1500) { const p = view.pixelOf([5, 0]); const now = `${p.map(Math.round)} of ${view.map.getSize()}${view.pickAt(at[0], at[1]) === wall ? '' : ' MISSED'}`; if (now !== last) { last = now; trace.push(`${Math.round(performance.now() - from)} ms ${now}`); } await new Promise((r) => setTimeout(r, 0)); }
-        view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} }); await new Promise((r) => setTimeout(r, 800));
-        said.push(`${i}: ${trace.join(' > ')}; ${/Vägg 1\.2/.test(root.querySelector('.dm-right').textContent) ? 'chosen' : 'NOT chosen'}`);
+        const view = mapEl._dmStorey; const at = view.pixelOf([5, 0]); const top = mapEl.getBoundingClientRect().top; const there = () => [at[0], at[1] + top - mapEl.getBoundingClientRect().top]; if (i % 2) mapEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); const wall = view.pickAt(at[0], at[1]); const from = performance.now(); let last = ''; const trace = [];
+        while (performance.now() - from < 1500) { const p = view.pixelOf([5, 0]); const now = `${p.map(Math.round)} of ${view.map.getSize()}${view.pickAt(there()[0], there()[1]) === wall ? '' : ' MISSED'}`; if (now !== last) { last = now; trace.push(`${Math.round(performance.now() - from)} ms ${now}`); } await new Promise((r) => setTimeout(r, 0)); }
+        view.map.dispatchEvent({ type: 'click', pixel: i % 2 ? there() : view.pixelOf([5, 0]), originalEvent: {} }); await new Promise((r) => setTimeout(r, 800));
+        said.push(`${i} ${i % 2 ? 'pointer over it, the first place on the screen' : 'pixel read at the click'}: ${trace.join(' > ')}; ${/Vägg 1\.2/.test(root.querySelector('.dm-right').textContent) ? 'chosen' : 'NOT chosen'}`);
       } finally { root.remove(); }
     }
-    return said.join(' | ');
+    if (said.some((x) => /NOT chosen/.test(x))) throw new Error(said.join(' | ')); return said.join(' | ');
   }, 240000);
 
   test('storey plan: 2D in Rita shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
@@ -985,7 +985,7 @@
       for (const name of ['[data-model-isolate]', '[data-model-section]', '[data-model-ortho]', '[data-model-nav]']) assert.ok(root.querySelector(name).hasAttribute('disabled'), name + ' is off in plan');
       assert.equal(view.drawn().size, 3, 'two walls and the slab on Plan 1');
       // A click in the outline of Vägg 1.2 chooses it, and its row in the table.
-      const at = view.pixelOf([5, 0]);
+      let at = view.pixelOf([5, 0]);
       const wall = view.pickAt(at[0], at[1]);
       assert.ok(wall, 'the wall is under the click');
       // What the wall lacks by the latest IDS check here shows under it in the inspector (PLAN 25 step 7 f).
@@ -993,6 +993,8 @@
       const wallRow = await D.require('data/model').element(meta.id, wall);
       const COLS = ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak'].map((name) => ({ name }));
       await validation.record(meta.id, 'ids', validation.localResult('ids', { columns: COLS, rows: [['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'underkänd', wallRow.guid, 'IfcWall', 'Vägg 1.2', 'Egenskapen saknas'], ['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'godkänd', 'x'.repeat(22), 'IfcWall', 'Vägg 1.1', null]], summary: { specifications: 1, checks: 2, checks_pass: 1, checks_fail: 1 } }, { file: 'krav.ids' }));
+      // A row about the plan may have come or gone meanwhile, which moves it as long as no pointer has been over it: the wall's pixel is that of now (P-2565).
+      at = view.pixelOf([5, 0]);
       view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
       // The list of Plan 1's contents names the wall too: it is gone when the wall is chosen alone.
       await waitFor(() => { const right = root.querySelector('.dm-right'); return right && !right.querySelector('[data-model-picked]') && right.textContent.includes('Vägg 1.2'); }, 8000, 'the wall chosen alone in the inspector')
