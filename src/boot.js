@@ -1324,6 +1324,7 @@
       // Varianter (P-999): a step's other values side by side in area, climate and cost.
       'src/ui/bearbeta/step-variants.js',
       'src/ui/bearbeta/ai-talk.js',
+      'src/ui/bearbeta/approval-asked.js',
       'src/ui/bearbeta/ai-panel.js',
       'src/ui/bearbeta/type-gallery.js',
       'src/api/families/opencde-libraries.js',

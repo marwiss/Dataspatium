@@ -35,8 +35,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/model-drafts', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'ai/core-words', 'data/ifc-injection', 'ai/step-writer', 'ui/bearbeta/change-steps', 'data/read-loss', 'ui/bearbeta/ai-server', 'ui/bearbeta/check-changes', 'ai/many-steps', 'ui/consent-way', 'data/change-time', 'ai/finding-words', 'ai/same-step', 'ui/bearbeta/ai-talk', 'ui/share/server-run'],
-    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, drafts, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders, coreWords, injection, stepWriter, changeSteps, readLoss, aiServer, checkChanges, many, consentWay, changeTime, findingWords, sameStep, talk, serverRun) => {
+  D.define('ui/bearbeta/ai-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'ai/providers', 'ai/agent', 'ai/write-tools', 'ai/check-tools', 'ui/bearbeta/ai-check', 'data/selection', 'data/recipes', 'data/ifc-ops', 'data/model-drafts', 'data/datasets', 'data/ifc-validation', 'api/connectors', 'api/families/opencde', 'platform/storage/idb', 'analysis/ids-presets', 'ui/bearbeta/site-map', 'ui/share/change-proposal', 'ui/share/review', 'ui/bearbeta/ai-run', 'ui/bearbeta/ai-providers', 'ai/core-words', 'data/ifc-injection', 'ai/step-writer', 'ui/bearbeta/change-steps', 'data/read-loss', 'ui/bearbeta/ai-server', 'ui/bearbeta/check-changes', 'ai/many-steps', 'ui/consent-way', 'data/change-time', 'ai/finding-words', 'ai/same-step', 'ui/bearbeta/ai-talk', 'ui/share/server-run', 'ui/bearbeta/approval-asked'],
+    (base, basic, overlays, icons, providers, agent, writeTools, checkTools, aiCheck, selection, recipes, ifcOps, drafts, datasets, validation, connectors, opencde, idb, idsPresets, siteMap, changeProposal, review, aiRun, aiProviders, coreWords, injection, stepWriter, changeSteps, readLoss, aiServer, checkChanges, many, consentWay, changeTime, findingWords, sameStep, talk, serverRun, approvalAsked) => {
       const { h, t, i18n, replace } = base;
       const LAST_SETTING = 'ai.lastProvider';
       /** Whether a report names no element: its steps concern a layer, a unit or the like (G350). @param {any} report */
@@ -159,6 +159,7 @@
           const same = !!cs && !!was && was.ops === JSON.stringify(cs.ops);
           if (same) { s.preview = was.preview; shownPreview = Object.assign({}, was.shown, { refs: Object.assign({}, was.shown.refs, { of: cs, first: cs.ops[0] }) }); }
           render();
+          if (cs && approvalAsked.take(options.datasetId, JSON.stringify(cs.ops))) setTimeout(() => { void approveAtView(); }, 0);
           return same ? shownPreview : null;
         }
         /** What the view was last given to show for the preview. @type {any} */ let shownPreview = null;
@@ -607,7 +608,9 @@
         }
         const unfetch = [D.downloads ? D.downloads.onChange(sayFetched) : null, D.has('data/python-bridge') ? D.require('data/python-bridge').bridge.on((type) => { if (type === 'state') sayFetched(); }) : null];
         /** The change set on a copy of the model: the candidate drawn in 3D and the wheel's report shown. The dataset is untouched. */
-        async function previewNow(byItself = false) {
+        function previewNow(byItself = false) { if (!s.previewing) trying = tryNow(byItself); return trying; }
+        /** The trial under way, or the last. @type {Promise<any>} */ let trying = Promise.resolve();
+        async function tryNow(byItself = false) {
           if (s.previewing || s.busy || !s.changeset.ops.length) return;
           // One waiting to start by itself would find that it may not (a model from a server) and take this one away again.
           clearTimeout(autoTimer);
@@ -983,16 +986,27 @@
         }
         /** Whether all the steps are the person's own: what was drawn by hand is known, what the AI or a file gave is to be seen first (OB-18.3), and so is everything when the model's file has changed since. */
         const ownSteps = () => !s.moved && s.changeset.ops.every((op) => !op.app || op.app.by === 'hand');
+        /** The steps that Godkänn was pressed for, while they are tried. */ let wanted = '';
         /**
          * Godkänn, at the view (P-2395) and in Ändringar alike: steps not tried yet are tried first, so that what fails is said before anything is made, and the
-         * person's own are then approved at once. Steps of the AI or a file stop at the preview, for the person to look at.
+         * person's own are then approved at once. Steps of the AI or a file stop at the preview, for the person to look at. A press is never lost without a word (P-2603):
+         * it waits for a trial under way, and goes with the steps to the panel that takes this one's place.
          */
         async function approveAtView() {
-          if (s.busy || s.previewing || s.approving || !s.changeset.ops.length) return;
+          if (s.approving || wanted || !s.changeset.ops.length) return;
+          if (gone) { approvalAsked.pass(options.datasetId, JSON.stringify(s.changeset.ops)); return; }
+          const tell = (/** @type {string} */ key) => overlays.toast.show(t(key), { kind: 'warn' });
+          if (s.busy) { tell('changes.approve.busy'); return; }
           const { cs, last } = markOf(s.changeset); const n = s.changeset.ops.length; const seen = !!s.preview; const own = ownSteps();
-          if (!seen) await previewNow();
+          wanted = JSON.stringify(cs.ops);
+          // One that tries itself is waited for; when it gave nothing, the steps are tried for the press.
+          try { if (s.previewing) await trying; if (!gone && !s.preview) await previewNow(); } finally { wanted = ''; }
+          // The panel after this one has been given the press (destroy).
+          if (gone) return;
           const now = markOf(s.changeset);
-          if (gone || !s.preview || now.cs !== cs || now.last !== last || s.changeset.ops.length !== n || (!seen && !own)) return;
+          if (now.cs !== cs || now.last !== last || s.changeset.ops.length !== n) { if (s.changeset.ops.length) tell('changes.approve.changed'); return; }
+          // Why there is none is said at the steps.
+          if (!s.preview || (!seen && !own)) return;
           await approveNow();
         }
         /**
@@ -1301,7 +1315,8 @@
             if (d.mode === 'build' && s.mode === 'ask') s.mode = 'build';
             return true;
           } });
-        function destroy() { release(); keepDraft(); gone = true; onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
+        const leaves = keeper ? approvalAsked.stand(options.datasetId, { steps: () => JSON.stringify(s.changeset.ops), approve: () => approveAtView() }) : () => {};
+        function destroy() { release(); keepDraft(); gone = true; leaves(); if (wanted) approvalAsked.pass(options.datasetId, wanted); onServer.destroy(); if (options.keepTalk) talk.keep(options.datasetId, s); compared.destroy(); clearTimeout(autoTimer); clearTimeout(movedTimer); unfetch.forEach((off) => { if (off) off(); }); unwatch(); unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
         return { el, changesEl, destroy, render, state: s, /** Whether the checks before and after an approval are still shown (G379). */ comparing: () => compared.state.approved && !!compared.state.got, stepText: (op) => names.text(op, s.changeset.ops),
           /** The last step's words, with the names read first. */ lastWords: async () => { const op = s.changeset.ops[s.changeset.ops.length - 1]; if (!op) return ''; await names.ready([op]); return names.text(op, s.changeset.ops); }, run, check, site, ask: (question) => { s.question = question; return askNow(); }, sendBack, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: () => previewNow(), approve: approveNow, approveAtView, ownSteps, rejectAsked, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
