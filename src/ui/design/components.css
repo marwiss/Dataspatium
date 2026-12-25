@@ -552,8 +552,9 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-hint-line[hidden], .dm-view-hint-line[hidden] { display: none; }
 /* Inside a whole (ui/bearbeta/whole-mode): the levels as links, one level up at the end of the line. */
 .dm-whole-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1); min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); font-size: var(--dm-text-sm); }
+.dm-object-bar { border-top: 0; border-bottom: 1px solid var(--dm-border); }
 .dm-whole-bar[hidden] { display: none; }
-.dm-whole-bar > [data-whole-up] { margin-inline-start: auto; }
+.dm-whole-bar > :is([data-whole-up], [data-object-up]) { margin-inline-start: auto; }
 .dm-model-hint, .dm-view-hint { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; white-space: nowrap; overflow: hidden; }
 .dm-model-hint > span, .dm-view-hint > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dm-model-hint > span:empty, .dm-view-hint > span:empty { display: none; }

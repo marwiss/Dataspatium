@@ -1059,6 +1059,8 @@
       /** @type {Array<{color: string, ids: number[]}>} */ let colorGroups = [];
       /** @type {number[]} */
       let marked = [];
+      /** The elements that keep their own colours while just they, or `self` among them, are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null; let ownSelf = /** @type {number|null} */ (null);
+      function setOwnColours(/** @type {number[]|null} */ ids, /** @type {number|null} */ self = null) { ownSelf = self; const next = ids ? new Set(ids.filter((id) => meshes.byElement.has(id))) : null; if (!next && !ownColours) return; ownColours = next; select(chosenIds); }
       /** Marks elements; `fit` aims the camera at them too. */
       function select(ids, opts = {}) {
         marked = (ids || []).filter((id) => meshes.byElement.has(id)); sides.changed();
@@ -1069,8 +1071,9 @@
         if (roomsMarked.size || roomsBefore) drawRooms();
         paintDims();
         while (highlight.children.length) dropPart(highlight.children.pop());
-        const list = marked;
-        if (list.length) {
+        const list = marked; const plain = !!ownColours && list.length > 0 && (list.length === ownColours.size || (ownSelf !== null && list.includes(ownSelf))) && list.every((id) => ownColours && ownColours.has(id));
+        canvas.toggleAttribute('data-model-own-colours', plain);
+        if (list.length && !plain) {
           indexesFor(meshes, list).forEach((index, no) => { if (index.length) highlight.add(drawnPart(no, index, highlightMaterial, highlightPoints)); });
         }
         if (opts.fit && (list.length || roomsMarked.size)) fit(list.concat(Array.from(roomsMarked))); else schedule();
@@ -1110,8 +1113,8 @@
         return colored.children.length;
       }
       /**
-       * Shows only these elements (null = all); with {ghost: true} the others are drawn see-through instead of hidden (PLAN 25 T1).
-       * @param {number[]|null} ids @param {{ghost?: boolean}} [options]
+       * Shows only these elements (null = all); with {ghost: true} the others are drawn see-through instead of hidden (PLAN 25 T1),
+       * with a list only those of them (Objekt, P-2638). @param {number[]|null} ids @param {{ghost?: boolean|number[]}} [options]
        */
       function setVisible(ids, options) {
         visibleIds = ids ? ids.slice() : null;
@@ -1121,8 +1124,8 @@
         while (ghosts.children.length) dropPart(ghosts.children.pop());
         let ghosted = 0;
         if (ids && options && options.ghost) {
-          const kept = new Set(ids);
-          const rest = Array.from(meshes.byElement.keys()).filter((id) => !kept.has(id));
+          const kept = new Set(ids); const only = Array.isArray(options.ghost) ? new Set(options.ghost) : null;
+          const rest = Array.from(meshes.byElement.keys()).filter((id) => !kept.has(id) && (!only || only.has(id)));
           ghosted = rest.length;
           indexesFor(meshes, rest).forEach((index, no) => { if (index.length) ghosts.add(drawnPart(no, index, ghostMaterial, ghostPoints)); });
         }
@@ -2380,7 +2383,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,

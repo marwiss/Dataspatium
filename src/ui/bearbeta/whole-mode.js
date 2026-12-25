@@ -20,10 +20,10 @@
     /**
      * @param {{key: () => string|null, read: () => any, load: () => Promise<any>, may: () => boolean, chosen: () => number[], choose: (ids: number[]) => any,
      *   add: (tool: string, args: any) => Promise<any>, form: (choice: string, node: any) => void, refOf: (id: number) => number|string|null,
-     *   busy: () => boolean, focus?: () => void, alike?: () => {key: string, read: () => Promise<any>}|null, pane: () => HTMLElement|null, show: (ids: number[]|null, inside: number|null) => void, changed: () => void, words?: () => Promise<string>, log?: (err: any) => void}} host
+     *   busy: () => boolean, quiet?: () => boolean, focus?: () => void, alike?: () => {key: string, read: () => Promise<any>}|null, pane: () => HTMLElement|null, show: (ids: number[]|null, inside: number|null) => void, changed: () => void, words?: () => Promise<string>, log?: (err: any) => void}} host
      *   key: the dataset; read: its structures when they are read and of the file drawn, else null; load: reads them; may: whether the
      *   model can have wholes, so that they are read for what is chosen; refOf: how a step names an element, one that the change set makes by
-     *   its ref (null when it has none); alike: what data/alike-parts compares the assemblies of a type by, of the file shown; words: the change set's last step, in words with the elements' names; busy: a tool is at work; show: draws these in full and the rest faintly, null all
+     *   its ref (null when it has none); alike: what data/alike-parts compares the assemblies of a type by, of the file shown; quiet: Objekt (ui/bearbeta/object-view) is shown, which has the line at the foot and the keys; words: the change set's last step, in words with the elements' names; busy: a tool is at work; show: draws these in full and the rest faintly, null all
      */
     function create(host) {
       const s = { inside: /** @type {number|null} */ (null), of: /** @type {string|null} */ (null), ix: /** @type {any} */ (null), names: new Map() };
@@ -79,14 +79,17 @@
         return true;
       }
       const leave = () => up(null);
+      /** Stands in a whole, or in none, without choosing or showing anything: Objekt shows what it opens itself. @param {number|null} id */
+      function stand(id) { const ix = index(); s.inside = id !== null && ix && ix.down.has(id) ? id : null; draw(); }
 
       // ---- the line at the view's foot -----------------------------------------------------------------------
       const bar = h('nav', { class: 'dm-whole-bar', 'aria-label': t('model.whole.bar'), 'data-whole-bar': '', hidden: true });
       let kept = /** @type {HTMLElement|null} */ (null);
       function draw() {
         const ix = index(); const at = s.inside;
-        bar.hidden = at === null || !ix;
-        if (at === null || !ix) { replace(bar); return; }
+        const away = at === null || !ix || (!!host.quiet && host.quiet());
+        bar.hidden = away;
+        if (at === null || !ix || away) { replace(bar); return; }
         const over = wholes.chain(ix, at).reverse();
         const n = (ix.down.get(at) || []).length;
         replace(bar, h('span', { class: 'dm-muted', text: t('model.whole.inside') }),
@@ -97,7 +100,7 @@
       }
       /** Esc goes one level up while no tool works, and Enter in the 3D view goes in; the plan's own Enter comes by onEdit. @param {KeyboardEvent} ev */
       function onKey(ev) {
-        if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || host.busy()) return;
+        if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || host.busy() || (host.quiet && host.quiet())) return;
         const at = /** @type {HTMLElement} */ (ev.target);
         if (!at || !at.closest || !at.closest('.dm-model-host, .dm-model-plan-map, .dm-whole-bar')) return;
         if (ev.key === 'Escape' && inside() !== null) { ev.preventDefault(); ev.stopImmediatePropagation(); up(); return; }
@@ -203,7 +206,7 @@
           h('div', { class: 'dm-row-wrap' }, ...list.filter((x) => FIRST.includes(x.id)).map(button), more), host.look && host.look() ? null : unlike(ix, ids));
       }
       function destroy() { if (kept) kept.removeEventListener('keydown', onKey, true); kept = null; bar.remove(); s.inside = null; s.ix = null; }
-      return { state: s, index, ready, inside, visible, enter, enterFrom, enterSoon, up, leave, attach, items, run, section, bar, destroy,
+      return { state: s, index, ready, inside, visible, enter, enterFrom, enterSoon, up, leave, stand, attach, items, run, section, bar, destroy,
         /** The ids with a whole's parts beside it, for the 3D view. @param {number[]} ids */ expand: (ids) => { const ix = index(); return ix ? wholes.expand(ix, ids.map(Number)) : ids; },
         /** @param {number} id */ wholeOf: (id) => { const ix = index(); const w = ix ? ix.up.get(Number(id)) : undefined; return w === undefined ? null : w; },
         /** The wholes over an element, the nearest first. @param {number} id */ over: (id) => (s.ix ? wholes.chain(s.ix, Number(id)) : []),

@@ -464,7 +464,9 @@
         return painted.get(key);
       };
       /** The whole one is inside (ui/bearbeta/whole-mode) and what lies in it: the rest is drawn fainter than a linked model. */
-      let within = /** @type {{id: number, ids: Set<number>}|null} */ (null);
+      let within = /** @type {{id: number, ids: Set<number>, faint: Set<number>|null}|null} */ (null);
+      /** How what lies outside it is drawn: faintly, or not at all when it is none of those that are to be (Objekt, P-2638). @param {any} ft */ const outsideStyle = (ft) => (away(ft) ? undefined : faintStyle);
+      const away = (/** @type {any} */ ft) => !!within && !!within.faint && !within.ids.has(ft.get('dmId')) && !within.faint.has(ft.get('dmId'));
       /** Whether an element lies in a whole, at any level the holder knows. @param {number} id @param {number} whole */
       const liesIn = (id, whole) => wholeOf(id) === whole || (!!options.over && options.over(id).includes(whole));
       /** What the steps take away (delete_elements), before a preview shows the plan without it (G388). @type {Set<any>} */ let leaving = new Set();
@@ -485,7 +487,7 @@
       const styleOf = (/** @type {any} */ ft) => {
         const id = ft.get('dmId'); const kind = ft.get('dmKind'); const coloured = paint.has(id);
         // What lies outside the whole one is inside is drawn faintly, a wall and a floor too (G353).
-        if (outside(ft) && !isChosen(ft) && (kind !== 'axis' || !lies.outlines.has(id))) return faintStyle;
+        if (outside(ft) && !isChosen(ft) && (kind !== 'axis' || !lies.outlines.has(id))) return outsideStyle(ft);
         if (goes(ft)) return kind === 'axis' && lies.outlines.has(id) ? undefined : styles.leaving;
         // An axis is what the tools measure from: it shows while one works, and a wall with an outline is drawn by that.
         if (kind === 'axis' && lies.outlines.has(id)) return coloured ? plainStyle(ft) : tool ? drawing.thin : undefined;
@@ -500,7 +502,7 @@
       /** The drains a floor falls to (G436), as rings where they are; not while the floor is shown in another place than the file's. @param {any} ft */
       const drainsStyle = (ft) => { const st = (isChosen(ft) ? drawing.drainChosen : drawing.drain).clone(); st.setGeometry(new ol.geom.MultiPoint(ft.get('dmDrains'))); return st; };
       const outside = (/** @type {any} */ ft) => !!within && !within.ids.has(ft.get('dmId'));
-      const symbolStyle = (/** @type {any} */ ft) => (goes(ft) ? styles.leaving : isChosen(ft) ? drawing.symbolChosen : outside(ft) ? faintStyle : ft.get('dmUnsure') ? drawing.unsure : drawing.symbol);
+      const symbolStyle = (/** @type {any} */ ft) => (goes(ft) ? styles.leaving : isChosen(ft) ? drawing.symbolChosen : outside(ft) ? outsideStyle(ft) : ft.get('dmUnsure') ? drawing.unsure : drawing.symbol);
       const nameFont = `12px ${tk.font}`; const nameWide = new Map();
       const wideOf = (/** @type {string} */ text) => { if (!nameWide.has(text)) { if (pen) pen.font = nameFont; nameWide.set(text, pen ? pen.measureText(text).width : text.length * 7); if (pen) pen.font = tagFont; } return nameWide.get(text); };
       /** What stands in a room and is not of the building itself: a name is written beside it. */
@@ -535,13 +537,14 @@
       }
       /** A room's texts: as many of them as its size on the screen has room for. */
       const nameStyle = (/** @type {any} */ ft, /** @type {number} */ res) => {
+        if (away(ft)) return undefined;
         const [w, d] = ft.get('dmSize').map((/** @type {number} */ v) => v / res); const lines = ft.get('dmTexts').find((/** @type {string[]} */ l) => l.length * 15 <= d && l.every((x) => wideOf(x) <= w - 6));
         if (!lines) return undefined;
         const [dx, dy] = clearOf(ft, Math.max(...lines.map(wideOf)), lines.length * 15, res);
         return new ol.style.Style({ text: new ol.style.Text({ text: lines.join('\n'), offsetX: dx, offsetY: dy, font: nameFont, fill: new ol.style.Fill({ color: tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }), overflow: true }) });
       };
       const plainStyle = (ft) => (chosen.has(ft.get('dmId')) || chosenPart(ft) ? styles.chosen
-        : within && !within.ids.has(ft.get('dmId')) ? faintStyle
+        : within && !within.ids.has(ft.get('dmId')) ? outsideStyle(ft)
         : paint.has(ft.get('dmId')) ? paintStyle(paint.get(ft.get('dmId')), ft.get('dmKind')) : styles[ft.get('dmKind')] || styles.outline);
       /** Another version's elements drawn in (what it added), in their colour; neither picked nor snapped to. */
       const added = new ol.source.Vector();
@@ -587,7 +590,7 @@
       }
       const layers = [new ol.layer.Vector({ source: outlines, style: styleOf, zIndex: 1 }), new ol.layer.Vector({ source: axes, style: styleOf, zIndex: 2 }),
         new ol.layer.Vector({ source: draft, style: (ft, res) => (ft.get('dmSymbol') ? [styles.draft, deviceStyle(ft, res, tk.accent)] : draftStyle(ft)), zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 }),
-        paperLayer, gridLayer, new ol.layer.Vector({ source: deviceMarks, style: (ft, res) => deviceStyle(ft, res, goes(ft) ? tk.error : chosen.has(ft.get('dmId')) ? tk.accent : outside(ft) ? olMod.rgba(tk.muted, 0.35) : tk.text), zIndex: 3 }),
+        paperLayer, gridLayer, new ol.layer.Vector({ source: deviceMarks, style: (ft, res) => (away(ft) ? undefined : deviceStyle(ft, res, goes(ft) ? tk.error : chosen.has(ft.get('dmId')) ? tk.accent : outside(ft) ? olMod.rgba(tk.muted, 0.35) : tk.text)), zIndex: 3 }),
         new ol.layer.Vector({ source: annotated, style: dimensionStyle, declutter: true, zIndex: 3 }),
         new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 }),
         new ol.layer.Vector({ source: below, style: under.overview, zIndex: -1 }),
@@ -1326,10 +1329,10 @@
         el.toggleAttribute('data-plan-dimmed', !!on);
       }
       /** Inside a whole: these drawn as they are and the rest faintly; null all. @param {number|null} id @param {number[]|null} ids */
-      function setWithin(id, ids) {
-        within = id !== null && ids ? { id, ids: new Set(ids) } : null;
+      function setWithin(id, ids, faint = null) {
+        within = id !== null && ids ? { id, ids: new Set(ids), faint: faint ? new Set(faint) : null } : null; el.toggleAttribute('data-plan-alone', !!within && !!within.faint);
         if (within) el.setAttribute('data-plan-within', String(outlines.getFeatures().concat(axes.getFeatures()).filter((ft) => within && within.ids.has(ft.get('dmId'))).length)); else el.removeAttribute('data-plan-within');
-        outlines.changed(); axes.changed(); symbols.changed(); deviceMarks.changed();
+        outlines.changed(); axes.changed(); symbols.changed(); deviceMarks.changed(); names.changed();
       }
       /** An element's IFC class as the plan read it, or ''. @param {number} id */
       function typeOf(id) {

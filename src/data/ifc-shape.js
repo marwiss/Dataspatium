@@ -244,6 +244,11 @@
         if (!e || e.n !== 'IFCMATERIALLAYERSET') return null;
         return { id: e.id, name: text(e.a[1]), thickness: tidy(refs(e.a[0]).reduce(function (m, r) { var x = ent(r); return m + (x ? num(x.a[1]) || 0 : 0); }, 0) * L) };
       };
+      /** The layers of a set, or of its use, in the set's order: their names (the material's when they have none) and thickness in metres; null for another material. */
+      var layerRows = function (id) {
+        var set = layersOf(id); var e = set ? ent(set.id) : null;
+        return e ? refs(e.a[0]).map(ent).filter(Boolean).map(function (x) { var m = ent(ref(x.a[0])); return { name: (m ? text(m.a[0]) : '') || text(x.a[3]), thickness: tidy((num(x.a[1]) || 0) * L) }; }) : null;
+      };
       var materialOf = function (id) { return related(id, 'IFCRELASSOCIATESMATERIAL', 4, 5)[0] || null; };
       /** The spatial element an element stands in, itself or through the whole it is a part of or the element it opens. */
       var containerOf = function (id) {
@@ -325,6 +330,7 @@
         out.typeId = te ? type : null; out.typeName = te ? text(te.a[2]) : '';
         var own = materialOf(id); var usage = ent(own);
         out.layers = usage && usage.n === 'IFCMATERIALLAYERSETUSAGE' ? layersOf(own) : te ? layersOf(materialOf(type)) : null;
+        out.layerRows = layerRows(own) || (te ? layerRows(materialOf(type)) : null);
         out.whole = related(id, 'IFCRELAGGREGATES', 5, 4)[0] || null; var we = ent(out.whole);
         out.wholeType = we ? S.className(we.n) : '';
         out.parts = related(id, 'IFCRELAGGREGATES', 4, 5);
