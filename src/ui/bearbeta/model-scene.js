@@ -6,8 +6,8 @@
  * data/sun, viz/model-sun), the storeys and the marked elements drawn apart (P-431, viz/model-explode), and small pictures
  * from three sides beside the view (P-431, viz/model-sides). The choices are the view's, not the model's: they follow
  * from one drawing to the next (`attach`), also to another version of the model, and never go into the IFC file. The panel *Sparade
- * vyer* (P-357) keeps views by name with the model: the camera and the section as a BCF viewpoint, the files hidden, the colouring and
- * the picture's choices, in the dataset's `_meta.savedViews`, a viewing aid as the underlays are; each can be copied as a link (P-431, data/view-link), as can the view that shows. While the view is walked or flown in
+ * vyer* (P-357) keeps views by name with the model: the camera and the section as a BCF viewpoint, the files hidden, the elements
+ * hidden and the design alternatives shown (P-2550, data/view-visibility: BCF's visibility), the colouring and the picture's choices, in the dataset's `_meta.savedViews`, a viewing aid as the underlays are; each can be copied as a link (P-431, data/view-link), as can the view that shows. While the view is walked or flown in
  * it has buttons for the fingers (P-439), and what a walk may pass, the doors, is told to viz/model-walk.
  */
 (function () {
@@ -34,7 +34,7 @@
      *   view as it stands; showView: a view kept shown; moved: the storeys drawn apart or together, so that the section's box is another; film: the film between the views opened or closed; saved: the views kept are others; files, idOf: the linked files drawn, and an element's id in the view by its file's
      */
     function create(view) {
-      const s = { open: false, looks, viewsOpen: false, views: /** @type {any[]} */ ([]), others: /** @type {Array<{model: string, view: any}>} */ ([]), name: '', error: '', at: '',
+      const s = { open: false, looks, viewsOpen: false, views: /** @type {any[]} */ ([]), others: /** @type {Array<{model: string, view: any}>} */ ([]), name: '', error: '', gone: '', at: '',
         /** Metres between the storeys drawn apart; 0 together. `levels` the elements by level for `levelsFor`, the drawing they were read for. */
         apart: 0, levels: /** @type {Array<{ids: number[], level: number}>|null} */ (null), levelsFor: /** @type {any} */ (null), levelsRead: Promise.resolve(),
         /** The marked elements drawn apart: how many times their distance from their centre, and which. */
@@ -237,19 +237,21 @@
         const got = view.view(); if (!got) return null;
         return { viewpoint: bcfXml.viewpointOfView(got.view), hidden: got.hidden, colorBy: got.colorBy, looks: Object.assign({}, looks), sun: s.sun.on ? { day: s.sun.day, minutes: s.sun.minutes } : null, apart: s.apart };
       }
-      function addView() {
-        const got = viewShown(); if (!got) return;
+      async function addView() {
+        const ds = view.model(); const got = viewShown(); if (!got) return;
+        const seen = await view.seen(); if (view.model() !== ds) return;
         const name = s.name.trim() || t('model.views.default', { n: s.views.length + 1 });
-        const kept = Object.assign({ name, savedAt: new Date().toISOString() }, got);
-        s.name = '';
-        writeViews(s.views.filter((v) => v.name !== name).concat([kept])).catch(fail);
+        const kept = Object.assign({ name, savedAt: new Date().toISOString() }, got, seen);
+        s.name = ''; s.gone = '';
+        await writeViews(s.views.filter((v) => v.name !== name).concat([kept]));
       }
       /** The view that shows kept under a name of its own (the film between views, P-2445); gives the name. @returns {Promise<string>} */
       async function keep() {
         const ds = view.model(); const got = viewShown(); if (!ds || !got) throw new Error(t('viewfilm.no3d'));
+        const seen = await view.seen();
         const meta = (await datasets.ensureOpen(ds.id)).meta; const had = Array.isArray(meta.savedViews) ? meta.savedViews : [];
         let n = had.length + 1; while (had.some((v) => v.name === t('model.views.default', { n }))) n++;
-        const name = t('model.views.default', { n }); await writeViews(had.concat([Object.assign({ name, savedAt: new Date().toISOString() }, got)]));
+        const name = t('model.views.default', { n }); await writeViews(had.concat([Object.assign({ name, savedAt: new Date().toISOString() }, got, seen)]));
         return name;
       }
       /**
@@ -259,7 +261,7 @@
       async function copyLink(kept) {
         const ds = view.model(); const v = kept || viewShown(); if (!ds || !v) return;
         const hidden = view.files().filter((f) => (v.hidden || []).includes(f.id)).map((f) => f.slot); let many = false;
-        const text = (async () => { const more = kept ? {} : await view.shared(); many = !!more.many; return deepLink.linkOf(ds, { view: Object.assign({}, v, more, { hidden, only: many ? [] : more.only }) }); })();
+        const text = (async () => { const more = kept ? D.require('data/view-link').ofKept(kept) : await view.shared(); many = !!more.many; return deepLink.linkOf(ds, { view: Object.assign({}, v, more, { hidden, only: many ? [] : more.only, away: many ? [] : more.away }) }); })();
         await files.copyText(text);
         overlays.toast.show(t(many ? 'model.views.link.many' : 'model.views.link.copied'), { kind: many ? 'warn' : 'ok' });
       }
@@ -285,10 +287,10 @@
           basic.button({ icon: 'link', size: 'sm', variant: 'ghost', label: t('model.views.link.of', { name: v.name }), 'icon-only': '', 'data-model-saved-view-link': v.name, onClick: () => { copyLink(v).catch(fail); } }),
           basic.button({ icon: 'x', size: 'sm', variant: 'ghost', label: t('model.views.remove', { name: v.name }), 'icon-only': '', 'data-model-saved-view-remove': v.name, onClick: () => { writeViews(s.views.filter((x) => x !== v)).catch(fail); } }))))
           : h('p', { class: 'dm-help dm-small', text: t('model.views.none') }),
-        name, h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('model.views.add'), icon: 'plus', size: 'sm', title: t('model.views.add.tip'), 'data-model-views-add': '', onClick: addView }),
+        name, h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('model.views.add'), icon: 'plus', size: 'sm', title: t('model.views.add.tip'), 'data-model-views-add': '', onClick: () => { addView().catch(fail); } }),
           basic.button({ label: t('model.views.link'), icon: 'link', size: 'sm', variant: 'ghost', title: t('model.views.link.tip'), 'data-model-views-link': '', onClick: () => { copyLink().catch(fail); } }),
           s.views.filter((v) => v.viewpoint).length > 1 ? basic.button({ label: t('viewfilm.title'), icon: 'video', size: 'sm', variant: 'ghost', title: t('viewfilm.tip'), 'data-model-views-film': '', onClick: view.film }) : null),
-        lookSelect(), s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null);
+        lookSelect(), s.gone ? h('p', { class: 'dm-warn dm-small', role: 'status', 'data-model-views-gone': '', text: s.gone }) : null, s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null);
       }
 
       // ---- walking and flying (P-439) ------------------------------------------------------------------------
@@ -344,6 +346,8 @@
         bar,
         toggle() { s.open = !s.open; drawBar(); if (s.open) { render(); readPlace().catch(fail); if (view.handle()) readLevels(view.handle()).catch(fail); } view.render(); },
         toggleViews() { s.viewsOpen = !s.viewsOpen; s.error = ''; if (s.viewsOpen) { renderViews(); readViews().catch(fail); } view.render(); },
+        /** What a view shown was kept with that the model has not got any more; empty when it has all of it. @param {string} text */
+        gone(text) { if (s.gone === text) return; s.gone = text; renderViews(); },
         /** What a view kept by name says of the picture; one kept without it changes nothing. @param {any} v */
         show(v) {
           if (!v || !v.looks) return;
@@ -366,7 +370,7 @@
           if (s.open || s.sun.on) readPlace(true).catch(fail); else s.sun.place = undefined;
         },
         /** Another model: its panels closed. */
-        reset() { s.sides = false; if (sidesEl) { sidesEl.remove(); sidesEl = null; } s.spread = { by: 0, ids: [], few: false }; s.apart = 0; drawBar(); s.open = false; s.viewsOpen = false; s.views = []; s.others = []; s.name = ''; s.error = ''; s.sun.on = false; s.sun.path = false; s.sun.place = undefined; s.levels = null; s.levelsFor = null; },
+        reset() { s.sides = false; if (sidesEl) { sidesEl.remove(); sidesEl = null; } s.spread = { by: 0, ids: [], few: false }; s.apart = 0; drawBar(); s.open = false; s.viewsOpen = false; s.views = []; s.gone = ''; s.others = []; s.name = ''; s.error = ''; s.sun.on = false; s.sun.path = false; s.sun.place = undefined; s.levels = null; s.levelsFor = null; },
       };
     }
     return { create, looks };

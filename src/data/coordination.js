@@ -7,7 +7,7 @@
  * SHA-256 of its IFC file, with the version on the server and the day it was last changed beside it to be read. `compare` sets what
  * was saved against the files as they are; `apply` links the files saved to the model again. The files themselves are never changed.
  *
- * Beside the files the table holds the views saved with them (a BCF viewpoint, the files hidden and the colouring) and the issues
+ * Beside the files the table holds the views saved with them (a BCF viewpoint, the files and elements hidden and the colouring) and the issues
  * of the model as they stood (P-636): `kind` says which a row is, so that all of it is seen in the table and reviewed before it is
  * shared. On another computer the files have other dataset ids: `recognise` finds them by SHA-256, else by the GlobalId of IfcProject
  * and the name, and `adopt` writes the ids of this workspace. The version saved is found again among a file's kept versions (`kept`).
@@ -79,7 +79,7 @@
     /** The table's rows of what a coordination model holds. @param {{files: any[], views: any[], issues: any[]}} all */
     function tableRows(all) {
       const rows = all.files.map((f) => Object.assign({}, f, { kind: 'file' }));
-      for (const v of all.views) rows.push({ kind: 'view', file: v.name, changed: v.savedAt, content: JSON.stringify({ viewpoint: v.viewpoint, hidden: v.hidden || [], colorBy: v.colorBy || '', savedAt: v.savedAt }) });
+      for (const v of all.views) rows.push({ kind: 'view', file: v.name, changed: v.savedAt, content: JSON.stringify({ viewpoint: v.viewpoint, hidden: v.hidden || [], colorBy: v.colorBy || '', savedAt: v.savedAt, visibility: v.visibility, seeThrough: v.seeThrough, alternatives: v.alternatives }) });
       for (const i of all.issues) rows.push({ kind: 'issue', file: i.name, version: i.status, content: JSON.stringify({ guid: i.guid, number: i.number, status: i.status, model: i.model }) });
       return rows.map((r) => COLUMNS.map((c) => r[c] || null));
     }

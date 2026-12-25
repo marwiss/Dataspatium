@@ -18,7 +18,7 @@
     const NEW = 'new';
     /**
      * @param {{host: {id: string, name: string, folder?: string}, set?: string, said: (text: string) => void, linked: () => void, onDone: () => void,
-     *   show?: (id: string, bytes: Uint8Array|null) => any, view?: () => ({view: any, hidden: string[], colorBy: string}|null), showView?: (v: any) => any}} options
+     *   show?: (id: string, bytes: Uint8Array|null) => any, view?: () => ({view: any, hidden: string[], colorBy: string}|null), seen?: () => Promise<any>, showView?: (v: any) => any}} options
      *   host: the model in the view; set: the coordination model to open with, else the one changed last; said: a message of success; linked: the links are written anew and the model is to be drawn again;
      *   show: a file drawn from these bytes, null for as it is; view: the 3D view as it stands; showView: a view saved shown
      */
@@ -70,8 +70,9 @@
       const addView = () => act(async () => {
         const got = options.view ? options.view() : null;
         if (!got) throw new Error(t('coord.view.none'));
+        const seen = options.seen ? await options.seen() : {};
         const name = s.viewName.trim() || t('coord.view.default', { n: s.views.length + 1 });
-        const view = { name, savedAt: new Date().toISOString(), viewpoint: coordination.viewpointOf(got.view), hidden: got.hidden, colorBy: got.colorBy };
+        const view = Object.assign({ name, savedAt: new Date().toISOString(), viewpoint: coordination.viewpointOf(got.view), hidden: got.hidden, colorBy: got.colorBy }, seen);
         const views = s.views.filter((v) => v.name !== name).concat([view]);
         await coordination.setViews(s.id, views);
         s.views = views; s.viewName = '';

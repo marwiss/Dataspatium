@@ -66,9 +66,10 @@
       const changed = async () => (await Promise.all([a.id, k.id].map((id) => datasets.get(id)))).map((d) => d.updatedAt); const before = await changed();
       const set = await c.save(a.id, { name: 'Känns', responsible: { [k.id]: 'K' }, keep: true }); made.push(set.id);
       assert.deepEqual(await changed(), before, 'a version kept is no change of the file (G349)');
-      await c.setViews(set.id, [{ name: 'Entré', savedAt: '2026-12-22T00:00:00Z', viewpoint: c.viewpointOf({ position: [1, 2, 3], target: [4, 5, 6], section: [{ location: [0, 0, 1], direction: [0, 0, 1] }] }), hidden: [k.id], colorBy: 'file' }]);
+      await c.setViews(set.id, [{ name: 'Entré', savedAt: '2026-12-22T00:00:00Z', viewpoint: c.viewpointOf({ position: [1, 2, 3], target: [4, 5, 6], section: [{ location: [0, 0, 1], direction: [0, 0, 1] }] }), hidden: [k.id], colorBy: 'file', visibility: { default_visibility: true, exceptions: [{ ifc_guid: '2HiddenWallOfTheView00' }] }, alternatives: [{ question: 'Vägg', shown: 'A' }] }]);
       const all = await c.readAll(set.id);
       assert.deepEqual([all.files.length, all.issues.map((i) => i.name + ' ' + i.status), all.views[0].name, all.views[0].hidden, all.views[0].viewpoint.clipping_planes.length], [2, ['Dörr saknas Open'], 'Entré', [k.id], 1]);
+      assert.deepEqual([all.views[0].visibility.exceptions[0].ifc_guid, all.views[0].alternatives[0].shown], ['2HiddenWallOfTheView00', 'A'], 'what it hides (P-2550)');
       assert.equal(all.files[0].project.length, 22, 'the GlobalId of IfcProject');
       const n = await c.kept(k.id, all.files[1].sha256);
       assert.ok(n > 0 && (await c.versionBytes(k.id, n)).length > 100 && await c.kept(k.id, 'other') === 0, 'the version kept is found again');

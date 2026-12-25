@@ -181,7 +181,7 @@
       const closeStructureNew = () => { if (structureNew) { structureNew.destroy(); structureNew = null; } };
       /** How the model shows in 3D: the panel 3D-bilden, and what it keeps from one drawing to the next (ui/bearbeta/model-scene). */
       const vr = D.require('viz/model-xr'); vr.ask();
-      const scene = D.require('ui/bearbeta/model-scene').create({ shared: () => sharedNow(), handle: () => handle, render: () => { syncHead(); renderInspector(); }, model: () => ds, files: () => fedFiles, idOf: (slot, id) => fed.idOf(slot, id), view: () => viewNow(), moved: () => { if (s.sectionOpen && handle) { sectionEl = sectionPanel(); sectionHandles(); renderInspector(); } }, showView: (v) => showSavedView(v), film: () => toggleStrip('viewfilm'), saved: () => { if (strip && strip.kind === 'viewfilm') void strip.view.changed(); } });
+      const scene = D.require('ui/bearbeta/model-scene').create({ shared: () => sharedNow(), handle: () => handle, render: () => { syncHead(); renderInspector(); }, model: () => ds, files: () => fedFiles, idOf: (slot, id) => fed.idOf(slot, id), view: () => viewNow(), seen: () => seenNow(), moved: () => { if (s.sectionOpen && handle) { sectionEl = sectionPanel(); sectionHandles(); renderInspector(); } }, showView: (v) => showSavedView(v), film: () => toggleStrip('viewfilm'), saved: () => { if (strip && strip.kind === 'viewfilm') void strip.view.changed(); } });
       /** The colour of a cloud's points (P-1097, ui/bearbeta/cloud-color). */
       const cloudColor = D.require('ui/bearbeta/cloud-color').create({ handle: () => handle, model: () => ds, failed: (err) => D.require('ui/overlays').failed(shell, err),
         metaOf: (slot) => { const f = slot ? fedFiles.find((x) => x.slot === slot) : null; return slot ? (store.get().datasets || []).find((d) => f && d.id === f.id) : ds; } });
@@ -717,7 +717,7 @@
         if (!unLinks) unLinks = D.require('data/model-links').subscribe((id) => { if (slots && ds && id === ds.id) redrawFederation().catch((err) => D.log('model-view', err)); });
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
         const other = s.id !== dataset.id;
-        if (other) { s.id = dataset.id; draftsFor = ''; s.sheet = ''; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; putAway.clear(); if (details) details.reset(); s.sectionOpen = false; scene.reset(); designs.reset(); ways.reset(); s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.viewNext = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.sitePhoto = null; s.siteLayers = new Map(); s.layerItem = null; s.structure = ''; s.structureRead = null; s.structureSearch = ''; s.colorBy = ''; s.colorLegend = []; s.fedHidden = new Set(); s.fedMissing = []; s.fedMixed = []; fedFiles = []; fedMeshes = null; geo = null; geoAsked = false; closeModelTools(true); closeEditor(); closePlacing(); closeAligning(); closeSiting(); closeCoordinating(); closePhases(); closeApprovals(); closeFindingMarks(); dropSpots(); closeStructureNew(); closeStrip(); closeBasis(); closeAnyClass(); if (record) { record.destroy(); record = null; } if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } if (step) { step.destroy(); step = null; } if (graph) { graph.destroy(); graph = null; } }
+        if (other) { s.id = dataset.id; draftsFor = ''; s.sheet = ''; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; putAway.clear(); if (details) details.reset(); s.sectionOpen = false; scene.reset(); designs.reset(); ways.reset(); s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.pendingSeen = null; issueSeen = false; s.viewNext = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.sitePhoto = null; s.siteLayers = new Map(); s.layerItem = null; s.structure = ''; s.structureRead = null; s.structureSearch = ''; s.colorBy = ''; s.colorLegend = []; s.fedHidden = new Set(); s.fedMissing = []; s.fedMixed = []; fedFiles = []; fedMeshes = null; geo = null; geoAsked = false; closeModelTools(true); closeEditor(); closePlacing(); closeAligning(); closeSiting(); closeCoordinating(); closePhases(); closeApprovals(); closeFindingMarks(); dropSpots(); closeStructureNew(); closeStrip(); closeBasis(); closeAnyClass(); if (record) { record.destroy(); record = null; } if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } if (step) { step.destroy(); step = null; } if (graph) { graph.destroy(); graph = null; } }
         ds = dataset; scene.written(`${dataset.id}:${dataset.updatedAt || ''}`);
         if (phasesPanel && phasesOf !== `${dataset.id}:${dataset.updatedAt || ''}`) { phasesOf = `${dataset.id}:${dataset.updatedAt || ''}`; phasesPanel.refresh().catch((err) => D.log('model-view', err)); }
         if (approvalsPanel && approvalsOf !== `${dataset.id}:${dataset.updatedAt || ''}`) { approvalsOf = `${dataset.id}:${dataset.updatedAt || ''}`; approvalsPanel.refresh().catch((err) => D.log('model-view', err)); }
@@ -1065,7 +1065,7 @@
         issues = D.require('ui/bearbeta/model-issues').create(ctx, ds, {
           select: (ids, fit) => { if (handle) handle.select(ids, { fit }); if (barEl) barEl.sync(); },
           camera: (vp) => { if (handle) return handle.setViewpoint(vp); s.pendingViewpoint = vp; return true; },
-          view: bcfView,
+          view: bcfView, seen: () => visibilityNow(true).then((x) => x && x.visibility), visibility: (vis) => quietly(showIssueSeen(vis)),
           lines: () => (modelTools ? modelTools.measureLines() : []),
           showLines: (lines) => { if (handle && handle.setLines) handle.setLines(lines || []); },
           png: () => (handle ? handle.png() : ''),
@@ -2332,7 +2332,7 @@
           const panel = coordinating = D.require('ui/bearbeta/coordination-panel').create({ host: { id, name: ds.name, folder: ds.folder || '' }, set,
             said: (text) => { ctx.shell.log(text, 'ok'); ui.toast.show(text, { kind: 'ok' }); }, onDone: () => { closeCoordinating(); renderInspector(); },
             show: (fid, bytes) => { if (!ds || ds.id !== id || s.id !== id) return null; if (fid === id) return setPreview(bytes ? { bytes } : null); const f = fedFiles.find((x) => x.id === fid); return f ? setFilePreview(f.slot, bytes ? { bytes } : null) : null; },
-            view: viewNow,
+            view: viewNow, seen: seenNow,
             showView: (v) => quietly(showSavedView(v)),
             linked: () => { if (ds && ds.id === id) { s.fedHidden = new Set(); quietly(redrawFederation().then(() => panel.load(panel.state.id))); } } });
           renderInspector();
@@ -2340,23 +2340,90 @@
       }
       /** The 3D view as it is saved by name: its camera and section, the files hidden and its colouring; null without one. */
       function viewNow() { const v = bcfView(); return v ? { view: v, hidden: fedFiles.filter((f) => s.fedHidden.has(f.slot)).map((f) => f.id), colorBy: s.colorBy } : null; }
-      /** A view saved with the model (P-357) or with the coordination model (P-636): its files shown and hidden, its colouring, its camera and section. @param {any} v */
-      async function showSavedView(v) {
+      /** The files drawn, the model first, as data/view-visibility asks for them. */
+      const filesSeen = () => [{ slot: 0, id: ds.id }].concat(fedFiles.filter((f) => f.slot).map((f) => ({ slot: f.slot, id: f.id })));
+      /**
+       * What the 3D view hides, as BCF says it (P-2550): by Dölj, Visa bara markerade, the filter, the layers and the design alternatives.
+       * @param {boolean} [whole] for a program that reads BCF alone: also the files hidden, and what is see-through counts as shown
+       * @returns {Promise<{visibility: any, seeThrough: boolean}|null>}
+       */
+      async function visibilityNow(whole = false) {
+        if (!handle) return null;
+        const through = Number(handle.renderer.domElement.getAttribute('data-model-ghosts')) > 0;
+        const all = [...handle.meshes.byElement.keys()].map(Number).filter((id) => whole || !s.fedHidden.has(fed.split(id).slot));
+        const seen = D.require('data/view-visibility'); const what = seen.exceptionsOf(all, through && whole ? all : handle.shownIds(), s.isolated || through ? 'alone' : filtersOn() ? 'filter' : '');
+        return { visibility: await seen.visibilityOf(filesSeen(), what), seeThrough: through && !what.others };
+      }
+      /** What a saved view keeps beside viewNow: the elements hidden, and the alternative shown in each question. */
+      async function seenNow() {
+        const [got, alternatives] = await Promise.all([visibilityNow(), designs.shown()]);
+        return Object.assign({}, got ? { visibility: got.visibility } : {}, got && got.seeThrough ? { seeThrough: true } : {}, alternatives.length ? { alternatives } : {});
+      }
+      /** The latest visibility asked for: one that is read after a newer one is let go. */ let seenAsked = 0;
+      /** Whether an issue's view narrowed what shows, so that the next issue's lifts it. */ let issueSeen = false;
+      /** Which missing elements have been told, so that a film does not say it over and over. @type {Set<string>} */ const goneTold = new Set();
+      /**
+       * Shows what a visibility says and nothing else: what Dölj, Visa bara markerade, the filter and the layers hid is let go.
+       * @param {any} vis BCF's visibility @param {boolean} [through] the rest see-through @param {any[]} [alternatives] the design alternatives to show
+       * @returns {Promise<{missing: string[], none: boolean, alternatives: string[]}|null>} what is gone; none: nothing of what it showed is left; null when a newer one was asked for
+       */
+      async function showSeen(vis, through = false, alternatives = []) {
+        const mine = ++seenAsked; const id = ds.id; const seen = D.require('data/view-visibility');
+        const got = await seen.find(filesSeen(), seen.guidsIn(vis)); const lost = alternatives.length ? await designs.choose(alternatives) : [];
+        // Another program may name a whole that has no shape of its own: its parts are what is seen.
+        const drawnIn = (/** @type {number} */ x) => !!handle && handle.meshes.byElement.has(x); let ids = got.ids;
+        if (mine === seenAsked && ds && ds.id === id && ids.some((x) => !drawnIn(x) && !fed.isLinked(x)) && mayHaveWholes()) { const ix = await wholes().ready().catch(() => null); if (ix) ids = D.require('data/model-wholes').expand(ix, ids); }
+        if (mine !== seenAsked || !ds || ds.id !== id || !handle) return null;
+        ids = ids.filter(drawnIn); const alone = seen.narrows(vis) && vis.default_visibility === false;
+        clearTimeout(searchTimer); filterAsked++; putAway.clear(); s.filter = Object.assign(emptyFilter(), { ghost: !!through });
+        for (const empty of filterFields) empty();
+        if (ghostBtn) ghostBtn.setAttribute('pressed', String(s.filter.ghost));
+        levelGrids(); layers.showAll(); setIsolated(alone ? ids : null);
+        // The alternatives not shown hide their own, and show them again when the person chooses another.
+        if (!alone) { const own = designs.hidden(); for (const x of ids) if (!own.has(x)) putAway.add(x); }
+        if (s.isolated) showIsolated(); else showOnly(null);
+        sayFiltered();
+        return { missing: got.missing, none: alone && !ids.length, alternatives: lost };
+      }
+      /** An issue's view shows and hides what it says; one that says nothing lifts what the issue before it hid, never what the person hid. @param {any} vis */
+      async function showIssueSeen(vis) {
+        if (!handle) { s.pendingSeen = vis; return; }
+        const seen = D.require('data/view-visibility'); const says = seen.narrows(vis) && (await seen.find(filesSeen(), seen.guidsIn(vis))).ids.length > 0;
+        if (!ds || !handle || (!says && !issueSeen)) return;
+        issueSeen = says; await showSeen(says ? vis : null);
+      }
+      /** Says what a view was saved with that the model has not got any more. @param {any} v @param {any} got showSeen's @param {boolean} quiet told once */
+      function sayGone(v, got, quiet) {
+        const text = [got.none ? t('model.views.gone.all') : got.missing.length ? t('model.views.gone', { n: got.missing.length }) : '', got.alternatives.length ? t('model.views.gone.alternative', { names: i18n.listOf(got.alternatives) }) : ''].filter(Boolean).join(' ');
+        scene.gone(text); if (!text) return;
+        const key = [ds.id, v.name, v.savedAt, text].join('|'); if (quiet && goneTold.has(key)) return;
+        goneTold.add(key); ui.toast.show(text, { kind: 'warn' });
+      }
+      /**
+       * A view saved with the model (P-357) or with the coordination model (P-636): its files shown and hidden, the elements hidden and
+       * the design alternatives (P-2550), its colouring, its camera and section. One saved before the elements were kept leaves them.
+       * @param {any} v @param {boolean} [film] one of a film's, which says what is gone once
+       */
+      async function showSavedView(v, film = false) {
         // One chosen while the model is drawn waits for the drawing.
         if (!handle) { s.viewNext = v; return; }
         // Its camera shows in 3D: from 2D, STEP or Graf the 3D view opens with it.
         if (v.viewpoint && !sees3d()) setView('3d');
         // The look of another model's view (P-433) names no files and has no camera: those that are here stay.
         if (v.hidden || v.viewpoint) s.fedHidden = new Set(fedFiles.filter((f) => (v.hidden || []).includes(f.id)).map((f) => f.slot));
+        const got = v.visibility ? await showSeen(v.visibility, !!v.seeThrough, v.alternatives || []) : null;
+        if (v.visibility && !got) return;
         await showFile(0, !s.fedHidden.has(0));
+        if (got) { if (s.isolated) showIsolated(); issueSeen = false; sayGone(v, got, film); } else if (v.viewpoint) scene.gone('');
         if ((v.colorBy || '') !== (s.colorBy || '')) await setColorBy(v.colorBy || ''); else renderInspector();
         if (handle) { if (v.viewpoint) handle.setViewpoint(v.viewpoint); scene.show(v); }
       }
       /** What a link says beside the view: the filter, or the elements shown alone by their GlobalIds, and the files hidden by their places. */
       async function sharedNow() {
-        const own = (s.isolated || []).filter((id) => !fed.isLinked(id)).slice(0, D.require('data/view-link').MOST + 1).map(Number);
+        const own = (s.isolated || [...putAway, ...hiddenNow()]).filter((id) => !fed.isLinked(id)).slice(0, D.require('data/view-link').MOST + 1).map(Number); const alone = !!s.isolated;
         const res = own.length ? await (await datasets.ensureOpen(ds.id)).engine.exec(`select guid from data where id in (${own.join(', ')}) and guid is not null`) : [];
-        return { filter: s.filter, only: res[0] ? res[0].values.map((r) => String(r[0])) : [], many: own.length > D.require('data/view-link').MOST };
+        const guids = res[0] ? res[0].values.map((r) => String(r[0])) : [];
+        return { filter: s.filter, only: alone ? guids : [], away: alone ? [] : guids, many: own.length > D.require('data/view-link').MOST };
       }
       /** A view from a link: what it names that the model has not got is left out. @param {any} v */
       async function showSharedView(v) {
@@ -2366,8 +2433,11 @@
           const ids = res[0] ? res[0].values.map((r) => Number(r[0])) : [];
           if (ids.length) setIsolated(ids);
         }
+        const named = v.only.concat(v.away || []); const found = named.length ? await D.require('data/view-visibility').find([{ slot: 0, id: ds.id }], named) : { ids: [], missing: [] };
+        if (!handle) return;
+        if ((v.away || []).length) { putAway.clear(); for (const x of found.ids) putAway.add(x); sayFiltered(); }
         await showSavedView(Object.assign({}, v, { hidden: fedFiles.filter((f) => v.hidden.includes(f.slot)).map((f) => f.id) }));
-        ui.toast.show(t('model.views.link.shown'), { kind: 'info' });
+        ui.toast.show(found.missing.length ? t('model.views.gone', { n: found.missing.length }) : t('model.views.link.shown'), { kind: found.missing.length ? 'warn' : 'info' });
       }
       /** The box of drawn elements in the model's own coordinates, for the camera of a finding's viewpoint (F44 a); null when none is drawn. */
       function boundsOf(ids) {
@@ -3434,7 +3504,7 @@
           const in3d = () => (handle && ((!s.plan && s.view === '3d') || both()) ? handle : null);
           const camera = () => Object.assign(same, { view: in3d, over: () => { const c = host && host.querySelector('.dm-model-canvas'); return c ? /** @type {HTMLElement} */ (c.parentElement) : null; }, drawn: () => (in3d() || (!s.plan && s.view === '3d') || both() ? drawn() : Promise.resolve(true)) });
           strip = { kind, view: kind === 'linedrive' ? D.require('ui/bearbeta/line-drive-view').create(camera())
-            : kind === 'viewfilm' ? D.require('ui/bearbeta/view-film-view').create(Object.assign(camera(), { datasetId: () => id, showView: showSavedView, keep: scene.keep }))
+            : kind === 'viewfilm' ? D.require('ui/bearbeta/view-film-view').create(Object.assign(camera(), { datasetId: () => id, showView: (/** @type {any} */ v) => showSavedView(v, true), keep: scene.keep }))
             : kind === 'schedule4d'
             ? D.require('ui/bearbeta/schedule-view').create(Object.assign(same, { onDay: applyDay, coming: opsToCome, still: () => (handle && ((!s.plan && s.view === '3d') || both()) ? handle.still() : null), drawn: () => ((!s.plan && s.view === '3d') || both() ? drawn() : Promise.resolve(true)), datasetId: () => id, addAll: allSteps('schedule'), fields: () => { renderInspector(); },
               make: () => { if (!phasesPanel) togglePhases(); } }))
@@ -4307,6 +4377,7 @@
           if (!options.onDraw) D.require('viz/model-handles').create(hd, { plan: () => (moved3d.moves && moved3d.read === s.planRead ? moved3d.plan : s.planRead), grab: grab3d, done: (how) => { if (how !== 'held' && modelTools && modelTools.state.tool === 'ends') modelTools.use(''); } });
           const fromViewpoint = !!s.pendingViewpoint;
           if (s.pendingViewpoint) { hd.setViewpoint(s.pendingViewpoint); s.pendingViewpoint = null; }
+          if (s.pendingSeen) { const next = s.pendingSeen; s.pendingSeen = null; quietly(showIssueSeen(next)); }
           if (orthoBtn) orthoBtn.toggleAttribute('active', hd.projection() === 'orthographic');
           // A new drawing of the same model (a preview) keeps the section.
           if (s.sectionPlanes && !candidate) hd.setSection(s.sectionPlanes);

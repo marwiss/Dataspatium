@@ -31,10 +31,10 @@
     }
     /** The questions kept with a model. @param {string} id */
     const read = async (id) => clean((await datasets.ensureOpen(id)).meta.alternatives);
-    /** @param {string} id @param {any[]} questions */
-    async function write(id, questions) {
+    /** @param {string} id @param {any[]} questions @param {boolean} [later] written with what else waits (a view shown) */
+    async function write(id, questions, later = false) {
       const kept = { form: FORM, questions };
-      await datasets.updateMeta(id, { alternatives: kept }, { quiet: true });
+      await datasets.updateMeta(id, { alternatives: kept }, { quiet: true, later });
       return clean(kept);
     }
     /** The GlobalIds hidden: those of the alternatives not shown, unless what is shown has them too. A question with none shown hides nothing. @param {any[]} questions @returns {string[]} */
@@ -42,6 +42,19 @@
       const gone = new Set(); const kept = new Set();
       for (const q of questions) if (q.shown !== null) for (const a of q.alternatives) for (const g of a.guids) (a.name === q.shown ? kept : gone).add(g);
       return [...gone].filter((g) => !kept.has(g));
+    }
+    /**
+     * The questions with the alternatives a saved view was kept with (P-2550). A question the view does not name stays as it is.
+     * @param {any[]} questions @param {Array<{question: string, shown: string|null}>} wanted @returns {{questions: any[], missing: string[], changed: boolean}} missing: the alternatives that are gone, by name
+     */
+    function chosen(questions, wanted) {
+      const missing = []; let changed = false; const next = questions.slice();
+      for (const w of Array.isArray(wanted) ? wanted : []) {
+        const at = next.findIndex((q) => q.name === w.question); const q = next[at]; const shown = w.shown || null;
+        if (shown !== null && !(q && q.alternatives.some((/** @type {any} */ a) => a.name === shown))) { missing.push(`${w.question}: ${shown}`); continue; }
+        if (q && q.shown !== shown) { next[at] = Object.assign({}, q, { shown }); changed = true; }
+      }
+      return { questions: next, missing, changed };
     }
     /** The elements of the model now by their GlobalId; one that is gone from the file is left out. @param {string} id @param {string[]} guids @returns {Promise<Map<string, {id: number, type: string}>>} */
     async function elementsOf(id, guids) {
@@ -97,6 +110,6 @@
       for (let i = 0; i < ids.length; i += PORTION) quantities.push(...await model.quantitiesOf(id, ids.slice(i, i + PORTION)).catch(() => []));  // a model read from a server has no _quantities
       return compare(alternatives, elements, quantities);
     }
-    return { FORM, clean, read, write, hiddenOf, elementsOf, guidsOf, compare, comparison };
+    return { FORM, clean, read, write, hiddenOf, chosen, elementsOf, guidsOf, compare, comparison };
   });
 })();

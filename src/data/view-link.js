@@ -20,11 +20,12 @@
     const flat = (p, d) => [p.x, p.y, p.z].map((v) => round(v, d));
     const numbers = (list, n) => Array.isArray(list) && list.length === n && list.every((v) => typeof v === 'number' && Number.isFinite(v));
     const xyz = (l, at = 0) => ({ x: l[at], y: l[at + 1], z: l[at + 2] });
+    const guids = (list) => (Array.isArray(list) ? list : []).filter((g) => typeof g === 'string' && GUID.test(g)).slice(0, MOST);
     const words = (v, most = 120) => (typeof v === 'string' ? v.slice(0, most) : '');
 
     /**
-     * @param {{viewpoint: any, hidden?: number[], colorBy?: string, looks?: any, sun?: any, apart?: number, filter?: any, only?: string[]}} v a view as
-     *   ui/bearbeta/model-scene keeps it, but `hidden` are the files' slots; `only` the GlobalIds of the elements shown alone
+     * @param {{viewpoint: any, hidden?: number[], colorBy?: string, looks?: any, sun?: any, apart?: number, filter?: any, only?: string[], away?: string[]}} v a view as
+     *   ui/bearbeta/model-scene keeps it, but `hidden` are the files' slots; `only` the GlobalIds of the elements shown alone, `away` of those hidden
      * @returns {string}
      */
     function encode(v) {
@@ -39,7 +40,14 @@
       const f = {}; for (const k of FILTER) if (v.filter && v.filter[k]) f[k] = String(v.filter[k]);
       if (Object.keys(f).length) { if (v.filter.ghost) f.ghost = 1; out.f = f; }
       if (v.only && v.only.length) out.i = v.only.filter((g) => GUID.test(g)).slice(0, MOST);
+      if (v.away && v.away.length) out.x = v.away.filter((g) => GUID.test(g)).slice(0, MOST);
       return text.base64Of(new TextEncoder().encode(JSON.stringify(out))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    /** What a view kept by name hides, for its link; many when a link cannot hold it. @param {any} v */
+    function ofKept(v) {
+      const vis = v.visibility || {}; const list = (Array.isArray(vis.exceptions) ? vis.exceptions : []).map((/** @type {any} */ x) => String((x && x.ifc_guid) || '')).filter((/** @type {string} */ g) => GUID.test(g));
+      return { only: vis.default_visibility === false ? list : [], away: vis.default_visibility === false ? [] : list, many: list.length > MOST };
     }
 
     /** The view a link's text says, or null for no view. @param {string} s @returns {any|null} as encode takes it */
@@ -57,8 +65,8 @@
       return { viewpoint, hidden: (Array.isArray(v.h) ? v.h : []).filter((n) => Number.isInteger(n) && n >= 0).slice(0, 50), colorBy: words(v.b, 240), filter: Object.assign(filter, f.ghost ? { ghost: true } : {}),
         looks: /^[01]{3}$/.test(v.l) ? Object.fromEntries(LOOKS.map((k, i) => [k, v.l[i] === '1'])) : null,
         sun: Array.isArray(v.u) && /^\d{4}-\d{2}-\d{2}$/.test(v.u[0]) && v.u[1] >= 0 && v.u[1] < 1440 ? { day: v.u[0], minutes: Number(v.u[1]) } : null,
-        apart: Math.max(0, Math.min(10, Number(v.a) || 0)), only: (Array.isArray(v.i) ? v.i : []).filter((g) => typeof g === 'string' && GUID.test(g)).slice(0, MOST) };
+        apart: Math.max(0, Math.min(10, Number(v.a) || 0)), only: guids(v.i), away: guids(v.x) };
     }
-    return { MOST, encode, decode };
+    return { MOST, encode, decode, ofKept };
   });
 })();

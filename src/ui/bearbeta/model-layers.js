@@ -137,7 +137,9 @@
       }
       return { el, state: s, sync, hidden: () => { settle(); return s.hidden; },
         /** The layers hidden, by name, for the next view of the same model (P-994); set, they are hidden once the layers are read. */
-        names: () => (s.id && s.id === view.datasetId() ? [...s.off] : []), hideNames: (names) => { settle(); s.off = new Set(names); } };
+        names: () => (s.id && s.id === view.datasetId() ? [...s.off] : []), hideNames: (names) => { settle(); s.off = new Set(names); },
+        /** Every layer shown again: a saved view says itself what it hides (P-2550). */
+        showAll: () => { settle(); if (!s.off.size) return; s.off = new Set(); hide(); if (el.firstChild) render(); } };
     }
     return { NEW, byName, hiddenOf, create };
   });

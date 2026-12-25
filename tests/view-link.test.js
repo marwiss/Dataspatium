@@ -17,7 +17,7 @@
   const G = '1MergeCorpusGuid000008';
   const point = (x, y, z) => ({ x, y, z });
   const VIEW = { viewpoint: { perspective_camera: { camera_view_point: point(1.25, -20, 3), camera_direction: point(0, 1, 0), field_of_view: 60 }, clipping_planes: [{ location: point(0, 0, 2.5), direction: point(0, 0, 1) }] },
-    hidden: [2], colorBy: 'class', filter: { typ: 'IfcWall', search: 'Vägg å', ghost: true }, looks: { contours: true, shade: false, caps: true }, sun: { day: '2026-06-21', minutes: 600 }, apart: 1.5, only: [G] };
+    hidden: [2], colorBy: 'class', filter: { typ: 'IfcWall', search: 'Vägg å', ghost: true }, looks: { contours: true, shade: false, caps: true }, sun: { day: '2026-06-21', minutes: 600 }, apart: 1.5, only: [G], away: ['2MergeCorpusGuid000009'] };
 
   test('view link: a view comes back as it was, and what is no view\'s is left out (P-431)', (assert) => {
     const { encode, decode } = D.require('data/view-link'); const deep = D.require('data/deep-link');
@@ -66,6 +66,7 @@
       assert.equal(again.camera.fov, 50);
       // A view kept in the list has a link of its own, opened as the address when it is pressed on a page (P-1560).
       if (!root.querySelector('[data-model-views-name]')) click('[data-model-views-toggle]');
+      again.setSection([{ location: [0, 0, 1.2], direction: [0, 0, 1] }]); // another view than the first link's: the same address opens nothing anew
       const name = await waitFor(() => root.querySelector('[data-model-views-name] input'), 5000, 'the name'); name.value = 'Från söder'; name.dispatchEvent(new Event('input', { bubbles: true }));
       click('[data-model-views-add]'); await waitFor(() => root.querySelector('[data-model-saved-view-link="Från söder"]'), 5000, 'the view saved');
       copied = ''; click('[data-model-saved-view-link="Från söder"]'); await waitFor(() => copied, 5000, 'its link');

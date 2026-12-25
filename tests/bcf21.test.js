@@ -41,7 +41,7 @@
   /** What the servers hold. The wall's guid is filled in from the model when the panel is tried. */
   function freshWorld() {
     return {
-      authScope: undefined, tokens: 0, ignoreSkip: false,
+      authScope: undefined, tokens: 0, ignoreSkip: false, visibility: {},
       topics: [{ guid: 't-1', title: 'Väggen', topic_type: 'Issue', topic_status: 'Open', creation_author: 'anna', creation_date: '2026-11-01T08:00:00Z', labels: ['A'] }],
       comments: { 't-1': [{ guid: 'c-1', date: '2026-11-01T09:00:00Z', author: 'anna', comment: 'Första', topic_guid: 't-1' }, { guid: 'c-2', date: '2026-11-01T10:00:00Z', author: 'bo', comment: 'Svaret', topic_guid: 't-1', reply_to_comment_guid: 'c-1' }] },
       viewpoints: { 't-1': [{ guid: 'v-1', perspective_camera: { camera_view_point: { x: 0, y: 0, z: 0 }, camera_direction: { x: 1, y: 0, z: 0 }, camera_up_vector: { x: 0, y: 0, z: 1 }, field_of_view: 60 }, snapshot: { snapshot_type: 'png' } }] },
@@ -86,12 +86,12 @@
     if (x && method === 'GET') return r(json(world.viewpoints[x[1]] || []));
     if (x && method === 'POST') {
       for (const cam of [body.perspective_camera, body.orthogonal_camera]) if (cam && 'aspect_ratio' in cam) return r(json({ message: 'aspect_ratio is not in BCF API 2.1' }, 400));
-      const made = Object.assign({ guid: 'v-' + ((world.viewpoints[x[1]] || []).length + 10) }, body); delete made.components; (world.viewpoints[x[1]] || (world.viewpoints[x[1]] = [])).push(made); return r(json(made));
+      const made = Object.assign({ guid: 'v-' + ((world.viewpoints[x[1]] || []).length + 10) }, body); if (body.components && body.components.visibility) world.visibility[made.guid] = body.components.visibility; delete made.components; (world.viewpoints[x[1]] || (world.viewpoints[x[1]] = [])).push(made); return r(json(made));
     }
     x = m(new RegExp(`^/projects/${PROJECT}/topics/([^/]+)/viewpoints/([^/]+)/(selection|coloring|visibility|snapshot)$`));
     if (x && x[3] === 'selection') return r(json({ selection: world.selection.map((g) => ({ ifc_guid: g })) }));
     if (x && x[3] === 'coloring') return r(json({ coloring: [] }));
-    if (x && x[3] === 'visibility') return r(json({ visibility: { default_visibility: true } }));
+    if (x && x[3] === 'visibility') return r(json({ visibility: world.visibility[x[2]] || { default_visibility: true } }));
     if (x && x[3] === 'snapshot') return r({ kind: 'binary', data: png() });
     if (m(new RegExp(`^/projects/${PROJECT}/topics/([^/]+)/viewpoints/([^/]+)$`)) && method === 'DELETE') return r(json({ message: 'Method Not Allowed' }, 405));
     return r(notFound());
@@ -342,10 +342,10 @@
     const model = await importer.run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, 'Mätt');
     made.datasets.push(model.id);
     const ctx = { ui: { button: basic.button, toast: overlays.toast, dialog: overlays.dialog }, shell: { log() {} }, services: { files: { download() {}, safeName: (n, e) => `${n}.${e}` } } };
-    const shown = [];
+    const shown = []; const seen = /** @type {any[]} */ ([]); const hides = { default_visibility: true, exceptions: [{ ifc_guid: '2HiddenWallOfTheView00' }] };
     const panel = D.require('ui/bearbeta/model-issues').create(ctx, model, { connectorId: connector.id, projectId: PROJECT, select() {}, camera: () => true,
       view: () => ({ position: [0, 0, 5], target: [0, 0, 0], up: [0, 1, 0], fov: 50, aspect: 1.5 }), marked: () => [],
-      lines: () => [{ start: [1, 2, 3], end: [4, 6.0004, 3] }], showLines: (lines) => shown.push(lines) });
+      lines: () => [{ start: [1, 2, 3], end: [4, 6.0004, 3] }], showLines: (lines) => shown.push(lines), seen: async () => hides, visibility: (v) => seen.push(v) });
     document.body.appendChild(panel.el);
     try {
       await panel.start();
@@ -363,6 +363,8 @@
       // Both of the issue's views are there to go to, and the one just added is the one shown (G711).
       const views = () => /** @type {any[]} */ (Array.from(panel.el.querySelectorAll('[data-issue-view]')));
       await waitFor(() => views().length === 2 && views()[1].getAttribute('pressed') === 'true', 8000, 'the new view shown among two');
+      // What the view hides went to the server and came back with it (P-2550).
+      assert.deepEqual(world.visibility[world.viewpoints['t-1'][1].guid], hides); await waitFor(() => seen.some((v) => v && v.exceptions && v.exceptions[0].ifc_guid === hides.exceptions[0].ifc_guid), 8000, 'its visibility shown');
       views()[0].click();
       await waitFor(() => views()[0].getAttribute('pressed') === 'true' && !panel.el.querySelector('[data-issue-lines]'), 8000, 'the first view, which has no measurements');
       assert.deepEqual(shown[shown.length - 1], [], 'and none are drawn');

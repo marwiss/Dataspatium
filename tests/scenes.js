@@ -2270,6 +2270,16 @@
         for (const [x, label] of [[0, 'gatan'], [3, 'vag-1'], [4, 'vag-2'], [5, 'vag-3'], [5.9, 'strax-fore-planen'], [6, 'planen'], [10, 'vag-4'], [12, 'tradgarden']]) { await at(x); await shot(label); }
         press('[data-viewfilm-film]'); await until(() => q('[data-film-record]'), 'the film form', 60000); await wait(400); await shot('spela-in');
       } },
+      // P-2550: a view that hides elements and shows a design alternative, and one whose elements are gone
+      { name: 'p2550-vy-dolt', async run() {
+        const ds = await s.drawn({ gable: true }); const v = (x, y, z) => ({ x, y, z }); const viewpoint = { perspective_camera: { camera_view_point: v(-6, -16, 9), camera_direction: v(0.55, 0.75, -0.35), camera_up_vector: v(0, 0, 1), field_of_view: 50 } };
+        const guids = async (like) => (await (await D.require('data/datasets').ensureOpen(ds.id)).engine.exec(`select guid from data where typ like '${like}' order by id`))[0].values.map((r) => String(r[0])); const [walls, roofs] = [await guids('IfcWall%'), await guids('IfcRoof%').catch(() => guids('IfcSlab%'))];
+        await D.ensure(['bearbeta']); await D.require('data/design-options').write(ds.id, [{ name: 'Gavel', shown: null, alternatives: [{ name: 'Med vägg', guids: [walls[0]] }, { name: 'Öppen', guids: [walls[1]] }] }]);
+        const kept = (name, on, list, shown) => ({ name, viewpoint, colorBy: '', hidden: [], savedAt: '2026-12-25T10:00:00.000Z', visibility: { default_visibility: on, exceptions: list.map((g) => ({ ifc_guid: g })) }, alternatives: [{ question: 'Gavel', shown }] });
+        await D.require('data/datasets').updateMeta(ds.id, { savedViews: [kept('Utan tak', true, roofs, 'Med vägg'), kept('Bara väggarna', false, walls, null), kept('Äldre modell', true, roofs.concat(['3GoneSinceThisView0000']), 'Glasad')] }, { quiet: true });
+        await s.draw(ds); press('[data-model-views-toggle]'); await until(() => q('[data-model-saved-view="Utan tak"]'), 'the views'); await wait(600);
+        for (const [name, label] of [['Utan tak', 'utan-tak'], ['Bara väggarna', 'bara-vaggarna'], ['Äldre modell', 'nagot-borta']]) { press(`[data-model-saved-view="${name}"]`); await wait(1500); await shot(label, { show: '[data-model-views-add]' }); }
+      } },
       // P-2545: the status chosen for what is drawn; P-2546: a hole bricked up and one taken out, on a plan of each phase.
       { name: 'p2545-status', async run() {
         const ds = await s.model(D.require('tests/fixtures/plan-house').house, 'Stugan'); await s.open(ds); await D.shell.activate('rita'); await storey(); await wait(800);

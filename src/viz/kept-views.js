@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/kept-views', ['viz/model-axo', 'viz/sheet-links', 'data/model-links', 'data/model-status', 'data/datasets', 'viz/theme', 'ui/i18n'], (axo, sheetLinks, links, modelStatus, datasets, theme, i18n) => {
+  D.define('viz/kept-views', ['viz/model-axo', 'viz/sheet-links', 'data/model-links', 'data/model-status', 'data/datasets', 'viz/theme', 'ui/i18n', 'data/view-visibility'], (axo, sheetLinks, links, modelStatus, datasets, theme, i18n, visibility) => {
     const { t } = i18n; const SLOT = sheetLinks.SLOT;
     /** @param {string} v a colour as a style sheet writes it @returns {number[]|null} red, green and blue 0-255 */
     function rgbOf(v) {
@@ -59,10 +59,13 @@
       const files = [{ slot: 0, id: c.id, name: String((meta && meta.name) || '') }].concat(linked ? linked.files.map((f) => ({ slot: f.slot, id: f.id, name: f.name })) : []);
       const ids = c.all.concat(linked ? Array.from(meshes.byElement.keys()).filter((id) => id >= SLOT) : []); const colourings = new Map();
       const coloursFor = (by) => { if (!colourings.has(by)) colourings.set(by, coloursOf(meta, by, files, ids).catch((err) => { D.log('kept-views', 'colours', err); return null; })); return colourings.get(by); };
+      const seenBy = async (vis) => { if (!visibility.narrows(vis)) return null; const got = new Set((await visibility.find(files, visibility.guidsIn(vis))).ids); return vis.default_visibility !== false ? (id) => !got.has(id) : got.size ? (id) => got.has(id) : null; };
       return async (v, w, h) => {
         const axes = axo.axesOfView(v.viewpoint, { caps: !(v.looks && v.looks.caps === false) }); const none = { png: null, title: '', legend: [], missing: [] };
         if (!axes) return none;
-        const shown = ids.filter((id) => { const file = slots.get(Math.floor(id / SLOT)); return file !== undefined && !hidden(v, file); }); const colour = v.colorBy ? await coloursFor(v.colorBy) : null;
+        // What the view hides (P-2550); what it draws see-through is drawn as the rest, and one whose elements are all gone shows everything.
+        const own = v.seeThrough ? null : await seenBy(v.visibility);
+        const shown = ids.filter((id) => { const file = slots.get(Math.floor(id / SLOT)); return file !== undefined && !hidden(v, file) && (!own || own(id)); }); const colour = v.colorBy ? await coloursFor(v.colorBy) : null;
         // Only what the picture shows is explained: not what has no shape, what the section takes away or what stands behind something else.
         /** @type {any[]} */ let legend = []; const explain = (/** @type {Set<number>} */ seen) => { legend = (colour ? colour.legend : []).map((l) => ({ word: l.word(seen), n: l.ids.filter((id) => seen.has(id)).length, rgb: l.rgb })).filter((l) => l.n); return legend.map((l) => l.rgb); };
         const png = await axo.png(meshes, shown, c.toModel, axes, w, h, colour ? colour.colours : undefined, explain);

@@ -49,8 +49,10 @@
         const rows = q ? await designs.comparison(id, q.alternatives) : null;
         if (idOf() === id) s.rows = rows;
       }
-      /** Reads the model's alternatives when it is another file than last time. */
-      async function read() {
+      /** Reads the model's alternatives when it is another file than last time; asked again meanwhile, the same reading is waited for. */
+      let reading = /** @type {Promise<void>} */ (Promise.resolve());
+      const read = () => { const before = reading; reading = readNow().then(() => before.catch(() => {})); return reading; };
+      async function readNow() {
         const ds = view.model(); if (!ds) return;
         const stamp = ds.id + ':' + (ds.updatedAt || '');
         if (s.readFor === stamp) return;
@@ -69,6 +71,15 @@
         s.questions = got; s.error = ''; s.said = '';
         await hide(id); await compare(id);
         render();
+      }
+      /** The alternative shown in each question, for a view that is saved. @returns {Promise<Array<{question: string, shown: string|null}>>} */
+      async function shown() { await read(); return s.questions.map((q) => ({ question: q.name, shown: q.shown })); }
+      /** The alternatives a saved view was kept with, shown again. @param {Array<{question: string, shown: string|null}>} wanted @returns {Promise<string[]>} those that are gone */
+      async function choose(wanted) {
+        const id = idOf(); await read(); if (idOf() !== id) return [];
+        const got = designs.chosen(s.questions, wanted);
+        if (got.changed) { const kept = await designs.write(id, got.questions, true); if (idOf() !== id) return []; s.questions = kept; await hide(id); render(); }
+        return got.missing;
       }
       /** A question changed, the others as they are. @param {any} q @param {any} more */
       const change = (q, more) => keep(s.questions.map((x) => (x === q ? Object.assign({}, x, more) : x)));
@@ -143,7 +154,7 @@
       return { el, bar, state: s,
         /** The model's ids hidden by the alternatives not shown. */
         hidden: () => s.hidden,
-        toggle,
+        toggle, shown, choose,
         /** The model has been drawn: its alternatives are read when the file is another. */
         attach: () => run(read()),
         reset() { Object.assign(s, { open: false, questions: [], hidden: new Set(), readFor: '', name: '', names: {}, compared: '', rows: null, error: '', said: '' }); drawBar(); },

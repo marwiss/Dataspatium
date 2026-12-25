@@ -180,6 +180,15 @@
       const current = () => (s.selected && s.topics ? s.topics.find((tp) => tp.guid === s.selected) : null);
 
       /** The comments half written, per issue. @type {Map<string, string>} */ const typed = new Map();
+      /** What a viewpoint hides, shown in the 3D view (P-2550); a server says it at an address of its own. @param {any} vp @param {any} at @param {() => boolean} still */
+      async function showSeen(vp, at, still) {
+        if (!hooks.visibility) return;
+        let vis = vp && vp.components ? vp.components.visibility : null;
+        if (vp && !vis && !isFile()) {
+          try { const got = await opencde.api(at.connector, `${opencde.bcfBase(at.connector)}/projects/${encodeURIComponent(at.projectId)}/topics/${encodeURIComponent(s.selected || '')}/viewpoints/${encodeURIComponent(vp.guid)}/visibility`); vis = got && got.visibility; } catch (err) { D.log('issues', 'visibility', err); }
+        }
+        if (still()) hooks.visibility(vis || null);
+      }
       async function choose(tp) {
         // A comment half written stays with the issue it was written for.
         if (s.selected !== tp.guid) { if (s.selected) typed.set(s.selected, s.comment); s.comment = typed.get(tp.guid) || ''; }
@@ -196,6 +205,7 @@
           // The view goes where the viewpoint's camera stood; without a camera it stays on the elements.
           const withCamera = viewpoints.find((v) => v.perspective_camera || v.orthogonal_camera);
           if (withCamera && hooks.camera) hooks.camera(withCamera);
+          void showSeen(withCamera, at, still);
           // The measurements saved with a view (BCF lines) are drawn again, also from a viewpoint without a camera.
           s.lines = linesOf(viewpoints);
           if (hooks.showLines) hooks.showLines(s.lines);
@@ -221,6 +231,7 @@
           s.lines = linesOf([vp]);
           if (hooks.showLines) hooks.showLines(s.lines);
           if (hooks.camera && (vp.perspective_camera || vp.orthogonal_camera)) hooks.camera(vp);
+          void showSeen(vp, at, still);
           if (vp.snapshot) {
             const kept = isFile() ? (await openFile()).snapshots.find((x) => x.topic_guid === tp.guid && x.viewpoint_guid === vp.guid) : null;
             const shot = isFile() ? (kept ? { buffer: kept.bytes, contentType: kept.type } : null) : await opencde.binary(at.connector, `${opencde.bcfBase(at.connector)}/projects/${encodeURIComponent(at.projectId)}/topics/${encodeURIComponent(tp.guid)}/viewpoints/${encodeURIComponent(vp.guid)}/snapshot`, 'image/*');
@@ -304,7 +315,7 @@
       async function viewpointFromView(ids, withPicture = true) {
         // Asked for while the model is still being drawn: the camera and the picture are there when the view is.
         if (hooks.ready) await hooks.ready();
-        const view = hooks.view ? hooks.view() : null;
+        const view = hooks.view ? hooks.view() : null; const seen = hooks.seen ? hooks.seen() : null;
         const picture = withPicture && hooks.png ? hooks.png() : '';
         const guids = await guidsOf(ids || []);
         const vp = {};
@@ -319,6 +330,8 @@
         const fitted = picture ? await bcfXml.fitDataUrl(picture) : null;
         if (fitted) vp.snapshot = { snapshot_type: fitted.snapshotType, snapshot_data: fitted.base64 };
         vp.components = { selection: guids.map((g) => ({ ifc_guid: g, originating_system: 'Dataspatium' })), visibility: { default_visibility: true } };
+        // What the view hides goes with it, so that the receiver sees the same (P-2550).
+        const hides = await seen; if (hides && hides.exceptions.length) vp.components.visibility = hides;
         // The measurements taken with Mät go with the view as BCF lines, in the model's own coordinates (PLAN 25 T1).
         const measured = hooks.lines ? hooks.lines() || [] : [];
         const xyz = (v) => ({ x: Math.round(v[0] * 1000) / 1000, y: Math.round(v[1] * 1000) / 1000, z: Math.round(v[2] * 1000) / 1000 });
