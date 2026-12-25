@@ -253,11 +253,13 @@
       }
       return { datasets, settings };
     }
+    /** Settings that change nothing for the files after: fetched components, the version and the time of the last copy, and what is kept about one dataset. */
+    const OWN = /^app (component:|app\.lastVersion$|backup\.lastAt$|.*ds_[a-z0-9]+)/;
     /** What differs between two of them, in words. @param {Awaited<ReturnType<typeof around>>} was @param {Awaited<ReturnType<typeof around>>} now */
     function differs(was, now) {
       const { datasets: a, settings: b } = was; const { datasets, settings } = now;
       return { datasets: [...datasets].filter(([id]) => !a.has(id)).map(([, name]) => `"${name}"`).concat([...a].filter(([id]) => !datasets.has(id)).map(([, name]) => `"${name}" is GONE, which was there before`)),
-        settings: [...settings].filter(([k, v]) => b.get(k) !== v).map(([k]) => k + (b.has(k) ? ' (changed)' : '')).concat([...b.keys()].filter((k) => !settings.has(k)).map((k) => k + ' (gone)')) };
+        settings: [...settings].filter(([k, v]) => !OWN.test(k) && b.get(k) !== v).map(([k]) => k + (b.has(k) ? ' (changed)' : '')).concat([...b.keys()].filter((k) => !OWN.test(k) && !settings.has(k)).map((k) => k + ' (gone)')) };
     }
 
     /** Takes away what has come since `before` was read with `kept`, for a walk that cannot know all it makes; what was there stays. @param {Awaited<ReturnType<typeof kept>>} before */

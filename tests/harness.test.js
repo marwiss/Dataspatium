@@ -44,7 +44,7 @@
 
   test('harness: datasets and settings that a file leaves are told by name, never by what a setting holds', (assert) => {
     const { differs } = D.require('tests/harness'); const of = (/** @type {any} */ d, /** @type {any} */ s) => ({ datasets: new Map(Object.entries(d)), settings: new Map(Object.entries(s)) });
-    const said = differs(of({ a: 'Var här', b: 'Borta' }, { same: '1', other: 'x', away: 'y' }), of({ a: 'Var här', c: 'Ny' }, { same: '1', other: 'hemligt', fresh: 'hemligt' }));
+    const said = differs(of({ a: 'Var här', b: 'Borta' }, { same: '1', other: 'x', away: 'y', 'app backup.lastAt': '1' }), of({ a: 'Var här', c: 'Ny' }, { same: '1', other: 'hemligt', fresh: 'hemligt', 'app backup.lastAt': '2', 'app validation:ds_ab12': 'x', 'app component:pyodide': 'x' }));
     assert.deepEqual(said, { datasets: ['"Ny"', '"Borta" is GONE, which was there before'], settings: ['other (changed)', 'fresh', 'away (gone)'] });
   });
 

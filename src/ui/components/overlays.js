@@ -223,12 +223,14 @@
      * where they do they move to its left edge, else up along either edge to the first free place.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
      * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
-     * first line, and where that is not enough the reminders go, then the plain receipts. What goes stands in the log. A warning, an error and a message with a
+     * first line, and where that is not enough the reminders go, then the plain receipts, the newest of them once it has stood long enough to be read (stand).
+     * What goes stands in the log. A warning, an error and a message with a
      * button of its own (Undo) are never taken away unread: they stay, folded, and open under the pointer and the focus.
      */
     function offButtons() {
       const dlg = container && container.closest('dialog'); const shell = document.querySelector('.dm-shell'); const center = dlg || (shell && shell.querySelector(':scope > .dm-center'));
       if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover') || container.contains(document.activeElement)) return;
+      const kept = container.hasAttribute('data-over') ? container.style.translate : null; container.removeAttribute('data-over'); container.style.translate = kept === null ? container.style.translate : '';
       container.removeAttribute('data-folded');
       const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
       const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
@@ -241,11 +243,39 @@
         return false;
       };
       const fits = () => { container.removeAttribute('data-folded'); if (settle()) return true; container.setAttribute('data-folded', ''); return settle(); };
-      if (!fits() && !(giveWay('[data-reminder]') && fits()) && giveWay('[data-passing]:is([data-kind="ok"], [data-kind="info"])')) fits();
+      if (fits() || (giveWay('[data-reminder]') && fits())) return;
+      const plain = '[data-passing]:is([data-kind="ok"], [data-kind="info"])'; const last = Array.from(container.querySelectorAll(plain)).pop(); const young = !!last && performance.now() - (shownAt.get(last) || 0) < READ;
+      // The one that was told last stands at once; those before it do not make it wait.
+      if (giveWay(plain, young ? last : null) && fits()) return;
+      if (young && !stand(room, shown, kept) && giveWay(plain)) fits();
     }
-    /** Takes away the messages of a kind that find no free place; the log is told of each. @param {string} which @returns {boolean} whether any went */
-    function giveWay(which) {
-      const gone = Array.from(container.querySelectorAll('.dm-toast')).filter((el) => el.matches(which));
+    /** How long a receipt stands where no place is free, in milliseconds; how near it the pointer comes before it moves away, in pixels. */ const READ = 2000; const NEAR = 48;
+    /** When each message was shown. @type {WeakMap<Element, number>} */ const shownAt = new WeakMap(); /** @type {{x: number, y: number}|null} */ let pointer = null;
+    /** Whether the person is at a place: the pointer is there or close by, or the field or button with the focus is. @param {{left: number, top: number, right: number, bottom: number}} a */
+    function atHand(a) {
+      const f = document.activeElement; const b = f && f.matches('button, a[href], input, select, textarea, summary') ? f.getBoundingClientRect() : null;
+      return (!!pointer && pointer.x > a.left - NEAR && pointer.x < a.right + NEAR && pointer.y > a.top - NEAR && pointer.y < a.bottom + NEAR) || (!!b && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+    }
+    /**
+     * Where no place is free, the place for a receipt while it is read: over the fewest buttons and never where the person is. A press goes through
+     * it to the button under it, and it moves when the pointer or the focus comes near.
+     * @param {{left: number, top: number, right: number, bottom: number}} room @param {DOMRect[]} shown the buttons and fields @param {string|null} kept where it stands already @returns {boolean} whether there was one
+     */
+    function stand(room, shown, kept) {
+      container.style.translate = ''; const home = container.getBoundingClientRect(); const lefts = [home.left, room.left + 16].filter((x, i) => !i || x + home.width <= room.right);
+      const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ left: x, top: y, right: x + home.width, bottom: y + home.height });
+      if (kept !== null) { container.style.translate = kept; if (!atHand(container.getBoundingClientRect())) { container.setAttribute('data-over', ''); return true; } container.style.translate = ''; }
+      let best = null; let fewest = Infinity;
+      for (let y = home.top; y >= room.top; y -= RISE) for (const x of lefts) { const a = at(x, y); if (atHand(a)) continue; const n = shown.filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).length; if (n < fewest) { fewest = n; best = a; } }
+      if (!best) return false;
+      container.style.translate = `${Math.round(best.left - home.left)}px ${Math.round(best.top - home.top)}px`; container.setAttribute('data-over', ''); return true;
+    }
+    const comes = () => { if (container && container.hasAttribute('data-over') && atHand(container.getBoundingClientRect())) offButtons(); };
+    for (const type of ['pointermove', 'pointerdown']) addEventListener(type, (e) => { pointer = { x: /** @type {PointerEvent} */ (e).clientX, y: /** @type {PointerEvent} */ (e).clientY }; comes(); }, { capture: true, passive: true });
+    addEventListener('focusin', comes, true);
+    /** Takes away the messages of a kind that find no free place; the log is told of each. @param {string} which @param {Element|null} [but] one that stays @returns {boolean} whether any went */
+    function giveWay(which, but = null) {
+      const gone = Array.from(container.querySelectorAll('.dm-toast')).filter((el) => el !== but && el.matches(which));
       for (const el of gone) { el.remove(); if (keeper) keeper(el.querySelector('.dm-toast-text').textContent, el.dataset.kind); }
       return gone.length > 0;
     }
@@ -289,8 +319,8 @@
         h('div', { class: 'dm-toast-text', text }),
         opts.action ? basic.button({ title: opts.action.title, label: opts.action.label, size: 'sm', onClick: () => { opts.action.onClick(); el.remove(); } }) : null,
         basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => el.remove() }));
-      container.appendChild(el);
-      placeToasts(); follow();
+      container.appendChild(el); shownAt.set(el, performance.now());
+      placeToasts(); follow(); if (container.hasAttribute('data-over')) setTimeout(() => { if (el.isConnected) offButtons(); }, READ + 20);
       // What the message speaks of stays in sight: over it, the messages go to the window's foot (the phone's form, J175).
       if (opts.clearOf) { const a = container.getBoundingClientRect(); const b = opts.clearOf.getBoundingClientRect(); container.toggleAttribute('data-foot', a.top < b.bottom && b.top < a.bottom); } else offFields();
       const timeout = opts.timeout === undefined ? (kind === 'error' ? 9000 : 4500) : opts.timeout;
