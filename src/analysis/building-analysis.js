@@ -178,7 +178,8 @@
      * Run one analysis on a model. @param {string} id @param {string} kind one of KINDS @param {Record<string, any>} v the inputs (DEFAULTS)
      * @returns {Promise<any>} what tableOf and noteOf read
      */
-    async function run(id, kind, v) {
+    const run = (id, kind, v) => datasets.whole(id, () => runNow(id, kind, v));
+    async function runNow(id, kind, v) {
       // What the workspace used when the analysis was made goes with its answer.
       const rules = rulesFor(kind, v.use); const got = await runOf(id, kind, v); return rules ? Object.assign(got, { rules }) : got;
     }

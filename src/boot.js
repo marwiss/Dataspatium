@@ -217,6 +217,7 @@
     'src/data/place-versions.js',
     'src/data/heading-rows.js',
     'src/data/credit.js',
+    'src/data/whole-tables.js',
     'src/data/datasets.js',
     'src/data/version-watch.js',
     'src/data/query.js',
@@ -1336,6 +1337,7 @@
       // Varianter (P-999): a step's other values side by side in area, climate and cost.
       'src/ui/bearbeta/step-variants.js',
       'src/ui/bearbeta/ai-talk.js',
+      'src/ui/bearbeta/approval-asked.js',
       'src/ui/bearbeta/ai-panel.js',
       'src/ui/bearbeta/type-gallery.js',
       'src/api/families/opencde-libraries.js',
@@ -1792,7 +1794,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1108';
+  const BUILD = 'dataspatium-0.1.1-20261225-1111';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

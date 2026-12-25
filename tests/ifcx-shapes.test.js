@@ -141,7 +141,11 @@
     await s.arrange(meta.id, [{ nr: 0, off: false }, { nr: 1, off: true }]);
     assert.deepEqual([await fire(), await drawn(), (await s.disagreements(meta.id)).length], ['EI30', [W, F1, F2].sort(), 0], 'off');
     assert.deepEqual((await s.opinions(meta.id, W)).filter((o) => o.name === FIRE).map((o) => [o.value, o.off]), [['EI30', false], ['EI60', true]], 'still said');
+    // Who reads the graph while the layers change place meets its rows, never an empty table (P-2620).
+    const seen = /** @type {string[]} */ ([]); let going = true; const { engine } = await D.require('data/datasets').ensureOpen(meta.id); const both = async () => String((await engine.exec('select (select count(*) from data), (select count(*) from _edges)'))[0].values[0]);
+    const had = await both(); const looking = (async () => { while (going) seen.push(await both()); })();
     await s.arrange(meta.id, [{ nr: 1, off: false }, { nr: 0, off: false }]);
+    going = false; await looking; const has = await both(); assert.ok(seen.length > 2 && seen.every((x) => x === had || x === has), JSON.stringify([had, has, seen]));
     assert.deepEqual([await fire(), await drawn(), (await s.layers(meta.id)).map((l) => l.id)], ['EI30', [W, F1, F2].sort(), ['brand', 'hus']], 'the architect goes first');
     let said = ''; try { await s.arrange(meta.id, [{ nr: 0, off: true }, { nr: 1, off: true }]); } catch (err) { said = String(err.message); }
     assert.equal(said, D.t('ifcxgraph.layers.none'));

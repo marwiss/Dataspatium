@@ -269,6 +269,7 @@
         result = await op.apply(ctx, params);
         await handle.engine.run('release dm_op');
       } catch (err) {
+        handle.engine.epoch++;
         try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
         forget();
         throw err;

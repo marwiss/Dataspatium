@@ -20,6 +20,7 @@
         /** What a reader is told once it has been shut. @type {Error|null} */ this.ended = null;
         /** @type {Map<number, {resolve: Function, reject: Function, parts?: Map<number, any[][]>}>} */
         this.pending = new Map();
+        /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
       }
 
       /** Start the worker (idempotent). */
@@ -60,6 +61,7 @@
 
       /** Open a database from bytes, or a new empty one. A model's class names are put right in the opened copy (data/ifc-names). @param {ArrayBuffer} [bytes] */
       async open(bytes) {
+        this.epoch++;
         const done = await this.call('open', { bytes }, bytes ? [bytes] : []);
         if (bytes) await ifcNames.heal(this).catch((/** @type {any} */ err) => D.log('sqlite', 'the class names stay as they are', err));
         return done;

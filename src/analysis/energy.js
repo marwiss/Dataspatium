@@ -50,7 +50,8 @@
      *   unknown: number, unsaid: number[], gone: number}>} `external` 'property' (IsExternal) or 'kind' (a base or roof slab); `unknown` the elements that could be
      *   part of the envelope but do not say whether they are external, `unsaid` which they are; `gone` how many are left out since they are to be demolished or are temporary
      */
-    async function envelopeOf(id) {
+    const envelopeOf = (id) => datasets.whole(id, () => envelopeOfNow(id));
+    async function envelopeOfNow(id) {
       const { engine } = await datasets.ensureOpen(id); const pace = turns.pace(turns.SHORT);
       const down = await standing.among((sql) => exec(engine, sql), standing.GONE); let gone = 0;
       const every = await exec(engine, "select id, typ, namn, vaning from data where upper(typ) in ('IFCWALL','IFCWALLSTANDARDCASE','IFCWALLELEMENTEDCASE','IFCCURTAINWALL','IFCWINDOW','IFCWINDOWSTANDARDCASE','IFCDOOR','IFCDOORSTANDARDCASE','IFCROOF','IFCSLAB','IFCSLABSTANDARDCASE','IFCSLABELEMENTEDCASE') order by id");

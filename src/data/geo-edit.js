@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/geo-edit', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/operations', 'data/plan-catalog', 'viz/plan-qml', 'data/plan-exchange', 'data/plan-edit'], (datasets, dsFiles, plan, geo, ops, catalog, planQml, exchange, planEdit) => {
+  D.define('data/geo-edit', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/operations', 'data/plan-catalog', 'viz/plan-qml', 'data/plan-exchange', 'data/plan-edit', 'data/whole-tables'], (datasets, dsFiles, plan, geo, ops, catalog, planQml, exchange, planEdit, wholeTables) => {
     const t = (k, p) => D.t(k, p);
     /** The program, by the name the bridge knows it. */
     const APPS = Object.freeze(['qgis']);
@@ -344,9 +344,9 @@
         const isLayers = handle.meta.kind === 'layers';
         const rows = job.got.rows.concat(job.kept);
         rows.forEach((r, i) => { r.ordning = i; });
-        await e.run('delete from data');
         const names = ctx.columns.map((c) => c.name);
-        for (let i = 0; i < rows.length; i += 2000) await e.insertRows('data', names, plan.toRows(rows.slice(i, i + 2000), ctx.columns));
+        const next = await wholeTables.staged(e, { data: names });
+        for (let i = 0; i < rows.length; i += 2000) await next.insert('data', plan.toRows(rows.slice(i, i + 2000), ctx.columns));
         let facts;
         if (isLayers) {
           const before = handle.meta.layers || {};
@@ -354,18 +354,16 @@
         } else {
           facts = takeFacts(handle.meta.plan || {}, job.had, job.got);
           facts.antal = counted(rows);
+        }
+        // The rows, the facts and the file sent back change place in one moment; the links and the areas' lists follow from the rows.
+        const key = isLayers ? 'layers' : 'plan'; const back = job.out.sent === 'original' && job.out.file; if (back) await dsFiles.ensureTable(e);
+        await next.swap([{ sql: 'insert or replace into _meta (key, value) values (?, ?)', params: [key, JSON.stringify(facts)] }, ...(back ? [{ sql: `delete from ${dsFiles.TABLE} where name = ? and kind = ?`, params: [back.name, back.kind] },
+          { sql: `insert into ${dsFiles.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [back.name, back.kind, GPKG, job.bytes.byteLength, job.bytes] }] : [])]);
+        handle.meta[key] = facts; if (back) dsFiles.clearUrls(ctx.datasetId);
+        if (!isLayers) {
           const links = linkChanges(job.had, job.got); await planEdit.takeLinks(e, links); const named = await planEdit.takeHeadings(e, headingChanges(job.had, job.got));
           // The areas' own list of their sections follows, with what was linked in the app meanwhile.
           await planEdit.refreshAreaDocs(ctx, links.map((l) => str(l.objektid)).filter(Boolean).concat(named));
-        }
-        const key = isLayers ? 'layers' : 'plan';
-        await e.run('insert or replace into _meta (key, value) values (?, ?)', [key, JSON.stringify(facts)]);
-        handle.meta[key] = facts;
-        if (job.out.sent === 'original' && job.out.file) {
-          await dsFiles.ensureTable(e);
-          await e.run(`delete from ${dsFiles.TABLE} where name = ? and kind = ?`, [job.out.file.name, job.out.file.kind]);
-          await e.insertRows(dsFiles.TABLE, ['name', 'kind', 'type', 'size', 'bytes'], [[job.out.file.name, job.out.file.kind, GPKG, job.bytes.byteLength, job.bytes]], 1);
-          dsFiles.clearUrls(ctx.datasetId);
         }
         return { rows: rows.length, kept: job.kept.length, sent: job.out.sent };
       },

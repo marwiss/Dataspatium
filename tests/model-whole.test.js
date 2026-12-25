@@ -117,4 +117,30 @@
     } finally { await gone(made); }
     return 'ok';
   }, 120000);
+
+  test('model whole: opened in Bearbeta a model says what it lacks, and is read anew there at a press', async (assert) => {
+    await ready(); const datasets = D.require('data/datasets'); const person = D.require('tests/person'); const { waitFor } = person; const p = await person.start(); const made = [];
+    try {
+      const { id } = await take(12, 'Bruten'); made.push(id); const right = await counts(id); await (await engineOf(id)).execMany(['delete from _properties where rowid % 2 = 0', 'delete from _entities where id % 3 = 0']); const broken = await again(id);
+      // Bearbeta stands open before the model is chosen, so that it is not Hantera that says it.
+      await p.shell.reloadDatasets(); p.shell.store.set({ selectedId: null }); await p.mode('bearbeta'); const says = () => toasts().find((x) => (x.textContent || '').includes(t('modelwhole.lacks.kept'))); assert.ok(!says(), 'not before it is opened');
+      p.shell.store.set({ selectedId: id }); const said = await waitFor(says, 30000, 'what the model lacks'); assert.equal(p.shell.store.get().mode, 'bearbeta'); assert.ok(said.textContent.includes('Bruten'), said.textContent); assert.deepEqual(await counts(id), broken, 'nothing done by itself');
+      const press = Array.from(said.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === t('modelwhole.again')); assert.ok(press, 'the offer'); /** @type {any} */ (press).click();
+      await waitFor(() => toasts().find((x) => (x.textContent || '').includes(t('modelwhole.done', { name: 'Bruten' }))), 60000, 'read anew'); assert.deepEqual(await counts(id), right); assert.ok((await datasets.get(id)).model.rows === right[0]);
+    } finally { await p.leave(); await gone(made); }
+    return 'ok';
+  }, 180000);
+
+  test('model whole: an original larger than the browser reads is said to be, with its size and no offer', async (assert) => {
+    await ready(); const sizes = D.require('data/model-size'); const real = sizes.LIMITS.read; const made = [];
+    try {
+      const { id } = await take(12, 'Stor'); made.push(id); await (await engineOf(id)).run('delete from _quantities where rowid = 1'); const size = (await D.require('data/model').original(id)).bytes.length;
+      // The limit is lowered under the file, instead of a file of 750 MB.
+      sizes.LIMITS.read = size - 1; const got = await D.require('data/model-whole').lacks(id); assert.deepEqual([got && got.original, got && got.size], ['large', size]);
+      const lines = /** @type {string[]} */ ([]); await D.require('ui/kinds/model-whole-note').look({ shell: { log: (/** @type {string} */ x) => lines.push(x) } }, { id, kind: 'model', name: 'Stor' });
+      const text = t('modelwhole.lacks.large', { size: D.require('ui/i18n').formatBytes(size) }); const said = toasts().find((x) => (x.textContent || '').includes(text)); assert.ok(said && lines.length === 1 && lines[0].includes(text), JSON.stringify(lines));
+      assert.ok(!Array.from(said.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === t('modelwhole.again')), 'no offer');
+    } finally { sizes.LIMITS.read = real; await gone(made); }
+    return 'ok';
+  }, 60000);
 })();

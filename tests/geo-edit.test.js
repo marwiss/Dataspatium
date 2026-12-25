@@ -237,8 +237,10 @@
     assert.ok(!out.sentIds.includes(admin.objektid), 'left out of the file');
     const found = await geoEdit.check(ds.id, out.bytes, { out });
     assert.equal(found.kept, 1); assert.deepEqual(found.warnings, [t('editapp.warn.kept.one')]);
-    await geoEdit.adopt(ds.id, out.bytes, { app: 'qgis', saves: 1, out });
-    const rows = await rowsOf(ds.id);
+    // Who reads meanwhile gets the rows before or after, never a plan without them (P-2620).
+    const had = (await rowsOf(ds.id)).length; const seen = /** @type {number[]} */ ([]); let going = true; const looking = (async () => { while (going) seen.push((await rowsOf(ds.id)).length); })();
+    await geoEdit.adopt(ds.id, out.bytes, { app: 'qgis', saves: 1, out }); going = false; await looking;
+    const rows = await rowsOf(ds.id); assert.ok(seen.length > 2 && seen.every((n) => n === had || n === rows.length), JSON.stringify([had, rows.length, seen]));
     assert.ok(rows.some((r) => r.objektid === admin.objektid && r.objekttyp === 'administrativ'), 'kept as it was');
     assert.equal(rows.length, found.after);
     return 'ok';

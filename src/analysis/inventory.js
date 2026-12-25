@@ -306,7 +306,8 @@
      * per element its product identities and the properties that name hazardous substances (the occurrence's, then its type's).
      * @param {string} id @param {{onProgress?: (share: number) => void}} [options]
      */
-    async function gather(id, options = {}) {
+    const gather = (id, options = {}) => datasets.whole(id, () => gatherNow(id, options));
+    async function gatherNow(id, options = {}) {
       const data = await climate.gather(id, { onProgress: options.onProgress, wholeProducts: false, all: true });
       const products = new Map(); const pace = turns.pace(turns.SHORT);
       const sets = Array.from(new Set(Object.values(PRODUCT_FIELDS).map((x) => `'${x[0]}'`))).join(', ');
