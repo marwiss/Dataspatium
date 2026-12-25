@@ -12,8 +12,8 @@
     const { h, t } = base;
     /** From the front left and above, as a 3D view opens. */ const SEEN = [0.6, 0.5, 0.62];
     /**
-     * @param {{host: () => HTMLElement|null, file: () => {key: string, bytes: () => Promise<Uint8Array|null>}|null, guid: (type: number) => string, log: (err: any) => void}} options
-     *   host: the 3D view's element; file: the file drawn; guid: a type's GlobalId
+     * @param {{host: () => HTMLElement|null, file: () => {key: string, bytes: () => Promise<Uint8Array|null>}|null, guid: (type: number) => string, parts: (type: number) => number[], log: (err: any) => void}} options
+     *   host: the 3D view's element; file: the file drawn; guid: a type's GlobalId; parts: the types of the parts it is made of, in every level (P-2635)
      */
     function create(options) {
       const el = h('div', { class: 'dm-object-type-view', 'data-object-type-view': '', role: 'group', 'aria-label': t('object.type.view') });
@@ -28,8 +28,9 @@
         if (key === shown) { if (el.parentElement !== host) { host.append(el); if (view) view.resize(); } return layers; }
         const my = ++turn; clear(); shown = key; host.append(el); say(t('object.reading'));
         try {
-          const bytes = await file.bytes(); const part = bytes ? await ifcStep.part(bytes, [type]) : null; const read = part && part.bytes ? await ifcStep.types(part.bytes) : null; if (my !== turn) return [];
-          const one = read ? read.types.find((/** @type {any} */ x) => x.guid === options.guid(type)) : null;
+          const bytes = await file.bytes(); const part = bytes ? await ifcStep.part(bytes, [type].concat(options.parts(type))) : null; const read = part && part.bytes ? await ifcStep.types(part.bytes) : null; if (my !== turn) return [];
+          const one = read ? read.types.find((/** @type {any} */ x) => x.guid === options.guid(type)) : null; const inside = one && options.parts(type).length ? await ifcStep.pieces(/** @type {any} */ (bytes), type) : null; if (my !== turn) return [];
+          if (inside) one.pieces = inside.pieces;
           const made = one ? typeShapes.build(/** @type {any} */ (part).bytes, [Object.assign({}, one, { kind: typeLibrary.kindOf(one) })], read.shape, theme.tokens().palette) : null;
           const proxy = made ? made.proxies.get(one.guid) : undefined;
           layers = one ? (one.layers || []).map((/** @type {any} */ l) => ({ name: l.material || '', thickness: l.thickness })) : [];

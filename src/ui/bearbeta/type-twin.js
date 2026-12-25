@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Whether a type's name is taken (P-1321). The core refuses a type with the name of another of its class, in any case, but only when
- * the steps are tried; Ny typ, Redigera typ and Typ ur element ask here as the name is written. The model's types come from
+ * the steps are tried; Ny typ, Redigera typ and Gör till typ ask here as the name is written. The model's types come from
  * data/type-library, which keeps them by the file's version, and the change set's own from its steps.
  */
 (function () {

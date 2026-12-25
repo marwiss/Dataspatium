@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/draft-moves', ['ai/many-steps', 'data/arc-outline'], (many, arcs) => {
+  D.define('data/draft-moves', ['ai/many-steps', 'data/arc-outline', 'data/type-pieces'], (many, arcs, pieces) => {
     const RAD = Math.PI / 180;
     const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     const given = (/** @type {any} */ v) => v !== null && v !== undefined;
@@ -145,7 +145,7 @@
 
     /**
      * @param {any[]} ops a change set's steps
-     * @param {Array<{ref: string, name?: string|null, predefined?: string|null}>} [types] the file's own types
+     * @param {Array<{ref: string, name?: string|null, predefined?: string|null, blocks?: any[]|null}>} [types] the file's own types, with what they are drawn by when it is read (data/type-pieces)
      * @param {any} [plan] the storey as data/ifc-step reads it, whose elements the copies are made of @param {any[]} [others] the plans of the other storeys
      * @returns {any[]}
      */
@@ -210,6 +210,10 @@
         } else if (op.tool === 'array_elements' && Array.isArray(op.refs)) {
           for (let k = 1; k < num(op.count); k++) copies(op.ids, op.refs.slice((k - 1) * op.ids.length), (p) => [p[0] + k * num(op.dx), p[1] + k * num(op.dy), ...p.slice(2)], (a) => a, k * num(op.dz), null);
         } else if (op.tool === 'define_type_from_element' && made.has(String(op.id))) sources.set(String(op.ref), made.get(String(op.id)));
+        // A type of a whole that the steps make (P-2635): what is set out of it is drawn part by part.
+        else if (op.tool === 'define_type_from_element' && parts.has(String(op.id))) {
+          const own = /** @type {string[]} */ (parts.get(String(op.id))).map((id) => out[/** @type {number} */ (where.get(id))]).filter((x) => x && x.tool === 'create_element' && !x.seed); const got = own.length ? pieces.wholeOf(own) : null; if (got) sources.set(String(op.ref), { blocks: got.blocks });
+        } else if (op.tool === 'create_element' && blocksFor(op)) { const list = pieces.stepsOf(op, /** @type {any[]} */ (blocksFor(op))); for (const x of list) keep(x); if (op.ref) parts.set(String(op.ref), list.map((x) => String(x.ref))); }
         else if (op.tool === 'create_element') { const full = shaped(op); made.set(String(op.ref), full); keep(full); } else if (/^create_/.test(op.tool)) keep(op);
         if (op.tool === 'set_attributes') for (const x of op.items || []) if (x.name) change([x.id], (y) => (y.ifc_class === 'IfcSpace' ? Object.assign({}, y, { name: x.name }) : y));
         if (!/^create_/.test(op.tool)) out.push(step);
@@ -250,6 +254,11 @@
         return next;
       }
 
+      /** What the type of an element placed without a shape is drawn by, or null. @param {any} op @returns {any[]|null} */
+      function blocksFor(op) {
+        if (op.shape || !op.type || !Array.isArray(op.at) || !op.ref) return null;
+        const from = sources.get(String(op.type)); const got = from ? from.blocks : (types.find((x) => String(x.ref) === String(op.type) && x.blocks) || {}).blocks; return got && got.length ? got : null;
+      }
       /** An element whose shape its type has, with that shape in its place. @param {any} op */
       function shaped(op) {
         if (op.shape || !op.type || !Array.isArray(op.at)) return op;
@@ -264,6 +273,23 @@
         return Object.assign({}, op, { shape: Object.assign({}, shape, { outline: shape.outline.map((/** @type {number[]} */ p) => { const q = turn(p); return [tidy(q[0] + op.at[0]), tidy(q[1] + op.at[1])]; }) }), at: null, predefined_type: kind });
       }
     }
-    return { settled, sizeOf, overturned, flipped, slidIn };
+    /** The step's ref that is only tried, never one of a change set. */ const TRIED = 'type-tried';
+    /**
+     * What a type is drawn by at its own origin, unturned: from the steps that make what it was made of, or from what the file's types say.
+     * @param {any[]} ops @param {any[]} types @param {{ref: string, cls: string}} type @returns {any[]} data/type-pieces' blocks
+     */
+    function blocksOfType(ops, types, type) {
+      const made = settled((ops || []).concat([{ tool: 'create_element', ref: TRIED, storey: null, ifc_class: type.cls, name: '', type: type.ref, at: [0, 0], z: 0, rotation: 0, shape: null }]), types)
+        .filter((/** @type {any} */ op) => String(op.ref || '').split('/')[0] === TRIED && op.shape);
+      if (made.length === 1 && made[0].ref === TRIED) { const one = pieces.wholeOf(made); return one ? one.blocks : []; }
+      return made.map((/** @type {any} */ op) => ({ ring: op.shape.outline, low: num(op.z), high: num(op.z) + num(op.shape.depth), cls: op.ifc_class, name: op.name }));
+    }
+    /** How high over its storey what a step makes has its origin; an assembly at its first part's. @param {any[]} ops @param {any} id @returns {number} */
+    function heightOf(ops, id) {
+      const all = many.each(ops || []); let ref = String(id);
+      for (let steps = 0; steps < 64; steps++) { const op = all.find((/** @type {any} */ x) => x && String(x.ref) === ref); if (!op || op.tool !== 'create_assembly' || !(op.ids || []).length) break; ref = String(op.ids[0]); }
+      const one = settled(ops || []).find((/** @type {any} */ x) => String(x.ref) === ref); return one ? num(one.z) : 0;
+    }
+    return { settled, blocksOfType, heightOf, sizeOf, overturned, flipped, slidIn };
   });
 })();

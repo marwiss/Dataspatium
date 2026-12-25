@@ -25,8 +25,22 @@
       for (const [ty, o] of st.types || []) if (typeof ty === 'number' && typeof o === 'number' && base.nodes[ty] && base.nodes[o] && !typeBy.has(o)) { typeBy.set(o, ty); push(usedBy, ty, o); }
       // The types that nothing is of, which the reading tells apart; a type of the file has a GlobalId there.
       for (const ty of (read && read.alone && read.alone.types) || []) if (typeof ty === 'number' && base.nodes[ty] && !usedBy.has(ty)) usedBy.set(ty, []);
-      return Object.assign(base, { nest, typeBy, usedBy });
+      return Object.assign(base, { nest, typeBy, usedBy, typeParts: (read && read.typeParts) || {} });
     }
+    /** The types of what a type is made of, in every level (P-2635). @param {Record<string, any[]>} typeParts @param {number} type @returns {number[]} */
+    function typesWithin(typeParts, type) {
+      const out = new Set(); const stack = [type];
+      while (stack.length) for (const p of (typeParts || {})[String(stack.pop())] || []) if (p.t !== null && p.t !== type && !out.has(p.t)) { out.add(p.t); stack.push(p.t); }
+      return Array.from(out);
+    }
+    /** The parts of a type right under it, those of one type as one: what each occurrence of it has. @param {any} ix @param {number} type @returns {Array<{type: number|null, name: string, cls: string, n: number}>} */
+    function madeOf(ix, type) {
+      const by = new Map();
+      for (const p of ix.typeParts[String(type)] || []) { const key = p.t === null ? 'p:' + p.id : 't:' + p.t; const g = by.get(key); if (g) g.n++; else by.set(key, { type: p.t, name: p.n || p.c, cls: p.c, n: 1 }); }
+      return Array.from(by.values()).map((g) => (g.n > 1 && g.type !== null && ix.nodes[g.type] ? Object.assign(g, { name: nameOf(ix, g.type) }) : g));
+    }
+    /** The types that a type is a part of. @param {any} ix @param {number} type @returns {number[]} */
+    const typesOver = (ix, type) => Object.keys(ix.typeParts).filter((id) => ix.typeParts[id].some((/** @type {any} */ p) => p.t === type)).map(Number).filter((id) => ix.nodes[id]);
     const nameOf = (ix, id) => { const n = ix.nodes[id]; return (n && (n.n || n.c)) || String(id); };
     /** An object, its parts in every level and what is nested in them: what is drawn when it is shown by itself. A wall's doors are not in it. @param {any} ix @param {number} id @returns {number[]} */
     function within(ix, id) {
@@ -83,6 +97,6 @@
     }
     /** The occurrence that a type is shown through: the first that is drawn, else the first. @param {any} ix @param {number} type @param {(id: number) => boolean} [drawn] @returns {number|null} */
     function occurrenceOf(ix, type, drawn) { const list = ix.usedBy.get(type) || []; const seen = drawn ? list.find((x) => within(ix, x).some(drawn)) : undefined; return seen !== undefined ? seen : list.length ? list[0] : null; }
-    return { indexOf, nameOf, within, groupsOf, partsOf, mayHaveLayers, levels, usedIn, typesOf, occurrenceOf };
+    return { indexOf, typesWithin, madeOf, typesOver, nameOf, within, groupsOf, partsOf, mayHaveLayers, levels, usedIn, typesOf, occurrenceOf };
   });
 })();

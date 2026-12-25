@@ -20,6 +20,18 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // A type made of parts, and what is set out of it (P-2635, core 1.133.0).
+      { re: /^a type made of parts needs IFC4 or later/, key: 'core.err.typeparts.old', names: [] },
+      { re: /^(.+?) has parts in more than 16 levels$/, key: 'core.err.typeparts.deep', names: ['element'] },
+      { re: /^(.+?) has no local placement to give its place in the type$/, key: 'core.err.typeparts.place', names: ['element'] },
+      { re: /^(.+?) has openings, which a type's parts cannot have/, key: 'core.err.typeparts.holes', names: ['element'] },
+      { re: /^(.+?) has the type (['"].*['"]), which does not hold its shape/, key: 'core.err.typeparts.typed', names: ['element', 'type'] },
+      { re: /^(.+?) has neither a shape, a type nor parts/, key: 'core.err.typeparts.empty', names: ['element'] },
+      { re: /^(.+?) keeps its own shape, which follows its length and its layers or profile/, key: 'core.err.typeparts.runs', names: ['element'] },
+      { re: /^(.+?) shares its shape with another element, or maps one/, key: 'core.err.typeparts.shared', names: ['element'] },
+      { re: /^(.+?) is made of parts, which swap_fill does not exchange/, key: 'core.err.typeparts.swap', names: ['element'] },
+      { re: /^type (['"].*['"]) is made of parts, which (.+?) would not follow/, key: 'core.err.typeparts.change', names: ['type', 'element'] },
+      { re: /^type (['"].*['"]) is made of parts, which are the element's shape/, key: 'core.err.typeparts.shape', names: ['type'] },
       { re: /^(.+?) takes a type of (\S+?),? not the (.+)$/, key: 'core.err.type.fits', names: ['element', 'cls', 'type'] },
       { re: /^no shape was rebuilt: (.+)$/, key: 'core.err.norebuilt', names: ['items'] },
       { re: /^every room the walls enclose has a space already/, key: 'core.err.rooms.all', names: [] },
@@ -1209,6 +1221,9 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
+      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.typeparts.left', names: ['type', 'n'] },
+      { re: /^type (.+) is made of (\d+) parts, of (\d+) types; (\d+) parts of the same name were numbered$/, key: 'core.note.typeparts.numbered', names: ['type', 'n', 'types', 'same'] },
+      { re: /^type (.+) is made of (\d+) parts, of (\d+) types$/, key: 'core.note.typeparts.made', names: ['type', 'n', 'types'] },
       // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
       { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.frame.counted', names: ['frame', 'wall'] },
       { re: /^(.+) \S+ not under the cost item ['"](.*)['"], which would count (.+?) twice; the item stays on the first piece/, key: 'core.note.cost.pieces', names: ['elements', 'name', 'quantity'] },
