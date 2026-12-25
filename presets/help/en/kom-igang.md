@@ -77,5 +77,5 @@ In Edge and Chrome the workspace can also be saved as ordinary files in a *Porta
 
 **Numbers became text.** Change the type of the column in the *Columns* step. Values that cannot be read become empty.
 
-Press **F1** for help wherever you are in the app. There are more answers in [faq.md](faq.md), and the
-[user guide](anvandarguide.md) follows a piece of work from file to report.
+Press **F1** for help wherever you are in the app. There are more answers in [faq.md](faq.md), and
+[The screen and the workspace](anvandarguide.md) shows how the app is laid out.

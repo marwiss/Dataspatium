@@ -209,15 +209,19 @@
       define({
         name: 'change_drawing_look',
         async run(a) {
-          const d = await modelDataset(a.dataset); const drawings = D.require('data/model-drawings'); const def = await drawings.read(d.id); const all = drawings.flat(def.drawings).filter((x) => x.kind !== 'schedule');
+          const d = await modelDataset(a.dataset); const drawings = D.require('data/model-drawings'); let chosen = /** @type {any[]} */ ([]);
           if (!a.look && a.text_height === undefined && a.reset !== true) throw new Error(t('drawing.look.err.none'));
-          const chosen = a.drawing ? all.filter((x) => drawings.titleOf(x) === a.drawing) : all; if (!chosen.length) throw new Error(t('drawing.look.err.drawing', { name: String(a.drawing || ''), list: all.map((x) => drawings.titleOf(x)).join(', ') }));
-          for (const x of chosen) {
-            if (a.reset === true) { delete x.look; delete x.text; }
-            if (a.look) { const { fill_color: colour, ...rest } = a.look; const given = Object.assign({}, rest, colour ? { fillColor: colour } : {}); const next = drawings.lookOf(Object.assign({}, x.look, Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null && v !== undefined)))); if (next) x.look = next; }
-            if (a.text_height !== undefined) x.text = a.text_height;
-          }
-          await drawings.write(d.id, def); return { drawings: chosen.map((x) => ({ drawing: drawings.titleOf(x), look: lookOut(x.look), text_height: x.text || null })) };
+          await drawings.change(d.id, (def) => {
+            const all = drawings.flat(def.drawings).filter((x) => x.kind !== 'schedule');
+            chosen = a.drawing ? all.filter((x) => drawings.titleOf(x) === a.drawing) : all; if (!chosen.length) throw new Error(t('drawing.look.err.drawing', { name: String(a.drawing || ''), list: all.map((x) => drawings.titleOf(x)).join(', ') }));
+            for (const x of chosen) {
+              if (a.reset === true) { delete x.look; delete x.text; }
+              if (a.look) { const { fill_color: colour, ...rest } = a.look; const given = Object.assign({}, rest, colour ? { fillColor: colour } : {}); const next = drawings.lookOf(Object.assign({}, x.look, Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null && v !== undefined)))); if (next) x.look = next; }
+              if (a.text_height !== undefined) x.text = a.text_height;
+            }
+            return def;
+          });
+          return { drawings: chosen.map((x) => ({ drawing: drawings.titleOf(x), look: lookOut(x.look), text_height: x.text || null })) };
         },
       });
     }

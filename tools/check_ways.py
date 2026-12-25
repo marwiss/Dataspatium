@@ -102,9 +102,16 @@ def functions(register):
         "share": words(between("src/ui/modes/dela.js", "const TABS = [", "]")),
         "flow": re.findall(r"^        ([a-z]+): \{", between("src/data/flows.js", "const STEPS = {", "\n      };"), re.M),
         "draw": words(between("src/ui/bearbeta/model-tools.js", "const TOOLS = [", "...")),
+        "sheet": sheet_settings(),
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }
+
+
+def sheet_settings():
+    """What a model's sheet and its title block can say: every setting the app reads of a drawing (data/model-drawings), and the block's fields."""
+    drawing = between("src/data/model-drawings.js", "function drawingOf(d) {", "\n    }\n")
+    return sorted(set(re.findall(r"\bd\.(\w+)", drawing))) + words(between("src/data/title-block.js", "const FIELDS = [", "]")) + ["logo"]
 
 
 def flat(lists):
@@ -226,6 +233,12 @@ def main():
             covered[f] = name
             if f not in have:
                 wrong.append(f"c: {name} covers {f}, which the app no longer has")
+    # A sheet's settings are told by a table of their own, so that a program learns how each is written.
+    table = between("src/data/sheet-settings.js", "const SETTINGS = {", "\n    };")
+    told = {m for m in re.findall(r"(?:^\s*|\], )(\w+): \[", table, re.M)}
+    own = set(words(between("src/data/sheet-settings.js", "const OWN = [", "]")))
+    read = set(sheet_settings()) - set(words(between("src/data/title-block.js", "const FIELDS = [", "]"))) - {"logo"}
+    wrong += [f"c: src/data/sheet-settings.js lacks the sheet's setting {x}" for x in sorted(read - told - own)] + [f"c: src/data/sheet-settings.js has {x}, which no sheet has" for x in sorted(told - read)]
     # The checks and analyses are commands by their addresses: their texts, arguments and examples are held to the same rules.
     seen = set()
     for e in checks_of:
