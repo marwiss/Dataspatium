@@ -8,6 +8,29 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  test('Rita: a door and a window pressed in plan, the second with Ctrl and just as a row under the plan has made it lower, are both marked, and Delete asks of both holes', async (assert) => {
+    await D.ensure(['ai', 'kontrollera', 'draw', 'bearbeta', 'model-new']); const datasets = D.require('data/datasets'); let id = null;
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
+    const { q, waitFor, press } = D.require('tests/pointer').hands(root, assert);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); id = (await D.require('io/import').run(D.require('tests/fixtures/drawing-house').ifcFile(), { format: 'model' }, null, 'Två hål')).id;
+      await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'the model in the store'); shell.store.set({ selectedId: id }); shell.activate('rita');
+      await waitFor(() => q('[data-model-tools-group="build"]'), 60000, 'Bygg'); q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } }));
+      const planOf = () => waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 30000, 'the plan');
+      /** Pressed where it is seen; the plan is made lower in the same moment, before the browser has drawn it so. */
+      const at = async (/** @type {number[]} */ p, /** @type {number} */ less, /** @type {any} */ more = {}) => {
+        const plan = await planOf(); plan.map.renderSync(); const el = plan.map.getViewport(); const px = plan.pixelOf(p); const b = el.getBoundingClientRect(); const on = el.querySelector('canvas') || el; for (const x of [el, on]) { x.setPointerCapture = () => {}; x.releasePointerCapture = () => {}; }
+        const was = el.style.height; if (less) { el.style.height = (b.height - less) + 'px'; assert.ok(Math.abs(el.getBoundingClientRect().height - b.height + less) < 1 && Math.abs(plan.map.getSize()[1] - b.height) < 2, 'lower, and the map has not heard of it'); }
+        for (const type of ['pointermove', 'pointerdown', 'pointerup']) on.dispatchEvent(new PointerEvent(type, Object.assign({ bubbles: true, cancelable: true, composed: true, view: window, isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: b.left + px[0], clientY: b.top + px[1] }, more)));
+        el.style.height = was; return plan.marked().length;
+      };
+      await planOf(); await new Promise((r) => setTimeout(r, 600));
+      assert.equal(await at([1.45, 0.1], 0), 1, 'the door'); assert.equal(await at([7.6, 0.1], 35, { ctrlKey: true }), 2, 'the window too');
+      (q('[data-model-plan] .dm-model-plan-map canvas')).dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true, composed: true }));
+      const holes = await waitFor(() => document.querySelector('[data-delete-holes]'), 20000, 'the question of the holes'); assert.equal(holes.getAttribute('data-delete-holes'), '2', 'both holes'); press(holes.closest('dialog').querySelector('.dm-dialog-actions dm-button'));
+    } finally { root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
+  }, 120000);
   test('Rita with the pointer and Python: windows removed together, repeated in plan and with a finger in 3D, copied round a curved wall, a round hole and a window demolished in plan (P-1856, P-2060, P-2562)', async (assert) => {
     if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await D.ensure(['ai', 'kontrollera', 'draw', 'bearbeta', 'model-new']);
