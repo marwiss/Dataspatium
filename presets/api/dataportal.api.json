@@ -30,6 +30,24 @@
   ],
   "i18n": {
     "en": {"name": "Sweden's data portal (search datasets)", "publisher": "Digg, Swedish Agency for Digital Government", "description": "Search the published datasets of all Swedish agencies, regions and municipalities. The result is a table with title, publisher, format and download link; files are then imported through Files.", "endpoints": {"search": {"name": "Search datasets", "params": {"q": {"label": "Search words"}}}}, "dataset": {"search": "Data portal: {q}"}},
+    "de": {
+      "name": "Schwedens Datenportal (Datensätze suchen)",
+      "publisher": "Digg, schwedische Behörde für digitale Verwaltung",
+      "description": "Die veröffentlichten Datensätze aller schwedischen Behörden, Regionen und Gemeinden durchsuchen. Das Ergebnis ist eine Tabelle mit Titel, Herausgeber, Format und Link zum Herunterladen; die Dateien danach in Importieren unter „Dateien“ einlesen.",
+      "endpoints": {
+        "search": {
+          "name": "Datensätze suchen",
+          "params": {
+            "q": {
+              "label": "Suchwörter"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "search": "Datenportal: {q}"
+      }
+    },
     "da": {"name": "Sveriges dataportal (søg datasæt)", "publisher": "Digg, den svenske myndighed for digital forvaltning", "description": "Søg blandt alle svenske myndigheders, regioners og kommuners offentliggjorte datasæt. Resultatet er en tabel med titel, udgiver, format og downloadlink; filer importeres derefter via Filer.", "endpoints": {"search": {"name": "Søg datasæt", "params": {"q": {"label": "Søgeord"}}}}},
     "nb": {"name": "Sveriges dataportal (søk datasett)", "publisher": "Digg, den svenske etaten for digital forvaltning", "description": "Søk blant alle svenske etaters, regioners og kommuners publiserte datasett. Resultatet er en tabell med tittel, utgiver, format og nedlastingslenke; filer importeres deretter via Filer.", "endpoints": {"search": {"name": "Søk datasett", "params": {"q": {"label": "Søkeord"}}}}},
     "fi": {"name": "Ruotsin dataportaali (hae aineistoja)", "publisher": "Digg, Ruotsin digitaalisen hallinnon virasto", "description": "Hae kaikkien Ruotsin viranomaisten, alueiden ja kuntien julkaisemia aineistoja. Tulos on taulukko, jossa on nimi, julkaisija, muoto ja latauslinkki; tiedostot tuodaan sen jälkeen kohdasta Tiedostot.", "endpoints": {"search": {"name": "Hae aineistoja", "params": {"q": {"label": "Hakusanat"}}}}, "dataset": {"search": "Dataportaali: {q}"}},

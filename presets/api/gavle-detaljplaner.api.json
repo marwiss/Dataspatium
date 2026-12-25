@@ -61,6 +61,21 @@
         "gallande": "Gävle detailed plans in force"
       },
       "notes": "The municipality has the same plans as GeoJSON with the corners rounded to about 10 m; the shapefile has the exact areas in SWEREF 99 16 30. CORS from file:// and the web verified on 2026-12-23."
+    },
+    "de": {
+      "name": "Gävle: rechtskräftige Bebauungspläne (detaljplaner)",
+      "publisher": "Gemeinde Gävle",
+      "description": "Die Gebiete von rund 1 600 geltenden Plänen in Gävle (Bebauungspläne, Änderungen, ältere Stadt-, Bau- und Parzellierungspläne sowie Gebietsvorschriften) mit Aktenzeichen, Name, Zweck, Datum und einem Link zum Planarchiv der Gemeinde. Die Festsetzungen der Pläne sind nicht enthalten. Ohne Schlüssel.",
+      "endpoints": {
+        "gallande": {
+          "name": "Geltende Bebauungspläne",
+          "description": "Die Gebiete der Pläne mit Aktenzeichen, Name, Zweck und Datum; die ganze Gemeinde kommt in einer Antwort, einer Shapefile in einer ZIP-Datei."
+        }
+      },
+      "dataset": {
+        "gallande": "Gävle geltende Bebauungspläne"
+      },
+      "notes": "Die Gemeinde hat dieselben Pläne als GeoJSON mit auf etwa 10 m gerundeten Ecken; die Shapefile enthält die genauen Gebiete in SWEREF 99 16 30. CORS von file:// und aus dem Web geprüft am 2026-12-23."
     }
   }
 }

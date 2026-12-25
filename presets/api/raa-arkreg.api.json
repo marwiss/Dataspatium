@@ -27,6 +27,11 @@
       "description": "The remains of the cultural heritage register (Fornsök) as geodata. Choose a layer and fetch the features; limit by an area.",
       "notes": "The layers are read from the service when the source is opened (GetCapabilities or the service directory). Answers are GeoJSON in WGS 84 and open as maps."
     },
+    "de": {
+      "name": "Riksantikvarieämbetet Bodendenkmäler (WFS)",
+      "description": "Die Bodendenkmäler des schwedischen Kulturerberegisters (Fornsök) als Geodaten. Eine Ebene wählen und die Objekte abrufen; auf ein Gebiet begrenzen.",
+      "notes": "Die Ebenen werden beim Öffnen der Quelle vom Dienst gelesen (GetCapabilities oder das Dienstverzeichnis). Die Antworten sind GeoJSON in WGS 84 und öffnen sich als Karten."
+    },
     "da": {
       "name": "Riksantikvarieämbetet fortidsminder (WFS)",
       "description": "Kulturmiljøregistrets fortidsminder (Fornsök) som geodata fra Riksantikvarieämbetet. Vælg et lag og hent objekterne; begræns med et område.",

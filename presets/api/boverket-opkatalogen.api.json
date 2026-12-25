@@ -79,6 +79,41 @@
         "nivaer": { "name": "Levels", "description": "The value domain of the category levels." },
         "datatyper": { "name": "Data types", "description": "The value domain of the attributes' data types." }
       }
+    },
+    "de": {
+      "name": "Boverket ÖP-katalogen (Katalog der Flächennutzungspläne)",
+      "description": "Das Modell von Boverket für digitale Flächennutzungspläne (översiktsplaner): die Versionen, die aktuelle Version mit ihren Einträgen (Kategorien und Unterkategorien mit Beschreibung und Anleitung), ein Eintrag über seine Kennung, die Ebenen und die Datentypen. Offene API ohne Schlüssel; Boverket und ÖP-katalogen als Quelle nennen.",
+      "notes": "Die Adresse stammt aus dem API-Portal von Boverket (Try it, 2026-11-28) und ist mit curl geprüft: Die Antworten sind JSON mit CORS für alle Ursprünge. Die aktuelle Version verweist auf ihre Einträge unter /forekomst/{version}/{id}.",
+      "endpoints": {
+        "aktuell": {
+          "name": "Aktuelle Version",
+          "description": "Die aktuelle Version des Modells mit Beschreibung, Datum der Veröffentlichung, Status und den Verweisen auf ihre Einträge."
+        },
+        "versioner": {
+          "name": "Versionen",
+          "description": "Alle veröffentlichten Versionen des Modells."
+        },
+        "forekomst": {
+          "name": "Eintrag",
+          "description": "Eine Kategorie oder Unterkategorie in einer Version: Name, Ebene und Attribute wie Beschreibung und Anleitung.",
+          "params": {
+            "version": {
+              "label": "Kennung der Version"
+            },
+            "id": {
+              "label": "Kennung des Eintrags"
+            }
+          }
+        },
+        "nivaer": {
+          "name": "Ebenen",
+          "description": "Der Wertebereich der Kategorieebenen."
+        },
+        "datatyper": {
+          "name": "Datentypen",
+          "description": "Der Wertebereich der Datentypen der Attribute."
+        }
+      }
     }
   }
 }

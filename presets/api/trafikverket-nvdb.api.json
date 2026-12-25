@@ -2694,6 +2694,513 @@
     "ovrigtvagnamn": "NVDB Other road name"
    }
   },
+  "de": {
+    "name": "Trafikverket NVDB: Straßendaten (offene API)",
+    "description": "Die nationale Straßendatenbank (NVDB) über die offene API der schwedischen Verkehrsverwaltung (Trafikverket): 45 Objekttypen wie Geschwindigkeitsbegrenzungen, Straßennummern, Tragfähigkeit, Zahl der Fahrstreifen, Straßennamen und Knoten, mit der Geometrie als Karte. Erfordert einen kostenlosen Schlüssel von data.trafikverket.se; der Schlüssel wird im Anfragetext gesendet und nie im Klartext gespeichert.",
+    "notes": "Ein Gebiet angeben; ohne Gebiet wird das ganze Land abgerufen, was bei Linienobjekten wie Geschwindigkeitsbegrenzungen Hunderttausende Zeilen bedeutet. Die Antwort wird in Seiten zu 5 000 Objekten gelesen, und die Geometrie kommt in SWEREF 99 TM und erscheint auf der Karte in WGS 84. CORS erlaubt Abfragen von file:// und aus dem Web.",
+    "auth": {
+      "help": "Der Schlüssel aus einem kostenlosen Konto auf data.trafikverket.se. Er wird im Anfragetext gesendet, nie in der Adresse."
+    },
+    "endpoints": {
+      "antalkorfalt2": {
+        "name": "Zahl der Fahrstreifen",
+        "description": "Der NVDB-Objekttyp AntalKörfält2, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "begransadbruttovikt": {
+        "name": "Begrenzung des Gesamtgewichts",
+        "description": "Der NVDB-Objekttyp BegränsadBruttovikt, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "begransadfordonsbredd": {
+        "name": "Begrenzung der Fahrzeugbreite",
+        "description": "Der NVDB-Objekttyp BegränsadFordonsbredd, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "begransadfordonslangd": {
+        "name": "Begrenzung der Fahrzeuglänge",
+        "description": "Der NVDB-Objekttyp BegränsadFordonslängd, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "begransataxelboggitryck": {
+        "name": "Begrenzung der Achs- und Achsgruppenlast",
+        "description": "Der NVDB-Objekttyp BegränsatAxelBoggitryck, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "betalstation": {
+        "name": "Mautstelle",
+        "description": "Der NVDB-Objekttyp Betalstation, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "barighet": {
+        "name": "Tragfähigkeit",
+        "description": "Der NVDB-Objekttyp Bärighet, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "cirkulationsplats": {
+        "name": "Kreisverkehr",
+        "description": "Der NVDB-Objekttyp Cirkulationsplats, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "cykelgata": {
+        "name": "Fahrradstraße",
+        "description": "Der NVDB-Objekttyp Cykelgata, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "farthinder": {
+        "name": "Bremsschwelle",
+        "description": "Der NVDB-Objekttyp Farthinder, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "fordonstag-upp-till-34-5-m": {
+        "name": "Fahrzeugkombinationen bis 34.5 m",
+        "description": "Der NVDB-Objekttyp Fordonståg_upp_till_34_5_m, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "funktionellvagklass": {
+        "name": "Funktionale Straßenklasse",
+        "description": "Der NVDB-Objekttyp FunktionellVägklass, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "farjeled": {
+        "name": "Fährverbindung",
+        "description": "Der NVDB-Objekttyp Färjeled, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "forbjudenfardriktning": {
+        "name": "Verbotene Fahrtrichtung",
+        "description": "Der NVDB-Objekttyp FörbjudenFärdriktning, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "forbud-mot-omkorning": {
+        "name": "Überholverbot",
+        "description": "Der NVDB-Objekttyp Förbud_Mot_Omkörning, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "gatunamn": {
+        "name": "Straßenname",
+        "description": "Der NVDB-Objekttyp Gatunamn, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "gatutyp": {
+        "name": "Straßentyp",
+        "description": "Der NVDB-Objekttyp Gatutyp, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "gcmvagtyp": {
+        "name": "Geh-, Rad- und Mopedweg",
+        "description": "Der NVDB-Objekttyp GCMVägtyp, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "gagata": {
+        "name": "Fußgängerzone",
+        "description": "Der NVDB-Objekttyp Gågata, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "gangfartsomrade": {
+        "name": "Bereich mit Schrittgeschwindigkeit",
+        "description": "Der NVDB-Objekttyp Gångfartsområde, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "hastighetsgrans": {
+        "name": "Geschwindigkeitsbegrenzung",
+        "description": "Der NVDB-Objekttyp Hastighetsgräns, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "huvudled": {
+        "name": "Vorfahrtstraße",
+        "description": "Der NVDB-Objekttyp Huvudled, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "hojdhinder-upp-till-45-dm": {
+        "name": "Höhenbeschränkungen bis 4.5 m",
+        "description": "Der NVDB-Objekttyp Höjdhinder_upp_till_45_dm, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "katastrofoverfart": {
+        "name": "Notüberfahrt",
+        "description": "Der NVDB-Objekttyp Katastroföverfart, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "kontrollplats": {
+        "name": "Kontrollstelle",
+        "description": "Der NVDB-Objekttyp Kontrollplats, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "korsning": {
+        "name": "Straßenknoten",
+        "description": "Der NVDB-Objekttyp Korsning, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "miljozon": {
+        "name": "Umweltzone",
+        "description": "Der NVDB-Objekttyp Miljözon, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "motortrafikled": {
+        "name": "Kraftfahrstraße",
+        "description": "Der NVDB-Objekttyp Motortrafikled, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "motorvag": {
+        "name": "Autobahn",
+        "description": "Der NVDB-Objekttyp Motorväg, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "plankorsningvagjarnvag": {
+        "name": "Bahnübergang",
+        "description": "Der NVDB-Objekttyp PlankorsningVägJärnväg, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "rastplatser": {
+        "name": "Rastplätze",
+        "description": "Der NVDB-Objekttyp Rastplatser, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "sidoanlaggningsvag": {
+        "name": "Straße einer Nebenanlage",
+        "description": "Der NVDB-Objekttyp Sidoanläggningsväg, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "slitlager": {
+        "name": "Verschleißschicht",
+        "description": "Der NVDB-Objekttyp Slitlager, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "stopplikt": {
+        "name": "Haltgebot",
+        "description": "Der NVDB-Objekttyp Stopplikt, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "trafik": {
+        "name": "Verkehrsstärke",
+        "description": "Der NVDB-Objekttyp Trafik, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "tattbebyggtomrade": {
+        "name": "Geschlossene Ortschaft",
+        "description": "Der NVDB-Objekttyp TättbebyggtOmråde, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vagbredd": {
+        "name": "Straßenbreite",
+        "description": "Der NVDB-Objekttyp Vägbredd, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vaghinder": {
+        "name": "Straßenhindernis",
+        "description": "Der NVDB-Objekttyp Väghinder, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vaghallare": {
+        "name": "Straßenbaulastträger",
+        "description": "Der NVDB-Objekttyp Väghållare, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vagklasser-for-trafik-och-skyddsanordningar": {
+        "name": "Straßenklassen für Verkehrs- und Schutzeinrichtungen",
+        "description": "Der NVDB-Objekttyp Vägklasser_För_Trafik_Och_Skyddsanordningar, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vagnummer": {
+        "name": "Straßennummer",
+        "description": "Der NVDB-Objekttyp Vägnummer, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vagslag": {
+        "name": "Straßenkategorie",
+        "description": "Der NVDB-Objekttyp Vägslag, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vagtrafiknat": {
+        "name": "Straßennetz",
+        "description": "Der NVDB-Objekttyp Vägtrafiknät, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "vajningsplikt": {
+        "name": "Vorfahrt gewähren",
+        "description": "Der NVDB-Objekttyp Väjningsplikt, als Punkte.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "ovrigtvagnamn": {
+        "name": "Anderer Straßenname",
+        "description": "Der NVDB-Objekttyp ÖvrigtVägnamn, als Linien entlang der Straße.",
+        "params": {
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      }
+    },
+    "dataset": {
+      "antalkorfalt2": "NVDB Zahl der Fahrstreifen",
+      "begransadbruttovikt": "NVDB Begrenzung des Gesamtgewichts",
+      "begransadfordonsbredd": "NVDB Begrenzung der Fahrzeugbreite",
+      "begransadfordonslangd": "NVDB Begrenzung der Fahrzeuglänge",
+      "begransataxelboggitryck": "NVDB Begrenzung der Achs- und Achsgruppenlast",
+      "betalstation": "NVDB Mautstelle",
+      "barighet": "NVDB Tragfähigkeit",
+      "cirkulationsplats": "NVDB Kreisverkehr",
+      "cykelgata": "NVDB Fahrradstraße",
+      "farthinder": "NVDB Bremsschwelle",
+      "fordonstag-upp-till-34-5-m": "NVDB Fahrzeugkombinationen bis 34.5 m",
+      "funktionellvagklass": "NVDB Funktionale Straßenklasse",
+      "farjeled": "NVDB Fährverbindung",
+      "forbjudenfardriktning": "NVDB Verbotene Fahrtrichtung",
+      "forbud-mot-omkorning": "NVDB Überholverbot",
+      "gatunamn": "NVDB Straßenname",
+      "gatutyp": "NVDB Straßentyp",
+      "gcmvagtyp": "NVDB Geh-, Rad- und Mopedweg",
+      "gagata": "NVDB Fußgängerzone",
+      "gangfartsomrade": "NVDB Bereich mit Schrittgeschwindigkeit",
+      "hastighetsgrans": "NVDB Geschwindigkeitsbegrenzung",
+      "huvudled": "NVDB Vorfahrtstraße",
+      "hojdhinder-upp-till-45-dm": "NVDB Höhenbeschränkungen bis 4.5 m",
+      "katastrofoverfart": "NVDB Notüberfahrt",
+      "kontrollplats": "NVDB Kontrollstelle",
+      "korsning": "NVDB Straßenknoten",
+      "miljozon": "NVDB Umweltzone",
+      "motortrafikled": "NVDB Kraftfahrstraße",
+      "motorvag": "NVDB Autobahn",
+      "plankorsningvagjarnvag": "NVDB Bahnübergang",
+      "rastplatser": "NVDB Rastplätze",
+      "sidoanlaggningsvag": "NVDB Straße einer Nebenanlage",
+      "slitlager": "NVDB Verschleißschicht",
+      "stopplikt": "NVDB Haltgebot",
+      "trafik": "NVDB Verkehrsstärke",
+      "tattbebyggtomrade": "NVDB Geschlossene Ortschaft",
+      "vagbredd": "NVDB Straßenbreite",
+      "vaghinder": "NVDB Straßenhindernis",
+      "vaghallare": "NVDB Straßenbaulastträger",
+      "vagklasser-for-trafik-och-skyddsanordningar": "NVDB Straßenklassen für Verkehrs- und Schutzeinrichtungen",
+      "vagnummer": "NVDB Straßennummer",
+      "vagslag": "NVDB Straßenkategorie",
+      "vagtrafiknat": "NVDB Straßennetz",
+      "vajningsplikt": "NVDB Vorfahrt gewähren",
+      "ovrigtvagnamn": "NVDB Anderer Straßenname"
+    }
+  },
   "da": {
    "name": "Trafikverket NVDB: vejdata (åbent API)",
    "description": "Den nationale vejdatabase (NVDB) gennem det svenske Trafikverkets åbne API: 45 objekttyper som hastighedsgrænser, vejnumre, bæreevne, antal kørespor, gadenavne og kryds, med geometrien som kort. Kræver en gratis nøgle fra data.trafikverket.se; nøglen sendes i forespørgslens krop og gemmes aldrig i klartekst.",

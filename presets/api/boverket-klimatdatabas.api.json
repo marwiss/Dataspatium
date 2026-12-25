@@ -64,6 +64,58 @@
       },
       "dataset": { "resurser": "Boverket climate database {version}", "senaste-version": "Climate database: latest version", "versioner": "Climate database: versions" }
     },
+    "de": {
+      "name": "Klimadatenbank von Boverket",
+      "publisher": "Boverket (schwedische Zentralbehörde für Wohnungswesen, Bauen und Planung)",
+      "description": "Generische Klimadaten für rund 200 Bauprodukte: Klimawirkung (GWP-GHG) für A1–A3 als typischer und als konservativer Wert, A4 und A5 (Verschnitt), mit Umrechnung in Volumen oder Fläche und Verschnittfaktor. Offene API ohne Schlüssel; Boverket und die Klimadatenbank als Quelle nennen. Das Werkzeug „Klimadeklaration“ für Modelle in Analysieren ruft dieselben Daten ab.",
+      "notes": "Die ganze Datenbank kommt in einer Antwort von etwa 0.9 MB. Laut Boverket sind die Klimadaten für Bauprodukte konservativ angesetzt, etwa 25 Prozent über dem Durchschnitt. CORS geprüft im November 2026 (auch aus einer lokal geöffneten Datei).",
+      "endpoints": {
+        "resurser": {
+          "name": "Ressourcen",
+          "description": "Alle Bauprodukte einer Version der Datenbank: Namen auf Schwedisch und Englisch, Einheit, Umrechnung in Volumen oder Fläche, Verschnittfaktor, Kategorie und Klimawirkung je Modul.",
+          "params": {
+            "culture": {
+              "label": "Sprache",
+              "options": {
+                "sv": "Schwedisch",
+                "en": "Englisch"
+              }
+            }
+          }
+        },
+        "senaste-version": {
+          "name": "Neueste Version",
+          "description": "Die derzeit geltende Version der Datenbank.",
+          "params": {
+            "culture": {
+              "label": "Sprache",
+              "options": {
+                "sv": "Schwedisch",
+                "en": "Englisch"
+              }
+            }
+          }
+        },
+        "versioner": {
+          "name": "Versionen",
+          "description": "Alle veröffentlichten Versionen der Datenbank.",
+          "params": {
+            "culture": {
+              "label": "Sprache",
+              "options": {
+                "sv": "Schwedisch",
+                "en": "Englisch"
+              }
+            }
+          }
+        }
+      },
+      "dataset": {
+        "resurser": "Klimadatenbank von Boverket {version}",
+        "senaste-version": "Klimadatenbank: neueste Version",
+        "versioner": "Klimadatenbank: Versionen"
+      }
+    },
     "da": {
       "name": "Boverkets klimadatabase",
       "publisher": "Boverket (Sveriges bolig-, bygge- og planmyndighed)",

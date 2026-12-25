@@ -31,6 +31,11 @@
       "name": "Fredrikstad: detailed zoning plans in force",
       "description": "The adopted reguleringsplaner of Fredrikstad (Norway) with their provisions as areas: land-use purposes, provision areas, consideration zones, lines and regulated heights, in separate layers for under, on and over the ground. Fetch a whole plan by its plan id or name, or a layer as a map. No key.",
       "notes": "About 1 060 plan areas. Geonorge states open data with no conditions on access and use. The legally binding plan is the one the municipality adopted, with its plan map and provisions. CORS from file:// and the web verified on 2026-12-23."
+    },
+    "de": {
+      "name": "Fredrikstad: rechtskräftige Bebauungspläne (reguleringsplaner)",
+      "description": "Die beschlossenen reguleringsplaner von Fredrikstad (Norwegen) mit ihren Festsetzungen als Flächen: Nutzungszwecke, Bestimmungsgebiete, Berücksichtigungszonen, Linien und festgesetzte Höhen, in getrennten Ebenen für unter, auf und über dem Boden. Einen ganzen Plan über Plan-ID oder Namen abrufen oder eine Ebene als Karte. Ohne Schlüssel.",
+      "notes": "Etwa 1 060 Plangebiete. Geonorge gibt offene Daten ohne Bedingungen für Zugang und Nutzung an. Rechtsverbindlich ist der Plan, den die Gemeinde beschlossen hat, mit Plankarte und Festsetzungen. CORS von file:// und aus dem Web geprüft am 2026-12-23."
     }
   }
 }

@@ -34,6 +34,41 @@
   "notes": "Ange källa: Patent- och registerstyrelsen.",
   "i18n": {
     "en": { "name": "Business Information System YTJ (PRH)", "publisher": "Finnish Patent and Registration Office (PRH)", "description": "Finland's company register as open data: name, business ID, company form, main line of business, addresses and registrations. Search by name, location, business ID or line of business. Name history, addresses and lines of business are JSON text in their columns.", "notes": "Cite the source: Finnish Patent and Registration Office.", "endpoints": { "companies": { "name": "Search companies", "description": "Companies matching the criteria. At least one criterion is needed; at most five pages are fetched.", "params": { "name": { "label": "Name (part of)" }, "location": { "label": "Location" }, "businessId": { "label": "Business ID" }, "mainBusinessLine": { "label": "Main line of business (TOL code)" }, "registrationDateStart": { "label": "Registered from" }, "registrationDateEnd": { "label": "Registered until" } } } }, "dataset": { "companies": "YTJ companies: {name} {location} {businessId}" } },
+    "de": {
+      "name": "Unternehmensinformationssystem YTJ (PRH)",
+      "publisher": "Finnisches Patent- und Registeramt (PRH)",
+      "description": "Das finnische Unternehmensregister als offene Daten: Name, Unternehmenskennung, Rechtsform, Hauptbranche, Adressen und Eintragungen. Suche nach Name, Ort, Unternehmenskennung oder Branche. Frühere Namen, Adressen und Branchen stehen als JSON-Text in ihren Spalten.",
+      "notes": "Quellenangabe: Finnish Patent and Registration Office.",
+      "endpoints": {
+        "companies": {
+          "name": "Unternehmen suchen",
+          "description": "Unternehmen, die den Kriterien entsprechen. Mindestens ein Kriterium ist nötig; abgerufen werden höchstens fünf Seiten.",
+          "params": {
+            "name": {
+              "label": "Name (Teil davon)"
+            },
+            "location": {
+              "label": "Sitz"
+            },
+            "businessId": {
+              "label": "Unternehmenskennung"
+            },
+            "mainBusinessLine": {
+              "label": "Hauptbranche (TOL-Code)"
+            },
+            "registrationDateStart": {
+              "label": "Eingetragen ab"
+            },
+            "registrationDateEnd": {
+              "label": "Eingetragen bis"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "companies": "YTJ Unternehmen: {name} {location} {businessId}"
+      }
+    },
     "da": { "name": "Virksomheds- og organisationsdatasystemet YTJ (PRH)", "publisher": "Patent- og registerstyrelsen (PRH)", "description": "Finlands virksomhedsregister som åbne data: navn, FO-nummer, virksomhedsform, hovedbranche, adresser og registreringer. Søg på navn, by, FO-nummer eller branche. Navnehistorik, adresser og brancher ligger som JSON-tekst i deres kolonner.", "notes": "Angiv kilde: Patent- og registerstyrelsen.", "endpoints": { "companies": { "name": "Søg virksomheder", "description": "Virksomheder, der matcher søgekriterierne. Mindst ét kriterium kræves; højst fem sider hentes.", "params": { "name": { "label": "Navn (del af)" }, "location": { "label": "By" }, "businessId": { "label": "FO-nummer" }, "mainBusinessLine": { "label": "Hovedbranche (TOL-kode)" }, "registrationDateStart": { "label": "Registreret fra" }, "registrationDateEnd": { "label": "Registreret til" } } } }, "dataset": { "companies": "YTJ virksomheder: {name} {location} {businessId}" } },
     "nb": { "name": "Foretaks- og organisasjonsdatasystemet YTJ (PRH)", "publisher": "Patent- og registerstyret (PRH)", "description": "Finlands foretaksregister som åpne data: navn, FO-nummer, foretaksform, hovedbransje, adresser og registreringer. Søk på navn, sted, FO-nummer eller bransje. Navnehistorikk, adresser og bransjer ligger som JSON-tekst i sine kolonner.", "notes": "Oppgi kilde: Patent- og registerstyret.", "endpoints": { "companies": { "name": "Søk foretak", "description": "Foretak som matcher søkekriteriene. Minst ett kriterium trengs; høyst fem sider hentes.", "params": { "name": { "label": "Navn (del av)" }, "location": { "label": "Sted" }, "businessId": { "label": "FO-nummer" }, "mainBusinessLine": { "label": "Hovedbransje (TOL-kode)" }, "registrationDateStart": { "label": "Registrert fra" }, "registrationDateEnd": { "label": "Registrert til" } } } }, "dataset": { "companies": "YTJ foretak: {name} {location} {businessId}" } },
     "fi": { "name": "Yritys- ja yhteisötietojärjestelmä YTJ (PRH)", "publisher": "Patentti- ja rekisterihallitus (PRH)", "description": "Suomen yritysrekisteri avoimena datana: nimi, Y-tunnus, yritysmuoto, päätoimiala, osoitteet ja rekisteröinnit. Hae nimellä, paikkakunnalla, Y-tunnuksella tai toimialalla. Nimihistoria, osoitteet ja toimialat ovat JSON-tekstinä omissa sarakkeissaan.", "notes": "Mainitse lähde: Patentti- ja rekisterihallitus.", "endpoints": { "companies": { "name": "Hae yrityksiä", "description": "Hakuehtoja vastaavat yritykset. Vähintään yksi ehto tarvitaan; enintään viisi sivua noudetaan.", "params": { "name": { "label": "Nimi (osa)" }, "location": { "label": "Paikkakunta" }, "businessId": { "label": "Y-tunnus" }, "mainBusinessLine": { "label": "Päätoimiala (TOL-koodi)" }, "registrationDateStart": { "label": "Rekisteröity alkaen" }, "registrationDateEnd": { "label": "Rekisteröity asti" } } } }, "dataset": { "companies": "YTJ yritykset: {name} {location} {businessId}" } },

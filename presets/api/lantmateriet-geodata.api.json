@@ -60,6 +60,28 @@
   ],
   "i18n": {
     "en": {"name": "Lantmäteriet open geodata (catalogue)", "notes": "The licence follows the collection: CC BY 4.0 for Lantmäteriet’s own, CC0 for those of Statistics Sweden, the Board of Agriculture and the National Heritage Board (read in the catalogue 2026-12-25). Under CC BY 4.0 the product name, © Lantmäteriet, the licence and that the data has been processed, if it has, are stated: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf", "description": "Catalogue (STAC) of Lantmäteriet's open vector data for Sweden: place names, administrative divisions, topography and more, with download links. The files are downloaded in the browser and then imported as files.", "endpoints": {"collections": {"name": "Products (collections)"}, "items": {"name": "Files in a product", "params": {"collection": {"label": "Product"}}}}, "dataset": {"collections": "Lantmäteriet products", "items": "Lantmäteriet {collection} files"}},
+    "de": {
+      "name": "Lantmäteriet offene Geodaten (Katalog)",
+      "notes": "Die Lizenz richtet sich nach der Sammlung: CC BY 4.0 für die eigenen von Lantmäteriet, CC0 für die von SCB, Jordbruksverket und Riksantikvarieämbetet (gelesen im Katalog 2026-12-25). Unter CC BY 4.0 sind Produktname, © Lantmäteriet, die Lizenz und gegebenenfalls die Bearbeitung der Daten anzugeben: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf",
+      "description": "Katalog (STAC) der offenen Vektordaten von Lantmäteriet für Schweden: Ortsnamen, Verwaltungsgrenzen, Topografie und mehr, mit Links zum Herunterladen. Die Dateien werden im Browser heruntergeladen und danach als Dateien importiert.",
+      "endpoints": {
+        "collections": {
+          "name": "Produkte (Sammlungen)"
+        },
+        "items": {
+          "name": "Dateien eines Produkts",
+          "params": {
+            "collection": {
+              "label": "Produkt"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "collections": "Lantmäteriet Produkte",
+        "items": "Lantmäteriet {collection} Dateien"
+      }
+    },
     "da": {"name": "Lantmäteriet åbne geodata (katalog)", "description": "Katalog (STAC) over Lantmäteriets åbne vektordata for Sverige: stednavne, administrativ inddeling, topografi med mere, med downloadlinks. Filerne downloades i browseren og importeres derefter som filer.", "endpoints": {"collections": {"name": "Produkter (samlinger)"}, "items": {"name": "Filer i et produkt", "params": {"collection": {"label": "Produkt"}}}}, "dataset": {"collections": "Lantmäteriet produkter", "items": "Lantmäteriet {collection} filer"}},
     "nb": {"name": "Lantmäteriet åpne geodata (katalog)", "description": "Katalog (STAC) over Lantmäteriets åpne vektordata for Sverige: stedsnavn, administrativ inndeling, topografi med mer, med nedlastingslenker. Filene lastes ned i nettleseren og importeres deretter som filer.", "endpoints": {"collections": {"name": "Produkter (samlinger)"}, "items": {"name": "Filer i et produkt", "params": {"collection": {"label": "Produkt"}}}}, "dataset": {"collections": "Lantmäteriet produkter", "items": "Lantmäteriet {collection} filer"}},
     "fi": {"name": "Lantmäteriet: avoin paikkatieto (luettelo)", "description": "Luettelo (STAC) Lantmäterietin avoimesta vektoridatasta Ruotsista: paikannimet, hallinnollinen jako, topografia ja muuta latauslinkkeineen. Tiedostot ladataan selaimessa ja tuodaan sitten tiedostoina.", "endpoints": {"collections": {"name": "Tuotteet (kokoelmat)"}, "items": {"name": "Tuotteen tiedostot", "params": {"collection": {"label": "Tuote"}}}}, "dataset": {"collections": "Lantmäteriet tuotteet", "items": "Lantmäteriet {collection} tiedostot"}},

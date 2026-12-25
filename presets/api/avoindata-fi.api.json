@@ -29,6 +29,22 @@
   ],
   "i18n": {
     "en": { "name": "Avoindata.fi (search datasets)", "publisher": "Digital and Population Data Services Agency (DVV)", "description": "Search the datasets that Finnish agencies, municipalities and organisations publish on avoindata.fi. The result is a table with one row per file: dataset title, publisher, licence, file format and download link. Files are then imported through From web address or Files.", "endpoints": { "search": { "name": "Search datasets", "description": "Free-text search in the catalogue (CKAN). One row per file in the matching datasets.", "params": { "q": { "label": "Search words", "example": "väestö" } } } } },
+    "de": {
+      "name": "Avoindata.fi (Datensätze suchen)",
+      "publisher": "Behörde für Digitales und Bevölkerungsdaten (DVV)",
+      "description": "Die Datensätze durchsuchen, die finnische Behörden, Gemeinden und Organisationen auf avoindata.fi veröffentlichen. Das Ergebnis ist eine Tabelle mit einer Zeile je Datei: Titel des Datensatzes, Herausgeber, Lizenz, Dateiformat und Link zum Herunterladen. Die Dateien danach in Importieren über die Webadresse oder als Datei einlesen.",
+      "endpoints": {
+        "search": {
+          "name": "Datensätze suchen",
+          "description": "Freitextsuche im Katalog (CKAN). Eine Zeile je Datei in den gefundenen Datensätzen.",
+          "params": {
+            "q": {
+              "label": "Suchwörter"
+            }
+          }
+        }
+      }
+    },
     "da": { "name": "Avoindata.fi (søg datasæt)", "publisher": "Myndigheden for digitalisering og befolkningsdata (DVV)", "description": "Søg blandt de datasæt, som finske myndigheder, kommuner og organisationer offentliggør på avoindata.fi. Resultatet er en tabel med én række pr. fil: datasættets titel, udgiver, licens, filformat og downloadlink. Filer importeres derefter via Fra webadresse eller Filer.", "endpoints": { "search": { "name": "Søg datasæt", "description": "Fritekstsøgning i kataloget (CKAN). Én række pr. fil i de datasæt, der matcher.", "params": { "q": { "label": "Søgeord", "example": "väestö" } } } } },
     "nb": { "name": "Avoindata.fi (søk datasett)", "publisher": "Myndigheten for digitalisering og befolkningsdata (DVV)", "description": "Søk blant datasettene som finske etater, kommuner og organisasjoner publiserer på avoindata.fi. Resultatet er en tabell med én rad per fil: datasettets tittel, utgiver, lisens, filformat og nedlastingslenke. Filer importeres deretter via Fra nettadresse eller Filer.", "endpoints": { "search": { "name": "Søk datasett", "description": "Fritekstsøk i katalogen (CKAN). Én rad per fil i datasettene som matcher.", "params": { "q": { "label": "Søkeord", "example": "väestö" } } } } },
     "fi": { "name": "Avoindata.fi (hae aineistoja)", "publisher": "Digi- ja väestötietovirasto (DVV)", "description": "Hae aineistoja, joita suomalaiset viranomaiset, kunnat ja organisaatiot julkaisevat avoindata.fi-palvelussa. Tulos on taulukko, jossa on yksi rivi per tiedosto: aineiston nimi, julkaisija, lisenssi, tiedostomuoto ja latauslinkki. Tiedostot tuodaan sen jälkeen kohdasta Verkko-osoitteesta tai Tiedostot.", "endpoints": { "search": { "name": "Hae aineistoja", "description": "Vapaatekstihaku luettelosta (CKAN). Yksi rivi per tiedosto hakua vastaavissa aineistoissa.", "params": { "q": { "label": "Hakusanat", "example": "väestö" } } } } },

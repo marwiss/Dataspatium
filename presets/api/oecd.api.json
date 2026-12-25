@@ -80,6 +80,75 @@
       },
       "dataset": { "unemployment": "OECD unemployment {countries}", "gdp": "OECD GDP growth {countries}", "data": "OECD {flow}" }
     },
+    "de": {
+      "description": "Statistik für die OECD-Länder aus dem OECD Data Explorer im Format SDMX-JSON: Arbeitsmarkt, volkswirtschaftliche Gesamtrechnungen, Preise und vieles mehr. Jede Beobachtung wird eine Zeile mit den Codes und Namen der Dimensionen, der Periode und dem Wert.",
+      "endpoints": {
+        "unemployment": {
+          "name": "Arbeitslosigkeit je Monat",
+          "description": "Saisonbereinigte Arbeitslosigkeit in Prozent der Erwerbspersonen ab 15 Jahren, je Land und Monat (Datenfluss DF_IALFS_UNE_M).",
+          "params": {
+            "countries": {
+              "label": "Länder",
+              "help": "ISO-Codes mit drei Buchstaben, durch Kommas getrennt, zum Beispiel SWE,NOR,DEU."
+            },
+            "startPeriod": {
+              "label": "Ab Periode"
+            },
+            "endPeriod": {
+              "label": "Bis Periode"
+            },
+            "lastNObservations": {
+              "label": "Nur die letzten n Beobachtungen"
+            }
+          }
+        },
+        "gdp": {
+          "name": "BIP-Wachstum je Quartal",
+          "description": "Veränderung des BIP in konstanten Preisen gegenüber dem Vorjahresquartal, je Land (Datenfluss DF_QNA_EXPENDITURE_GROWTH_OECD).",
+          "params": {
+            "countries": {
+              "label": "Länder",
+              "help": "ISO-Codes mit drei Buchstaben, durch Kommas getrennt, zum Beispiel SWE,NOR,DEU."
+            },
+            "startPeriod": {
+              "label": "Ab Periode"
+            },
+            "endPeriod": {
+              "label": "Bis Periode"
+            },
+            "lastNObservations": {
+              "label": "Nur die letzten n Beobachtungen"
+            }
+          }
+        },
+        "data": {
+          "name": "Datenfluss abrufen (SDMX)",
+          "description": "Beliebiger Datenfluss und Schlüssel aus dem OECD Data Explorer. Unter Developer API zeigt der Data Explorer die Adresse einer Tabelle; der Datenfluss ist der Teil nach /data/ und der Schlüssel der Teil nach dem nächsten Schrägstrich.",
+          "params": {
+            "flow": {
+              "label": "Datenfluss"
+            },
+            "key": {
+              "label": "Schlüssel",
+              "help": "Die Codes der Dimensionen, durch Punkte getrennt; + wählt mehrere Codes, und eine leere Stelle wählt alle."
+            },
+            "startPeriod": {
+              "label": "Ab Periode"
+            },
+            "endPeriod": {
+              "label": "Bis Periode"
+            },
+            "lastNObservations": {
+              "label": "Nur die letzten n Beobachtungen"
+            }
+          }
+        }
+      },
+      "dataset": {
+        "unemployment": "OECD Arbeitslosigkeit {countries}",
+        "gdp": "OECD BIP-Wachstum {countries}"
+      }
+    },
     "da": {
       "name": "OECD",
       "publisher": "OECD",

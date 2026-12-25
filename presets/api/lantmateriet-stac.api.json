@@ -412,6 +412,80 @@
     }
    }
   },
+  "de": {
+    "name": "Lantmäteriet Geodaten mit Schlüssel (STAC)",
+    "description": "Die vier STAC-Kataloge von Lantmäteriet: Vektordaten (Gebäude, Bodenbedeckung, Ortsnamen, Grundstücksgrenzen, Adressen), Orthofotos, Höhendaten (Geländemodell und Laserdaten) und Karten. Dateien in einem Gebiet suchen und mit dem Schlüssel aus Geotorget abrufen; die Vektordateien werden als Datensätze eingelesen, die übrigen auf dem Computer gespeichert. Der Schlüssel wird nie im Klartext gespeichert.",
+    "notes": "Erfordert Consumer Key und Consumer Secret aus einem kostenlosen Konto in Geotorget; die App ruft damit ein Zugriffstoken ab. Die Suche antwortet in Seiten zu 100 Dateien mit ihren Umrissen in WGS 84. Die Dateien kommen von dl1.lantmateriet.se, dem einzigen Host, der den Schlüssel erhält. Die Lizenz richtet sich nach der Sammlung: CC BY 4.0 für die eigenen von Lantmäteriet, CC0 für die von SCB, Jordbruksverket und Riksantikvarieämbetet und eigene Bedingungen für das Oberflächenmodell, das wahre Orthofoto, Laserdata Skog und die nationale Militärkarte (gelesen im Katalog 2026-12-25). Unter CC BY 4.0 sind Produktname, © Lantmäteriet, die Lizenz und gegebenenfalls die Bearbeitung der Daten anzugeben: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf",
+    "auth": {
+      "help": "Consumer Key und Consumer Secret aus Geotorget."
+    },
+    "endpoints": {
+      "vektor-samlingar": {
+        "name": "Vektordaten: Sammlungen"
+      },
+      "vektor": {
+        "name": "Vektordaten: Dateien suchen",
+        "description": "Die Dateien einer Sammlung in einem Gebiet, mit ihren Umrissen als Karte und den Adressen der Dateien. Die Karte „Dateien“ der Quelle in Verwalten ruft sie mit dem Schlüssel ab.",
+        "params": {
+          "collections": {
+            "label": "Sammlung"
+          },
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "bild-samlingar": {
+        "name": "Orthofotos: Sammlungen"
+      },
+      "bild": {
+        "name": "Orthofotos: Dateien suchen",
+        "description": "Die Dateien einer Sammlung in einem Gebiet, mit ihren Umrissen als Karte und den Adressen der Dateien. Die Karte „Dateien“ der Quelle in Verwalten ruft sie mit dem Schlüssel ab.",
+        "params": {
+          "collections": {
+            "label": "Sammlung"
+          },
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "hojd-samlingar": {
+        "name": "Höhendaten: Sammlungen"
+      },
+      "hojd": {
+        "name": "Höhendaten: Dateien suchen",
+        "description": "Die Dateien einer Sammlung in einem Gebiet, mit ihren Umrissen als Karte und den Adressen der Dateien. Die Karte „Dateien“ der Quelle in Verwalten ruft sie mit dem Schlüssel ab.",
+        "params": {
+          "collections": {
+            "label": "Sammlung"
+          },
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      },
+      "karta-samlingar": {
+        "name": "Karten: Sammlungen"
+      },
+      "karta": {
+        "name": "Karten: Dateien suchen",
+        "description": "Die Dateien einer Sammlung in einem Gebiet, mit ihren Umrissen als Karte und den Adressen der Dateien. Die Karte „Dateien“ der Quelle in Verwalten ruft sie mit dem Schlüssel ab.",
+        "params": {
+          "collections": {
+            "label": "Sammlung"
+          },
+          "bbox": {
+            "label": "Gebiet (bbox)",
+            "help": "Westliche Länge, südliche Breite, östliche Länge, nördliche Breite in WGS 84, durch Kommas getrennt. Leer = der ganze Dienst."
+          }
+        }
+      }
+    }
+  },
   "da": {
    "name": "Lantmäteriet geodata med nøgle (STAC)",
    "description": "Lantmäteriets fire STAC-kataloger: vektordata (bygninger, arealdække, stednavne, matrikelinddeling, adresser), ortofotos, højdedata (terrænmodellen og laserdata) og kort. Søg filer inden for et område, og hent dem med nøglen fra Geotorget; vektorfilerne indlæses som datasæt, de øvrige gemmes på computeren. Nøglen gemmes aldrig i klartekst.",

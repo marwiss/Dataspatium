@@ -202,6 +202,61 @@
           }
         }
       }
+    },
+    "de": {
+      "name": "Klimalasten von Boverket",
+      "description": "Charakteristische Schneelast, Windgeschwindigkeit sowie höchste und niedrigste Temperatur an einem Punkt, aus den Karten in BFS 2024:6. Zur Orientierung: Es gilt die gedruckte Vorschrift.",
+      "notes": "x-koord ist der Hochwert und y-koord der Rechtswert; vertauscht oder außerhalb der Karte antwortet der Dienst mit 404. Die Werte sind Text und können Bereiche sein. Die Zonen haben scharfe Grenzen: In ihrer Nähe mehrere Punkte abrufen.",
+      "endpoints": {
+        "snolast": {
+          "name": "Schneelast",
+          "description": "Schneelast an einem Punkt aus der Karte von Boverket.",
+          "params": {
+            "x-koord": {
+              "label": "Hochwert (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Rechtswert (SWEREF 99 TM)"
+            }
+          }
+        },
+        "vindlast": {
+          "name": "Windlast",
+          "description": "Windlast an einem Punkt aus der Karte von Boverket.",
+          "params": {
+            "x-koord": {
+              "label": "Hochwert (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Rechtswert (SWEREF 99 TM)"
+            }
+          }
+        },
+        "maxtemp": {
+          "name": "Höchste Temperatur",
+          "description": "Höchste Temperatur an einem Punkt aus der Karte von Boverket.",
+          "params": {
+            "x-koord": {
+              "label": "Hochwert (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Rechtswert (SWEREF 99 TM)"
+            }
+          }
+        },
+        "mintemp": {
+          "name": "Niedrigste Temperatur",
+          "description": "Niedrigste Temperatur an einem Punkt aus der Karte von Boverket.",
+          "params": {
+            "x-koord": {
+              "label": "Hochwert (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Rechtswert (SWEREF 99 TM)"
+            }
+          }
+        }
+      }
     }
   }
 }
