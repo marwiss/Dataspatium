@@ -25,7 +25,11 @@
     assert.equal(wordsOf(`opening #9 'Brunn' in ${e} reaches across the cut at 75.2 m: it lies from 74.50 to 75.50 m along the line; cut beside it`), t('core.err.along.opening', { id: '9', element: e, at: num(75.2), from: num(74.5), to: num(75.5) }));
     assert.equal(wordsOf(`the cut at 50 m lies in or next to the corner of the line at 50.0 m, where ${e} is mitred; cut it further from the corner`), t('core.err.along.corner', { at: '50', corner: '50.0' }));
     assert.equal(wordsOf(`at must leave at least 0.01 m of ${e} on each side of every cut: it lies from 10 to 90 m along the line`), t('core.err.along.outside', { least: num(0.01), element: e, from: '10', to: '90' }));
-    assert.equal(noteOf(`1 marking on ${e} reaches across a cut and goes whole with the part its middle lies on`), t('core.note.along.markings', { n: '1', element: e }));
+    assert.equal(noteOf(`1 marking on ${e} reaches across a cut and goes whole with the part its middle lies on, since a symbol is not cut in two`), t('core.note.along.markings', { n: '1', element: e, why: t('core.part.mark.symbol') }));
+    // Core 1.131.0 divides the markings where the element is divided, and says why where it does not (P-2614).
+    for (const [why, key] of [['the shape is not flat faces alone, which can be cut', 'shape'], ['the faces have colours of their own', 'colours'], ['the quantities are shared or measured by another method', 'quantities'], ['the faces cannot be cut square to the line there', 'square']]) assert.equal(noteOf(`2 markings on ${e} reach across a cut and go whole with the part their middle lies on, since ${why}`), t('core.note.along.markings', { n: '2', element: e, why: t('core.part.mark.' + key) }));
+    for (const [n, note, key] of [['1', 'marking on E is divided at the cuts, so that each part keeps what lies on it', 'divided'], ['3', 'markings on E are divided at the cuts, so that each part keeps what lies on it', 'divided'], ['1', 'face of markings on E lay across a cut and is cut there, so a dash there is shorter on each side', 'faces'], ['4', 'faces of markings on E lay across a cut and are cut there, so a dash there is shorter on each side', 'faces']]) assert.equal(noteOf(`${n} ${note.replace('E', e)}`), t('core.note.along.' + key, { n, element: e }));
+    const line = "IfcSurfaceFeature #9 'Mittlinje'"; assert.equal(noteOf(`how much of the Length of ${line} lies in each part cannot be told, so it is taken away; give it with edit_surface_feature`), t('core.note.along.length', { element: line }));
     return 'ok';
   }, 60000);
 

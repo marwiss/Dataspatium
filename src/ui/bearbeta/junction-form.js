@@ -158,11 +158,14 @@
           if (round) more.push(turning(got, rule, standing));
           if (o.runs && !s.runs) { s.runs = await o.runs(); if (mine !== s.turn) return; }
           const cuts = v.cut && s.runs ? writing.cutsOf(got, { lines: s.lines }, s.runs).reduce((/** @type {number} */ sum, /** @type {any} */ c) => sum + c.runs.length, 0) : 0; if (o.runs) more.push(line(v.cut ? 'cuts' : 'nocuts', { n: cuts }));
-          // A marking is not divided: the one that reaches out of the junction goes whole, and the road that stays loses it (P-2611).
+          // A line is cut at the junction and stays on the rest of the road; a symbol is not divided, so the one that reaches out goes whole (P-2611, P-2614).
           if (cuts && o.marks) {
             if (!s.marks) { s.marks = await o.marks(); if (mine !== s.turn) return; }
-            const lost = writing.lostOf(got, { lines: s.lines }, s.runs || [], s.marks); const names = [...new Set(lost.map((/** @type {any} */ x) => x.name).filter(Boolean))];
-            if (lost.length) more.push(line('marks', { n: lost.length, m: fmt(lost.reduce((/** @type {number} */ sum, /** @type {any} */ x) => sum + x.outside, 0), 1), names: names.slice(0, 6).join(', ') + (names.length > 6 ? ' …' : '') }, true));
+            const met = writing.crossedOf(got, { lines: s.lines }, s.runs || [], s.marks);
+            for (const [key, whole] of /** @type {[string, boolean][]} */ ([['marks', false], ['symbols', true]])) {
+              const mine = met.filter((/** @type {any} */ x) => x.whole === whole); const names = [...new Set(mine.map((/** @type {any} */ x) => x.name).filter(Boolean))];
+              if (mine.length) more.push(line(key, { n: mine.length, names: names.slice(0, 6).join(', ') + (names.length > 6 ? ' …' : '') }, whole));
+            }
           }
         } catch (err) { if (mine !== s.turn) return; D.log('junction', err); stop(worded(err)); show(more); return; }
         s.ready = true; show(more);

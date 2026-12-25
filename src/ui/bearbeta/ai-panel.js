@@ -1057,11 +1057,16 @@
               Number(rec.more) > 0 ? h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.more', { n: i18n.formatNumber(Number(rec.more)) }) }) : null,
               h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.elements', { created: count(rec.created), changed: count(rec.changed), deleted: count(rec.deleted) }) })));
         }
-        /** The road markings that go with what they lie on, which no step names (P-2611); null when there are none. @param {any} report */
+        /** The road markings that go with what they lie on, which no step names (P-2611), and of those cut at a junction that a piece goes and the rest stays (P-2614); null when there are none. @param {any} report */
         function marksGone(report) {
           const gone = (report.deleted || []).filter((/** @type {any} */ x) => x && x.with && /^IfcSurfaceFeature$/i.test(String(x.ifc_class))); if (!gone.length) return null;
-          const names = Array.from(new Set(gone.map((/** @type {any} */ x) => String(x.name || 'IfcSurfaceFeature'))));
-          return h('p', { class: 'dm-warn dm-small', 'data-ai-marks-gone': String(gone.length), text: t('ai.change.report.marks', { n: gone.length, names: i18n.listOf(names, 6) }) });
+          const all = (/** @type {any[]} */ list) => (list || []).filter((/** @type {any} */ x) => x && /^IfcSurfaceFeature$/i.test(String(x.ifc_class))); const away = new Set(gone.map((/** @type {any} */ x) => String(x.id)));
+          // A piece that stays is new beside the one that goes, or the one that goes is the new one and the marking it was cut from stays: a marking of the same name alone says nothing.
+          const made = new Set(all(report.created).map((/** @type {any} */ x) => String(x.id))); const stays = (/** @type {any} */ x, /** @type {any[]} */ list) => !!x.name && all(list).some((/** @type {any} */ y) => y.name === x.name && !away.has(String(y.id)));
+          return [false, true].map((part) => {
+            const mine = gone.filter((/** @type {any} */ x) => (stays(x, report.created) || (made.has(String(x.id)) && stays(x, report.changed))) === part); if (!mine.length) return null; const names = Array.from(new Set(mine.map((/** @type {any} */ x) => String(x.name || 'IfcSurfaceFeature'))));
+            return h('p', { class: (part ? '' : 'dm-warn ') + 'dm-small', ['data-ai-marks-' + (part ? 'cut' : 'gone')]: String(mine.length), text: t(part ? 'ai.change.report.marks.part' : 'ai.change.report.marks', { n: part ? names.length : mine.length, names: i18n.listOf(names, 6) }) });
+          });
         }
         let stepsEl = null;
         function renderSteps() { if (stepsEl) replace(stepsEl, s.steps.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-steps': '' }, s.steps.map(stepLine)) : null); }

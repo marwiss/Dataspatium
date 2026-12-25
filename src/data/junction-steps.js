@@ -14,6 +14,8 @@
     const tidy = (/** @type {number} */ v, n = 6) => Number(v.toFixed(n)) + 0;
     /** What stands along a road's side and stops at a mouth. */
     const EDGE = ['IFCKERB', 'IFCRAILING', 'IFCWALL'];
+    /** The markings that the core never cuts in two (its SYMBOLS). */
+    const WHOLE = ['SYMBOLMARKING', 'TAG', 'MARK'];
 
     /**
      * What is swept along lines, in the file and after the steps, and not a part of a pavement there: that is cut as one.
@@ -45,15 +47,15 @@
     /**
      * The road markings there are, in the file and after the steps, each with all it goes with: what it lies on, the pavement that is
      * a part of, and the parts a cut has made of them. @param {any[]} ops @param {any[]} things data/ifc-details' `followers`, one a line
-     * @returns {Array<{id: string, name: string, hosts: Set<string>, points: number[][]}>}
+     * @returns {Array<{id: string, name: string, kind: string, hosts: Set<string>, points: number[][]}>}
      */
     function marksOf(ops, things) {
       const out = /** @type {Map<string, any>} */ (new Map()); const whole = new Map();
-      const lie = (/** @type {any} */ id, /** @type {string} */ name, /** @type {any} */ on, /** @type {any} */ faces) => { const up = whole.get(String(on)); out.set(String(id), { id: String(id), name, hosts: new Set(up ? [String(on), up] : [String(on)]), points: pointsOf(faces || []) }); };
-      for (const x of things) { for (const p of x.pavements || []) for (const c of p.courses) whole.set(String(c), String(p.id)); for (const f of x.features || []) lie(f.id, f.name, f.on, f.faces); }
+      const lie = (/** @type {any} */ id, /** @type {string} */ name, /** @type {any} */ kind, /** @type {any} */ on, /** @type {any} */ faces) => { const up = whole.get(String(on)); out.set(String(id), { id: String(id), name, kind: String(kind || '').toUpperCase(), hosts: new Set(up ? [String(on), up] : [String(on)]), points: pointsOf(faces || []) }); };
+      for (const x of things) { for (const p of x.pavements || []) for (const c of p.courses) whole.set(String(c), String(p.id)); for (const f of x.features || []) lie(f.id, f.name, f.kind, f.on, f.faces); }
       const joins = (/** @type {any[]} */ from, /** @type {any[]} */ to) => { for (const m of out.values()) if (from.some((x) => m.hosts.has(String(x)))) for (const x of to) m.hosts.add(String(x)); };
       for (const op of ops) {
-        if (op.tool === 'create_surface_feature' && op.ref) lie(op.ref, op.name || '', op.element, op.faces);
+        if (op.tool === 'create_surface_feature' && op.ref) lie(op.ref, op.name || '', op.kind, op.element, op.faces);
         else if (op.tool === 'edit_surface_feature' && op.faces && out.has(String(op.id))) out.get(String(op.id)).points = pointsOf(op.faces);
         else if (op.tool === 'create_pavement' && op.ref) { for (const id of op.ids) whole.set(String(id), String(op.ref)); joins(op.ids, [op.ref]); }
         else if (op.tool === 'split_along') joins([op.id], op.refs || []);
@@ -62,19 +64,19 @@
       return Array.from(out.values());
     }
     /**
-     * The markings that go although they reach out of the junction: the core lets a marking go whole with the part its middle lies on
-     * (split_along), so the road that stays loses its line. @param {any} got @param {any} o stepsOf's @param {any[]} runs @param {any[]} marks marksOf's
-     * @returns {Array<{id: string, name: string, outside: number}>} outside: how far along the line it lies beside what is cut away
+     * What becomes of the markings that lie both in the junction and outside it (split_along): a line is cut where the road is and stays on the road
+     * that remains, but a symbol goes whole with the part its middle lies on. @param {any} got @param {any} o stepsOf's @param {any[]} runs @param {any[]} marks marksOf's
+     * @returns {Array<{id: string, name: string, whole: boolean}>} the lines that are cut, and with whole the symbols that go though they reach outside
      */
-    function lostOf(got, o, runs, marks) {
+    function crossedOf(got, o, runs, marks) {
       const out = new Map(); const ways = stretchesOf(got, o); const cuts = cutsOf(got, o, runs);
       cuts.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
         if (!c.runs.length) return;
         for (const m of marks) {
           const mine = c.runs.filter((/** @type {any} */ r) => m.hosts.has(String(r.id))); if (!mine.length || !m.points.length || out.has(m.id)) continue;
           let [low, high] = [Infinity, -Infinity]; for (const p of m.points) { const { at } = drafts.nearest(ways[i].x.line, p); low = Math.min(low, at); high = Math.max(high, at); }
-          const mid = (low + high) / 2; const outside = Math.max(0, c.from - low) + Math.max(0, high - c.to);
-          if (outside > 0.05 && mine.some((/** @type {any} */ r) => mid >= Math.max(c.from, r.from) && mid <= Math.min(c.to, r.to))) out.set(m.id, { id: m.id, name: m.name, outside });
+          const mid = (low + high) / 2; const whole = WHOLE.includes(m.kind); if (Math.max(0, c.from - low) + Math.max(0, high - c.to) <= 0.05) continue;
+          if (mine.some((/** @type {any} */ r) => { const [a, b] = [Math.max(c.from, r.from), Math.min(c.to, r.to)]; return whole ? mid >= a && mid <= b : Math.min(high, b) - Math.max(low, a) > 0.05; })) out.set(m.id, { id: m.id, name: m.name, whole });
         }
       });
       return Array.from(out.values());
@@ -131,6 +133,6 @@
       if (o.runs) for (const c of cutsOf(got, o, o.runs)) steps.push(...junction.cutSteps(c.runs, c.from, c.to));
       return steps;
     }
-    return { runsOf, stretchesOf, cutsOf, marksOf, lostOf, stepsOf };
+    return { runsOf, stretchesOf, cutsOf, marksOf, crossedOf, stepsOf };
   });
 })();

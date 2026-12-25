@@ -199,27 +199,27 @@
     return 'ok';
   }, 60000);
 
-  test('junction: a road marking whose middle lies in the junction goes whole, and how much of it the road that stays loses is said before anything is made (P-2611)', async (assert) => {
-    await ready(); const { t, formatNumber } = D.require('ui/i18n'); const writing = D.require('data/junction-steps'); const x = made(MAIN, SIDE); assert.ok(x); if (!x) return 'no';
+  test('junction: a road marking that reaches out of the junction is cut there and stays on the road, a symbol goes whole with its middle, and both are said before anything is made (P-2611, P-2614)', async (assert) => {
+    await ready(); const { t } = D.require('ui/i18n'); const writing = D.require('data/junction-steps'); const x = made(MAIN, SIDE); assert.ok(x); if (!x) return 'no';
     const o = { lines: [{ ref: 'new-1', names: ['new-1'], line: x.m, at: x.at.main, width: 7 }, { ref: 'new-2', names: ['new-2'], line: x.s, at: x.at.side, width: 6 }] };
     const strip = (/** @type {number} */ from, /** @type {number} */ to, at = 100) => [[[at, from, 11], [at + 0.1, from, 11], [at + 0.1, to, 11], [at, to, 11]]];
-    const feature = (/** @type {number} */ id, /** @type {string} */ name, /** @type {any} */ faces, on = 71) => ({ id, on, guid: 'g' + id, name, kind: 'LINEMARKING', length: null, faces });
-    const things = [{ pavements: [{ id: 7, courses: [71, 72] }], features: [feature(1, 'Mitt', strip(1, 20)), feature(2, 'Lång', strip(1, 78)), feature(3, 'Inne', strip(1, 6)), feature(4, 'Annan', strip(1, 20), 99), feature(5, 'Oläst', null)] }];
+    const feature = (/** @type {number} */ id, /** @type {string} */ name, /** @type {any} */ faces, on = 71, kind = 'LINEMARKING') => ({ id, on, guid: 'g' + id, name, kind, length: null, faces });
+    const things = [{ pavements: [{ id: 7, courses: [71, 72] }], features: [feature(1, 'Mitt', strip(1, 20)), feature(2, 'Lång', strip(1, 78)), feature(3, 'Inne', strip(1, 6)), feature(4, 'Annan', strip(1, 20), 99), feature(5, 'Oläst', null), feature(6, 'Pil', strip(1, 20), 71, 'SYMBOLMARKING'), feature(7, 'Pil bortom', strip(8, 78), 71, 'SYMBOLMARKING'), feature(8, 'Bortom', strip(30, 44))] }];
     const runs = [{ id: 7, line: 'new-2', from: 0, to: 80, kind: 'IFCPAVEMENT', left: 0 }]; const end = writing.stretchesOf(x.got, o)[0].to; assert.ok(end > 10.5 && end < 20, String(end));
-    const lost = (/** @type {any[]} */ ops, /** @type {any[]} */ list = runs) => writing.lostOf(x.got, o, list, writing.marksOf(ops, things)).map((/** @type {any} */ y) => [y.id, y.name, Math.round(y.outside * 100) / 100]);
-    const out = Math.round((20 - end) * 100) / 100; assert.deepEqual(lost([]), [['1', 'Mitt', out]], 'on a course of the pavement cut; one whose middle is outside stays, and one all inside loses the road nothing');
+    const met = (/** @type {any[]} */ ops, /** @type {any[]} */ list = runs) => writing.crossedOf(x.got, o, list, writing.marksOf(ops, things)).map((/** @type {any} */ y) => [y.id, y.name, y.whole]);
+    const long = ['2', 'Lång', false]; const arrow = ['6', 'Pil', true]; assert.deepEqual(met([]), [['1', 'Mitt', false], long, arrow], 'on a course of the pavement cut, also the one whose middle is outside; one all inside or all outside is not cut, and a symbol whose middle is outside stays');
     // The steps not approved yet: one drawn on a course, one taken away, one drawn anew, and a pavement cut before.
-    assert.deepEqual(lost([{ tool: 'create_surface_feature', ref: 'new-9', name: 'Ny', element: 72, faces: strip(2, 20) }, { tool: 'delete_elements', ids: [1] }]), [['new-9', 'Ny', out]]);
-    assert.deepEqual(lost([{ tool: 'edit_surface_feature', id: 1, faces: strip(1, 9) }]), []);
-    assert.deepEqual(lost([{ tool: 'split_along', id: 7, at: [8], refs: ['new-9'] }], [{ id: 7, line: 'new-2', from: 0, to: 8, kind: 'IFCPAVEMENT', left: 0 }, { id: 'new-9', line: 'new-2', from: 8, to: 80, kind: 'IFCPAVEMENT', left: 0 }]), [['1', 'Mitt', out]]);
+    assert.deepEqual(met([{ tool: 'create_surface_feature', ref: 'new-9', name: 'Ny', kind: 'SYMBOLMARKING', element: 72, faces: strip(2, 20) }, { tool: 'delete_elements', ids: [1] }]), [long, arrow, ['new-9', 'Ny', true]]);
+    assert.deepEqual(met([{ tool: 'edit_surface_feature', id: 1, faces: strip(1, 9) }]), [long, arrow]);
+    assert.deepEqual(met([{ tool: 'split_along', id: 7, at: [8], refs: ['new-9'] }], [{ id: 7, line: 'new-2', from: 0, to: 8, kind: 'IFCPAVEMENT', left: 0 }, { id: 'new-9', line: 'new-2', from: 8, to: 80, kind: 'IFCPAVEMENT', left: 0 }]), [['1', 'Mitt', false], long, arrow]);
     const form = D.require('ui/bearbeta/junction-form'); let asked = 0; const state = form.STATE();
     const f = form.create({ state, main: { ref: 'new-1', names: ['new-1'], name: 'Main', line: x.m }, side: { ref: 'new-2', names: ['new-2'], name: 'Side', line: x.s }, near: null, names: [], roads: [], materials: [], ground: async () => () => 10, runs: async () => runs, marks: async () => { asked++; return writing.marksOf([], things); } });
-    document.body.append(f.node); const told = () => f.node.querySelector('[data-junction-marks]');
+    document.body.append(f.node); const told = (what = 'marks') => f.node.querySelector(`[data-junction-${what}]`);
     try {
-      await f.draw(); assert.ok(told(), 'said in the dialog'); assert.ok(told().classList.contains('dm-warn') && told().textContent.includes('Mitt') && !told().textContent.includes('Lång') && !/\{\w+\}|junction\./.test(told().textContent), told().textContent);
+      await f.draw(); assert.ok(told(), 'said in the dialog'); assert.equal(told().textContent, t('junction.fact.marks', { n: 2, names: 'Mitt, Lång' })); assert.ok(!told().classList.contains('dm-warn'), 'nothing is lost on the road'); assert.ok(told('symbols').classList.contains('dm-warn')); assert.equal(told('symbols').textContent, t('junction.fact.symbols', { n: 1, names: 'Pil' }));
       await f.draw(); assert.equal(asked, 1, 'read once');
-      state.cut = false; await f.draw(); assert.equal(told(), null, 'nothing is cut, so nothing goes'); state.cut = true;
-      assert.ok(t('junction.fact.marks', { n: 2, m: formatNumber(4), names: 'A, B' }) !== t('junction.fact.marks', { n: 1, m: formatNumber(4), names: 'A' }));
+      state.cut = false; await f.draw(); assert.deepEqual([told(), told('symbols')], [null, null], 'nothing is cut, so nothing goes'); state.cut = true;
+      for (const key of ['marks', 'symbols']) { const [one, two] = [1, 2].map((n) => t('junction.fact.' + key, { n, names: 'A' })); assert.ok(one !== two && !/[{}]|junction\./.test(one + two), one + two); }
     } finally { f.state.turn++; f.node.remove(); }
     return 'ok';
   }, 60000);
@@ -348,23 +348,23 @@
     });
   }, 900000);
 
-  test('junction: with Python a T over a road with markings: the one that goes is told of in the dialog and in the preview, and in the file none is left without what it lies on (P-2611)', async (assert) => {
+  test('junction: with Python a T over a road with markings: the ones that are cut are told of in the dialog and in the preview, what lies outside the junction stays in the file, and none is left without what it lies on (P-2611, P-2614)', async (assert) => {
     if (!(await python())) return SKIP; const { t } = D.require('ui/i18n');
-    // On the wearing course of Lillgatan (#268), whose first 15.5 m the junction takes: dashes from 1 to 20 m, whose middle is in it, and others farther out.
+    // On the wearing course of Lillgatan (#268), whose first 15.5 m the junction takes: dashes from 1 to 20 m, whose middle is in it, a line from 1 to 60 m, whose middle is not, and dashes farther out.
     const dash = (/** @type {number} */ a, /** @type {number} */ b) => [[59.95, a, 10.6], [60.05, a, 10.6], [60.05, b, 10.6], [59.95, b, 10.6]];
     const mark = (/** @type {string} */ name, /** @type {any[]} */ faces) => ({ name, element: 268, kind: 'LINEMARKING', faces, length: null, object_type: null, description: null });
     return through(assert, { name: 'Markeringar',
       before: async (id) => {
-        const w = D.require('ai/write-tools'); const cs = w.create('markeringar'); for (const args of [mark('Mittlinje vid korset', [dash(1, 4), dash(9, 12), dash(17, 20)]), mark('Mittlinje bortom', [dash(30, 33), dash(41, 44)])]) { const out = w.call(cs, 'create_surface_feature', args); assert.ok(out.ok, out.error || ''); }
+        const w = D.require('ai/write-tools'); const cs = w.create('markeringar'); for (const args of [mark('Mittlinje vid korset', [dash(1, 4), dash(9, 12), dash(17, 20)]), mark('Kantlinje', [dash(1, 60)]), mark('Mittlinje bortom', [dash(30, 33), dash(41, 44)])]) { const out = w.call(cs, 'create_surface_feature', args); assert.ok(out.ok, out.error || ''); }
         await D.require('data/python-bridge').bridge.start(); await D.require('data/recipes').apply(id, 'ifc_changeset', { changes: JSON.stringify(w.toWheel(cs)), changeset_id: cs.id });
       },
-      fill: async ({ told }) => { const said = (await told('[data-junction-marks]')).textContent; assert.ok(said.includes('Mittlinje vid korset') && !said.includes('Mittlinje bortom'), said); },
-      seen: (panel) => { const said = panel.querySelector('[data-ai-marks-gone]'); assert.ok(said, 'told of before Godkänn'); assert.equal(said.textContent, t('ai.change.report.marks', { n: 1, names: 'Mittlinje vid korset' })); },
+      fill: async ({ told }) => { const said = (await told('[data-junction-marks]')).textContent; assert.ok(said.includes('Mittlinje vid korset') && said.includes('Kantlinje') && !said.includes('Mittlinje bortom'), said); },
+      seen: (panel) => { const said = panel.querySelector('[data-ai-marks-cut]'); assert.ok(said, 'told of before Godkänn'); assert.ok(['Mittlinje vid korset', 'Kantlinje'].every((x) => said.textContent.includes(x)) && !said.textContent.includes('bortom'), said.textContent); assert.equal(panel.querySelector('[data-ai-marks-gone]'), null, 'no marking goes whole'); },
       after: async ({ file }) => {
         const has = new Set(Array.from(file.matchAll(/^#(\d+)\s*=/gm), (m) => m[1])); const marks = Array.from(file.matchAll(/^#(\d+)\s*=\s*IFCSURFACEFEATURE\('[^']*',[^,]*,'([^']*)'/gm), (m) => [m[1], m[2]]);
         const rels = Array.from(file.matchAll(/^#\d+\s*=\s*IFCRELADHERESTOELEMENT\([^;]*?,#(\d+),\(([^)]*)\)\);/gm), (m) => [m[1], m[2].match(/\d+/g) || []]);
-        assert.deepEqual(marks.map((x) => x[1]), ['Mittlinje bortom']); assert.deepEqual(rels.map((x) => x[1]), [[marks[0][0]]], 'every relation has a marking, every marking one relation');
-        const carrier = String(rels[0][0]); assert.ok(has.has(carrier) && new RegExp(`^#${carrier}\\s*=\\s*IFCCOURSE\\(`, 'm').test(file), 'and lies on a course that is there'); assert.ok(!file.includes('Mittlinje vid korset'));
+        assert.deepEqual(marks.map((x) => x[1]).sort(), ['Kantlinje', 'Mittlinje bortom', 'Mittlinje vid korset']); assert.deepEqual(rels.flatMap((x) => Array.from(x[1])).sort(), marks.map((x) => x[0]).sort(), 'every relation has a marking, every marking one relation');
+        for (const [on] of rels) assert.ok(has.has(on) && new RegExp(`^#${on}\\s*=\\s*IFCCOURSE\\(`, 'm').test(file), 'and lies on a course that is there');
       } });
   }, 900000);
 
