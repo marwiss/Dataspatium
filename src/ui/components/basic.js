@@ -75,7 +75,7 @@
       set disabled(v) { this.setFlag('disabled', !!v); }
       get loading() { return this.hasFlag('loading'); }
       set loading(v) { this.setFlag('loading', !!v); }
-      focus() { this.btn?.focus(); }
+      /** @param {FocusOptions} [o] */ focus(o) { this.btn?.focus(o); }
     }
     define('dm-button', DmButton);
 

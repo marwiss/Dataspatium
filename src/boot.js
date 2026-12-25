@@ -803,6 +803,7 @@
       'src/data/conditions.js',
       'src/data/flows.js',
       'src/data/command-register.js',
+      'src/data/check-register.js', 'src/data/check-answer.js',
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
@@ -1042,6 +1043,7 @@
       'src/analysis/ids-presets.js',
       'src/analysis/graph.js',
       'src/analysis/cypher.js',
+      'src/analysis/tool-tables.js',
       'src/analysis/cypher-write.js',
       'src/ui/op-dialog.js',
       'src/ui/dialogs.js',
@@ -1473,6 +1475,7 @@
       'src/data/plan-draft.js',
       'src/data/plan-meter.js',
       'src/analysis/live-figures.js',
+      'src/data/check-runs.js',
       'src/io/exporters/building.js',
       'src/data/plan-site.js',
       'src/ui/bearbeta/terrain-photo.js',
@@ -1620,6 +1623,7 @@
       'src/ui/analysis/images-panel.js',
       'src/analysis/terrain.js',
       'src/ui/analysis/geo-panel.js',
+      'src/data/analysis-runs.js',
       'src/ui/analysis/plan-panel.js',
       'src/analysis/climate-limits.js',
       'src/ui/analysis/climate-life-panel.js', 'src/ui/analysis/climate-sources.js',
@@ -1829,7 +1833,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2053';
+  const BUILD = 'dataspatium-0.2.0-20261225-2112';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

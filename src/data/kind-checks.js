@@ -397,10 +397,10 @@
       const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
       return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
     }
-    /** Whether a ring crosses itself (rings over 2000 vertices are not checked). */
+    /** Whether a ring crosses itself; a long one by a sweep (data/op-check). */
     function selfCrossing(ring) {
       const n = ring.length - 1;
-      if (n > 2000) return false;
+      if (n > 2000) return opCheck.crossing({ points: ring.slice(0, n), ring: true });
       for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; if (crosses(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true; }
       return false;
     }
@@ -476,8 +476,9 @@
       if (isolated.length) list.push(finding('info', 'kindcheck.graph.isolated', { n: isolated.length }, isolated));
       if (twice.length) list.push(finding('fail', 'kindcheck.graph.ids', { n: twice.length }, twice));
       if (edgeTwice.length) list.push(finding('fail', 'kindcheck.graph.edgeids', { n: edgeTwice.length, names: edgeTwice.slice(0, 8).map((e) => e.label).join(', ') }));
-      const alike = await D.require('data/graph-ops').duplicates(id).catch(() => []);
-      if (alike.length) list.push(finding('info', 'kindcheck.graph.alike', { n: alike.length, names: alike.slice(0, 6).map((g) => `${g.name} (${g.ids.length})`).join(', ') }, alike.flatMap((g) => g.ids.map((x) => ids.get(x)).filter(Boolean).map(node))));
+      const alike = await D.require('data/graph-ops').duplicates(id).catch((err) => { D.log('kind-checks', err); return null; });
+      if (!alike) list.push(finding('info', 'kindcheck.graph.alike.untried'));
+      else if (alike.length) list.push(finding('info', 'kindcheck.graph.alike', { n: alike.length, names: alike.slice(0, 6).map((g) => `${g.name} (${g.ids.length})`).join(', ') }, alike.flatMap((g) => g.ids.map((x) => ids.get(x)).filter(Boolean).map(node))));
       return [{ id: 'graph', title: 'kindcheck.graph.title', findings: list }];
     }
 

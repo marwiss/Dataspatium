@@ -339,8 +339,8 @@ def command_help(name):
                 tool = op.get("tool") or {}
                 schema = tool.get("parameters") or tool
                 return "\n".join([name, "", op.get("description") or op.get("summary") or "", "", "Changes the model: the person approves it in the app first.", "", "Arguments:", "  dataset  string\n      dataset id or exact name, from list_datasets"] + help_lines(schema))
-    if name.startswith("table."):
-        return "%s\n\nAn operation of Bearbeta. With the app open: run describe_operation --args '{\"operation\": \"%s\"}'" % (name, name)
+    if re.match(r"(table|check|analysis)\.", name):
+        return "%s\n\nAn operation of Bearbeta, or a check or an analysis. With the app open: run describe_operation --args '{\"operation\": \"%s\"}'" % (name, name)
     return None
 
 
