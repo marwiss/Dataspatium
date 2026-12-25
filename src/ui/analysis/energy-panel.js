@@ -16,6 +16,8 @@
       /** What is kept for the model shown. @type {{id: string, v: any}|null} */ let now = null;
       /** The model's Atemp, per dataset and version. @type {{key: string, promise: Promise<any>}|null} */ let measured = null;
       async function values(ds) { if (!now || now.id !== ds.id) { const v = await number.kept(ds.id); if (!now || now.id !== ds.id) now = { id: ds.id, v }; } return now.v; }
+      /** The day of the case, where a country's editions of the parts go by that (data/part-cases); undefined elsewhere. @type {string|undefined} */ let day;
+      async function onDay(ds) { day = partCases.dated() ? (await dates.dayOf(ds.id)).day : undefined; return day; }
       function change(ds, v, patch) { Object.assign(v, patch); number.keep(ds.id, v).catch((err) => D.log('energy', err)); options.refresh(); }
       function measure(ds) {
         const key = ds.id + ':' + (ds.updatedAt || '');
@@ -32,11 +34,11 @@
 
       /** What the case is, where the limits of the parts go by that; null elsewhere. @param {any} ds @param {any} v */
       function caseField(ds, v) {
-        const c = partCases.current(); if (!c) return null; const now = /** @type {any} */ (partCases.pick((v.partCase || {})[c.country])).id;
+        const c = partCases.current(day); if (!c) return null; const now = /** @type {any} */ (partCases.pick((v.partCase || {})[c.country], day)).id;
         return basic.select(t('energy.case'), c.ids.map((id) => ({ value: id, label: t('energy.case.' + id) })), now, (x) => { change(ds, v, { partCase: Object.assign({}, v.partCase, { [c.country]: x }) }); if (Object.values(c.cases).some((k) => k.openings || k.linear)) setTimeout(options.redraw, 0); }, { 'data-energy-case': '', title: t('energy.case.tip') });
       }
       /** The case itself, or null. @param {any} v */
-      function picked(v) { const c = partCases.current(); return c && partCases.pick((v.partCase || {})[c.country]); }
+      function picked(v) { const c = partCases.current(day); return c && partCases.pick((v.partCase || {})[c.country], day); }
       /** The heated floor, where the case holds the windows and doors to a share of it. @param {any} ds @param {any} v */
       function heatedField(ds, v) { const c = partCases.current(); const k = picked(v); return c && k && (k.openings || (k.whole || {}).of) ? field(ds, v, 'heated', { label: t('energy.x.heated'), title: t('energy.x.heated.tip.' + c.country) }) : null; }
       /** The loss of the old facade that an extension covers, where it raises the limit. @param {any} ds @param {any} v */
@@ -51,17 +53,17 @@
         return h('details', { class: 'dm-more', open: shown.some((id) => keys.some((key) => (written[id] || {})[key])), 'data-energy-joints': '' }, h('summary', { text: t('energy.x.joints') }), h('div', { class: 'dm-row-wrap' }, ...shown.flatMap((id) => keys.map((key) => one(id, key)))));
       }
       /** The envelope with its roof lights apart, where the case asks for that. @param {any} ds @param {any} env */
-      async function partEnv(ds, env) { return partChecks.split(ds.id, env, picked(await values(ds))); }
+      async function partEnv(ds, env) { await onDay(ds); return partChecks.split(ds.id, env, picked(await values(ds))); }
       /** What the case asks beside each part's U-value. @param {any} ds @param {any} env partEnv's @param {any} sum energy.summary's @returns {Promise<{rows: any[][], note: string}>} */
-      async function partExtra(ds, env, sum) { const v = await values(ds); const c = partCases.current(); return partChecks.extra(env, sum, D.require('analysis/energy').ruled() ? null : picked(v) || {}, c ? c.country : '', number.num(v.heated), t, (x, d = 0) => i18n.formatNumber(x, { minimumFractionDigits: d === 2 ? 2 : 0, maximumFractionDigits: d }), joints(v), number.num(v.oldFacade)); }
+      async function partExtra(ds, env, sum) { const v = await values(ds); await onDay(ds); const c = partCases.current(day); return partChecks.extra(env, sum, D.require('analysis/energy').ruled() ? null : picked(v) || {}, c ? c.country : '', number.num(v.heated), t, (x, d = 0) => i18n.formatNumber(x, { minimumFractionDigits: d === 2 ? 2 : 0, maximumFractionDigits: d }), joints(v), number.num(v.oldFacade)); }
       /** The case chosen, with what it rests on in words. @param {any} ds @returns {Promise<{id: string, note: string}>} */
       async function partCase(ds) {
-        const c = partCases.current(); if (!c) return { id: '', note: '' }; const got = /** @type {any} */ (partCases.pick(((await values(ds)).partCase || {})[c.country])); const more = `energy.case.note.${c.country}.${got.id}`;
-        return { id: got.id, note: [t('energy.case.source', { what: t('energy.case.' + got.id), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
+        await onDay(ds); const c = partCases.current(day); if (!c) return { id: '', note: '' }; const got = /** @type {any} */ (partCases.pick(((await values(ds)).partCase || {})[c.country], day)); const more = `energy.case.note.${c.country}.${got.id}`;
+        return { id: got.id, note: [t('energy.case.source' + (got.means ? '.means' : Object.keys(got.alter).length ? '' : '.none'), { what: t('energy.case.' + got.id), source: got.source }), i18n.has(more) ? t(more) : ''].filter(Boolean).join(' ') };
       }
 
       /** The thermal bridges' field, for Um. @param {any} ds @returns {Promise<any[]>} */
-      async function bridgeFields(ds) { const v = await values(ds); const kind = caseField(ds, v); return [kind ? h('div', { class: 'dm-row-top' }, kind, heatedField(ds, v), oldField(ds, v)) : null, h('div', { class: 'dm-row-wrap' }, field(ds, v, 'bridges', { title: t('energy.n.bridges.hint'), help: t(D.require('analysis/energy').ruled() ? 'energy.n.bridges.help' : 'energy.n.bridges.help.plain') })), jointFields(ds, v)].filter(Boolean); }
+      async function bridgeFields(ds) { const v = await values(ds); await onDay(ds); const kind = caseField(ds, v); return [day ? await D.require('ui/analysis/rule-date').abroad(ds, 'energy', () => { options.redraw(); options.refresh(); }) : null, kind ? h('div', { class: 'dm-row-top' }, kind, heatedField(ds, v), oldField(ds, v)) : null, h('div', { class: 'dm-row-wrap' }, field(ds, v, 'bridges', { title: t('energy.n.bridges.hint'), help: t(D.require('analysis/energy').ruled() ? 'energy.n.bridges.help' : 'energy.n.bridges.help.plain') })), jointFields(ds, v)].filter(Boolean); }
       /** The thermal bridges' loss in W/K: the sum written, else that of the joints written; null when not told. @param {any} ds @returns {Promise<number|null>} */
       async function bridges(ds) { const v = await values(ds); const told = number.num(v.bridges); return told === null ? partChecks.jointsLoss(joints(v)) : told; }
 
@@ -109,7 +111,7 @@
       const by = { frame: [frame.frameFields, frame.frame], windows: [frame.windowFields, frame.windows], loss: [loss.lossFields, loss.lossOut], change: [loss.changeFields, loss.changeOut], summer: [summer.summerFields, summer.summerOut], transmission: [envelope.transmissionFields, envelope.transmissionOut], measures: [envelope.measureFields, envelope.measureOut], supply: [envelope.supplyFields, envelope.supplyOut] };
       /** A Danish holiday home is held to the parts alone (BR18 § 283 stk. 2). @param {string} view @param {any} ds */
       async function viewOut(view, ds) { const out = await by[view][1](ds); const c = await partCase(ds); return out && c.id === 'cabin' && ['frame', 'windows', 'transmission'].includes(view) ? Object.assign(out, { note: [t('energy.case.exempt'), out.note].filter(Boolean).join(' ') }) : out; }
-      return { fields, bridgeFields, bridges, partCase, partEnv, partExtra, compute, measure, values, viewFields: (/** @type {string} */ view, /** @type {any} */ ds) => by[view][0](ds), viewOut };
+      return { fields, bridgeFields, bridges, partCase, partEnv, partExtra, compute, measure, values, onDay, viewFields: (/** @type {string} */ view, /** @type {any} */ ds) => by[view][0](ds), viewOut };
     }
     return { create, views: () => framePanel.views().concat(lossPanel.views(), summerPanel.views(), envelopePanel.views()), VIEWS: ['frame', 'windows', 'loss', 'change', 'summer', 'transmission', 'measures', 'supply'] };
   });

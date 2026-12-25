@@ -1,6 +1,6 @@
 {
  "format": "dataspatium-basemaps/1",
- "note": "Open orthophotos for the background map (decision B-64), checked 2026-11-12. Tiles are images: Leaflet shows them without CORS, and the app never reads their pixels. Every service is contacted only after the consent for background maps, with its host named. A key lives in api/secrets under basemap:<id>, goes only into the image addresses of its own service, and never into a saved map view, the log or published HTML. Sweden and Norway have no open orthophoto view service: Lantmäteriet's Ortofoto Visning carries a licence fee (fee document 2026-10-20, version 2.32) and Norge i bilder is open only to the members of Norge digitalt. Sweden's orthophotos are open as files instead (ortho-se, service stac, checked 2026-11-12): the image catalogue of Lantmäteriet's STAC is searched without a key, and api/orthophoto-cog reads only the window a small area needs from the cloud-optimised GeoTIFF files, after the consent for API fetches and with the key of the connector lantmateriet-stac sent only to the file host; the image is drawn over the map's view on the person's action, never as tiles. Sweden's topographic map is open as files too (topo-se and topo-se-grey, service gpkg, checked 2026-12-05, F515 c): the collection topowebb of Lantmäteriet's map STAC has one GeoPackage of 140-175 GB per grid (SWEREF 99 TM and Web Mercator) and per look (in colour and toned down) on the same file host and with the same key; api/topo-map reads only the pages of the file that a view's tiles need, through io/sqlite-ranges, and draws them as one image over the map's view on the person's action, never as tiles.",
+ "note": "Open orthophotos for the background map (decision B-64), checked 2026-11-12 (Germany and Hesse 2026-12-25). Tiles are images: Leaflet shows them without CORS, and the app never reads their pixels. Every service is contacted only after the consent for background maps, with its host named. A key lives in api/secrets under basemap:<id>, goes only into the image addresses of its own service, and never into a saved map view, the log or published HTML. Sweden and Norway have no open orthophoto view service: Lantmäteriet's Ortofoto Visning carries a licence fee (fee document 2026-10-20, version 2.32) and Norge i bilder is open only to the members of Norge digitalt. Sweden's orthophotos are open as files instead (ortho-se, service stac, checked 2026-11-12): the image catalogue of Lantmäteriet's STAC is searched without a key, and api/orthophoto-cog reads only the window a small area needs from the cloud-optimised GeoTIFF files, after the consent for API fetches and with the key of the connector lantmateriet-stac sent only to the file host; the image is drawn over the map's view on the person's action, never as tiles. Sweden's topographic map is open as files too (topo-se and topo-se-grey, service gpkg, checked 2026-12-05, F515 c): the collection topowebb of Lantmäteriet's map STAC has one GeoPackage of 140-175 GB per grid (SWEREF 99 TM and Web Mercator) and per look (in colour and toned down) on the same file host and with the same key; api/topo-map reads only the pages of the file that a view's tiles need, through io/sqlite-ranges, and draws them as one image over the map's view on the person's action, never as tiles.",
  "basemaps": [
   {
    "id": "ortho-dk",
@@ -119,6 +119,76 @@
    "terms": "https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf",
    "docs": "https://www.lantmateriet.se/en/geodata/geodata-products/product-list/topographic-web-map-download-raster",
    "key": { "connector": "lantmateriet-stac", "signupUrl": "https://geotorget.lantmateriet.se/" }
+  },
+  {
+   "id": "ortho-he",
+   "kind": "orthophoto",
+   "country": "DE",
+   "name": "DOP20",
+   "publisher": "HVBG",
+   "service": "wms",
+   "sources": {
+    "3857": { "url": "https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows", "layers": "he_dop_rgb", "format": "image/jpeg" },
+    "25832": { "url": "https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows", "layers": "he_dop_rgb", "format": "image/jpeg" }
+   },
+   "bounds": [7.77, 49.39, 10.24, 51.66],
+   "maxZoom": 20,
+   "license": { "name": "HVGG § 18", "url": "https://www.rv.hessenrecht.hessen.de/bshe/document/jlr-VermGeoInfGHE2007rahmen" },
+   "attribution": "DOP20 © HVBG Hessen",
+   "terms": "https://www.rv.hessenrecht.hessen.de/bshe/document/jlr-VermGeoInfGHE2007rahmen",
+   "docs": "https://hvbg.hessen.de/landesvermessung/geotopographie"
+  },
+  {
+   "id": "topo-de",
+   "kind": "topographic",
+   "country": "DE",
+   "name": "basemap.de Web Raster Farbe",
+   "publisher": "BKG",
+   "service": "xyz",
+   "sources": {
+    "3857": { "url": "https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png", "maxNativeZoom": 19 }
+   },
+   "bounds": [5.8, 47.2, 15.1, 55.1],
+   "maxZoom": 20,
+   "license": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" },
+   "attribution": "basemap.de © GeoBasis-DE / BKG",
+   "terms": "https://sgx.geodatenzentrum.de/wmts_basemapde/1.0.0/WMTSCapabilities.xml",
+   "docs": "https://basemap.de/"
+  },
+  {
+   "id": "topo-de-grey",
+   "kind": "topographic",
+   "country": "DE",
+   "name": "basemap.de Web Raster Grau",
+   "publisher": "BKG",
+   "service": "xyz",
+   "sources": {
+    "3857": { "url": "https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_grau/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png", "maxNativeZoom": 19 }
+   },
+   "bounds": [5.8, 47.2, 15.1, 55.1],
+   "maxZoom": 20,
+   "license": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" },
+   "attribution": "basemap.de © GeoBasis-DE / BKG",
+   "terms": "https://sgx.geodatenzentrum.de/wmts_basemapde/1.0.0/WMTSCapabilities.xml",
+   "docs": "https://basemap.de/"
+  },
+  {
+   "id": "topo-he-parcels",
+   "kind": "topographic",
+   "country": "DE",
+   "name": "Liegenschaftskarte",
+   "publisher": "HVBG",
+   "service": "wms",
+   "sources": {
+    "3857": { "url": "https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-maps.ows", "layers": "he_alk", "format": "image/png" },
+    "25832": { "url": "https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-maps.ows", "layers": "he_alk", "format": "image/png" }
+   },
+   "bounds": [7.77, 49.39, 10.24, 51.66],
+   "maxZoom": 20,
+   "license": { "name": "HVGG § 18", "url": "https://www.rv.hessenrecht.hessen.de/bshe/document/jlr-VermGeoInfGHE2007rahmen" },
+   "attribution": "Liegenschaftskarte © HVBG Hessen",
+   "terms": "https://www.rv.hessenrecht.hessen.de/bshe/document/jlr-VermGeoInfGHE2007rahmen",
+   "docs": "https://hvbg.hessen.de/landesvermessung/geotopographie"
   }
  ]
 }

@@ -89,6 +89,8 @@
     const GML_SRS = 'urn:ogc:def:crs:EPSG::4326';
     /** The box's system in a GML request: CRS84 (longitude first), since a service's own system may be another (Kartverket). */
     const GML_BBOX_CRS = 'urn:ogc:def:crs:OGC:1.3:CRS84';
+    /** The German cadastre's simplified product (AdV's ALKIS-vereinfacht, the prefix ave): Hesse's server knows only the systems it names, EPSG's, and answers a box in CRS84 with nothing. Its box goes in WGS 84 with the latitude first. */
+    const AVE = /^ave:/;
     const CRS84 = 'http://www.opengis.net/def/crs/OGC/1.3/CRS84';
     /**
      * True when an OGC API collection is stored in a system other than CRS84 and offers CRS84 (its own `crs` list, or the
@@ -294,14 +296,14 @@
           // it GeoServer reads it in the layer's own (SWEREF 99 TM at MCF and SCB) and finds nothing (IB-20 d).
           const gml = isGml(v.outputFormat);
           const fixed = [P('service', { default: 'WFS', hidden: true }), P('version', { default: '2.0.0', hidden: true }), P('request', { default: 'GetFeature', hidden: true }), P('outputFormat', { default: v.outputFormat || 'application/json', hidden: true }), P('srsName', { default: gml ? GML_SRS : 'EPSG:4326', hidden: true })];
-          const box = () => Object.assign(bboxParam(), { type: 'bbox', bboxCrs: GML_BBOX_CRS });
-          const common = () => [box(), P('CQL_FILTER', { label: t('geodata.param.cql'), help: t('geodata.param.cql.help'), example: "kommunkod = '0180'" }), P('propertyName', { label: t('geodata.param.properties'), help: t('geodata.param.properties.help') })];
+          const box = (/** @type {string} */ id = '') => Object.assign(bboxParam(), { type: 'bbox', bboxCrs: gml && AVE.test(id) ? GML_SRS : GML_BBOX_CRS });
+          const common = (id = '') => [box(id), P('CQL_FILTER', { label: t('geodata.param.cql'), help: t('geodata.param.cql.help'), example: "kommunkod = '0180'" }), P('propertyName', { label: t('geodata.param.properties'), help: t('geodata.param.properties.help') })];
           const pagination = { type: 'offset', param: 'startIndex', sizeParam: 'count', size: v.pageSize || PAGE, totalPath: 'numberMatched', maxPages: 200 };
           // A GML answer whose geometries name no system is in the one asked for.
           const response = gml ? { format: 'gml', options: { srsName: GML_SRS } } : { format: 'geojson' };
           const ids = endpointIds('layer-', entities);
-          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '', params: fixed.concat([P('typeNames', { default: e.id, hidden: true })], common()), pagination, response, dataset: { name: e.name }, ...(e.crs ? { nativeCrs: e.crs } : {}) }));
-          list.push({ id: 'layer', name: t('geodata.generic.layer'), method: 'GET', path: '', params: fixed.concat([P('typeNames', { required: true, label: t('geodata.param.layer') })], common()), pagination, response, dataset: { name: '{typeNames}' } });
+          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '', params: fixed.concat([P('typeNames', { default: e.id, hidden: true })], common(e.id)), pagination, response, dataset: { name: e.name }, ...(e.crs ? { nativeCrs: e.crs } : {}) }));
+          list.push({ id: 'layer', name: t('geodata.generic.layer'), method: 'GET', path: '', params: fixed.concat([P('typeNames', { required: true, label: t('geodata.param.layer') })], common((entities[0] || {}).id)), pagination, response, dataset: { name: '{typeNames}' } });
           return list;
         },
       },

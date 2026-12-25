@@ -1,6 +1,6 @@
 {
  "format": "dataspatium-geodata-services/1",
- "note": "Open geodata services verified on 2026-11-27 (MCF on 2026-12-14, Karlstad, Umeå, Skåne, Fredrikstad, Hvaler, Arendal, Iceland and the sources of the Faroe Islands, Greenland and Åland and Ryhti's buildings on 2026-12-23) the way the app uses them: the capabilities, /collections or the ArcGIS directory with its folders, one feature of a layer in the format the app chooses, and CORS with Origin null. `preset` names the connector shipped with the app; the others are added with one click in the dialog Lägg till geodatakälla. Kartverket's WFS services give only GML, which the app cannot read yet.",
+ "note": "Open geodata services verified on 2026-11-27 (MCF on 2026-12-14, Karlstad, Umeå, Skåne, Fredrikstad, Hvaler, Arendal, Iceland and the sources of the Faroe Islands, Greenland and Åland and Ryhti's buildings on 2026-12-23, Germany's and Hesse's on 2026-12-25) the way the app uses them: the capabilities, /collections or the ArcGIS directory with its folders, one feature of a layer in the format the app chooses, and CORS with Origin null. `preset` names the connector shipped with the app; the others are added with one click in the dialog Lägg till geodatakälla. Kartverket's WFS services give only GML, which the app cannot read yet.",
  "services": [
   {
    "id": "scb-geodata",
@@ -873,6 +873,34 @@
    "about": {
     "sv": "Ålands kommuner som ytor.",
     "en": "Åland's municipalities as areas."
+   }
+  },
+  {
+   "id": "bkg-vg250",
+   "name": "BKG Verwaltungsgebiete 1:250 000",
+   "publisher": "Bundesamt für Kartographie und Geodäsie (BKG)",
+   "country": "DE",
+   "kind": "wfs",
+   "url": "https://sgx.geodatenzentrum.de/wfs_vg250",
+   "docs": "https://gdz.bkg.bund.de/",
+   "license": "dl-de/by-2-0",
+   "about": {
+    "sv": "Tysklands delstater, distrikt och kommuner som ytor. Ange källan: © BKG (år) dl-de/by-2-0.",
+    "en": "Germany's states, districts and municipalities as areas. State the source: © BKG (year) dl-de/by-2-0."
+   }
+  },
+  {
+   "id": "hessen-alkis",
+   "name": "Hessen: ALKIS vereinfacht",
+   "publisher": "Hessische Verwaltung für Bodenmanagement und Geoinformation (HVBG)",
+   "country": "DE",
+   "kind": "wfs",
+   "url": "https://www.gds.hessen.de/wfs2/aaa-suite/cgi-bin/alkis/vereinf/wfs",
+   "docs": "https://hvbg.hessen.de/",
+   "license": "HVGG § 18 (free use, no conditions)",
+   "about": {
+    "sv": "Hessens fastigheter (Flurstück), byggnader och markanvändning ur fastighetskartan. Begränsa alltid med ett område. Säg att uppgifterna är ändrade om du ändrar dem.",
+    "en": "Hesse's parcels (Flurstück), buildings and land use from the cadastral map. Always limit by an area. Say that the data are changed if you change them."
    }
   }
  ]

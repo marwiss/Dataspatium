@@ -428,11 +428,11 @@
           } else if (s.tool === 'energy') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
             const kase = await energyPanel().partCase(ds); const env = await energyPanel().partEnv(ds, await energy.envelopeOf(ds.id));
-            const sum = energy.summary(env, s.energyRules, s.energyBuilding, await energyPanel().bridges(ds), kase.id); const extra = await energyPanel().partExtra(ds, env, sum);
-            out = energy.tableOf(env, sum, s.energyBy === 'elements' ? 'elements' : 'parts', t); out.rules = choice.stamp(['energy'], energy.ruled() ? { energy: 'se-energy-' + s.energyRules } : {}); if (s.energyBy !== 'elements') out.rows.push(...extra.rows);
+            const sum = energy.summary(env, s.energyRules, s.energyBuilding, await energyPanel().bridges(ds), kase.id, await energyPanel().onDay(ds)); const extra = await energyPanel().partExtra(ds, env, sum);
+            out = energy.tableOf(env, sum, s.energyBy === 'elements' ? 'elements' : 'parts', t); const day = await energyPanel().onDay(ds); const held = choice.current('energy', day).set; if (held || !day) out.rules = choice.stamp(['energy'], energy.ruled() ? { energy: 'se-energy-' + s.energyRules } : day && held ? { energy: held.id } : {}); if (s.energyBy !== 'elements') out.rows.push(...extra.rows);
             const num = (v, d) => (v === null ? '' : i18n.formatNumber(v, { maximumFractionDigits: d }));
             out.note = [t('energy.verdict.' + (sum.um !== null ? sum.verdict : /** @type {Record<string, string>} */ ({ incomplete: 'unknown', measured: 'measured.unknown' })[sum.verdict] || sum.verdict), { um: num(sum.um, 3), limit: num(sum.limit, 2), source: sum.source, building: t('energy.building.' + s.energyBuilding), n: i18n.formatNumber(sum.withoutU + sum.withoutArea), missing: sum.missing.map((m) => t('energy.missing.' + m)).join(', ') }), extra.note,
-              env.unknown ? t('energy.unknown', { n: i18n.formatNumber(env.unknown) }) : '', D.require('data/element-standing').goneText(env.gone), sum.verdict === 'empty' ? '' : !energy.ruled() ? t('energy.caveat.measured') : t(sum.bridges === null ? 'energy.caveat' : 'energy.caveat.bridges'), energy.basis(s.energyRules, t), energyWord(), kase.note].filter(Boolean).join(' ');
+              env.unknown ? t('energy.unknown', { n: i18n.formatNumber(env.unknown) }) : '', D.require('data/element-standing').goneText(env.gone), sum.verdict === 'empty' ? '' : !energy.ruled() ? t('energy.caveat.measured') : t(sum.bridges === null ? 'energy.caveat' : 'energy.caveat.bridges'), energy.basis(s.energyRules, t, day), energyWord(), kase.note].filter(Boolean).join(' ');
           } else if (s.tool === 'list') {
             out = await analysis.quantityList(ds.id);
             out.note = (out.rows.length ? t('model.list.note') : t('model.source.file.none')) + (out.provisions ? ' ' + t('coverage.provisions', { n: i18n.formatNumber(out.provisions) }) : '');
