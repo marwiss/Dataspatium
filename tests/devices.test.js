@@ -172,7 +172,7 @@
       await waitFor(async () => (await p2p.identity()).name === 'Kontoret', 5000, 'the name saved'); await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).some((x) => x.textContent.includes(t('devices.name.saved', { name: 'Kontoret' }))), 5000, 'the app says so'); await wait(60);
       await p2p.setDeviceName('Lagret'); await open('receive'); await open('devices'); await waitFor(async () => (await field('devices.name')).value === 'Lagret', 5000, 'the saved name');
       await type('devices.stun', ''); await open('receive'); await type('dela.receive.url', '');
-    }); } finally { await p2p.setDeviceName(named); }
+    }); } finally { for (const key of ['devices.name', 'devices.stun', 'dela.receive.url']) D.require('ui/base').forgetText(key); await p2p.setDeviceName(named); }
     return 'ok';
   }, 60000);
 

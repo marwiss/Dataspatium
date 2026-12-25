@@ -15,8 +15,8 @@
 
     /** What the upgrade costs, before it is begun. @param {number|undefined} instances @param {number} [bytes] @returns {HTMLElement[]} */
     const costOf = (instances, bytes) => cost.words(instances, bytes, 'IFC2X3').map((w) => h('p', { class: (w.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: w.text }));
-    /** The upgrade under way, with the button that stops it. @param {() => void} [stop] @param {string} [tip] what is left when it is stopped */
-    const upgrading = (stop, tip = 'intake.stop.tip') => h('div', { class: 'dm-stack-sm', 'data-intake-upgrading': '' }, h('dm-progress', { indeterminate: true, label: t('intake.progress.upgrade') }),
+    /** The upgrade under way, with the button that stops it. @param {() => void} [stop] @param {string} [tip] what is left when it is stopped @param {any} [along] data/upgrade-cost follow: how far it has come */
+    const upgrading = (stop, tip = 'intake.stop.tip', along = cost.follow()) => h('div', { class: 'dm-stack-sm', 'data-intake-upgrading': '' }, along.bar(t('intake.progress.upgrade')),
       stop ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t(tip), 'data-intake-stop': '', onClick: (/** @type {any} */ e) => { e.currentTarget.disabled = true; stop(); } })) : null);
     /**
      * The choices. `choice` is changed in place; `redraw` draws the form anew.
@@ -74,8 +74,8 @@
       async function now(step) {
         if (state.busy) return;
         const stopping = step === 'upgrade' ? new AbortController() : null;
-        state.busy = step; state.stop = stopping ? () => stopping.abort() : undefined; state.draw();
-        const made = await intake.now(meta, outcome, step, stopping ? stopping.signal : undefined);
+        state.busy = step; state.stop = stopping ? () => stopping.abort() : undefined; state.along = cost.follow(); state.draw();
+        const made = await intake.now(meta, outcome, step, stopping ? stopping.signal : undefined, state.along.tell);
         state.busy = ''; state.draw();
         if (made && on.made) on.made(made);
         if (step === 'repair' && on.done && !(outcome.failed || []).some((f) => f.step === step)) on.done();
@@ -95,7 +95,7 @@
         if (kv) kv.items = facts;
         const upgrade = later('upgrade'); const file = meta.model || {};
         replace(el, ...lines(said).map((l) => h('p', { class: l.kind === 'warn' ? 'dm-warn dm-small' : 'dm-help dm-small', text: l.text })), kv,
-          ...(upgrade && !state.busy ? costOf(file.entities, (meta.source || {}).size) : []), state.busy === 'upgrade' ? upgrading(state.stop, 'intake.stop.now.tip') : null,
+          ...(upgrade && !state.busy ? costOf(file.entities, (meta.source || {}).size) : []), state.busy === 'upgrade' ? upgrading(state.stop, 'intake.stop.now.tip', state.along) : null,
           h('div', { class: 'dm-row-wrap' }, later('repair'), upgrade, later('guids'), on.repairs ? null : basic.button({ title: t('tip.intake.check'), label: t('intake.check'), icon: 'list-checks', size: 'sm', 'data-intake-check': '', onClick: on.check })));
       }
       draw();

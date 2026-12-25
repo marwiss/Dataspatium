@@ -21,7 +21,7 @@
       let values = {}; let gone = false;
       let resolved = []; let shared = [];
       const handles = [];
-      let renderSeq = 0; let saveTimer = 0;
+      let renderSeq = 0; let saveTimer = 0; let saving = Promise.resolve();
       const filterBar = h('div', { class: 'dm-row-wrap dm-dashboard-filters' });
       const gridEl = h('div', { class: 'dm-gallery dm-dashboard-grid' });
       const countBadge = h('dm-badge', { text: '' });
@@ -40,7 +40,13 @@
       });
 
       /** Leaves the dashboard: a change waiting to be saved is saved now. */
-      function destroy() { gone = true; if (saveTimer) changed(true); clearGrid(); }
+      function destroy() { gone = true; if (saveTimer) changed(true); unsubscribe(); clearGrid(); }
+      /** Removed, here or in another tab: a change waiting to be saved would put it back. What the person changes after that in one still open is saved. */ let removed = false;
+      const forget = () => { removed = true; clearTimeout(saveTimer); saveTimer = 0; };
+      const unsubscribe = dashboards.subscribe(async (/** @type {string} */ type, /** @type {any} */ x) => {
+        if (!x || !dash.id || x.id !== dash.id) return;
+        if (type === 'deleted' || (type === 'remote' && !(await dashboards.get(x.id)))) forget();
+      });
       function clearGrid() { for (const hd of handles) { try { hd.finalize(); } catch (_e) { /* ignore */ } } handles.length = 0; }
       const extraFilters = () => dashboards.toExtraFilters(values);
       /** A click on a bar narrows the other charts, the ones that have the column. @type {{column: string, value: any, chartId: any, label: string, type: string, without: Set<any>}|null} */
@@ -72,7 +78,7 @@
 
       /** Persist shortly after a change. */
       function changed(immediate = false) {
-        clearTimeout(saveTimer); saveTimer = 0;
+        clearTimeout(saveTimer); saveTimer = 0; removed = false;
         const doSave = async () => {
           saveTimer = 0;
           const sent = copy(dash); const words = (/** @type {any} */ d) => JSON.stringify([d.name, d.description || '', d.columns, d.items, d.filters]);
@@ -84,8 +90,8 @@
           }
           catch (err) { D.require('ui/overlays').failed(options, err); }
         };
-        if (immediate) return doSave();
-        saveTimer = setTimeout(doSave, 400);
+        if (immediate) return (saving = doSave());
+        saveTimer = setTimeout(() => { saving = doSave(); }, 400);
         return Promise.resolve();
       }
 
@@ -93,7 +99,7 @@
       async function reload() {
         resolved = await dashboards.resolveCharts(dash);
         // Items whose chart was deleted are dropped so that positions stay in step with the cards.
-        if (resolved.length !== (dash.items || []).length) { dash.items = resolved.map((r) => r.item); changed(); }
+        if (resolved.length !== (dash.items || []).length) { dash.items = resolved.map((r) => r.item); if (!gone && !removed) changed(); }
         shared = await dashboards.sharedColumns(dash);
         await renderFilters();
         renderGrid();
@@ -136,7 +142,7 @@
           const holder = h('div', { class: 'dm-chart-preview' });
           const card = h('article', { class: 'dm-gallery-card dm-card', style: { gridColumn: `span ${Math.min(item.span || 1, cols)}` } },
             h('div', { class: 'dm-gallery-head' },
-              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })),
+              h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-truncate', title: chart.name, text: chart.name }), h('span', { class: 'dm-help dm-truncate', text: chart.datasetName || '' })),
               h('div', { class: 'dm-row' },
                 basic.button({ label: t('dash.item.wider'), icon: 'columns-3', size: 'sm', variant: 'ghost', 'icon-only': true, onClick: () => { item.span = (item.span || 1) >= cols ? 1 : (item.span || 1) + 1; changed(); renderGrid(); } }),
                 basic.button({ label: t('dash.item.up'), icon: 'arrow-up', size: 'sm', variant: 'ghost', 'icon-only': true, disabled: index === 0, onClick: () => move(index, -1) }),
@@ -229,7 +235,7 @@
 
       async function removeDash() {
         if (!(await overlays.dialog.confirm(t('dash.delete.confirm', { name: dash.name }), { okLabel: t('common.delete'), danger: true }))) return;
-        clearTimeout(saveTimer); saveTimer = 0;
+        forget(); await saving;
         if (dash.id) await dashboards.remove(dash.id);
         options.log(t('dash.deleted'), 'ok');
         options.onDeleted();

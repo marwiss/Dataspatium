@@ -35,7 +35,7 @@
      */
     function create(ctx, hooks) {
       const s = { gone: false, key: /** @type {any} */ (null), error: '', read: /** @type {any} */ (null), open: 0, target: '', lacks: /** @type {any} */ (null), checking: false, writing: false, instances: 0, bytes: 0 };
-      /** Stops the rewriting under way. */ let stopping = /** @type {AbortController|null} */ (null);
+      /** Stops the rewriting under way. */ let stopping = /** @type {AbortController|null} */ (null); /** How far it has come. */ let along = cost.follow();
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-model-basis': '' });
       const card = recordCard.create(ctx, { add: hooks.add, ops: hooks.ops, canEdit: hooks.canEdit });
       /** The form open: {name, view}. */ let form = /** @type {any} */ (null);
@@ -122,13 +122,13 @@
       async function rewrite() {
         const schema = /** @type {any} */ (LATER)[s.target];
         if (!schema || !bytesOf || s.writing) return null;
-        s.writing = true; s.error = ''; const mine = stopping = new AbortController(); render();
+        s.writing = true; s.error = ''; const mine = stopping = new AbortController(); along = cost.follow(); render();
         try {
           const bytes = await bytesOf();
           if (!bytes) throw new Error(t('model.structure.nofile'));
           const name = `${(hooks.name && hooks.name()) || (s.read.project && s.read.project.name) || 'IFC'} (${s.target})`;
           const intake = D.require('data/model-intake');
-          const up = await intake.upgrade(bytes, name + '.ifc', schema, mine.signal);
+          const up = await intake.upgrade(bytes, name + '.ifc', schema, mine.signal, along.tell);
           const made = await D.require('io/import').run(new File([up.bytes], name + '.ifc'), { format: 'model' }, null, name);
           const facts = intake.upgradeFacts(up.info);
           ctx.ui.toast.show(t('basis.rewrite.done', { name }), { kind: 'ok' });
@@ -167,7 +167,7 @@
           h('div', { class: 'dm-stack-xs', 'data-basis-schema': String(from || b.schema) }, heading('basis.schema'), h('p', { class: 'dm-small', text: b.schema || '–' }),
             from ? h('div', { class: 'dm-model-tool-fields' }, basic.select(t('basis.schema.compare'), [{ value: '', label: '–' }].concat(others.map((x) => ({ value: x, label: x }))), s.target, (v) => { void compare(v); }, { inline: '', title: t('basis.schema.compare.tip'), 'data-basis-target': '' })) : null,
             from && LATER[s.target] && RELEASES.indexOf(s.target) > RELEASES.indexOf(from) ? h('div', { class: 'dm-stack-xs', 'data-basis-cost': '' }, cost.words(s.instances, s.bytes, from).map((w) => h('p', { class: w.kind === 'warn' ? 'dm-warn dm-small' : 'dm-help dm-small', text: w.text })), basic.button({ label: t('basis.rewrite', { schema: s.target }), size: 'sm', variant: 'ghost', icon: 'copy', disabled: s.writing ? '' : null, title: t('basis.rewrite.tip'), 'data-basis-rewrite': s.target, onClick: () => { void rewrite(); } })) : null,
-            s.writing ? h('div', { class: 'dm-stack-xs' }, h('dm-progress', { indeterminate: true, label: t('basis.rewrite.busy') }), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t('basis.rewrite.stop.tip'), disabled: stopping && stopping.signal.aborted ? '' : null, 'data-basis-rewrite-stop': '', onClick: () => { if (stopping) { stopping.abort(); render(); } } }))) : null,
+            s.writing ? h('div', { class: 'dm-stack-xs' }, along.bar(t('basis.rewrite.busy')), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t('basis.rewrite.stop.tip'), disabled: stopping && stopping.signal.aborted ? '' : null, 'data-basis-rewrite-stop': '', onClick: () => { if (stopping) { stopping.abort(); render(); } } }))) : null,
             s.checking ? h('dm-progress', { indeterminate: true, label: t('basis.schema.checking') }) : null,
             lacks ? h('p', { class: 'dm-small', role: 'status', 'data-basis-lacks': String(lacks.length), text: lacks.length ? t('basis.schema.lacks', { schema: s.target, n: i18n.formatNumber(lacks.length) }) : t('basis.schema.whole', { schema: s.target }) }) : null,
             lacks && lacks.length ? h('ul', { class: 'dm-small' }, lacks.slice(0, MOST).map((x) => h('li', { 'data-basis-lack': x.cls, text: `${x.cls} (${i18n.formatNumber(x.n)})` }))) : null,

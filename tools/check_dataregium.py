@@ -12,7 +12,7 @@ tests/opencde-geo-live.test.js, and with a second server under a name that is no
 administration is tried in Firefox, which blocks a window nobody pressed for (P-1432, tests/opencde-again-live.test.js). Never point it at a server that others use: it takes no address.
 
   python tools/check_dataregium.py                 every part (Docker, Chrome, httpx and websocket-client)
-  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs, bcf21, again
+  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs, bcf21, again, patch
   python tools/check_dataregium.py --large 300     only a model of 300 MB, changed and checked on the server (P-2108)
   python tools/check_dataregium.py --graph         instead what belongs to tier 3, with Neo4j
 
@@ -337,7 +337,7 @@ def played(server, address, people, cert=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21", "again"))
+    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21", "again", "patch"))
     p.add_argument("--large", type=int, metavar="MB", help="only the measurement of a model of that size, changed and checked on the server (P-2108)")
     p.add_argument("--graph", action="store_true", help="a server of tier 3 with Neo4j, and only what needs its graph")
     args = p.parse_args()
@@ -373,6 +373,9 @@ def main():
                 base.check("the project's geodata, a GeoPackage among it", lambda: page("files=opencde-geo-live&cdegeo=1", client, 4))
             if not args.graph and args.only in (None, "again"):
                 base.check("an old sign-in asked for anew in the administration, in Firefox", lambda: page("files=opencde-again-live&cdeagain=1", client, 1, Person("admin", people), browser="firefox"))
+            if not args.graph and args.only in (None, "patch"):
+                for browser in ("chromium", "firefox"):
+                    base.check("versions and a proposal as what differs, and the check after them, in " + browser, lambda: page("files=opencde-patch-live&cdepatch=1", client, 1, browser=browser))
             if not args.graph and args.only in (None, "homes"):
                 other = []
                 base.check("a second server, under a name on the net", lambda: other.append(second(people, store, level)) or NET_CDE)

@@ -7,7 +7,8 @@
   const { test } = D.require('tests/harness');
   const i18n = D.require('ui/i18n');
   const vizLocale = D.require('viz/locale');
-  const CODES = ['sv', 'da', 'nb', 'nn', 'fi', 'is', 'en'];
+  /** In the alphabetical order of the languages' own names: Dansk, English, Íslenska, Norsk, Suomi, Svenska. */
+  const CODES = ['da', 'en', 'is', 'nb', 'nn', 'fi', 'sv'];
   /** The languages that have every key; the others show English (then Swedish) where they lack one (F49 a). */
   const COMPLETE = ['sv', 'en'];
   const placeholders = (s) => (String(s).match(/\{[a-zA-Z_]+\}/g) || []).sort().join(' ');

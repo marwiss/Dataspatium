@@ -23,7 +23,7 @@
     /** The steps whose refs a bar or a stirrup may be a part of. */
     const WHOLES = ['create_element', 'create_roof', 'create_assembly', 'create_slab', 'create_wall', 'create_footings', 'create_wall_framing', 'append_element'];
 
-    /** What a layer of a wall becomes (layers_to_parts). */
+    /** What a layer of a wall or a slab becomes (layers_to_parts). */
     const PARTS = ['frame', 'sheet', 'insulation', 'cladding', 'membrane', 'solid', 'none'];
 
     /** @param {any} h ai/write-tools' helpers: given, finite, number, point, text, idOrRef, stepOf, libraryOf, libraryName, fmt */
@@ -90,6 +90,13 @@
       }
 
       // ---- the operations ----
+      /** A door or window type that is divided into parts or drawn as one. @param {any} cs @param {any} a */
+      function fillType(cs, a) {
+        if (!h.given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the door or window type');
+        const id = h.idOrRef(cs, a.type, 'type'); const made = h.stepOf(cs, id);
+        if (made && !(made.tool === 'define_type' ? ['door', 'window'].includes(made.kind) : /^(append_type|lift_type|define_type_from_element)$/.test(made.tool))) throw new Error(`type must name a door or window type; ${id} is made by ${made.tool}`);
+        return id;
+      }
       /** A segment named by a ref is one create_element, split_segment or create_fitting made. @param {any} cs @param {any} x @param {string} key */
       function segment(cs, x, key) {
         const id = h.idOrRef(cs, x, key); const made = h.stepOf(cs, id);
@@ -196,26 +203,28 @@
           return put({ tool: 'create_wall_framing', id }, { spacing, thickness, layer: whole(a, 'layer', 1, LIMITS.max_layers), top_plates: whole(a, 'top_plates', 1, 2), header: within(a, 'header', 0, 3, { positive: true }), name: label(a, 'name'), material: label(a, 'material'), material_category: category });
         },
         layers_to_parts(cs, a) {
-          const ids = walls(cs, a); const KEYS = ['layer', 'as', 'spacing', 'thickness', 'top_plates', 'header', 'fill', 'width', 'material', 'material_category']; const seen = new Set();
-          if (!Array.isArray(a.layers) || !a.layers.length || a.layers.length > LIMITS.max_layers) throw new Error(`layers must be 1 to ${LIMITS.max_layers} rules {layer, as, ...}, one for each layer of the walls' type`);
+          const ids = walls(cs, a); const KEYS = ['layer', 'as', 'spacing', 'thickness', 'top_plates', 'header', 'direction', 'fill', 'width', 'material', 'material_category']; const seen = new Set();
+          if (!Array.isArray(a.layers) || !a.layers.length || a.layers.length > LIMITS.max_layers) throw new Error(`layers must be 1 to ${LIMITS.max_layers} rules {layer, as, ...}, one for each layer of their type`);
           const layers = a.layers.map((/** @type {any} */ r) => {
             if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !KEYS.includes(k))) throw new Error(`a rule of layers has ${KEYS.join(', ')}`);
             const layer = whole(r, 'layer', 1, LIMITS.max_layers); const as = String(r.as || '').trim().toLowerCase();
             if (layer === null || seen.has(layer)) throw new Error('layer is the place of the layer in the type\'s layer set, from 1, and each layer has one rule');
             seen.add(layer);
             if (!PARTS.includes(as)) throw new Error(`as must be one of ${PARTS.join(', ')}`);
-            const framing = as === 'frame'; const wrong = (framing ? ['width'] : ['spacing', 'thickness', 'top_plates', 'header', 'fill'].concat(as === 'sheet' || as === 'cladding' ? [] : ['width'])).find((k) => given(r[k]) && r[k] !== false);
+            const framing = as === 'frame'; const wrong = (framing ? ['width'] : ['spacing', 'thickness', 'top_plates', 'header', 'direction', 'fill'].concat(as === 'sheet' || as === 'cladding' ? [] : ['width'])).find((k) => given(r[k]) && r[k] !== false);
             if (wrong) throw new Error(`${wrong} does not go with as ${as}`);
             const thickness = within(r, 'thickness', 0.01, 0.3); const spacing = number(r, 'spacing', { positive: true });
             if (spacing !== null && (spacing < 2 * (thickness || 0.045) || spacing > 5)) throw new Error(`spacing must be from two studs' thickness, ${fmt(2 * (thickness || 0.045))} m, to 5 m, between the studs' middles`);
             const category = given(r.material_category) ? String(r.material_category).trim().toLowerCase() : null;
             if (category && !ENUMS.material_categories.includes(category)) throw new Error(`material_category must be one of ${ENUMS.material_categories.join(', ')}, or null`);
             const material = label(r, 'material'); if (r.fill === true && !material) throw new Error('a frame with fill has the layer\'s material between the studs, so material must say what the studs are of');
-            return put({ layer, as }, { spacing, thickness, top_plates: whole(r, 'top_plates', 1, 2), header: within(r, 'header', 0, 3, { positive: true }), fill: r.fill === true ? true : null, width: given(r.width) ? within(r, 'width', 0.1, LIMITS.max_depth) : null, material, material_category: category });
+            return put({ layer, as }, { spacing, thickness, top_plates: whole(r, 'top_plates', 1, 2), header: within(r, 'header', 0, 3, { positive: true }), direction: within(r, 'direction', -360, 360), fill: r.fill === true ? true : null, width: given(r.width) ? within(r, 'width', 0.1, LIMITS.max_depth) : null, material, material_category: category });
           });
           if (layers.every((/** @type {any} */ r) => r.as === 'none')) throw new Error('at least one layer must become a part');
           return { tool: 'layers_to_parts', ids, layers };
         },
+        fill_to_parts: (cs, a) => ({ tool: 'fill_to_parts', type: fillType(cs, a) }),
+        parts_to_fill: (cs, a) => put({ tool: 'parts_to_fill', type: fillType(cs, a) }, { lose: a.lose === true ? true : null }),
         parts_to_layers: (cs, a) => put({ tool: 'parts_to_layers', ids: walls(cs, a) }, { lose: a.lose === true ? true : null }),
         create_reinforcing_bar(cs, a) {
           if (!Array.isArray(a.path) || a.path.length < 2 || a.path.length > LIMITS.path_max_points || a.path.some((p) => !Array.isArray(p) || p.length < 2 || p.length > 3 || !p.every(finite))) throw new Error(`path must be 2 to ${LIMITS.path_max_points} points, [x, y] or [x, y, z] in metres`);
@@ -249,7 +258,7 @@
 
       /** The walls a step names, once each. @param {any} cs @param {any} a */
       function walls(cs, a) {
-        if (!Array.isArray(a.ids) || !a.ids.length || a.ids.length > 500) throw new Error('ids must be 1 to 500 walls');
+        if (!Array.isArray(a.ids) || !a.ids.length || a.ids.length > 500) throw new Error('ids must be 1 to 500 walls or slabs');
         return [...new Set(a.ids.map((/** @type {any} */ id) => h.idOrRef(cs, id, 'ids')))];
       }
 
@@ -274,7 +283,9 @@
         append_element: (op) => t('ai.change.append_element', { ref: op.ref || '', element: op.element, library: h.libraryName(op.library), storey: op.storey || t('ai.change.storey.lowest') }) + (op.name ? t('ai.change.append_element.name', { name: op.name }) : '')
           + (op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : t('ai.change.append_element.same')) + facts('append_element', op, ['z', 'rotation']),
         create_wall_framing: (op) => t('ai.change.create_wall_framing', { ref: op.ref || '', name: named(op), wall: one(op.id), spacing: fmt(has(op.spacing) ? op.spacing : 0.6), thickness: mm(has(op.thickness) ? op.thickness : 0.045) }) + facts('create_wall_framing', op, ['layer', 'top_plates', 'material']) + t('ai.change.create_wall_framing.follow'),
-        layers_to_parts: (op) => t('ai.change.layers_to_parts', { ids: h.idsText(op.ids), layers: op.layers.map((/** @type {any} */ r) => t('ai.change.layers_to_parts.layer', { n: r.layer, as: t('ai.change.layers_to_parts.as.' + r.as) }) + (r.as === 'frame' ? t('ai.change.layers_to_parts.frame', { thickness: mm(has(r.thickness) ? r.thickness : 0.045), spacing: fmt(has(r.spacing) ? r.spacing : 0.6) }) + (r.material ? ' ' + r.material : '') + (r.fill ? t('ai.change.layers_to_parts.fill') : '') : r.width ? t('ai.change.layers_to_parts.width', { width: mm(r.width) }) : '')).join('; ') }),
+        layers_to_parts: (op) => t('ai.change.layers_to_parts', { ids: h.idsText(op.ids), layers: op.layers.map((/** @type {any} */ r) => t('ai.change.layers_to_parts.layer', { n: r.layer, as: t('ai.change.layers_to_parts.as.' + r.as) }) + (r.as === 'frame' ? t('ai.change.layers_to_parts.frame', { thickness: mm(has(r.thickness) ? r.thickness : 0.045), spacing: fmt(has(r.spacing) ? r.spacing : 0.6) }) + (r.material ? ' ' + r.material : '') + (has(r.direction) ? t('ai.change.layers_to_parts.direction', { angle: fmt(r.direction) }) : '') + (r.fill ? t('ai.change.layers_to_parts.fill') : '') : r.width ? t('ai.change.layers_to_parts.width', { width: mm(r.width) }) : '')).join('; ') }),
+        fill_to_parts: (op) => t('ai.change.fill_to_parts', { type: one(op.type) }),
+        parts_to_fill: (op) => t('ai.change.parts_to_fill', { type: one(op.type) }) + (op.lose ? t('ai.change.parts_to_layers.lose') : ''),
         parts_to_layers: (op) => t('ai.change.parts_to_layers', { ids: h.idsText(op.ids) }) + (op.lose ? t('ai.change.parts_to_layers.lose') : ''),
         create_reinforcing_bar: (op) => t('ai.change.create_reinforcing_bar', { ref: op.ref || '', name: named(op), n: op.count || 1, diameter: mm(op.diameter), points: op.path.length }) + (op.spacing ? t('ai.change.bar.spacing', { spacing: fmt(op.spacing) }) : '') + barText(op),
         create_stirrups: (op) => t('ai.change.create_stirrups', { ref: op.ref || '', name: named(op), id: one(op.id), diameter: mm(op.diameter), spacing: fmt(op.spacing) }) + (has(op.cover) ? t('ai.change.bar.cover', { cover: mm(op.cover) }) : '') + barText(op),

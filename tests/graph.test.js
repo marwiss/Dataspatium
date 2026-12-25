@@ -132,6 +132,11 @@
     assert.deepEqual(r.rows, [['Person', 'KNOWS', 'Person', 2], ['Person', 'LIVES_IN', 'City', 2]]);
     r = await run('MATCH (n:Person) OPTIONAL MATCH (n)-[k:KNOWS]->(m) RETURN n.name, count(k) AS ut ORDER BY n.name');
     assert.deepEqual(r.rows, [['Anna', 1], ['Bo', 1], ['Cecilia', 0]], JSON.stringify(r.rows) + '\n' + r.sql);
+    // A node from OPTIONAL MATCH keeps its row through WITH, empty or not, so that IS NULL and its properties work after it.
+    r = await run('MATCH (n:Person) OPTIONAL MATCH (n)-[k:KNOWS]->(m) WITH n, k, m WHERE m IS NULL RETURN n.name, k.since, m.name');
+    assert.deepEqual(r.rows, [['Cecilia', null, null]], JSON.stringify(r.rows) + '\n' + r.sql);
+    r = await run('MATCH (n:Person) OPTIONAL MATCH (n)-[:KNOWS]->(m) WITH n, m WITH n, m MATCH (n)-[:LIVES_IN]->(c) OPTIONAL MATCH (m)-[:KNOWS]->(z) RETURN n.name, m.name, z.name, c.name ORDER BY n.name');
+    assert.deepEqual(r.rows, [['Anna', 'Bo', 'Cecilia', 'Stockholm'], ['Cecilia', null, null, 'Stockholm']], JSON.stringify(r.rows) + '\n' + r.sql);
     r = await run("MATCH (a:Person {name: 'Anna'})-[*1..2]->(b) RETURN DISTINCT b.name ORDER BY b.name");
     assert.deepEqual(r.rows, [['Bo'], ['Cecilia'], ['Stockholm']], JSON.stringify(r.rows) + '\n' + r.sql);
     assert.ok(/with recursive walk1/.test(r.sql), 'variable length uses a recursive CTE');

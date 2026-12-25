@@ -150,6 +150,19 @@
     return undefined;
   }, 60000);
 
+  test('narrow: what takes the focus with only a few pixels in sight at the edge of a panel or a view is scrolled into it, from above and from below', async (assert) => {
+    const { h } = D.require('ui/base');
+    for (const kind of ['dm-pane-body', 'dm-center', 'dm-view-body', 'dm-fill', 'dm-board', 'dm-plan-text', 'dm-viz-side']) {
+      const rows = Array.from({ length: 12 }, (_, i) => h('button', { type: 'button', style: 'flex:none; height:40px;', text: 'Row ' + i })); const pane = h('div', { class: kind, style: 'position:fixed; display:flex; flex-direction:column; left:0; top:0; width:200px; height:200px; min-height:0; max-height:none; padding:0; gap:0; z-index:9;' }, rows); const root = h('div', { class: 'dm-view-frame', style: 'position:static; height:0; min-height:0;' }, pane); document.body.append(root);
+      const whole = (/** @type {HTMLElement} */ el) => { const a = el.getBoundingClientRect(); const b = pane.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+      try {
+        pane.scrollTop = 45; rows[6].focus(); await wait(60); assert.ok(whole(rows[6]), `${kind}: the next one below: ${pane.scrollTop}`); rows[6].blur();
+        pane.scrollTop = 195; rows[4].focus(); await wait(60); assert.ok(whole(rows[4]), `${kind}: the one before, above: ${pane.scrollTop}`);
+      } finally { root.remove(); }
+    }
+    return 'ok';
+  });
+
   test('narrow: cleanup', async () => {
     const made = (V.p && V.p.made) || []; i18n.setLanguage(was.language, { persist: false }); theme.set(was.theme); const said = await end(); if (V.chart) await D.require('viz/charts').remove(V.chart.id);
     for (const id of made) await D.require('data/datasets').remove(id).catch(() => {});

@@ -33,6 +33,30 @@
     const lean = (cls, up) => Math.round(o.told(cls, b, {}, up).leans); assert.deepEqual([lean('IfcFurniture', [0, 0, 1]), lean('IfcFurniture', [0.5, 0, 0.866025404]), lean('IfcBeam', [1, 0, 0])], [0, 30, 0]);
   }, 30000);
 
+  test('object-origin: steps that wait move the origin, each from where the one before left it, with the axes the core reads', async (assert) => {
+    await ai();
+    const o = D.require('data/object-origin'); const tidy = (/** @type {any} */ f) => f && [f.o, f.x, f.y, f.z].map((v) => v.map((c) => Math.round(c * 1e6) / 1e6 + 0)); const step = (/** @type {any} */ more) => Object.assign({ tool: 'move_origin', id: 7 }, more);
+    assert.equal(o.movedBy([step({ point: [1, 0, 0] }), { tool: 'edit_type', id: 9 }], ['9', 'guid']), null, 'another object');
+    assert.deepEqual(tidy(o.movedBy([step({ point: [1, 2, 0], x_axis: [0, 1, 0] })], ['7'])), [[1, 2, 0], [0, 1, 0], [-1, 0, 0], [0, 0, 1]]);
+    // The second counts in the first's axes: its X points along the old Y.
+    const two = o.movedBy([step({ point: [1, 2, 0], x_axis: [0, 1, 0] }), step({ id: 'guid', point: [3, 0, 1] })], ['7', 'guid']); assert.deepEqual(tidy(two), [[1, 5, 1], [0, 1, 0], [-1, 0, 0], [0, 0, 1]]); assert.deepEqual(o.pointIn(two, [1, 6, 1]).map(Math.round), [1, 0, 0]);
+    assert.deepEqual(tidy(o.movedBy([step({ z_axis: [1, 0, 0] })], ['7'])), [[0, 0, 0], [0, -1, 0], [0, 0, -1], [1, 0, 0]], 'z along the old x');
+    assert.deepEqual(tidy(o.within({ o: [10, 0, 0], x: [0, 1, 0], y: [-1, 0, 0], z: [0, 0, 1] }, two)), [[5, 1, 1], [-1, 0, 0], [0, -1, 0], [0, 0, 1]], 'and in the model');
+  }, 30000);
+
+  test('object-origin: an origin near the object is in the picture from the start, one far away when it is asked for', async (assert) => {
+    await ai();
+    const f = D.require('tests/fixtures/small-ifc').start({ name: 'bild.ifc' }); const { add, G, place } = f; const chair = add(`IFCFURNITURE('${G()}',$,'Stol',$,$,#${place(2, 3, 0)},#${f.box(1, 1, 1)},$,.CHAIR.)`); f.contain(f.storeys[0], [chair]);
+    const host = document.createElement('div'); host.style.cssText = 'position:fixed; left:0; top:0; width:600px; height:400px;'; document.body.append(host); const view = await D.require('viz/model-draw').render(host, { bytes: new TextEncoder().encode(f.text()), visible: [chair] });
+    try {
+      const own = (/** @type {number} */ d) => ({ o: [2 + d, 3, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }); const sees = (/** @type {number[]} */ p) => { const at = view.screenOf(p); return !!at && at[0] >= 0 && at[0] <= 600 && at[1] >= 0 && at[1] <= 400; }; const canvas = host.querySelector('canvas');
+      view.fit([chair]); view.setOwnPlacement(own(0), [chair]); assert.ok(sees([2, 3, 0]) && !view.originFar([chair]) && !canvas.hasAttribute('data-model-own-away')); assert.ok(!sees([7, 3, 0]));
+      view.setOwnPlacement(own(5), [chair]); assert.ok(sees([7, 3, 0]) && sees([2, 3, 0]), 'fitted anew with both'); assert.ok(canvas.hasAttribute('data-model-own-away') && !view.originFar([chair]));
+      view.setOwnPlacement(own(200), [chair]); assert.ok(view.originFar([chair]) && sees([2, 3, 0]) && !sees([202, 3, 0]), 'the object alone'); view.fit([chair], undefined, undefined, true); assert.ok(sees([202, 3, 0]) && sees([2, 3, 0]), 'asked for');
+      view.setOwnPlacement(null); assert.ok(!canvas.hasAttribute('data-model-own-away')); view.fit([chair]); assert.ok(!sees([202, 3, 0]));
+    } finally { view.destroy(); host.remove(); }
+  }, 60000);
+
   test('object-origin in Rita: the section for a turned sign far from its origin, a chair, a wall and a type by itself', async (assert) => {
     await ai();
     const datasets = D.require('data/datasets'); const { t } = D.require('ui/base'); const f = D.require('tests/fixtures/small-ifc').start({ name: 'nollpunkt.ifc' }); const { add, G, place } = f; const m = (v) => t('object.origin.metres', { n: D.require('ui/i18n').formatNumber(v) });

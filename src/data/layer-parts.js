@@ -24,7 +24,7 @@
 
     /**
      * @typedef {{name: string, thickness: number, category?: string|null, role?: string|null, air?: boolean}} Layer thickness in metres; category the material's; role the layer's own; air: IsVentilated
-     * @typedef {{layer: number, as: string, spacing?: number, thickness?: number, top_plates?: number, fill?: boolean, material?: string|null, width?: number|null}} Rule layer: its place in the set, from 1; of a frame spacing, thickness and top_plates as create_wall_framing takes them, fill: insulation between the studs, material: the studs'; of a sheet its width, null for one over the whole layer
+     * @typedef {{layer: number, as: string, spacing?: number, thickness?: number, top_plates?: number, direction?: number|null, fill?: boolean, material?: string|null, width?: number|null}} Rule layer: its place in the set, from 1; of a frame spacing, thickness and top_plates as create_wall_framing takes them, fill: insulation between the studs, material: the studs'; of a sheet its width, null for one over the whole layer
      */
     /** The material's kind, '' when it is not told; cellular plastic, which may be of two kinds, is insulation in a layer. @param {Layer} l */
     const is = (l) => { const got = materials.kindOf({ name: l.name, category: l.category, hasMaterial: !!l.name }); return got.list.includes('insulation') ? 'insulation' : got.kind; };
@@ -70,16 +70,48 @@
       }
       return { studs, plates, lintels, all: studs + plates + lintels };
     }
+    const least = (/** @type {number[]} */ list) => list.reduce((a, b) => Math.min(a, b), Infinity); const most = (/** @type {number[]} */ list) => list.reduce((a, b) => Math.max(a, b), -Infinity);
     /**
-     * About how many objects the rules make of an element. @param {{length: number, openings?: Array<{from: number, width: number, sill: number}>}} wall @param {Rule[]} rules
+     * How far a slab reaches along its joists and across them, and its holes the same: along `direction` (degrees), else across the shorter side
+     * of the smallest rectangle round it, as the core's joist_way. @param {{ring: number[][], holes?: number[][][]}} slab @param {number|null} [direction]
+     */
+    function spanOf(slab, direction) {
+      const along = (/** @type {number[][]} */ ring, /** @type {number} */ a) => { const v = ring.map((p) => p[0] * Math.cos(a) + p[1] * Math.sin(a)); const lo = least(v); return { lo, hi: most(v) }; };
+      let angle = direction === null || direction === undefined ? NaN : direction * Math.PI / 180;
+      if (Number.isNaN(angle)) {
+        let best = Infinity; angle = 0;
+        slab.ring.forEach((p, i) => { const q = slab.ring[(i + 1) % slab.ring.length]; const a = Math.atan2(q[1] - p[1], q[0] - p[0]); const u = along(slab.ring, a); const v = along(slab.ring, a + Math.PI / 2); const x = u.hi - u.lo; const y = v.hi - v.lo;
+          if (x * y < best - 1e-6) { best = x * y; angle = x <= y ? a : a + Math.PI / 2; } });
+      }
+      const u = along(slab.ring, angle); const v = along(slab.ring, angle + Math.PI / 2);
+      return { span: u.hi - u.lo, across: v.hi - v.lo, holes: (slab.holes || []).map((r) => { const y = along(r, angle + Math.PI / 2); return { from: y.lo - v.lo, to: y.hi - v.lo }; }) };
+    }
+    /**
+     * About how many joists, edge members, trimmers and headers a frame in a slab gets, as the core's joist_layout lays them: one along each edge,
+     * joists at the spacing, and round a hole a trimmer on each side with two headers between; a joist that a hole cuts becomes two.
+     * @param {{ring: number[][], holes?: number[][][]}} slab @param {Rule} rule
+     */
+    function joistCount(slab, rule) {
+      const s = rule.spacing || FRAME.spacing; const w = rule.thickness || FRAME.thickness; const near = 1e-9; const g = spanOf(slab, rule.direction);
+      let all = slab.ring.length + 4 * g.holes.length;
+      for (let y = s; y + w * 1.5 <= g.across + near; y += s) {
+        if (g.holes.some((x) => (y > x.from - 1.5 * w + near && y < x.from + near) || (y > x.to - near && y < x.to + 1.5 * w - near))) continue; // a trimmer lies there
+        all += 1 + g.holes.filter((x) => y > x.from && y < x.to).length;
+      }
+      return all;
+    }
+    /**
+     * About how many objects the rules make of an element, a wall by its length or a slab by its outline.
+     * @param {{length: number, openings?: Array<{from: number, width: number, sill: number}>, ring?: number[][]|null, holes?: number[][][]}} wall @param {Rule[]} rules
      * @returns {{all: number, by: Record<string, number>}} by: per kind; the insulation between studs is one object
      */
     function count(wall, rules) {
       /** @type {Record<string, number>} */ const by = {}; const add = (/** @type {string} */ k, /** @type {number} */ n) => { by[k] = (by[k] || 0) + n; };
+      const flat = /** @type {any} */ (wall.ring ? wall : null); const turn = (rules.find((r) => r.as === 'frame' && typeof r.direction === 'number') || {}).direction; const run = flat ? spanOf(flat, turn).span : wall.length;
       for (const r of rules) {
         if (r.as === 'none') continue;
-        if (r.as === 'frame') { add('frame', frameCount(wall, r).all); if (r.fill) add('insulation', 1); continue; }
-        add(r.as, r.as === 'sheet' && r.width ? Math.max(1, Math.ceil(wall.length / r.width - 1e-6)) : 1);
+        if (r.as === 'frame') { add('frame', flat ? joistCount(flat, r) : frameCount(wall, r).all); if (r.fill) add('insulation', 1); continue; }
+        add(r.as, (r.as === 'sheet' || r.as === 'cladding') && r.width ? Math.max(1, Math.ceil(run / r.width - 1e-6)) : 1);
       }
       return { all: Object.values(by).reduce((a, b) => a + b, 0), by };
     }
@@ -90,10 +122,10 @@
       return { all, by, many: all >= MANY };
     }
     /** About how many objects each step drawn in this window makes, by the step's walls and rules, for the strip where it is approved. @type {Map<string, number>} */
-    const drawn = new Map(); const keyOf = (/** @type {any} */ op) => JSON.stringify([op.ids, (op.layers || []).map((/** @type {any} */ r) => [r.layer, r.as, r.width || null, r.spacing || null])]);
+    const drawn = new Map(); const keyOf = (/** @type {any} */ op) => JSON.stringify([op.ids, (op.layers || []).map((/** @type {any} */ r) => [r.layer, r.as, r.width || null, r.spacing || null, r.direction === undefined ? null : r.direction])]);
     const remember = (/** @type {any} */ op, /** @type {number} */ n) => { drawn.set(keyOf(op), n); };
     /** The objects of the steps that build walls up, together; null when there is none, or one that was not drawn here. @param {any[]} ops @returns {number|null} */
     const remembered = (ops) => { const own = ops.filter((o) => o.tool === 'layers_to_parts').map((o) => drawn.get(keyOf(o))); return own.length && own.every((n) => n !== undefined) ? own.reduce((a, b) => /** @type {number} */ (a) + /** @type {number} */ (b), 0) || 0 : null; };
-    return { KINDS, FRAME, MANY, propose, frameCount, count, total, remember, remembered };
+    return { KINDS, FRAME, MANY, propose, frameCount, joistCount, spanOf, count, total, remember, remembered };
   });
 })();

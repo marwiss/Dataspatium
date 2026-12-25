@@ -100,8 +100,9 @@
       const d = inStorey(p, matrix, 0); const o = inStorey([matrix[12], -matrix[14], matrix[13]], matrix, 0);
       return [d.dx - o.dx, d.dy - o.dy, d.dz - o.dz];
     }
+    /** Each file asked of is held under a name of its own. */ let asked = 0;
     /**
-     * The step that cuts the hole proposed in the wall or the slab that has it; none for a wall that is not straight, a roof or another
+     * The step that cuts the hole proposed in the wall or the slab that has it; none for a wall that is not straight, for one with neither an axis nor parts, a roof or another
      * host, which the person cuts by hand. @param {Uint8Array} bytes the host's file @param {number[]|null} matrix its place, as inStorey's
      * @param {any} el the host element @param {any} opening the proposal's
      * @returns {Promise<Array<{tool: string, args: any}>>}
@@ -118,10 +119,17 @@
         return [{ tool: 'create_slab_opening', args: { slab_id: el.guid || el.id, outline: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], depth: null, side: null, name: null } }];
       }
       const axis = has(storey.axes);
-      if (!/^IfcWall/.test(el.typ) || opening.flat || !axis || axis.bent || axis.pts.length !== 2) return [];
+      if (!/^IfcWall/.test(el.typ) || opening.flat || (axis && (axis.bent || axis.pts.length !== 2))) return [];
       // The opening is placed in the wall's own frame, whose foot need not be the storey's level nor its origin the axis's start.
       const places = await ifcStep.placements(bytes); const foot = places[el.guid];
       if (!foot) return [];
+      if (!axis) {
+        // A wall whose body is its parts may lack an axis (P-2719): the core cuts through them all, along the wall's own x, when the hole lies along it.
+        const o = inStorey(opening.across, matrix, 0);
+        if (Math.abs(o.dx * foot[3] + o.dy * foot[4]) < 0.9999 * Math.hypot(o.dx, o.dy)) return [];
+        const facts = await ifcStep.shape('hole:' + (++asked), async () => bytes, Number(el.id));
+        if (!facts || facts.items.length || !facts.parts.length) return [];
+      }
       const q = inFile(opening.centre, matrix); const along = (q[0] - foot[0]) * foot[3] + (q[1] - foot[1]) * foot[4];
       return [{ tool: 'create_opening', args: { wall_id: el.guid || el.id, offset: mm(along - opening.width / 2), sill: mm(q[2] - opening.height / 2 - foot[2]), width: opening.width, height: opening.height, fill: null, name: null } }];
     }

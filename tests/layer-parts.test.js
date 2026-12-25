@@ -39,6 +39,17 @@
     return 'ok';
   });
 
+  test('layer parts: a slab gets about as many joists as the core lays (P-2643)', async (assert) => {
+    const p = await load(); const ring = [[0, 0], [6, 0], [6, 4], [0, 4]]; const hole = [[2, 1], [3.5, 1], [3.5, 2], [2, 2]]; const frame = { layer: 3, as: 'frame', fill: true };
+    // What layers_to_parts of ifc-model-ops 1.138.0 made of the same slab on 2026-12-25: 2 edge joists, 2 rim joists, 2 trimmers, 2 headers and 11 joists.
+    assert.equal(p.joistCount({ ring, holes: [hole] }, frame), 19); assert.equal(p.joistCount({ ring }, frame), 13);
+    const g = p.spanOf({ ring }, 0); assert.deepEqual([Math.round(g.span * 1e6) / 1e6, Math.round(g.across * 1e6) / 1e6], [6, 4], 'the direction turns them');
+    const turned = ring.map(([x, y]) => [x * 0.8 - y * 0.6, x * 0.6 + y * 0.8]); assert.equal(Math.round(p.spanOf({ ring: turned }).span * 1e6) / 1e6, 4, 'across the shorter side of a slab that stands askew');
+    const rules = [{ layer: 1, as: 'cladding' }, { layer: 2, as: 'sheet', width: 1.2 }, frame, { layer: 4, as: 'cladding' }];
+    assert.deepEqual(p.count({ length: 0, ring, holes: [hole] }, rules), { all: 26, by: { cladding: 2, sheet: 4, frame: 19, insulation: 1 } });
+    return 'ok';
+  });
+
   test('layer parts: a wall by parts that keeps its line, outline and box is seen once everywhere (P-2643)', async (assert) => {
     const text = fixture.kept(); const bytes = new TextEncoder().encode(text); const open = (t) => D.require('io/import').run(new File([t], 'delar.ifc'), { format: 'model' }, null, 'Delar');
     const before = await open(fixture.text()); const ds = await open(text);

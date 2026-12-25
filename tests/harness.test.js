@@ -42,6 +42,12 @@
     assert.equal(bad.length, 3, 'an unknown file, a part that does not exist and a wrong serial are errors: ' + bad.join('; '));
   });
 
+  test('harness: datasets and settings that a file leaves are told by name, never by what a setting holds', (assert) => {
+    const { differs } = D.require('tests/harness'); const of = (/** @type {any} */ d, /** @type {any} */ s) => ({ datasets: new Map(Object.entries(d)), settings: new Map(Object.entries(s)) });
+    const said = differs(of({ a: 'Var här', b: 'Borta' }, { same: '1', other: 'x', away: 'y', 'app backup.lastAt': '1' }), of({ a: 'Var här', c: 'Ny' }, { same: '1', other: 'hemligt', fresh: 'hemligt', 'app backup.lastAt': '2', 'app validation:ds_ab12': 'x', 'app component:pyodide': 'x' }));
+    assert.deepEqual(said, { datasets: ['"Ny"', '"Borta" is GONE, which was there before'], settings: ['other (changed)', 'fresh', 'away (gone)'] });
+  });
+
   test('harness: a modal dialog that a test leaves open is named by its words, one that lets the page be used is not (P-2147)', (assert) => {
     const make = (words) => { const d = document.createElement('dialog'); d.textContent = words; document.body.appendChild(d); return d; };
     const own = (list) => list.filter((x) => mine.includes(x.el)).map((x) => x.words); const mine = [make('Granska  innan\nfilen sparas'), make('Bredvid')];

@@ -280,8 +280,10 @@
           const src = `${sAlias}.${q(o.column)}`;
           if (o.kind === 'node' || o.kind === 'rel') {
             const alias = newAlias(o.kind === 'node' ? 'n' : 'e');
-            const v = { kind: o.kind, alias, optional: false, col: col(alias, o.kind), fromSql: o.kind === 'node' ? `${NODES} as ${alias}` : `${EDGES} as ${alias}` };
-            from.push(v.fromSql); whereParts.push(`${alias}.id = ${src}`);
+            const v = { kind: o.kind, alias, optional: !!o.optional, col: col(alias, o.kind), fromSql: o.kind === 'node' ? `${NODES} as ${alias}` : `${EDGES} as ${alias}` };
+            // One from an OPTIONAL MATCH can be null, and its row must stay for `WITH … WHERE q IS NULL`.
+            if (o.optional) joins.push(`left join ${v.fromSql} on ${alias}.id = ${src}`);
+            else { from.push(v.fromSql); whereParts.push(`${alias}.id = ${src}`); }
             vars.set(o.name, v);
           } else vars.set(o.name, { kind: 'value', alias: sAlias, optional: false, col: () => src, sql: src });
         }
@@ -400,7 +402,7 @@
           if (!v) throw error('cypher.err.unbound', { name: item.expr.name });
           const as = item.alias || item.expr.name;
           if (!last) {
-            if (v.kind === 'node' || v.kind === 'rel') { const name = uniqueName(as + '__id'); const sql = v.col('id'); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: v.kind, column: name }); continue; }
+            if (v.kind === 'node' || v.kind === 'rel') { const name = uniqueName(as + '__id'); const sql = v.col('id'); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: v.kind, column: name, optional: v.optional }); continue; }
             const sql = v.kind === 'walk' ? v.col('depth') : v.sql; const name = uniqueName(as);
             selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: 'value', column: name }); continue;
           }

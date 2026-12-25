@@ -11,11 +11,24 @@
   const { test } = D.require('tests/harness');
   const words = D.require('ai/core-words');
   const { t, formatNumber } = D.require('ui/i18n');
+  const DIFFERS = () => t('model.types.differs.shape') + ', ' + t('model.types.differs.parts');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
     ['type Skylt A is made of 3 parts, of 3 types', 'typeparts.made', { type: 'Skylt A', n: 3, types: 3 }],
     ['type Knut 1 is made of 2 parts, of 1 types; 2 parts of the same name were numbered', 'typeparts.numbered', { type: 'Knut 1', n: 2, types: 1, same: 2 }],
-    ['type Skylt A is made of 3 parts in the other file, which do not come with it yet, so it has no shape here', 'typeparts.left', { type: 'Skylt A', n: 3 }],
+    ["type 'S' came with its 3 parts and 2 new types of them", 'typelib.came', { type: 'S', n: '3', types: '2' }],
+    ["type 'S' is here already and is used as it is; the library's is otherwise in its shape, parts (update_type takes it)", 'typelib.reused', { type: 'S', differs: DIFFERS }],
+    ["the library counts in other units, so the properties of type 'S' here and there were not compared", 'typelib.units', { type: 'S' }],
+    ["type 'S' has the library's form now, and the 4 of its elements that are drawn by it follow", 'typelib.form', { type: 'S', n: '4' }],
+    ["2 elements of type 'S' have a shape of their own, and keep it: #12 'V1'", 'typelib.own', { n: '2', type: 'S', elements: "#12 'V1'" }],
+    ["type 'S' keeps its Plan PLAN_VIEW, which the library's type has none of", 'typelib.left', { type: 'S', what: 'Plan PLAN_VIEW' }],
+    ["type 'S' did not come from this library and stays as it is; the library's is otherwise in its shape, parts", 'typelib.elsewhere', { type: 'S', differs: DIFFERS }],
+    ["type 'S', which a part is of, is made as the library's too, in its shape, parts; 4 elements in the model have it", 'typelib.inner', { type: 'S', differs: DIFFERS, n: '4' }],
+    ["type 'S' keeps its form: the library's type has none", 'typelib.kept', { type: 'S' }],
+    ["the profile of type 'S' is also another type's, so its elements keep the shape they have", 'typelib.profile', { type: 'S' }],
+    ["the part 'Lampa' has properties or a material of its own in the library's type, beside those of its type; they are left out", 'typelib.part.own', { part: 'Lampa' }],
+    ["IFC2X3 has no place for the terms of library 'Lib' (IfcLibraryInformation.Description), so they are left out: CC BY 4.0", 'typelib.terms', { library: 'Lib', text: 'CC BY 4.0' }],
+    ["the parts of type 'S' are made as the library's are: 1 parts moved, 2 parts added; 3 of its 4 occurrences follow", 'typelib.parts', { type: 'S', n: '3', of: '4' }],
     ["the cost item 'Målning' counts #12 'V1' by the parts that make it up, so that nothing is counted twice", 'cost.parts', { name: 'Målning', elements: "#12 'V1'" }],
     ["the cost item 'Målning' counts #12 'V1' and not the parts of it that are there, since not all that make it up are", 'cost.whole', { name: 'Målning', elements: "#12 'V1'" }],
     ["the volume of #12 'V1' or of its parts is not known, so its parts were taken to be all of it in the cost item 'Målning'", 'cost.unsure', { elements: "#12 'V1'", name: 'Målning' }],
