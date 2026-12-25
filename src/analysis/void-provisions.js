@@ -98,7 +98,7 @@
             // What goes on from a pipe or a duct at its end counts with it, and what lies around them (G495).
             const beside = its ? (await typesOf(f.datasetId)).filter((x) => x === 'IfcCovering' || (LINE.test(through.typ) && LINE.test(x))) : [];
             const types = Array.from(new Set((mine ? [host.typ] : []).concat(its ? [through.typ] : [], beside).concat(Array.from(asked.values(), (p) => p.typ)))).map((x) => x.toUpperCase());
-            for (const b of await ifc.bodies(await bytesOf(f.datasetId), types)) {
+            for (const b of await D.require('data/wall-parts').bodies(ifc, await bytesOf(f.datasetId), types)) {
               if (asked.has(b.id)) { held.push({ p: asked.get(b.id), pos: placed(b.pos, f.placed.matrix) }); continue; }
               const is = mine && b.id === host.id ? 'host' : its && (b.id === through.id || b.type === 'IFCCOVERING') ? 'other' : its && LINE.test(through.typ) && LINE.test(b.type) ? 'line' : null;
               if (is) items.push({ key: f.datasetId + ':' + b.id, role: is, whole: b.type === 'IFCCOVERING', pos: placed(b.pos, f.placed.matrix), ix: b.ix });

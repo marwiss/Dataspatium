@@ -18,16 +18,17 @@
  *   (update_coverings), a room or a covering clicked, whose flooring and ceiling follow the room as it is now.
  * - Since core 1.62.0 (P-753), in ui/bearbeta/run-tools: Rördelar, Regelstomme and Byglar.
  * - Since core 1.92.0, in ui/bearbeta/insulate-tool: Isolera (P-1603) and Betjäningsutrymme (P-1604).
+ * - Since core 1.134.0, in ui/bearbeta/layer-parts-tool: Bygg upp i delar and back to layers (P-2643).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/form-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/repair-tool', 'ui/bearbeta/volume-tool', 'ui/bearbeta/symbol-tool', 'ui/bearbeta/run-tools', 'ai/model-ops', 'ui/bearbeta/corner-round', 'ui/bearbeta/insulate-tool'], (base, basic, repairTool, volumeTool, symbolTool, runTools, catalogue, cornerRound, insulateTool) => {
+  D.define('ui/bearbeta/form-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/repair-tool', 'ui/bearbeta/volume-tool', 'ui/bearbeta/symbol-tool', 'ui/bearbeta/run-tools', 'ai/model-ops', 'ui/bearbeta/corner-round', 'ui/bearbeta/insulate-tool', 'ui/bearbeta/layer-parts-tool'], (base, basic, repairTool, volumeTool, symbolTool, runTools, catalogue, cornerRound, insulateTool, partsTool) => {
     const { t, h } = base;
     /** The tools whose operation came later than the others', and those of them the catalogue lacks. */
-    const NEWER = { reseat: 'move_opening', turn: 'flip_fill', refit: 'update_coverings', symbols: 'create_plan_symbols', ...runTools.NEWER, ...insulateTool.NEWER };
+    const NEWER = { reseat: 'move_opening', turn: 'flip_fill', refit: 'update_coverings', symbols: 'create_plan_symbols', ...runTools.NEWER, ...insulateTool.NEWER, ...partsTool.NEWER };
     const MISSING = Object.keys(NEWER).filter((name) => !catalogue.OPERATIONS[NEWER[name]]);
-    const ICONS = Object.fromEntries(Object.entries({ join: 'git-branch', clip: 'octagon-x', ground: 'map-pin', repair: 'check', volumeparts: 'list-checks', reseat: 'log-in', turn: 'door-open', refit: 'paint-roller', symbols: 'images', ...runTools.ICONS, ...insulateTool.ICONS }).filter(([name]) => !MISSING.includes(name)));
+    const ICONS = Object.fromEntries(Object.entries({ join: 'git-branch', clip: 'octagon-x', ground: 'map-pin', repair: 'check', volumeparts: 'list-checks', reseat: 'log-in', turn: 'door-open', refit: 'paint-roller', symbols: 'images', ...runTools.ICONS, ...insulateTool.ICONS, ...partsTool.ICONS }).filter(([name]) => !MISSING.includes(name)));
     const TOOLS = Object.keys(ICONS);
     /** Vänd dörr's ways, and where Passa in ytskikt hangs a ceiling. */
     const FLIPS = ['side', 'hand', 'both']; const LEVELS = ['keep', 'height', 'slab'];
@@ -53,7 +54,7 @@
       const repairs = repairTool.create(kit);
       const volumes = volumeTool.create(kit);
       const symbols = symbolTool.create(kit);
-      const runs = runTools.create(kit); const insulating = insulateTool.create(kit);
+      const runs = runTools.create(kit); const insulating = insulateTool.create(kit); const building = partsTool.create(kit);
       const is = (name) => TOOLS.includes(name);
       const at = (view, x, y) => (view && view.pickAt ? view.pickAt(x, y) : null);
       /** The elements a click takes: the marked when the one clicked is among them, else it alone. @param {any} id */
@@ -125,6 +126,7 @@
         if (s.tool === 'refit') { fit(ids.slice()); return true; }
         if (s.tool === 'framing') { runs.click({}, ids[0], 0, 0); return true; }
         if (s.tool === 'insulate') return insulating.take(ids, kit.view ? kit.view() : null);
+        if (partsTool.is(s.tool)) return building.take();
         if (s.tool !== 'reseat') return false;
         opening = Promise.resolve(kit.openingOf ? kit.openingOf(ids[0]) : null).catch(() => null);
         s.picked = ids[0]; s.group = [ids[0]];
@@ -148,6 +150,7 @@
         if (s.tool === 'symbols') { symbols.click(view, id); return; }
         if (runTools.is(s.tool)) { runs.click(view, id, x, y); return; }
         if (insulateTool.is(s.tool)) { insulating.click(view, id, x, y); return; }
+        if (partsTool.is(s.tool)) { building.click(view, id); return; }
         if (s.tool === 'volumeparts') { volumes.click(view, id); return; }
         if (s.tool === 'ground') { ground(view, x, y, id); return; }
         if (s.tool === 'turn') { const ids = only(view, groupOf(id), FILL); if (ids.length) kit.add('flip_fill', { ids, flip: st.flip }); else s.error = t('model.edit.turn.pick'); return; }
@@ -275,6 +278,7 @@
         if (s.tool === 'symbols') return symbols.fields(view);
         if (runTools.is(s.tool)) return runs.fields();
         if (insulateTool.is(s.tool)) return insulating.fields();
+        if (partsTool.is(s.tool)) return building.fields();
         if (s.tool === 'join') return [choose('join.kind', 'join', JOINTS), ...(st.join === 'butt' ? [choose('join.through', 'through', THROUGH)] : []), ...(st.join === 'round' ? [kit.num(t('model.edit.join.radius'), st.radius, attr('join.radius', { step: '0.1' }), (v) => { st.radius = v; })] : []), ...(['none', 'round'].includes(st.join) ? [] : [choose('join.ends', 'ends', ENDS)]), ...cornerFields(view)];
         if (s.tool === 'clip') return [choose('clip.keep', 'keep', KEEPS), basic.button({ label: t('model.edit.clip.remove'), icon: 'undo-2', size: 'sm', title: t('model.edit.clip.remove.tip'), 'data-model-tools-form': 'clip.remove', onClick: () => unclip(view) })];
         if (s.tool === 'turn') {
@@ -292,10 +296,10 @@
       /** The options used seldom, under Fler alternativ. */
       const more = () => (runTools.is(s.tool) ? runs.more() : []);
       /** The key of what to click next. */
-      const step = () => (runTools.is(s.tool) ? runs.step() : insulateTool.is(s.tool) ? insulating.step() : s.tool === 'repair' ? repairs.step() : s.tool === 'volumeparts' ? volumes.step() : s.tool === 'symbols' ? symbols.step() : ['ground', 'turn', 'refit'].includes(s.tool) ? `model.edit.${s.tool}.pick` : `model.edit.${s.tool}.${s.picked === null ? 'pick' : 'second'}`);
+      const step = () => (runTools.is(s.tool) ? runs.step() : insulateTool.is(s.tool) ? insulating.step() : partsTool.is(s.tool) ? building.step() : s.tool === 'repair' ? repairs.step() : s.tool === 'volumeparts' ? volumes.step() : s.tool === 'symbols' ? symbols.step() : ['ground', 'turn', 'refit'].includes(s.tool) ? `model.edit.${s.tool}.pick` : `model.edit.${s.tool}.${s.picked === null ? 'pick' : 'second'}`);
       /** The choices made, for the line at the bottom of the view. */
-      const choices = () => (runTools.is(s.tool) ? runs.choices() : insulateTool.is(s.tool) ? insulating.choices() : s.tool === 'repair' ? repairs.choices() : s.tool === 'volumeparts' ? volumes.choices() : s.tool === 'symbols' ? symbols.choices() : s.tool === 'reseat' ? [] : s.tool === 'turn' ? [t('model.edit.turn.flip.' + st.flip)] : s.tool === 'refit' ? [t('model.edit.refit.ceiling.' + st.ceiling)] : [t(s.tool === 'join' ? 'model.edit.join.kind.' + st.join : s.tool === 'clip' ? 'model.edit.clip.keep.' + st.keep : 'model.edit.ground.by.' + st.by)]);
-      return { state: Object.assign(st, runs.state, insulating.state), is, click, take, fields, more, step, choices, sketch };
+      const choices = () => (runTools.is(s.tool) ? runs.choices() : insulateTool.is(s.tool) ? insulating.choices() : partsTool.is(s.tool) ? building.choices() : s.tool === 'repair' ? repairs.choices() : s.tool === 'volumeparts' ? volumes.choices() : s.tool === 'symbols' ? symbols.choices() : s.tool === 'reseat' ? [] : s.tool === 'turn' ? [t('model.edit.turn.flip.' + st.flip)] : s.tool === 'refit' ? [t('model.edit.refit.ceiling.' + st.ceiling)] : [t(s.tool === 'join' ? 'model.edit.join.kind.' + st.join : s.tool === 'clip' ? 'model.edit.clip.keep.' + st.keep : 'model.edit.ground.by.' + st.by)]);
+      return { state: Object.assign(st, runs.state, insulating.state, building.state), is, click, take, fields, more, step, choices, sketch };
     }
 
     /**

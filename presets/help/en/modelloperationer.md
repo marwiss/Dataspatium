@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.112.2 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.113.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -151,6 +151,8 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`set_port_sizes`](#setportsizes) | Give the ports of pipes, ducts and fittings the sizes they lack, as they are drawn. | changes | – |
 | [`append_element`](#appendelement) | Copy an element of another open file into the model, with its own body. | creates | one |
 | [`create_wall_framing`](#createwallframing) | The studs, plates, headers and trimmers of a wall, as an assembly. | creates | one |
+| [`layers_to_parts`](#layerstoparts) | Walls of layers built up in studs, insulation, sheets and what else each layer is. | changes | – |
+| [`parts_to_layers`](#partstolayers) | Walls built up in parts taken back to one body of layers. | changes | – |
 | [`create_reinforcing_bar`](#createreinforcingbar) | A reinforcing bar bent along a path, one or several at a spacing. | creates | one |
 | [`create_stirrups`](#createstirrups) | Closed stirrups at a spacing along a beam or a column. | creates | one |
 | [`create_alignment`](#createalignment) | Make the line of a road or a railway from its design parameters. | creates | one |
@@ -1580,6 +1582,24 @@ Make the frame of a wall (id) as an IfcElementAssembly (the answer's ref) in the
 Arguments: `id` (whole number | text), `spacing` (number | null), `thickness` (number | null), `layer` (whole number | null), `top_plates` (whole number | null), `header` (number | null), `name` (text | null), `material` (text | null), `material_category` (text | null).
 
 Limits: `max_frame_parts` 500.
+
+## layers_to_parts
+
+Walls of layers built up in studs, insulation, sheets and what else each layer is.
+
+Build walls of layers up in parts, by a rule for each layer, for when a wall has to be drawn, counted or planned stud by stud and sheet by sheet; parts_to_layers takes them back. ids are upright straight walls whose type has material layers. layers has a rule per layer: layer is its place in the type's layer set, from 1, and as what it becomes: frame (IfcMember STUD and PLATE and IfcBeam LINTEL, laid as create_wall_framing lays them with spacing, thickness, top_plates and header), sheet (IfcPlate SHEET, one, or one for each width metres from the wall's start of its own x axis), insulation (IfcBuildingElementPart INSULATION), cladding or membrane (IfcCovering), solid (IfcBuildingElementPart named after its material) or none (no part, as an air gap). In a frame with fill true the layer's own material fills the bays between the studs as one part, and material, with material_category, says what the studs are of, which is then required; without fill the frame is of material, or the layer's when it is null. A layer without a rule is solid, or none when it is ventilated or has no material, and one 0 m thick is no part. The parts belong to the wall (IfcRelAggregates), each with its class, material and quantities. The wall keeps its GlobalId, name, properties, openings, doors, windows, joints and rooms, and its type with the layers as the recipe; its own body, layer set usage and volume go, since its parts are its body now, and its outline stays as a FootPrint and a Box. An untyped wall gets a type that keeps its layers, and an IfcWallStandardCase becomes an IfcWall, both with a note. Afterwards the wall and its parts move, turn and are copied together, and its name, properties and documents change as before, but what changes its form or its openings is refused until parts_to_layers. Refused: walls that curve, lean or are cut by a roof, walls without layers or whose layers do not fill them, and one that has a frame of create_wall_framing (delete that first). All walls are checked before one is changed.
+
+Arguments: `ids` (list of whole number | text), `layers` (list of object).
+
+Limits: `max_frame_parts` 500.
+
+## parts_to_layers
+
+Walls built up in parts taken back to one body of layers.
+
+Take walls that layers_to_parts built up back to one body with the layers of their type: the same body, layer set usage, openings and quantities as before, with the wall's GlobalId all the way. The parts that lie within the wall are deleted, and others, such as a shelf or a cladding outside it, stay parts of it. What the layers cannot say is refused first, by name: parts with properties, classification, documents, tasks, a type or parts of their own, a part that is none of the wall's layers, another material than the layer's, and a frame or sheets that no longer stand as the rules laid them. With lose true, which the person agrees to, that is lost, and a note says what. What the studs were of is only noted. Refused too when the type has no layers or they are of another thickness than the wall. All walls are checked before one is changed.
+
+Arguments: `ids` (list of whole number | text), `lose` (true or false | null).
 
 ## create_reinforcing_bar
 

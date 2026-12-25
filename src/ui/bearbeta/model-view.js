@@ -494,13 +494,13 @@
         overOf(pane).prepend(stripEl);
         const errors = st.preview && st.preview.report ? Number(st.preview.report.errors) || 0 : 0; const work = st.approving ? 'approving' : st.previewing ? 'trying' : '';
         const wrong = work ? '' : st.error && st.errorAt === 'changes' ? st.error : errors ? t('ai.change.findings', { n: errors }) : '';
-        const look = !st.preview && !ai.ownSteps(); const off = !!work || !!st.busy || !!st.proposing;
-        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors]);
+        const look = !st.preview && !ai.ownSteps(); const parts = D.has('data/layer-parts') ? D.require('data/layer-parts').remembered(st.changeset.ops) : null; const off = !!work || !!st.busy || !!st.proposing;
+        const said = JSON.stringify([n, work, wrong, look, off, !!st.preview, errors, parts]);
         if (said === stripSaid && !stripEl.hidden) return;
         stripSaid = said; stripEl.hidden = false;
         const panel = ai;
         replace(stripEl,
-          h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) }),
+          h('span', { class: wrong ? 'dm-error' : null, 'data-model-waits-said': wrong ? 'error' : work || 'wait', text: wrong || t(work ? 'rita.strip.' + work : 'rita.strip', { n }) + (parts !== null && !work ? t('rita.strip.parts', { n: i18n.formatNumber(parts) }) : '') }),
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t(look ? 'ai.change.preview' : 'ai.change.approve'), icon: look ? 'eye' : 'check', size: 'sm', loading: !!work, disabled: off || errors > 0, title: t(look ? 'rita.strip.look.tip' : 'rita.strip.approve.tip'), 'data-model-waits-approve': '', onClick: () => { void panel.approveAtView(); } }),
             ui.button({ label: t('rita.strip.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: off, title: t('rita.strip.remove.tip'), 'data-model-waits-remove': '', onClick: () => { void panel.rejectAsked(t('rita.strip.remove')); } }),
@@ -3403,7 +3403,7 @@
           back: () => objects().leave(), changed: () => { syncTabs(); renderInspector(); }, left: () => { if (options.onLeft) options.onLeft(); },
           busy: () => !!(modelTools && modelTools.state.tool), pane: () => (slots ? slots.center.querySelector('[data-model-pane]') : null), focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
-          tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
+          tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^IfcWall/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
           makeType: (id) => (looking() ? null : makeTypeOf(id)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;

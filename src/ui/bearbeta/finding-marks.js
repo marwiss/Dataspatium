@@ -101,7 +101,7 @@
         const files = [{ slot: 0, id: ds.id, name: ds.name }].concat(filesNow()); const mine = id === ds.id ? files : files.filter((f) => f.id === id);
         const keys = await clash.fileKeys(mine); const names = Object.fromEntries(mine.map((f) => [f.id, f.name]));
         const at = await clash.locate(found, { files: mine.map((f) => ({ datasetId: f.id, slot: f.slot, key: keys.get(f.id) })) });
-        at.forEach((c, i) => { const of = (x) => triage.disciplineOf(x, names[x.datasetId]); out.set(found[i], { ids: [c.a.fid, c.b.fid].filter((x) => x !== null && x !== undefined), severity: triage.severityOf(c, of(c.a), of(c.b)).severity }); });
+        at.forEach((c, i) => { const of = (x) => triage.disciplineOf(x, names[x.datasetId]); out.set(found[i], { ids: [c.a.fid, c.b.fid, ...(c.a.parts || []), ...(c.b.parts || [])].filter((x) => x !== null && x !== undefined), severity: triage.severityOf(c, of(c.a), of(c.b)).severity }); });
         return out;
       }
       async function take(result, id) {

@@ -717,13 +717,14 @@
       'src/analysis/model-health.js',
       'src/analysis/stair-headroom.js',
       'src/analysis/design-core.js',
+      'src/data/step-pick.js',
+      'src/data/wall-parts.js',
       'src/analysis/design-checks.js',
       'src/analysis/furniture-core.js',
       'src/analysis/furniture-rules.js',
       'src/analysis/furniture-checks.js',
       'src/analysis/room-core.js',
       'src/analysis/ways.js',
-      'src/data/step-pick.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
       'src/data/fault-report.js', 'src/data/faults.js',
       'src/data/model-basis.js', 'src/data/element-names.js',
@@ -1191,9 +1192,10 @@
       'src/ui/bearbeta/pipe-tool.js',
       // Armeringsjärn, Byglar, Element från annan fil, Rördelar and Regelstomme (P-753).
       'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js',
-      'src/data/insulation.js', 'src/ui/bearbeta/port-tool.js',
+      'src/data/insulation.js', 'src/data/demolition-materials.js', 'src/data/layer-parts.js', 'src/ui/bearbeta/port-tool.js',
       'src/ui/bearbeta/run-tools.js',
       'src/ui/bearbeta/insulate-tool.js',
+      'src/ui/bearbeta/layer-parts-tool.js',
       'src/ui/bearbeta/landxml-form.js', 'src/data/boreholes.js', 'src/analysis/strata.js', 'src/ui/bearbeta/borehole-form.js', 'src/analysis/line-fit-core.js', 'src/analysis/line-fit.js', 'src/ui/bearbeta/line-fit-form.js', 'src/data/road-body.js', 'src/data/road-body-varying.js', 'src/ui/kinds/line-diagram.js', 'src/ui/bearbeta/line-event-diagram.js', 'src/ui/bearbeta/line-form.js', 'src/ui/bearbeta/profile-form.js', 'src/data/road-marking.js', 'src/data/road-symbols.js', 'src/data/road-hatch.js', 'src/ui/bearbeta/road-marking-tool.js', 'src/data/survey.js', 'src/ui/bearbeta/survey-form.js', 'src/ui/bearbeta/survey-tool.js', 'src/ui/bearbeta/sleeper-tool.js', 'src/data/turnout.js', 'src/ui/bearbeta/turnout-tool.js', 'src/data/split-along.js', 'src/ui/bearbeta/split-along-form.js', 'src/data/turnout-redraw.js', 'src/data/road-redraw.js', 'src/data/redraw-rounds.js', 'src/data/marking-past.js', 'src/data/model-past.js', 'src/ui/bearbeta/line-redraw-form.js', 'src/data/road-equipment.js', 'src/data/culvert.js', 'src/ui/bearbeta/sign-form.js', 'src/ui/bearbeta/junction-tool.js', 'src/data/mass-haul.js', 'src/ui/bearbeta/mass-haul-view.js', 'src/ui/bearbeta/line-tools.js',
       // Analysmodell (P-764): its reader, Bygg's tool, the forms and the inspector's section.
       'src/data/model-analysis.js', 'src/ui/bearbeta/analysis-tool.js', 'src/ui/bearbeta/analysis-forms.js', 'src/ui/bearbeta/analysis-section.js',
@@ -1440,7 +1442,7 @@
       'src/data/ifc-needed.js',
       'src/ui/kinds/cloud-card.js',
       'src/ui/kinds/terrain-card.js',
-      'src/data/demolition-materials.js', 'src/analysis/logbook-check.js', 'src/ui/kinds/logbook-card.js', 'src/analysis/road-delivery.js', 'src/ui/kinds/road-delivery-card.js', 'src/ui/kinds/clearance-card.js', 'src/ui/kinds/sight-card.js', 'src/ui/kinds/line-deviation-card.js', 'src/ui/kinds/line-report-card.js', 'src/ui/kinds/road-parts-card.js', 'src/analysis/line-checks.js', 'src/ui/kinds/line-check-card.js', 'src/analysis/cant-checks.js', 'src/ui/kinds/cant-card.js',
+      'src/analysis/logbook-check.js', 'src/ui/kinds/logbook-card.js', 'src/analysis/road-delivery.js', 'src/ui/kinds/road-delivery-card.js', 'src/ui/kinds/clearance-card.js', 'src/ui/kinds/sight-card.js', 'src/ui/kinds/line-deviation-card.js', 'src/ui/kinds/line-report-card.js', 'src/ui/kinds/road-parts-card.js', 'src/analysis/line-checks.js', 'src/ui/kinds/line-check-card.js', 'src/analysis/cant-checks.js', 'src/ui/kinds/cant-card.js',
       'src/ui/kinds/drawing-diff-card.js',
       'src/ui/share/defect-send.js',
       'src/ui/kinds/void-provision-card.js',
@@ -1805,7 +1807,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1411';
+  const BUILD = 'dataspatium-0.1.1-20261225-1327';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
