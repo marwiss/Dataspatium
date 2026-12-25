@@ -14,6 +14,8 @@
   const DIFFERS = () => t('model.types.differs.shape') + ', ' + t('model.types.differs.parts');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
+    ["the material of type D 9x21 does not say what its leaf 1, leaf 2 and glass are of, so those parts have none", 'fillparts.bare', { type: 'D 9x21', fillparts: () => ['leaf', 'leaf'].map((x, i) => t('core.fillpart.' + x) + ' ' + (i + 1)).join(', ') + ` ${t('core.and')} ` + t('core.fillpart.glass') }],
+    ["the shape aspects 'Seat', 'Leg' of type 'B' went with their solids", 'solids.aspects', { names: "'Seat', 'Leg'", type: "'B'" }],
     ['type Skylt A is made of 3 parts, of 3 types', 'typeparts.made', { type: 'Skylt A', n: 3, types: 3 }],
     ['type Knut 1 is made of 2 parts, of 1 types; 2 parts of the same name were numbered', 'typeparts.numbered', { type: 'Knut 1', n: 2, types: 1, same: 2 }],
     ["type 'S' came with its 3 parts and 2 new types of them", 'typelib.came', { type: 'S', n: '3', types: '2' }],

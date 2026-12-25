@@ -3410,7 +3410,7 @@
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^Ifc(Wall|Slab)/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('object.new.layers'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), drawForm: (id, name) => (looking() ? null : drawFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3451,16 +3451,17 @@
       const opsNow = () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []); const may = (/** @type {string} */ tool) => D.has('ai/write-tools') && D.require('ai/write-tools').has(tool);
       /** A step of Objekt's into the change set; what refuses it is said. @param {string} tool @param {any} args @returns {Promise<any>} */
       async function objectStep(tool, args) { const done = await toolAdd(tool, args); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' }); if (objectView && s.object.open) { objectView.draw(); renderInspector(); } return done; }
+      /** Whether a step gives a type its form. */ const givesForm = (/** @type {any} */ op) => op.tool === 'update_type_from_element' || op.tool === 'set_type_solids';
       /** The types begun by steps that no preview has drawn yet: they are not in the structures, and are told from the steps (P-2706). */
       function waitingTypes() {
         const drawn = s.preview && madeRefs && ai && ai.state && ai.state.changeset === madeRefs.of ? new Set(Array.from(madeRefs.ids.values(), String)) : new Set(); const ops = opsNow();
         return ops.filter((/** @type {any} */ op) => op.tool === 'create_type' && !drawn.has(String(op.ref))).map((/** @type {any} */ op) => {
           let cls = op.ifc_class || ''; for (const x of ops) if (x.tool === 'change_class' && (x.ids || []).some((/** @type {any} */ i) => String(i) === String(op.ref))) cls = x.ifc_class;
-          return { ref: String(op.ref), name: String(op.name || ''), cls: cls ? cls.replace(/Type$/, '') + 'Type' : 'IfcBuildingElementProxyType', formed: ops.some((/** @type {any} */ x) => x.tool === 'update_type_from_element' && String(x.type) === String(op.ref)) }; });
+          return { ref: String(op.ref), name: String(op.name || ''), cls: cls ? cls.replace(/Type$/, '') + 'Type' : 'IfcBuildingElementProxyType', formed: ops.some((/** @type {any} */ x) => givesForm(x) && String(x.type) === String(op.ref)) }; });
       }
       /** The types without a form that waiting steps do not give one: the model's and the change set's. @returns {Array<{ref: number|string, name: string, cls: string}>} */
       function bareList() {
-        const given = new Set(opsNow().filter((/** @type {any} */ op) => op.tool === 'update_type_from_element' && op.type).map((/** @type {any} */ op) => String(op.type))); const out = waitingTypes().filter((x) => !given.has(x.ref));
+        const given = new Set(opsNow().filter((/** @type {any} */ op) => givesForm(op) && op.type).map((/** @type {any} */ op) => String(op.type))); const out = waitingTypes().filter((x) => !given.has(x.ref));
         if (bareTypes.size || opsNow().some((/** @type {any} */ op) => op.tool === 'create_type')) for (const [id, node] of Object.entries(structureNodes)) if (/Type$/.test(String((node || {}).c || '')) && isBare(Number(id))) out.push({ ref: /** @type {any} */ (stepName(Number(id))), name: String(node.n || node.c), cls: node.c });
         return out;
       }
@@ -3469,7 +3470,7 @@
       /** Whether a type has no form. @param {number} id */
       function noForm(id) {
         const node = structureNodes[id]; const ref = node ? stepName(id) : null; if (ref === null) return false; const ops = opsNow();
-        if (ops.some((/** @type {any} */ op) => op.tool === 'update_type_from_element' && String(op.type) === String(ref))) return false;
+        if (ops.some((/** @type {any} */ op) => givesForm(op) && String(op.type) === String(ref))) return false;
         return typeof ref === 'string' ? ops.some((/** @type {any} */ op) => op.tool === 'create_type' && String(op.ref) === ref) : bareTypes.has(String(node.g || ''));
       }
       /** Ny typ (P-2706): a name and a class, or none yet, and it is a step. */
@@ -3497,6 +3498,15 @@
           const over = (/** @type {() => void} */ again) => { const el = /** @type {any} */ (D.require('ui/base').h('dm-select', { label: t('object.form.type'), 'data-object-form-type': '' })); el.options = list.map((x) => ({ value: String(x.ref), label: `${x.name} (${words.classWord(x.cls.replace(/Type$/, ''))})` })); el.value = type; el.addEventListener('change', () => { type = String(el.value); again(); }); return el; };
           if (!(await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, told, over, title: t('object.form.title', { name }), go: t('object.form.go'), read: () => D.require('data/ifc-ops').typeFollowOf(of, ref, steps, taken().ref) })) || !ds || ds.id !== of) return;
           await objectStep('update_type_from_element', { id: ref, type: taken().ref });
+        })());
+      }
+      /** Rita form (P-2639): a type's bodies drawn on faces of one's choice, then a step; a type of the change set is given by its ref. Walls, slabs and coverings are drawn by their layers and have Redigera typ. @param {number|string} id @param {string} name @returns {(() => void)|null} */
+      function drawFormOf(id, name) {
+        const waits = typeof id === 'string'; const cls = waits ? '' : String((structureNodes[id] || {}).c || ''); const ref = waits ? id : stepName(id);
+        if (!ds || ref === null || /^Ifc(Door|Window|Space|SpatialZone)\w*(Type|Style)$/.test(cls) || (/^Ifc(Wall|Slab|Covering)/.test(cls) && !isBare(Number(id))) || !may('set_type_solids')) return null; const of = ds.id;
+        return () => quietly((async () => {
+          const steps = stepsNow(); const solids = await D.require('ui/bearbeta/type-solids').open({ name, pending: steps.length > 0, read: () => D.require('data/ifc-ops').typeSolidsOf(of, ref, steps) });
+          if (solids && ds && ds.id === of) await objectStep('set_type_solids', { type: ref, solids });
         })());
       }
       /** Flytta nollpunkten (P-2707) of what Objekt shows: the type's, when the object has one with a form; told first, then a step. @param {number} id @returns {((to: any) => void)|null} */

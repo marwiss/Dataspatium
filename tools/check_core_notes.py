@@ -26,7 +26,10 @@ READ = {"plan['note']": (), "text": (), "notes": (), "str(exc)": (), "note": (),
 # What a form is told about an element before anything is changed, never a note of a report.
 FORMS = ("edit_element changes only the name of a",)
 # Where the core's text has a word the pattern knows by itself: the start of the text, and the values that fill it.
-FILL = {"the project's origin is now where": ("1.0", "2.0", "3.0", "4", "", "the map conversion took it up and is now")}
+FILL = {"the project's origin is now where": ("1.0", "2.0", "3.0", "4", "", "the map conversion took it up and is now"),
+        "type %r is drawn by %s now, and": ("'Bb 2'", "2 solids", "its 3 elements with it"), "type %r is drawn by %s now": ("'Bb 2'", "1 solid", "", ""),
+        "%s of type %r with a form of their own": ("2 elements", "'Bb 2'"), "type %r has %s beside its body": ("'Bb 2'", "Plan", "is"),
+        "the material of type %s does not say what %s": ("Aa1", "its leaf 1 and glass are of", "those parts have")}
 # A text another one covers, its last part left out.
 COVERED = {"%s left %s": "%s left %s%s"}
 
