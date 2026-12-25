@@ -15,12 +15,14 @@
 
   /**
    * @param {{storeys: Array<{name: string, rooms: Array<{id: number, pos: ArrayLike<number>, ix: ArrayLike<number>, warm: boolean, use: string, unit: string}>,
-   *   walls: Array<{pos: ArrayLike<number>, ix: ArrayLike<number>, external: boolean|null}>, stairs: Array<{pos: ArrayLike<number>, ix: ArrayLike<number>}>}>, cells?: number, gross?: boolean, measures?: {high: number, wide: number, wall: number}}} input
+   *   walls: Array<{pos: ArrayLike<number>, ix: ArrayLike<number>, external: boolean|null}>, stairs: Array<{pos: ArrayLike<number>, ix: ArrayLike<number>}>}>, cells?: number, gross?: boolean, bands?: boolean, measures?: {high: number, wide: number, wall: number}}} input
    *   `measures`: those of the register (data/rulesets), else the same;
    *   `rooms`: the storey's inner rooms, `use` its area category or '', `unit` the dwelling or premises it belongs to; `cells`: at most so many per storey;
    *   `gross`: also the gross area without a rule of height, as the Danish, Finnish and Åland laws count it (data/floor-area-check): `full` to the
    *   outer walls' outside, `tall` the same where the room is at least 1.50 m high (BR18 § 455 stk. 5), `thick` what lies past 250 mm of an outer wall,
-   *   with the rooms' lowest `floor` and highest `top` in metres
+   *   with the rooms' lowest `floor` and highest `top` in metres;
+   *   `bands`: each room's floor by its clear height (analysis/living-area): `full` from 2 m, `half` from 1 m, `low` under it, `stair` under a stair
+   *   that rises more than 0.6 m, which three risers do not, and `whole` without a rule of height
    * @returns {{storeys: Array<{name: string, cell: number, bta: number|null, bra: number, net: number, low: number, uses: Record<string, number>, warm: number, warmLow: number, voids: number}>,
    *   rooms: Array<{id: number, net: number, low: number}>}} m²; `low`: floor that is too low to count; `warmLow`: the part of `warm`
    *   that is; `voids`: surfaces enclosed by the storey with neither room, wall nor stair in them
@@ -94,6 +96,7 @@
       var close = function (m, by) { var g = grow(m, by); var f = distance(g, true); var lim = Math.pow(by / cell + 1e-3, 2); var out = mask(); for (var i = 0; i < N; i++) if (m[i] || f[i] > lim) out[i] = 1; return out; };
 
       // ---- the rooms: where each has its floor, and where it is high enough ----
+      var mineOf = [];
       var room = new Int32Array(N); var ok = mask(); var warm = mask(); var floor = Infinity; var net = 0; var low = 0;
       var lo = new Float32Array(N); var hi = new Float32Array(N);
       st.rooms.forEach(function (r, n) {
@@ -118,6 +121,7 @@
         }
         var mine = 0; for (k = 0; k < cells.length; k++) if (room[cells[k]] === n + 1) mine++;
         net += own * m2; low += (mine - own) * m2; roomsOut.push({ id: r.id, net: round(own * m2), low: round((mine - own) * m2) });
+        if (input.bands) mineOf.push({ out: roomsOut[roomsOut.length - 1], n: n + 1, cells: cells });
       });
 
       // ---- the walls and stairs at the storey's floor ----
@@ -126,6 +130,16 @@
       var drawn = 0;
       st.walls.forEach(function (w) { if (!crosses(w)) return; drawn++; draw(w.pos, w.ix, function (at) { walls[at] = 1; if (w.external === true) outside[at] = 1; }); });
       st.stairs.forEach(function (s) { if (crosses(s)) draw(s.pos, s.ix, function (at) { stairs[at] = 1; }); });
+
+      if (mineOf.length) {
+        var steps = mask();
+        st.stairs.forEach(function (s) { var a = Infinity; var z = -Infinity; for (var i = 2; i < s.pos.length; i += 3) { a = Math.min(a, s.pos[i]); z = Math.max(z, s.pos[i]); } if (a < floor + 1.5 && z > floor + 0.6) draw(s.pos, s.ix, function (at) { steps[at] = 1; }); });
+        mineOf.forEach(function (m) {
+          var b = { full: 0, half: 0, low: 0, stair: 0, whole: 0 };
+          m.cells.forEach(function (at) { if (room[at] !== m.n) return; var h = hi[at] - lo[at] + 0.005; b.whole++; if (steps[at]) b.stair++; else if (h >= 2) b.full++; else if (h >= 1) b.half++; else b.low++; });
+          Object.keys(b).forEach(function (k) { b[k] = round(b[k] * m2); }); m.out.bands = b;
+        });
+      }
 
       // ---- what the storey encloses: what cannot be reached from the grid's edge past rooms and walls ----
       var shell = mask(); for (var i = 0; i < N; i++) if (room[i] || walls[i]) shell[i] = 1;
