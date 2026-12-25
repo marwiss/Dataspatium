@@ -111,10 +111,12 @@
     }
     /** What the app keeps beside the datasets, which stays when a dataset goes: the assistant's memory is a notebook, a map of two datasets a chart. */
     const KEPT = ['Notebook', 'Chart', 'Dashboard', 'Script', 'Document', 'List'];
-    const beside = async () => { const idb = D.require('platform/storage/idb'); return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id }))))).flat(); };
+    const beside = async () => { const idb = D.require('platform/storage/idb'); return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id, name: x.name || x.title || x.id }))))).flat(); };
     async function begin() {
       if (V.p) return;
-      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); V.kept = new Set((await beside()).map((x) => x.k + x.id));
+      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); const earlier = await beside(); V.kept = new Set(earlier.map((x) => x.k + x.id));
+      // It shows in the lists the walk looks at: a fault that names one of these is an earlier test's, which did not take it away.
+      if (earlier.length) say('LEFT by an earlier test: ' + earlier.map((x) => `${x.k} "${x.name}"`).join(', '));
       V.p = await start();
       await refuse(); listen();
       // On the screen, so that what is hidden behind something counts as it would for a person.
