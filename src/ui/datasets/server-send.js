@@ -415,6 +415,7 @@
             has('template') ? { id: 'server-template', label: t('cde.template'), icon: 'tags', onSelect: () => projectTemplate(node) } : null,
             has('template') ? { id: 'server-template-lists', label: t('cde.lists'), icon: 'list-checks', onSelect: () => templateOf('lists', node) } : null,
             has('template') && has('list') ? { id: 'server-template-check', label: t('cde.against'), icon: 'circle-check', onSelect: () => templateOf('check', node) } : null,
+            has('trash') ? { id: 'server-trash-list', label: t('cde.trash'), icon: 'trash-2', onSelect: () => trash('list', node) } : null,
             has('handover') ? { id: 'server-handover', label: t('cde.handover'), icon: 'package', onSelect: () => projectHandover(node) } : null].concat(has('list') ? viewItems(at.projectRow) : []).filter(Boolean);
         }
         if (!at.doc) return [];
@@ -443,6 +444,8 @@
         // The decision on the latest revision (L4): read by anyone in the project, recorded by its manager when the revision is shared
         // or published.
         if (info.container && Array.isArray(info.parts) && info.parts.includes('decision') && (info.state === 'shared' || info.state === 'published')) items.push({ id: 'server-decision', label: t('cde.decision'), icon: 'square-check', tip: t('permitreview.server.who'), onSelect: () => decision(node) });
+        // The server tells a writer's rights, not who is the project's manager: the dialog says that it takes one, and so does the server.
+        if (info.container && actions && actions.includes('update') && Array.isArray(info.parts) && info.parts.includes('trash') && info.state !== 'published') items.push({ id: 'server-trash', label: t('cde.trash.put'), icon: 'trash-2', onSelect: () => trash('put', node) });
         return items;
       }
 
@@ -1329,6 +1332,9 @@
       const projectTemplate = (node) => templateOf('choose', node);
       /** @param {'choose'|'lists'|'check'} what the template chosen, its own code lists written, or the containers held against it @param {any} node the project's row */
       async function templateOf(what, node) { await family(); return D.require('ui/datasets/server-template').create({ ctx, whereOf, signedIn, ask, toast, fail, reload })[what](node); }
+
+      /** The project's trash on the server (P-2741). @param {'put'|'list'} what @param {any} node */
+      async function trash(what, node) { await family(); return D.require('ui/datasets/server-trash').create({ ctx, whereOf, signedIn, ask, toast, fail, reload })[what](node); }
 
       /** The dataset fetched from a container or document goes back as its next version, built on the version it came from. */
       async function newVersion(node) { return sendVersion(whereOf(node), node.label, node.data || {}); }
