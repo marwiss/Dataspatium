@@ -212,8 +212,8 @@
       const along = (1 - E2) / (1 - E2 * Math.sin(f) ** 2);
       return wrap(Math.atan2((lon2 - lon1) * Math.cos(f), (lat2 - lat1) * along) / DEG);
     }
-    /** A bearing of a side measured in SWEREF 99 TM as one from true north, whole degrees: far from its meridian (Hesse, western Norway) the grid turns up to ten degrees. @param {number} bearing @param {number[]} [at] a point of the side */
-    const fromTrueNorth = (bearing, at) => ((Math.round(bearing + ((at && convergence('EPSG:3006', at[0], at[1])) || 0)) % 360) + 360) % 360;
+    /** A bearing of a side measured in SWEREF 99 TM as one from true north, whole degrees: far from its meridian (Hesse, western Norway) the grid turns up to ten degrees. A side in a model without a place, in its own metres far south of the system, keeps its bearing. @param {number} bearing @param {number[]} [at] a point of the side */
+    const fromTrueNorth = (bearing, at) => ((Math.round(bearing + ((at && at[1] > 1e6 && convergence('EPSG:3006', at[0], at[1])) || 0)) % 360) + 360) % 360;
     /** The convergence where a model stands (placementOf), 0 without a place or in a system the app cannot convert. @param {any} p */
     const convergenceOf = (p) => (p && p.crs && convergence(p.crs, p.eastings, p.northings)) || 0;
     /**
