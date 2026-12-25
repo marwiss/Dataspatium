@@ -17,7 +17,7 @@
     const KINDS = ['frame', 'insulation', 'sheet', 'cladding', 'membrane', 'solid', 'none'];
     /** From so many new objects the person is warned. */ const MANY = 5000;
     /** The core's own choices for a frame, in metres. */ const FRAME = { spacing: 0.6, thickness: 0.045, top_plates: 1 };
-    /** An insulation at least this thick may have studs in it; a thinner one lies outside them. */ const FRAMED = 0.07;
+    /** An insulation at least this thick may have studs in it; a thinner one lies outside them. */ const FRAMED = 0.07; /** A single brickwork thinner than this is a facing, and what bears is behind it. */ const FACING = 0.15;
     /** A board is no thicker than this, and a membrane no thicker than that. */ const BOARD = 0.04; const FOIL = 0.003;
     const AIR = /\b(luft|air|ilma|loft)|luftsp|air ?gap|ilmarako/i; const SHEET = /skiv|board|sheet|plate\b|plywood|levy|plötu|plade/i;
     const LOAD = (/** @type {any} */ role) => /^loadbearing$/i.test(String(role || '').replace(/[^a-z]/gi, '')); const OUTER = (/** @type {any} */ role) => /^outerfinish$/i.test(String(role || '').replace(/[^a-z]/gi, ''));
@@ -29,9 +29,10 @@
     /** The material's kind, '' when it is not told; cellular plastic, which may be of two kinds, is insulation in a layer. @param {Layer} l */
     const is = (l) => { const got = materials.kindOf({ name: l.name, category: l.category, hasMaterial: !!l.name }); return got.list.includes('insulation') ? 'insulation' : got.kind; };
     const airy = (/** @type {Layer} */ l) => !!l.air || (AIR.test(l.name) && !is(l));
-    /** Which layer holds the studs, -1 for none: the load-bearing one of timber, metal or insulation; else, where nothing of concrete or masonry bears, the thickest insulation. @param {Layer[]} layers */
+    /** Which layer holds the studs, -1 for none: the load-bearing one of timber, metal or insulation; else, where nothing of concrete or masonry bears (one thin leaf of brick is a facing), the thickest insulation. @param {Layer[]} layers */
     function framed(layers) {
-      const kinds = layers.map(is); const heavy = (/** @type {number} */ i) => ['concrete', 'brick'].includes(kinds[i]) && layers[i].thickness >= FRAMED;
+      const kinds = layers.map(is); const leaves = layers.filter((l, i) => kinds[i] === 'brick' && l.thickness >= FRAMED).length;
+      const heavy = (/** @type {number} */ i) => (kinds[i] === 'concrete' && layers[i].thickness >= FRAMED) || (kinds[i] === 'brick' && layers[i].thickness >= (leaves > 1 ? FRAMED : FACING));
       const bears = layers.findIndex((l) => LOAD(l.role)); if (bears >= 0) return ['wood', 'metal', 'insulation'].includes(kinds[bears]) && layers[bears].thickness >= FRAMED ? bears : -1;
       if (layers.some((l, i) => heavy(i) || (kinds[i] === 'wood' && l.thickness >= FRAMED))) return -1;
       let best = -1; layers.forEach((l, i) => { if (kinds[i] === 'insulation' && l.thickness >= FRAMED && (best < 0 || l.thickness > layers[best].thickness)) best = i; });

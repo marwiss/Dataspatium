@@ -37,7 +37,7 @@
     /** Those that take a door or a window along its wall only (P-2014, P-2036). */
     const RAILED = ['move', 'copy', 'array'];
     /** The tools that take what is chosen as if it had been clicked first (applyOwn). */
-    const TAKING = [...TRANSFORMS, 'ends', 'split', 'extend', 'merge', 'align', 'clip', 'totype', 'slabhole', 'reseat', 'turn', 'footing', 'framing', 'refit', 'insulate'];
+    const TAKING = [...TRANSFORMS, 'ends', 'split', 'extend', 'merge', 'align', 'clip', 'totype', 'slabhole', 'reseat', 'turn', 'footing', 'framing', 'refit', 'insulate', 'layerparts'];
     /** What is cut in a wall. */
     const HOSTED = ['door', 'window', 'recess'];
     /**
@@ -2904,7 +2904,7 @@
         if (name === 'batch') { options.actions.batch(); return; }
         if (many.storey) setStorey(many.storey);
         if (name === 'delete') { void removeMany(many.ids).catch((err) => { s.error = String((err && err.message) || err); render(); }); return; }
-        if (!['extend', 'clip', 'turn', 'footing', 'refit', 'insulate', ...TRANSFORMS].includes(name)) { coverFor(many.types); const item = menuItem(name); if (item.onSelect) item.onSelect(); else if (item.disabled) { s.error = item.hint; render(); } return; }
+        if (!['extend', 'clip', 'turn', 'footing', 'refit', 'insulate', 'layerparts', ...TRANSFORMS].includes(name)) { coverFor(many.types); const item = menuItem(name); if (item.onSelect) item.onSelect(); else if (item.disabled) { s.error = item.hint; render(); } return; }
         use(name);
         if (s.tool !== name) return;
         // Those marked on another storey were left behind (keepToStorey).
@@ -4284,7 +4284,7 @@
           case 'align': out.push(t('model.edit.align.side.' + s.side)); break;
           case 'grid': out.push(t('model.edit.grid.way.' + s.gridDraw.way)); if (s.gridDraw.way === 'system') out.push(t('model.edit.grid.bays', { x: s.gridDraw.x_count, y: s.gridDraw.y_count })); if (s.gridDraw.way === 'radial') out.push(t('model.edit.grid.rings', { r: s.gridDraw.r_count, a: s.gridDraw.a_count })); break;
           case 'curtain_wall': type('curtain_wall', ''); // falls through
-          case 'join': case 'clip': case 'ground': case 'repair': case 'reseat': case 'turn': case 'refit': case 'symbols': case 'fitting': case 'framing': case 'stirrups': case 'insulate': case 'servicespace': out.push(...forms.choices()); break;
+          case 'join': case 'clip': case 'ground': case 'repair': case 'reseat': case 'turn': case 'refit': case 'symbols': case 'fitting': case 'framing': case 'stirrups': case 'insulate': case 'servicespace': case 'layerparts': out.push(...forms.choices()); break;
           case 'guideline': out.push(...helpLines.choices()); break;
           case 'ramp': case 'dormer': case 'portal': case 'pipe': case 'trim': case 'fitout': case 'rebar': case 'roomoutline': case 'copyin': case 'alignment': case 'sweep': case 'along': case 'swept': case 'spaceline': case 'survey': case 'roadmark': case 'sleepers': case 'turnout': case 'splitalong': case 'lineredraw': case 'roadsign': case 'junction': case 'analysis': case 'house': case 'flat': case 'walldims': case 'devices': out.push(...extra.choices(choice)); break;
           default: break;

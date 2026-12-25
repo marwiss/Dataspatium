@@ -2246,7 +2246,7 @@
             };
           };
           var toPlan = planeOn(st);
-          var axis = null; var rings = null; var drains = null; var from = ''; var bodies = [];
+          var axis = null; var rings = null; var drains = null; var from = ''; var bodies = []; var boxed = false;
           var reps = refs(argsOf(f, shape)[2]);
           for (var r = 0; r < reps.length; r++) {
             var rk = at(reps[r]);
@@ -2262,7 +2262,7 @@
                 set.forEach(function (c) { var p = curvePoints(c, 0); if (p && p.length >= 3) found.push(p); });
               });
               if (found.length) { rings = found; from = 'footprint'; }
-            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items);
+            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items); else if (/^box$/i.test(ident)) boxed = true;
           }
           if (!rings && bodies.length) {
             var all = sweptBody(bodies) || [];
@@ -2309,7 +2309,9 @@
           if (climb) (climb.walks || [climb.walk]).forEach(function (walk) { (st.stairs = st.stairs || []).push(Object.assign({ id: base.id, type: base.type, fronts: (climb.fronts || []).map(function (e) { return e.map(toPlan); }), walk: walk.map(toPlan) }, whole !== null ? { whole: whole } : {})); });
           if (axis) st.axes.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) }, whole !== null ? { whole: whole } : {}, low ? { low: true } : {},
             axis.bent ? Object.assign({ bent: true, length: tidy(axis.len * L) }, axis.circle ? { arc: { center: toPlan(axis.circle.center), radius: tidy(axis.circle.radius * L) } } : {}) : {},
-            /^IFCWALL/.test(name) && (axis.bent || (bodies.length && !boxBody(bodies))) ? { fixed: true } : {}));
+            /^IFCWALL/.test(name) && (axis.bent || (bodies.length && !boxBody(bodies))) ? { fixed: true } : {},
+            // A wall built up in parts keeps its outline and its box, and has no body to change (P-2643).
+            /^IFCWALL/.test(name) && !bodies.length && from === 'footprint' && boxed ? { fixed: true } : {}));
           // A wall's top above the storey, where its body says it, so that Beklädnad's Överkant is checked before the preview (#6).
           var top = /^IFCWALL/.test(name) && bodies.length ? bodyTop(bodies) : null;
           var cuts = top !== null ? bodyCuts(bodies) : null;
