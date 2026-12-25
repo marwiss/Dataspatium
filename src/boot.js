@@ -36,9 +36,9 @@
    * so that the chooser can show each language in itself. Other languages, and Swedish as the last fallback, load on demand
    * through Dataspatium.require('ui/i18n').loadLanguage(code).
    */
-  const LANGUAGES = ['sv', 'da', 'nb', 'nn', 'fi', 'is', 'en'];
+  const LANGUAGES = ['sv', 'da', 'de', 'nb', 'nn', 'fi', 'is', 'en'];
   /** The languages whose dictionaries may lack keys and fall back to English; the start loads the English texts they lack with them. */
-  const FALLBACK_EN = ['da', 'nb', 'nn', 'fi', 'is'];
+  const FALLBACK_EN = ['da', 'de', 'nb', 'nn', 'fi', 'is'];
   /**
    * The first of the browser's languages that the app has ('no' is bokmål), else Swedish. ui/i18n detects the same way.
    * @param {ReadonlyArray<string>|null|undefined} prefs e.g. navigator.languages
@@ -1826,7 +1826,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1933';
+  const BUILD = 'dataspatium-0.2.0-20261225-1935';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

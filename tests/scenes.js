@@ -1456,9 +1456,9 @@
         } finally { bridge.runIfcChangeset = real; bridge.state = was; }
         await storey(); await near(); await shot('godkand-2d');
       } },
-      // The pictures of the README (docs/images/readme-*): a federated scene in 3D and beside its plan, a made-up detailed plan, and a map of Sweden's counties, in both languages.
-      ...['sv', 'en'].map((lang) => ({ name: 'readme-' + lang, async run() {
-        const i18n = D.require('ui/i18n'); await i18n.loadLanguage(lang); i18n.setLanguage(lang); const say = (sv, en) => (lang === 'sv' ? sv : en);
+      // The pictures of the README (docs/images/readme-*): a federated scene in 3D and beside its plan, a made-up detailed plan, and a map of Sweden's counties, in three languages.
+      ...['sv', 'en', 'de'].map((lang) => ({ name: 'readme-' + lang, async run() {
+        const i18n = D.require('ui/i18n'); await i18n.loadLanguage(lang); i18n.setLanguage(lang); const say = (...words) => words[['sv', 'en', 'de'].indexOf(lang)];
         // buildingSMART's Simple-Scene as one federated model (presets.js sampleSets). Six of its parts do not ship with the app: tests/scene-parts.js, made for the pictures and not in main, has them.
         await s.app(); await D.assets.loadScript((globalThis.DATASPATIUM_BASE || '') + 'tests/scene-parts.js').catch(() => {}); const parts = /** @type {any} */ (globalThis).SCENE_PARTS || {}; const importer = D.require('io/import');
         const set = D.require('presets').sampleSets.find((/** @type {any} */ x) => x.id === 'simple-scene-all'); const scene = /** @type {any[]} */ ([]);
@@ -1483,13 +1483,13 @@
           use('g', 'GATA', 'Gata', area([110, 0], [124, 0], [124, 72], [261.3, 72], [260.1, 86], [124, 86], [124, 185.5], [120, 186], [110, 184.7], [110, 86], [0, 86], [0, 72], [110, 72]), 'Allmän plats'), use('n', 'PARK', 'Park', area([124, 0], [250, 0], [262, 60], [261.3, 72], [124, 72]), 'Allmän plats'),
           rule('h1', 'h1', 'Högsta nockhöjd är 9 meter', area([6, 6], [104, 6], [104, 66], [6, 66]), Object.assign({ varde: '9' }, height)), rule('h2', 'h1', 'Högsta nockhöjd är 12 meter', area([6, 92], [104, 92], [104, 176], [6, 164]), Object.assign({ varde: '12' }, height)), rule('h3', 'h1', 'Högsta nockhöjd är 14 meter', area([132, 94], [250, 94], [247, 162], [132, 176]), Object.assign({ varde: '14' }, height)),
           rule('p1', '', 'Marken får inte förses med byggnad', area([0, 0], [110, 0], [110, 6], [0, 6]), bare), rule('p2', '', 'Marken får inte förses med byggnad', area([0, 86], [110, 86], [110, 92], [0, 92]), bare)];
-        const made = await datasets.create({ name: say('Detaljplan för Kvarnen', 'Detailed plan for Kvarnen'), kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(rows.map((r, i) => Object.assign({}, r, { ordning: i })), plan.DP_COLUMNS) });
+        const made = await datasets.create({ name: say('Detaljplan för Kvarnen', 'Detailed plan for Kvarnen', 'Bebauungsplan Kvarnen'), kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(rows.map((r, i) => Object.assign({}, r, { ordning: i })), plan.DP_COLUMNS) });
         const held = await datasets.ensureOpen(made.id); held.meta.plan = Object.assign({}, held.meta.plan, { slag: 'detaljplan', beteckning: 'DP 1', namn: made.name, crs: 'EPSG:3006', status: 'samråd' }); await held.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['plan', JSON.stringify(held.meta.plan)]); await datasets.save(made.id);
         D.shell.store.set({ datasets: await datasets.list('all') }); await s.mode('bearbeta', made); await until(() => q('.dm-center .ol-viewport canvas'), 'the plan drawn', 30000); await wait(1500); document.querySelectorAll('.dm-toast').forEach((el) => el.remove()); await shot('plan'); await pane();
         // Population per county, summed from the bundled table of the municipalities (SCB, CC0), on the bundled boundaries.
         const people = new Map(); for (const line of (await D.assets.loadText('presets/exempeldata/befolkning-kommuner-2024.csv')).trim().split(/\r?\n/).slice(1)) { const c = line.split(';'); people.set(c[2], (people.get(c[2]) || 0) + Number(c[5])); }
-        const counties = JSON.parse(await D.assets.loadText('presets/geo/lan.geojson')).features; const name = say('Folkmängd per län 2024', 'Population per county 2024');
-        const map = await datasets.create({ name, columns: [{ name: 'lan', type: 'text', label: say('Län', 'County') }, { name: 'folkmangd', type: 'integer', label: say('Folkmängd', 'Population') }, { name: 'geometry', type: 'text', label: 'geometry' }], rows: counties.map((f) => [f.properties.lan, people.get(f.properties.lanskod) || null, JSON.stringify(f.geometry)]) });
+        const counties = JSON.parse(await D.assets.loadText('presets/geo/lan.geojson')).features; const name = say('Folkmängd per län 2024', 'Population per county 2024', 'Bevölkerung je Provinz 2024');
+        const map = await datasets.create({ name, columns: [{ name: 'lan', type: 'text', label: say('Län', 'County', 'Provinz (län)') }, { name: 'folkmangd', type: 'integer', label: say('Folkmängd', 'Population', 'Bevölkerung') }, { name: 'geometry', type: 'text', label: 'geometry' }], rows: counties.map((f) => [f.properties.lan, people.get(f.properties.lanskod) || null, JSON.stringify(f.geometry)]) });
         D.shell.store.set({ datasets: await datasets.list('all'), selectedId: map.id }); const { charts, builder } = await D.ensure(['visualisera'], () => ({ charts: D.require('viz/charts'), builder: D.require('viz/vega-builder') }));
         const chart = charts.create('vega', map, name); chart.vega.type = 'map'; chart.vega.state = builder.defaultState('map', await datasets.columns(map.id)); const saved = await charts.save(chart); D.shell.store.set({ openChartId: saved.id }); await D.shell.activate('visualisera');
         await until(() => q('.dm-center svg path, .dm-center canvas'), 'the map', 60000); await wait(2500); await shot('karta');

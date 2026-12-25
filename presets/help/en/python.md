@@ -67,7 +67,7 @@ The whole IfcOpenShell API is available: `model.by_type("IfcWall")`, `ifcopenshe
 ### Change sets with the modelling operations
 
 `dm_changeset("model")` gives a change set for a model dataset with the same operations as the AI panel and the modelling tools in
-Process. They come from the catalogue of [ifc-model-ops](https://github.com/marwiss/ifc-model-ops). Each operation is a method that
+Process. They come from the catalogue of [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops). Each operation is a method that
 takes its AI tool's arguments by name, for example `cs.create_wall(storey="Plan 1", start=[0, 0], end=[5, 0], thickness=0.2, height=2.7)`.
 `dir(cs)` lists them, and [The modelling operations](modelloperationer.md) describes them with their arguments and limits.
 

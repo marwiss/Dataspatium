@@ -7,8 +7,8 @@
   const { test } = D.require('tests/harness');
   const i18n = D.require('ui/i18n');
   const vizLocale = D.require('viz/locale');
-  /** In the alphabetical order of the languages' own names: Dansk, English, Íslenska, Norsk, Suomi, Svenska. */
-  const CODES = ['da', 'en', 'is', 'nb', 'nn', 'fi', 'sv'];
+  /** In the alphabetical order of the languages' own names: Dansk, Deutsch, English, Íslenska, Norsk, Suomi, Svenska. */
+  const CODES = ['da', 'de', 'en', 'is', 'nb', 'nn', 'fi', 'sv'];
   /** The languages that have every key; the others show English (then Swedish) where they lack one (F49 a). */
   const COMPLETE = ['sv', 'en'];
   const placeholders = (s) => (String(s).match(/\{[a-zA-Z_]+\}/g) || []).sort().join(' ');
@@ -107,7 +107,7 @@
       assert.equal(i18n.detect(), 'is');
       localStorage.removeItem(i18n.KEY);
       assert.equal(i18n.hasChoice(), false, 'no saved choice means the first-start chooser is shown');
-      assert.ok(CODES.includes(i18n.detect()), 'without a choice the browser language picks one of the six');
+      assert.ok(CODES.includes(i18n.detect()), 'without a choice the browser language picks one of them');
     } finally {
       if (saved) localStorage.setItem(i18n.KEY, saved); else localStorage.removeItem(i18n.KEY);
       i18n.setLanguage(saved || 'sv', { persist: false });
@@ -170,7 +170,7 @@
   test('i18n: names one after the other as a sentence has them, and the rest counted (P-1753)', async (assert) => {
     const before = i18n.language(); const names = ['a.ifc', 'b.ifc', 'c.ifc'];
     try {
-      for (const [code, all, two, more] of [['sv', 'a.ifc, b.ifc och c.ifc', 'a.ifc och b.ifc', 'a.ifc och 2 till'], ['en', 'a.ifc, b.ifc and c.ifc', 'a.ifc and b.ifc', 'a.ifc and 2 more']]) {
+      for (const [code, all, two, more] of [['sv', 'a.ifc, b.ifc och c.ifc', 'a.ifc och b.ifc', 'a.ifc och 2 till'], ['en', 'a.ifc, b.ifc and c.ifc', 'a.ifc and b.ifc', 'a.ifc and 2 more'], ['de', 'a.ifc, b.ifc und c.ifc', 'a.ifc und b.ifc', 'a.ifc und 2 weitere']]) {
         await i18n.loadLanguage(code); i18n.setLanguage(code, { persist: false });
         assert.deepEqual([i18n.listOf(names), i18n.listOf(names.slice(0, 2)), i18n.listOf(names, 1), i18n.listOf(names, 3), i18n.listOf(['a.ifc'], 0, 3)], [all, two, more, all, more], code);
         assert.deepEqual([i18n.listOf(['a.ifc']), i18n.listOf([])], ['a.ifc', '']);
@@ -179,7 +179,7 @@
   });
 
   test('i18n: every inline plural is well formed and names a count that the text shows', async (assert) => {
-    for (const code of ['sv', 'en']) {
+    for (const code of ['sv', 'en', 'de']) {
       await i18n.loadLanguage(code);
       const dict = D.require('i18n/' + code); const bad = [];
       for (const [key, text] of Object.entries(dict)) {

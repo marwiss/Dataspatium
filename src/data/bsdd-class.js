@@ -59,7 +59,7 @@
     const choose = (id, list) => idb.setSetting(SETTING(id), { dictionaries: list.filter((d) => !bsdd.lockedBy(d.uri)).map((d) => ({ uri: clean(d.uri), name: d.name, version: d.version || '' })) });
 
     // -- the language
-    const NAMES = { sv: ['sv'], en: ['en'], da: ['da'], nb: ['nb', 'no'], nn: ['nn', 'nb', 'no'], fi: ['fi'], is: ['is'] };
+    const NAMES = { sv: ['sv'], en: ['en'], da: ['da'], de: ['de'], nb: ['nb', 'no'], nn: ['nn', 'nb', 'no'], fi: ['fi'], is: ['is'] };
     /**
      * The code to ask bSDD with for the app's language, '' for the dictionary's own, with the language that comes back.
      * @param {{languages?: string[], language?: string}|null} dictionary @param {string} app the app's language

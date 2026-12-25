@@ -66,7 +66,7 @@ Hela IfcOpenShells API finns att använda: `model.by_type("IfcWall")`, `ifcopens
 ### Ändringsset med modelleringens operationer
 
 `dm_changeset("modell")` ger ett ändringsset för en modell-datamängd med samma operationer som AI-panelen och modelleringsverktygen
-i Bearbeta. De kommer ur katalogen i [ifc-model-ops](https://github.com/marwiss/ifc-model-ops). Varje operation är en metod som tar
+i Bearbeta. De kommer ur katalogen i [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops). Varje operation är en metod som tar
 AI-verktygets argument med namn, till exempel `cs.create_wall(storey="Plan 1", start=[0, 0], end=[5, 0], thickness=0.2, height=2.7)`.
 `dir(cs)` listar dem, och [Modelleringens operationer](modelloperationer.md) beskriver dem med argument och gränser.
 

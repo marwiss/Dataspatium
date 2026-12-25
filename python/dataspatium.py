@@ -28,7 +28,7 @@ import sys
 import time
 from array import array
 
-# The core (python/ifc-model-ops/ifc_model_ops.py, an unchanged copy of ifc-model-ops, https://github.com/marwiss/ifc-model-ops):
+# The core (python/ifc-model-ops/ifc_model_ops.py, an unchanged copy of ifc-model-ops, https://github.com/marwiss/IFC-Model-Ops):
 # the change set, the topology and the guard of the STEP ids. Every name of it is imported, so that dataspatium.<name> works as
 # before for the app's code and the tests.
 from ifc_model_ops import (
