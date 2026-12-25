@@ -227,7 +227,7 @@
     function offButtons() {
       const dlg = container && container.closest('dialog'); const shell = document.querySelector('.dm-shell'); const center = dlg || (shell && shell.querySelector(':scope > .dm-center'));
       if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover')) return;
-      const now = container.getBoundingClientRect(); const room = dlg ? new DOMRect(0, 0, innerWidth, innerHeight) : center.getBoundingClientRect(); if (!now.width || !room.width) return;
+      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
       const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
       const free = (/** @type {number} */ x, /** @type {number} */ y) => !shown.some((b) => x - CLEAR < b.right && b.left < x + now.width + CLEAR && y - CLEAR < b.bottom && b.top < y + now.height + CLEAR);
