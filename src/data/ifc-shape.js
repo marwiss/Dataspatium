@@ -247,7 +247,10 @@
       /** The layers of a set, or of its use, in the set's order: their names (the material's when they have none) and thickness in metres; null for another material. */
       var layerRows = function (id) {
         var set = layersOf(id); var e = set ? ent(set.id) : null;
-        return e ? refs(e.a[0]).map(ent).filter(Boolean).map(function (x) { var m = ent(ref(x.a[0])); return { name: (m ? text(m.a[0]) : '') || text(x.a[3]), thickness: tidy((num(x.a[1]) || 0) * L) }; }) : null;
+        return e ? refs(e.a[0]).map(ent).filter(Boolean).map(function (x) { var m = ent(ref(x.a[0])); var row = { name: (m ? text(m.a[0]) : '') || text(x.a[3]), thickness: tidy((num(x.a[1]) || 0) * L) };
+          // What says what the layer is for: the material's kind, the layer's role and whether air moves in it, each when it is told.
+          if (m && text(m.a[2])) row.category = text(m.a[2]); if (text(x.a[5])) row.role = text(x.a[5]); if (x.a[2] && x.a[2].e === 'T') row.air = true;
+          return row; }) : null;
       };
       var materialOf = function (id) { return related(id, 'IFCRELASSOCIATESMATERIAL', 4, 5)[0] || null; };
       /** The spatial element an element stands in, itself or through the whole it is a part of or the element it opens. */
@@ -307,6 +310,11 @@
         return { opening: opening, wall: wall, frame: w, offset: tidy(at[0] + ob.x0), width: tidy(ob.x1 - ob.x0), sill: tidy(at[2] + ob.z0), height: tidy(ob.z1 - ob.z0),
           x0: tidy(wb.x0), x1: tidy(wb.x1), y0: tidy(wb.y0), y1: tidy(wb.y1), z0: tidy(wb.z0), z1: tidy(wb.z1), boxes: fills.every(function (x) { return !!boxOf(shapeOf(x)); }) };
       };
+      /** The openings of a wall along its axis, from the axis' first end and up from the wall's foot; those of another form are left out. */
+      var wallOpenings = function (id, shape) {
+        var x0 = shape.axis && shape.axis.pts.length ? Math.min.apply(null, shape.axis.pts.map(function (p) { return p[0]; })) : 0;
+        return related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(function (o) { return openingOf(o, 'IFCOPENINGELEMENT'); }).filter(Boolean).map(function (o) { return { from: tidy(o.offset - x0), width: o.width, sill: tidy(o.sill - o.z0) }; });
+      };
       /** The other elements whose shape is the same record, or is made of the same body or profile, by their names; at most 20. */
       var sharersOf = function (id, out) {
         var body = out.items[0]; var start = [out.shape].concat(body ? [body.id] : [], body && body.profile && body.profile.id ? [body.profile.id] : []);
@@ -337,6 +345,8 @@
         out.openings = related(id, 'IFCRELVOIDSELEMENT', 4, 5).length;
         out.container = containerOf(id); var ce = ent(out.container);
         out.plane = ce ? placed(ce.a[5]) : null;
+        // A wall built up in parts (P-2643): its parts are its body, and its outline and its box are kept.
+        if (/^IFCWALL/.test(name)) { var told = out.reps.map(function (r) { return r[0]; }); out.keptForm = !out.items.length && !!out.parts.length && told.indexOf('FootPrint') >= 0 && told.indexOf('Box') >= 0; out.wallOpenings = out.keptForm ? [] : wallOpenings(id, out); }
         // The openings in a slab, each with its own body, for the corners of the holes.
         if (/^IFCSLAB/.test(name) && out.openings) out.holes = related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(shapeOf).filter(Boolean);
         if (/^IFC(OPENING|DOOR|WINDOW)/.test(name) || (/^IFCWALL/.test(name) && related(id, 'IFCRELFILLSELEMENT', 5, 4).length)) out.opening = openingOf(id, name);

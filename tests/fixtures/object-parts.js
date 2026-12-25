@@ -9,7 +9,21 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('tests/fixtures/object-parts', [], () => ({ text: () => TEXT }));
+  D.define('tests/fixtures/object-parts', [], () => ({ text: () => TEXT, kept }));
+  const KEPT = `#900=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('FootPrint','Model',*,*,*,*,#3,$,.PLAN_VIEW.,$);
+#901=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Box','Model',*,*,*,*,#3,$,.MODEL_VIEW.,$);
+#902=IFCCARTESIANPOINTLIST2D(((0.,0.),(4.,0.),(4.,0.217),(0.,0.217)));
+#903=IFCINDEXEDPOLYCURVE(#902,(IFCLINEINDEX((1,2,3,4,1))),.F.);
+#904=IFCSHAPEREPRESENTATION(#900,'FootPrint','Curve2D',(#903));
+#905=IFCBOUNDINGBOX(#1,4.,0.217,2.5);
+#906=IFCPRODUCTDEFINITIONSHAPE($,$,(#85,#904,#907));
+#907=IFCSHAPEREPRESENTATION(#901,'Box','BoundingBox',(#905));
+#908=IFCWALLTYPE('0Prov00000000000000090',$,'YV1',$,$,$,$,$,$,.NOTDEFINED.);
+#909=IFCRELDEFINESBYTYPE('0Prov00000000000000091',$,$,$,(#94),#908);
+#910=IFCRELASSOCIATESMATERIAL('0Prov00000000000000092',$,$,$,(#908),#77);
+`;
+  /** The wall by parts with its form kept as the core's layers_to_parts leaves it (P-2643): its line, its outline in plan and its box, no body, and its layers with its type alone. */
+  const kept = () => TEXT.replace("'Vagg delar',$,$,#97,$,$,$);", "'Vagg delar',$,$,#97,#906,$,$);").replace(/ENDSEC;\s*END-ISO/, KEPT + 'ENDSEC;\nEND-ISO');
   const TEXT = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');

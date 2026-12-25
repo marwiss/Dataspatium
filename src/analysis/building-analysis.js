@@ -228,7 +228,7 @@
       const suns = sunny ? sunsOf(place, /** @type {any} */ (v)) : [];
       const listed = (await areas.areasOf(id)).rooms.filter((r) => r.kind !== 'GFA' && (sunny || !r.external));
       if (!listed.length) return { kind, rooms: [], v, place };
-      const bodies = await ifc.bodies(bytes, kind === 'daylight' || sunny ? ['IFCSPACE', ...WINDOWS, ...SOLIDS, 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE'] : ['IFCSPACE']);
+      const bodies = await D.require('data/wall-parts').bodies(ifc, bytes, kind === 'daylight' || sunny ? ['IFCSPACE', ...WINDOWS, ...SOLIDS, 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE'] : ['IFCSPACE']);
       const spaces = new Map(bodies.filter((b) => b.type === 'IFCSPACE' && b.ix.length > 2).map((b) => [b.id, b]));
       const rooms = listed.filter((r) => spaces.has(r.id)); const shapes = rooms.map((r) => spaces.get(r.id)); const without = listed.length - rooms.length;
       if (!rooms.length) return { kind, rooms: [], v, without, place };

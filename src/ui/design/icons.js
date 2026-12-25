@@ -19,6 +19,7 @@
      */
     const OWN = {
       'brick-in': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3z" /><path d="M8 8h8v8H8z" /><path d="M8 12h8" /><path d="M12 8v4" /></svg>',
+      'stud-wall': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18" /><path d="M3 20h18" /><path d="M5 4v16" /><path d="M12 4v16" /><path d="M19 4v16" /></svg>',
       'draw-status': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H4v16h8z" /><path d="M16 4h4v3" /><path d="M20 11v2" /><path d="M20 17v3h-4" /></svg>',
       'text-size': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 19 3.5-8L9 19" /><path d="M3.3 16h4.4" /><path d="m11 19 5.5-14L22 19" /><path d="M13 14h7" /></svg>',
       'swept-path': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21C4 10 10 4 21 4" /><path d="M12 21c0-5 4-9 9-9" /><path d="M8 21h.01" /><path d="M10 13h.01" /><path d="M15 9h.01" /><path d="M20 8h.01" /></svg>',

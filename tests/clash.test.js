@@ -607,14 +607,14 @@
     created.push(closedDs.id);
     const closed = await clash.run({ a: { datasetId: closedDs.id, types: ['IfcBuildingElementPart'] }, b: { datasetId: closedDs.id, types: ['IfcBeam'] }, mode: 'intersection', tolerance: 0.002 });
     assert.equal(closed.clashes.length, 2, 'without the opening the beam goes through both layers');
-    // The wall has its shape in its layers: tried through them when they are in the set, untried when only the wall's class is chosen.
+    // The wall has its shape in its layers: tried through them, also when only the wall's class is chosen (P-2643).
     const { outcome } = await D.ensure(['kontrollera', 'docgen'], () => D.require('docgen/model-quality')); const said = (r) => [r.missing, r.parted, outcome('clash', clash.summaryOf(r)).state];
     const all = await clash.run({ a: { datasetId: ds.id }, b: { datasetId: ds.id }, mode: 'intersection', tolerance: 0.002 }); assert.deepEqual([all.missing, all.parted], [0, 0], 'everything against itself leaves nothing out');
     const both = await clash.run({ a: { datasetId: ds.id, types: ['IfcWall', 'IfcBuildingElementPart'] }, b: { datasetId: ds.id, types: ['IfcSlab'] }, mode: 'intersection', tolerance: 0.002 });
     assert.deepEqual(said(both), [0, 0, 'ok'], 'the wall through its layers');
     const walls = await clash.run({ a: { datasetId: ds.id, types: ['IfcWall'] }, b: { datasetId: ds.id, types: ['IfcSlab'] }, mode: 'intersection', tolerance: 0.002 });
-    assert.deepEqual(said(walls), [0, 1, 'unknown'], 'the layers are not in the set');
-    assert.equal((await clash.run({ a: { datasetId: ds.id, types: ['IfcWall'] }, b: { datasetId: ds.id, types: ['IfcBuildingElementPart'] }, mode: 'intersection', tolerance: 0.002 })).parted, 1, 'nor when they are on the other side');
+    assert.deepEqual(said(walls), [0, 0, 'ok'], 'the layers come with the wall');
+    assert.equal((await clash.run({ a: { datasetId: ds.id, types: ['IfcWall'] }, b: { datasetId: ds.id, types: ['IfcBuildingElementPart'] }, mode: 'intersection', tolerance: 0.002 })).parted, 0, 'also when they are on the other side'); const through = await clash.run({ a: { datasetId: closedDs.id, types: ['IfcWall'] }, b: { datasetId: closedDs.id, types: ['IfcBeam'] }, mode: 'intersection', tolerance: 0.002 }); assert.deepEqual(through.clashes.map((c) => [c.a.typ, (c.a.parts || []).length]).sort((x, y) => x[1] - y[1]), [['IfcWall', 0], ['IfcWall', 2]], 'one clash with the wall of one body, and one with the wall of layers, through both of them'); assert.equal(new Set(through.clashes.map((c) => c.a.id)).size, 2);
     // A curtain wall (1) of a frame (2) with panes (3, 4), a pane not drawn; 5 has neither shape nor parts.
     const wholes = async () => new Map([[1, [2]], [2, [3, 4]]]); const left = (sets) => clash.untried(sets, (id) => id === 3, wholes);
     assert.deepEqual([await left([[1, 2, 3, 4, 5]]), await left([[1, 2, 3], [3]]), await left([undefined, [3]])], [{ missing: 2, parted: 0 }, { missing: 0, parted: 1 }, { missing: 0, parted: 0 }]);

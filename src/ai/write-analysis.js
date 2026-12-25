@@ -206,7 +206,20 @@
         });
         if (!op.metrics.length && op.tool === 'create_objective') delete op.metrics;
       }
-      const judged = (a, op) => { oneOf(a, 'grade', GRADES, op); oneOf(a, 'qualifier', QUALIFIERS, op); oneOf(a, 'aggregator', AGGREGATORS, op); metrics(a, op); };
+      const DOC_STATUSES = ['DRAFT', 'FINALDRAFT', 'FINAL', 'REVISION', 'NOTDEFINED'];
+      /** The document an objective comes from (core 1.135.0): what is given of it, {} for none. */
+      function standard(a, op) {
+        const x = a.standard; if (!has(x)) return;
+        const keys = ['identification', 'name', 'edition', 'location', 'status'];
+        if (!plain(x) || Object.keys(x).some((k) => !keys.includes(k))) throw new Error(`standard is {${keys.join(', ')}}, {} for none, or null`);
+        const out = /** @type {any} */ ({}); texts(x, out, ['identification', 'name', 'edition']); oneOf(x, 'status', DOC_STATUSES, out);
+        // Whole or not at all: a text cut short would be another address.
+        const location = typeof x.location === 'string' ? x.location.trim() : ''; if (has(x.location) && typeof x.location !== 'string') throw new Error('standard.location is a text');
+        if (location) { if (location.length > 2000 || !/^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/.test(location)) throw new Error("standard.location is the document's address, such as https://..., without spaces"); out.location = location; }
+        if (Object.keys(out).length && !out.identification && !out.name) throw new Error('standard needs an identification or a name');
+        if (Object.keys(out).length || op.tool === 'edit_objective') op.standard = out;
+      }
+      const judged = (a, op) => { standard(a, op); oneOf(a, 'grade', GRADES, op); oneOf(a, 'qualifier', QUALIFIERS, op); oneOf(a, 'aggregator', AGGREGATORS, op); metrics(a, op); };
       const objective = (cs, a) => required(cs, a, 'objective', ['create_objective'], 'objective');
       const NEVER = ['create_objective', 'create_context', 'create_drawing'];
       function held(cs, a) {
@@ -323,14 +336,14 @@
         },
         create_objective(cs, a) {
           const op = named(a, 'create_objective', 'objective');
-          texts(a, op, ['description', 'source']); judged(a, op);
+          texts(a, op, ['description', 'source', 'intent', 'creating_actor']); judged(a, op);
           if (given(a.ids) && !(Array.isArray(a.ids) && !a.ids.length)) op.ids = held(cs, a);
           return op;
         },
         edit_objective(cs, a) {
           const op = { tool: 'edit_objective', objective: objective(cs, a) };
-          renamed(a, op); changed(a, op, ['description', 'source']); judged(a, op);
-          if (Object.keys(op).length < 3) throw new Error('nothing to change: give name, description, source, grade, qualifier, aggregator or metrics');
+          renamed(a, op); changed(a, op, ['description', 'source', 'intent', 'creating_actor']); judged(a, op);
+          if (Object.keys(op).length < 3) throw new Error('nothing to change: give name, description, source, grade, qualifier, aggregator, intent, creating_actor, standard or metrics');
           return op;
         },
         assign_objective(cs, a) {
@@ -378,7 +391,9 @@
         .concat(['identification', 'description'].filter((k) => op[k] !== undefined).map((k) => (op[k] ? t('ai.change.text.' + k, { value: op[k] }) : t('ai.change.text.' + k + '.none'))));
       const valueText = (v) => (typeof v === 'boolean' ? t(v ? 'ai.change.objective.yes' : 'ai.change.objective.no') : fmt(v));
       const metricText = (m) => `${m.name} ${SIGNS[m.benchmark] || t('ai.change.objective.benchmark.' + m.benchmark)}${has(m.value) ? ' ' + valueText(m.value) : ''}${m.unit ? ' ' + unitText(m.unit) : ''}`;
-      const objectiveFacts = (op) => [op.grade && op.grade !== 'NOTDEFINED' ? t('ai.change.objective.grade.' + op.grade) : null, op.source ? t('ai.change.objective.source', { source: op.source }) : null]
+      const documentText = (/** @type {any} */ d) => [[d.identification, d.edition].filter(Boolean).join(', '), d.name, d.status && d.status !== 'NOTDEFINED' ? t('ai.change.objective.status.' + d.status) : null, d.location].filter(Boolean).join('; ');
+      const objectiveFacts = (op) => [op.grade && op.grade !== 'NOTDEFINED' ? t('ai.change.objective.grade.' + op.grade) : null, op.source ? t('ai.change.objective.source', { source: op.source }) : null,
+        op.intent ? t('ai.change.objective.intent', { value: op.intent }) : null, op.creating_actor ? t('ai.change.objective.actor', { value: op.creating_actor }) : null, op.standard && Object.keys(op.standard).length ? t('ai.change.objective.standard', { value: documentText(op.standard) }) : null]
         .concat((op.metrics || []).slice(0, 4).map(metricText), (op.metrics || []).length > 4 ? '…' : null, op.metrics && !op.metrics.length ? t('ai.change.objective.nometrics') : null);
       const DESCRIBE = {
         create_structural_model: (op) => t('ai.change.create_structural_model', ref(op)) + facts([say('model', op.predefined_type), has(op.building) ? one(op.building) : null]),
@@ -396,7 +411,7 @@
         edit_resource: (op) => t('ai.change.edit_resource', { resource: one(op.resource) }) + facts(changes(op).concat(usingFacts(op))),
         assign_resource: (op) => t(op.remove ? 'ai.change.assign_resource.remove' : 'ai.change.assign_resource', { resource: one(op.resource), tasks: op.tasks.map(one).join(', ') }),
         create_objective: (op) => t('ai.change.create_objective', ref(op)) + facts(objectiveFacts(op).concat(op.ids ? t('ai.change.objective.ids', { n: op.ids.length, ids: idsText(op.ids) }) : null)),
-        edit_objective: (op) => t('ai.change.edit_objective', { objective: one(op.objective) }) + facts(changes(op).concat(objectiveFacts(op), op.source === '' ? t('ai.change.objective.source.none') : null, op.qualifier || null, op.aggregator || null)),
+        edit_objective: (op) => t('ai.change.edit_objective', { objective: one(op.objective) }) + facts(changes(op).concat(objectiveFacts(op), op.source === '' ? t('ai.change.objective.source.none') : null, op.intent === '' ? t('ai.change.objective.intent.none') : null, op.creating_actor === '' ? t('ai.change.objective.actor.none') : null, op.standard && !Object.keys(op.standard).length ? t('ai.change.objective.standard.none') : null, op.qualifier || null, op.aggregator || null)),
         assign_objective: (op) => t(op.remove ? 'ai.change.assign_objective.remove' : 'ai.change.assign_objective', { objective: one(op.objective), n: op.ids.length, ids: idsText(op.ids) }),
         remove_objective: (op) => t('ai.change.remove_objective', { objective: one(op.objective) }),
       };

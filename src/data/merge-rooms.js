@@ -77,7 +77,7 @@
       if (!touched || !result.bytes) return null;
       const ids = Array.from(new Set([].concat(touched.ours, touched.theirs, touched.rooms)));
       await D.ensure(['draw']);
-      const got = between(await D.require('engines/ifc').bodies(result.bytes, TYPES, { ids }), touched);
+      const got = between(await D.require('data/wall-parts').bodies(D.require('engines/ifc'), result.bytes, TYPES, { ids }), touched);
       if (!got.rooms.length && !got.through.length) return null;
       const { engine } = await datasets.ensureOpen(datasetId);
       const wanted = Array.from(new Set(got.rooms.concat(got.through.flatMap((x) => [x.wall, x.room]))));

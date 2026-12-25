@@ -908,7 +908,7 @@
         var n = nameOfType(k); var a = argsOf(f, k);
         var each = function (list, fn) { return refs(list).map(function (x) { var j = at(x); return j < 0 ? null : fn(argsOf(f, j)); }).filter(Boolean); };
         // Every item: [name, thickness m, fraction, the item's category (layer, profile, constituent), the material's own category,
-        // the IfcMaterial's id (for its properties in materialProps)]; a layer has its Priority and its own name after those. `sense` is
+        // the IfcMaterial's id (for its properties in materialProps)]; a layer has its Priority and its own name after those, and true when it is ventilated (IsVentilated). `sense` is
         // the direction the layers of a usage run in, 1 along the axis (POSITIVE) or -1.
         var item = function (matRef, thickness, fraction, category) { var m = materialOfRef(matRef); return [m[0], thickness, fraction, category, m[1], at(matRef) >= 0 ? matRef : null]; };
         if (n === 'IFCMATERIAL') return { kind: 'single', items: [[String(a[0] || ''), null, null, null, text(a[2]), id]] };
@@ -917,7 +917,7 @@
           return laid && laid.kind === 'layers' && along ? { kind: laid.kind, items: laid.items, sense: along === 'NEGATIVE' ? -1 : 1 } : laid;
         }
         if (n === 'IFCMATERIALPROFILESETUSAGE' || n === 'IFCMATERIALPROFILESETUSAGETAPERING') return materialSet(ref(a[0]), depth + 1);
-        if (n === 'IFCMATERIALLAYERSET') return { kind: 'layers', items: each(a[0], function (la) { var th = num(la[1]); return item(ref(la[0]), th === null ? null : th * L, null, text(la[5])).concat([num(la[6]), text(la[3])]); }) };
+        if (n === 'IFCMATERIALLAYERSET') return { kind: 'layers', items: each(a[0], function (la) { var th = num(la[1]); return item(ref(la[0]), th === null ? null : th * L, null, text(la[5])).concat([num(la[6]), text(la[3])], la[2] === true || (la[2] && la[2].e === 'T') ? [true] : []); }) };
         if (n === 'IFCMATERIALPROFILESET') return { kind: 'profiles', items: each(a[2], function (pa) { return item(ref(pa[2]), null, null, text(pa[5])); }) };
         if (n === 'IFCMATERIALCONSTITUENTSET') return { kind: 'constituents', items: each(a[2], function (ca) { return item(ref(ca[2]), null, num(ca[3]), text(ca[4])); }) };
         if (n === 'IFCMATERIALLIST') return { kind: 'list', items: refs(a[0]).map(function (x) { return item(x, null, null, null); }) };
@@ -2246,7 +2246,7 @@
             };
           };
           var toPlan = planeOn(st);
-          var axis = null; var rings = null; var drains = null; var from = ''; var bodies = [];
+          var axis = null; var rings = null; var drains = null; var from = ''; var bodies = []; var boxed = false;
           var reps = refs(argsOf(f, shape)[2]);
           for (var r = 0; r < reps.length; r++) {
             var rk = at(reps[r]);
@@ -2262,7 +2262,7 @@
                 set.forEach(function (c) { var p = curvePoints(c, 0); if (p && p.length >= 3) found.push(p); });
               });
               if (found.length) { rings = found; from = 'footprint'; }
-            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items);
+            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items); else if (/^box$/i.test(ident)) boxed = true;
           }
           if (!rings && bodies.length) {
             var all = sweptBody(bodies) || [];
@@ -2309,7 +2309,9 @@
           if (climb) (climb.walks || [climb.walk]).forEach(function (walk) { (st.stairs = st.stairs || []).push(Object.assign({ id: base.id, type: base.type, fronts: (climb.fronts || []).map(function (e) { return e.map(toPlan); }), walk: walk.map(toPlan) }, whole !== null ? { whole: whole } : {})); });
           if (axis) st.axes.push(Object.assign({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) }, whole !== null ? { whole: whole } : {}, low ? { low: true } : {},
             axis.bent ? Object.assign({ bent: true, length: tidy(axis.len * L) }, axis.circle ? { arc: { center: toPlan(axis.circle.center), radius: tidy(axis.circle.radius * L) } } : {}) : {},
-            /^IFCWALL/.test(name) && (axis.bent || (bodies.length && !boxBody(bodies))) ? { fixed: true } : {}));
+            /^IFCWALL/.test(name) && (axis.bent || (bodies.length && !boxBody(bodies))) ? { fixed: true } : {},
+            // A wall built up in parts keeps its outline and its box, and has no body to change (P-2643).
+            /^IFCWALL/.test(name) && !bodies.length && from === 'footprint' && boxed ? { fixed: true } : {}));
           // A wall's top above the storey, where its body says it, so that Beklädnad's Överkant is checked before the preview (#6).
           var top = /^IFCWALL/.test(name) && bodies.length ? bodyTop(bodies) : null;
           var cuts = top !== null ? bodyCuts(bodies) : null;

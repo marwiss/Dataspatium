@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/furniture-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/furniture-core', 'platform/worker-parts', 'analysis/furniture-rules', 'data/ifc-places'], (datasets, model, schedule, health, ifc, core, workerParts, own, places) => {
+  D.define('analysis/furniture-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/furniture-core', 'platform/worker-parts', 'analysis/furniture-rules', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, own, places, wallParts) => {
     const CHECKS = [{ id: 'M01', severity: 'minor' }, { id: 'M02', severity: 'major' }, { id: 'M03', severity: 'minor' }];
     /** The free depth at a piece and at a door, in metres. */
     const FRONT = 0.7; const PASS = 0.8;
@@ -65,7 +65,7 @@
       const f = await facts(datasetId);
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const items = []; const transfer = []; const byRule = new Map(); const rules = own.clean({ rules: options.rules }).rules;
-      for (const b of await ifc.bodies(bytes, Object.keys(KIND))) {
+      for (const b of await wallParts.bodies(ifc, bytes, Object.keys(KIND))) {
         if (f.skip.has(b.id)) continue;
         const kind = f.loose.has(b.id) ? 'loose' : KIND[b.type]; const row = f.rows.get(b.id);
         const rule = rules.length && row && (kind === 'furniture' || kind === 'fitting') ? own.of(rules, { typ: row.typ, kind: f.kinds.get(b.id), names: row.names }) : null;

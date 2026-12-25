@@ -378,7 +378,7 @@
     return out;
   }
 
-  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places', 'analysis/building-model'], (datasets, model, schedule, ifc, workerParts, headroom, places, shared) => {
+  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places', 'analysis/building-model', 'data/wall-parts'], (datasets, model, schedule, ifc, workerParts, headroom, places, shared, wallParts) => {
     const { ROOMS } = shared;
     const { dataspatiumStairHeadroom } = headroom;
     const OVER = ['IFCBEAM', 'IFCBEAMSTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCDUCTSEGMENT', 'IFCDUCTFITTING', 'IFCPIPESEGMENT', 'IFCCABLECARRIERSEGMENT', 'IFCFLOWSEGMENT', 'IFCLIGHTFIXTURE', 'IFCSIGN'];
@@ -469,7 +469,7 @@
       const f = await facts(datasetId);
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const items = []; const above = []; const transfer = []; let rooms = false;
-      for (const b of await ifc.bodies(bytes, Object.keys(KIND))) {
+      for (const b of await wallParts.bodies(ifc, bytes, Object.keys(KIND))) {
         const guard = f.railOf.get(b.id) || (KIND[b.type] === 'rail' ? b.id : 0); const id = guard || b.id;
         const kind = guard ? 'rail' : KIND[b.type] === 'floor' && f.roofs.has(b.id) ? 'roof' : KIND[b.type]; const tag = f.tags.get(b.id) || '';
         if (!kind || kind === 'part' || (kind === 'glass' && !f.panes.has(b.id)) || (kind === 'over' && f.parts.has(b.id)) || (kind === 'other' && !tag)) {
