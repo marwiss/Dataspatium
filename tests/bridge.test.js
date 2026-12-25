@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('bridge.url', 'bridge.sources');
   const { test } = D.require('tests/harness');
   const i18n = D.require('ui/i18n');
   const t = i18n.t;
@@ -426,7 +427,7 @@
     const consent = D.require('platform/consent');
     const created = [];
     const override = localStorage.getItem('dataspatium.consent');
-    const kept = await consent.state('databases');
+    const kept = await D.require('tests/harness').consentKept('databases');
     const asked = [];
     try {
       await bridge.disconnect();

@@ -79,7 +79,7 @@
     assert.ok(r.host && r.links.includes(r.members[2].dataset.id) && r.links.length === (await D.require('data/model-links').read(r.host.id)).length, 'the others linked');
     // Refused: asked once, the second remote member skipped unasked.
     const saved = localStorage.getItem('dataspatium.consent');
-    const state = await consent.state('components');
+    const state = await D.require('tests/harness').consentKept('components');
     const asked = [];
     localStorage.removeItem('dataspatium.consent');
     try {

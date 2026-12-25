@@ -61,7 +61,7 @@
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     await consent.set('basemaps', null);
     const asked = [];
     let allow = answer;

@@ -76,7 +76,7 @@
     const columns = ['objektid', 'objekttyp', 'beteckning', 'formulering', 'anvandningsform', 'geometri', 'hojd_over_mark'].map((name) => ({ name, type: 'text' }));
     const height = 'Högsta nockhöjd är 9 meter.';
     const plan = await datasets.create({ name: 'Provplan med fler blad', kind: 'plan', columns, rows: ROWS.map((r) => columns.map((c) => r[c.name] || null)).concat([['e', 'egenskap', 'h1', height, 'kvartersmark', poly(10, 10, 60, 60), null]]) });
-    const key = 'dataspatium.consent'; const before = localStorage.getItem(key); localStorage.removeItem(key); const prior = await consent.state('basemaps'); await consent.set('basemaps', null);
+    const key = 'dataspatium.consent'; const before = localStorage.getItem(key); localStorage.removeItem(key); const prior = await D.require('tests/harness').consentKept('basemaps'); await consent.set('basemaps', null);
     const asked = []; const told = []; let answer = { allow: false }; let form = null;
     consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return answer; });
     const stubs = { tileFactory: (url) => { told.push(url); return {}; }, groundLayers: async (ol) => {

@@ -13,6 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('github.sync');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const corpus = D.require('tests/fixtures/ifcmerge');

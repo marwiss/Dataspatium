@@ -9,6 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('basemaps.remembered');
   const { test } = D.require('tests/harness');
   const geo = D.require('data/geo');
   const datasets = D.require('data/datasets');
@@ -248,7 +249,7 @@
     const el = document.createElement('div');
     el.style.cssText = 'position:absolute; left:-10000px; width:800px; height:500px;';
     document.body.appendChild(el);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     consent.setAsker(async () => ({ allow: true, remember: false }));
     try {
       const made = [];

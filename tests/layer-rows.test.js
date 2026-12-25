@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('basemaps.remembered');
   const { test } = D.require('tests/harness');
   const datasets = D.require('data/datasets');
   const tier = D.require('platform/tier');

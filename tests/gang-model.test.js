@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.lastProvider');
   const { test } = D.require('tests/harness');
   const { walk, take, waitFor, wait, say } = D.require('tests/gang');
   void take; void waitFor; void wait; void say;

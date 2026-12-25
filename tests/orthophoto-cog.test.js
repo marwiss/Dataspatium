@@ -12,6 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('basemaps.remembered');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const geo = D.require('data/geo');
@@ -142,7 +143,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('api');
+    const prior = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     const asked = [];
     consent.setAsker(async (purpose, info) => { asked.push(Object.assign({ purpose }, info)); return typeof answer === 'function' ? answer(purpose, info) : answer; });
