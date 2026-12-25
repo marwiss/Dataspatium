@@ -30,7 +30,7 @@
 
       // Drawn anew while the steps are tried: the press goes on to the panel that is there afterwards, and holds once.
       hold(); (await lay(0.5)).click(); await waitFor(() => tried === 1, 10000, 'the trial'); await p.shell.activate('hantera'); await p.shell.activate('rita'); open();
-      await waitFor(() => applied.length === 1 && !strip(), 30000, 'approved by the panel drawn anew'); await wait(500); assert.deepEqual([applied.length, applied[0][0], applied[0][1]], [1, id, 'ifc_changeset']);
+      await waitFor(() => (applied.length === 1 && !strip()) || says('changes.approve.lost'), 30000, 'approved by the panel drawn anew'); assert.ok(!says('changes.approve.lost'), 'no panel was drawn in time'); await wait(500); assert.deepEqual([applied.length, applied[0][0], applied[0][1]], [1, id, 'ifc_changeset']);
 
       // Pressed on a button from before the trial that is under way: it waits for that trial, and nothing is tried twice.
       tried = 0; hold(); const early = await lay(0.25); q('[data-model-waits-show] button').click(); const look = await waitFor(() => q('.dm-right [data-ai-preview] button'), 10000, 'Förhandsgranska');
