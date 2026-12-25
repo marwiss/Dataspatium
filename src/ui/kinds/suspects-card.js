@@ -20,7 +20,7 @@
       const proposals = proposalRows.create(ctx, ds, { name: 'suspects', rowText: suspects.rowText, stepsOf: (chosen) => suspects.stepsOf(result, chosen) });
       const room = () => D.require('data/open-in').open(ctx, ds.id, { openModelBuild: { datasetId: ds.id, tool: 'space' } });
       return checkList.create(ctx, ds, {
-        name: 'suspects', key: 'suspects', icon: 'search', detail: suspects.detailOf,
+        name: 'suspects', key: 'suspects', icon: 'search', detail: suspects.detailOf, table: suspects.tableOf,
         run: async (id) => { result = await suspects.run(id); proposals.clear(); return result; },
         restored: (r) => { result = r; proposals.clear(); },
         rows: (c) => (c.id === 'K07' && !result.other ? h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('suspects.room'), icon: 'chevron-right', size: 'sm', title: t('suspects.room.tip'), 'data-suspects-room': '', onClick: room })) : proposals.rows(c)),

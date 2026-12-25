@@ -346,6 +346,7 @@
     // The handbook (F138 a): the panel with its search and the update check in its footer, on the first ? button, F1 or palette.
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
+      'src/ui/help/feedback.js',
       'src/ui/help/help-panel.js',
     ] },
     // The app's own PDF files as PDF/A (P-435, P-437), on the first one made: what makes a PDF awaits it.
@@ -679,6 +680,7 @@
       'src/analysis/areas.js',
       'src/analysis/area-core.js',
       'src/analysis/area-measure.js',
+      'src/analysis/living-area.js',
       'src/analysis/energy.js',
       'src/analysis/energy-number.js',
       'src/analysis/energy-frame.js',
@@ -1535,6 +1537,10 @@
       'src/data/norway-check.js',
       'src/api/no-parcels.js',
       'src/ui/kinds/norway-check-card.js',
+      'src/data/germany-boundary.js',
+      'src/data/germany-check.js',
+      'src/api/de-parcels.js',
+      'src/ui/kinds/germany-check-card.js',
       'src/data/crs-check.js',
       'src/data/floor-area-check.js',
       'src/ui/kinds/floor-area-card.js',
@@ -1820,7 +1826,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1900';
+  const BUILD = 'dataspatium-0.2.0-20261225-1920';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

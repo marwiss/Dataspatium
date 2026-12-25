@@ -72,7 +72,7 @@
   }, 60000);
 
   test('ngp delivery: the platform\'s own host is only the verification environment, and a no to it lets nothing out', async (assert) => {
-    const ngp = await load(); const consent = D.require('platform/consent'); const override = localStorage.getItem('dataspatium.consent'); const prior = await consent.state('api'); const before = D.net.log().length; const asked = []; const place = { base: ngp.TEST.base, connector: Object.assign({}, PLACE.connector, { auth: { type: 'none' } }) };
+    const ngp = await load(); const consent = D.require('platform/consent'); const override = localStorage.getItem('dataspatium.consent'); const prior = await D.require('tests/harness').consentKept('api'); const before = D.net.log().length; const asked = []; const place = { base: ngp.TEST.base, connector: Object.assign({}, PLACE.connector, { auth: { type: 'none' } }) };
     assert.equal(new URL(ngp.TEST.base).host, 'api-ver.lantmateriet.se'); assert.ok(/^https:\/\/[a-z]+-ver\.lantmateriet\.se\//.test(ngp.TEST.connector.auth.tokenUrl)); localStorage.removeItem('dataspatium.consent');
     try {
       // A yes to API requests in general is no yes to this host.

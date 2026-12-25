@@ -14,6 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.lastProvider', 'ai.policy');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const agent = D.require('ai/agent');

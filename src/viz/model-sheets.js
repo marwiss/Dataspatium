@@ -1356,17 +1356,16 @@
       if (!rest.length) return null;
       const cls = (id) => (c.elements.get(id) || {}).cls || '';
       const walls = rest.filter((id) => /wall/i.test(cls(id)));
-      // The front in parts, so that a large model does not hold the page.
-      const frontAt = async (list, from) => {
-        let got = null; const wait = bounds.rester();
-        for (let i = 0; i < list.length; i += 1000) { const f = groundMod.frontOf(c.m.meshes, list.slice(i, i + 1000), side, toModel, from); if (f) got = got ? { depth: Math.min(got.depth, f.depth), box: got.box.map((v, k) => (k < 2 ? Math.min : Math.max)(v, f.box[k])) } : f; await wait(); }
-        return got;
-      };
-      const of = walls.length ? walls : rest; const front = (depth === null ? null : await frontAt(of, depth)) || await frontAt(of);
-      if (!front) return null;
+      const of = walls.length ? walls : rest; const meshes = c.m.meshes;
       const grounds = ids.filter((id) => terrain.has(id)).map((id) => ({ id, status: (c.elements.get(id) || {}).status || '' }));
-      const lines = groundMod.linesOf(c.m.meshes, grounds, side, depth === null ? front.depth - groundMod.OUTSIDE : depth, toModel);
-      const roof = groundMod.roofOf(c.m.meshes, rest.map((id) => ({ id, cls: cls(id) })), side, toModel);
+      // All of it at one pace, after the page's turn: several drawings after one another, whose surfaces are kept, held the page otherwise.
+      await turns.next();
+      const got = await turns.through((function* () {
+        const front = (depth === null ? null : yield* groundMod.frontIn(meshes, of, side, toModel, depth)) || (yield* groundMod.frontIn(meshes, of, side, toModel)); if (!front) return null;
+        const at = depth === null ? front.depth - groundMod.OUTSIDE : depth; const cut = yield* groundMod.linesIn(meshes, grounds, side, at, toModel);
+        return { front, lines: cut, roof: yield* groundMod.roofIn(meshes, rest.map((id) => ({ id, cls: cls(id) })), side, toModel) };
+      })());
+      if (!got) return null; await turns.next(); const { front, lines, roof } = got;
       return grounds.length || roof ? { lines, corners: [front.box[0], front.box[2]], roof, missed: grounds.length > 0 && !lines.length } : null;
     }
     /** An elevation above the ground: what the ground hides of each element goes, and the view's box follows. @param {any} got seenOf's @param {any} G */

@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('tier.servers');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const consent = D.require('platform/consent');
@@ -32,7 +33,7 @@
    */
   async function own(fn) {
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); localStorage.removeItem(key);
-    const prior = await consent.state('opencde'); await consent.set('opencde', null);
+    const prior = await D.require('tests/harness').consentKept('opencde'); await consent.set('opencde', null);
     const realFetch = globalThis.fetch; const realOpen = window.open; const before = (await connectors.list()).map((c) => c.id);
     const world = { mode: 'up', allow: true, asked: /** @type {string[]} */ ([]), calls: /** @type {any[]} */ ([]), opened: /** @type {string[]} */ ([]), paths: /** @type {any} */ (answersOf()) };
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {

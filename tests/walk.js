@@ -105,7 +105,7 @@
     async function refuse() {
       const consent = D.require('platform/consent'); const key = 'dataspatium.consent'; const was = localStorage.getItem(key);
       localStorage.removeItem(key);
-      const kept = []; for (const p of consent.PURPOSES) { kept.push([p, await consent.state(p)]); await consent.set(p, null); }
+      const kept = []; for (const p of consent.PURPOSES) { kept.push([p, await D.require('tests/harness').consentKept(p)]); await consent.set(p, null); }
       consent.setAsker(async (purpose) => { V.p.asked.push(purpose); signal.n++; return { allow: V.allow.has(purpose), remember: false }; });
       V.undo.push(async () => { for (const [p, v] of kept) await consent.set(p, v); if (was !== null) localStorage.setItem(key, was); });
     }

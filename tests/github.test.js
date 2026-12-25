@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('github.sync');
   const { test } = D.require('tests/harness');
   const datasets = D.require('data/datasets');
   const recipes = D.require('data/recipes');

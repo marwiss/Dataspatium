@@ -1,0 +1,132 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The card *Pröva mot Bebauungsplan och HBO* in Kontrollera for an IFC model while the country for modelling is Germany (P-2737). On the
+ * person's press the building is measured from the model and held against the German plans of the workspace it stands in and against the
+ * state's building act (data/germany-check). The ground is the workspace's terrain where it has one, since the act counts from the
+ * natural ground, else the one the model draws. *Hämta fastigheten* fetches the parcels and the land use round the building from the
+ * state's service (api/de-parcels, after the consent), which gives the plot's area and the distances. The person gives what the model does
+ * not hold: the plot's area when it is another, what else on the plot counts, and the kind of area. Nothing in the model changes.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/kinds/germany-check-card', ['ui/base', 'data/plan-check', 'data/plan-meter', 'data/germany-check', 'data/germany-boundary', 'api/de-parcels', 'data/geo', 'data/country', 'data/rulesets', 'data/plan-ground', 'viz/plan-3d', 'platform/storage/idb', 'ui/kinds/check-memory', 'ui/consent-way', 'ui/kinds/checked-buildings'], (base, planCheck, planMeter, germany, boundary, parcels, geo, country, rulesets, planGround, plan3d, idb, memory, consentWay, checked) => {
+    const { h, t, i18n, replace } = base;
+    const BADGE = { ok: 'ok', fail: 'error', unknown: null };
+    const MOST_PLANS = 20;
+    const KEPT = 'dataspatium.germany-check:';
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /** The terrain round the building in SWEREF 99 TM: the one a plan's 3D view read, else one of the workspace. @param {any} building @param {any[]} list @param {any[]} plans */
+    async function terrainAt(building, list, plans) {
+      const ring = (building.ring || []).map((/** @type {number[]} */ p) => geo.swerefToWgs84(p[0], p[1]));
+      if (ring.length < 4 || !ring.every((/** @type {number[]} */ p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
+      const all = (/** @type {any} */ at) => ring.every((/** @type {number[]} */ p) => at(p[0], p[1]) !== null);
+      const read = plans.map((p) => ({ name: p.name, at: plan3d.groundOf(p.id) })).find((x) => x.at && all(x.at)) || await planGround.ofWorkspace(list, ring);
+      const at = read && read.at;
+      return read && at && all(at) ? { name: read.name, at: (/** @type {number} */ e, /** @type {number} */ n) => { const p = geo.swerefToWgs84(e, n); return at(p[0], p[1]); } } : null;
+    }
+    /**
+     * The building of a model and its findings. @param {string} id
+     * @param {{fetch?: boolean, list?: any[], near?: any, plot?: number|null, side?: number|null, zone?: string}} [o] `list` the workspace's datasets; `near` the parcels of an earlier press
+     */
+    async function run(id, o = {}) {
+      // A model without a place on the map has its storeys and heights all the same; no plan, terrain or boundary is then at hand.
+      const parts = await planMeter.partsOf(id, null, { unplaced: true }); const place = parts.place || { toTM: (/** @type {number} */ x, /** @type {number} */ y) => [x, y], z0: null };
+      if (!parts.parts.some((/** @type {any} */ p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
+      const own = parts.place ? planMeter.groundsOf(parts, null).groundAt : null;
+      const measured = (/** @type {any} */ groundAt) => planCheck.buildingOf(parts.parts, place, { groundAt, turn, levels: parts.levels });
+      let building = await measured(own);
+      const plans = [];
+      if (parts.place) for (const d of (o.list || []).filter((x) => x.kind === 'plan' && !x.trashed && x.plan && x.plan.land === 'DE' && x.plan.slag === 'detaljplan').slice(0, MOST_PLANS)) {
+        const { rows } = await planMeter.planOf(d.id);
+        if (germany.under(rows, building.samples || []).length) plans.push({ id: d.id, name: d.name, rows, bauNVO: d.plan.bauNVO || '' });
+      }
+      const terrain = parts.place ? await terrainAt(building, o.list || [], plans) : null;
+      if (terrain) building = await measured(terrain.at);
+      const state = country.state(); const code = state ? state.code : '';
+      let near = o.near || null;
+      if (o.fetch) {
+        const outline = building.outline && building.outline.length >= 4 ? building.outline : building.ring;
+        if (!parts.place || !outline.length || !outline.every((/** @type {number[]} */ p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new Error(t('germany.err.place'));
+        near = boundary.measure(building, await parcels.fetchAround(code, outline));
+      }
+      const plot = o.plot || (near && !near.why ? near.area : null);
+      const got = germany.check(building, { state: code, groundAt: terrain ? terrain.at : own, ground: terrain ? 'terrain' : own ? 'model' : '', plans, boundary: near, plot, side: o.side, zone: /** @type {any} */ (o.zone || '') });
+      return Object.assign(got, { near, terrain: terrain ? terrain.name : '', placed: !!parts.place, building, plans: plans.map((p) => ({ id: p.id, name: p.name, bauNVO: p.bauNVO })), stateName: state ? state.name : '' });
+    }
+
+    const n = (/** @type {any} */ v, /** @type {number} */ most = 2, /** @type {number} */ least = 0) => i18n.formatNumber(v, { maximumFractionDigits: most, minimumFractionDigits: least });
+    /** A span as text; an open one by what is certain. @param {{lo: number, hi: number}|null|undefined} v @param {string} unit @param {number} [most] @param {number} [least] */
+    const span = (v, unit, most = 2, least = 0) => (!v ? t('germany.nothing') : !Number.isFinite(v.hi) ? t('germany.atleast', { value: n(v.lo, most, least) + unit }) : Math.abs(v.hi - v.lo) < 1e-9 ? n(v.lo, most, least) + unit : n(v.lo, most, least) + '–' + n(v.hi, most, least) + unit);
+    const UNIT = { area: ' m²', floor: ' m²', eaves: ' m', top: ' m', length: ' m', inside: ' m', outside: ' m' };
+
+    /** @param {any} ctx @param {any} ds the model dataset */
+    function card(ctx, ds) {
+      const { ui } = ctx; const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'germany-check' });
+      const st = { busy: false, error: '', result: /** @type {any} */ (null) }; const facts = /** @type {{plot: number|null, side: number|null, zone: string}} */ ({ plot: null, side: null, zone: '' });
+      const input = (/** @type {string} */ name) => /** @type {any} */ (h('dm-input', { type: 'number', min: '0', step: 'any', label: t('germany.' + name), help: t('germany.' + name + '.hint'), 'data-germany-field': name }));
+      const zone = /** @type {any} */ (h('dm-select', { label: t('germany.zone'), 'data-germany-field': 'zone' })); zone.options = ['', 'other', 'trade'].map((v) => ({ value: v, label: t('germany.zone.' + (v || 'none')) }));
+      /** @type {Record<string, any>} */ const fields = { plot: input('plot'), side: input('side'), zone };
+      let touched = false;
+      for (const k of Object.keys(fields)) fields[k].addEventListener('change', () => { touched = true; const v = String(fields[k].value || '').trim(); /** @type {any} */ (facts)[k] = k === 'zone' ? v : v === '' || !(Number(v) >= 0) ? null : Number(v); idb.setSetting(KEPT + ds.id, facts).catch((/** @type {any} */ err) => D.log('germany-check', err)); });
+
+      /** @param {boolean} [fetch] */
+      async function press(fetch = false) {
+        if (st.busy) return;
+        const near = st.result && st.result.near && st.result.version === ds.updatedAt ? st.result.near : null; st.busy = true; st.error = ''; st.result = null; draw();
+        try {
+          st.result = Object.assign(await run(ds.id, Object.assign({ fetch, near, list: ctx.store.get().datasets || [] }, facts)), { version: ds.updatedAt });
+          const fails = st.result.findings.filter((/** @type {any} */ f) => f.status === 'fail');
+          for (const p of st.result.plans) checked.keep(ctx.store, st.result.building, { planId: p.id, modelId: ds.id, name: ds.name || '', failed: fails.length > 0, fails: fails.map((/** @type {any} */ f) => t('germany.check.' + f.check) + ' (' + f.rule + ')') });
+          delete st.result.building; memo.keep();
+        } catch (err) { st.error = String((err && /** @type {any} */ (err).message) || err); }
+        st.busy = false; draw();
+      }
+      const badge = (/** @type {string} */ s) => h('dm-badge', { text: t('germany.status.' + s), kind: /** @type {any} */ (BADGE)[s] });
+      const rule = (/** @type {string} */ s) => s.replace(/(§§?) /g, '$1\u00a0');
+      /** @param {any} x */
+      function lineOf(x) {
+        if (x.what === 'facade') {
+          const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + ' m' }) + (x.note ? ' ' + t('germany.facade.' + x.note, { beside: x.extra.beside }) : '');
+          return h('li', { class: 'dm-small', 'data-germany-facade': String(x.extra.bearing), 'data-status': x.status }, badge(x.status), ' ', t('germany.facade', { bearing: x.extra.bearing, height: span(x.value, ' m', 2, 2), needs: span(x.limit, ' m', 2, 2) }) + has);
+        }
+        const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' ? 1 : unit ? 2 : 3);
+        return h('li', { class: 'dm-small', 'data-germany-line': x.what, 'data-status': x.status }, badge(x.status), ' ', t('germany.line.' + x.what, { value, limit: x.limit && x.limit.most !== null && x.limit.most !== undefined ? n(x.limit.most) + unit : '' }), x.text ? [' ', h('q', { lang: 'de', text: x.text })] : null);
+      }
+      /** @param {any} f */
+      const findingOf = (f) => h('div', { class: 'dm-stack-xs', 'data-germany-finding': f.check, 'data-status': f.status },
+        h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('germany.check.' + f.check) + (f.rule ? ' (' + rule(f.rule) + ')' : '') }), badge(f.status)),
+        f.parcels && f.parcels.length ? h('p', { class: 'dm-small', 'data-germany-parcels': '', text: t('germany.parcels', { names: f.parcels.join('; ') }) }) : null,
+        f.lines.length ? h('ul', { class: 'dm-stack-xs' }, f.lines.map(lineOf)) : null,
+        f.assume.length ? h('p', { class: 'dm-help dm-xs', text: f.assume.map((/** @type {string} */ a) => t('germany.assume.' + a, { margin: n(germany.MARGIN) + ' m' })).join(' ') }) : null);
+      /** @param {any} r */
+      function measuresOf(r) {
+        const m = r.measures; const kv = /** @type {any} */ (h('dm-kv', { 'data-germany-measures': '' })); const metres = (/** @type {any} */ v) => (v === null ? t('germany.nothing') : n(v, 2, 2) + ' m');
+        kv.items = [{ label: t('germany.m.area'), value: n(m.area, 1) + ' m²' }, m.storeys ? { label: t('germany.m.storeys'), value: span(m.storeys.count, '', 0) } : null, m.storeys ? { label: t('germany.m.floor'), value: span(m.storeys.area, ' m²', 1) } : null,
+          { label: t('germany.m.eaves'), value: metres(m.eaves) }, { label: t('germany.m.ridge'), value: metres(m.ridge) }, m.plot ? { label: t('germany.m.plot'), value: n(m.plot, 1) + ' m²' } : null, r.terrain ? { label: t('germany.m.terrain'), value: r.terrain } : null].filter(Boolean);
+        return kv;
+      }
+      /** The act's edition and the day it was read, or that the state's act is not at hand. @param {any} r */
+      function basisOf(r) {
+        const set = germany.mapped(r.measures.state) ? rulesets.of('de-he-permit-hbo2025') : null;
+        return h('p', { class: 'dm-help dm-xs', 'data-germany-basis': '', text: (set ? t('germany.basis', { name: set.name, read: set.read }) : t(r.stateName ? 'germany.basis.state' : 'germany.basis.none', { state: r.stateName })) + ' ' + t('germany.support') });
+      }
+      function draw() {
+        const r = st.result; const code = (country.state() || {}).code || '';
+        replace(el, h('h3', { text: t('germany.title') }), h('p', { class: 'dm-help', text: t('germany.help') }), h('div', { class: 'dm-row-wrap' }, Object.values(fields)),
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('germany.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('germany.run.hint'), 'data-germany-run': '', onClick: () => press() }),
+            parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.hint'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),
+          st.error ? h('p', { class: 'dm-error dm-small', 'data-germany-error': '', text: st.error }) : null, consentWay.button(st.error, () => press(true)),
+          r ? measuresOf(r) : null, r && r.measures.storeys && r.measures.storeys.list.length ? h('ul', { class: 'dm-stack-xs' }, r.measures.storeys.list.map((/** @type {any} */ s) => h('li', { class: 'dm-small', 'data-germany-storey': s.name, 'data-state': s.state }, t('germany.storey.' + s.state, { name: s.name, height: n(s.height, 2, 2) + ' m', area: n(s.gross, 1) + ' m²' }) + (s.why ? ' ' + t('germany.storey.why.' + s.why) : '')))) : null,
+          r && !r.plans.length ? h('p', { class: 'dm-small', 'data-germany-noplan': '', text: t(r.placed ? 'germany.noplan' : 'germany.noplace') }) : null, r ? h('div', { class: 'dm-stack-sm' }, r.findings.map(findingOf)) : null, r ? basisOf(r) : null);
+      }
+      draw();
+      const memo = memory.of(el, ds, 'germany-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length }), set: (/** @type {any} */ r) => { if (!st.busy) { st.result = r; draw(); } } });
+      idb.getSetting(KEPT + ds.id, null).then((/** @type {any} */ kept) => { if (!kept || touched) return; for (const k of Object.keys(fields)) { /** @type {any} */ (facts)[k] = kept[k] ?? (k === 'zone' ? '' : null); fields[k].value = kept[k] === null || kept[k] === undefined ? '' : String(kept[k]); } }).catch((/** @type {any} */ err) => D.log('germany-check', err));
+      return el;
+    }
+    return { card, run };
+  });
+})();

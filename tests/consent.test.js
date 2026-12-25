@@ -47,7 +47,7 @@
   test('consent: a purpose is asked once, the answer is remembered when wanted, and a denial raises ConsentError', async (assert) => {
     await withoutOverride(async () => {
       const asked = [];
-      const originalState = await consent.state('stun');
+      const originalState = await D.require('tests/harness').consentKept('stun');
       try {
         await consent.set('stun', null);
         consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return { allow: asked.length === 1, remember: asked.length !== 1 }; });
@@ -71,7 +71,7 @@
 
   test('consent: a one-time yes holds for the errand it was given in, for the same purpose and host only, and ends with it (K41)', async (assert) => {
     await withoutOverride(async () => {
-      const before = await consent.state('opencde'); const asked = []; let allow = true; const need = (host, info) => consent.require('opencde', Object.assign({ host }, info || {}));
+      const before = await D.require('tests/harness').consentKept('opencde'); const asked = []; let allow = true; const need = (host, info) => consent.require('opencde', Object.assign({ host }, info || {}));
       const refused = (p) => p.then(() => '', (e) => e.reason);
       try {
         await consent.set('opencde', null); consent.setAsker(async (_p, info) => { asked.push(info.host); return { allow, remember: false }; });
@@ -89,7 +89,7 @@
         // A no in one errand is not the answer to a press that came after it; another purpose, and a host that content chose, ask as before (J171).
         await consent.set('opencde', null); asked.length = 0; allow = false; let go = () => {}; const long = consent.during(async () => { await refused(need('a.example')); await new Promise((r) => { go = () => r(null); }); }); while (!asked.length) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => setTimeout(r, 10));
         allow = true; await consent.during(async () => { assert.equal(await refused(need('a.example')), '', 'the new press is asked and allowed'); }); assert.equal(asked.length, 2, 'by its own question'); go(); await long;
-        asked.length = 0; const api = await consent.state('api'); await consent.set('api', null);
+        asked.length = 0; const api = await D.require('tests/harness').consentKept('api'); await consent.set('api', null);
         try { await consent.during(async () => { await need('a.example'); await consent.require('api', { host: 'a.example' }); await consent.require('api', { host: 'a.example', perHost: true }); await consent.require('api', { host: 'a.example', perHost: true }); }); } finally { await consent.set('api', api); }
         assert.equal(asked.length, 4, 'the purpose for itself, and each call to a host chosen by content');
         let ran = false; const p = consent.during(() => { ran = true; }); assert.ok(ran, 'the work begins in the click'); await p;
@@ -100,7 +100,7 @@
 
   test('consent: a purpose has one question open at a time; the same question asked again shares its answer, a remembered answer settles the waiting ones, and a one-time yes never covers another host', async (assert) => {
     await withoutOverride(async () => {
-      const originalState = await consent.state('stun');
+      const originalState = await D.require('tests/harness').consentKept('stun');
       const asked = [];
       const answers = [];
       const settle = (p) => p.then(() => 'allowed', (e) => e.name);
@@ -144,7 +144,7 @@
 
   test('consent: one refusal, also a one-time one, refuses the burst of questions waiting behind it with one dialog, a later question is asked, and a question no longer wanted is never shown', async (assert) => {
     await withoutOverride(async () => {
-      const originalState = await consent.state('stun');
+      const originalState = await D.require('tests/harness').consentKept('stun');
       const asked = [];
       const answers = [];
       const settle = (p) => p.then(() => 'allowed', (e) => e.name);
@@ -185,7 +185,7 @@
   /** Run with the purposes' states and their kept hosts put back afterwards. */
   async function keepingHosts(purposes, fn) {
     const saved = [];
-    for (const p of purposes) saved.push([p, await consent.state(p), await consent.hosts(p)]);
+    for (const p of purposes) saved.push([p, await D.require('tests/harness').consentKept(p), await consent.hosts(p)]);
     try { return await fn(); } finally {
       consent.setAsker(null);
       for (const [p, v, list] of saved) {
@@ -376,7 +376,7 @@
       await idb.setSetting('component:' + id, { id, label: 'Test', sha256: digest, size: 6, fetchedAt: new Date().toISOString() });
     };
     return withoutOverride(async () => {
-      const before = await consent.state('components');
+      const before = await D.require('tests/harness').consentKept('components');
       const asked = [];
       let allow = true;
       try {
@@ -425,7 +425,7 @@
     const evil = good.slice();
     evil[size - 1] ^= 0xff;
     return withoutOverride(async () => {
-      const before = await consent.state('components');
+      const before = await D.require('tests/harness').consentKept('components');
       const asked = [];
       let fetched = 0;
       const fetcher = () => { fetched++; return response(good.slice()); };

@@ -35,7 +35,7 @@
   async function withAsker(asker, fn) {
     const consent = D.require('platform/consent');
     return withoutOverride(async () => {
-      const before = { components: await consent.state('components'), python: await consent.state('python') };
+      const before = { components: await D.require('tests/harness').consentKept('components'), python: await D.require('tests/harness').consentKept('python') };
       const hosts = await consent.hosts('python');
       try {
         for (const p of Object.keys(before)) await consent.set(p, null);

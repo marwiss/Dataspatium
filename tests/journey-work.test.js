@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('maps.overlays', 'ai.section', 'plan.textScale');
   const { test } = D.require('tests/harness');
   const { waitFor, wait } = D.require('tests/person');
   const { V, calm, walk, end } = D.require('tests/walk');

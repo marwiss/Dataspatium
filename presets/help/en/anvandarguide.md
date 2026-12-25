@@ -381,7 +381,7 @@ The whole handbook is in the app: the **?** button at the top right, the **F1** 
 command palette opens it at the chapter of the mode you are in. The contents are on the left, above them a search
 field that searches every section, and links between the documents are followed inside the handbook. Dialogs with a
 **?** button open the right section directly. The handbook follows the app's language and needs no network; at the
-bottom are the version, *Check for updates* and the link to the documentation on GitHub.
+bottom are the version, *Check for updates*, *Give feedback* (see [testa.md](testa.md#give-feedback)) and the link to the documentation on GitHub.
 
 ## Keyboard
 
@@ -458,5 +458,5 @@ or section. Existing translations remain.
 ## When something goes wrong
 
 Read the log at the bottom: errors you can fix are described in your language with suggestions. If R hangs, use
-*Restart R*; the datasets are not affected. Take a backup before clearing browser data. Bugs are reported as issues
-on GitHub, see [licenser.md](licenser.md).
+*Restart R*; the datasets are not affected. Take a backup before clearing browser data. Tell us about
+a fault with *Give feedback* at the bottom of the help, see [testa.md](testa.md#give-feedback).

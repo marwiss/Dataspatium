@@ -5,7 +5,7 @@ must be in both src/ui/i18n/sv.js and en.js, else the person reads the key itsel
 
 A key put together from parts (t('a.' + b), t(`a.${b}`)) is read only as far as it is written: some key must begin so. Both keys of
 a choice (t(x ? 'a' : 'b')) are read. A key that only a condition on i18n.has guards may be missing: such a call stands on a line
-with has('<the key>').
+with has('<the key>'). The words that Lämna förslag gives the form on GitHub must be the form's own.
 
 Usage: python -I tools/check_texts.py [repository root]
 """
@@ -94,10 +94,24 @@ def asked(argument: str) -> list:
     return [(key, len(head) == 1 and m.group(4) != "${")] if key else []
 
 
+def form(root: Path) -> list:
+    """What Lämna förslag (src/ui/help/feedback.js) fills in that the form on GitHub does not know: it says nothing of a wrong name."""
+    page = root / ".github/ISSUE_TEMPLATE/feedback.yml"
+    if not page.exists():
+        return []
+    yml = page.read_text(encoding="utf-8")
+    code = (root / "src/ui/help/feedback.js").read_text(encoding="utf-8")
+    ids = set(re.findall(r"(?m)^\s+id: (\w+)\s*$", yml))
+    choices = re.findall(r"(?m)^\s+- (.+?)\s*$", yml[yml.index("id: kind"):].split("validations:")[0])
+    kinds = re.findall(r"'([^']+)'", re.search(r"KINDS = \{(.*?)\}", code).group(1))
+    bad = [] if kinds == choices else [f"feedback.js KINDS {kinds} are not the choices of feedback.yml {choices}"]
+    return bad + [f"feedback.yml has no field {x}" for x in ("kind", "version", "description") if x not in ids]
+
+
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     words = {lang: keys(root / f"src/ui/i18n/{lang}.js") for lang in ("sv", "en")}
-    calls, bad = 0, []
+    calls, bad = 0, form(root)
     for path in sorted((root / "src").rglob("*.js")):
         if "i18n" in path.parts and path.name != "i18n.js":
             continue

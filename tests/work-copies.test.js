@@ -449,7 +449,7 @@
 
   test('work copies: no empty sign-in window opens over the question about another host (P-996)', async (assert) => {
     const work2 = D.require('ui/datasets/work-copies'); const answers = D.require('api/families/opencde-answers');
-    const own = { id: connector.id, get: connectors.get }; const real = { login: opencde.login, redirectUri: opencde.redirectUri }; const open = window.open; const opened = []; const windows = []; const state = await consent.state('opencde');
+    const own = { id: connector.id, get: connectors.get }; const real = { login: opencde.login, redirectUri: opencde.redirectUri }; const open = window.open; const opened = []; const windows = []; const state = await D.require('tests/harness').consentKept('opencde');
     const other = Object.assign({}, connector, { auth: Object.assign({}, connector.auth, { type: 'oauth2', authUrl: 'https://login-work.example/auth', tokenUrl: 'https://login-work.example/token' }) });
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); let source = other;
     try {

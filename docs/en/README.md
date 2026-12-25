@@ -37,7 +37,7 @@ your own computer, and the app asks before it uses the internet.
 
 | | |
 |---|---|
-| **Building models** | View, draw and change IFC, in 3D and in plan. Check against the IFC standard and IDS, find clashes and compare versions. |
+| **Building models** | View, draw and change IFC, in 3D and in plan. Check against the IFC standards and IDS, find clashes and compare versions. |
 | **Plans and maps** | Draw and review Swedish detailed and comprehensive plans, and put open geodata on the map. |
 | **Data and analysis** | Bring in files and open statistics, clean and join with buttons, or write R, Python and SQL. |
 | **Results** | Make charts, maps, drawings and reports in open formats, and share them once personal data has been reviewed. |

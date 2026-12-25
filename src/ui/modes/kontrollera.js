@@ -35,7 +35,7 @@
      * default package's cards it hides and says where the package is chosen (ui/settings/country).
      */
     const NATIONAL = { 'card:basics': 'kontrollera.basics', 'card:permit-review': 'permitreview.title',
-      'card:plan-check': 'plancheck.title', 'card:site-trial': 'sitetrial.title', 'card:permit': 'permit.title', 'card:norway-check': 'norway.title', 'card:floor-area-dk': 'floorarea.title.dk', 'card:floor-area-fi': 'floorarea.title.fi', 'card:floor-area-ax': 'floorarea.title.ax', 'card:floor-area-fo': 'floorarea.title.fo', 'card:floor-area-gl': 'floorarea.title.gl', 'card:as-built': 'asbuilt.title', 'card:ventilation': 'ovk.title', 'card:bridge-list': 'bridgelist.title' };
+      'card:plan-check': 'plancheck.title', 'card:site-trial': 'sitetrial.title', 'card:permit': 'permit.title', 'card:norway-check': 'norway.title', 'card:germany-check': 'germany.title', 'card:floor-area-dk': 'floorarea.title.dk', 'card:floor-area-fi': 'floorarea.title.fi', 'card:floor-area-ax': 'floorarea.title.ax', 'card:floor-area-fo': 'floorarea.title.fo', 'card:floor-area-gl': 'floorarea.title.gl', 'card:as-built': 'asbuilt.title', 'card:ventilation': 'ovk.title', 'card:bridge-list': 'bridgelist.title' };
     /** A national card when the package in effect shows it. @param {string} entry @param {() => HTMLElement} make */
     const national = (entry, make) => (country.shows(entry) ? make() : null);
     /** The check of a base map before a detailed plan (P-1052), which shows itself for a dataset with geometry. */
@@ -693,6 +693,7 @@
           { id: 'control-plan', group: 'law', title: 'controlplan.title', wide: true, help: 'controlplan.help', make: () => controlPlan.card(ctx, ds) },
           { id: 'as-built', group: 'law', title: 'asbuilt.title', run: true, make: () => asBuiltCard.card(ctx, ds) },
           { id: 'norway-check', group: 'law', title: 'norway.title', run: true, make: () => norwayCard.card(ctx, ds) },
+          { id: 'germany-check', group: 'law', title: 'germany.title', run: true, make: lazy('ui/kinds/germany-check-card', (m) => m.card(ctx, ds)) },
           ...['dk', 'fi', 'ax', 'fo', 'gl'].map((c) => ({ id: 'floor-area-' + c, group: 'law', title: 'floorarea.title.' + c, make: lazy('ui/kinds/floor-area-card', (m) => m.card(ctx, ds, c.toUpperCase())) })),
           { id: 'bridge-list', group: 'law', title: 'bridgelist.title', wide: true, help: 'bridgelist.help', make: lazy('ui/kinds/bridge-list-card', (m) => m.create(ctx, ds)) },
           { id: 'compare', group: 'versions', title: 'compare.title', wide: true, help: 'compare.button.hint', make: () => { compare = compareModule.create(ctx, ds, { open: showCompared }); return compare; } },

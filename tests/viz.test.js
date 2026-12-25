@@ -354,7 +354,7 @@
     const el = document.createElement('div');
     holder.appendChild(el); document.body.appendChild(holder);
     return withoutOverride(async () => {
-      const saved = { basemaps: await consent.state('basemaps'), url: await consent.state('url') };
+      const saved = { basemaps: await D.require('tests/harness').consentKept('basemaps'), url: await D.require('tests/harness').consentKept('url') };
       const asked = [];
       let allow = (_purpose) => true;
       try {
@@ -435,7 +435,7 @@
     const plotly = D.require('viz/plotly');
     const consent = D.require('platform/consent');
     return withoutOverride(async () => {
-      const before = await consent.state('url');
+      const before = await D.require('tests/harness').consentKept('url');
       const asked = [];
       try {
         await consent.set('url', null);
@@ -460,7 +460,7 @@
     const consent = D.require('platform/consent');
     return withoutOverride(async () => {
       const saved = [];
-      for (const p of ['basemaps', 'url']) { saved.push([p, await consent.state(p), await consent.hosts(p)]); await consent.set(p, null); for (const x of await consent.hosts(p)) await consent.setHost(p, x.host, null); }
+      for (const p of ['basemaps', 'url']) { saved.push([p, await D.require('tests/harness').consentKept(p), await consent.hosts(p)]); await consent.set(p, null); for (const x of await consent.hosts(p)) await consent.setHost(p, x.host, null); }
       try { return await fn(consent); } finally {
         consent.setAsker(null);
         for (const [p, v, list] of saved) {

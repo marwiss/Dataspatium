@@ -53,7 +53,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     await consent.set('basemaps', null);
     const asked = [];
     consent.setAsker(async (purpose, info) => { asked.push(Object.assign({ purpose }, info, { openView: undefined })); return answer; }); // the map's element cannot be written as JSON

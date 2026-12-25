@@ -334,5 +334,5 @@ Yes. The app chooses the newest version the server offers and does without the F
 
 ## Can't find the answer here?
 
-Read [anvandarguide.md](anvandarguide.md) or open an issue on GitHub (see
-[licenser.md](licenser.md)).
+Read [anvandarguide.md](anvandarguide.md) or ask with *Give feedback* at the bottom of the help (see
+[testa.md](testa.md#give-feedback)).

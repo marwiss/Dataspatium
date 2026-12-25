@@ -102,7 +102,7 @@
     const USES = {
       'line-check': ['road'], cant: ['rail'],
       'plan-check': ['permit', 'area'], 'permit-review': ['permit'], 'site-trial': ['permit', 'area'], permit: ['application'], rules: ['access', 'safety', 'fire'], 'control-plan': ['control'],
-      'norway-check': ['permit'], 'floor-area-dk': ['area'], 'floor-area-fi': ['area'], 'floor-area-ax': ['area'], 'floor-area-fo': ['area'], 'floor-area-gl': ['area'], design: ['guard', 'safety'], areas: ['area'], climate: ['climate'], inventory: ['waste'], energy: ['energy'],
+      'norway-check': ['permit'], 'germany-check': ['permit', 'area'], 'floor-area-dk': ['area'], 'floor-area-fi': ['area'], 'floor-area-ax': ['area'], 'floor-area-fo': ['area'], 'floor-area-gl': ['area'], design: ['guard', 'safety'], areas: ['area'], climate: ['climate'], inventory: ['waste'], energy: ['energy'],
     };
     /**
      * What a result rests on, small enough to be kept with it: the set and the person's own figures per subject.
