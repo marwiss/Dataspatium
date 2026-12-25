@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.115.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.116.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -154,6 +154,8 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_wall_framing`](#createwallframing) | The studs, plates, headers and trimmers of a wall, as an assembly. | creates | one |
 | [`layers_to_parts`](#layerstoparts) | Walls of layers built up in studs, insulation, sheets and what else each layer is. | changes | – |
 | [`parts_to_layers`](#partstolayers) | Walls built up in parts taken back to one body of layers. | changes | – |
+| [`fill_to_parts`](#filltoparts) | A plain door or window type divided into frame, leaf or sash, glass and handle. | changes | – |
+| [`parts_to_fill`](#partstofill) | A door or window type that is divided into parts drawn as one body again. | changes | – |
 | [`create_reinforcing_bar`](#createreinforcingbar) | A reinforcing bar bent along a path, one or several at a spacing. | creates | one |
 | [`create_stirrups`](#createstirrups) | Closed stirrups at a spacing along a beam or a column. | creates | one |
 | [`create_alignment`](#createalignment) | Make the line of a road or a railway from its design parameters. | creates | one |
@@ -428,9 +430,9 @@ Limits: `max_ids` 500, `text_length` 200 characters.
 
 Approve or release objects under a name, such as a control area released for construction, with a status, level and date.
 
-Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. requested_by and given_by (catalogue 1.74.0) are the organisations that ask for the approval and give it (RequestingApproval and GivingApproval; in IFC2X3 an IfcApprovalActorRelationship with that role), by name, the model's or new ones; null keeps, and an empty text takes one off. requested_by_person and given_by_person (catalogue 1.83.0), each {given_name, family_name} with at least one of them, are the person at that organisation (IfcPersonAndOrganization) or, without one, the person alone (IfcPerson); null keeps the one there unless the organisation becomes another, and {} takes the person off. A person is written only when the user typed one in a form of their own, never by an AI: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names.
+Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. requested_by and given_by (catalogue 1.74.0) are the organisations that ask for the approval and give it (RequestingApproval and GivingApproval; in IFC2X3 an IfcApprovalActorRelationship with that role), by name, the model's or new ones; null keeps, and an empty text takes one off. requested_by_person and given_by_person (catalogue 1.83.0), each {given_name, family_name} with at least one of them, are the person at that organisation (IfcPersonAndOrganization) or, without one, the person alone (IfcPerson); null keeps the one there unless the organisation becomes another, and {} takes the person off. A person is written only when the user typed one in a form of their own, never by an AI: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names. objective (its name, id or ref) ties the approval to the requirement it answers, by an IfcResourceApprovalRelationship, and metric (its name, or its id where several have the name) to one of its metrics, so that each aspect of a requirement can be judged by itself: give each requirement, aspect and object an approval of its own, with an identifier of its own. null keeps what it is tied to and an empty objective unties it. IFC2X3 has no such relationship and refuses them.
 
-Arguments: `name` (text), `identifier` (text | null), `status` (text | null), `level` (text | null), `description` (text | null), `date` (text | null), `requested_by` (text | null), `given_by` (text | null), `ids` (list of whole number | text), `remove` (true or false | null).
+Arguments: `name` (text), `identifier` (text | null), `status` (text | null), `level` (text | null), `description` (text | null), `date` (text | null), `requested_by` (text | null), `given_by` (text | null), `objective` (whole number | text | null), `metric` (whole number | text | null), `ids` (list of whole number | text), `remove` (true or false | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 
@@ -1609,6 +1611,22 @@ Walls built up in parts taken back to one body of layers.
 Take walls that layers_to_parts built up back to one body with the layers of their type: the same body, layer set usage, openings and quantities as before, with the wall's GlobalId all the way. The parts that lie within the wall are deleted, and others, such as a shelf or a cladding outside it, stay parts of it. What the layers cannot say is refused first, by name: parts with properties, classification, documents, tasks, a type or parts of their own, a part that is none of the wall's layers, another material than the layer's, and a frame or sheets that no longer stand as the rules laid them. With lose true, which the person agrees to, that is lost, and a note says what. What the studs were of is only noted. Refused too when the type has no layers or they are of another thickness than the wall. All walls are checked before one is changed.
 
 Arguments: `ids` (list of whole number | text), `lose` (true or false | null).
+
+## fill_to_parts
+
+A plain door or window type divided into frame, leaf or sash, glass and handle.
+
+Divide a door or window type (type: its GlobalId, id or ref) that define_type drew as one body into parts, for when the leaf, the glass or the handle needs a type, a material or a shape of its own: a door's frame, leaf, handle and threshold, or a window's frame, sash and glass. Each becomes a type of its own, drawn from its own corner so that it can be used elsewhere, and a part of the type; every door or window of the type gets its parts and keeps its GlobalId, opening, properties and colours. A part takes the material the type has for it: a constituent of its name (Lining, Framing, Glazing), or the type's one material for all but the glass and the handle. The type keeps its operation or partitioning and its lining's properties, and parts_to_fill draws it as one body again. Refused with the reason: IFC2X3, more than one leaf or pane, a sliding or folding door, a transom or casings, a body that is not as its properties say, and a type or occurrence with other shapes.
+
+Arguments: `type` (whole number | text).
+
+## parts_to_fill
+
+A door or window type that is divided into parts drawn as one body again.
+
+Draw a door or window type that fill_to_parts divided (type: its GlobalId, id or ref) as one body again, by its operation or partitioning and its lining's properties, and so all its doors or windows, which keep their GlobalIds; the parts and their types go, but a type that is used elsewhere or has something of its own stays. What the one form cannot say is refused first, by name: a part of the type that is changed, added or gone, a part of another material, and a part of a door or window that stands elsewhere, is of another type or has properties, a task or anything else of its own. With lose true, which the person agrees to, that is lost, and a note says what. A part that only one door or window has, and that the type has not, stays its part.
+
+Arguments: `type` (whole number | text), `lose` (true or false | null).
 
 ## create_reinforcing_bar
 

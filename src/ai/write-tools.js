@@ -3017,6 +3017,10 @@
           if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD, or null');
           if (a.remove !== undefined && a.remove !== null && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
           const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: opt('description'), date, ids: idList(cs, a.ids) };
+          if (given(a.identifier) && String(a.identifier).trim().length > TEXT) throw new Error(`identifier has at most ${TEXT} characters, as the approval is found by it`);
+          // The requirement it answers, and one of its metrics (catalogue 1.116.0); an empty objective unties it.
+          for (const key of ['objective', 'metric']) if (typeof a[key] === 'string' && (a[key].trim() || key === 'objective')) op[key] = a[key].trim().slice(0, TEXT); else if (Number.isInteger(a[key]) && a[key] > 0) op[key] = a[key];
+          if (op.metric !== undefined && !op.objective) throw new Error("metric names one of an objective's metrics: give the objective too");
           for (const key of ['requested_by', 'given_by']) if (typeof a[key] === 'string') op[key] = a[key].trim().slice(0, TEXT);  // organisations; an empty text takes one off (core 1.85.0)
           // The person of a role, only as somebody wrote it (B-310); an empty object takes one off.
           for (const key of ['requested_by_person', 'given_by_person']) if (given(a[key])) {
@@ -4034,7 +4038,8 @@
         case 'set_approval': return op.remove ? t('ai.change.set_approval.remove', { ids: idsText(op.ids), name: op.name })
           // A name that says the status and the day itself, as Ej verifierat 2026-12-23, is not told twice.
           : t(op.status && String(op.name).startsWith(op.status) ? 'ai.change.set_approval.marked' : op.status ? 'ai.change.set_approval.status' : 'ai.change.set_approval', { ids: idsText(op.ids), name: op.name, status: op.status }) + [op.level, String(op.name).includes(op.date) ? null : op.date].filter(Boolean).map((x) => `, ${x}`).join('')
-          + ['requested_by', 'given_by'].map((k) => { const p = op[k + '_person']; const named = p && (p.given_name || p.family_name) ? t('ai.change.set_approval.person') : ''; const said = [op[k], named].filter(Boolean).join(', '); return said ? t('ai.change.set_approval.' + k, { name: said }) : ''; }).join('');
+          + ['requested_by', 'given_by'].map((k) => { const p = op[k + '_person']; const named = p && (p.given_name || p.family_name) ? t('ai.change.set_approval.person') : ''; const said = [op[k], named].filter(Boolean).join(', '); return said ? t('ai.change.set_approval.' + k, { name: said }) : ''; }).join('')
+          + (op.objective === '' ? t('ai.change.set_approval.untied') : op.objective ? t('ai.change.set_approval.objective', { name: [op.objective, op.metric].filter(Boolean).join(' / ') }) : '');
         case 'append_type': return t('ai.change.append_type', { type: op.type, library: libraryName(op.library) });
         case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
         case 'edit_type': {

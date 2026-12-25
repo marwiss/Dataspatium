@@ -222,6 +222,8 @@ SV = {
     "update_type_from_element": "Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa, eller ger en typ utan form ett objekts form.",
     "create_type": "Skapar en typ som bara har namn och klass och får sin form senare.",
     "move_origin": "Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen.",
+    "fill_to_parts": "Delar upp en dörrtyps eller fönstertyps form i karm, blad eller båge, glas, handtag och tröskel.",
+    "parts_to_fill": "Ritar en dörrtyp eller fönstertyp av delar som en enda form igen.",
     "layers_to_parts": "Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.",
     "parts_to_layers": "Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.",
     "create_reinforcing_bar": "Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd.",

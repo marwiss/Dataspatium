@@ -3407,7 +3407,7 @@
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^IfcWall/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3427,6 +3427,16 @@
           const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
           if (!(await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, read: () => D.require('data/ifc-ops').typeFollowOf(of, ref, steps) })) || !ds || ds.id !== of) return;
           const done = await toolAdd('update_type_from_element', { id: ref }); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
+        })());
+      }
+      /** Dela upp i delar on a door or window type, or Rita som en form on one made of parts (P-2641): what follows is told, and then it is a step. @param {number} id @param {string} name @param {boolean} back @returns {(() => void)|null} */
+      function splitTypeOf(id, name, back) {
+        const fills = D.require('ui/bearbeta/fill-parts'); const tool = back ? 'parts_to_fill' : 'fill_to_parts'; const ref = stepName(id);
+        if (!ds || ref === null || !fills.takes((structureNodes[id] || {}).c) || !D.has('ai/write-tools') || !D.require('ai/write-tools').has(tool)) return null; const of = ds.id;
+        return () => quietly((async () => {
+          const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
+          const said = await fills.ask({ name, back, pending: steps.length > 0, read: () => D.require('data/ifc-ops').fillSplitOf(of, ref, steps) }); if (!said || !ds || ds.id !== of) return;
+          const done = await toolAdd(tool, Object.assign({ type: ref }, said.lose ? { lose: true } : {})); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
         })());
       }
       /** Placera on a type of the model or the change set (P-2635): back in the model, with the tool that sets it out. @param {number} id @returns {(() => void)|null} */

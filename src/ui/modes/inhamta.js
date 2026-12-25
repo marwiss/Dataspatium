@@ -1047,7 +1047,7 @@
       /** Progress of a collection import: file by file, and page by page inside a PDF. */
       function progressNode() {
         const p = wiz.progress;
-        if (p && p.step === 'upgrade') return D.require('ui/import/model-intake-form').upgrading(p.stop);
+        if (p && p.step === 'upgrade') return D.require('ui/import/model-intake-form').upgrading(p.stop, undefined, p.along);
         if (p && p.step === 'repair') return h('dm-progress', { indeterminate: true, label: t('intake.progress.' + p.step) });
         if (!p || p.total === undefined) return h('dm-progress', { indeterminate: true, label: t('import.running') });
         const pct = Math.round(((p.index || 0) + (p.pages ? Math.min(1, (p.page || 0) / p.pages) : 0)) / Math.max(1, p.total) * 100);

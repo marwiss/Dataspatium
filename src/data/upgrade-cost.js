@@ -62,6 +62,26 @@
       if (e.full) out.push({ kind: 'warn', text: D.t('upgrade.full') });
       return out;
     }
-    return { KEY, COST, learn, expected, time, words };
+    /**
+     * How far a rewriting has come, for the bar that shows it: `tell` takes {done, total} from Python, `bar` gives an element that follows,
+     * drawn anew where the form is. Without a word from Python, and while the file is written at the end, the bar only moves.
+     * @returns {{tell: (info: {done: number, total: number}) => void, bar: (label: string) => HTMLElement}}
+     */
+    function follow() {
+      let at = /** @type {{done: number, total: number}|null} */ (null); let show = () => {};
+      return {
+        tell(info) { at = info; show(); },
+        bar(label) {
+          const { h } = D.require('ui/base'); const bar = h('dm-progress', { indeterminate: true, label }); const line = h('p', { class: 'dm-help dm-small', 'data-upgrade-progress': '', text: label });
+          show = () => {
+            if (!at) return; const share = Math.min(100, Math.floor((at.done / at.total) * 100)); const last = at.done >= at.total;
+            bar.toggleAttribute('indeterminate', last); bar.setAttribute('value', String(share)); line.textContent = last ? D.t('upgrade.writing') : D.t('upgrade.share', { what: label, n: share });
+          };
+          show();
+          return h('div', { class: 'dm-stack-xs' }, bar, line);
+        },
+      };
+    }
+    return { KEY, COST, learn, expected, time, words, follow };
   });
 })();
