@@ -116,7 +116,7 @@ Adresserna börjar med en fast commit:
 - Simple-Scene: `https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20(IFC%204.3%20ADD2)/Simple-Scene/`
 - Community: `https://media.githubusercontent.com/media/buildingsmart-community/Community-Sample-Test-Files/9246c02f479e39f928ce11545f89c9b53023a932/` (Git LFS)
 - IfcOpenHouse: `https://raw.githubusercontent.com/cvillagrasa/IfcOpenHouse/de9f2b725ed4b804e9c6ecab87d2b88a2ea0f2fd/`
-- Dataspatiums spegel: `https://raw.githubusercontent.com/marwiss/dataspatium-exempelmodeller/ff8e7f4a402c0a82208b8dc504b246ecb93745b9/`
+- Dataspatiums spegel: `https://raw.githubusercontent.com/marwiss/IFC-Examples/ff8e7f4a402c0a82208b8dc504b246ecb93745b9/`
 
 Alla fyra svarar med `Access-Control-Allow-Origin: *`, också för `Origin: null` (file://).
 

@@ -19,9 +19,9 @@
     /**
      * @param {any} ctx shell context @param {any} ds the chosen model dataset
      * @param {{name: string, key: string, icon: string, run: (id: string) => Promise<any>, summary: (r: any) => string,
-     *   detail?: (check: any, example: any) => string, options?: () => any, note?: (r: any) => any, fix?: (check: any) => string, rows?: (check: any) => any, restored?: (r: any) => void, parts?: Array<{id: string, title: string, has: (check: any) => boolean}>}} o `parts`: headings the found checks stand under; `name`: the card's name, also in
+     *   detail?: (check: any, example: any) => string, options?: () => any, note?: (r: any) => any, fix?: (check: any) => string, rows?: (check: any) => any, restored?: (r: any) => void, table?: (r: any) => {columns: any[], rows: any[][], description: string}, parts?: Array<{id: string, title: string, has: (check: any) => boolean}>}} o `parts`: headings the found checks stand under; `name`: the card's name, also in
      *   its data attributes; `key`: the prefix of its texts; `detail`: what the check found in words; `options`: the person's choices,
-     *   `note`: what follows the list; `fix`: a check's advice when not the text's own, `rows`: what stands under its examples (P-300); `restored`: told of a kept answer before it is shown (ui/kinds/check-memory); the counts are kept with the model's latest results under `name`
+     *   `note`: what follows the list; `fix`: a check's advice when not the text's own, `rows`: what stands under its examples (P-300); `restored`: told of a kept answer before it is shown (ui/kinds/check-memory); `table`: its findings as a table, which a button saves as a dataset; the counts are kept with the model's latest results under `name`
      * @returns {{el: HTMLElement, state: any, run: () => Promise<void>}}
      */
     function create(ctx, ds, o) {
@@ -44,6 +44,15 @@
           shell.log(s.error, 'error');
         }
         s.busy = false; draw();
+      }
+      /** The findings as a dataset of their own, under a name the person gives. */
+      async function save() {
+        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t(o.key + '.title')}` }); if (!name) return;
+        try {
+          const made = o.table(s.result); const meta = await D.require('data/datasets').create({ name, ...made, source: { kind: 'derived', from: ds.id } });
+          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok');
+          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
+        } catch (err) { D.require('ui/overlays').failed(shell, err); }
       }
       async function mark(c) {
         const where = health.whereOf(c);
@@ -87,6 +96,7 @@
             shown.length || r.checks.some((c) => c.status === 'unread') ? null : !triedOf(r).tried ? h('dm-badge', { text: t('modelquality.state.empty') }) : h('dm-badge', { kind: 'ok', text: t('modelhealth.none') })) : null,
           o.parts ? o.parts.flatMap((p) => { const own = shown.filter(p.has); return own.length ? [h('h4', { ...at('part', p.id), text: p.title }), ...own.map(found)] : []; }) : shown.map(found),
           passed.length ? h('p', { class: 'dm-help dm-xs', ...at('passed', passed.map((c) => c.id).join(',')), text: t('modelhealth.passed', { list: passed.map((c) => `${word(c.id)} (${c.id})`).join(' · ') }) }) : null,
+          r && o.table && shown.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', title: t('checklist.table.hint'), ...at('table'), onClick: save })) : null,
           r && o.note ? o.note(r) : null);
       }
       draw();

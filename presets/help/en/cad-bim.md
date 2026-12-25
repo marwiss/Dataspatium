@@ -522,8 +522,8 @@ in the browser, is fetched the first time it is used (about 13 MB, after your co
 browser. Nothing is sent anywhere; the model does not leave the computer.
 
 The change sets (from the AI panel and the tools under *Modellera*), the model's topology and the guard of the STEP ids are carried
-out by a shared core, [ifc-model-ops](https://github.com/marwiss/ifc-model-ops), which Dataregium builds on as well: the same steps
-give the same model in the app and on the server. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, licensed under
+out by a shared core, [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), which Dataregium builds on as well: the same steps
+give the same model in the app and on the server. Uses ifc-model-ops, <https://github.com/marwiss/IFC-Model-Ops>, licensed under
 AGPL-3.0-or-later (see *Licences*).
 
 **In Analyse, the Quantities tab**, an IFC model has five more tools:

@@ -2,7 +2,7 @@ ifc-model-ops's core in Dataspatium
 ===================================
 
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
-(https://github.com/marwiss/ifc-model-ops), copied unchanged, byte for byte:
+(https://github.com/marwiss/IFC-Model-Ops), copied unchanged, byte for byte:
 
   commit   bf74d90ca3ea07491d371b28a2c04320459c9fb1 (tagged v1.143.0)
   version  1.143.0 (__version__), the catalogue model-ops.json 1.119.0
@@ -14,7 +14,7 @@ under section 7, and its copyright holder lets Dataspatium use its copy under Da
 repository root); the AGPL does not apply to it. It is not third-party code. The attribution the additional terms ask for applies
 to Dataspatium as well, and the app shows it on its licence page (docs/sv/licenser.md and docs/en/licenser.md):
 
-  Uses ifc-model-ops, https://github.com/marwiss/ifc-model-ops, licensed under AGPL-3.0-or-later.
+  Uses ifc-model-ops, https://github.com/marwiss/IFC-Model-Ops, licensed under AGPL-3.0-or-later.
 
 The file is never edited here. To take a newer version, run the tool that copies the files out of the repository at a commit or a
 tag and updates every place that names them (this file, src/data/python-bridge.js CORE, the tests and the licence page):

@@ -2,7 +2,7 @@ IFC Three-Way Merge's script in Dataspatium
 ===========================================
 
 ifc3way.js in this folder is the file src/ifc3way.js of the IFC Three-Way Merge repository
-(github.com/marwiss/ifc-three-way-merge, formerly IfcMerge), copied unchanged, byte for byte:
+(github.com/marwiss/IFC-3Way-Merge, formerly IfcMerge), copied unchanged, byte for byte:
 
   commit   54fc4296d8e818c2fb0f0a85f90195aaafd0cc9c (tag v0.8.1)
   version  0.8.1 (Ifc3Way.version)
