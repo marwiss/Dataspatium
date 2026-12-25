@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
-      commit: '9d82245936eb9af033091b707ae4c84f825b888d', sha256: 'bb7c5922993c01b9c7252f7d1ff5ac8a44c5c17bc9f49b724d42f91812ee33d5', version: '1.138.0',
+      commit: '84676a3bda1fd95835113566c73c316e3aec1436', sha256: '61ada430b67418cbbc4e6ae9ab698e5cf5703ef0a0f2721848ddff4c82d9d8a1', version: '1.140.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -525,12 +525,7 @@
           if (options.written) wheel.written = options.written;
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
           const libPaths = [];
-          for (const [i, lib] of (options.libraries || []).entries()) {
-            const path = `/data/step/library-${i}.in`;
-            await this.engine.writeFile(path, lib.bytes);
-            libPaths.push(path, `/data/step/library-${i}.ifc`);  // the wheel's copy of its IFC file (_ifc_libraries)
-            wheel.libraries = Object.assign(wheel.libraries || {}, { [String(lib.key)]: { path, name: lib.name || null, uri: lib.uri || null, version: lib.version || null, date: lib.date || null } });
-          }
+          if ((options.libraries || []).length) wheel.libraries = await this.giveLibraries(options.libraries, libPaths);
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
@@ -595,9 +590,41 @@
         });
       }
 
+      /** Libraries of types put where the wheel opens them (`_ifc_libraries`), each an IFC file; their paths go in `paths`, to be removed after. @param {any[]} libraries @param {string[]} paths */
+      async giveLibraries(libraries, paths) {
+        const out = /** @type {Record<string, any>} */ ({});
+        for (const [i, lib] of libraries.entries()) {
+          const path = `/data/step/library-${i}.in`; await this.engine.writeFile(path, lib.bytes);
+          paths.push(path, `/data/step/library-${i}.ifc`);  // the wheel's copy of its IFC file
+          out[String(lib.key)] = { path, name: lib.name || null, uri: lib.uri || null, version: lib.version || null, date: lib.date || null, terms: lib.terms || null };
+        }
+        return out;
+      }
+
+      /**
+       * What making a type as its library's is would do (P-2640; the wheel's `_ifc_library_update_file`): the core's facts, or {refused, step?}.
+       * Read-only. @param {any} bytes the model as `give` takes it @param {{id: number|string, library: string, steps: any[]}} given
+       * @param {any[]} libraries data/type-library forChanges' @returns {Promise<any>}
+       */
+      async runIfcLibraryUpdate(bytes, given, libraries) {
+        return this.ifcJob(async () => {
+          const paths = /** @type {string[]} */ ([]);
+          await this.give(MODEL, bytes);
+          try {
+            const all = Object.assign({}, given, { libraries: await this.giveLibraries(libraries, paths) });
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson(`_dataspatium._ifc_library_update_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(all))}, "/data/step/update.json")`);
+          } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/update-in.ifc', '/data/step/update.json', ...paths]) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
       /**
        * What making a type of parts like one of its occurrences would do (P-2636; the wheel's `_ifc_type_follow_file`): the core's facts, or
-       * {refused, step?}. Read-only. @param {any} bytes the model as `give` takes it @param {{id: number|string, steps: any[], fill?: boolean}} given fill: of a door or window type divided into parts, or drawn as one again @returns {Promise<any>}
+       * {refused, step?}; with ask 'origin' what moving its origin would do (P-2707); with fill that of a door or window type divided into parts, or drawn as one again. Read-only. @param {any} bytes the model as `give` takes it
+       * @param {{id: number|string, steps: any[], type?: number|string|null, fill?: boolean, ask?: string, share?: number[], x_axis?: number[]|null}} given @returns {Promise<any>}
        */
       async runIfcTypeFollow(bytes, given) {
         return this.ifcJob(async () => {

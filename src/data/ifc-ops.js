@@ -340,12 +340,34 @@
     /**
      * What update_type_from_element would do with an occurrence, with the steps that wait counted in (python/ `_ifc_type_follow_file`):
      * {type, occurrences, follow, moved, retyped, removed, added, kept, untied}, or {refused, step?}. Python starts as for basicsOf; the dataset is untouched.
-     * @param {string} datasetId @param {number|string} id @param {any[]} steps the change set's, as the core takes them @returns {Promise<any>}
+     * @param {string} datasetId @param {number|string} id @param {any[]} steps the change set's, as the core takes them
+     * @param {number|string|null} [type] a type without a form, which gets the element's @returns {Promise<any>}
      */
-    async function typeFollowOf(datasetId, id, steps) {
+    async function typeFollowOf(datasetId, id, steps, type = null) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { id, steps: steps || [] });
+      return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { id, type, steps: steps || [] });
+    }
+    /**
+     * What move_origin would do with a type or an element (P-2707; the core's origin_facts), the steps that wait counted in: {name, kind, box,
+     * occurrences, parts, follow, kept, refused, point}. The dataset is untouched. @param {string} datasetId @param {number|string} id
+     * @param {{share: number[], xAxis: number[]|null}} to the place in the box of what is drawn, 0 to 1 along each side, and the new X axis
+     * @param {any[]} steps @returns {Promise<any>}
+     */
+    async function originFactsOf(datasetId, id, to, steps) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { ask: 'origin', id, share: to.share, x_axis: to.xAxis, steps: steps || [] });
+    }
+    /**
+     * What update_type would do with a type and a library, with the steps that wait counted in (python/ `_ifc_library_update_file`, the core's
+     * library_update_facts), or {refused, step?}. Python starts as for basicsOf; neither the model nor the library is touched.
+     * @param {string} datasetId @param {number|string} id the type @param {string} library @param {any[]} steps the change set's, as the core takes them @returns {Promise<any>}
+     */
+    async function libraryUpdateOf(datasetId, id, library, steps) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId); const all = (steps || []).concat({ tool: 'update_type', id, library }); const { file, libraries } = await parts(handle.engine, all);
+      return (await bridge()).runIfcLibraryUpdate(file, { id, library, steps: steps || [] }, libraries);
     }
     /**
      * What fill_to_parts would do with a door or window type, or parts_to_fill with one made of parts, the steps that wait counted in (P-2641; the
@@ -509,6 +531,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, fillSplitOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

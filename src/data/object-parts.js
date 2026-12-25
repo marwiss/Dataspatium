@@ -97,6 +97,6 @@
     }
     /** The occurrence that a type is shown through: the first that is drawn, else the first. @param {any} ix @param {number} type @param {(id: number) => boolean} [drawn] @returns {number|null} */
     function occurrenceOf(ix, type, drawn) { const list = ix.usedBy.get(type) || []; const seen = drawn ? list.find((x) => within(ix, x).some(drawn)) : undefined; return seen !== undefined ? seen : list.length ? list[0] : null; }
-    return { indexOf, typesWithin, madeOf, typesOver, nameOf, within, groupsOf, partsOf, mayHaveLayers, levels, usedIn, typesOf, occurrenceOf };
+    return { indexOf, typesWithin, madeOf, typesOver, nameOf, within, groupsOf, partsOf, mayHaveLayers, levels, usedIn, typesOf, occurrenceOf, PLACE_TYPE };
   });
 })();

@@ -116,6 +116,7 @@
       await waitFor(() => rows().length === 4, 10000, 'Delar'); assert.deepEqual(rows().map((x) => x[1]).sort(), [1, 1, 1, 3], 'the door and its three kinds of parts, the hinges as one');
       const used = () => q('.dm-right [data-object-used]'); await waitFor(() => used() && used().getAttribute('data-object-used') === String(ids.door1), 10000, 'Används i');
       assert.equal(used().querySelector('[data-object-used-type]').textContent, t('object.used.type', { name: 'YD 10x21', n: 2 })); assert.equal(used().querySelector('[data-object-used-wholes]').textContent, t('object.used.nowhole'));
+      assert.ok(q('.dm-right [data-object-origin="fill"] [data-object-origin-now]'), 'where its origin lies, by its own width and height (P-2707)');
       assert.ok(canvas.hasAttribute('data-model-own-colours'), 'the object itself, chosen, keeps its colours');
       const line = q('[data-object-bar]').getBoundingClientRect(); const said = q('[data-model-said]'); if (said && !said.hidden) assert.ok(said.getBoundingClientRect().top >= line.bottom, 'the measures clear of the line');
       // Into the lock from the tree, and out with Esc.
@@ -136,7 +137,7 @@
       const type = await waitFor(() => q(`.dm-left [data-object-open-type="${ids.wallType}"]`), 5000, 'the type'); (type.querySelector('[data-part="main"]') || type).click();
       await waitFor(() => at() === ids.wall && q(`[data-object-type="${ids.wallType}"]`), 10000, 'the wall type'); await waitFor(() => root.querySelectorAll('.dm-left [data-object-layer]').length === 3, 20000, 'its three layers');
       assert.ok(q('.dm-left [data-object-layer="0"]').textContent.includes('Tegel'));
-      assert.deepEqual(q('[data-object-tools]').items().map((x) => x.id).filter((x) => x !== 'shape'), ['place-type', 'edit-type', 'assembly', 'layerparts', 'new-type']);
+      assert.deepEqual(q('[data-object-tools]').items().map((x) => x.id).filter((x) => x !== 'shape'), ['place-type', 'edit-type', 'type-class', 'assembly', 'layerparts', 'new-type']);
       q('[data-object-tools]').items().find((x) => x.id === 'edit-type').onSelect(); await waitFor(() => q('.dm-right [data-type-maker] [data-type-maker-layer="2"]'), 30000, 'Redigera typ on it').catch((err) => { const m = q('.dm-right [data-type-maker]'); throw new Error(err.message + ': ' + (m ? m.textContent.slice(0, 200) : 'no form')); });
       // Out of the top level: the whole model.
       press('[data-object-up]'); await waitFor(() => q('[data-object-bar]').hidden && tab().active === 'model:3d', 10000, 'the model again'); await waitFor(() => canvas.getAttribute('data-model-shown') === 'all', 10000, 'all of it');

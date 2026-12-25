@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.117.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.119.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -58,7 +58,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_coverings`](#createcoverings) | Cover rooms with a flooring or a ceiling, walls' outer faces with cladding, slabs with insulation or a membrane, or pipes and ducts with insulation (IfcCovering). | creates | one per item listed |
 | [`create_slab_opening`](#createslabopening) | Cut an opening or a recess in a slab or a roof's slab, such as a stairwell (IfcOpeningElement). | creates | one |
 | [`define_type_from_element`](#definetypefromelement) | Make a type of an element, with its shape and material, which the element then takes (Bonsai's convert to type). | creates | one |
-| [`update_type_from_element`](#updatetypefromelement) | Make a type of parts as one of its occurrences is now, and let the other occurrences follow. | changes | – |
+| [`update_type_from_element`](#updatetypefromelement) | Make a type as one of its occurrences is now, or give a type that has no form yet an element's. | changes | – |
 | [`create_separation_line`](#createseparationline) | Draw a room separation line where no wall divides two rooms (IfcVirtualElement). | creates | one |
 | [`create_terrain`](#createterrain) | Make the ground of the site from a grid of heights or from triangles (IfcGeographicElement TERRAIN). | creates | one |
 | [`cut_terrain`](#cutterrain) | Take the ground away under a building's footprint, or lay it flat there, in a terrain (IfcGeographicElement TERRAIN). | changes | – |
@@ -205,6 +205,8 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`fill_wall_opening`](#fillwallopening) | Close an opening in a wall with a piece of wall, or show the piece that is sawn out for a new opening (IfcWall that fills the opening). | creates | one |
 | [`create_action_request`](#createactionrequest) | Write what someone has asked for, such as a fault reported in a room. | creates | one |
 | [`create_project_order`](#createprojectorder) | Write an order for work, such as the work order a reported fault leads to. | creates | one |
+| [`create_type`](#createtype) | Make a type that has a name and a class but no form yet, such as something planned but not drawn. | creates | one |
+| [`move_origin`](#moveorigin) | Move the origin of a type or an element and turn its axes, while everything stays where it stands. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -440,7 +442,7 @@ Limits: `max_ids` 500, `text_length` 200 characters.
 
 Take a type from a library into the model, with its origin.
 
-Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied. A type made of parts comes without them, which a note names.
+Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied. A type made of parts comes with them and with the types they are of, each with its own GlobalId and origin; a type of a part that the model has already is used as it is, and a note says so when the library's is otherwise. Parts without a type, or with a shape of their own, are refused.
 
 Arguments: `library` (text), `type` (text).
 
@@ -450,7 +452,7 @@ Limits: `library_length` 2000 characters, `text_length` 200 characters.
 
 Update a type in the model from the library it came from.
 
-Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Representation maps are not replaced, which a note says. A type of another class in the library is refused.
+Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Its form follows the library's too, and the elements drawn by it, while an element with a shape of its own keeps that, which a note says. The parts of a type made of parts are moved, added, removed and given other types as in the library, and its occurrences follow but for what is their own, as in update_type_from_element; the types its parts are of are updated too when they came from the same library, and are otherwise kept, which a note says. A door or window type of another size is refused while doors or windows of it stand in openings, and so is a type of another class, or one made of parts where the other has a shape.
 
 Arguments: `id` (whole number | text), `library` (text).
 
@@ -508,7 +510,7 @@ Limits: `max_ids` 500.
 
 Lift a type of another model into this model, a library of types.
 
-When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written, since the library is where the type comes from now. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library. A type made of parts comes without them, which a note names.
+When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written for that model, since the library is where the type comes from now, but the libraries it came from before that, and their terms, stay. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library. A type made of parts comes with them, as in append_type.
 
 Arguments: `library` (text), `type` (text).
 
@@ -594,7 +596,7 @@ Limits: `max_ids` 500, `text_length` 200 characters.
 
 Give building elements another IFC class in place, such as a proxy made a door.
 
-Give elements (ids, each an id, GlobalId or ref) another class (ifc_class, a concrete class of IfcElement such as IfcDoor or IfcSlab, never an opening or another feature, nor a site, storey or space), keeping their GlobalIds and STEP ids, placement, shape, storey or whole, material, classes and every other relationship. predefined_type is a value of the new class's PredefinedType (null keeps the element's when the new class has it); object_type names a user-defined type and makes it USERDEFINED. An element's type must be of a class its new class takes: a type whose every element the step names changes its class with them, keeping its ids, and gets the predefined_type; when the type has other elements the step is refused, unless detach is true, which takes the elements off their type (their material stays; never an element whose shape is its type's, such as a door made with create_opening and a type). The standard property sets IFC does not apply to the new class are taken off: a property goes to the new class's set of the same property (Reference, Status, IsExternal, FireRating ... from Pset_BuildingElementProxyCommon to Pset_DoorCommon), and the rest and the old class's quantity sets are left out, which a note names with their values; sets of the model's own stay. The base quantities are made anew where the app computes them.
+Give elements (ids, each an id, GlobalId or ref) another class (ifc_class, a concrete class of IfcElement such as IfcDoor or IfcSlab, never an opening or another feature, nor a site, storey or space), keeping their GlobalIds and STEP ids, placement, shape, storey or whole, material, classes and every other relationship. predefined_type is a value of the new class's PredefinedType (null keeps the element's when the new class has it); object_type names a user-defined type and makes it USERDEFINED. An element's type must be of a class its new class takes: a type whose every element the step names changes its class with them, keeping its ids, and gets the predefined_type; when the type has other elements the step is refused, unless detach is true, which takes the elements off their type (their material stays; never an element whose shape is its type's, such as a door made with create_opening and a type). The standard property sets IFC does not apply to the new class are taken off: a property goes to the new class's set of the same property (Reference, Status, IsExternal, FireRating ... from Pset_BuildingElementProxyCommon to Pset_DoorCommon), and the rest and the old class's quantity sets are left out, which a note names with their values; sets of the model's own stay. The base quantities are made anew where the app computes them. Since catalogue 1.119.0 ids may name types too: a type changes its class with all its occurrences and with the parts of other types that are of it, keeping its GlobalId, name, properties, material, shape and parts, and one that has no occurrences by itself; ifc_class is then the element's class or the type's (IfcFurniture or IfcFurnitureType).
 
 Arguments: `ids` (list of whole number | text), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `detach` (true or false | null).
 
@@ -682,11 +684,11 @@ Limits: `text_length` 200 characters.
 
 ## update_type_from_element
 
-Make a type of parts as one of its occurrences is now, and let the other occurrences follow.
+Make a type as one of its occurrences is now, or give a type that has no form yet an element's.
 
-Make the type of a whole that is drawn as parts (define_type_from_element) as one of its occurrences is now (id: the occurrence's id, GlobalId or ref), after its parts were moved, turned, added to it (add_to_assembly), taken away or given another type. The type's parts get the places and types of the occurrence's, and the type's other occurrences follow, part by part, tied by IfcRelDefinesByObject; they keep their GlobalIds, properties and all else they have. What an occurrence has of its own stays: a part that stood elsewhere than the type had it, was of another type or shape or was taken away already, and a part that goes from the type but has properties, a class, a cost, a task or a connection of its own. Notes say how many occurrences follow and which parts are kept. A part's own shape is its type's: edit_type changes it everywhere. For a whole within a whole, such as a plate with its bolts in a steel node, name the plate, and every plate of its type follows. Everything is read before anything is written. Refused: an element without a type, a type that is not made of parts, an occurrence that is as its type already, a part that a type cannot hold (as define_type_from_element says), a type within itself, and a door or window whose parts no longer fill its width and height, since its openings would not fit. It needs IFC4 or later.
+Make the type of a whole that is drawn as parts (define_type_from_element) as one of its occurrences is now (id: the occurrence's id, GlobalId or ref), after its parts were moved, turned, added to it (add_to_assembly), taken away or given another type. The type's parts get the places and types of the occurrence's, and the type's other occurrences follow, part by part, tied by IfcRelDefinesByObject; they keep their GlobalIds, properties and all else they have. What an occurrence has of its own stays: a part that stood elsewhere than the type had it, was of another type or shape or was taken away already, and a part that goes from the type but has properties, a class, a cost, a task or a connection of its own. Notes say how many occurrences follow and which parts are kept. A part's own shape is its type's: edit_type changes it everywhere. For a whole within a whole, such as a plate with its bolts in a steel node, name the plate, and every plate of its type follows. Everything is read before anything is written. Refused: an element without a type, a type that is not made of parts, an occurrence that is as its type already, a part that a type cannot hold (as define_type_from_element says), a type within itself, and a door or window whose parts no longer fill its width and height, since its openings would not fit. It needs IFC4 or later. Since catalogue 1.119.0 a type without a form (create_type) gets the element's instead: type names it when the element has no type (null: the element's own), and the element, keeping its GlobalId and its place, becomes an occurrence of it as with define_type_from_element, with its shape, its parts or its layers. A proxy, whose class is not settled, takes the other's class: a proxy type without occurrences the class of the element's types, and a proxy element that of the type. The type keeps its name, properties, and the material and predefined type it has; occurrences of it that have no form get it too, and those with a form of their own keep it, which a note names. Refused: a type that has a form already, an element of another type, and classes that IFC does not let belong together.
 
-Arguments: `id` (whole number | text).
+Arguments: `id` (whole number | text), `type` (whole number | text | null).
 
 ## create_separation_line
 
@@ -2107,6 +2109,24 @@ An order for work (an IfcProjectOrder) named name, with identification (its numb
 Arguments: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (list of whole number | text | null), `requests` (list of whole number | text | null), `tasks` (list of whole number | text | null).
 
 Limits: `text_length` 200 characters, `entity_text_length` 10000 characters, `max_ids` 500.
+
+## create_type
+
+Make a type that has a name and a class but no form yet, such as something planned but not drawn.
+
+Make a type before it is drawn: name, and optionally ifc_class, the class of the element or of its type (IfcFurniture or IfcFurnitureType; null: IfcBuildingElementProxyType, IFC's way to say that what it is has not been settled), predefined_type, a value of the class's PredefinedType (null: NOTDEFINED), object_type, which names a user-defined type and makes it USERDEFINED, and description. It is declared to the project in IFC4 and later, and takes properties, classes, documents and a material as any type. change_class gives it another class later, keeping its GlobalId, name, properties and all else; update_type_from_element with type gives it the form of an element that is drawn, its shape or its parts. Until then nothing can be placed by it: create_element refuses such a type without a shape. Refused: a name that another type of the class has, and a class that is no building element's. Answers the ref of the type.
+
+Arguments: `name` (text), `ifc_class` (text | null), `predefined_type` (text | null), `object_type` (text | null), `description` (text | null).
+
+Limits: `text_length` 200 characters.
+
+## move_origin
+
+Move the origin of a type or an element and turn its axes, while everything stays where it stands.
+
+Move the origin of a type (id: its id, GlobalId or ref), or of an element whose shape or parts are its own, to point, and turn its axes so that x points along x_axis and z along z_axis: all [x, y, z] in the coordinates the type or the element has now, point in metres and the axes as directions of any length, each left as it is when null, and at least one given. x_axis is made square to the z axis. Nothing moves in the world: the shape, or the type's parts, are written in the new coordinates with the origin of the type's representation maps at 0, 0, 0, and the placement of each of the type's occurrences takes the difference, a mirrored or scaled one too. An occurrence's parts, openings and what fills them, ports, coverings and what else is placed in it, its own representations (Axis, Box, FootPrint) and its connections to other elements are counted anew with it, and so are the parts of other types that are of the type. An occurrence whose placement is not its own to change, such as one along an alignment, keeps its origin and is drawn from the type's new one, which a note names. Use it to give a drawn thing the origin it is best placed by, such as the middle of its underside, after asking which. Refused, with the reason: doors and windows and their types, whose origin IFC sets at the corner of the opening; types with layers or a profile, and walls, slabs, roofs, stairs and railings, which are drawn along a line of their own; an element whose type has its shape (name the type); a type without a form; a shape of a kind the app cannot give other coordinates; and a plan symbol that would be tilted.
+
+Arguments: `id` (whole number | text), `point` ([x, y] | null), `x_axis` ([x, y] | null), `z_axis` ([x, y] | null).
 
 ## manage_changeset
 

@@ -38,13 +38,20 @@
         for (const x of all) if (x && x.tool === 'change_class' && (x.ids || []).some((/** @type {any} */ id) => String(id) === String(op.id))) cls = String(x.ifc_class || cls);
         return cls ? { cls, parts: own ? (own.tool === 'create_assembly' ? (own.ids || []).length : 0) : from.parts, seat: own ? moves.heightOf(options.ops(), op.id) : from.seat || 0, blocks: own ? null : from.blocks } : null;
       }
+      /** The type that `named` makes and that has the form of the element of `op`. @param {any} op @param {any} named */
+      function ofElement(op, named) {
+        const s = sourceOf(op); const type = s ? s.cls + 'Type' : '';
+        return { ready: !!s, ref: String(named.ref), name: named.name || '', cls: s ? s.cls : '', kind: s ? library.kindOf({ ifcClass: type }) : null, parts: s ? s.parts : 0, seat: s ? s.seat : 0, blocks: s ? s.blocks : null, step: true, placed: true };
+      }
       const madeBySteps = /** @type {{of: any, n: number, list: any[]}} */ ({ of: null, n: -1, list: [] });
       /** The types that the steps make, with an occurrence's class. @returns {any[]} */
       function made() {
         const ops = options.ops() || []; if (madeBySteps.of === ops && madeBySteps.n === ops.length && madeBySteps.list.every((x) => x.ready)) return madeBySteps.list;
-        const list = steps().map((/** @type {any} */ op) => {
+        const all = steps(); const list = all.map((/** @type {any} */ op) => {
+          // A type begun without a form is set out once a step has given it an element's (P-2706).
+          if (op && op.tool === 'update_type_from_element' && op.type) { const begun = all.find((/** @type {any} */ x) => x && x.tool === 'create_type' && String(x.ref) === String(op.type)); return begun ? ofElement(op, begun) : null; }
           if (!op || !op.ref) return null;
-          if (op.tool === 'define_type_from_element') { const s = sourceOf(op); const type = s ? s.cls + 'Type' : ''; return { ready: !!s, ref: String(op.ref), name: op.name || '', cls: s ? s.cls : '', kind: s ? library.kindOf({ ifcClass: type }) : null, parts: s ? s.parts : 0, seat: s ? s.seat : 0, blocks: s ? s.blocks : null, step: true, placed: true }; }
+          if (op.tool === 'define_type_from_element') return ofElement(op, op);
           const found = op.tool === 'append_type' ? library.typeIn(op.library, op.type) : null; if (!found || !(found.maps || []).length) return null;
           return { ready: true, ref: String(op.ref), name: found.name || '', cls: occurrenceOf(found.ifcClass, options.schema()), kind: found.kind || null, parts: 0, seat: 0, blocks: null, step: true, placed: true };
         }).filter(Boolean);

@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.117.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.119.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -58,7 +58,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller tätskikt (IfcCovering). | skapar | en per angiven post |
 | [`create_slab_opening`](#createslabopening) | Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement). | skapar | en |
 | [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
-| [`update_type_from_element`](#updatetypefromelement) | Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa. | ändrar | – |
+| [`update_type_from_element`](#updatetypefromelement) | Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa, eller ger en typ utan form ett objekts form. | ändrar | – |
 | [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
 | [`create_terrain`](#createterrain) | Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN). | skapar | en |
 | [`cut_terrain`](#cutterrain) | Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där med en slänt eller ett band runt om. | ändrar | – |
@@ -205,6 +205,8 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`fill_wall_opening`](#fillwallopening) | Sätter igen en öppning i en vägg med en ny väggbit, eller visar väggbiten som sågas ut för öppningen. | skapar | en |
 | [`create_action_request`](#createactionrequest) | Skriver vad någon har bett om, som ett fel som anmälts i ett rum (IfcActionRequest). | skapar | en |
 | [`create_project_order`](#createprojectorder) | Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder). | skapar | en |
+| [`create_type`](#createtype) | Skapar en typ som bara har namn och klass och får sin form senare. | skapar | en |
+| [`move_origin`](#moveorigin) | Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -586,9 +588,9 @@ Gränser: `text_length` 200 tecken.
 
 ## update_type_from_element
 
-Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa.
+Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa, eller ger en typ utan form ett objekts form.
 
-Argument: `id` (heltal | text).
+Argument: `id` (heltal | text), `type` (heltal | text | null).
 
 ## create_separation_line
 
@@ -1717,6 +1719,20 @@ Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (
 Argument: `name` (text), `identification` (text | null), `description` (text | null), `long_description` (text | null), `predefined_type` (text | null), `status` (text | null), `ids` (lista med heltal | text | null), `requests` (lista med heltal | text | null), `tasks` (lista med heltal | text | null).
 
 Gränser: `text_length` 200 tecken, `entity_text_length` 10000 tecken, `max_ids` 500.
+
+## create_type
+
+Skapar en typ som bara har namn och klass och får sin form senare.
+
+Argument: `name` (text), `ifc_class` (text | null), `predefined_type` (text | null), `object_type` (text | null), `description` (text | null).
+
+Gränser: `text_length` 200 tecken.
+
+## move_origin
+
+Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen.
+
+Argument: `id` (heltal | text), `point` ([x, y] | null), `x_axis` ([x, y] | null), `z_axis` ([x, y] | null).
 
 ## manage_changeset
 

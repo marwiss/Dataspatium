@@ -225,6 +225,16 @@
     /** Whether a map event came from a finger. @param {any} e a MapBrowserEvent */
     const byTouch = (e) => !!e && !!e.originalEvent && e.originalEvent.pointerType === 'touch';
     /** The options of a map where the finger is what points: it rolls some pixels in a tap, which is then no drag. */
+    /**
+     * Where on the map a press fell, from the map's corner and in its own pixels, as the picture on the screen has them. OpenLayers stretches the
+     * place to the size it last heard of: a row that came under the map a moment ago, not yet drawn, then moved the press to another element.
+     * A map shown scaled (a CSS transform) is still reckoned with. @template T @param {T} map @returns {T}
+     */
+    function trueAim(map) {
+      const m = /** @type {any} */ (map);
+      m.getEventPixel = (/** @type {any} */ ev) => { const el = m.getViewport(); const r = el.getBoundingClientRect(); const at = 'changedTouches' in ev ? ev.changedTouches[0] : ev; return [(at.clientX - r.left) * (r.width ? el.offsetWidth / r.width : 1), (at.clientY - r.top) * (r.height ? el.offsetHeight / r.height : 1)]; };
+      return map;
+    }
     const touchOptions = () => { try { return matchMedia('(pointer: coarse)').matches ? { moveTolerance: 8 } : {}; } catch (_e) { return {}; } };
     /** When the last finger or button was lifted, by the event's own clock. */
     let lifted = 0;
@@ -386,6 +396,6 @@
       const c = view.getCenter(); const r = view.getResolution();
       return c && r ? [c[0] + fx * size[0] * r, c[1] - fy * size[1] * r] : null;
     }
-    return { centerBy, VENDOR, EXTENTS, ensure, drawer, projection, layerFactory, basemap, imagery, imageMaker, controls, northButton, rgba, dashOf, emphasize, hub, reduced, zoomOf, byTouch, touchOptions, dropsCorner, cornerMarks };
+    return { trueAim, centerBy, VENDOR, EXTENTS, ensure, drawer, projection, layerFactory, basemap, imagery, imageMaker, controls, northButton, rgba, dashOf, emphasize, hub, reduced, zoomOf, byTouch, touchOptions, dropsCorner, cornerMarks };
   });
 })();

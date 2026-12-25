@@ -233,7 +233,7 @@
       const message = document.createElement('div');
       message.className = 'dm-ol-message'; message.setAttribute('role', 'status'); message.setAttribute('data-plan-labels-zoom', ''); message.textContent = t('plan.labels.zoom'); message.hidden = true;
       const layers = [areaLayer, lineLayer, buildingLayer, markLayer, pickLayer, labelLayer, shapeLayer];
-      const map = new ol.Map({ ...olMod.touchOptions(), target: el, layers, view, controls: ctl.controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) });
+      const map = olMod.trueAim(new ol.Map({ ...olMod.touchOptions(), target: el, layers, view, controls: ctl.controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) }));
       el.appendChild(message);
       /** @type {any} */ (el)._dmMap = map;
       ctl.tipify();

@@ -97,8 +97,9 @@
     await datasets.create({ name: 'Folkmängd', columns: [{ name: 'antal', type: 'number' }], rows: [[132000], [132000], [7]] }),
     await datasets.create({ name: 'hus2x3', kind: 'images', columns: ['fil', 'typ'].map((name) => ({ name, type: 'text' })), rows: [['tak.jpg', 'image/jpeg']] })], async ({ shell, q, all, made }) => {
     shell.store.set({ selectedId: made[0].id }); shell.activate('bearbeta');
-    const head = await until(() => q('.dm-center dm-table th[data-col], .dm-center dm-table [role="columnheader"], .dm-center dm-table th:not(:empty)'), 15000, 'the table'); void head;
-    if (!q('.dm-right .dm-top-values')) { const heads = all('.dm-center dm-table th, .dm-center dm-table [role="columnheader"]'); const own = heads.find((x) => x.textContent.includes('antal')); (own.querySelector('button') || own).click(); }
+    // The column's own heading: that of the rows stands there before it.
+    const own = await until(() => all('.dm-center dm-table th, .dm-center dm-table [role="columnheader"]').find((x) => x.textContent.includes('antal')), 15000, 'the table');
+    if (!q('.dm-right .dm-top-values')) { (own.querySelector('button') || own).click(); }
     const top = await until(() => q('.dm-right .dm-top-values'), 10000, 'Vanligaste värden');
     assert.ok(top.textContent.includes(i18n.formatNumber(132000)) && !top.textContent.includes('132000'), top.textContent);
     shell.store.set({ selectedId: made[1].id }); shell.activate('hantera');

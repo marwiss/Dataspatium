@@ -892,9 +892,10 @@
       /**
        * The object shown by itself stands in its own placement (P-2638): its axes at its origin, as long as a quarter of it, and the views
        * turned about the vertical with its x axis; one that stands along the vertical (a column's) turns nothing. null: the model's again.
-       * A view nobody has moved is fitted anew. @param {{o: number[], x: number[], y: number[], z: number[]}|null} own @param {number[]} [ids]
+       * A view nobody has moved is fitted anew. `better`, in its own coordinates, is where the app proposes that the origin lies: a cross (P-2707).
+       * @param {{o: number[], x: number[], y: number[], z: number[]}|null} own @param {number[]} [ids] @param {number[]|null} [better]
        */
-      function setOwnPlacement(own, ids) {
+      function setOwnPlacement(own, ids, better = null) {
         for (const l of ownAxes.children.splice(0)) { const x = /** @type {any} */ (l); x.geometry.dispose(); x.material.dispose(); }
         const was = ownTurn; ownTurn = own && Math.hypot(own.x[0], own.x[1]) > 1e-6 ? Math.atan2(own.x[1], own.x[0]) : 0; if (Math.abs(ownTurn) < 1e-9) ownTurn = 0;
         if (own) {
@@ -903,8 +904,15 @@
             const to = fromIfcDir(meshes.coordination, d); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, ...to.map((v) => v * radius / 4)], 3));
             const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(tk.palette[[3, 2, 0][i]]), depthTest: false, transparent: true })); line.position.fromArray(at); line.renderOrder = 12; ownAxes.add(line);
           });
+          const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), new THREE.PointsMaterial({ color: new THREE.Color(tk.text), size: 7, sizeAttenuation: false, depthTest: false, transparent: true })); dot.position.fromArray(at); dot.renderOrder = 13; ownAxes.add(dot);
+          if (better) {
+            const [bx, by, bz] = better; const there = fromIfc(meshes.coordination, [0, 1, 2].map((k) => own.o[k] + bx * own.x[k] + by * own.y[k] + bz * own.z[k])); const arm = radius / 8;
+            const ends = [own.x, own.y, own.z].flatMap((d) => { const to = fromIfcDir(meshes.coordination, d).map((v) => v * arm); return [to.map((v) => -v), to].map((v) => new THREE.Vector3().fromArray(v)); });
+            const cross = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: new THREE.Color(tk.text), depthTest: false, transparent: true })); cross.position.fromArray(there); cross.renderOrder = 13; ownAxes.add(cross);
+            canvas.setAttribute('data-model-own-better', better.map((v) => Math.round(v * 1000) / 1000 + 0).join(' '));
+          } else canvas.removeAttribute('data-model-own-better');
           canvas.setAttribute('data-model-own-placement', [...own.o, ownTurn * 180 / Math.PI].map((v) => Math.round(v * 1000) / 1000).join(' '));
-        } else canvas.removeAttribute('data-model-own-placement');
+        } else { canvas.removeAttribute('data-model-own-placement'); canvas.removeAttribute('data-model-own-better'); }
         if (was !== ownTurn && stillFitted() && fitted.args[0] && !fitted.args[1]) fit(...fitted.args); else schedule();
       }
       /** How the camera is turned against the axes the standard views follow, for the view cube. @param {any} cam @returns {number[]} */
@@ -1060,6 +1068,21 @@
         if (turn) return turnedStrict(ids, turn);
         const stats = new Map(); for (const id of ids) { const box = meshes.stats.get(id) || (rooms.has(id) ? rooms.get(id).box : null); if (box) stats.set(id, box); }
         return stats.size ? boundsOf({ stats, coordination: meshes.coordination }, [...stats.keys()]) : null;
+      }
+      /** The box of elements along an object's own axes, from its origin (P-2707), by their own points; null when none is drawn. @param {number[]} ids @param {{o: number[], x: number[], y: number[], z: number[]}} own */
+      function boundsAlong(ids, own) {
+        const read = toModel(meshes.coordination); const axes = [own.x, own.y, own.z]; const min = [Infinity, Infinity, Infinity]; const max = [-Infinity, -Infinity, -Infinity];
+        for (const id of ids) {
+          const list = meshes.byElement.get(id) || [];
+          for (let n = 0; n + 2 < list.length; n += 3) {
+            const { positions: pos, index } = meshes.batches[list[n]]; const end = list[n + 1] + list[n + 2];
+            for (let k = list[n + 1]; k < end; k++) {
+              const v = index[k] * 3; const p = read(pos[v], pos[v + 1], pos[v + 2]); const [a, b, c] = [p[0] - own.o[0], p[1] - own.o[1], p[2] - own.o[2]];
+              for (let i = 0; i < 3; i++) { const d = a * axes[i][0] + b * axes[i][1] + c * axes[i][2]; if (d < min[i]) min[i] = d; if (d > max[i]) max[i] = d; }
+            }
+          }
+        }
+        return Number.isFinite(min[0]) ? { min, max } : null;
       }
       /** The strict box along turned axes: the elements drawn, and the rooms read by their own points. @param {number[]} ids @param {number} turn */
       function turnedStrict(ids, turn) {
@@ -2407,7 +2430,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, boundsAlong, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,
