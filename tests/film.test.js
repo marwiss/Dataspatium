@@ -35,6 +35,22 @@
     return 'ok';
   }, 60000);
 
+  test('film: pictures that take long to draw do not make the film longer than its times (P-2481)', async (assert) => {
+    const film = await load(); if (!film.typeOf()) return 'skipped: this browser records no film';
+    const c = document.createElement('canvas'); c.width = 160; c.height = 90; const g = /** @type {any} */ (c.getContext('2d'));
+    const slow = async (/** @type {number} */ n) => { await new Promise((r) => setTimeout(r, 400)); g.fillStyle = n % 2 ? 'red' : 'blue'; g.fillRect(0, 0, 160, 90); return { image: c, text: 'bild ' + n }; };
+    const t0 = performance.now(); const made = await film.make([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], slow, { as: 'film', ms: 100 }); const took = (performance.now() - t0) / 1000;
+    // The file has no length of its own: the player finds it when it is asked for the end.
+    const video = document.createElement('video'); video.muted = true; const url = URL.createObjectURL(made.blob); let length = 0;
+    try {
+      video.src = url; await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = () => reject(new Error('the film cannot be played')); setTimeout(() => reject(new Error('the film did not load')), 20000); });
+      if (!Number.isFinite(video.duration)) { video.currentTime = 1e7; const until = Date.now() + 20000; while (!Number.isFinite(video.duration) && Date.now() < until) await new Promise((r) => setTimeout(r, 50)); }
+      length = video.duration;
+    } finally { video.removeAttribute('src'); URL.revokeObjectURL(url); }
+    // Ten pictures of a tenth of a second; the first slow one still counts, since nobody knew.
+    assert.ok(took > 4 && length > 0.6 && length < 2.4 && made.seconds < 2.4, `the film is ${length} s, said ${made.seconds} s, drawn in ${took} s`); return `${length.toFixed(2)} s`;
+  }, 90000);
+
   test('film: a model being drawn again when the recording is asked for is waited for, not taken for a view that is not in 3D', async (assert) => {
     await D.ensure(['ai', 'draw', 'bearbeta']); const fixture = D.require('tests/strip-fixture');
     const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 90; let there = false; let asked = 0;
