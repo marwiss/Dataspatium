@@ -454,6 +454,12 @@
       (await until(() => q('[data-model-tools-build="sweep.masses"] button'), 'Räkna schakt och fyll')).click();
       const sum = await until(() => q('[data-model-tools-build="sweep.masses.sum"]'), 'the masses');
       assert.ok(/\d/.test(sum.textContent) && !/\{|model\./.test(sum.textContent), sum.textContent);
+      // The mass diagram under it, kept as a table and a chart, and opened from what says so (P-2171).
+      const before = new Set(shell.store.get().datasets.map((d) => d.id)); (await until(() => q('[data-model-tools-build="sweep.haul.save"] button'), 'the mass diagram')).click();
+      const kept = await until(() => shell.store.get().datasets.find((d) => !before.has(d.id)), 'the diagram\'s table'); made.push(kept.id);
+      const charts = await until(async () => { const list = await D.require('viz/charts').list(kept.id); return list.length ? list : null; }, 'the diagram kept'); assert.deepEqual([charts.length, charts[0].name, charts[0].vega.type], [1, kept.name, 'line']);
+      const opens = await until(() => Array.from(document.querySelectorAll('.dm-toast button')).find((b) => b.textContent.trim() === D.t('map.open.visualisera')), 'the way to Visualisera'); opens.click();
+      await until(() => shell.store.get().mode === 'visualisera' && shell.store.get().selectedId === kept.id, 'Visualisera with it'); await until(() => q('.dm-chart-preview svg, .dm-chart-preview canvas'), 'the chart drawn', 60000);
       return sum.textContent;
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => null); }
   }, 180000);
