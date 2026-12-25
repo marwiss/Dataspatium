@@ -96,6 +96,10 @@
       assert.ok(strip.el.querySelector('[data-costs5d-take="11"]').hasAttribute('disabled'));
       await strip.update(strip.differing()); assert.deepEqual(added, [{ id: 16, attributes: { LengthValue: 10000 } }]);
     } finally { strip.destroy(); }
+    // B is a part that is all of A: the item that covers both has the length once, as the file says (P-2650).
+    const whole = view.create({ name: () => 'x', choose: () => {}, add: async () => ({}), onClose: () => {}, quantities: async (ids) => ids.map((id) => ({ id, namn: 'Length', varde: 5 })), wholes: async (ids) => { assert.deepEqual(ids, [5, 6]); return new Map([[5, [6]]]); } });
+    document.body.appendChild(whole.el);
+    try { await whole.show('a', async () => bytes); assert.deepEqual(whole.differing().map((k) => k.id), [], 'the whole and its part once'); } finally { whole.destroy(); }
     return 'ok';
   }, 60000);
 

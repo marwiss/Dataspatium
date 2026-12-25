@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/model', ['data/datasets', 'data/model', 'viz/model-draw', 'data/ifc-step', 'analysis/element-quantities'], (datasets, model, draw, ifcStep, quantities) => {
+  D.define('analysis/model', ['data/datasets', 'data/model', 'viz/model-draw', 'data/ifc-step', 'analysis/element-quantities', 'data/counted-once'], (datasets, model, draw, ifcStep, quantities, once) => {
     const IFC_GROUPS = ['typ', 'vaning', 'material', 'typnamn', 'klassificering'];
     const DXF_GROUPS = ['lager', 'typ'];
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -33,8 +33,19 @@
       const select = groups.map(q);
       const engine = options.engine || (await datasets.ensureOpen(id)).engine; const summed = await quantities.summedOf(engine);
       const where = `where d.id not in (${Array.from(await quantities.provisionsOf(engine)).join(',')})${options.category ? ` and d.kategori = '${String(options.category).replace(/'/g, "''")}'` : ''}`;
+      const KINDS = ['langd', 'area', 'volym', 'brutto', 'vikt']; const left = /** @type {Record<string, number[]>} */ ({});
+      // A whole and the parts it is counted in are not both in a group's sum (P-2650).
+      const covers = await quantities.wholesOf(id, { engine });
+      if (covers.size) {
+        const members = Array.from(new Set(Array.from(covers).flat(2))); const by = new Map();
+        for (const r of await exec(id, `with ${quantities.pickedOf(`id in (${members.join(',')}) and `)} select d.id, ${KINDS.map((k) => 'p.' + k).concat(select.map((g) => 'd.' + g)).join(', ')} from data d join picked p on p.id = d.id ${where} and d.id in (${members.join(',')})`, engine)) {
+          const key = JSON.stringify(r.slice(KINDS.length + 1)); if (!by.has(key)) by.set(key, []); by.get(key).push(r);
+        }
+        KINDS.forEach((k, i) => { left[k] = Array.from(by.values()).flatMap((list) => Array.from(once.leftOut(list.filter((/** @type {any[]} */ r) => typeof r[i + 1] === 'number').map((/** @type {any[]} */ r) => Number(r[0])), covers))); });
+      }
+      const sum = (/** @type {string} */ k) => (left[k] && left[k].length ? `sum(case when d.id in (${left[k].join(',')}) then null else p.${k} end)` : `sum(p.${k})`);
       const sql = `with ${quantities.PICKED}
-        select ${select.map((g) => 'd.' + g).concat(['count(*)', 'sum(p.langd)', 'sum(p.area)', 'sum(p.volym)', 'sum(p.brutto)', 'sum(p.vikt)']).join(', ')}
+        select ${select.map((g) => 'd.' + g).concat(['count(*)'].concat(KINDS.map(sum))).join(', ')}
         from data d left join picked p on p.id = d.id${summed.size ? ` and d.id not in (${Array.from(summed).join(',')})` : ''} ${where}
         ${groups.length ? 'group by ' + groups.map((_g, i) => i + 1).join(', ') + ' order by ' + groups.map((_g, i) => i + 1).join(', ') : ''}`;
       const rows = await exec(id, sql, options.engine);
@@ -56,7 +67,10 @@
       const rows = (await exec(id, `select id${groups.map((g) => ', ' + q(g)).join('')} from data${where}`)).filter((r) => !asked.has(Number(r[0])));
       const holes = await quantities.voidsOf(id);
       const before = await quantities.some(id, rows.map((r) => Number(r[0])).filter((x) => holes.has(x) && meshes.stats.has(x)), { gross: true });
-      let cut = 0;
+      let cut = 0; const covers = await quantities.wholesOf(id, { measure: true }); const drawn = new Map(); const of = (/** @type {any[]} */ r) => JSON.stringify(r.slice(1));
+      for (const r of covers.size ? rows : []) if (meshes.stats.has(Number(r[0]))) { if (!drawn.has(of(r))) drawn.set(of(r), []); drawn.get(of(r)).push(Number(r[0])); }
+      // A whole and the parts it is counted in are not both in a group's sum (P-2650).
+      const left = new Set(Array.from(drawn.values()).flatMap((/** @type {number[]} */ list) => Array.from(once.leftOut(list, covers))));
       const out = new Map();
       for (const r of rows) {
         const key = JSON.stringify(r.slice(1));
@@ -66,9 +80,10 @@
         const st = meshes.stats.get(Number(r[0]));
         if (st) {
           const whole = before.get(Number(r[0]));
-          e.area += st.area; e.volume += st.volume; e.gross += whole ? whole.volume : st.volume; e.drawn++;
+          e.drawn++;
           if (whole && Math.abs(whole.volume - st.volume) < 1e-3 * st.volume) cut++;
-          e.length += st.length || 0; e.side += st.side || 0; e.plan += st.plan || 0; e.height += st.height || 0;
+          if (left.has(Number(r[0]))) continue;
+          e.area += st.area; e.volume += st.volume; e.gross += whole ? whole.volume : st.volume; e.length += st.length || 0; e.side += st.side || 0; e.plan += st.plan || 0; e.height += st.height || 0;
         }
       }
       const sorted = Array.from(out.values()).sort((a, b) => String(a.group).localeCompare(String(b.group)));

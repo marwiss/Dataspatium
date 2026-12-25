@@ -7753,7 +7753,7 @@
     'coverage.net.differs': 'The file\'s net volume does not agree with the geometry with the openings cut: {n} elements ({names}). The file\'s value is used and not changed.',
     'coverage.without': 'Without quantities, only in the count: {n} {n|element|elements}.',
     'coverage.without.schedule': 'Lacking one of the schedule\'s quantities: {n} {n|element|elements}.',
-    'coverage.parts': 'Parts of another element in the list: {n}. The whole and its parts are counted apart, so check that the quantity is not there twice.',
+    'coverage.parts': 'Parts of another element in the list: {n}. Where the parts fill the whole, each sum has the quantity once. What is added to it, such as a cladding, is counted as well.',
     'coverage.demolish': 'To be demolished (Status DEMOLISH) but counted: {n} {n|element|elements}.',
     'coverage.doubles': 'Duplicates: {n}. An element just like it already stands in the same place, so its quantity is counted twice. Model health shows which they are.',
     'coverage.provisions': 'Provisions for void are left out, since they are questions and nothing built: {n}.',

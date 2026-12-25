@@ -46,6 +46,7 @@
  *   duct or a cable, whichever class it is (analysis/run-measures).
  * - `line.Name`, `line.Station`, `line.Side`, `line.Offset`, `line.Height`, `line.Distance`, `line.From` and `line.To` say where an element stands
  *   along a road's or a railway's line (data/road-reading, P-1935): the line the file relates it to, else the nearest, which `ur_geometrin` tells.
+ * A whole and its parts are rows of their own, but a sum has only one of them where the parts are the whole's body told once more (data/counted-once, P-2650).
  * Lengths, areas and volumes come in metres, square metres and cubic metres whatever the file's units; a column's `Unit` (mm, cm,
  * dm, m, m², m³) gives them in that unit. Everything is read from the model dataset's tables (data, _properties, _quantities and the
  * raw attributes of _entities), without Python. analysis/quantity-list keeps the definition with the model's version and counts
@@ -54,7 +55,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/schedule', ['data/datasets', 'data/model', 'analysis/element-quantities', 'analysis/formula', 'analysis/cutting-plan', 'analysis/schedule-outline', 'data/run-line', 'data/ifc-places'], (datasets, model, quantities, formulas, cuttingPlan, outline, runLine, places) => {
+  D.define('analysis/schedule', ['data/datasets', 'data/model', 'analysis/element-quantities', 'analysis/formula', 'analysis/cutting-plan', 'analysis/schedule-outline', 'data/run-line', 'data/ifc-places', 'data/counted-once'], (datasets, model, quantities, formulas, cuttingPlan, outline, runLine, places, once) => {
     const FORMAT = 'dataspatium-schedule/1';
     const TOOL = 'model:schedule';
     const FACETS = ['entity', 'attribute', 'property', 'classification', 'material', 'partOf'];
@@ -1064,7 +1065,8 @@
         for (const r of Array.from(byId.values()).sort((a, b) => compare(a.namn, b.namn))) if (!covered.has(r.id) && inside(r.id)) bare.push([r.namn, r.tagg].filter(Boolean).join(' ') || '#' + r.id);
       }
       // `byId`: each element taken (its STEP id) with its values before grouping, for the drawings' rule and labels (viz/model-sheets).
-      return Object.assign(shape(def, out, { owners, measured: measuredIn }), { definition: def, elements: taken.size, calculated: calculated.size, without: without.size, provisions, bare, ...(solid.size ? { gross: { used: Array.from(solid).filter((id) => taken.has(id)).length, only: 0 } } : {}), byId: new Map(Array.from(taken, ([id, k]) => [id, out[k]])) });
+      const covers = taken.size > 1 && Object.values(def.totals || {}).includes('sum') ? await quantities.wholesOf(modelId, { measure: def.geometry, among: taken.keys() }) : new Map();
+      return Object.assign(shape(def, out, { owners, measured: measuredIn, covers }), { definition: def, elements: taken.size, calculated: calculated.size, without: without.size, provisions, bare, ...(solid.size ? { gross: { used: Array.from(solid).filter((id) => taken.has(id)).length, only: 0 } } : {}), byId: new Map(Array.from(taken, ([id, k]) => [id, out[k]])) });
     }
 
     /** Natural order: numbers as numbers, texts with their digits as numbers. */
@@ -1094,8 +1096,9 @@
     }
     /**
      * The rows grouped, summed and sorted as the definition says, with the columns' names, words and types.
-     * @param {any} def @param {any[][]} rows @param {{owners?: number[], measured?: Array<Set<string>>}} [facts] per row the element it is
-     *   of (an element's layers share it, and its own quantities are summed once) and the columns measured on the geometry
+     * @param {any} def @param {any[][]} rows @param {{owners?: number[], measured?: Array<Set<string>>, covers?: Map<number, number[]>}} [facts] per row the element it is
+     *   of (an element's layers share it, and its own quantities are summed once) and the columns measured on the geometry; covers: the wholes
+     *   that are counted in their parts, which a sum does not have beside those parts
      */
     function shape(def, rows, facts = {}) {
       const cols = def.columns.map((c) => ({ name: c.Identifier, label: c.Unit && !/\(/.test(c.Name) ? `${c.Name} (${c.Unit})` : c.Name }));
@@ -1106,7 +1109,12 @@
       /** The rows of a list that stand for an element each. */
       const oncePer = (list) => { if (!layerCols.size) return list; const seen = new Set(); return list.filter((k) => !seen.has(owners[k]) && !!seen.add(owners[k])); };
       /** A column's values in a list of rows: a layer's in each row, an element's once. */
-      const valuesIn = (list, i) => (layerCols.has(cols[i].name) ? list : oncePer(list)).map((k) => rows[k][i]);
+      const valuesIn = (list, i) => {
+        const of = layerCols.has(cols[i].name) ? list : oncePer(list);
+        if (def.totals[cols[i].name] !== 'sum' || !facts.covers || !facts.covers.size) return of.map((k) => rows[k][i]);
+        const left = once.leftOut(of.filter((k) => typeof rows[k][i] === 'number').map((k) => owners[k]), facts.covers);
+        return of.filter((k) => !left.has(owners[k])).map((k) => rows[k][i]);
+      };
       const measuredText = (list) => def.columns.filter((c) => list.some((k) => facts.measured && facts.measured[k] && facts.measured[k].has(c.Identifier))).map((c) => c.Name).join(', ') || null;
       if (def.cutting) return cutUp(def, oncePer(every).map((k) => rows[k]), cols);
       let table = def.geometry ? rows.map((r, k) => r.concat([measuredText([k])])) : rows;
