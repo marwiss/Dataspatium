@@ -821,6 +821,8 @@
       'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
       'src/ui/flows/flows-view.js',
     ] },
+    // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
+    { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',
@@ -1863,7 +1865,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.3.0-20261225-2349';
+  const BUILD = 'dataspatium-0.3.0-20261225-2350';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

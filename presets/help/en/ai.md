@@ -1,7 +1,8 @@
 # AI in the app
 
 An AI can answer questions about a model, plan or map, suggest changes and build a first draft. The app has no AI of its own. You choose a
-cloud service or a model on your own computer.
+cloud service or a model on your own computer. If you already use an AI program on the computer, it too can
+[work in the app](ai-chatt.md).
 
 ## How to start
 
@@ -43,5 +44,5 @@ them. Choose *Local only* under *Policy* if nothing may leave the computer. Then
 
 ## More help
 
-[Ask the model with AI](fraga-modellen.md), [A model from incomplete material](ofullstandigt-underlag.md) and
+[Let an AI chat control the app](ai-chatt.md), [Ask the model with AI](fraga-modellen.md), [A model from incomplete material](ofullstandigt-underlag.md) and
 [Licences](licenser.md#the-ai-terms).

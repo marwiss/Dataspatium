@@ -1,7 +1,8 @@
 # AI i appen
 
 En AI kan svara på frågor om en modell, plan eller karta, föreslå ändringar och bygga ett första utkast. Appen har ingen egen AI. Du väljer
-en molntjänst eller en modell på din egen dator.
+en molntjänst eller en modell på din egen dator. Använder du redan ett AI-program på datorn kan det också
+[arbeta i appen](ai-chatt.md).
 
 ## Så börjar du
 
@@ -43,5 +44,5 @@ Din fråga och de delar av modellen som AI:n läser skickas till leverantören d
 
 ## Mer hjälp
 
-[Fråga modellen med AI](fraga-modellen.md), [Modell ur ofullständigt underlag](ofullstandigt-underlag.md) och
+[Låt en AI-chatt styra appen](ai-chatt.md), [Fråga modellen med AI](fraga-modellen.md), [Modell ur ofullständigt underlag](ofullstandigt-underlag.md) och
 [Licenser](licenser.md#ai-villkoren).

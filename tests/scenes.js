@@ -349,6 +349,18 @@
         await take('manga-steg', 'change_drawing', { dataset: drawing.id, steps: Array.from({ length: 500 }, (_x, i) => ({ tool: 'add_line', from: [i, 0], to: [i, 4], layer: 'VÄGG' })) });
         await take('kod', 'run_python', { code: Array.from({ length: 40 }, (_x, i) => `print("rad ${i + 1}")`).join('\n') }, {}, '[data-approve-code]');
       } },
+      // The way in for an AI chat on the computer (P-2834): the switch and its button, how to start, the question, the text to paste.
+      { name: 'ai-chatten', async run() {
+        await s.app(); const bridge = D.require('api/bridge'); const store = D.shell.store; const json = (o) => ({ ok: true, status: 200, json: async () => o }); let polls = 0;
+        bridge.setTransport(async (url) => { const at = new URL(url).pathname; if (at === '/pair') return json({ token: 'prov' }); if (at === '/chat') return json({ url: 'http://127.0.0.1:8765/mcp', key: 'prov' }); if (at === '/commands/next') { polls++; await wait(400); return json({ clients: polls > 2 ? ['Claude Code'] : [] }); } return json({ name: 'Brygga', version: '2.15.0', platform: 'windows', kinds: ['access'], commands: true }); });
+        try {
+          store.set({ selectedId: '__workspace' }); await D.shell.activate('hantera'); await until(() => q('[data-chat-open]'), 'the button'); await shot('reglaget', { show: '[data-chat-open]' });
+          press('[data-chat-open]'); await until(() => q('[data-chat-link]'), 'the dialog'); await shot('borja'); q('dialog[open] .dm-dialog-actions dm-button button').click(); await wait(300);
+          const chat = D.require('ui/settings/chat'); const done = chat.fromLink(D.shell.ctx, 'bryggan?port=8765&kod=provprovprovprovprov'); await until(() => q('dialog[open]'), 'the question'); await shot('fragan');
+          Array.from(document.querySelectorAll('dialog[open] .dm-dialog-actions dm-button button')).pop().click(); await until(() => q('[data-chat-text]'), 'the text'); await until(() => /Claude Code/.test(q('[data-chat-clients]').textContent), 'the program'); await shot('texten');
+          q('dialog[open] .dm-dialog-actions dm-button button').click(); await done;
+        } finally { await D.require('api/remote').setOn(false); await bridge.disconnect().catch(() => {}); bridge.setTransport(null); }
+      } },
       { name: 'tyska-hus', async run() {
         await s.app(); const country = D.require('data/country'); await country.set('DE'); await country.setState('HE'); const text = D.require('tests/house-fixture').house({ windows: true }).text; const lines = text.split('\n').filter((/** @type {string} */ l) => Number((/^#(\d+)=/.exec(l) || [])[1]) >= 14).join('\n');
         const copy = (/** @type {number} */ k, /** @type {number} */ x) => `#${k * 10000 - 3}=IFCCARTESIANPOINT((${x},0.,0.));\n#${k * 10000 - 2}=IFCAXIS2PLACEMENT3D(#${k * 10000 - 3},#2,#3);\n#${k * 10000 - 1}=IFCLOCALPLACEMENT($,#${k * 10000 - 2});\n` + lines.replace(/#(\d+)/g, (_all, id) => '#' + (Number(id) >= 14 ? Number(id) + k * 10000 : id)).replace(/'0House/g, `'${k}House`).replace(/IFCLOCALPLACEMENT\(\$,/g, `IFCLOCALPLACEMENT(#${k * 10000 - 1},`);

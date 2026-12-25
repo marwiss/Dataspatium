@@ -26,6 +26,10 @@ Usage:
     python tools/check_bridge.py convert    # only the DWG converter (--dwg-converter), without a port
     python tools/check_bridge.py folder     # only the folder for the app's datasets (--folder)
     python tools/check_bridge.py folder-ps  # the same against the PowerShell bridge (-Folder), on Windows
+    python tools/check_bridge.py chat       # only the AI chat (--chat): the one-time link and MCP over HTTP
+    python tools/check_bridge.py chat-ps    # the same against the PowerShell bridge (-Chat), on Windows
+    python tools/check_bridge.py start      # the start file of this system and the extension for Claude Desktop open the person's own browser
+                                            # (it does open one: made for GitHub's machines)
     python tools/check_bridge.py convert-ps # the converter against the PowerShell bridge (-DwgConverter), on Windows
 """
 import argparse
@@ -33,12 +37,16 @@ import ast
 import base64
 import datetime
 import decimal
+import http.client
+import http.server
 import importlib.util
 import io
 import json
 import os
 import pathlib
+import queue
 import re
+import shutil
 import socket
 import ssl
 import struct
@@ -1334,7 +1342,216 @@ def check_folder_ps():
     print("check_bridge folder-ps: ok (symbolic links %s)" % ("tried" if links else "not allowed here"))
 
 
+def check_chat(kind):
+    """--chat: the link's code gives the token once and never from a strange page; /mcp has a key of its own that opens nothing else,
+    refuses a page and a strange host, and hands the app's commands to a program that waits for the person."""
+    port = free_port()
+    root = "http://127.0.0.1:%d" % port
+    cmd = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Port", str(port), "-Chat", "-NoBrowser", "-App", "https://app.example/x/"] if kind == "ps"
+           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(port), "--chat", "--no-browser", "--app", "https://app.example/x/"])
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lines = []
+    threading.Thread(target=lambda: [lines.append(x.decode("utf-8", "replace").strip()) for x in proc.stdout], daemon=True).start()
+
+    def send(method, path, body=None, key="", raw=None, **headers):
+        """(status, answer, headers), with the headers given: Host and Origin too."""
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        data = raw if raw is not None else (json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
+        h = {k.replace("_", "-"): v for k, v in headers.items()}
+        if key:
+            h["Authorization"] = "Bearer " + key
+        if data is not None:
+            h["Content-Type"] = "application/json"
+        c.request(method, path, body=data, headers=h)
+        res = c.getresponse()
+        text = res.read().decode("utf-8")
+        got = dict((k.lower(), v) for k, v in res.getheaders())
+        c.close()
+        return res.status, json.loads(text) if text.strip().startswith(("{", "[")) else None, got
+
+    def rpc(mid, method, params=None, **kw):
+        return send("POST", "/mcp", dict({"jsonrpc": "2.0", "method": method}, **({"id": mid} if mid is not None else {}), **({"params": params} if params is not None else {})), **kw)
+
+    token = ""
+    try:
+        for _ in range(200):
+            link = next((x for x in lines if "#/hantera/bryggan?" in x), "")
+            if link:
+                break
+            time.sleep(0.1)
+        m = re.match(r"^https://app\.example/x/#/hantera/bryggan\?port=(\d+)&kod=([\w-]{24,})$", link)
+        assert m and m[1] == str(port), lines
+        code = m[2]
+        # A page the bridge does not know, a name that only looks like this computer and another host get nothing, and leave the code.
+        for headers in ({"Origin": "https://evil.example"}, {"Origin": "http://localhost.evil.example"}, {"Origin": "http://127.0.0.1.evil.example"}, {"Host": "evil.example"}, {"Host": "127.0.0.1.evil.example"}):
+            status, out, _ = send("POST", "/pair", {"code": code}, **headers)
+            assert status in (400, 403) and "token" not in (out or {}), (headers, status, out)
+        assert send("POST", "/pair", {"code": "fel"})[0] == 403 and send("POST", "/pair", raw=b"x" * 5000)[0] == 413 and send("GET", "/pair")[0] in (401, 405)
+        status, out, headers = send("POST", "/pair", {"code": code}, Origin="null")
+        assert status == 200 and headers["access-control-allow-origin"] == "null", (status, out)
+        token = out["token"]
+        status, out, _ = send("POST", "/pair", {"code": code}, Origin="null")
+        assert status == 403 and "token" not in out, "the code gives the token once"
+        status, out, _ = send("GET", "/log", key=token)
+        assert status == 200 and code not in json.dumps(out) and token not in json.dumps(out), out
+        status, chat, _ = send("GET", "/chat", key=token, Origin="null")
+        assert status == 200 and chat["url"] == root + "/mcp" and chat["clients"] == [] and chat["key"] != token, chat
+        key = chat["key"]
+        # The key opens /mcp and nothing else; the token does not open /mcp, and no page does, whatever it holds.
+        for path in ("/", "/chat", "/log", "/commands/catalog", "/commands/next", "/sources"):
+            assert send("GET", path, key=key)[0] == 401, path
+        hello = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "prov\u0007klient", "version": "1"}}
+        for wrong in ("", token, key[:-1]):
+            status, out, headers = rpc(1, "initialize", hello, key=wrong)
+            assert status == 401 and headers.get("www-authenticate") == "Bearer", (status, out)
+        for headers in ({"Origin": "null"}, {"Origin": "http://localhost:3000"}, {"Origin": "https://marwiss.github.io"}, {"Origin": "https://evil.example"}, {"Host": "evil.example:%d" % port}):
+            assert rpc(1, "initialize", hello, key=key, **headers)[0] in (400, 403), headers
+        assert send("GET", "/mcp", key=key)[0] == 405
+        status, out, headers = rpc(1, "initialize", hello, key=key)
+        sid = headers.get("mcp-session-id")
+        assert status == 200 and sid and out["result"]["protocolVersion"] == "2025-06-18" and out["result"]["serverInfo"]["name"] == "dataspatium", out
+        mine = {"key": key, "Mcp_Session_Id": sid}
+        assert rpc(None, "notifications/initialized", **mine)[0] == 202
+        assert rpc(2, "ping", **mine)[1]["result"] == {} and rpc(3, "nope", **mine)[1]["error"]["code"] == -32601
+        assert rpc(4, "tools/list", key=key)[0] == 400 and rpc(4, "tools/list", key=key, Mcp_Session_Id="gammal")[0] == 404, "a session of its own"
+        assert send("GET", "/chat", key=token)[1]["clients"] == ["provklient"], "the app sees who has connected"
+        # No app that steers: the call says so.
+        out = rpc(5, "tools/call", {"name": "list_datasets", "arguments": {}}, **mine)[1]["result"]
+        assert out["isError"] is True and "Styrning" in out["content"][0]["text"], out
+        deep = {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object", "properties": {"params": {"type": "object", "properties": {"point": {"type": "array", "items": {"type": "number", "minimum": 0}}}}}}}}, "required": ["steps"]}
+        catalog = [{"name": "list_datasets", "writes": False, "description": "The datasets.", "parameters": {"type": "object", "properties": {}, "required": []}}, {"name": "run_plan", "writes": True, "description": "Runs a plan.", "parameters": deep}]
+        assert send("POST", "/commands/catalog", {"commands": catalog}, key=token)[0] == 200
+        tools = rpc(6, "tools/list", **mine)[1]["result"]["tools"]
+        assert [x["name"] for x in tools] == ["list_datasets", "run_plan"] and tools[1]["inputSchema"] == deep and tools[1]["annotations"]["readOnlyHint"] is False, tools
+        assert "approves" in tools[1]["description"] and "approves" not in tools[0]["description"]
+        # The program waits while the app answers: the app is told who asks, and other requests are answered meanwhile.
+        got = {}
+        args = {"steps": [{"params": {"point": [1, 2.5]}}], "text": "Åäö \u2013 \"x\""}
+
+        def ask(slot, name, arguments):
+            got[slot] = rpc(slot, "tools/call", {"name": name, "arguments": arguments}, **mine)
+
+        def picked():
+            for _ in range(100):
+                nxt = send("GET", "/commands/next?wait=1", key=token)[1]
+                if nxt.get("id"):
+                    return nxt
+                time.sleep(0.05)
+            raise AssertionError("nothing in the queue")
+        a = threading.Thread(target=ask, args=(7, "list_datasets", args))
+        a.start()
+        nxt = picked()
+        assert nxt["name"] == "list_datasets" and nxt["args"] == args and nxt["client"] == {"name": "provklient", "version": "1"} and nxt["clients"] == ["provklient"], nxt
+        assert rpc(8, "ping", **mine)[0] == 200, "another request is answered while the call waits"
+        assert send("POST", "/commands/%s/result" % nxt["id"], {"ok": True, "result": {"datasets": [{"id": "d1", "name": "Blå <b>"}]}}, key=token)[0] == 200
+        a.join(20)
+        res = got[7][1]["result"]
+        assert res["isError"] is False and json.loads(res["content"][0]["text"]) == {"datasets": [{"id": "d1", "name": "Blå <b>"}]}, res
+        # What the person refuses comes back as an error, and what the program takes back is stopped in the app.
+        a = threading.Thread(target=ask, args=(9, "run_plan", {}))
+        a.start()
+        nxt = picked()
+        send("POST", "/commands/%s/result" % nxt["id"], {"ok": False, "error": "Nej"}, key=token)
+        a.join(20)
+        assert got[9][1]["result"]["isError"] is True and "Nej" in got[9][1]["result"]["content"][0]["text"], got[9]
+        a = threading.Thread(target=ask, args=(10, "run_plan", {}))
+        a.start()
+        nxt = picked()
+        assert rpc(None, "notifications/cancelled", {"requestId": 10}, **mine)[0] == 202
+        assert send("GET", "/commands/" + nxt["id"], key=token)[1]["state"] == "cancelling"
+        send("POST", "/commands/%s/result" % nxt["id"], {"ok": False, "error": "Avbrutet"}, key=token)
+        a.join(20)
+        assert send("DELETE", "/mcp", key=key, Mcp_Session_Id=sid)[0] == 200 and rpc(11, "ping", **mine)[0] == 404
+        assert send("GET", "/chat", key=token)[1]["clients"] == []
+        assert not [x for x in lines if key in x], "the window never shows the key"
+    finally:
+        try:
+            send("POST", "/stop", {}, key=token)
+            proc.wait(timeout=10)
+        except Exception:  # noqa: BLE001 - never started, or gone
+            proc.kill()
+            proc.wait(timeout=10)
+    print("check_bridge chat (%s): ok" % kind)
+    return 0
+
+
+def check_start():
+    """The start file of this system, as a person starts it, and the extension: the computer's own browser gets the link with its code,
+    to an app on the web and to one in a folder. The page is a stand-in that says what stands after # in its address."""
+    hits = queue.Queue()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/hit?"):
+                hits.put(urllib.parse.unquote(self.path[5:]))
+            data = page.encode() if self.path == "/app/" else b""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    here = "http://127.0.0.1:%d" % server.server_address[1]
+    page = "<!DOCTYPE html><title>x</title><script>new Image().src = '%s/hit?' + encodeURIComponent(location.hash);</script>" % here
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = pathlib.Path(tempfile.mkdtemp())
+    local = folder / "in dex.html"
+    local.write_text(page, encoding="utf-8")
+    failed = 0
+    for what, app in (("web", here + "/app/"), ("folder", local.as_uri())):
+        if os.name == "nt":
+            ways = [("start-bridge.cmd", ["cmd", "/c", str(ROOT / "tools/start-bridge.cmd"), "-App", app], {})]
+        else:
+            ways = [(n, [str(ROOT / "tools" / n), "--app", app], {}) for n in ("start-bridge.sh", "start-bridge.command")]
+        ways.append(("extension", ["node", str(ROOT / "extension/server.js")], {"DATASPATIUM_APP": app}))
+        for name, cmd, env in ways:
+            proc = subprocess.Popen(cmd, env=dict(os.environ, **env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            lines = []
+            threading.Thread(target=lambda out=proc.stdout, to=lines: [to.append(x.decode("utf-8", "replace").rstrip()) for x in out], daemon=True).start()
+            if name == "extension":
+                proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "open_app", "arguments": {}}}) + "\n").encode())
+                proc.stdin.flush()
+            t0 = time.time()
+            token = ""
+            try:
+                got = hits.get(timeout=90)
+                m = re.match(r"^#/hantera/bryggan\?port=(\d+)&kod=([\w-]{24,})$", got)
+                assert m, "the browser got " + repr(got)
+                body = json.dumps({"code": m[2]}).encode()
+                origin = "null" if what == "folder" else here
+                req = urllib.request.Request("http://127.0.0.1:%s/pair" % m[1], data=body, headers={"Origin": origin, "Content-Type": "application/json"})
+                token = json.loads(urllib.request.urlopen(req, timeout=10).read())["token"]
+                port = m[1]
+                print("  ok   %s, %s: the browser came with the code after %.0f s" % (name, what, time.time() - t0))
+            except Exception as err:  # noqa: BLE001 - told, and the next one tried
+                failed += 1
+                print("  FAIL %s, %s: %s %s" % (name, what, type(err).__name__, err))
+                print("       " + " / ".join(re.sub(r"kod=.*|Token: .*", "...", x) for x in lines)[:900])
+            if token and name != "extension":
+                urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%s/stop" % port, data=b"{}", headers={"Authorization": "Bearer " + token}), timeout=10)
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=15)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+    left = [x.name for x in folder.iterdir() if x != local]
+    if left:
+        failed += 1
+        print("  FAIL left in the app's folder: %s" % left)
+    shutil.rmtree(folder, ignore_errors=True)
+    print("check_bridge start: %s" % ("%d failed" % failed if failed else "ok"))
+    return 1 if failed else 0
+
+
 def main():
+    if KIND == "start":
+        return check_start()
+    if KIND in ("chat", "chat-ps"):
+        return check_chat("ps" if KIND == "chat-ps" else "py")
     if KIND == "drivers":
         return check_drivers() or check_odbc()
     if KIND == "edits":
@@ -1353,11 +1570,13 @@ def main():
         check_edits()
         check_convert()
         check_folder()
+        check_chat("py")
     env = dict(os.environ, DATASPATIUM_BRIDGE=BRIDGE, DATASPATIUM_TOKEN=TOKEN, PYTHONIOENCODING="utf-8")
     ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Token", TOKEN]
     if KIND == "ps":
         check_folder_ps()
         check_convert_ps()
+        check_chat("ps")
         # Without -AllowEdit the PowerShell bridge refuses /edit, as the Python bridge does in check_edits.
         bare = free_port()
         plain = subprocess.Popen(ps + ["-Port", str(bare)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1370,7 +1589,7 @@ def main():
                     time.sleep(0.2)
             assert status == 403 and "-AllowEdit" in out["error"], (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
-            assert info["edit"] is False and info["version"] == "2.14.0", info
+            assert info["edit"] is False and info["version"] == "2.15.0", info
         finally:
             try:
                 call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})

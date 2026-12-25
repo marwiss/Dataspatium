@@ -15,7 +15,7 @@
   D.define('ui/help', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/markdown', 'ui/tree', 'ui/help/feedback'], (base, basic, overlays, markdown, tree, feedback) => {
     const { h, t, i18n, replace } = base;
     /** Documents in reading order (file names without .md; the name of a text is docs/<lang>/<name>.md wherever its file lies). */
-    const DOCS = ['kom-igang', 'testa', 'ifc-klasser', 'fraga-modellen', 'ofullstandigt-underlag', 'anvandarguide', 'lagen', 'kallor', 'format', 'soka', 'bearbeta', 'analysera', 'visualisera', 'grafer', 'dokument', 'floden', 'insamling', 'kartor', 'planer', 'cad-bim', 'modellera', 'kontrollera', 'mangder', 'ai', 'arenden', 'dela', 'server', 'faq', 'kommandon', 'modelloperationer', 'licenser', 'sakerhet'];
+    const DOCS = ['kom-igang', 'testa', 'ifc-klasser', 'fraga-modellen', 'ai-chatt', 'ofullstandigt-underlag', 'anvandarguide', 'lagen', 'kallor', 'format', 'soka', 'bearbeta', 'analysera', 'visualisera', 'grafer', 'dokument', 'floden', 'insamling', 'kartor', 'planer', 'cad-bim', 'modellera', 'kontrollera', 'mangder', 'ai', 'arenden', 'dela', 'server', 'faq', 'kommandon', 'modelloperationer', 'licenser', 'sakerhet'];
     /** Modes with a document of their own; the others open the chapter of docs/lagen.md that carries the mode's name. */
     const MODE_DOCS = { inhamta: 'kallor', soka: 'soka', rita: 'modellera', bearbeta: 'bearbeta', kontrollera: 'kontrollera', analysera: 'analysera', visualisera: 'visualisera', dela: 'dela' };
     /** What is seen and changed has a document by its kind (G767): in Bearbeta a building is looked at, in Rita it is changed. */

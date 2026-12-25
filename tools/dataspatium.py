@@ -65,6 +65,7 @@ class Client:
         self.bridge = bridge.rstrip("/")
         self.token = token
         self.timeout = timeout
+        self.client = {"name": "dataspatium.py", "version": VERSION}
 
     def call(self, method, path, body=None, timeout=70):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -94,7 +95,7 @@ class Client:
     def run(self, name, args, timeout=None):
         """Queues the command and waits for the answer: {ok, result, error}. Ctrl+C cancels it on the bridge and waits for the app's
         last word, briefly."""
-        started = self.call("POST", "/commands", {"name": name, "args": args or {}})
+        started = self.call("POST", "/commands", {"client": self.client, "name": name, "args": args or {}})
         cid = started["id"]
         try:
             return self.wait(cid, timeout or self.timeout)
@@ -178,6 +179,8 @@ class Mcp:
         params = msg.get("params") or {}
         if method == "initialize":
             wanted = str(params.get("protocolVersion") or "")
+            if isinstance(params.get("clientInfo"), dict):
+                self.client.client = params["clientInfo"]
             version = wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[-1]
             return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "dataspatium", "version": VERSION},
                                                             "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app. For a building model (IFC), list_operations with group model lists the modelling operations and describe_operation gives one's arguments, query_model reads the model, check_model_changes tries steps without changing anything, and change_model applies them as one undoable change set."}}
