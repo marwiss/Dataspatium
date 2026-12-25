@@ -55,6 +55,8 @@
     const trace = watch ? await watch.stop() : null; if (trace && held.length) for (const x of holders(trace, from)) log(`${label}: sidan hölls ${x}`);
     return said ? null : out;
   }
+  // The same steps for tests/perf-work.js.
+  D.define('tests/perf-step', [], () => ({ step, log, lost }));
   const card = () => { const gl = document.createElement('canvas').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_debug_renderer_info'); return x && gl ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'okänt'; };
   const IDS = '<?xml version="1.0" encoding="UTF-8"?>\n<ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd"><info><title>Prov</title></info><specifications><specification name="Kantstenar har uppgift" ifcVersion="IFC4X3_ADD2" identifier="S1"><applicability minOccurs="1" maxOccurs="unbounded"><entity><name><simpleValue>IFCKERB</simpleValue></name></entity></applicability><requirements><property cardinality="required"><propertySet><simpleValue>SE-PROV-1_Data1</simpleValue></propertySet><baseName><simpleValue>Uppgift2</simpleValue></baseName></property></requirements></specification></specifications></ids>';
   /** An IDS file that asks every part of the road for three things it has and one it has not. */

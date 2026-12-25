@@ -40,8 +40,12 @@
     /** What hides no sight: the road's own layers and its earthworks, whose surface is the profile's, and what has no body or is not there to stay. */
     const NOT_SEEN = /^Ifc(Course|Pavement|Kerb|Rail|TrackElement|Earthworks\w*|ReinforcedSoil|Geo(slice|model|technical\w*|science\w*|graphicElement)|SurfaceFeature|Space|Spatial\w*|ExternalSpatial\w*|Opening\w*|VoidingFeature|ProjectionElement|VirtualElement|Annotation|Grid|Alignment\w*|Referent|Linear\w*|PositioningElement|Site|Building|BuildingStorey|Road\w*|Railway\w*|Bridge|BridgePart|Marine\w*|Facility\w*|Vehicle|Borehole|Project\w*|ElementAssembly)$/;
 
-    /** The heights that go with a choice, for the fields. A car's brake lights are what is seen from 100 km/h (K236188). @param {string} kind @param {number} speed @returns {{eye: number, object: number}|null} */
-    function heightsOf(kind, speed) { const n = NEEDS[kind]; return n ? { eye: n.eye, object: n.object || (speed >= 100 ? 0.35 : 0.2) } : null; }
+    /**
+     * The heights that go with a choice, for the fields. For stopping sight 0.2 m at every speed: the low obstacle that K236188 (table 7.1.5.1.2-1,
+     * note 12) gives under 100 km/h and for the check in daylight above. A car's low brake light, 0.35 m (note 8), is seen from farther away, so a
+     * road that passes for 0.2 m passes for it too (P-2278). @param {string} kind @returns {{eye: number, object: number}|null}
+     */
+    function heightsOf(kind) { const n = NEEDS[kind]; return n ? { eye: n.eye, object: n.object || 0.2 } : null; }
     /** The sight asked for (m), null where VGU gives no figure. @param {any} o the choices @param {number} [slope] the road's gradient in the way of travel, in per cent */
     function needOf(o, slope = 0) {
       if (o.kind === 'own') return Number(o.need);

@@ -1167,7 +1167,7 @@
       }
       /** @param {string} name @param {any} given @param {any} [was] where an opening that is moved was @returns {boolean} */
       function add(name, given, was) {
-        // In a curved wall a door or a window goes along the arc, which the core's straight move does not do (P-2562, data/arc-slide).
+        // In a curved wall a door or a window goes along the arc, as move_opening says how far, so that it is drawn there before the core has laid it (P-2562, data/arc-slide).
         const bent = queued || !/^(transform|copy|array)_elements$/.test(name) ? null : arcSlide.stepsFor(name, given, wallMover.reading);
         if (bent) { if ('error' in bent) { s.error = t('model.edit.arc.' + bent.error); render(); return false; } return addAll(bent.steps); }
         const more = rebuilding || queued ? null : rebuild.stepsFor(name, given, was); if (more) return addRebuilt(more);
@@ -4006,11 +4006,18 @@
        * type made is chosen under Typ for its tool.
        */
       let maker = null;
+      /** Redigera typ opened on a type of the model, as Objekt asks for it (P-2638); without one, Ny typ. @param {string|null} id type-maker's id of it */
+      function openType(id) {
+        if (!s.makerOpen) openPanel('makerOpen');
+        if (!maker) return;
+        if (id === null) { maker.state.mode = 'new'; maker.render(); } else { maker.state.chosen = id; maker.openEdit(); }
+        showPanel();
+      }
       function makerPanel() {
         if (!D.has('ui/bearbeta/type-maker')) return null;
         if (!maker) {
           // Redigera typ in the same form lists the model's layered types (datasetId) and the change set's (ops), gap 51.
-          maker = D.require('ui/bearbeta/type-maker').create({ kind: () => (s.tool === 'pipe' ? extra.pipe.typeKind() : s.tool === 'footing' || CLASSES[s.tool] ? s.tool : 'wall'), datasetId: options.datasetId, ops: options.ops,
+          maker = D.require('ui/bearbeta/type-maker').create({ kind: () => (s.tool === 'pipe' ? extra.pipe.typeKind() : s.tool === 'footing' || CLASSES[s.tool] ? s.tool : 'wall'), datasetId: options.datasetId, ops: options.ops, schema: options.schema,
             add: (name, args, more) => {
               const out = options.add(name, args) || {};
               // A step that belongs to the one before (a role kept, P-519) goes with it when Ångra steg takes it back.
@@ -4147,10 +4154,11 @@
       }
       /**
        * Status in the view bar beside the storey (P-2545): what is drawn is new, existing, to be demolished or temporary, or nothing is said of it.
-       * The button says which as long as one is chosen. An IFC2X3 file has no such property, and there it is not offered.
+       * The button says which as long as one is chosen. An IFC2X3 file has no such property, and there it is not offered; nor where the view
+       * only looks, as nothing is drawn there (G770).
        */
       function statusMenu() {
-        if (options.schema && !drawStatus.offered(options.schema() || '')) return null;
+        if ((options.looks && options.looks()) || (options.schema && !drawStatus.offered(options.schema() || ''))) return null;
         const now = drawnAs().status; const label = now ? t('model.edit.drawstatus.now', { status: t('model.edit.props.status.' + now) }) : t('model.edit.drawstatus');
         const btn = /** @type {any} */ (h('dm-menu-button', { label, icon: 'draw-status', 'icon-only': true, size: 'sm', variant: 'ghost', title: D.has('ui/bearbeta/model-keys') ? D.require('ui/bearbeta/model-keys').withKeys('drawstatus', t(now ? 'model.edit.drawstatus.now.tip' : 'model.edit.drawstatus.tip', now ? { status: t('model.edit.props.status.' + now) } : {})) : label,
           short: now ? t('model.edit.props.status.' + now) : null, pressed: now ? 'true' : null, 'data-model-tools-drawstatus': now, 'data-bar-overflow': '' }));
@@ -4687,7 +4695,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { rebuild, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { rebuild, openType, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }

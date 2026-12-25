@@ -9,28 +9,30 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/marked-sum', ['ui/base', 'ui/basic', 'analysis/element-quantities'], (base, basic, quantities) => {
+  D.define('ui/bearbeta/marked-sum', ['ui/base', 'ui/basic', 'analysis/element-quantities', 'data/counted-once'], (base, basic, quantities, once) => {
     const { h, t, i18n } = base;
     const KINDS = /** @type {Array<'langd'|'area'|'volym'|'brutto'|'vikt'>} */ (['langd', 'area', 'volym', 'brutto', 'vikt']);
     const UNITS = { langd: 'm', area: 'm²', volym: 'm³', brutto: 'm³', vikt: 'kg' };
 
     /**
-     * @param {Array<{id: number, typ: string|null, file: any, hal?: boolean}>} rows an element each: file, its values from the file (null without); hal, whether it has openings
+     * @param {Array<{id: number, typ: string|null, file: any, hal?: boolean, delar?: number[]}>} rows an element each: file, its values from the file (null without); hal, whether it has openings; delar: the parts it is counted in, when they are its body told once more
      * @param {(id: number) => any} stats what is measured of an element drawn
      * @returns {any} per kind {sum, measured, lacking}, without: the elements lacking each kind, and gross: how many of a kind the file gives only gross, without openings to take out
      */
     function sums(rows, stats) {
-      const out = /** @type {any} */ ({ without: {}, gross: { area: 0, volym: 0 } }); const volumes = new Map();
+      const out = /** @type {any} */ ({ without: {}, gross: { area: 0, volym: 0 } }); const volumes = new Map(); const covers = new Map(rows.filter((r) => r.delar).map((r) => /** @type {[number, number[]]} */ ([r.id, r.delar])));
       for (const kind of KINDS) {
-        const one = { sum: /** @type {number|null} */ (null), measured: 0, lacking: 0 }; const without = /** @type {number[]} */ (out.without[kind] = []);
+        const one = { sum: /** @type {number|null} */ (null), measured: 0, lacking: 0 }; const without = /** @type {number[]} */ (out.without[kind] = []); const values = new Map();
         for (const r of rows) {
           let v = r.file && typeof r.file[kind] === 'number' ? r.file[kind] : null;
           if (kind === 'brutto') { if (v === null && r.hal === false && volumes.has(r.id)) v = volumes.get(r.id); }
           else if (v === null && r.typ && kind !== 'vikt') { v = quantities.kindOf(r.typ, stats(r.id), kind); if (v !== null) one.measured++; }
           else if (v !== null && r.file.bara && r.file.bara[kind]) out.gross[kind]++;
           if (kind === 'volym' && v !== null) volumes.set(r.id, v);
-          if (v === null) { one.lacking++; without.push(r.id); } else one.sum = (one.sum || 0) + v;
+          if (v === null) { one.lacking++; without.push(r.id); } else values.set(r.id, v);
         }
+        // A whole and the parts it is counted in are marked both, and summed once.
+        const left = once.leftOut(values.keys(), covers); for (const [id, v] of values) if (!left.has(id)) one.sum = (one.sum || 0) + v;
         out[kind] = one;
       }
       return out;
@@ -38,7 +40,7 @@
 
     /**
      * @param {{key?: string, got?: any, turn?: number}} st kept between drawings: the marked summed last, so that the same are not read again
-     * @param {{ids: number[], version: string, read: (ids: number[]) => Promise<Array<{id: number, typ: string|null, file: any, hal?: boolean}>>, stats: (id: number) => any, mark?: (ids: number[]) => void}} o
+     * @param {{ids: number[], version: string, read: (ids: number[]) => Promise<Array<{id: number, typ: string|null, file: any, hal?: boolean, delar?: number[]}>>, stats: (id: number) => any, mark?: (ids: number[]) => void}} o
      *   version: the file's, so that a changed one is read again; read: the elements marked with what their files say; mark: marks others instead
      */
     function part(st, o) {

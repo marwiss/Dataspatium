@@ -30,7 +30,7 @@
     /** How long a model is drawn before the view offers to stop it, in milliseconds. */
     const LOADING_LONG = 1500;
     /** What the view's state holds for its next drawing after another mode (`keep`); the terrain and pictures of the site are asked for anew. */
-    const KEPT = ['view', 'half', 'plan', 'filter', 'selected', 'picked', 'stack', 'stackFrom', 'many', 'isolated', 'through', 'hidden', 'sheet', 'dxfOf', 'colorBy', 'detail', 'roomMode', 'flowMode', 'shellsOff', 'gridOff', 'structure', 'structureSearch', 'sectionPlanes', 'sectionOpen', 'fedHidden', 'lastView'];
+    const KEPT = ['view', 'half', 'plan', 'filter', 'selected', 'picked', 'stack', 'stackFrom', 'many', 'isolated', 'through', 'hidden', 'sheet', 'dxfOf', 'colorBy', 'detail', 'roomMode', 'flowMode', 'shellsOff', 'gridOff', 'structure', 'structureSearch', 'sectionPlanes', 'sectionOpen', 'fedHidden', 'lastView', 'object'];
     /** The view's filter: type, storey, layer (DXF), search, and system, party and status with Genomskinligt (PLAN 25 T1). */
     const emptyFilter = () => ({ typ: '', vaning: '', lager: '', search: '', system: '', party: '', status: '', ghost: false });
 
@@ -42,7 +42,7 @@
       const { ui, shell, store } = ctx;
       // `picked` the elements marked (the last is `selected`), `stack` Utpekade och markerade: every element under Markera's point or
       // in its rectangle ([{id, point}]), `many` Markera flera and `boxMode` Markera med rektangel; `names` the list's words by id.
-      const s = { id: null, filePreviews: /** @type {Map<number, any>} */ (new Map()), filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), markedSum: {}, stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, nearby: {}, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), sitePhoto: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), colorBy: '', colorLegend: /** @type {any[]} */ ([]), view: '3d', half: /** @type {'3d'|'2d'} */ ('3d'), structure: '', structureRead: /** @type {any} */ (null), structureFor: /** @type {any} */ (null), structureSearch: '', structureOwn: /** @type {number|null} */ (null), toolWas: '', selectedType: '', fedHidden: /** @type {Set<number>} */ (new Set()), fedMissing: /** @type {string[]} */ ([]), fedMixed: /** @type {string[]} */ ([]), north: /** @type {{rotation: number, from: string}|null} */ (null), planNorth: 'project' };
+      const s = { id: null, filePreviews: /** @type {Map<number, any>} */ (new Map()), filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), markedSum: {}, stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, nearby: {}, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), sitePhoto: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), colorBy: '', colorLegend: /** @type {any[]} */ ([]), view: '3d', half: /** @type {'3d'|'2d'} */ ('3d'), structure: '', structureRead: /** @type {any} */ (null), structureFor: /** @type {any} */ (null), structureSearch: '', structureOwn: /** @type {number|null} */ (null), toolWas: '', selectedType: '', fedHidden: /** @type {Set<number>} */ (new Set()), fedMissing: /** @type {string[]} */ ([]), fedMixed: /** @type {string[]} */ ([]), north: /** @type {{rotation: number, from: string}|null} */ (null), planNorth: 'project', object: D.require('ui/bearbeta/object-view').fresh() };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       /** What waits for the model to be drawn. @type {Array<(v: any) => void>} */
       const drawnWaiting = []; let drawFailed = false; let asking = false;
@@ -679,7 +679,7 @@
         offTheme(); lineStrip.destroy();
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
-        if (wholeMode) { wholeMode.destroy(); wholeMode = null; }
+        if (objectView) { objectView.destroy(); objectView = null; } if (wholeMode) { wholeMode.destroy(); wholeMode = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
         closeModelTools(true); closeEditor(); closeBatch(); closePlacing(); closeAligning(); closeSiting(); closeCoordinating(); closePhases(); closeApprovals(); closeFindingMarks(); dropSpots(); closeStructureNew(); closeStrip(); closeBasis(); closeAnyClass(); if (record) { record.destroy(); record = null; } if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
@@ -717,7 +717,7 @@
         if (!unLinks) unLinks = D.require('data/model-links').subscribe((id) => { if (slots && ds && id === ds.id) redrawFederation().catch((err) => D.log('model-view', err)); });
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
         const other = s.id !== dataset.id;
-        if (other) { s.id = dataset.id; draftsFor = ''; s.sheet = ''; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; putAway.clear(); if (details) details.reset(); s.sectionOpen = false; scene.reset(); designs.reset(); ways.reset(); s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.pendingSeen = null; issueSeen = false; s.viewNext = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.sitePhoto = null; s.siteLayers = new Map(); s.layerItem = null; s.structure = ''; s.structureRead = null; s.structureSearch = ''; s.colorBy = ''; s.colorLegend = []; s.fedHidden = new Set(); s.fedMissing = []; s.fedMixed = []; fedFiles = []; fedMeshes = null; geo = null; geoAsked = false; closeModelTools(true); closeEditor(); closePlacing(); closeAligning(); closeSiting(); closeCoordinating(); closePhases(); closeApprovals(); closeFindingMarks(); dropSpots(); closeStructureNew(); closeStrip(); closeBasis(); closeAnyClass(); if (record) { record.destroy(); record = null; } if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } if (step) { step.destroy(); step = null; } if (graph) { graph.destroy(); graph = null; } }
+        if (other) { s.id = dataset.id; draftsFor = ''; s.sheet = ''; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.object = D.require('ui/bearbeta/object-view').fresh(); putAway.clear(); if (details) details.reset(); s.sectionOpen = false; scene.reset(); designs.reset(); ways.reset(); s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.pendingSeen = null; issueSeen = false; s.viewNext = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.sitePhoto = null; s.siteLayers = new Map(); s.layerItem = null; s.structure = ''; s.structureRead = null; s.structureSearch = ''; s.colorBy = ''; s.colorLegend = []; s.fedHidden = new Set(); s.fedMissing = []; s.fedMixed = []; fedFiles = []; fedMeshes = null; geo = null; geoAsked = false; closeModelTools(true); closeEditor(); closePlacing(); closeAligning(); closeSiting(); closeCoordinating(); closePhases(); closeApprovals(); closeFindingMarks(); dropSpots(); closeStructureNew(); closeStrip(); closeBasis(); closeAnyClass(); if (record) { record.destroy(); record = null; } if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } if (step) { step.destroy(); step = null; } if (graph) { graph.destroy(); graph = null; } }
         ds = dataset; scene.written(`${dataset.id}:${dataset.updatedAt || ''}`);
         if (phasesPanel && phasesOf !== `${dataset.id}:${dataset.updatedAt || ''}`) { phasesOf = `${dataset.id}:${dataset.updatedAt || ''}`; phasesPanel.refresh().catch((err) => D.log('model-view', err)); }
         if (approvalsPanel && approvalsOf !== `${dataset.id}:${dataset.updatedAt || ''}`) { approvalsOf = `${dataset.id}:${dataset.updatedAt || ''}`; approvalsPanel.refresh().catch((err) => D.log('model-view', err)); }
@@ -742,7 +742,7 @@
         back = null;
         // An empty model opens in Rita on its first storey in plan, where there is something to draw on; one just filled may still be empty in the list.
         // The part asked for by the tabs (3D or 2D); Struktur is a section of the object panel (B-155).
-        { const want = options.subView ? options.subView() : null; if (want === '3d' || want === '2d' || want === 'both' || want === 'step' || want === 'graph') { s.view = want; wideBoth = false; } else if (other && !was && options.draw && s.view === '3d' && facts().elements === 0 && !((D.require('data/datasets').openMeta(ds.id) || {}).model || {}).elements && !isDxf() && !isMesh() && facts().geometry !== 'server') s.view = '2d'; const askedPlan = ctx.store.get().openModelPlan; if (askedPlan && askedPlan.datasetId === dataset.id) { ctx.store.set({ openModelPlan: null }); s.view = '2d'; if (askedPlan.storey) { s.plan = ''; planAsked = askedPlan.storey; } } const askedStep = ctx.store.get().openModelStep; if (askedStep && askedStep.datasetId === dataset.id && !isDxf()) { ctx.store.set({ openModelStep: null }); s.view = 'step'; brokenAt = Number(askedStep.index) || 0; } if (s.view === 'structure') s.view = '3d'; if (isDxf()) s.view = '3d'; if (s.view === 'both' && cramped()) { s.view = s.half; wideBoth = true; } if (s.view !== '2d' && s.view !== 'both') s.plan = ''; }
+        { const want = options.subView ? options.subView() : null; if (want === '3d' || want === '2d' || want === 'both' || want === 'step' || want === 'graph') { s.view = want; wideBoth = false; s.object.open = false; } else if (want === 'object') objectAsked = true; else if (other && !was && options.draw && s.view === '3d' && facts().elements === 0 && !((D.require('data/datasets').openMeta(ds.id) || {}).model || {}).elements && !isDxf() && !isMesh() && facts().geometry !== 'server') s.view = '2d'; const askedPlan = ctx.store.get().openModelPlan; if (askedPlan && askedPlan.datasetId === dataset.id) { ctx.store.set({ openModelPlan: null }); s.view = '2d'; s.object.open = false; if (askedPlan.storey) { s.plan = ''; planAsked = askedPlan.storey; } } const askedStep = ctx.store.get().openModelStep; if (askedStep && askedStep.datasetId === dataset.id && !isDxf()) { ctx.store.set({ openModelStep: null }); s.view = 'step'; s.object.open = false; brokenAt = Number(askedStep.index) || 0; } if (s.view === 'structure') s.view = '3d'; if (isDxf()) s.view = '3d'; if (s.view === 'both' && cramped()) { s.view = s.half; wideBoth = true; } if (s.view !== '2d' && s.view !== 'both') s.plan = ''; }
         if (!isDxf()) { void D.require('ui/kinds/model-whole-note').look(ctx, dataset); await model.whole(dataset); await readStoreysBuilt(dataset); if (my !== seq || !slots) return; }
         if (modelTypesFor !== dataset.id) { modelTypes = []; pieceTypes = []; modelTerrains = []; modelStairs = []; modelRooms = []; modelBuildings = null; modelExisting = []; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
         typesRead = ''; followStoreys();
@@ -822,7 +822,7 @@
         if (pending && pending.datasetId === dataset.id) {
           ctx.store.set({ openElement: null });
           s.filter = Object.assign(emptyFilter(), pending.storey ? { vaning: pending.storey } : {}); // a storey's own label shows it alone (data/deep-link)
-          s.selected = Number(pending.id);
+          s.selected = Number(pending.id); s.object.open = false;
           s.showSelected = true;
           // A control point (ui/kinds/control-plan): all its elements marked, seen from its own camera.
           s.pendingIds = Array.isArray(pending.ids) && pending.ids.length ? pending.ids.map(Number) : null;
@@ -1774,13 +1774,14 @@
           id: 'model-similar:' + by, label: t('model.head.palette', { group: t('model.similar'), action: t(key) }), hint: t('model.similar.tip'), off: s.selected ? '' : t('palette.off.element'),
           group: t('palette.group.model'), icon: 'copy', keywords: [t('model.similar')], run: () => { selectSimilar(/** @type {any} */ (by)).catch((err) => D.require('ui/overlays').failed(shell, err)); },
         })) : [];
-        return tools.concat(grouped, similar);
+        const object = options.draw && facts().geometry !== 'server' ? [{ id: 'model-object', label: t('model.head.palette', { group: t('object.tab'), action: t('object.open') }), hint: t('object.open.tip'), off: s.selected ? '' : t('palette.off.element'), group: t('palette.group.model'), icon: 'shapes', keywords: [t('object.tab'), t('object.parts')], run: () => openObject(Number(s.selected)) }] : [];
+        return tools.concat(object, grouped, similar);
       }
       /** The line that says what to do next at the bottom of the view's pane (F585 d). */
       function mountTools() {
         const pane = slots ? slots.center.querySelector('[data-model-pane]') : null;
         if (modelTools && pane && !isDxf() && modelTools.prompt.parentElement !== pane) { modelTools.mount(/** @type {HTMLElement} */ (pane)); D.require('ui/overlays').toast.above(modelTools.prompt); modelTools.attach(); }
-        if (pane && !isDxf()) wholes().attach();
+        if (pane && !isDxf()) { if (options.draw && facts().geometry !== 'server') objects().attach(); wholes().attach(); }
       }
       /**
        * The footprints of the model's existing buildings for Skär terrängen's Behåll (core 1.35.0): each volume's box in the 3D view, in
@@ -1975,6 +1976,7 @@
        * (P-945). @param {number} id @param {number} [hit] the element double-clicked, when the one chosen is its whole
        */
       function editInPlan(id, hit) {
+        if (s.object.open && objects().enterFrom(hit === undefined ? id : hit)) return true;
         // Clicked through one of its parts, a whole is gone into; a slab or a roof clicked itself has its form edited.
         const enter = () => { if (!plan) return false; const at = hit === undefined ? id : hit; const went = plan.wholeOf(at) !== null || wholes().isWhole(at) ? wholes().enterSoon(at) : false; if (went && went !== true) quietly(went); return !!went; };
         if (hit !== undefined && hit !== id) return enter();
@@ -2488,6 +2490,7 @@
       /** The marked alone, the rest hidden or, with Genomskinligt, see-through. */
       function showIsolated() {
         const opts = { ghost: !!s.filter.ghost || !!s.through };
+        if (alone()) { showOnly(s.isolated, opts); return; }
         shownNow = { own: s.isolated, opts }; D.require('data/shown').set(ds.id, s.isolated);
         if (handle) handle.setVisible(s.isolated, opts);
       }
@@ -2609,7 +2612,7 @@
       /** Chooses the pale storey, for the storey in plan and those shown after it. @param {''|'below'|'above'} way */
       function setPale(way) {
         paleWay = way; const own = plan ? planStorey(s.planRead, s.plan) : null; if (!own || own.guid) return;
-        const got = way ? paleStorey(own, way) : (own.axes || []).length || (own.outlines || []).length ? null : belowOf(s.planRead, own); plan.setPale(got && got.shapes); if (modelTools) modelTools.replanned();
+        const got = way ? paleStorey(own, way) : (own.axes || []).length || (own.outlines || []).length ? null : belowOf(s.planRead, own); plan.setPale(withFacilities(s.planRead, own, got && got.shapes)); if (modelTools) modelTools.replanned();
       }
       /** The other facilities' shapes in a facility's plane, drawn faintly under it: a road's parts each hold their own. @param {any} read @param {any} own */
       function besideOf(read, own) {
@@ -2620,6 +2623,11 @@
           axes.push(...(x.axes || []).map((a) => ({ pts: a.pts.map(move) }))); outlines.push(...(x.outlines || []).map((o) => ({ rings: o.rings.map((r) => r.map(move)) })));
         }
         return axes.length || outlines.length ? { axes, outlines } : null;
+      }
+      /** What is drawn faintly under a storey, with the roads and the other facilities beside it: a junction approved lies in a part of its own (P-2612). @param {any} read @param {any} own @param {any} shapes */
+      function withFacilities(read, own, shapes) {
+        const beside = besideOf(read, own); if (!beside) return shapes || null; const far = (/** @type {any[]} */ list) => list.map((x) => Object.assign({ far: true }, x));
+        return { axes: ((shapes && shapes.axes) || []).concat(far(beside.axes)), outlines: ((shapes && shapes.outlines) || []).concat(far(beside.outlines)) };
       }
       /** The model's roads, railways, bridges and harbours and their parts, each with a plan of its own (P-763), by GlobalId. */
       const facilityKeys = () => (facts().facilities || []).filter((x) => x && x.guid && x.frame).map((x) => ({ key: String(x.guid), id: Number(x.id), name: String(x.name || x.type) }));
@@ -2665,7 +2673,7 @@
         lookedAs = looking();
         if (slots && panels3d !== sees3d() && (s.sectionOpen || scene.state.open)) renderInspector();
         const tabs = /** @type {any} */ (slots && slots.center.querySelector('[data-view-tabs]'));
-        const want = 'model:' + s.view;
+        const want = 'model:' + shownPart();
         if (tabs && tabs.active !== want && Array.isArray(tabs.tabs) && tabs.tabs.some((x) => x.id === want)) tabs.active = want;
         // One main action: in Bearbeta the way to Rita, where the form is changed (options.onDraw, P-1064); else Ritningar in 2D (P-868),
         // the way from a storey in plan to its drawing. It stands there from the moment 2D is asked for, also while the 3D view is still
@@ -2901,7 +2909,7 @@
           // with something) faintly under it to draw after.
           const empty = !((storey.axes || []).length || (storey.outlines || []).length);
           const below = facility ? null : (paleWay && paleStorey(found, paleWay)) || (empty ? belowOf(read, found) : null);
-          const beside = facility ? besideOf(read, found) : null;
+          const pale = facility ? besideOf(read, found) : withFacilities(read, found, below && below.shapes);
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t(facility ? 'model.plan.canvas.facility' : 'model.plan.canvas', { name: label }) });
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
@@ -2921,7 +2929,7 @@
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
           const view = await olStorey.create(mapEl, storey, { stop: () => stale() || s.plan !== key, onSelect: (id, how) => { pickLayerItem(plan, id, how && how.at); void selectElement(id, 'plan', how && how.toggle ? { stack: [], toggle: true } : {}); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); else if (how && how.of && (how.of.i > 1 || !cycleTold)) { cycleTold = true; ui.toast.show(t('model.plan.cycle', how.of), { kind: 'info' }); } },
-            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: below ? below.shapes : beside || undefined, paper,
+            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: pale || undefined, paper: paper && !pale,
             north: northOfPlan(storey), northUp: !!s.north && s.planNorth === 'map', onNorth: () => { setNorth(s.planNorth === 'map' ? 'project' : 'map').catch((err) => D.require('ui/overlays').failed(shell, err)); } });
           if (!view) return;
           if (stale() || s.plan !== key) { view.destroy(); return; }
@@ -2935,7 +2943,7 @@
             view.standAs(stood.height ? null : stood.at, stood.height ? { center: stood.center, resolution: stood.resolution, height: stood.height } : null, stood.whole); view.map.renderSync();
           }
           if (hiddenNow().size) view.setHidden(hiddenNow());
-          if (wholeMode && wholeMode.inside() !== null) view.setWithin(wholeMode.inside(), wholeMode.visible());
+          if (alone()) view.setWithin(s.object.id, alone(), faintBeside()); else if (wholeMode && wholeMode.inside() !== null) view.setWithin(wholeMode.inside(), wholeMode.visible());
           if (s.gridOff) view.showGrid(false);
           drawPlanRoutes();
           if (s.selected) plan.select(s.picked.length ? s.picked : [s.selected]);
@@ -3338,9 +3346,9 @@
       function wholes() {
         if (!wholeMode) wholeMode = D.require('ui/bearbeta/whole-mode').create({ look: looking, key: () => (ds && !isDxf() ? ds.id : null), read: structuresRead, load: structuresNow, may: mayHaveWholes, refOf: stepName,
           chosen: () => (recordOnly() ? [] : s.picked.length ? s.picked : s.selected !== null && s.selected !== undefined ? [s.selected] : []).map(Number),
-          choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); }, add: toolStep, form: openStructureNew, busy: () => !!(modelTools && modelTools.state.tool), focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
+          choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); }, add: toolStep, form: openStructureNew, busy: () => !!(modelTools && modelTools.state.tool), quiet: () => s.object.open, focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
           pane: () => (slots ? slots.center.querySelector('[data-model-pane]') : null), words: () => (ai ? ai.lastWords() : Promise.resolve('')), alike: () => { const src = shownFile(); return !src || isDxf() || facts().geometry === 'server' ? null : { key: src.key, read: () => flatFacts(true) }; }, changed: () => { renderInspector(); if (modelTools) modelTools.render(); },
-          show: (ids, inside) => { showOnly(shownNow.own, shownNow.opts); if (plan) plan.setWithin(inside, ids); }, log: (err) => D.require('ui/overlays').failed(shell, err) });
+          show: (ids, inside) => { if (s.object.open) { if (inside !== null) quietly(objects().open(inside)); return; } showOnly(shownNow.own, shownNow.opts); if (plan) plan.setWithin(inside, ids); }, log: (err) => D.require('ui/overlays').failed(shell, err) });
         return wholeMode;
       }
       /**
@@ -3355,6 +3363,51 @@
         for (const [p, c] of read.structures.spatial || []) if (is(p, /^IfcSpace$/i)) inRoom.set(c, p);
         const out = { read, nodes: read.nodes, zones: [...zones.values()], inRoom, walls: said.walls, hands: said.hands, types: said.types }; if (!shapes) return out;
         const like = await D.require('data/ifc-step').details('likeness', src.key, src.bytes); const bytes = await src.bytes(); return s.planRead && bytes ? Object.assign(out, { plan: s.planRead, like, shapes: await D.require('data/ifc-step').shapes(bytes) }) : null;
+      }
+      /** Objekt was asked for by the tabs before the model was drawn. */ let objectAsked = false;
+      /** Objekt (ui/bearbeta/object-view, P-2638): one object by itself, in the 3D view and the plan there are. @returns {any} */
+      let objectView = /** @type {any} */ (null);
+      /** What Objekt shows alone, or null. @returns {number[]|null} */
+      const alone = () => (objectView ? objectView.visible() : null);
+      /** The elements drawn faintly in plan beside it, or null: all of them. */
+      const faintBeside = () => { const x = objectView.faint(); return x === true ? null : x; };
+      /** The part that the tabs mark: Objekt lies over the 3D view or the plan it is shown in. */
+      const shownPart = () => (s.object.open ? 'object' : s.view);
+      /** From STEP, the graph or both views to one that Objekt can show in. */
+      function wideAway() { if (s.view === 'step' || s.view === 'graph') setView('3d'); else if (both()) setView(s.half); }
+      function openObject(/** @type {number} */ id) { if (shell.closeSheets) shell.closeSheets(); wideAway(); quietly(objects().open(id)); }
+      function objects() {
+        if (!objectView) objectView = D.require('ui/bearbeta/object-view').create({ state: () => s.object, read: structuresRead, load: structuresNow, whole: wholes,
+          chosen: () => (recordOnly() ? [] : s.picked.length ? s.picked : s.selected !== null && s.selected !== undefined ? [s.selected] : []).map(Number),
+          choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); },
+          layers: async (id) => { const src = shownFile(); if (!src || fed.isLinked(id)) return []; const got = await ifcStep.shape(src.key, src.bytes, id); return (got && got.layerRows) || []; },
+          drawn: (id) => !!handle && handle.meshes.byElement.has(id),
+          show: () => { showOnly(shownNow.own, shownNow.opts); if (handle) handle.setOwnColours(alone(), s.object.id); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
+          fit: () => { const ids = alone(); if (!ids) return; if (onPlan()) quietly(objectInPlan(ids)); else if (handle) handle.fit(ids); },
+          flat: () => onPlan(), setFlat: (on) => { if (!on) { void showPlan(''); if (handle && alone()) handle.fit(alone()); objects().draw(); return; } const ids = alone(); if (ids) quietly(objectInPlan(ids)); },
+          back: () => objects().leave(), changed: () => { syncTabs(); renderInspector(); }, left: () => { if (options.onLeft) options.onLeft(); },
+          busy: () => !!(modelTools && modelTools.state.tool), pane: () => (slots ? slots.center.querySelector('[data-model-pane]') : null), focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
+          // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
+          tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
+          editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; }, log: (err) => D.require('ui/overlays').failed(shell, err) });
+        return objectView;
+      }
+      /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
+      /** Ny typ, or Redigera typ on the type given, in the inspector; the form names a type by its GlobalId, or by its ref in the change set. @param {number|null} id */
+      function typeForm(id) {
+        const ref = id === null ? null : stepName(id); const name = id === null ? null : typeof ref === 'string' ? ref : String((structureNodes[id] || {}).g || '');
+        withTools((tools) => { shell.showInspector(); Promise.resolve(renderInspector()).then(() => tools.openType(name)); });
+      }
+      /** Objekt in plan: the storey where it, or a part of it, is drawn. @param {number[]} ids */
+      async function objectInPlan(ids) {
+        const has = new Set(ids.map(Number)); const draws = (/** @type {any} */ st) => (st.axes || []).concat(st.outlines || []).some((/** @type {any} */ x) => has.has(Number(x.id)) || has.has(Number(x.whole)));
+        const now = s.plan ? planStorey(s.planRead, s.plan) : null;
+        if (!now || !draws(now)) {
+          await readPlanForSnapping(); if (!s.object.open || !slots) return;
+          const st = plansRead().find(draws); if (!st) { ui.toast.show(t('object.2d.none'), { kind: 'info' }); if (s.plan) { void showPlan(''); if (handle) handle.fit(ids); } objects().draw(); return; }
+          await showPlan(keyOfPlan(st));
+        }
+        if (plan && s.object.open) { plan.fit(ids); objects().draw(); }
       }
       /** The structures of the file drawn when they are read, else null. */
       const structuresRead = () => (s.structureRead && !s.structureRead.loading && !s.structureRead.error && !structureStale() ? s.structureRead : null);
@@ -3462,11 +3515,11 @@
         shownNow = { own, opts };
         if (!handle) return;
         // Inside a whole its parts are drawn as they are and the rest see-through, whatever else would narrow the view.
-        const within = wholeMode ? wholeMode.visible() : null;
+        const object = alone(); const within = object || (wholeMode ? wholeMode.visible() : null);
         const off = hiddenNow(); const gone = (dayState && dayState.hidden.length) || off.size || putAway.size ? new Set([...(dayState ? dayState.hidden : []), ...off, ...putAway]) : null;
         const left = gone ? (own || [...handle.meshes.byElement.keys()].filter((id) => !fed.isLinked(id))).filter((id) => !gone.has(id)) : own;
         D.require('data/shown').set(ds.id, left);
-        if (within) handle.setVisible(within, { ghost: true }); else if (systemOnly && systemOnly.length && !left) handle.setVisible(systemOnly, { ghost: true }); else handle.setVisible(fedVisible(left), opts);
+        if (within) handle.setVisible(within, { ghost: object ? objectView.faint() : true }); else if (systemOnly && systemOnly.length && !left) handle.setVisible(systemOnly, { ghost: true }); else handle.setVisible(fedVisible(left), opts);
       }
       /** Tidplan's day in 3D: what does not stand hidden, what is worked on coloured; null the view as the filter and Färga efter have it. */
       function applyDay(state) {
@@ -3508,7 +3561,7 @@
             : kind === 'schedule4d'
             ? D.require('ui/bearbeta/schedule-view').create(Object.assign(same, { onDay: applyDay, coming: opsToCome, still: () => (handle && ((!s.plan && s.view === '3d') || both()) ? handle.still() : null), drawn: () => ((!s.plan && s.view === '3d') || both() ? drawn() : Promise.resolve(true)), datasetId: () => id, addAll: allSteps('schedule'), fields: () => { renderInspector(); },
               make: () => { if (!phasesPanel) togglePhases(); } }))
-            : kind === 'logbook' ? D.require('ui/bearbeta/logbook-view').create(Object.assign(same, { ctx, datasetId: () => id, coming: opsToCome, addAll: allSteps('') })) : D.require('ui/bearbeta/costs-view').create(Object.assign(same, { quantities: (ids) => (s.preview && s.preview.bytes ? D.require('data/model-costs').quantitiesIn(s.preview.bytes, ids) : model.quantitiesOf(id, ids)), coming: opsToCome, addAll: allSteps('costs'), elements: async () => { const standing = D.require('data/element-standing'); const [rows, there] = await Promise.all([model.rowsOf(id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(id).then((d) => standing.among(standing.askOf(d.engine), ['EXISTING']))]); return rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r)); } })) };
+            : kind === 'logbook' ? D.require('ui/bearbeta/logbook-view').create(Object.assign(same, { ctx, datasetId: () => id, coming: opsToCome, addAll: allSteps('') })) : D.require('ui/bearbeta/costs-view').create(Object.assign(same, { quantities: (ids) => (s.preview && s.preview.bytes ? D.require('data/model-costs').quantitiesIn(s.preview.bytes, ids) : model.quantitiesOf(id, ids)), wholes: (ids) => D.require('analysis/element-quantities').wholesOf(id, { measure: true, among: ids }), coming: opsToCome, addAll: allSteps('costs'), elements: async () => { const standing = D.require('data/element-standing'); const [rows, there] = await Promise.all([model.rowsOf(id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(id).then((d) => standing.among(standing.askOf(d.engine), ['EXISTING']))]); return rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r)); } })) };
           const pane = slots.center.querySelector('[data-model-pane]');
           if (kind !== 'linedrive' && kind !== 'viewfilm') stripSplit(strip.view.el);
           D.require('ui/basic').showErrors(strip.view.el); if (pane) pane.insertBefore(strip.view.el, dockEl && dockEl.parentElement === pane ? dockEl : barEl);
@@ -3746,7 +3799,7 @@
       }
       /** The marked elements with their class and what their own files say of length, area and volume (P-956). @param {number[]} ids */
       async function quantitiesOfMarked(ids) {
-        const { fromFile, voidsOf } = D.require('analysis/element-quantities'); const holes = new Set(); const known = new Set(); const by = new Map(); const own = ds;
+        const { fromFile, voidsOf, wholesOf } = D.require('analysis/element-quantities'); const covers = new Map(); const holes = new Set(); const known = new Set(); const by = new Map(); const own = ds;
         for (const id of ids) { const x = fed.split(id); if (!by.has(x.slot)) by.set(x.slot, []); by.get(x.slot).push(x.id); }
         const types = new Map((await namesOf(ids)).map((r) => [Number(r.id), r.typ])); const values = new Map();
         for (const [slot, list] of by) {
@@ -3755,9 +3808,11 @@
           const got = file ? await fromFile(file.id, list).catch(() => new Map()) : new Map();
           for (const [id, x] of got) values.set(fed.idOf(slot, id), x);
           const voids = file ? await voidsOf(file.id).catch(() => null) : null;
+          // The marked wholes that are counted in their parts (P-2650).
+          if (file && list.length > 1) for (const [whole, parts] of await wholesOf(file.id, { measure: true, among: list }).catch(() => new Map())) covers.set(fed.idOf(slot, whole), parts.map((/** @type {number} */ x) => fed.idOf(slot, x)));
           if (voids) for (const id of list) { known.add(fed.idOf(slot, id)); if (voids.has(id)) holes.add(fed.idOf(slot, id)); }
         }
-        return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined }));
+        return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined, delar: covers.get(id) }));
       }
       /** Planen på platsen: on and off, in the 3D view. */
       function toggleSite() {
@@ -4239,6 +4294,7 @@
         if (!slots || !ds || ds.id !== id || worked() !== view || busy()) return;
         const shared = D.require('ui/menu').itemsOf(menuButtons).filter((/** @type {any} */ x) => !x.disabled);
         if (!inPlan && !isDxf()) shared.push({ id: 'hide', label: t('model.menu.hide'), icon: 'eye-off', hint: t('model.menu.hide.tip'), onSelect: () => { void quietly(putMarkedAway()); } });
+        if (options.draw && !isDxf() && s.picked.length <= 1 && s.selected && !fed.isLinked(Number(s.selected))) shared.push({ id: 'object', label: t('object.open'), icon: 'shapes', hint: t('object.open.tip'), onSelect: () => openObject(Number(s.selected)) });
         if (looking()) { viewMenu.show(at, { label: t('model.menu.element'), groups: [[{ id: 'rita', label: t('rita.open'), icon: 'pencil', hint: t('rita.open.tip'), onSelect: () => toRita() }], shared] }); return; }
         withTools((tools) => { if (busy() || worked() !== view) return; const own = tools.chosenItems(); viewMenu.show(at, { label: own ? own.label : t('model.menu.element'), groups: [own ? own.first : [], shared], rest: own ? own.rest : [] }); });
       }
@@ -4334,7 +4390,7 @@
             onTogether: () => scene.together(),
             onProjection: (kind) => { if (orthoBtn) orthoBtn.toggleAttribute('active', kind === 'orthographic'); },
             menuTook: () => !!viewMenus && viewMenus.host.took(),
-            onDouble: () => (s.picked.length === 1 && !recordOnly() && (structuresRead() || mayHaveWholes()) ? wholes().enterSoon(Number(s.picked[0])) : false),
+            onDouble: () => (s.object.open && s.picked.length === 1 && !recordOnly() ? objects().enterFrom(Number(s.picked[0])) : s.picked.length === 1 && !recordOnly() && (structuresRead() || mayHaveWholes()) ? wholes().enterSoon(Number(s.picked[0])) : false),
             onSection: (planes) => { s.sectionPlanes = planes.length ? planes : null; if (sectionBtn) sectionBtn.toggleAttribute('active', planes.length > 0); },
             onSelect: (id, opts) => { pickLayerItem(handle, id, opts && opts.at); return selectElement(id, 'draw', opts || {}); },
             onProgress: (n) => { if (my === seq) note.textContent = t('model.loading.n', { n: i18n.formatNumber(n) }); },
@@ -4388,7 +4444,7 @@
           // Struktur read before the links were known lists them now.
           if (structureStale()) showStructure();
           if (s.viewNext) { const next = s.viewNext; s.viewNext = null; quietly(showSavedView(next)); }
-          if (wholeMode) wholeMode.attach(); scene.attach(hd); cloudColor.attach(); terrainColor.attach(); lineStrip.attach(); designs.attach(); if (editor && editor.attach) editor.attach(); if (layers.hidden().size || putAway.size) { applyHidden(); sayFiltered(); }
+          if (wholeMode) wholeMode.attach(); if (objectAsked) { objectAsked = false; quietly(objects().enter()); } else if (s.object.open) objects().refresh(); scene.attach(hd); cloudColor.attach(); terrainColor.attach(); lineStrip.attach(); designs.attach(); if (editor && editor.attach) editor.attach(); if (layers.hidden().size || putAway.size) { applyHidden(); sayFiltered(); }
           if (s.sectionOpen) sectionEl = sectionPanel();
           sectionHandles();
           if (isolateBtn) isolateBtn.toggleAttribute('active', !!s.isolated);
@@ -5005,7 +5061,7 @@
           lineLegend ? section('line-strip', lineStrip.title(), false, [lineLegend]) : null, viewSection(view),
           section('model', t(isDxf() ? 'model.facts' : 'model.inspector.model'), false, facts_),
           section('element', t(isDxf() ? 'dxf.inspector.object' : 'model.inspector.element'), false, element),
-          wholeSection(),
+          wholeSection(), usedSection(),
           shapeSection(),
           partsSection(),
           figuresSection(), impactSection(), logSection(), historySection(),
@@ -5219,6 +5275,12 @@
         const el = wholes().section();
         return el ? section('whole', t('model.whole.title'), false, [el]) : null;
       }
+      /** Används i (P-2638), while Objekt is shown; the line at the view's foot follows the choice as this does. */
+      function usedSection() {
+        if (!s.object.open || !objectView) return null;
+        objectView.draw(); const el = objectView.used();
+        return el ? section('used', t('object.used'), false, [el]) : null;
+      }
       /** Delar (P-713), where the core has its operations; read when it is unfolded. */
       function partsSection() {
         // A room or another place takes no material (IfcRelAssociatesMaterial), so it has no parts to give one.
@@ -5335,6 +5397,7 @@
           similar.items = similarItems(e, [], []);
           if (looking()) out.push(h('div', { class: 'dm-row-wrap' }, similar));
           else out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } }), similar,
+            PLACES.test(e.typ) || !options.draw || s.object.open ? null : ui.button({ label: t('object.open'), icon: 'shapes', size: 'sm', title: t('object.open.tip'), 'data-model-open-object': '', onClick: () => openObject(Number(e.id)) }),
             PLACES.test(e.typ) ? null : ui.button({ label: t('modelcopy.open'), icon: 'copy', size: 'sm', title: t('modelcopy.open.tip'), 'data-model-copy': '', onClick: () => copyElements(e) })));
           if (editor && editor.id === Number(e.id) && !looking()) out.push(editor.el);
           for (const offered of looking() ? [] : [chosenOffers(e), rebuildOffer(e)]) if (offered) out.push(offered);
@@ -5455,7 +5518,7 @@
           if (typeof ResizeObserver === 'function') new ResizeObserver(() => showStructure()).observe(structureSide);
         }
         showStructure();
-        return [{ id: 'structure', title: t('model.structure.tab'), content: structureSide, closed: true }];
+        return (s.object.open && objectView ? objectView.sections() : []).concat([{ id: 'structure', title: t('model.structure.tab'), content: structureSide, closed: true }]);
       }
       /** The tree drawn, the structures read first, when Struktur shows. */
       function showStructure() {
@@ -5504,7 +5567,7 @@
             if (!ds || ds.id !== id) return;
             s.structureRead = { error: String((err && err.message) || err) };
           }
-          drawStructure();
+          drawStructure(); if (objectView && s.object.open) objectView.refresh();
         })();
         quietly(structureReading);
       }
@@ -5599,7 +5662,9 @@
             const own = ownOf(tree.byKey.get(String(node.id)));
             const fresh = newItems(tree.byKey.get(String(node.id)));
             const change = changeItems(tree.byKey.get(String(node.id)));
+            const self = tree.byKey.get(String(node.id)); const alonely = options.draw && self && typeof self.id === 'number' && !fed.isLinked(self.id) && facts().geometry !== 'server' && !PLACES.test(self.c) ? objects().opener(self.id) : null;
             return [own !== null ? { id: 'structure-self', label: t('model.structure.self'), icon: 'mouse-pointer-2', onSelect: () => { void markStructure(tree, node.id, 'self'); } } : null,
+              alonely ? { id: 'structure-object', label: t('object.open'), icon: 'shapes', tip: t('object.open.tip'), onSelect: () => { wideAway(); alonely(); } } : null,
               n ? { id: 'structure-contents', label: t('model.structure.contents', { n: i18n.formatNumber(n) }), icon: 'list-checks', onSelect: () => { void markStructure(tree, node.id, 'contents'); } } : null]
               .filter(Boolean).concat(fresh.length ? [{ separator: true, label: t('model.structure.new') }] : [], fresh, change.length ? [{ separator: true, label: t('model.structure.change') }] : [], change);
           } });
@@ -5665,7 +5730,7 @@
         }
         const made = D.require('ui/bearbeta/structure-new');
         // A port cannot be marked (it is no element), so a connection chooses the other port from the model's (Struktur's reading).
-        structureNew = made.create({ choice, row: node, storeys: (node.children || []).filter((c) => c.c === 'IfcBuildingStorey'), add: addDrawn,
+        structureNew = made.create({ choice, row: node, storeys: (node.children || []).filter((c) => c.c === 'IfcBuildingStorey'), add: addDrawn, standOf: async (/** @type {any} */ row) => D.require('data/shape-edit').standOf(await shapeRead(row.id), opsToCome()),
           schema: read.schema || facts().schema || null, marked, ports: () => made.portsOf(read), source: /** @type {any} */ (shownFile()),
           onDone: () => { closeStructureNew(); renderInspector(); }, onClose: () => { closeStructureNew(); dropSession(); renderInspector(); } });
         formAsked = true; renderInspector();
@@ -5834,11 +5899,12 @@
       }
       /** The tabs' part: 3D, 2D (the storey in plan; F586 a, B-155), both beside each other (P-814), STEP-kod or Graf. @param {string} next */
       function setView(next) {
+        if (next === 'object') { if (!options.draw || isDxf() || facts().geometry === 'server') return false; if (both()) setView(s.half); quietly(objects().enter()); syncTabs(); return true; }
         if (next !== '3d' && next !== '2d' && next !== 'both' && next !== 'step' && next !== 'graph') return false;
         if (isDxf() && next !== '3d') return false;
         // Refused before anything is taken down, so that the tab and what is shown stay the same.
         if (next === '2d' && !both() && !planKeys().length) return false;
-        wideBoth = false;
+        wideBoth = false; if (objectView) objectView.leave();
         if (next === 'both') return showBoth();
         if (next === 'step' || next === 'graph') {
           if (s.plan) { s.plan = ''; planSeq++; closePlan(); }
@@ -6170,12 +6236,12 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
+      return { render, destroy, stepBack, keep, begun, mark, showOther, files: () => fedFiles.slice(), selectSimilar, sheetFile, readSheet, openSheetImport, commands, setView, part: shownPart, markStructure, leftPanel, state: s, get handle() { return handle; }, get step() { return step; }, get graph() { return graph; }, get strip() { return strip; } };
     }
     /**
-     * The parts of a model's view that Bearbeta shows as tabs (B-144, F586 a): 3D and 2D (a storey in plan, the storey chosen in
+     * The parts of a model's view that Bearbeta and Rita show as tabs (B-144, F586 a): 3D and 2D (a storey in plan, the storey chosen in
      * the bar), both beside each other where the window has room for them (P-814), STEP-kod (the file's records, B-183), Graf (the model as a graph, B-185), then Tabell; Struktur is a section of the object panel (B-155). A drawing (DXF) has only its own view. @param {any} ds
-     * @returns {Array<{id: string, label: string, icon: string, hint: string, after?: boolean, locked?: string}>|null}
+     * @returns {Array<{id: string, label: string, icon: string, hint: string, after?: boolean, locked?: string, draw?: boolean}>|null}
      */
     function subViews(ds) {
       if (!ds || (ds.model && (ds.model.format === 'dxf' || ds.model.geometry === 'mesh'))) return null;
@@ -6184,6 +6250,8 @@
       return [{ id: '3d', label: t('bearbeta.tab.model'), icon: 'box', hint: t('bearbeta.view.model.hint') },
         { id: '2d', label: t('model.tab.2d'), icon: 'map', hint: t('model.tab.2d.hint'), locked },
         ...(wide ? [{ id: 'both', label: t('model.tab.both'), icon: 'columns-3', hint: t('model.tab.both.hint'), locked }] : []),
+        // One object by itself (P-2638), where the form is changed: Rita's alone.
+        ...(ds.model && ds.model.geometry === 'server' ? [] : [{ id: 'object', label: t('object.tab'), icon: 'shapes', hint: t('object.tab.hint'), draw: true }]),
         { id: 'step', label: t('model.tab.step'), icon: 'code', hint: t('model.tab.step.hint') },
         { id: 'graph', label: t('model.tab.graph'), icon: 'share-2', hint: t('model.tab.graph.hint') }];
     }

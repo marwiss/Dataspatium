@@ -24,7 +24,7 @@
      * @returns {Promise<{type: any, taken: string[]}>} type null where it has no layers the core takes; taken: the names of the types there are
      */
     async function read(datasetId, guid, ops) {
-      const all = await D.require('data/type-library').typesOf(datasetId); const type = maker.editableOf(all.find((/** @type {any} */ x) => x.guid === guid));
+      const all = await D.require('data/type-library').typesOf(datasetId); const type = maker.editableOf(all.find((/** @type {any} */ x) => x.guid === guid)); if (type) type.schema = D.require('data/type-library').schemaOf(datasetId);
       for (const op of ops) if (type && op.tool === 'edit_type' && String(op.id) === type.id && Array.isArray(op.layers)) type.layers = op.layers.map((/** @type {any} */ l) => ({ material: l.material || '', thickness: Number(l.thickness), category: l.category || '', role: l.role || '' }));
       return { type, taken: all.map((/** @type {any} */ x) => String(x.name || '')).concat(ops.filter((op) => op.tool === 'define_type').map((op) => String(op.name || ''))) };
     }
@@ -46,8 +46,8 @@
       const layers = x.layers.map((/** @type {any} */ l, /** @type {number} */ i) => (i === at ? Object.assign({}, l, { thickness: next }) : l));
       const step = layers.map((/** @type {any} */ l) => ({ material: l.material.trim(), thickness: l.thickness, category: l.category || null, role: l.role === 'own' ? null : l.role || null }));
       if (how === 'type') { const roles = maker.roleSteps(x, layers); return { steps: [{ tool: 'edit_type', args: { id: x.id, name: null, predefined_type: null, layers: step } }, ...roles.steps] }; }
-      const made = copy.start(x, { name: x.name, predefined: x.predefined, layers, profile: null }, got.taken);
-      return { steps: [{ tool: 'define_type', args: { kind: x.kind, name: nameOf(x.name, thickness, got.taken), layers: step, predefined_type: x.predefined || null, material: null, material_category: null, profile: null } },
+      const made = copy.start(x, { name: x.name, predefined: x.predefined, layers, profile: null }, got.taken, x.schema);
+      return { steps: [{ tool: 'define_type', args: { kind: x.kind, name: nameOf(x.name, thickness, got.taken), layers: step, predefined_type: made.form.predefined || null, material: null, material_category: null, profile: null } },
         ...made.copied.sets.map((set) => ({ tool: 'set_properties', args: { ids: [MADE], pset: set.pset, properties: set.properties } })), { tool: 'edit_element', args: { id, type: MADE } }] };
     }
     /** A step's arguments with the ref of the type made before it. @param {any} args @param {string} ref */

@@ -50,6 +50,14 @@
       s.message = 'Flyttade en vägg'; await panel.send({ asVersionOf: 'doc-o' }); assert.equal(s.error, ''); assert.equal(sent.length, 1, s.done); assert.deepEqual([sent[0].to, sent[0].project, sent[0].documentId, sent[0].base, sent[0].message], [OWN.id, 'p-9', 'doc-o', 1, 'Flyttade en vägg']); assert.ok(sent[0].size > 100);
       current = await datasets.get(ds.id); assert.equal(current.source.cde.versionIndex, 2); assert.equal(current.source.other.documentId, 'doc-s', 'the shared document stands beside'); panel.render();
       const box = panel.el.querySelector('[data-cde-homes]'); assert.ok(box && box.textContent.includes(t('cde.homes.note', { here: 'Egen', version: '2', there: 'Gemensam', other: '4' })), box && box.textContent);
+      // Hämta det senaste: the shared document is joined into the model in use, and nothing is sent (P-2123).
+      const view = D.require('ui/datasets/work-copies'); const join = view.joinHere; const joined = /** @type {any[]} */ ([]); const passed = async (/** @type {() => any} */ fn) => { const t1 = performance.now(); while (!fn() && performance.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 30)); };
+      try {
+        view.joinHere = async (/** @type {any} */ _ctx, /** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ document) => { joined.push([id, name, document]); if (joined.length > 1) throw new Error('nätet är nere'); return { state: 'joined' }; };
+        const latest = () => { const b = panel.el.querySelector('[data-cde-home-latest]'); (b.querySelector('button') || b).click(); };
+        latest(); await passed(() => joined.length === 1 && !s.busy); assert.deepEqual(joined, [[ds.id, 'Egen kopia', 'doc-s']]); assert.equal(s.error, ''); assert.equal(s.connector.id, OWN.id, 'the own server is still in use');
+        latest(); await passed(() => s.error); assert.ok(s.error.includes('nätet är nere') && !s.busy, 'told when it does not go: ' + s.error); s.error = ''; panel.render();
+      } finally { view.joinHere = join; }
       const off = datasets.subscribe(async () => { current = (await datasets.get(ds.id)) || current; }); const press = panel.el.querySelector('[data-cde-home-change]'); (press.querySelector('button') || press).click();
       const t0 = performance.now(); while (!(s.connector.id === SHARED.id && !s.busy && s.takesChanges) && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30)); off();
       assert.equal(s.connector.id, SHARED.id); assert.equal(s.error, ''); assert.equal(s.takesChanges, true, 'proposals are the shared server\'s'); current = await datasets.get(ds.id); assert.equal(current.source.cde.documentId, 'doc-s'); assert.equal(current.source.cde.versionIndex, 4); assert.equal(sent.length, 1, 'nothing is sent by the change');
@@ -88,6 +96,11 @@
       yes = true; assert.equal(await save.save(ctx, ds.id), true); assert.deepEqual([W.sent[1].documentId, W.sent[1].base, W.sent[1].message], ['doc-new', 1, 'Andra']); now = await datasets.get(ds.id); assert.deepEqual([now.source.cde.documentId, now.source.cde.versionIndex, now.source.other.documentId], ['doc-new', 2, 'doc-s']);
       const said = W.docs['doc-new'].description.split('\n'); assert.equal(said.length, 2, said.join('|')); assert.equal(said[0], 'Mina egna ord'); assert.equal(link.parse(said[1]).at, 2);
       const latest = save.latestButton(ctx, now); assert.ok(latest && latest.getAttribute('data-menu-id') === 'shared-latest');
+      const view = D.require('ui/datasets/work-copies'); const join = view.joinHere; const joined = /** @type {any[]} */ ([]); host.appendChild(latest);
+      try {
+        view.joinHere = async (/** @type {any} */ _ctx, /** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ document) => { joined.push([id, name, document]); return { state: 'joined' }; };
+        await press(latest); await until(() => joined.length === 1, 'the shared document\'s latest'); assert.deepEqual(joined[0], [ds.id, 'Spara eget', 'doc-s']); assert.equal(W.sent.length, 2, 'nothing is sent by it');
+      } finally { view.joinHere = join; }
     } finally { Object.assign(opencde, real); host.remove(); for (const c of [SHARED, OWN]) { await secrets.forget(c.id); await connectors.remove(c.id); } await datasets.remove(ds.id); }
   });
 

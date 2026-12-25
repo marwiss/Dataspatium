@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/element-quantities', ['data/datasets', 'platform/turns'], (datasets, turns) => {
+  D.define('analysis/element-quantities', ['data/datasets', 'platform/turns', 'data/counted-once'], (datasets, turns, once) => {
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const round = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
     /** The kinds a take-off sums, with the measured names that answer for each, the most fitting first. */
@@ -121,6 +121,24 @@
         if (m && own.has(Number(m[1])) && (m[2].match(/\d+/g) || []).some((x) => counted.has(Number(x)))) out.add(Number(m[1]));
       }
       return out;
+    }
+    /**
+     * The wholes that are counted in their parts, with those parts (data/counted-once), for the sums (P-2650): by the volumes the file says, and
+     * with `measure` by the geometry's for the wholes and parts it says none of. @param {string} id @param {{engine?: any, measure?: boolean, among?: Iterable<number>}} [options] engine: a saved version, opened; among: only the wholes among these are asked for
+     * @returns {Promise<Map<number, number[]>>}
+     */
+    async function wholesOf(id, options = {}) {
+      const engine = options.engine || (await datasets.ensureOpen(id)).engine;
+      const all = async (/** @type {string} */ sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
+      const list = await once.read(all, async (ids) => new Map((await all(`with ${pickedOf(`id in (${ids.join(',')}) and `)} select id, coalesce(volym, brutto) from picked`)).filter((/** @type {any[]} */ r) => typeof r[1] === 'number').map((/** @type {any[]} */ r) => [Number(r[0]), r[1]])));
+      if (options.measure) {
+        // Only the wholes with a body, and what is in them, are told apart by their volumes.
+        const by = new Map(list.map((e) => [e.id, e])); const inBody = (/** @type {any} */ e) => { const seen = new Set(); for (let x = e; x && !seen.has(x.id); x = by.get(x.parent)) { if (x.hasParts && x.body && (!asked || asked.has(x.id))) return true; seen.add(x.id); } return false; };
+        const asked = options.among ? new Set(options.among) : null;
+        const lack = list.filter((e) => e.body && e.volume === null && inBody(e)); const got = lack.length ? await some(id, lack.map((e) => e.id)).catch((err) => { D.log('element-quantities', err); return new Map(); }) : new Map();
+        for (const e of lack) { const st = got.get(e.id); if (st && st.volume > 0) e.volume = st.volume; }
+      }
+      return once.countedElsewhere(list).covers;
     }
     /**
      * The provisions for void of a model, an IfcVirtualElement in IFC 4.3 and a proxy before: questions of where a hole may be made, which have
@@ -241,7 +259,7 @@
       const { engine } = await datasets.ensureOpen(id);
       const res = await engine.exec(`select id, typ${groups.map((g) => ', ' + q(g)).join('')} from data${options.category ? ' where kategori = ?' : ''} order by id`, options.category ? [options.category] : []);
       const asked = await provisionsOf(engine); const rows = (res[0] ? res[0].values : []).filter((/** @type {any[]} */ r) => !asked.has(Number(r[0])));
-      const file = await fromFile(id); const summed = await summedOf(engine);
+      const file = await fromFile(id); const summed = await summedOf(engine); const covers = await wholesOf(id, { measure: true }); const members = new Set(Array.from(covers).flat(2));
       const kinds = /** @type {Array<'langd'|'area'|'volym'>} */ (Object.keys(KINDS));
       const lacks = (eid, cls) => { const f = file.get(eid); return kinds.some((k) => (!f || f[k] === null || f[k] === undefined) && answersKind(cls, k)); };
       const holes = await voidsOf(id); const values = (eid) => file.get(eid) || /** @type {any} */ ({});
@@ -250,24 +268,25 @@
       const stats = need.length ? await measured(id, { spaces: need.some((r) => classOf(r[1]) === 'IFCSPACE'), onProgress: options.onProgress }) : new Map();
       const before = options.plain ? new Map() : await some(id, rows.filter((r) => holes.has(Number(r[0])) && typeof values(Number(r[0])).brutto !== 'number' && answersKind(r[1], 'volym')).map((r) => Number(r[0])), { gross: true });
       const names = new Map(need.length && !options.plain && holes.size ? (await engine.exec('select id, namn from data')).flatMap((x) => x.values).map((x) => [Number(x[0]), String(x[1] || '')]) : []);
+      const tell = (/** @type {any} */ g, /** @type {string} */ k, /** @type {number} */ eid, /** @type {number} */ v) => { if (!g.told.has(k)) g.told.set(k, new Map()); g.told.get(k).set(eid, v); };
       const out = new Map(); let calculated = 0; let without = 0; let used = 0; let only = 0; let cut = 0; const differs = /** @type {string[]} */ ([]);
       for (const r of rows) {
         if (pace.due()) await pace.rest();
         const eid = Number(r[0]); const key = JSON.stringify(r.slice(2));
         let g = out.get(key);
-        if (!g) { g = { group: r.slice(2), n: 0, langd: null, area: null, volym: null, vikt: null, brutto: null, calculated: 0 }; out.set(key, g); }
+        if (!g) { g = { group: r.slice(2), n: 0, langd: null, area: null, volym: null, vikt: null, brutto: null, calculated: 0, told: new Map() }; out.set(key, g); }
         g.n++;
         if (summed.has(eid)) continue;
         const f = values(eid); let any = false; let own = false; let volume = null;
         for (const k of [...kinds, 'vikt']) {
           let v = typeof f[k] === 'number' ? f[k] : null;
           if (v === null && k !== 'vikt') { v = kindOf(r[1], stats.get(eid), /** @type {any} */ (k)); if (v !== null) own = true; }
-          if (v !== null) { g[k] = (g[k] || 0) + v; any = true; }
+          if (v !== null) { g[k] = (g[k] || 0) + v; any = true; if (members.has(eid)) tell(g, k, eid, v); }
           if (k === 'volym') volume = v;
         }
         const whole = before.get(eid); const net = kindOf(r[1], stats.get(eid), 'volym');
         const gross = typeof f.brutto === 'number' ? f.brutto : holes.has(eid) ? (whole ? whole.volume : null) : volume;
-        if (gross !== null) { g.brutto = (g.brutto || 0) + gross; any = true; }
+        if (gross !== null) { g.brutto = (g.brutto || 0) + gross; any = true; if (members.has(eid)) tell(g, 'brutto', eid, gross); }
         if (f.bara && (f.bara.area || f.bara.volym)) { if (!f.hal) used++; else if ((f.bara.volym && volume === null) || (f.bara.area && !answersKind(r[1], 'area'))) only++; }
         if (whole && net !== null && Math.abs(whole.volume - net) < 1e-3 * net) cut++;
         // A curved wall's triangles miss its volume by less than this.
@@ -275,6 +294,8 @@
         if (own) { g.calculated++; calculated++; }
         if (!any) without++;
       }
+      // A whole and the parts it is counted in are not both in a group's sum.
+      for (const g of out.values()) for (const [k, told] of g.told) for (const eid of once.leftOut(told.keys(), covers)) g[k] -= told.get(eid);
       const order = (a, b) => { for (let i = 0; i < groups.length; i++) { const c = String(a.group[i] ?? '').localeCompare(String(b.group[i] ?? '')); if (c) return c; } return 0; };
       return {
         columns: groups.map((g) => ({ name: g, type: 'text', label: g })).concat([{ name: 'antal', type: 'integer', label: 'antal' }, ...['langd_m', 'area_m2', 'volym_m3', 'volym_brutto_m3', 'vikt_kg'].map((n) => ({ name: n, type: 'number', label: labelOf(n) })), { name: 'beraknade', type: 'integer', label: 'beraknade' }]),
@@ -282,6 +303,6 @@
         calculated, without, gross: { used, only, cut, differs },
       };
     }
-    return { KINDS, PICKED, pickedOf, summedOf, labelOf, classOf, measuresOf, answers, measured, some, voidsOf, provisionsOf, uncut, fromFile, lacking, grossOf, kindOf, answersKind, takeoff };
+    return { KINDS, PICKED, pickedOf, summedOf, labelOf, classOf, measuresOf, answers, measured, some, voidsOf, provisionsOf, uncut, fromFile, wholesOf, lacking, grossOf, kindOf, answersKind, takeoff };
   });
 })();

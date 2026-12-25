@@ -233,6 +233,26 @@
       }
       return s;
     }
+    /**
+     * Where an element is in its storey's plane, for a part placed in it: the middle of its body and its start, its foot and its direction in
+     * degrees; null when it has no place, or only the core knows it after the change set's steps. @param {any} facts @param {any[]} [ops]
+     * @returns {{middle: number[], start: number[], z: number, rotation: number}|null}
+     */
+    function standOf(facts, ops = []) {
+      const s = stateOf(facts, ops); if (!facts || !facts.placement || s.why === 'pending') return null;
+      const plane = facts.plane || WORLD; const angle = (/** @type {number[]} */ d) => { const a = Math.round(Math.atan2(d[1], d[0]) * 180 / Math.PI * 1e4) / 1e4; return (a + 360) % 360; };
+      const mm = (/** @type {number} */ v) => Math.round(v * 1000) / 1000 || 0; const made = (/** @type {number[]} */ mid, /** @type {number[]} */ start, /** @type {number} */ z, /** @type {number} */ rotation) => ({ middle: [mm(mid[0]), mm(mid[1])], start: [mm(start[0]), mm(start[1])], z: mm(z), rotation });
+      if (s.kind === 'wall') {
+        const d = [s.end[0] - s.start[0], s.end[1] - s.start[1]]; const l = Math.hypot(d[0], d[1]) || 1; const a = [s.start[0] - d[1] / l * s.off, s.start[1] + d[0] / l * s.off];
+        return made([a[0] + d[0] / 2, a[1] + d[1] / 2], a, s.z, angle(d));
+      }
+      if (s.kind === 'prism' && s.ring && stands(s) === 1) {
+        const [x0, x1, y0, y1] = [0, 1].flatMap((i) => { const v = s.ring.map((/** @type {number[]} */ q) => q[i]); return [Math.min(...v), Math.max(...v)]; }); const long = x1 - x0 >= y1 - y0; const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+        const at = (/** @type {number} */ px, /** @type {number} */ py) => into(s.plane, out(s.frame, [px, py, 0]));
+        return made(at(x, y), long ? at(x0, y) : at(x, y0), footOf(s), angle(intoDir(s.plane, long ? s.frame.x : s.frame.y)));
+      }
+      const o = into(plane, facts.placement.o); return made(o, o, o[2], angle(intoDir(plane, facts.placement.x)));
+    }
     /** Whether an extrusion stands in its storey's plane (1), lies level in it (0) or neither (-1). */
     const stands = (s) => { const z = Math.abs(intoDir(s.plane, turn(s.frame, s.dir))[2]); return z > 1 - 1e-6 ? 1 : z < 1e-6 ? 0 : -1; };
     /** The height of a standing extrusion's foot, or of a lying one's axis, above its storey. */
@@ -570,6 +590,6 @@
       return s.kind ? s : null;
     }
 
-    return { bodyOf, stateOf, prismOf: partOf, longer, WORLD, handles, bySides, moved, measures, room, given, without, planRing, steps, depthName, linesOf, bodyLines, onAxis, onPlane, dragTo, compose, out, into, turn, intoDir, SIZES, LEAST };
+    return { bodyOf, stateOf, standOf, prismOf: partOf, longer, WORLD, handles, bySides, moved, measures, room, given, without, planRing, steps, depthName, linesOf, bodyLines, onAxis, onPlane, dragTo, compose, out, into, turn, intoDir, SIZES, LEAST };
   });
 })();

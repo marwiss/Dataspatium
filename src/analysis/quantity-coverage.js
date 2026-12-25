@@ -4,7 +4,7 @@
  * What a quantity list or a schedule covers (P-420), counted with the list and kept in its source (analysis/quantity-list), so that
  * whoever reads the list, a bidder for example, sees what its quantities are of: how many of the model's elements and of which
  * classes, what is left out, how many were measured on the geometry or have no quantity, how many are parts of another element in the
- * list (the whole and its parts are counted apart), how many are duplicates (the same class, place and form as another element, model
+ * list (a sum has the whole or its parts, data/counted-once), how many are duplicates (the same class, place and form as another element, model
  * health's H05; P-644), where a gross value stands for a net one or a net volume does not agree with the openings (P-1516), and how many stand already or are to be demolished (Pset_*Common.Status). What is
  * not modelled the model cannot tell; the last line says so. The lines are shown in Analysera and on the list's card, stand in the
  * PDF and on the drawing's sheet, and are a sheet of their own in the list's spreadsheet.

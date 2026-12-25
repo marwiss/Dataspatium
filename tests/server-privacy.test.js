@@ -78,6 +78,12 @@
     ds.sensitivity = 'sensitive';
     answers.push((spec) => { assert.equal(spec.body.querySelector('[data-review-server]').getAttribute('data-review-server'), 'known'); assert.equal(choice(spec).value, 'keep'); pick(choice(spec), 'replace'); return go(spec).check(); });
     assert.ok(!(await csv(ds, await review.review(ctx, [ds.id], { server: a }))).includes('Anna')); assert.equal((await privacy.get(origin)).answer, 'replace', 'changed in the review'); delete ds.sensitivity;
+    // Used without a question it is said, with the way to change it: the press opens the answer for that server (P-2123).
+    const count = opened.length; await review.review(ctx, [ds.id], { server: a }); assert.equal(opened.length, count);
+    const said = Array.from(document.querySelectorAll('.dm-toast')).filter((x) => x.textContent.includes(t('review.server.used.replace', { server: 'Server a (prov-a.example:8443)' }))).pop(); assert.ok(said, 'said: ' + Array.from(document.querySelectorAll('.dm-toast'), (x) => x.textContent).join(' | '));
+    const change = Array.from(said.querySelectorAll('dm-button')).find((x) => x.textContent.includes(t('review.server.change'))); /** @type {any} */ (change.querySelector('button') || change).click();
+    for (const end = Date.now() + 5000; ;) { const s = /** @type {any} */ (document.querySelector('dialog[open] [data-server-answer="replace"] [data-server-answer-choice]')); if (s) { assert.equal(s.value, 'replace'); break; } if (Date.now() > end) throw new Error('timed out: the answer in its dialog'); await wait(20); }
+    for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
     const row = D.require('ui/share/server-answer').row(a); document.body.appendChild(row);
     try {
       const until = async (/** @type {() => any} */ fn, /** @type {string} */ what) => { for (const end = Date.now() + 5000; ;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('timed out: ' + what); await wait(20); } };

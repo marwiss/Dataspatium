@@ -208,6 +208,8 @@
 
   test('messages: none lies over a button of the work area, not when the page under it is drawn anew either, and it stands in its corner when that is free (P-2516)', async (assert) => {
     const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
+    // A shell that was watched and left the page while a message stood does not keep the watch from the next one.
+    const gone = h('div', { class: 'dm-shell' }, h('main', { class: 'dm-center' })); document.body.prepend(gone); const last = overlays.toast.show('Förra.', { timeout: 0 }); gone.remove(); last.remove();
     const center = h('main', { class: 'dm-center', style: 'position:absolute; inset:0; overflow:auto; background:var(--dm-bg);' }); const shell = h('div', { class: 'dm-shell', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center); document.body.prepend(shell);
     const button = (/** @type {string} */ place) => h('button', { type: 'button', style: `position:absolute; height:32px; ${place}`, text: 'Visa filer' }); const said = [overlays.toast.show('Kvarnen ligger nu i Dataregium.', { kind: 'ok', timeout: 0 })]; const box = () => /** @type {HTMLElement} */ (said[0].parentElement);
     const apart = () => Array.from(center.querySelectorAll('button')).every((b) => { const x = b.getBoundingClientRect(); const y = box().getBoundingClientRect(); return y.right <= x.left || x.right <= y.left || y.bottom <= x.top || x.bottom <= y.top; });
@@ -216,10 +218,25 @@
       const corner = box().getBoundingClientRect(); assert.ok(corner.right > innerWidth - 60 && !box().style.translate, 'in its corner when nothing lies there'); const foot = innerHeight - corner.bottom;
       replace(center, button(`right:24px; bottom:${Math.round(foot + 8)}px; width:140px;`)); await waitFor(() => apart() && hit(), 3000, 'the message off the button, which was drawn after it'); assert.ok(box().getBoundingClientRect().left < innerWidth / 2 || box().getBoundingClientRect().bottom < corner.bottom, 'moved');
       said.push(overlays.toast.show('Ett till.', { kind: 'ok', timeout: 0 })); assert.ok(apart() && hit(), 'a new one does not go back over it');
-      replace(center, button(`left:0; right:0; bottom:${Math.round(foot)}px;`), button(`left:0; right:0; bottom:${Math.round(foot + 90)}px;`)); await waitFor(() => apart() && hit(), 3000, 'over rows as wide as the page');
+      replace(center, button(`left:0; right:0; bottom:${Math.round(foot)}px;`), button(`left:0; right:0; bottom:${Math.round(foot + 90)}px;`)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); await waitFor(() => apart() && hit(), 3000, 'over rows as wide as the page');
+      center.replaceChildren(); await new Promise((r) => setTimeout(r, 250)); box().style.translate = ''; replace(center, button(`right:24px; bottom:${Math.round(foot + 8)}px; width:140px;`)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); assert.ok(apart() && hit(), 'off a button in the frames after it is drawn, not a while later (P-2617)');
       const now = box().getBoundingClientRect(); assert.ok(now.top >= 0 && now.left >= 0 && now.right <= innerWidth, 'in the window');
       replace(center, h('p', { text: 'Klart' })); said.push(overlays.toast.show('Och ett.', { kind: 'ok', timeout: 0 })); assert.equal(box().style.translate, '', 'back in the corner'); return 'ok';
     } finally { for (const x of said) x.remove(); shell.remove(); }
+  });
+
+  test('dialog: the messages that move into it lie over none of its buttons, and a reminder goes when there is no room (P-2346)', async (assert) => {
+    const { h } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
+    const said = [overlays.toast.show('Arbetsytan har aldrig säkerhetskopierats.', { kind: 'warn', timeout: 0, reminder: true }), overlays.toast.show('Datamängden sparades i en annan flik.', { kind: 'warn', timeout: 0 })]; const box = /** @type {HTMLElement} */ (said[0].parentElement);
+    const open = (/** @type {any} */ more) => { const done = overlays.dialog.open({ title: 'Prov', body: h('div', { style: 'height:80px' }, h('p', { text: 'Prov' }), more), actions: ['Senare', 'Ta den andras', 'Behåll min'].map((label) => ({ label, value: label })) }); return { done, dlg: /** @type {HTMLDialogElement} */ (Array.from(document.querySelectorAll('dialog[open]')).pop()) }; };
+    const hit = (/** @type {HTMLElement} */ dlg) => Array.from(dlg.querySelectorAll('.dm-dialog-actions button')).every((b) => { const r = b.getBoundingClientRect(); const x = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!x && (b.contains(x) || x.contains(b)); });
+    try {
+      const first = open(null); assert.ok(first.dlg.contains(said[1]) && hit(first.dlg), 'each button takes the press'); const now = box.getBoundingClientRect(); assert.ok(now.top >= 0 && now.left >= 0 && now.right <= innerWidth && now.bottom <= innerHeight, 'in the window');
+      /** @type {HTMLElement} */ (first.dlg.querySelector('.dm-dialog-actions button')).click(); await first.done; assert.ok(said.every((x) => x.isConnected) && box.parentElement === document.body, 'both stand on the page again');
+      // A dialog whose rows of fields fill the window: no place is free.
+      const full = open(h('button', { type: 'button', style: 'position:fixed; inset:0; opacity:0; pointer-events:none;', text: 'Allt' })); assert.ok(!said[0].isConnected && said[1].isConnected, 'the reminder goes, which stands in the log, and the message stays');
+      full.dlg.close(); await full.done; return 'ok';
+    } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (d).close(); for (const x of said) x.remove(); }
   });
 
   test('dialog: what was said just before a form opens again lies over it, not behind its backdrop, and stays when it closes', async (assert) => {

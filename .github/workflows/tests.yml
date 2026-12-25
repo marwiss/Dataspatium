@@ -222,8 +222,9 @@ jobs:
             Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', '8137' -WindowStyle Hidden
             Start-Sleep 3
             if ($env:SHARD -like 'linked*') { python -I tools/fetch_service_models.py; if ($LASTEXITCODE) { exit 1 } }
+            if ($env:SHARD -like 'work*') { python -I tools/fetch_service_models.py --house; if ($LASTEXITCODE) { exit 1 } }
             # What the browser's processes hold together, every other second: the most in each minute is written afterwards.
-            $watch = Start-Job { while ($true) { "{0:HH:mm} {1:N1}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB); Start-Sleep 2 } }
+            $watch = Start-Job { while ($true) { "{0:HH:mm} {1:N1}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge, firefox -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB); Start-Sleep 2 } }
             $port = 0
             if ($env:SHARD -like '*trace=1') { $port = 9333; Start-Process node -ArgumentList 'tools/trace_layout.mjs', '9333' -WindowStyle Hidden -RedirectStandardOutput "$env:RUNNER_TEMP\trace.txt" -RedirectStandardError "$env:RUNNER_TEMP\trace-err.txt" }
             & tools/run-tests.ps1 -Url "http://127.0.0.1:8137/tests/perf.html?part=large&python=1&$env:SHARD" -Browsers $env:BROWSER -TimeoutSec 3300 -Width 1400 -Height 1000 -DebugPort $port | Out-Host

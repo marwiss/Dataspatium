@@ -40,6 +40,19 @@
     return 'ok';
   });
 
+  test('material passport: 27 000 parts without a material are put together at once and in turns alike, in time that follows their number (P-2457)', async (assert) => {
+    await load(); const passport = D.require('analysis/material-passport'); const turns = D.require('platform/turns');
+    const rawOf = (/** @type {number} */ n) => { const ids = Array.from({ length: n }, (_x, i) => i + 1); return { facts: {}, version: {}, products: new Map(), hazards: [], classes: new Map(), status: new Map(), types: new Map(),
+      elements: ids.map((id) => ({ id, guid: g(id), typ: 'IfcBuildingElementProxy', namn: 'D' + id, vaning: 'Väg', typnamn: null, hasParts: false })), rows: ids.map((id) => ({ id, guid: g(id), typ: 'IfcBuildingElementProxy', namn: 'D' + id, key: '', label: '', hasMaterial: false, materialCategory: '', volume: 1, area: null, mass: null, massFrom: null, hazards: [] })) }; };
+    const few = rawOf(300); assert.deepEqual(await turns.through(passport.buildSteps(few)), passport.build(few)); const some = passport.build(few); assert.deepEqual(await turns.through(passport.tableSteps(some)), passport.tables(some));
+    const raw = rawOf(27000); const t0 = performance.now(); const P = await turns.through(passport.buildSteps(raw)); const sheets = await turns.through(passport.tableSteps(P)); const ms = performance.now() - t0;
+    assert.equal(P.unknown.length, 1); assert.equal(P.unknown[0].guids.length, 27000); assert.equal(sheets.find((/** @type {any} */ s) => s.name === t('passport.sheet.parts')).rows.length, 27000);
+    // The longest stretch between two places to rest, the best of three since the machine may stop anywhere.
+    const longest = (/** @type {() => Generator<any, any, any>} */ make) => Math.min(...[0, 1, 2].map(() => { const work = make(); let most = 0; for (;;) { const at = performance.now(); const x = work.next(); most = Math.max(most, performance.now() - at); if (x.done) return most; } }));
+    const stretch = [longest(() => passport.buildSteps(raw)), longest(() => passport.tableSteps(P))].map(Math.round); assert.ok(stretch.every((v) => v < 100), 'between two rests ' + stretch.join(' and ') + ' ms');
+    return `27 000 parts in ${Math.round(ms)} ms, at most ${stretch.join(' and ')} ms at a time`;
+  });
+
   test('material passport: the document and the Excel file of a model, with a phone number taken out of both', async (assert) => {
     const generate = await load(); const house = await importer.run(new File([D.require('tests/fixtures/logbook').passportText()], 'hus.ifc'), { format: 'model' }, null, 'Huset'); made.push(house.id); const doc = await template();
     const { ast, ctx, cleaned } = await generate.buildAst(doc, house.id); const words = JSON.stringify(ast);

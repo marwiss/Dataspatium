@@ -1042,7 +1042,7 @@ button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
 /* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
 .dm-model-pane { position: relative; }
 /* What waits for Godkänn, over the view's corner opposite the cube (P-2395): a strip that took room would move the drawing under the pointer. */
-.dm-model-over { position: absolute; top: var(--dm-s-2); left: var(--dm-s-2); z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: var(--dm-s-1); max-width: min(640px, calc(100% - var(--dm-s-12) - 2 * var(--dm-s-8))); pointer-events: none; }
+.dm-model-over { position: absolute; top: calc(var(--dm-object-bar-h, 0px) + var(--dm-s-2)); left: var(--dm-s-2); z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: var(--dm-s-1); max-width: min(640px, calc(100% - var(--dm-s-12) - 2 * var(--dm-s-8))); pointer-events: none; }
 .dm-model-over > * { pointer-events: auto; }
 /* What was pressed and its measures: read only, so a press on it goes to the view. */
 .dm-model-over > .dm-model-said { pointer-events: none; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); font-size: var(--dm-text-sm); overflow-wrap: anywhere; }

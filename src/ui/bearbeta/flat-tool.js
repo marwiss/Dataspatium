@@ -21,7 +21,7 @@
       const { s } = kit;
       const o = { from: 'pick', rooms: /** @type {string[]} */ ([]), corner: 'sw', angle: 0, mirror: false, where: 'point', storeys: /** @type {string[]} */ ([]), replace: false, shell: false, structure: false, first: '', name: '', type: '', picking: true };
       /** What the file says, by its key. @type {{key: string, facts: any, error: string, busy: boolean}} */
-      let held = { key: '', facts: null, error: '', busy: false }; let said = /** @type {string[]} */ ([]); let marks = '';
+      let held = { key: '', facts: null, error: '', busy: false }; let said = { lines: /** @type {string[]} */ ([]), refs: /** @type {string[]} */ ([]) }; let marks = '';
       /** The copies laid whose steps the plan has not yet. @type {Array<{storey: string, rings: number[][][], ref: string}>} */
       let laid = [];
       const ops = () => (kit.options.ops ? kit.options.ops() || [] : []);
@@ -46,7 +46,7 @@
       const rooms = () => plans().flatMap((/** @type {any} */ p) => ((p.plan && p.plan.outlines) || []).filter((/** @type {any} */ x) => /^IfcSpace$/i.test(x.type) && x.rings && x.rings.length).map((/** @type {any} */ room) => ({ room, home: p })));
       /** @param {string} from */
       function choose(from) {
-        o.from = from; said = []; const zone = held.facts && held.facts.zones.find((/** @type {any} */ z) => String(z.id) === from); o.picking = !zone;
+        o.from = from; said = { lines: [], refs: [] }; const zone = held.facts && held.facts.zones.find((/** @type {any} */ z) => String(z.id) === from); o.picking = !zone;
         const all = rooms(); o.rooms = zone ? all.filter((/** @type {any} */ x) => zone.rooms.includes(x.room.id)).map((/** @type {any} */ x) => x.room.guid) : [];
       }
       /** The flat as it is chosen: {flat, home}, or {key} of why there is none. */
@@ -132,7 +132,7 @@
         flat.parts.concat(flat.beside, flat.rooms.map((/** @type {any} */ x) => x.id), flat.zones.map((/** @type {any} */ x) => x.id), list.flatMap(({ met }) => met.rooms.concat(met.copies).map((/** @type {any} */ x) => x.id).concat(met.holes.flatMap((/** @type {any} */ x) => [x.args.wall_id, x.args.type]))), asm.id === null ? [] : [asm.id]).forEach(id);
         if (lost.size) { s.error = t('step.edit.new'); return; }
         if (!kit.addAll(ready)) return;
-        refs.forEach((ref, i) => laid.push({ storey: list[i].key, rings: list[i].met.rings, ref })); said = told; o.first = ''; o.name = ''; if (spots.length === 1 && spots[0].to) s.drawn.push(spots[0].to);
+        refs.forEach((ref, i) => laid.push({ storey: list[i].key, rings: list[i].met.rings, ref })); said = { lines: told, refs }; o.first = ''; o.name = ''; if (spots.length === 1 && spots[0].to) s.drawn.push(spots[0].to);
         D.require('ui/overlays').toast.show(t('flat.added', { n: list.length }), { kind: 'ok' });
       }
       /** The flat where the pointer is, or the rooms chosen. */
@@ -149,13 +149,16 @@
       const line = (/** @type {string} */ key, /** @type {string} */ text) => h('p', { class: 'dm-small', 'data-flat-line': key, text });
       /** What goes along and what the building keeps, in words. @param {any} flat */
       function lines(flat) {
-        const out = [line('takes', t('flat.takes', { n: flat.rooms.length, area: fmt(flat.area), walls: flat.inner.length + flat.shell.length, things: flat.things.length + flat.beside.length }))];
+        const counted = (/** @type {string} */ key, /** @type {number} */ n) => (n ? t('flat.takes.' + key, { n }) : ''); const along = [counted('walls', flat.inner.length + flat.shell.length), counted('things', flat.things.length + flat.beside.length)].filter(Boolean);
+        const out = [line('takes', [t('flat.takes', { n: flat.rooms.length, area: fmt(flat.area) }), along.length ? t('flat.takes.with', { what: along.length > 1 ? t('flat.takes.both', { a: along[0], b: along[1] }) : along[0] }) : ''].filter(Boolean).join(' '))];
         const own = flat.edges.filter((/** @type {any} */ x) => x.ext || x.bears || x.long); if (own.length) out.push(line('building', t('flat.building', { names: named(own) })));
         const light = flat.edges.filter((/** @type {any} */ x) => !own.includes(x)); if (light.length) out.push(line('light', t('flat.light', { names: named(light) })));
         if (flat.kept.length) out.push(line('kept', t('flat.kept', { names: named(flat.kept) }))); if (flat.passing.length) out.push(line('passing', t('flat.passing', { names: named(flat.passing) })));
         if (flat.bare) out.push(line('bare', t('flat.bare', { n: flat.bare }))); if (flat.things.some((/** @type {any} */ x) => x.run)) out.push(line('runs', t('flat.runs')));
         return out;
       }
+      /** Whether every copy told of is still in Ändringar: Ångra takes what was said of it too (G769). @param {string[]} refs */
+      const there = (refs) => { const pending = (kit.options.pending ? kit.options.pending() : ops()) || []; return refs.every((ref) => pending.some((/** @type {any} */ op) => (op.refs || []).includes(ref))); };
       function fields() {
         const f = facts(); if (!f) return [h('p', { class: held.error ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-flat-line': 'reading', text: !source() ? t('flat.err.none') : held.error || t('model.edit.flat.reading') })];
         begin(); const got = now(); const flat = got && got.flat; const here = kit.storey(); const all = rooms(); const zones = f.zones.filter((/** @type {any} */ z) => z.rooms.some((/** @type {number} */ r) => all.some((/** @type {any} */ x) => x.room.id === r)));
@@ -168,7 +171,7 @@
               : [...others.map((/** @type {any} */ x) => { const key = kit.keyOf(x); return yes('storey', o.storeys.includes(key), (on) => { o.storeys = on ? o.storeys.concat([key]) : o.storeys.filter((v) => v !== key); }, String(x.name || key), { title: t('flat.storey.tip'), 'data-flat-storey': key }); }),
                 others.length ? basic.button({ label: t('flat.lay'), icon: 'plus', size: 'sm', disabled: others.some((/** @type {any} */ x) => o.storeys.includes(kit.keyOf(x))) ? null : '', title: t('flat.lay.tip'), 'data-model-tools-build': 'flat.lay', onClick: () => { s.error = ''; lay(others.filter((/** @type {any} */ x) => o.storeys.includes(kit.keyOf(x))).map((/** @type {any} */ storey) => ({ storey, to: null }))); kit.render(); } }) : line('single', t('flat.single'))]),
             yes('replace', o.replace, (v) => { o.replace = v; })]),
-          ...said.map((text, i) => line('said.' + i, text)), here ? null : line('nostorey', t('flat.err.nostorey'))].filter(Boolean);
+          ...(there(said.refs) ? said.lines : []).map((text, i) => line('said.' + i, text)), here ? null : line('nostorey', t('flat.err.nostorey'))].filter(Boolean);
       }
       function more() {
         if (!held.facts || o.picking) return [];

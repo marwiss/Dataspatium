@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('docgen/material-passport', ['docgen/markdown', 'data/datasets', 'ui/i18n'], (markdown, datasets, i18n) => {
+  D.define('docgen/material-passport', ['docgen/markdown', 'data/datasets', 'ui/i18n', 'platform/turns'], (markdown, datasets, i18n, turns) => {
     const t = i18n.t; const lit = markdown.literal; const n = (v) => i18n.formatNumber(Number(v) || 0);
     /** The most rows of a table of the document; the Excel file has them all. */
     const MOST = 300; const MOST_PARTS = 200; const MOST_BRIEF = 8;
@@ -28,7 +28,7 @@
     async function read(id, meta, options) {
       const passport = await D.ensure(['analysera'], () => D.require('analysis/material-passport'));
       const key = JSON.stringify([id, meta.updatedAt, meta.name, i18n.locale(), await D.require('analysis/climate').settled(id)]);
-      if (!memo || memo.key !== key) { const own = { key, got: passport.gather(id, options).then(passport.build) }; memo = own; own.got.catch(() => { if (memo === own) memo = null; }); }
+      if (!memo || memo.key !== key) { const own = { key, got: passport.gather(id, options).then((raw) => turns.through(passport.buildSteps(raw))) }; memo = own; own.got.catch(() => { if (memo === own) memo = null; }); }
       return { passport, P: await memo.got };
     }
 
@@ -43,7 +43,7 @@
       const gtin = (v) => (!v ? { gtin: '', kod: '' } : passport.gtinOk(v) ? { gtin: lit(v), kod: '' } : { gtin: '', kod: lit(`${v} (${t('passport.gtin.wrong')})`) });
       const made = (P.version.saved || meta.updatedAt || '').slice(0, 10);
       return {
-        datamangd: lit(meta.name), modell: lit(meta.name), beskrivning: lit(meta.description || ''), datum: i18n.formatDate(new Date()), app: `Dataspatium ${D.version}`, _datasetId: id, _tables: passport.tables(P),
+        datamangd: lit(meta.name), modell: lit(meta.name), beskrivning: lit(meta.description || ''), datum: i18n.formatDate(new Date()), app: `Dataspatium ${D.version}`, _datasetId: id, _tables: await turns.through(passport.tableSteps(P)),
         projekt: lit(P.facts.project), byggnad: lit(P.facts.buildings.join('; ')), fastighet: lit(P.facts.property), adress: lit(P.facts.address), fil: lit(P.version.file), version: lit([P.version.version, made].filter(Boolean).join(', ')),
         antal: n(P.totals.count), volym: amount(P.totals.volume, 'm³', 1) || lit(t('passport.unknown')), massa: P.totals.mass === null ? lit(t('passport.unknown')) : amount(P.totals.mass, 'kg', 0) + (P.totals.noMass ? ' ' + t('passport.partly', { n: n(P.totals.noMass) }) : ''),
         utanmassa: P.totals.noMass ? lit(t('passport.nomass', { n: n(P.totals.noMass), all: n(P.totals.single) }) + (P.totals.partly ? ' ' + t('passport.partial', { mass: amount(P.totals.partly, 'kg', 0) }) : '')) : '',

@@ -265,7 +265,7 @@
     assert.equal(mode(), 'rita'); hd = await drawn(gone);
     assert.ok(near(hd.view().position, was.position) && near(hd.view().target, was.target), `the camera: ${JSON.stringify([hd.view().position, was.position])}`);
     assert.deepEqual(hd.marked().map(Number), [wall], 'the wall');
-    assert.ok(parts().every((x) => ['model:3d', 'model:2d', 'model:both'].includes(x)) && parts().includes('model:2d'), parts().join(', '));
+    assert.ok(parts().every((x) => ['model:3d', 'model:2d', 'model:both', 'model:object'].includes(x)) && parts().includes('model:2d'), parts().join(', '));
     assert.ok(!button(), 'no button to where one is'); assert.ok(q('[data-model-tools-group="build"]'), 'the tools');
 
     // The palette lists each command once, and an operation on the rows opens Bearbeta.

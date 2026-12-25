@@ -99,6 +99,26 @@
     } finally { box.remove(); await datasets.remove(ds.id); }
   }, 180000);
 
+  test('element history: a server without a history of its own is read a page at a time, and Hämta äldre versioner goes on where the first page ended (P-2123)', async (assert) => {
+    const { history, section, opencde } = await D.ensure(['bearbeta', 'cde'], () => ({ history: D.require('data/element-history'), section: D.require('ui/bearbeta/history-section'), opencde: D.require('api/families/opencde') }));
+    const secrets = D.require('api/secrets'); const connectors = D.require('api/connectors'); const real = { elementHistory: opencde.elementHistory, history: opencde.history, versionDiff: opencde.versionDiff, documentVersions: opencde.documentVersions };
+    const C = { format: 'dataspatium-api/1', id: 'opencde-history-pages', name: 'Historikservern', baseUrl: 'https://cde.example.org', family: { type: 'opencde', bcfVersion: '3.0' }, auth: { type: 'oauth2_pkce' } };
+    const datasets = D.require('data/datasets'); let ds = /** @type {any} */ (null);
+    const count = history.PAGE + 3; const asked = /** @type {number[]} */ ([]); const box = document.createElement('div'); document.body.appendChild(box);
+    const entries = Array.from({ length: count }, (_x, i) => ({ kind: 'version', versionIndex: count - i, author: 'anna', date: '2026-01-01T00:00:00Z', subject: 'v' + (count - i) }));
+    try {
+      await connectors.save(C); secrets.set(C.id, { token: 'made-up-token', expiresAt: String(Date.now() + 3600000) });
+      Object.assign(opencde, { elementHistory: async () => null, documentVersions: async () => [], history: async () => ({ entries, total: null, more: false, top: 500, skip: 0 }),
+        versionDiff: async (/** @type {any} */ _c, /** @type {string} */ _d, /** @type {number} */ a) => { asked.push(a); return { added: [], removed: [], same: 1, changed: a === count || a === 3 ? [{ guid: 'g', attributes: [{ path: 'Name', old: 'B', new: 'A' }] }] : [] }; } });
+      ds = { id: (await datasets.create({ name: 'Sidvis', columns: [{ name: 'a', type: 'text' }], rows: [['x']] })).id, model: {}, source: { cde: { connectorId: C.id, connectorName: C.name, host: 'cde.example.org', projectId: 'p-1', documentId: 'doc-1', versionIndex: count } } };
+      const ui = section.create({ dataset: () => ds, element: () => ({ id: 1, guid: 'g' }) }); box.appendChild(ui.el); ui.sync(); const at = (/** @type {string} */ q) => /** @type {any} */ (ui.el.querySelector(q)); const button = () => at('[data-history-server-read]');
+      const kinds = () => Array.from(ui.el.querySelectorAll('[data-history-server-row]'), (x) => x.getAttribute('data-history-server-row'));
+      press(button()); await waitFor(() => at('[data-history-server="1"]'), 20000, 'the first page: ' + ui.el.textContent); assert.equal(asked.length, history.PAGE); assert.deepEqual(kinds(), ['changed']); assert.ok(button().textContent.includes(t('elhistory.server.more')), button().textContent);
+      press(button()); await waitFor(() => at('[data-history-server="3"]'), 20000, 'the older ones: ' + ui.el.textContent); assert.deepEqual(kinds(), ['changed', 'changed', 'oldest'], 'under the first ones');
+      assert.deepEqual(asked.slice(history.PAGE), [3, 2], 'no version is compared twice'); assert.ok(!button() && !/elhistory\./.test(ui.el.textContent), 'nothing more to fetch: ' + ui.el.textContent);
+    } finally { Object.assign(opencde, real); box.remove(); if (ds) await datasets.remove(ds.id); await secrets.forget(C.id); await connectors.remove(C.id); }
+  }, 60000);
+
   test('element history: the server\'s versions, who gave each and what it did, a page at a time (P-844)', async (assert) => {
     const history = await D.ensure(['bearbeta'], () => D.require('data/element-history'));
     const count = history.PAGE + 3; const asked = [];

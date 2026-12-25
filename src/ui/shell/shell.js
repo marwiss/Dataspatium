@@ -1374,7 +1374,8 @@
         }
         showHelp() {
           // The handbook (ui/help) opens at the chapter of the active mode; the update check lives in its footer.
-          return D.ensure(['help'], () => D.require('ui/help').openForMode(this.store.get().mode || 'inhamta'))
+          const st = this.store.get(); const chosen = st.datasets.find((d) => d.id === st.selectedId);
+          return D.ensure(['help'], () => D.require('ui/help').openForMode(st.mode || 'inhamta', chosen ? chosen.kind : ''))
             .catch((err) => { console.error(err); this.toast(t('help.error'), { kind: 'warn' }); });
         }
       }

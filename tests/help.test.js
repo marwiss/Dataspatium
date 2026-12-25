@@ -145,7 +145,7 @@
       await waitFor(() => !help.current(), 2000, 'closed again');
       closeAll(); await dlgDone;
       // F1 opens the chapter of the active mode.
-      shell.onKey(new KeyboardEvent('keydown', { key: 'F1', cancelable: true }));
+      shell.store.set({ selectedId: null }); shell.onKey(new KeyboardEvent('keydown', { key: 'F1', cancelable: true }));
       const p3 = await waitFor(() => help.current(), 3000, 'F1');
       await waitFor(() => p3.state.doc === 'bearbeta', 3000, 'Bearbeta chapter');
       p3.close();
@@ -156,6 +156,10 @@
       assert.equal(p4.state.doc, 'lagen'); assert.ok(p4.state.section, 'chapter found: ' + p4.state.section);
       p4.close();
       await waitFor(() => !help.current(), 2000, 'closed after Exportera');
+      // In Rita and Bearbeta a building opens CAD och BIM and a plan Planer; elsewhere, and for a table, the mode decides (G767).
+      const at = async (/** @type {string} */ mode, /** @type {string} */ kind) => { const x = await shell.showHelp.call({ store: { get: () => ({ mode, selectedId: 'x', datasets: [{ id: 'x', kind }] }) }, toast() {} }); return x.state.doc; };
+      assert.deepEqual([await at('rita', 'model'), await at('bearbeta', 'model'), await at('rita', 'plan'), await at('rita', 'table'), await at('visualisera', 'model')], ['cad-bim', 'cad-bim', 'planer', 'bearbeta', 'visualisera']);
+      help.current().close(); await waitFor(() => !help.current(), 2000, 'closed after the kinds');
       // The palette lists the handbook's documents.
       const cmds = await help.commands();
       assert.equal(cmds.length, help.DOCS.length);
