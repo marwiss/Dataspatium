@@ -88,7 +88,7 @@
           const answer = await D.require('analysis/cypher').run(made, views.viewOf(v, id).cypher.replace(/RETURN [^]*$/, 'RETURN DISTINCT e.GlobalId')); const got = answer.rows.map((/** @type {any[]} */ r) => r[0]);
           assert.deepEqual(got.filter((/** @type {string} */ g) => own.includes(g)), [], v); graph[v] = got.sort();
         }
-        assert.ok(graph.types.length > 0, 'the view of types has the elements'); seen.push([rows, gathered.posts.length, graph]);
+        const withType = (await (await datasets.ensureOpen(id)).engine.exec("select guid from data where kategori = 'byggdel' and typnamn is not null"))[0].values.map((/** @type {any[]} */ r) => r[0]).sort(); assert.ok(withType.length > 0); assert.deepEqual(graph.types, withType, 'the view of types has every element with a type'); seen.push([rows, gathered.posts.length, graph]);
       } finally { if (made) await datasets.remove(made, { quiet: true }); await datasets.remove(id, { quiet: true }); }
     }
     assert.deepEqual(seen[1], seen[0], 'the same whichever way the type holds them'); return 'ok';
