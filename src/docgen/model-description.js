@@ -128,6 +128,9 @@
       meta = Object.assign({}, meta, open);
       const all = (await rowsOf(engine, "select id, typ, vaning, material, klassificering, kategori from data where kategori in ('byggdel', 'rum')")).map((r) => ({ id: Number(r[0]), typ: String(r[1] || ''), storey: text(r[2]), material: text(r[3]), code: text(r[4]), room: r[5] === 'rum' }));
       const elements = all.filter((e) => !e.room);
+      // A whole whose parts all have a material has its material in them (P-2637).
+      const tree = await D.require('analysis/clash-wholes').read(id); const given = new Set(elements.filter((e) => e.material).map((e) => e.id));
+      const inParts = (/** @type {number} */ x, seen = new Set()) => { const kids = tree.kids.get(x) || []; if (seen.has(x)) return false; seen.add(x); return kids.length > 0 && kids.every((/** @type {number} */ k) => given.has(k) || inParts(k, seen)); };
       const status = new Map(); for (const [el, x] of await drawings.elementsOf(id)) if (x.status) status.set(el, x.status);
       const withProperties = new Set((await rowsOf(engine, 'select distinct id from _properties')).map((r) => Number(r[0])));
       const places = await placesOf(engine);
@@ -157,7 +160,7 @@
 
       const without = (list, test) => list.filter((e) => !test(e)).length; const gaps = [];
       const gap = (key, k) => { if (k) gaps.push({ text: lit(t('modeldesc.gap.' + key, { n: n(k) })) }); };
-      gap('storey', parts.filter((p) => !p.name).reduce((s, p) => s + p.list.filter((e) => !e.room).length, 0)); gap('status', without(elements, (e) => status.has(e.id))); gap('material', without(elements, (e) => e.material));
+      gap('storey', parts.filter((p) => !p.name).reduce((s, p) => s + p.list.filter((e) => !e.room).length, 0)); gap('status', without(elements, (e) => status.has(e.id))); gap('material', without(elements, (e) => e.material || inParts(e.id)));
       gap('code', without(elements, (e) => e.code)); gap('document', drawn.rows.filter((r) => !r[5]).length);
       if (!places.project) gap('project', 1);
       if (drawn.failed) gaps.push({ text: lit(t('modeldesc.gap.drawings', { message: drawn.failed })) });

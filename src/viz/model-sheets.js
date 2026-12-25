@@ -34,7 +34,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/drawing-view', 'data/interior-views', 'data/hidden-lines', 'data/model-drawings', 'data/model', 'data/geo', 'data/georef', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n', 'viz/svg-dxf', 'viz/schedule-sheet', 'viz/model-hatch', 'viz/model-sheet-parts', 'viz/model-dxf', 'viz/sheet-cells', 'viz/model-axo', 'viz/model-ground', 'viz/room-colours', 'viz/sheet-notes', 'viz/sheet-grid', 'viz/sheet-far', 'viz/plan-marks', 'viz/sheet-marks', 'data/devices', 'viz/sheet-tags', 'viz/sheet-signs', 'viz/sheet-links', 'data/title-block', 'viz/sheet-room', 'viz/sheet-holes', 'viz/mesh-bounds', 'viz/sheet-services', 'viz/sheet-numbers', 'platform/turns'], (modelPlans, plansMod, elevations, views, interiors, hiddenLines, drawingsMod, model, geo, georef, schedule, ifc, draw, planSheet, theme, i18n, svgDxf, scheduleSheet, hatch, parts, modelDxf, cells, axo, groundMod, roomColours, sheetNotes, sheetGrid, sheetFar, marks, sheetMarks, devices, sheetTags, sheetSigns, sheetLinks, titleBlock, roomFor, sheetHoles, bounds, sheetServices, sheetNumbers, turns) => {
+  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/drawing-view', 'data/interior-views', 'data/hidden-lines', 'data/model-drawings', 'data/model', 'data/geo', 'data/georef', 'analysis/schedule', 'engines/ifc', 'viz/model-draw', 'viz/plan-sheet', 'viz/theme', 'ui/i18n', 'viz/svg-dxf', 'viz/schedule-sheet', 'viz/model-hatch', 'viz/model-sheet-parts', 'viz/model-dxf', 'viz/sheet-cells', 'viz/model-axo', 'viz/model-ground', 'viz/room-colours', 'viz/sheet-notes', 'viz/sheet-grid', 'viz/sheet-far', 'viz/plan-marks', 'viz/sheet-marks', 'data/devices', 'viz/sheet-tags', 'viz/sheet-signs', 'viz/sheet-links', 'data/title-block', 'viz/sheet-room', 'viz/sheet-holes', 'viz/mesh-bounds', 'viz/sheet-services', 'viz/sheet-numbers', 'platform/turns', 'viz/sheet-wholes'], (modelPlans, plansMod, elevations, views, interiors, hiddenLines, drawingsMod, model, geo, georef, schedule, ifc, draw, planSheet, theme, i18n, svgDxf, scheduleSheet, hatch, parts, modelDxf, cells, axo, groundMod, roomColours, sheetNotes, sheetGrid, sheetFar, marks, sheetMarks, devices, sheetTags, sheetSigns, sheetLinks, titleBlock, roomFor, sheetHoles, bounds, sheetServices, sheetNumbers, turns, sheetWholes) => {
     const t = (k, p) => i18n.t(k, p);
     const { SCALES, MARGIN } = parts; const { HATCHES } = hatch;
     /** The wall's line on the paper (mm): what is cut is drawn heavy, as building drawings do. */
@@ -488,7 +488,7 @@
         const ink = (color) => (s.mark ? s.color : color);
         let line = { width: s.cut, color: s.color };
         // What only asks for a hole lies over what is cut, its outline alone (G573).
-        if (rings.length && !s.open) {
+        if (rings.length && !s.open && !c.told) {
           const got = hatch.partsOf(rings, c.stack || null, s.material || '', toMm, (m) => (m && paint ? paint(m) : null), scale);
           fill(rings.map((r) => r.map(toMm)), PAPER);
           for (const p of got.parts) {
@@ -1182,7 +1182,7 @@
       const asks = await drawingsMod.asksOf(ds.id); const built = asks.size ? all.filter((id) => !asks.has(id)) : all;
       const far = sheetFar.of(m.storeys, built, (id) => (elements.get(id) || {}).cls || '', (ids) => modelPlans.extentOf(m.meshes, ids));
       const focus = modelPlans.extentOf(m.meshes, null); const rest = far.rest || (built.length && built.length < all.length ? modelPlans.extentOf(m.meshes, built) : null);
-      const c = { id: ds.id, m, rooms, north, projected: !!project, views: new Map(), seen: new Map(), toModel, step, layers: (own && own.layers) || {}, styles: (own && own.styles) || [], cameras: (own && own.views) || [], stacks: new Map(), facts, all, far, farNames: far.ids.size ? await namesOf(ds.id, far.ids) : new Map(),
+      const c = { id: ds.id, m, rooms, wholes: await sheetWholes.read(ds.id), north, projected: !!project, views: new Map(), seen: new Map(), toModel, step, layers: (own && own.layers) || {}, styles: (own && own.styles) || [], cameras: (own && own.views) || [], stacks: new Map(), facts, all, far, farNames: far.ids.size ? await namesOf(ds.id, far.ids) : new Map(),
         // A storey at sea level with little but the grid (data/ifc-step's `away`) is no level of the building: it would make a section 50 m high.
         levels: m.storeys.filter((s) => typeof s.elevation === 'number' && !((step && step.storeys) || []).some((x) => (s.guid ? x.id === s.id : String(x.name).toLowerCase() === String(s.name).toLowerCase()) && (x.grids || []).some((g) => g.away)) && !far.storeys.includes(s)).map((s) => ({ name: s.name, floor: s.floor })),
         elements, asks, lines: await drawingsMod.alignmentsOf(ds.id), documents: await drawingsMod.documentsOf(ds.id), revisions: await drawingsMod.revisionsOf(ds.id), keys: await drawingsMod.keysOf(ds.id), phases: await drawingsMod.phasesOf(ds.id), property: await titleBlock.propertyOf(ds.id), grounds: (await drawingsMod.groundOf(ds.id)).filter((id) => m.meshes.byElement.has(id)), middle: null,
@@ -1260,6 +1260,8 @@
       }
       return { cuts, truncated, segments: cuts.reduce((all, x) => { for (const v of x.segments) all.push(v); return all; }, []) };
     }
+    /** The area within the lines of a cut. @param {number[]} segments */
+    const cutArea = (segments) => Math.abs(hatch.wound(ringsOf(segments)).reduce((n, r) => n + hatch.areaOf(r), 0));
     /** The elements a drawing's rule takes (IDS's applicability through analysis/schedule), or null for all. */
     async function ruleOf(c, d) {
       if (!d.include) return null;
@@ -1444,6 +1446,7 @@
         const run = d.along ? await runOf(c, d) : null;
         const got = await cutsOf(g.m.meshes, withLinks(ids, z, z), z, toPlan, quick || services ? undefined : (id) => stackOf(c, id, (p) => (turned.flat ? turned.at3([p[0], z], p[1]) : [p[0], p[1], z])));
         if (asked.length && !services) got.cuts.push(...(await cutsOf(g.m.meshes, take.asked.filter(near).concat(links ? links.asked : []), z, toPlan)).cuts);
+        sheetWholes.mark(got.cuts, c.wholes, cutArea);
         const isCut = new Set(got.cuts.map((x) => x.id));
         // Up to the next floor above, or to the model's top: a ceiling's slab may belong to the storey over it.
         const next = c.m.storeys.filter((s) => !st.elsewhere || s.building === st.building).map((s) => s.floor).filter((v) => v > z).sort((a, b) => a - b)[0];
@@ -1480,6 +1483,7 @@
         // A line is no body, though an engine draws it as a thin band: it is not cut, or it would be measured as the road's surface (G761).
         const solid = ids.filter((id) => !c.lines.has(id));
         const got = await cutsOf(g.m.meshes, solid, near, (x, y, z) => view.project(c.toModel(x, y, z)), quick ? undefined : (id) => stackOf(c, id, (p) => view.at3(p, near)));
+        sheetWholes.mark(got.cuts, c.wholes, cutArea);
         // What lies beyond the cut, seen the way the section looks: data/model-elevations' side with the cut as its near plane.
         if (asked.length) got.cuts.push(...(await cutsOf(g.m.meshes, asked, near, (x, y, z) => view.project(c.toModel(x, y, z)))).cuts);
         const see = (/** || (d.across && !d.depth) @type {number[]} */ list2) => seenOf(g, list2, view, { near, far: typeof d.depth === 'number' ? near + d.depth : undefined }, d, style, signal); const beyond = quick ? {} : await askedOver(await see(ids), asked, see, ids);

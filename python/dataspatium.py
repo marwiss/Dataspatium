@@ -11,6 +11,7 @@
 # Code comments are in English; messages shown to the user follow the app's language (dm_setup(lang)).
 import base64
 import bisect
+import contextlib
 import csv
 import datetime as _dt
 import functools
@@ -2259,9 +2260,38 @@ def _ids_validate(ids, model):
 
     units.convert = convert
     try:
-        ids.validate(model, should_filter_version=True)  # a specification applies only to the IFC versions it names
+        with _without_placeholders(ids, model):
+            ids.validate(model, should_filter_version=True)  # a specification applies only to the IFC versions it names
     finally:
         units.convert = real
+
+
+def _ifc_placeholders(model):
+    """The ids of the parts of types (IfcRelAggregates under an IfcTypeObject, IFC 4.3): such an occurrence only says what each
+    occurrence of the type is to have and stands nowhere in the building (P-2634, P-2637)."""
+    gone, queue = set(), [x for r in model.by_type("IfcRelAggregates") if r.RelatingObject.is_a("IfcTypeObject") for x in r.RelatedObjects]
+    while queue:
+        x = queue.pop()
+        if x.id() in gone or not x.is_a("IfcObject"):
+            continue
+        gone.add(x.id())
+        queue += [y for name in ("IsDecomposedBy", "IsNestedBy") for r in getattr(x, name, None) or () for y in r.RelatedObjects]
+    return gone
+
+
+@contextlib.contextmanager
+def _without_placeholders(ids, model):
+    """The specifications without the parts of types, of which nothing is asked. The app's own check (src/data/ids-check.js) leaves them
+    out the same way."""
+    gone = _ifc_placeholders(model)
+    facets = [s.applicability[0] for s in ids.specifications if s.applicability] if gone else []
+    for facet in facets:
+        facet.filter = lambda ifc, elements, own=facet.filter: [x for x in own(ifc, elements) if x.id() not in gone]
+    try:
+        yield
+    finally:
+        for facet in facets:
+            del facet.filter
 
 
 def dm_ifc_ids(model, source, name=None):
@@ -3899,7 +3929,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         extra["express"] = {k: v for k, v in express.items() if k != "findings"}
     if opts.get("ids"):
         extra["ids"] = _ifc_ids_brief(model, opts["ids"])
-    elements = len(model.by_type("IfcElement"))
+    elements = len(model.by_type("IfcElement")) - sum(model.by_id(x).is_a("IfcElement") for x in _ifc_placeholders(model))
     if opts.get("keep"):
         _ifc_open_kept.update(key=kept_key, base=base, work=model if touched.back() else None, recoded=recoded)
         extra["kept"] = {"used": opened, "left": 2 if _ifc_open_kept["work"] is not None else 1}
@@ -5552,7 +5582,8 @@ def _ifc_class_report(model, limit=50):
     proxies, untyped = bucket(), dict(bucket(), by_class={})
     userdefined = dict(bucket(CLASS_RULES["userdefined"]), occurrences=0, types=0)
     conflicts, outside = bucket(CLASS_RULES["type_conflicts"]), bucket(CLASS_RULES["outside"])
-    elements = model.by_type("IfcElement")
+    gone = _ifc_placeholders(model)
+    elements = [e for e in model.by_type("IfcElement") if e.id() not in gone]
     for e in elements:
         if e.is_a("IfcBuildingElementProxy"):
             add(proxies, e, object_type=_ifc_text(getattr(e, "ObjectType", None)), predefined_type=getattr(e, "PredefinedType", None))

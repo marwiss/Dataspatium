@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places'],
-    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places) => {
+  D.define('analysis/void-provisions', ['data/datasets', 'data/model', 'data/model-links', 'data/model-approvals', 'analysis/clash', 'analysis/clash-remedy', 'analysis/schedule', 'engines/ifc', 'data/ifc-step', 'data/bcf-xml', 'analysis/void-provision-core', 'platform/worker-parts', 'data/ifc-places', 'analysis/clash-wholes'],
+    (datasets, model, links, approvals, clash, remedy, schedule, ifc, ifcStep, bcfXml, core, workerParts, places, wholes) => {
       const SETS = ['Pset_ProvisionForVoid', 'Pset_BuildingElementProxyProvisionForVoid'];
       const CLASSES = ['IfcVirtualElement', 'IfcBuildingElementProxy'];
       /** What a hole is made in, and what never goes through one: the building's own parts and what fills or furnishes it. */
@@ -91,21 +91,24 @@
       async function measure(result, c) {
         const sides = sidesOf(c); if (!sides) return null;
         const { host, through } = sides; const items = []; const held = [];
+        // A wall made of parts is as thick as all of them (P-2637).
+        const tree = await wholes.read(host.datasetId); const parts = new Set(wholes.partsOf(tree, Number(host.id))); const kinds = Array.from(parts, (x) => String(tree.cls.get(x))); const layers = [];
         try {
           for (const f of result.files) {
             const mine = f.datasetId === host.datasetId; const its = f.datasetId === through.datasetId; if (!mine && !its) continue;
             const asked = new Map((await read(f.datasetId)).map((p) => [p.id, p]));
             // What goes on from a pipe or a duct at its end counts with it, and what lies around them (G495).
             const beside = its ? (await typesOf(f.datasetId)).filter((x) => x === 'IfcCovering' || (LINE.test(through.typ) && LINE.test(x))) : [];
-            const types = Array.from(new Set((mine ? [host.typ] : []).concat(its ? [through.typ] : [], beside).concat(Array.from(asked.values(), (p) => p.typ)))).map((x) => x.toUpperCase());
+            const types = Array.from(new Set((mine ? [host.typ].concat(kinds) : []).concat(its ? [through.typ] : [], beside).concat(Array.from(asked.values(), (p) => p.typ)))).map((x) => x.toUpperCase());
             for (const b of await ifc.bodies(await bytesOf(f.datasetId), types)) {
               if (asked.has(b.id)) { held.push({ p: asked.get(b.id), pos: placed(b.pos, f.placed.matrix) }); continue; }
-              const is = mine && b.id === host.id ? 'host' : its && (b.id === through.id || b.type === 'IFCCOVERING') ? 'other' : its && LINE.test(through.typ) && LINE.test(b.type) ? 'line' : null;
+              if (mine && (b.id === host.id || parts.has(b.id))) { layers.push({ pos: placed(b.pos, f.placed.matrix), ix: b.ix }); continue; }
+              const is = its && (b.id === through.id || b.type === 'IFCCOVERING') ? 'other' : its && LINE.test(through.typ) && LINE.test(b.type) ? 'line' : null;
               if (is) items.push({ key: f.datasetId + ':' + b.id, role: is, whole: b.type === 'IFCCOVERING', pos: placed(b.pos, f.placed.matrix), ix: b.ix });
             }
           }
         } finally { ifc.release(); }
-        const key = (x) => x.datasetId + ':' + x.id; const got = await compute(items, { host: key(host), through: key(through), gap: GAP });
+        const key = (x) => x.datasetId + ':' + x.id; if (layers.length) items.push(Object.assign({ key: key(host), role: 'host', whole: false }, wholes.oneBody(layers))); const got = await compute(items, { host: key(host), through: key(through), gap: GAP });
         if (!got.opening) return null; const at = got.opening.centre;
         const there = held.find((x) => x.p.answer?.kind !== 'refused' && [0, 1, 2].every((k) => { let low = Infinity; let high = -Infinity; for (let i = k; i < x.pos.length; i += 3) { low = Math.min(low, x.pos[i]); high = Math.max(high, x.pos[i]); } return at[k] >= low && at[k] <= high; }));
         return { host, through, opening: got.opening, already: there ? there.p.namn || there.p.guid : '' };
@@ -288,14 +291,22 @@
           try {
             for (const f of files) {
               const bytes = await bytesOf(f.id); const places = provisions.some((p) => p.datasetId === f.id) ? await ifcStep.placements(bytes) : {}; const types = (await typesOf(f.id)).filter((x) => HOST.test(x) || goes(x)).concat(CLASSES); const wanted = Array.from(new Set(types)).map((x) => x.toUpperCase());
-              for (const b of await ifc.bodies(bytes, wanted.concat(Array.from(holes.values()).some((x) => x.datasetId === f.id) ? OPENINGS : []))) {
+              const tree = await wholes.read(f.id); const layers = new Map();
+              // What the walls without a body of their own are made of.
+              const inWalls = Array.from(new Set(Array.from(tree.up.keys()).filter((x) => { const w = wholes.hostOf(tree, x); return w !== null && !tree.body.has(w); }).map((x) => String(tree.cls.get(x)))));
+              for (const b of await ifc.bodies(bytes, Array.from(new Set(wanted.concat(inWalls))).concat(Array.from(holes.values()).some((x) => x.datasetId === f.id) ? OPENINGS : []))) {
                 const key = f.id + ':' + b.id; const name = types.find((x) => x.toUpperCase() === b.type) || '';
+                // The boards and the insulation of a wall are the wall, and nothing that goes through one (P-2637).
+                const wall = own.has(key) || holes.has(key) ? null : wholes.hostOf(tree, b.id);
+                if (wall !== null) { if (!tree.body.has(wall)) { const l = layers.get(wall) || []; l.push({ pos: placed(b.pos, f.placed.matrix), ix: b.ix }); layers.set(wall, l); } continue; }
+                if (!own.has(key) && !holes.has(key) && !name && !OPENINGS.includes(b.type)) continue;
                 if (LINE.test(name)) lines++;
                 const role = own.has(key) ? 'provision' : OPENINGS.includes(b.type) ? (holes.has(key) ? 'hole' : null) : SOLID.test(name) ? 'host' : name === 'IfcVirtualElement' ? null : 'other';
                 // The way of a provision's own width, which a hole in a slab does not show by itself.
                 const m = role === 'provision' ? places[own.get(key).guid] : null; const [o, x] = m ? [[0, 0, 0], [m[3], m[4], m[5]]].map((v) => placed(v, f.placed.matrix)) : [];
                 if (role) items.push({ key, role, across: o ? [0, 1, 2].map((k) => x[k] - o[k]) : undefined, whole: name === 'IfcCovering', wants: role === 'provision' ? own.get(key).meant.map((x2) => f.id + ':' + x2) : undefined, pos: placed(b.pos, f.placed.matrix), ix: b.ix });
               }
+              for (const [id, l] of layers) items.push(Object.assign({ key: f.id + ':' + id, role: 'host', whole: false }, wholes.oneBody(l)));
             }
           } finally { ifc.release(); }
           const got = await compute(items); const by = new Map(got.found.map((x) => [x.key, x])); const infos = new Map();

@@ -93,13 +93,13 @@
       const clearance = Math.max(...checks.map((k) => k.clearance || 0)) / 1000;
       const spec = Object.assign(models.only ? { only: models.only } : {}, federated ? { host: models.host, files: models.files, within: !!models.within, types: Object.fromEntries(models.files.map((id) => [id, typesOf(id)])) }
         : { a: { datasetId: models.a, types: typesA }, b: { datasetId: models.b, types: typesB } });
-      if (!typesA.length || !typesB.length) return { spec: Object.assign({ mode: 'matrix', tolerance, clearance, distances: changedOf(checks) }, spec), clashes: [], files: [], pairs: 0, setA: 0, setB: 0, missing: 0, own: 0, joined: 0, widened: 0, layered: 0, seconds: 0, checks: checks.map((k) => ({ id: k.id, count: 0 })) };
+      if (!typesA.length || !typesB.length) return { spec: Object.assign({ mode: 'matrix', tolerance, clearance, distances: changedOf(checks) }, spec), clashes: [], files: [], pairs: 0, setA: 0, setB: 0, missing: 0, own: 0, joined: 0, inner: 0, folded: 0, widened: 0, layered: 0, seconds: 0, checks: checks.map((k) => ({ id: k.id, count: 0 })) };
       const hard = await clash.run(Object.assign({ mode: 'intersection', tolerance }, spec), { onProgress: hooks.onProgress });
       const near = await clash.run(Object.assign({ mode: 'clearance', clearance, spaces: false }, spec), { onProgress: hooks.onProgress });
       const clashes = sortInto(hard.clashes, near.clashes, checks);
       return {
         spec: Object.assign({ mode: 'matrix', tolerance, clearance, distances: changedOf(checks) }, spec), clashes, pairs: hard.pairs + near.pairs, setA: hard.setA, setB: hard.setB, files: hard.files,
-        missing: Math.max(hard.missing || 0, near.missing || 0), parted: Math.max(hard.parted || 0, near.parted || 0), own: Math.max(hard.own || 0, near.own || 0), joined: Math.max(hard.joined || 0, near.joined || 0), widened: Math.max(hard.widened || 0, near.widened || 0), layered: Math.max(hard.layered || 0, near.layered || 0), seconds: Math.round(((hard.seconds || 0) + (near.seconds || 0)) * 10) / 10,
+        missing: Math.max(hard.missing || 0, near.missing || 0), parted: Math.max(hard.parted || 0, near.parted || 0), own: Math.max(hard.own || 0, near.own || 0), joined: Math.max(hard.joined || 0, near.joined || 0), inner: Math.max(hard.inner || 0, near.inner || 0), folded: Math.max(hard.folded || 0, near.folded || 0), widened: Math.max(hard.widened || 0, near.widened || 0), layered: Math.max(hard.layered || 0, near.layered || 0), seconds: Math.round(((hard.seconds || 0) + (near.seconds || 0)) * 10) / 10,
         checks: checks.concat(clashes.some((c) => c.check === SPACE) ? [{ id: SPACE }] : []).map((k) => ({ id: k.id, count: clashes.filter((c) => c.check === k.id).length })),
       };
     }

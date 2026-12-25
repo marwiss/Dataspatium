@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/clash', ['data/datasets', 'data/model', 'engines/ifc', 'data/bcf-xml', 'analysis/clash-triage', 'data/model-links', 'data/federation', 'analysis/clash-sides', 'analysis/clash-coverings', 'analysis/profile-insulation', 'data/element-standing'], (datasets, model, ifc, bcfXml, triage, links, fed, conditions, coverings, inProfile, standing) => {
+  D.define('analysis/clash', ['data/datasets', 'data/model', 'engines/ifc', 'data/bcf-xml', 'analysis/clash-triage', 'data/model-links', 'data/federation', 'analysis/clash-sides', 'analysis/clash-coverings', 'analysis/profile-insulation', 'data/element-standing', 'analysis/clash-wholes'], (datasets, model, ifc, bcfXml, triage, links, fed, conditions, coverings, inProfile, standing, wholes) => {
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
     const KINDS = ['intersection', 'contained', 'clearance', 'twin', 'space'];
     const MODES = ['intersection', 'clearance'];
@@ -103,6 +103,16 @@
       }
       return { missing: without.size, parted: parted.size };
     }
+    /** How many parts of a whole without a body a BCF view names. */
+    const PARTS_SHOWN = 200;
+    /**
+     * What a whole is made of, for the 3D view and the measures: its parts' ids, their federated ids and, for one without a body, their GlobalIds.
+     * @param {any} tree analysis/clash-wholes's @param {number} id @param {number} slot @param {Map<number, any>} infos infoOf's
+     */
+    function madeOf(tree, id, slot, infos) {
+      const parts = tree.up.size ? wholes.partsOf(tree, id) : []; if (!parts.length) return {};
+      return { parts, fids: parts.map((x) => fed.idOf(slot, x)), guids: tree.body.has(id) ? [] : parts.slice(0, PARTS_SHOWN).map((x) => (infos.get(x) || {}).guid).filter(Boolean) };
+    }
     /** GlobalId, type, name and storey of some elements. @returns {Promise<Map<number, any>>} */
     async function infoOf(datasetId, ids) {
       const out = new Map();
@@ -126,11 +136,12 @@
       for (const c of clashes) for (const x of [c.a, c.b]) if (x.guid && x.file) { if (!wanted.has(x.file)) wanted.set(x.file, new Set()); wanted.get(x.file).add(x.guid); }
       const found = new Map();
       for (const f of files) {
-        const guids = Array.from(wanted.get(f.key) || []); const covers = guids.length ? await coverings.read(f.datasetId) : new Map();
+        const guids = Array.from(wanted.get(f.key) || []); const covers = guids.length ? await coverings.read(f.datasetId) : new Map(); const tree = guids.length ? await wholes.read(f.datasetId, covers) : null;
         const engine = guids.length ? (await datasets.ensureOpen(f.datasetId)).engine : null;
         for (let i = 0; i < guids.length; i += 500) {
           const res = await engine.exec(`select id, guid from data where guid in (${guids.slice(i, i + 500).map(q).join(', ')})`);
-          for (const r of (res[0] ? res[0].values : [])) found.set(f.key + '|' + r[1], Object.assign({ id: Number(r[0]), datasetId: f.datasetId, fid: fed.idOf(f.slot, Number(r[0])) }, covers.has(Number(r[0])) ? { covers: covers.get(Number(r[0])) } : {}));
+          const rows = res[0] ? res[0].values : []; const infos = tree.up.size ? await infoOf(f.datasetId, rows.flatMap((r) => (tree.body.has(Number(r[0])) ? [] : wholes.partsOf(tree, Number(r[0])).slice(0, PARTS_SHOWN)))) : new Map();
+          for (const r of rows) found.set(f.key + '|' + r[1], Object.assign({ id: Number(r[0]), datasetId: f.datasetId, fid: fed.idOf(f.slot, Number(r[0])) }, covers.has(Number(r[0])) ? { covers: covers.get(Number(r[0])) } : {}, madeOf(tree, Number(r[0]), f.slot, infos)));
         }
       }
       const own = new Map(files.map((f) => [f.key, f.datasetId]));
@@ -188,7 +199,7 @@
      *   file (P-577); only: the conditions of each side beside its classes (analysis/clash-sides, P-953); within: also clashes inside one file; touches: also the pairs that only touch, face against face, in `touches`
      *   and never among the clashes (P-845); spaces: false for a check without what stands in the elements' service spaces (P-1604)
      * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [hooks]
-     * @returns {Promise<any>} {spec, seconds, pairs, setA, setB, files, own (how many were a pipe and its own insulation, left out), joined (how many were two parts that hang together, left out), widened (how many pipes were taken with the insulation in their material), layered (how many of them have it as a layer, which does not say on which side it lies: outside is assumed), clashes: [{a, b, kind, depth, distance, point, extent}]}; a side
+     * @returns {Promise<any>} {spec, seconds, pairs, setA, setB, files, own (how many were a pipe and its own insulation, left out), joined (how many were two parts that hang together, left out), inner and folded (within one whole, and told by the whole's or by another part's: analysis/clash-wholes), widened (how many pipes were taken with the insulation in their material), layered (how many of them have it as a layer, which does not say on which side it lies: outside is assumed), clashes: [{a, b, kind, depth, distance, point, extent}]}; a side
      *   has its file's mark (`file`) and its federated id (`fid`, data/federation), the points are in the host's coordinates
      */
     async function run(spec, hooks = {}) {
@@ -224,13 +235,20 @@
       // Two parts that meet in a port lie in each other where a bend goes into its pipe, and so does their insulation (P-1604). The same part drawn twice is still told.
       const together = await joinedIn(files, covers, res.clashes.concat(res.touches || []));
       res.clashes = res.clashes.filter((c) => c.twin || !together(c)); if (res.touches) res.touches = res.touches.filter((c) => !together(c));
+      const joined = apart - res.clashes.length;
+      // A whole and its parts are one thing (P-2637): nothing clashes within it, and what goes through a wall clashes with it once.
+      const trees = []; for (let f = 0; f < files.length; f++) trees.push(await wholes.read(files[f].datasetId, covers[f]));
+      const sets = files.map((f) => ({ a: f.a && new Set(f.a), b: f.b && new Set(f.b) })); const within = (/** @type {number} */ f, /** @type {'a'|'b'} */ k, /** @type {number} */ id) => { const s = sets[f][k]; return !s || s.has(id); };
+      const told = wholes.told(res.clashes, trees, within); res.clashes = told.list; if (res.touches) res.touches = wholes.told(res.touches, trees, within).list;
       const infos = [];
       for (let f = 0; f < files.length; f++) {
         const hit = new Set();
         for (const c of res.clashes.concat(res.touches || [])) { if (c.am === f) hit.add(c.a); if (c.bm === f) hit.add(c.b); }
+        // The parts of a whole without a body are what a BCF view can show, so their GlobalIds are read too.
+        for (const id of Array.from(hit)) if (!trees[f].body.has(id)) for (const x of wholes.partsOf(trees[f], id).slice(0, PARTS_SHOWN)) hit.add(x);
         infos.push(await infoOf(files[f].datasetId, Array.from(hit)));
       }
-      const side = (f, id) => Object.assign({ id, guid: '', typ: '', namn: '', vaning: '' }, infos[f].get(id) || {}, covers[f].has(id) ? { covers: covers[f].get(id) } : {}, { datasetId: files[f].datasetId, file: placed[f].key, fid: fed.idOf(placed[f].slot, id) });
+      const side = (f, id) => Object.assign({ id, guid: '', typ: '', namn: '', vaning: '' }, infos[f].get(id) || {}, covers[f].has(id) ? { covers: covers[f].get(id) } : {}, madeOf(trees[f], id, placed[f].slot, infos[f]), { datasetId: files[f].datasetId, file: placed[f].key, fid: fed.idOf(placed[f].slot, id) });
       const clashes = await triage.inSlices(res.clashes, (c) => twinOf({ a: side(c.am, c.a), b: side(c.bm, c.b), kind: c.kind, depth: c.depth === undefined ? null : c.depth, distance: c.distance === undefined ? null : c.distance, point: c.point, extent: c.extent || 0 }, c.twin));
       const touches = spec.touches ? await triage.inSlices(res.touches || [], (c) => ({ a: side(c.am, c.a), b: side(c.bm, c.b), area: c.area, point: c.point, extent: c.extent || 0 })) : null;
       if (touches) touches.sort((x, y) => y.area - x.area);
@@ -238,7 +256,7 @@
       // Elements the IFC engine draws no geometry for (the 3D view shows them neither) take no part; the result says how many.
       const drawn = new Set(res.drawn || []); let missing = 0; let parted = 0;
       for (let f = 0; f < files.length; f++) { const got = await untried([files[f].a, files[f].b], (id) => drawn.has(f + ':' + id), () => wholesIn(files[f].datasetId)); missing += got.missing; parted += got.parted; }
-      return { spec: Object.assign({}, spec, options), seconds: Math.round((performance.now() - t0) / 100) / 10, pairs: res.pairs, setA: res.a, setB: res.b, missing, parted, demolished, own: found - apart, joined: apart - res.clashes.length, widened: res.widened || 0, layered: res.layered || 0, clashes, touches,
+      return { spec: Object.assign({}, spec, options), seconds: Math.round((performance.now() - t0) / 100) / 10, pairs: res.pairs, setA: res.a, setB: res.b, missing, parted, demolished, own: found - apart, joined, inner: told.inner, folded: told.folded, widened: res.widened || 0, layered: res.layered || 0, clashes, touches,
         files: placed.map((f) => ({ datasetId: f.id, slot: f.slot, name: f.name, key: f.key, placed: f.placed, doubt: f.doubt, distance: f.distance })) };
     }
 
@@ -302,13 +320,14 @@
       const dir = [-1, 1, -1].map((v) => v / Math.sqrt(3));
       const eye = [p[0] - dir[0] * dist, p[1] - dir[1] * dist, p[2] - dir[2] * dist];
       const camera = bcfXml.cameraFromView({ position: eye, target: p, fov: 60, aspect: 1.6 }, { worldUp: [0, 0, 1] });
-      const comp = (s) => ({ ifc_guid: s.guid, originating_system: 'Dataspatium' });
+      // A whole without a body is shown by its parts.
+      const comps = (/** @type {any} */ s) => [s.guid].concat(s.guids || []).filter(Boolean).map((guid) => ({ ifc_guid: guid, originating_system: 'Dataspatium' }));
       const coloring = [];
-      if (colors.a && c.a.guid) coloring.push({ color: colors.a, components: [comp(c.a)] });
-      if (colors.b && c.b.guid) coloring.push({ color: colors.b, components: [comp(c.b)] });
+      if (colors.a && c.a.guid) coloring.push({ color: colors.a, components: comps(c.a) });
+      if (colors.b && c.b.guid) coloring.push({ color: colors.b, components: comps(c.b) });
       return {
         perspective_camera: camera,
-        components: { selection: [c.a, c.b].filter((s) => s.guid).map(comp), coloring, visibility: { default_visibility: true } },
+        components: { selection: comps(c.a).concat(comps(c.b)), coloring, visibility: { default_visibility: true } },
       };
     }
     /** The most clashes of a group an issue has the elements and the points of, and those it lists in words. */
@@ -509,7 +528,7 @@
     /**
      * What a check run here leaves out and the server's still tells (P-1773): a pipe and its own insulation, and two parts of an
      * installation that hang together. The same part drawn twice is still told, so the twins are marked first; `index` keeps each
-     * clash's place in the report. @param {any} result fromServer's @returns {Promise<any>} the result, with `own` and `joined` as run's
+     * clash's place in the report. @param {any} result fromServer's @returns {Promise<any>} the result, with `own`, `joined`, `inner` and `folded` as run's
      */
     async function leaveOut(result) {
       const ids = Array.from(new Set(result.clashes.filter((c) => c.a.datasetId === c.b.datasetId).map((c) => c.a.datasetId)));
@@ -520,6 +539,13 @@
       const together = await joinedIn(ids.map((datasetId) => ({ datasetId })), covers, kept.filter(inOne).map(pair));
       result.clashes = kept.filter((c) => c.kind === 'twin' || !inOne(c) || !together(pair(c)));
       result.own = found - kept.length; result.joined = kept.length - result.clashes.length;
+      // A whole and its parts (P-2637), in every file of the report.
+      const all = Array.from(new Set(result.clashes.flatMap((c) => [c.a.datasetId, c.b.datasetId]).filter(Boolean))); const trees = [];
+      // A file of the report that is not here has no wholes to tell.
+      for (const id of all) trees.push(await datasets.get(id) ? await wholes.read(id, ids.includes(id) ? covers[ids.indexOf(id)] : await coverings.read(id)) : wholes.treeOf([]));
+      const told = wholes.told(result.clashes.filter((c) => c.a.datasetId && c.b.datasetId).map((c) => ({ am: all.indexOf(c.a.datasetId), bm: all.indexOf(c.b.datasetId), a: c.a.id, b: c.b.id, kind: c.kind, twin: c.kind === 'twin', depth: c.depth, distance: c.distance, of: c })), trees);
+      const sides = new Map(result.clashes.flatMap((c) => [c.a, c.b]).map((x) => [x.datasetId + ':' + x.id, x])); const sideOf = (/** @type {number} */ f, /** @type {number} */ id) => sides.get(all[f] + ':' + id);
+      result.clashes = result.clashes.filter((c) => !c.a.datasetId || !c.b.datasetId).concat(told.list.map((x) => (x.a === x.of.a.id && x.b === x.of.b.id ? x.of : Object.assign({}, x.of, { a: sideOf(x.am, x.a), b: sideOf(x.bm, x.b) })))); result.inner = told.inner; result.folded = told.folded;
       return result;
     }
 

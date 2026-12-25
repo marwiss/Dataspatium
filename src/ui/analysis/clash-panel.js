@@ -362,6 +362,8 @@
           + (r.parted ? ' ' + t('clash.parted', { n: fmt(r.parted) }) : '')
           + (r.own ? ' ' + t('clash.own', { n: fmt(r.own) }) : '')
           + (r.joined ? ' ' + t('clash.joined', { n: fmt(r.joined) }) : '')
+          + (r.inner ? ' ' + t('clash.inner', { n: fmt(r.inner) }) : '')
+          + (r.folded ? ' ' + t('clash.folded', { n: fmt(r.folded) }) : '')
           + (r.widened ? ' ' + t('clash.widened', { n: fmt(r.widened) }) + (r.layered ? ' ' + t('clash.layered', { n: fmt(r.layered) }) : '') : '')
           + (touching() ? '' : shownRows.length !== n || view.status === 'resolved' ? ' ' + t('clash.shown', { n: fmt(shownRows.length) }) : '')
           + (shownRows.length ? ' ' + t('clash.severity.counts', { critical: fmt(severity.critical), major: fmt(severity.major), minor: fmt(severity.minor) }) : '')
@@ -543,7 +545,7 @@
       }
       /** An element's id in the 3D view: its federated id, or its own in a report from the server; null for one that is gone. */
       const idIn3d = (x, ds) => (x.fid !== undefined ? x.fid : x.datasetId === ds.id ? x.id : null);
-      const idsIn3d = (list, ds) => Array.from(new Set(list.map((x) => idIn3d(x, ds)).filter((id) => id !== null)));
+      const idsIn3d = (list, ds) => Array.from(new Set(list.flatMap((x) => [idIn3d(x, ds)].concat(x.fids || [])).filter((id) => id !== null)));
       /** The clashes listed alone in the 3D view, the rest faint; the group or the clash chosen in the colours of its BCF view. */
       function showThree() {
         if (!handle || !parts) return;

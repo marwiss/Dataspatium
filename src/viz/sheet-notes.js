@@ -165,6 +165,7 @@
     function legendSection(o) {
       const items = []; const looks = new Map();
       for (const c of o.cuts || []) {
+        if (c.told) continue;
         const names = c.stack ? c.stack.layers.map((l) => l.material) : [o.style(c.id).material];
         for (const name of names) {
           const paint = name && o.paint ? o.paint(name) : null;
