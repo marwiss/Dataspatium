@@ -1653,6 +1653,8 @@
         } catch (err) {
           wiz.error = errorText(err);
           shell.log(t('import.error', { message: wiz.error }), 'error');
+          // A file that did not come in whole can be read again at once, with the same choices.
+          if (err && err.code === 'model.part') { const own = wiz; ui.toast.show(wiz.error, { kind: 'warn', timeout: 0, action: { label: t('modelwhole.retry'), onClick: () => { if (wiz === own) void runImport(); } } }); }
         }
         wiz.busy = false; wiz.importing = false; render();
         // Imported: the way to what came in has the focus, as Importera went with its page.

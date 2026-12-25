@@ -7,47 +7,14 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-step', ['data/ifc-structures', 'data/derived-graph', 'data/import-scan', 'data/names-worker', 'data/shape-marks', 'data/changed-parts', 'platform/worker-parts', 'platform/turns'], (ifcStructures, derived, importScan, names, shapeMarks, changedParts, workerParts, turns) => {
-    let worker = null; let ready = null; let seq = 0; let turn = 0;
-    const pending = new Map();
+  D.define('data/ifc-step', ['data/ifc-structures', 'data/derived-graph', 'data/import-scan', 'data/names-worker', 'data/shape-marks', 'data/changed-parts', 'platform/worker-parts', 'platform/turns', 'data/step-worker', 'data/model-whole'], (ifcStructures, derived, importScan, names, shapeMarks, changedParts, workerParts, turns, stepWorker, modelWhole) => {
     /** The worker's source, the group 'step' (320 kB that the page itself never runs), loaded with the first file that is read. */
     const workerSource = () => D.ensure(['step'], () => D.require('data/ifc-step-worker').source());
-    function ensureWorker() {
-      if (ready) return ready;
-      const own = ++turn;
-      const mine = ready = (async () => {
-        const source = workerParts.source + await workerSource() + D.require('data/ifc-shape').workerSource() + D.require('data/ifc-details').workerSource() + D.require('data/health-mends').workerSource() + derived.workerSource() + importScan.workerSource() + shapeMarks.workerSource() + changedParts.workerSource() + names.workerSource();
-        // Stopped while the source was on its way: the call that waits gets the worker of now.
-        if (own !== turn) return ensureWorker();
-        const w = worker = D.workers.create({ namespace: 'ifc-step', source, name: 'ifc-step' });
-        return new Promise((resolve) => {
-          w.onmessage = (ev) => {
-            const msg = ev.data || {};
-            if (msg.ready) { resolve(true); return; }
-            const p = pending.get(msg.id);
-            if (!p) return;
-            if (msg.progress !== undefined) { if (p.onProgress) p.onProgress(msg.progress); return; }
-            if (msg.add) { workerParts.take(p, msg); return; }
-            pending.delete(msg.id);
-            if (msg.tables) p.resolve(msg);
-            else if (msg.ok) p.resolve(workerParts.whole(p, msg.result));
-            else p.reject(msg.error === 'notifc' ? new Error(D.t('model.err.notifc')) : new Error(msg.error));
-          };
-          w.onerror = (ev) => { for (const p of pending.values()) p.reject(new Error(String((ev && ev.message) || 'IFC reader'))); pending.clear(); stop(); };
-        });
-      })();
-      // A group that did not come is tried again by the next call.
-      mine.catch(() => { if (ready === mine) ready = null; });
-      return mine;
-    }
-    function stop() { turn++; if (worker) { worker.terminate(); worker = null; } ready = null; heldKeys = []; }
-    function call(msg, onProgress, transfer) {
-      return ensureWorker().then(() => new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress });
-        worker.postMessage(Object.assign({ id }, msg), transfer || []);
-      }));
-    }
+    /** A worker of the reader (data/step-worker). @param {() => void} [onStop] */
+    const reader = (onStop) => stepWorker.open(async () => workerParts.source + await workerSource() + D.require('data/ifc-shape').workerSource() + D.require('data/ifc-details').workerSource() + D.require('data/health-mends').workerSource() + derived.workerSource() + importScan.workerSource() + shapeMarks.workerSource() + changedParts.workerSource() + names.workerSource(), onStop);
+    /** The one that stays, for all but the tables. */
+    const shared = reader(() => { heldKeys = []; });
+    const { call, stop } = shared;
 
     /**
      * The facts of an IFC file, for the import step.
@@ -66,16 +33,25 @@
      */
     async function tables(bytes, options) {
       const copy = (await turns.copy(bytes)).buffer;
-      const head = await call({ type: 'tables', bytes: copy }, options.onProgress, [copy]);
-      if (options.onGroups) options.onGroups(head.grouped);
+      // A worker of its own: the shared one may be answering others, or giving another file's tables, and keeps one place in one file.
+      const own = reader(); const got = /** @type {Record<string, number>} */ ({ elements: 0, properties: 0, quantities: 0, entities: 0 });
       try {
+        const head = await own.call({ type: 'tables', bytes: copy }, options.onProgress, [copy]);
+        if (options.onGroups) options.onGroups(head.grouped);
         for (;;) {
-          const part = await call({ type: 'next' });
+          const part = await own.call({ type: 'next' });
           if (part.done) break;
+          got[part.table] += part.rows.length;
           await options.onRows(part.table, part.rows);
         }
-      } finally { stop(); }
-      return head.summary;
+        // Nothing is made of a file that did not come whole.
+        modelWhole.check(got, head.summary);
+        return head.summary;
+      } finally {
+        own.stop();
+        // What the shared one read before an import (the facts) is let go of, when nobody asks it and it holds no file.
+        if (shared.idle() && !heldKeys.length) stop();
+      }
     }
     /**
      * The facts the climate declaration reads from the file, one row per element: [id, predefined, typePredefined, materials
@@ -531,7 +507,7 @@
     async function details(what, key, bytes, element) { return heldCall((m, transfer) => call(m, null, transfer), heldKeys, { type: 'gdetails', key: String(key), what, element }, bytes); }
     /** Lets go of the files the graph's questions held, and ends Poster's worker. */
     function graphStop() {
-      if (worker && heldKeys.length) call({ type: 'gdrop' }).catch(() => {});
+      if (shared.alive() && heldKeys.length) call({ type: 'gdrop' }).catch(() => {});
       heldKeys = [];
       if (records) { records.stop(); records = null; }
       recordKeys = [];

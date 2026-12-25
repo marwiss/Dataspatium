@@ -838,6 +838,8 @@
       summary.rooms = elements.filter(function (r) { return r[3] === 'rum'; }).length;
       summary.properties = properties.length;
       summary.quantities = quantities.length;
+      // How many records are kept, so that what is taken in can be counted (data/model-whole).
+      summary.records = entities.length;
       summary.elementTypes = Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (x, y) { return y.count - x.count || x.name.localeCompare(y.name); });
       summary.storeys.forEach(function (s) { s.count = storeyCounts.get(s.id) || 0; });
       return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped };

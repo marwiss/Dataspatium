@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes) => {
+  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size', 'data/model-whole'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes, modelWhole) => {
     const IFC_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'guid', type: 'text' }, { name: 'typ', type: 'text' }, { name: 'kategori', type: 'text' }, { name: 'namn', type: 'text' }, { name: 'beskrivning', type: 'text' }, { name: 'objekttyp', type: 'text' }, { name: 'tagg', type: 'text' }, { name: 'vaning', type: 'text' }, { name: 'typnamn', type: 'text' }, { name: 'material', type: 'text' }, { name: 'klassificering', type: 'text' }, { name: 'egenskaper', type: 'text' }, { name: 'mangder', type: 'text' }];
     const DXF_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'typ', type: 'text' }, { name: 'lager', type: 'text' }, { name: 'farg', type: 'text' }, { name: 'langd', type: 'number' }, { name: 'area', type: 'number' }, { name: 'text', type: 'text' }, { name: 'x', type: 'number' }, { name: 'y', type: 'number' }];
     /** The column a drawing with layouts has after the others: the layout an object lies on, empty for the model. */
@@ -80,6 +80,7 @@
           },
         });
         if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
+        await modelWhole.checkTables(e, summary);
         await e.run('create index _properties_id on _properties (id)');
         await e.run('create index _quantities_id on _quantities (id)');
         await files.put(handle, [{ name: input.fileName, kind: 'original', type: 'application/x-step', bytes: input.bytes }]
@@ -143,6 +144,8 @@
         },
       });
       if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
+      // What did not come whole is refused, and the step that asked takes the old model back.
+      await modelWhole.checkTables(e, summary);
       await files.ensureTable(e);
       // In one call to the engine: who reads the file meanwhile gets the old one or the new one, never none.
       await e.execMany([`delete from ${files.TABLE} where kind = 'original'`,

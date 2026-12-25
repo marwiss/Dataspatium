@@ -334,7 +334,7 @@
             // The rules the table was made by, and that the workspace has others now (P-1503).
             src.rules && src.rules.by ? { label: t('rulesets.title'), value: [ruleChoice.lineOf(src.rules, t), ruleChoice.changedOf(src.rules, t)].filter(Boolean).join(' ') } : null,
           ].filter(Boolean);
-          const insight = D.require('ui/kinds/insight-cards');
+          const insight = D.require('ui/kinds/insight-cards'); void D.require('ui/kinds/model-whole-note').look(ctx, ds);
           replace(body, D.require('ui/kinds/dataset-picture').create(ds), h('div', { class: 'dm-card' }, kv), kinds.shown(ds) ? D.require('ui/kinds/model-browser').card(ctx, ds) : null, ds.kind === 'model' && D.require('ui/kinds/process-card').shown() ? D.require('ui/kinds/process-card').card(ctx, ds) : null, D.require('ui/kinds/quantity-card').card(ctx, ds), D.require('ui/kinds/ifc5-saved').card(ds), insight.cdeCard(ctx, ds), insight.filesCard(ctx, ds), kinds.shown(ds) ? insight.validationCard(ctx, ds) : tierUi.notice(ctx, 'kind:' + ds.kind), kinds.shown(ds) ? insight.typesCard(ctx, ds) : null, tier.shows('cde.bcf', { server: ds.source && ds.source.cde ? ds.source.cde.connectorId : '' }) ? insight.bcfCard(ctx, ds) : null, insight.facetCard(ctx, ds), insight.codeListCard(ctx, ds), insight.healthCard(ds), ds.kind === 'document' ? documentList(ds) : null, ds.kind === 'images' ? await imageGrid(ds) : null);
         } else if (tab === 'columns') {
           const cols = await services.datasets.columns(ds.id);
