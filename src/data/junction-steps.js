@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/junction-steps', ['data/junction', 'data/split-along'], (junction, splits) => {
+  D.define('data/junction-steps', ['data/junction', 'data/split-along', 'data/alignment-draft'], (junction, splits, drafts) => {
     const tidy = (/** @type {number} */ v, n = 6) => Number(v.toFixed(n)) + 0;
     /** What stands along a road's side and stops at a mouth. */
     const EDGE = ['IFCKERB', 'IFCRAILING', 'IFCWALL'];
@@ -39,6 +39,46 @@
     }
     /** What is cut away: the runs of each stretch. @param {any} got @param {any} o @param {any[]} runs */
     const cutsOf = (got, o, runs) => stretchesOf(got, o).map((/** @type {any} */ s) => ({ from: s.from, to: s.to, runs: runs.filter((r) => s.x.names.includes(String(r.line)) && (!s.side || (EDGE.includes(r.kind) && Math.sign(r.left) === s.side))).map((r) => ({ id: r.id, from: r.from, to: r.to === null ? s.x.line.length : r.to })).filter((r) => Math.min(s.to, r.to) - Math.max(s.from, r.from) >= 0.01) }));
+
+    /** The points of faces, however deep they lie. @param {any} x @returns {number[][]} */
+    const pointsOf = (x) => (Array.isArray(x) ? (typeof x[0] === 'number' ? [x] : x.flatMap(pointsOf)) : []);
+    /**
+     * The road markings there are, in the file and after the steps, each with all it goes with: what it lies on, the pavement that is
+     * a part of, and the parts a cut has made of them. @param {any[]} ops @param {any[]} things data/ifc-details' `followers`, one a line
+     * @returns {Array<{id: string, name: string, hosts: Set<string>, points: number[][]}>}
+     */
+    function marksOf(ops, things) {
+      const out = /** @type {Map<string, any>} */ (new Map()); const whole = new Map();
+      const lie = (/** @type {any} */ id, /** @type {string} */ name, /** @type {any} */ on, /** @type {any} */ faces) => { const up = whole.get(String(on)); out.set(String(id), { id: String(id), name, hosts: new Set(up ? [String(on), up] : [String(on)]), points: pointsOf(faces || []) }); };
+      for (const x of things) { for (const p of x.pavements || []) for (const c of p.courses) whole.set(String(c), String(p.id)); for (const f of x.features || []) lie(f.id, f.name, f.on, f.faces); }
+      const joins = (/** @type {any[]} */ from, /** @type {any[]} */ to) => { for (const m of out.values()) if (from.some((x) => m.hosts.has(String(x)))) for (const x of to) m.hosts.add(String(x)); };
+      for (const op of ops) {
+        if (op.tool === 'create_surface_feature' && op.ref) lie(op.ref, op.name || '', op.element, op.faces);
+        else if (op.tool === 'edit_surface_feature' && op.faces && out.has(String(op.id))) out.get(String(op.id)).points = pointsOf(op.faces);
+        else if (op.tool === 'create_pavement' && op.ref) { for (const id of op.ids) whole.set(String(id), String(op.ref)); joins(op.ids, [op.ref]); }
+        else if (op.tool === 'split_along') joins([op.id], op.refs || []);
+        else if (op.tool === 'delete_elements') for (const id of op.ids) out.delete(String(id));
+      }
+      return Array.from(out.values());
+    }
+    /**
+     * The markings that go although they reach out of the junction: the core lets a marking go whole with the part its middle lies on
+     * (split_along), so the road that stays loses its line. @param {any} got @param {any} o stepsOf's @param {any[]} runs @param {any[]} marks marksOf's
+     * @returns {Array<{id: string, name: string, outside: number}>} outside: how far along the line it lies beside what is cut away
+     */
+    function lostOf(got, o, runs, marks) {
+      const out = new Map(); const ways = stretchesOf(got, o); const cuts = cutsOf(got, o, runs);
+      cuts.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
+        if (!c.runs.length) return;
+        for (const m of marks) {
+          const mine = c.runs.filter((/** @type {any} */ r) => m.hosts.has(String(r.id))); if (!mine.length || !m.points.length || out.has(m.id)) continue;
+          let [low, high] = [Infinity, -Infinity]; for (const p of m.points) { const { at } = drafts.nearest(ways[i].x.line, p); low = Math.min(low, at); high = Math.max(high, at); }
+          const mid = (low + high) / 2; const outside = Math.max(0, c.from - low) + Math.max(0, high - c.to);
+          if (outside > 0.05 && mine.some((/** @type {any} */ r) => mid >= Math.max(c.from, r.from) && mid <= Math.min(c.to, r.to))) out.set(m.id, { id: m.id, name: m.name, outside });
+        }
+      });
+      return Array.from(out.values());
+    }
 
     const element = (/** @type {any} */ storey, /** @type {string} */ cls, /** @type {string|null} */ type, /** @type {string} */ name, /** @type {any} */ outline, /** @type {any} */ alignment) => ({ storey, ifc_class: cls, predefined_type: type, object_type: null, type: null, name, at: null, z: null, rotation: null,
       shape: { profile: 'polygon', x: null, y: null, radius: null, outline, depth: null, along: null, alignment: Object.assign({ from: null, to: null, offset_lateral: null, offset_vertical: null, follow: 'profile' }, alignment) }, stair: null, part_of: null, host: null });
@@ -91,6 +131,6 @@
       if (o.runs) for (const c of cutsOf(got, o, o.runs)) steps.push(...junction.cutSteps(c.runs, c.from, c.to));
       return steps;
     }
-    return { runsOf, stretchesOf, cutsOf, stepsOf };
+    return { runsOf, stretchesOf, cutsOf, marksOf, lostOf, stepsOf };
   });
 })();

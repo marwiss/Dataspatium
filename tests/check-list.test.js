@@ -72,6 +72,7 @@
       // What has no card that runs opens its tool.
       if (shell.closeSheets) shell.closeSheets();
       await p.press('[data-check-ask="clash"]'); await waitFor(() => p.see('[data-model-checks]'), 30000, 'the tool Krockar');
+      await waitFor(() => p.see('[data-clash-result]'), 60000, 'and is answered without another press (G766)');
       // The tool reads the model while it opens: it is left before the model is taken away.
       await shell.activate('hantera'); await new Promise((r) => setTimeout(r, 500));
     } finally { await p.leave(); await clean(); }

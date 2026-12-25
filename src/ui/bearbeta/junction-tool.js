@@ -22,6 +22,12 @@
         for (const x of list) { const own = file.find((/** @type {any} */ a) => x.names.includes(a.guid) || x.names.includes(String(a.id))); got.set(x, redraw.layersAlong(ops, x.names, own ? (await src.things(own.id)).swept : [])); }
         return (/** @type {any} */ x, /** @type {number} */ d) => redraw.sidesAt(got.get(x) || [], d);
       }
+      /** The markings painted on what lies along the lines, in the file and of the steps. @param {any[]} list */
+      async function marks(list) {
+        const writing = D.require('data/junction-steps'); const src = kit.options.alongLine ? kit.options.alongLine() : null; const file = src ? await src.lines() : []; const things = [];
+        for (const a of file) if (list.some((x) => x.names.includes(a.guid) || x.names.includes(String(a.id)))) things.push(await src.things(a.id));
+        return writing.marksOf(lent.ops(), things);
+      }
       /** The dialog for the two lines, at the crossing nearest a point. @param {number[]|null} near */
       async function ask(near) {
         s.error = ''; if (lent.blocked() || busy) { kit.render(); return; } const { main, side } = pair(); if (!side) { s.error = t('model.edit.junction.two'); kit.render(); return; }
@@ -32,7 +38,7 @@
           await form.open({ state: o.form, main, side, near, pavement: lent.st.sweep.pavement, names: places.concat(spatial).map((/** @type {any} */ x) => String(x.name || '')),
             roads: places.filter((/** @type {any} */ x) => /^IfcRoad$/i.test(x.type || '')).map((/** @type {any} */ x) => ({ ref: x.guid, name: x.name || 'IfcRoad' })).concat(spatial.filter((/** @type {any} */ op) => op.ifc_class === 'IfcRoad' && op.ref && !places.some((/** @type {any} */ x) => x.name === op.name)).map((/** @type {any} */ op) => ({ ref: op.ref, name: op.name }))),
             materials: (kit.options.materials ? kit.options.materials() : []).concat(ops.filter((/** @type {any} */ op) => op.tool === 'set_material_style').map((/** @type {any} */ op) => op.material)),
-            ground: lent.land, body: () => bodies([main, side], ops), runs: async () => writing.runsOf(lent.ops(), src && src.sweptAll ? await src.sweptAll() : []),
+            ground: lent.land, body: () => bodies([main, side], ops), runs: async () => writing.runsOf(lent.ops(), src && src.sweptAll ? await src.sweptAll() : []), marks: () => marks([main, side]),
             save: (/** @type {any[]} */ steps) => { s.error = ''; const ok = kit.addAll(steps); const error = ok ? '' : s.error; s.error = ''; return error; } });
         } catch (err) { D.log('junction', err); s.error = String((err && /** @type {any} */ (err).message) || err); } finally { busy = false; kit.render(); }
       }

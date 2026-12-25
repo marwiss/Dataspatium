@@ -236,6 +236,11 @@
         const now = options.selected();
         if (resultEl && now && now.id === ds.id) { options.refresh(); show(ds, resultEl); }
       }
+      /**
+       * The question Krockar något? answered with the choices the tool opens with (G766): run here, never on a server, unless a check
+       * is under way already. @param {any} ds
+       */
+      async function ask(ds) { await fields(ds); if (c.busy) return; c.where = 'here'; await run(ds); }
       /** What both sides are narrowed to, or null when neither is. */
       const conditionsNow = () => { const a = sides.clean(c.only.a); const b = sides.clean(c.only.b); return a || b ? { a, b } : null; };
       /** The check here, in the IFC worker. */
@@ -623,7 +628,7 @@
 
       /** Leaves the place it was shown in; the result stays for the next time. */
       function hide() { dropThree(); parts = null; resultEl = null; }
-      return { fields, show, hide, state: c, view };
+      return { fields, show, hide, ask, state: c, view };
     }
     return { create, LINKED };
   });

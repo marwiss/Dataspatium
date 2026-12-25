@@ -395,7 +395,7 @@
       }
       /**
        * What lies along the alignment `id`: {swept, left, placed, features, pavements, junctions, turnouts}. A swept element's `sections` have their points to the left of the line and over it, with
-       * its own offsets `off` in them; `placed` has what stands along the line by an IfcLinearPlacement as place_along writes it; `features` the faces of each marking in the model's coordinates, null for a shape that is not read.
+       * its own offsets `off` in them; `placed` has what stands along the line by an IfcLinearPlacement as place_along writes it; `features` the element `on` which each marking lies and its faces in the model's coordinates, null for a shape that is not read.
        */
       function followers(id) {
         var line = ent(id); var out = { swept: [], left: [], placed: [], features: [], pavements: [], junctions: [], turnouts: [] }; if (!line || line.n !== 'IFCALIGNMENT') return out;
@@ -450,7 +450,7 @@
             out.placed.push({ id: e.id, guid: text(e.a[0]), cls: S.className(e.n), name: called(e), distance: tidy(len(at.a[0])), lateral: tidy(len(at.a[1]) || 0), vertical: tidy(len(at.a[2]) || 0), rotation: tidy(turn), follow: (ent(ref(at.a[4])) || {}).n === 'IFCSEGMENTEDREFERENCECURVE' ? 'cant' : axis && Math.hypot(axis[0], axis[1]) < 1e-9 ? 'plan' : 'profile' }); panelOf(e.id, tidy(len(at.a[0])));
           });
         }
-        for (var i = 0; i < f.count; i++) if (f.typeNames[f.types[i]] === 'IFCRELADHERESTOELEMENT') { var rel = S.argsOf(f, i); if (hosts[ref(rel[4])]) refs(rel[5]).map(ent).forEach(function (e) { if (e && e.n === 'IFCSURFACEFEATURE') out.features.push({ id: e.id, guid: text(e.a[0]), name: called(e), kind: word(e.a[8]), length: painted(e.id), faces: facesOf(e) }); }); }
+        for (var i = 0; i < f.count; i++) if (f.typeNames[f.types[i]] === 'IFCRELADHERESTOELEMENT') { var rel = S.argsOf(f, i); if (hosts[ref(rel[4])]) refs(rel[5]).map(ent).forEach(function (e) { if (e && e.n === 'IFCSURFACEFEATURE') out.features.push({ id: e.id, on: ref(rel[4]), guid: text(e.a[0]), name: called(e), kind: word(e.a[8]), length: painted(e.id), faces: facesOf(e) }); }); }
         function painted(x) {
           var got = null; related(x, 'IFCRELDEFINESBYPROPERTIES', 4, 5).map(ent).forEach(function (q) { if (q && q.n === 'IFCELEMENTQUANTITY') refs(q.a[5]).map(ent).forEach(function (y) { if (y && y.n === 'IFCQUANTITYLENGTH' && text(y.a[0]) === 'Length') got = len(y.a[3]); }); }); return got;
         }

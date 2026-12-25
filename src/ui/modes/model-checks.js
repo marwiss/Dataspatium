@@ -124,7 +124,7 @@
       /** @param {any} q the question @param {any} e its check */
       async function answer(q, e) {
         const x = stateOf(q.check); const fresh = x && !x.old && !x.other && !s.failed.has(q.check);
-        if (!fresh && q.tool) { store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: q.tool } }); shell.activate('kontrollera'); return; }
+        if (!fresh && q.tool) { store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: q.tool, run: true } }); shell.activate('kontrollera'); return; }
         open(q.check, true);
         if (!fresh) await runThese([e]);
       }

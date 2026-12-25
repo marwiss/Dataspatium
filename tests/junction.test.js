@@ -199,6 +199,31 @@
     return 'ok';
   }, 60000);
 
+  test('junction: a road marking whose middle lies in the junction goes whole, and how much of it the road that stays loses is said before anything is made (P-2611)', async (assert) => {
+    await ready(); const { t, formatNumber } = D.require('ui/i18n'); const writing = D.require('data/junction-steps'); const x = made(MAIN, SIDE); assert.ok(x); if (!x) return 'no';
+    const o = { lines: [{ ref: 'new-1', names: ['new-1'], line: x.m, at: x.at.main, width: 7 }, { ref: 'new-2', names: ['new-2'], line: x.s, at: x.at.side, width: 6 }] };
+    const strip = (/** @type {number} */ from, /** @type {number} */ to, at = 100) => [[[at, from, 11], [at + 0.1, from, 11], [at + 0.1, to, 11], [at, to, 11]]];
+    const feature = (/** @type {number} */ id, /** @type {string} */ name, /** @type {any} */ faces, on = 71) => ({ id, on, guid: 'g' + id, name, kind: 'LINEMARKING', length: null, faces });
+    const things = [{ pavements: [{ id: 7, courses: [71, 72] }], features: [feature(1, 'Mitt', strip(1, 20)), feature(2, 'Lång', strip(1, 78)), feature(3, 'Inne', strip(1, 6)), feature(4, 'Annan', strip(1, 20), 99), feature(5, 'Oläst', null)] }];
+    const runs = [{ id: 7, line: 'new-2', from: 0, to: 80, kind: 'IFCPAVEMENT', left: 0 }]; const end = writing.stretchesOf(x.got, o)[0].to; assert.ok(end > 10.5 && end < 20, String(end));
+    const lost = (/** @type {any[]} */ ops, /** @type {any[]} */ list = runs) => writing.lostOf(x.got, o, list, writing.marksOf(ops, things)).map((/** @type {any} */ y) => [y.id, y.name, Math.round(y.outside * 100) / 100]);
+    const out = Math.round((20 - end) * 100) / 100; assert.deepEqual(lost([]), [['1', 'Mitt', out]], 'on a course of the pavement cut; one whose middle is outside stays, and one all inside loses the road nothing');
+    // The steps not approved yet: one drawn on a course, one taken away, one drawn anew, and a pavement cut before.
+    assert.deepEqual(lost([{ tool: 'create_surface_feature', ref: 'new-9', name: 'Ny', element: 72, faces: strip(2, 20) }, { tool: 'delete_elements', ids: [1] }]), [['new-9', 'Ny', out]]);
+    assert.deepEqual(lost([{ tool: 'edit_surface_feature', id: 1, faces: strip(1, 9) }]), []);
+    assert.deepEqual(lost([{ tool: 'split_along', id: 7, at: [8], refs: ['new-9'] }], [{ id: 7, line: 'new-2', from: 0, to: 8, kind: 'IFCPAVEMENT', left: 0 }, { id: 'new-9', line: 'new-2', from: 8, to: 80, kind: 'IFCPAVEMENT', left: 0 }]), [['1', 'Mitt', out]]);
+    const form = D.require('ui/bearbeta/junction-form'); let asked = 0; const state = form.STATE();
+    const f = form.create({ state, main: { ref: 'new-1', names: ['new-1'], name: 'Main', line: x.m }, side: { ref: 'new-2', names: ['new-2'], name: 'Side', line: x.s }, near: null, names: [], roads: [], materials: [], ground: async () => () => 10, runs: async () => runs, marks: async () => { asked++; return writing.marksOf([], things); } });
+    document.body.append(f.node); const told = () => f.node.querySelector('[data-junction-marks]');
+    try {
+      await f.draw(); assert.ok(told(), 'said in the dialog'); assert.ok(told().classList.contains('dm-warn') && told().textContent.includes('Mitt') && !told().textContent.includes('Lång') && !/\{\w+\}|junction\./.test(told().textContent), told().textContent);
+      await f.draw(); assert.equal(asked, 1, 'read once');
+      state.cut = false; await f.draw(); assert.equal(told(), null, 'nothing is cut, so nothing goes'); state.cut = true;
+      assert.notEqual(t('junction.fact.marks', { n: 2, m: formatNumber(4), names: 'A, B' }), t('junction.fact.marks', { n: 1, m: formatNumber(4), names: 'A' }));
+    } finally { f.state.turn++; f.node.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('junction: the dialog says the angle, the slopes, the vehicle and what is not made, and gives the steps', async (assert) => {
     await ready(); const { t } = D.require('ui/i18n'); const form = D.require('ui/bearbeta/junction-form'); const [m, s] = [lineOf(MAIN), lineOf(SIDE)]; const state = form.STATE();
     const f = form.create({ state, main: { ref: 'new-1', names: ['new-1'], name: 'Main', line: m }, side: { ref: 'new-2', names: ['new-2'], name: 'Side', line: s }, near: null, names: ['Korsning 1'], roads: [], materials: [], ground: async () => () => 10, runs: async () => [{ id: 7, line: 'new-2', from: 0, to: 80, kind: 'IFCCOURSE', left: 0 }] });

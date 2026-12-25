@@ -438,7 +438,7 @@
       /** The plan at the place, under everything (P1 b). */
       const underlay = new ol.source.Vector();
       /** Another storey's axes and outlines drawn faintly under an empty one, to draw after and snap to (`options.below`). */
-      const paleOf = (/** @type {any} */ shapes) => (shapes ? (shapes.outlines || []).map((/** @type {any} */ o) => new ol.Feature(new ol.geom.Polygon(o.rings))).concat((shapes.axes || []).map((/** @type {any} */ a) => new ol.Feature(new ol.geom.LineString(a.pts)))) : []);
+      const paleOf = (/** @type {any} */ shapes) => (shapes ? (shapes.outlines || []).map((/** @type {any} */ o) => new ol.Feature({ geometry: new ol.geom.Polygon(o.rings), dmFar: !!o.far })).concat((shapes.axes || []).map((/** @type {any} */ a) => new ol.Feature({ geometry: new ol.geom.LineString(a.pts), dmFar: !!a.far }))) : []);
       const below = new ol.source.Vector({ features: paleOf(options.below) });
       /** The storey below or above shown pale (P-985), or none. @param {{axes?: any[], outlines?: any[]}|null} shapes */
       function setPale(shapes) { below.clear(true); below.addFeatures(paleOf(shapes)); }
@@ -656,7 +656,8 @@
         let ext = only ? extentOf(only) : ol.extent.createEmpty();
         if (ol.extent.isEmpty(ext)) ext = extentOf(null);
         if (around && !only) for (const ft of annotated.getFeatures()) if (ft.get('dmPlot')) ol.extent.extend(ext, ft.getGeometry().getExtent());
-        if (ol.extent.isEmpty(ext) && below.getFeatures().length) ext = below.getExtent();
+        // What reaches far, such as a road past a house (`far`), only when it is all there is.
+        if (ol.extent.isEmpty(ext) && below.getFeatures().length) { for (const ft of below.getFeatures()) if (!ft.get('dmFar')) ol.extent.extend(ext, ft.getGeometry().getExtent()); if (ol.extent.isEmpty(ext)) ext = below.getExtent(); }
         // A storey with nothing of its own and nothing under it: the linked models.
         if (ol.extent.isEmpty(ext)) for (const src of linkedShown()) ol.extent.extend(ext, src.getExtent());
         // Or the drawings laid under it, such as the one the model was made for.
