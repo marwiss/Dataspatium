@@ -528,12 +528,12 @@
       function subsOf(id, ds) {
         const mod = KIND_VIEWS[id];
         const all = mod && mod.subViews ? mod.subViews(ds) : null;
-        const subs = all && mode.draw ? all.filter((x) => !FORMLESS.includes(x.id)) : all;
+        const subs = all && all.filter((x) => (mode.draw ? !FORMLESS.includes(x.id) : !x.draw));
         return subs && subs.length > 1 ? subs : null;
       }
       /** The part of a view that is shown, or that it opens with. @param {string} id @param {any} ds @param {any[]} subs */
       function subShown(id, ds, subs) {
-        const st = kindView && kindViewFor === id && kindView.state && kindView.state.id === ds.id ? kindView.state.view : null;
+        const st = kindView && kindViewFor === id && kindView.state && kindView.state.id === ds.id ? (kindView.part ? kindView.part() : kindView.state.view) : null;
         const v = pendingSub[id] || st;
         return subs.some((x) => x.id === v) ? v : subs[0].id;
       }

@@ -1101,8 +1101,8 @@
         return colored.children.length;
       }
       /**
-       * Shows only these elements (null = all); with {ghost: true} the others are drawn see-through instead of hidden (PLAN 25 T1).
-       * @param {number[]|null} ids @param {{ghost?: boolean}} [options]
+       * Shows only these elements (null = all); with {ghost: true} the others are drawn see-through instead of hidden (PLAN 25 T1),
+       * with a list only those of them (Objekt, P-2638). @param {number[]|null} ids @param {{ghost?: boolean|number[]}} [options]
        */
       function setVisible(ids, options) {
         visibleIds = ids ? ids.slice() : null;
@@ -1112,8 +1112,8 @@
         while (ghosts.children.length) dropPart(ghosts.children.pop());
         let ghosted = 0;
         if (ids && options && options.ghost) {
-          const kept = new Set(ids);
-          const rest = Array.from(meshes.byElement.keys()).filter((id) => !kept.has(id));
+          const kept = new Set(ids); const only = Array.isArray(options.ghost) ? new Set(options.ghost) : null;
+          const rest = Array.from(meshes.byElement.keys()).filter((id) => !kept.has(id) && (!only || only.has(id)));
           ghosted = rest.length;
           indexesFor(meshes, rest).forEach((index, no) => { if (index.length) ghosts.add(drawnPart(no, index, ghostMaterial, ghostPoints)); });
         }

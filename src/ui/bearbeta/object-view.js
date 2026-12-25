@@ -1,0 +1,236 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Objekt, a tab of Rita beside 3D and 2D (P-2638): one object, or a type through its first occurrence, by itself in 3D or in plan, with
+ * the rest of the model away or drawn faintly. Delar in the object panel is its tree: the parts right under it, those alike as one row
+ * with their number, and the material layers of a wall, a slab or a roof that has no parts; Typer lists the types there are to open. A
+ * part is gone into and out of again, the object's other parts drawn faintly meanwhile; the line over the view tells the way there, and Används i in the inspector tells which wholes it is a part of and how often its type occurs.
+ *
+ * The view draws nothing itself: model-view shows what `visible` says in the 3D view and the plan it has, and the tools work as
+ * elsewhere, inside the whole that ui/bearbeta/whole-mode then stands in, so that what is drawn becomes parts of it. One view for the form
+ * and for how the parts are put together, since each part is an object in its turn (F803 a, B-380).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/object-view', ['ui/base', 'ui/basic', 'ui/tree', 'data/object-parts'], (base, basic, trees, parts) => {
+    const { h, t, i18n, replace } = base;
+    /** Elements whose layers are read for the tree at most. */ const MOST_LAYERS = 12;
+    /** The state of a view that has opened nothing. open: Objekt is shown; id: the object; top: the one opened, null when its wholes are levels above it; type: the type it was opened as; faint: the rest is drawn faintly */
+    const fresh = () => ({ open: false, id: /** @type {number|null} */ (null), top: /** @type {number|null} */ (null), type: /** @type {number|null} */ (null), faint: false });
+
+    /**
+     * @param {{state: () => ReturnType<typeof fresh>, read: () => any, load: () => Promise<any>, whole: () => any, chosen: () => number[], choose: (ids: number[]) => any,
+     *   layers: (id: number) => Promise<Array<{name: string, thickness: number}>>, drawn: (id: number) => boolean, show: () => void, fit: () => void, flat: () => boolean, setFlat: (on: boolean) => void,
+     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, log: (err: any) => void}} host
+     *   read, load: the file's structures, as ui/bearbeta/whole-mode takes them; whole: that mode; layers: an element's material layers, from the file; drawn: whether the 3D view has an element's shape; show: draws what `visible` says; fit: shows all of it;
+     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind
+     */
+    function create(host) {
+      const quietly = (p) => { Promise.resolve(p).catch(host.log); };
+      const st = () => host.state();
+      let ix = /** @type {any} */ (null);
+      /** The structures' index, made anew when they are read anew; an object that has gone from the file is let go. */
+      function index() {
+        const read = host.read();
+        if (read && (!ix || ix.read !== read)) { ix = parts.indexOf(read); const s = st(); if (s.id !== null && !ix.nodes[s.id]) Object.assign(s, { id: null, top: null, type: null }); }
+        return ix;
+      }
+      async function ready() { if (!host.read()) await host.load(); return index(); }
+      const name = (id) => parts.nameOf(ix, id);
+      /** What is shown by itself, or null: everything. @returns {number[]|null} */
+      const visible = () => { const s = st(); const x = s.open && s.id !== null ? index() : null; return x && s.id !== null && x.nodes[s.id] ? parts.within(x, s.id) : null; };
+
+      /** What besides it is drawn faintly: true for all the rest, else the other parts of the object opened, none at its top. @returns {true|number[]} */
+      const faint = () => { const s = st(); if (s.faint) return true; const x = index(); return x && s.id !== null && x.nodes[s.id] ? parts.within(x, parts.levels(x, s.id, s.top)[0]) : []; };
+
+      // ---- opening, in and out -------------------------------------------------------------------------------
+      /** Shows an object, with what of it is chosen: itself, or the part one comes from. @param {number} id @param {number} [chosen] */
+      function go(id, chosen) {
+        st().id = id;
+        // The tools draw into the whole one stands in; a part without parts leaves them in the whole that has it.
+        host.whole().stand(ix.down.has(id) ? id : ix.up.has(id) ? ix.up.get(id) : null);
+        host.show(); host.fit(); draw(); host.left(); host.changed();
+        quietly(host.choose([chosen === undefined ? id : chosen]));
+      }
+      /**
+       * Öppna för sig: an element of the model, or with `type` a type through an occurrence. @param {number} id @returns {Promise<boolean>}
+       */
+      async function open(id, type = /** @type {number|null} */ (null)) {
+        const x = await ready(); if (!x || !x.nodes[id]) return false;
+        Object.assign(st(), { open: true, type, top: type === null ? null : id });
+        go(id); host.focus();
+        return true;
+      }
+      /** A type opened through its first occurrence that has a shape. @param {number} type */
+      async function openType(type) {
+        const x = await ready(); const id = x ? parts.occurrenceOf(x, type, host.drawn) : null;
+        return id !== null && open(id, type);
+      }
+      /** What an id of Struktur opens: an element, or a type with occurrences; null when it is neither. @param {number} id @returns {(() => void)|null} */
+      function opener(id) {
+        const x = index(); if (!x || !x.nodes[id]) return null;
+        if (x.usedBy.has(id)) return () => quietly(openType(id));
+        return x.nodes[id].x ? () => quietly(open(id)) : null;
+      }
+      /** The tab pressed: the element chosen alone, unless it is one of the object last shown; else that object; else what there is to choose. */
+      async function enter() {
+        const s = st(); s.open = true; draw(); host.left(); host.changed();
+        const x = await ready(); if (!s.open || st() !== s) return;
+        const chosen = host.chosen(); const last = s.id; const one = chosen.length === 1 && x && x.nodes[chosen[0]] && x.nodes[chosen[0]].x ? chosen[0] : null;
+        if (one !== null && !(last !== null && parts.within(x, last).includes(one))) { await open(one); return; }
+        if (last !== null) { go(last, one === null ? undefined : one); return; }
+        draw(); host.left(); host.changed();
+      }
+      /** Out of Objekt, the object kept for the next time. */
+      function leave() {
+        const s = st(); if (!s.open) return;
+        s.open = false; host.whole().stand(null); host.show(); draw(); host.left(); host.changed();
+      }
+      /** Into the part that an element met in the view lies in or is; with no object open, or outside it, the whole that it leads to. @param {number} id @returns {boolean} */
+      function enterFrom(id) {
+        const s = st(); const x = index(); if (!x || !x.nodes[id] || !x.nodes[id].x) return false;
+        if (s.id !== null) { const path = parts.levels(x, id); const at = path.indexOf(s.id); if (at === path.length - 1) return false; if (at >= 0) { go(path[at + 1]); return true; } }
+        quietly(open(parts.levels(x, id)[0]));
+        return true;
+      }
+      /** One level up, what was left chosen; from the one opened, back to the model. */
+      function up() {
+        const s = st(); const x = index(); const was = s.id;
+        const path = x && was !== null ? parts.levels(x, was, s.top) : [];
+        if (path.length > 1 && was !== null) go(path[path.length - 2], was); else host.back();
+      }
+
+      // ---- the line over the view -----------------------------------------------------------------------
+      const bar = h('nav', { class: 'dm-whole-bar dm-object-bar', 'aria-label': t('object.bar'), 'data-object-bar': '', hidden: true });
+      let kept = /** @type {HTMLElement|null} */ (null);
+      function draw() {
+        const s = st(); const x = index(); bar.hidden = !s.open;
+        if (kept) kept.toggleAttribute('data-object-open', s.open);
+        if (!s.open) { replace(bar); return; }
+        const tools = host.tools(); const menu = tools.length ? /** @type {any} */ (h('dm-menu-button', { label: t('object.tools'), icon: 'pencil', size: 'sm', variant: 'ghost', title: t('object.tools.tip'), 'data-object-tools': '' })) : null;
+        if (menu) menu.items = () => host.tools().concat(typeItem()).filter(Boolean);
+        if (!x || s.id === null) {
+          const one = host.chosen().length === 1;
+          replace(bar, h('span', { role: 'status', 'data-object-none': '', text: t(x ? 'object.none' : 'object.reading') }),
+            x && one ? basic.button({ label: t('object.open'), icon: 'shapes', size: 'sm', title: t('object.open.tip'), 'data-object-open-chosen': '', onClick: () => quietly(open(host.chosen()[0])) }) : null, menu);
+          return;
+        }
+        const path = parts.levels(x, s.id, s.top); const flat = host.flat(); const n = (x.down.get(s.id) || []).length;
+        const side = (on, key) => basic.button({ label: t(key), size: 'sm', variant: 'ghost', pressed: String(flat === on), title: t(on ? 'object.2d.tip' : 'object.3d.tip'), 'data-object-flat': String(on), onClick: () => { if (host.flat() !== on) host.setFlat(on); } });
+        replace(bar, s.type !== null && x.nodes[s.type] ? h('span', { class: 'dm-muted', 'data-object-type': String(s.type), title: t('object.type.tip'), text: t('object.type', { name: name(s.type) }) }) : null,
+          ...path.slice(0, -1).flatMap((id, i) => [basic.button({ label: name(id), size: 'sm', variant: 'ghost', title: t('model.whole.level.tip', { name: name(id) }), 'data-object-level': String(id), onClick: () => go(id, path[i + 1]) }), h('span', { class: 'dm-muted', 'aria-hidden': 'true', text: '›' })]),
+          h('strong', { 'aria-current': 'location', 'data-object-shown': String(s.id), text: name(s.id) }), n ? h('span', { class: 'dm-muted', text: t('model.whole.count', { n: i18n.formatNumber(n) }) }) : null,
+          hits(parts.usedIn(x, s.id)),
+          basic.button({ label: t(path.length > 1 ? 'model.whole.up' : 'object.back'), icon: 'arrow-up', size: 'sm', variant: 'ghost', title: t(path.length > 1 ? 'model.whole.up.tip' : 'object.back.tip'), 'data-object-up': '', onClick: up }),
+          h('span', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.side') }, side(false, 'bearbeta.tab.model'), side(true, 'model.tab.2d')),
+          basic.button({ label: t('object.faint'), icon: 'square-dashed', size: 'sm', variant: 'ghost', pressed: String(s.faint), title: t('object.faint.tip'), 'data-object-faint': '', onClick: () => { s.faint = !s.faint; draw(); host.show(); } }), menu);
+      }
+      /** What a change of it meets, in the line: the types and objects it is a part of, else how often its type occurs. @param {any} u */
+      function hits(u) {
+        const n = (v) => i18n.formatNumber(v);
+        const text = u.count ? (u.types ? t('object.hits.types', { types: t('object.hits.ntypes', { n: n(u.types) }), objects: t('object.hits.nobjects', { n: n(u.count) }) }) : t('object.hits.objects', { objects: t('object.hits.nobjects', { n: n(u.count) }) })) : u.type && u.type.count > 1 ? t('object.occurrences', { n: n(u.type.count) }) : '';
+        return text ? h('span', { class: 'dm-muted', 'data-object-hits': String(u.count), title: t('object.hits.tip'), text }) : null;
+      }
+      /** Redigera typ for the type of what is chosen, else of the object shown. */
+      function typeItem() {
+        const s = st(); const x = index(); const one = host.chosen().length === 1 ? host.chosen()[0] : s.id; const ty = x && one !== null ? x.typeBy.get(one) : undefined;
+        const run = ty === undefined ? null : host.editType(ty);
+        return run ? { id: 'edit-type', label: t('object.type.edit', { name: name(ty) }), icon: 'layers', tip: t('model.typemaker.edit.tip'), onSelect: run } : null;
+      }
+      /** Esc goes a level up while no tool works; Enter in the 3D view goes into what is chosen. Before whole-mode's own keys, which rest meanwhile. @param {KeyboardEvent} ev */
+      function onKey(ev) {
+        if (!st().open || ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || host.busy()) return;
+        const at = /** @type {HTMLElement} */ (ev.target);
+        if (!at || !at.closest || !at.closest('.dm-model-host, .dm-model-plan-map, .dm-whole-bar')) return;
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); up(); return; }
+        if (ev.key !== 'Enter' || at.nodeName !== 'CANVAS') return;
+        const ids = host.chosen(); if (ids.length === 1 && enterFrom(ids[0])) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+      }
+      /** The line and the keys put in the view's pane, made anew with the view. Called before whole-mode's own. */
+      function attach() {
+        const pane = host.pane();
+        if (pane && pane !== kept) { if (kept) kept.removeEventListener('keydown', onKey, true); kept = pane; pane.addEventListener('keydown', onKey, true); }
+        if (pane && bar.parentElement !== pane) pane.prepend(bar);
+        draw();
+      }
+      /** The structures were read anew, or the view was drawn anew: what is shown follows. */
+      function refresh() {
+        const s = st(); if (!s.open) return;
+        const had = ix; const x = index();
+        if (!x) { quietly(ready().then((got) => { if (got && st().open) refresh(); })); return; }
+        if (s.id !== null) host.whole().stand(x.down.has(s.id) ? s.id : x.up.has(s.id) ? x.up.get(s.id) : null);
+        host.show(); draw(); if (had !== x || !partsEl.firstChild) { drawParts(); drawTypes(); }
+      }
+
+      // ---- Delar and Typer in the object panel ---------------------------------------------------------------
+      const partsEl = h('div', { 'data-object-parts': '' }); const typesEl = h('div', { 'data-object-types': '' });
+      /** The rows folded out by the person. */ const folds = new Map();
+      const layersRead = /** @type {Map<string, any[]>} */ (new Map()); let layersOf = /** @type {any} */ (null); let turn = 0;
+      const open1 = (node) => { const go1 = /** @type {any} */ (basic.button({ label: t('object.into'), icon: 'log-in', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('object.into.tip'), 'data-object-into': String(node.id), onClick: () => { const p = parts.levels(ix, node.id); const at = p.indexOf(/** @type {number} */ (st().id)); if (at >= 0) go(node.id); } })); return go1; };
+      function drawParts() {
+        const s = st(); const x = index(); const mine = ++turn;
+        if (!s.open) { replace(partsEl); return; }
+        if (!x || s.id === null) { replace(partsEl, h('p', { class: 'dm-help dm-small', text: t(x ? 'object.parts.none' : 'object.reading') })); return; }
+        if (layersOf !== x.read) { layersRead.clear(); layersOf = x.read; }
+        const wanted = /** @type {number[]} */ ([]);
+        const layers = (id) => {
+          if (!parts.mayHaveLayers(x, id)) return [];
+          const got = layersRead.get(String(id)); if (!got) { if (wanted.length < MOST_LAYERS) wanted.push(id); return []; }
+          return got.map((l, i) => ({ id: `layer:${id}:${i}`, label: l.name || t('object.layer', { n: i + 1 }), icon: 'layers', sub: [t('object.layer.kind'), l.thickness ? t('object.layer.thickness', { mm: i18n.formatNumber(Math.round(l.thickness * 10000) / 10) }) : ''].filter(Boolean).join(' · '), rowAttrs: { 'data-object-layer': String(i) }, mainClass: 'dm-muted', data: { of: id } }));
+        };
+        const rowOf = (g, over, first = false) => {
+          const under = over.includes(g.id) ? [] : parts.partsOf(x, g.id).map((c) => rowOf(c, over.concat(g.id)));
+          const all = under.length ? under : layers(g.id);
+          return { id: over.concat(g.id).join('/'), label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, sub: g.name === g.cls ? '' : g.cls, icon: 'box', current: first,
+            rowAttrs: { 'data-object-part': String(g.id), 'data-object-n': String(g.ids.length) }, trailing: first ? undefined : open1(g), children: all.length ? all : undefined, data: { ids: g.ids, id: g.id, first } };
+        };
+        const root = rowOf({ ids: [s.id], id: s.id, name: name(s.id), cls: String((x.nodes[s.id] || {}).c || '') }, [], true);
+        const view = trees.create({ label: t('object.parts'), nodes: [root], simple: true, guides: true, activeId: root.id,
+          // The level one stands in and the one below; the rest as the person folds it out.
+          expansion: { isOpen: (id) => (folds.has(id) ? folds.get(id) : id === root.id), setOpen: (id, on) => { folds.set(id, !!on); } },
+          onActivate: (node) => { const d = node.data || {}; quietly(host.choose(d.ids ? d.ids.slice() : [d.of])); return true; },
+          onKey: (ev, node) => { const d = node.data || {}; if (ev.key !== 'Enter' || !ev.shiftKey || d.first || !d.id) return false; go(d.id); return true; } });
+        view.el.addEventListener('dblclick', (ev) => { const row = /** @type {HTMLElement} */ (ev.target).closest('[data-object-part]'); const id = row ? Number(row.getAttribute('data-object-part')) : null; if (id !== null && id !== st().id) go(id); });
+        replace(partsEl, view.el, root.children || wanted.length ? null : h('p', { class: 'dm-help dm-small', 'data-object-noparts': '', text: t('object.parts.empty') }));
+        if (wanted.length) quietly(Promise.all(wanted.map((id) => host.layers(id).catch((err) => { host.log(err); return []; }).then((rows) => { layersRead.set(String(id), rows || []); }))).then(() => { if (mine === turn && layersOf === x.read) drawParts(); }));
+      }
+      let search = '';
+      function drawTypes() {
+        const s = st(); const x = index(); if (!s.open || !x) { replace(typesEl); return; }
+        const all = parts.typesOf(x);
+        if (!all.length) { replace(typesEl, h('p', { class: 'dm-help dm-small', text: t('object.types.none') })); return; }
+        const nodes = all.map((c) => ({ id: 'cls:' + c.cls, label: c.cls, icon: 'folder', count: c.types.length, children: c.types.map((y) => ({ id: 'type:' + y.id, label: y.name, sub: t('object.occurrences', { n: i18n.formatNumber(y.count) }), icon: 'shapes', current: y.id === s.type, rowAttrs: { 'data-object-open-type': String(y.id) }, data: y })) }));
+        const view = trees.create({ label: t('object.types'), nodes, simple: true, guides: true, filter: search, activeId: s.type === null ? null : 'type:' + s.type, expansion: { isOpen: (id) => (folds.has(id) ? folds.get(id) : all.length === 1), setOpen: (id, on) => { folds.set(id, !!on); } },
+          onActivate: (node) => { if (!node.data) return false; quietly(openType(node.data.id)); return true; } });
+        const find = /** @type {any} */ (h('dm-input', { type: 'search', 'aria-label': t('object.types.search'), placeholder: t('object.types.search'), 'data-object-types-search': '' })); find.value = search;
+        find.addEventListener('input', () => { search = find.value.trim(); view.update({ filter: search, openAll: !!search }); });
+        replace(typesEl, h('div', { class: 'dm-stack-sm' }, find, view.el));
+      }
+      /** The object panel's sections while Objekt is shown. */
+      function sections() {
+        if (!st().open) return [];
+        drawParts(); drawTypes();
+        return [{ id: 'object-parts', title: t('object.parts'), content: partsEl }, { id: 'object-types', title: t('object.types'), content: typesEl }];
+      }
+
+      // ---- Används i in the inspector ------------------------------------------------------------------------
+      /** Används i for what is chosen alone, else for the object shown; null while Objekt is not. @returns {HTMLElement|null} */
+      function used() {
+        const s = st(); const x = s.open ? index() : null; const ids = host.chosen(); const one = ids.length === 1 && x && x.nodes[ids[0]] && x.nodes[ids[0]].x ? ids[0] : s.id;
+        if (!x || one === null || !x.nodes[one]) return null;
+        const u = parts.usedIn(x, one); const ty = u.type; const edit = ty ? host.editType(ty.id) : null;
+        const line = (key, text) => h('p', { class: 'dm-small', ['data-object-used-' + key]: '', text });
+        return h('div', { class: 'dm-stack-sm', 'data-object-used': String(one) },
+          ty ? line('type', t('object.used.type', { name: ty.name, n: i18n.formatNumber(ty.count) })) : line('type', t('object.used.untyped')),
+          ty ? h('div', { class: 'dm-row-wrap' }, s.type === ty.id && s.id === s.top ? null : basic.button({ label: t('object.open.type'), icon: 'shapes', size: 'sm', title: t('object.open.type.tip'), 'data-object-used-open': '', onClick: () => quietly(openType(ty.id)) }),
+            edit ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: edit }) : null) : null,
+          line('wholes', u.count ? t('object.used.wholes', { n: i18n.formatNumber(u.count) }) : t('object.used.nowhole')),
+          u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
+      }
+      function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); } kept = null; bar.remove(); ix = null; }
+      return { ready, visible, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, used, draw, destroy, bar };
+    }
+    return { create, fresh };
+  });
+})();
