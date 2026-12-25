@@ -57,7 +57,9 @@
     assert.deepEqual(list, [{ id: 1, n: 10 }, { id: 4, n: 10 }, { id: 2, n: 4 }], 'points are no triangles');
     const about = new Map([[1, { typ: 'IfcDoor', typnamn: 'D' }], [4, { typ: 'IfcWall', typnamn: 'V' }], [2, { typ: 'IfcWall', typnamn: 'V' }]]); assert.deepEqual(heavy.groups(list, about).map((g) => [g.typ, g.n, g.ids]), [['IfcWall', 14, [4, 2]], ['IfcDoor', 10, [1]]]);
     await f.open('costs5d', async ({ root, q, bare }) => {
-      const sec = await f.waitFor(() => q('[data-model-inspector-section="heavy"]'), 20000, 'the section'); /** @type {any} */ (sec).reveal(); await f.waitFor(() => q('[data-heavy-row]'), 20000, 'the rows');
+      const sec = await f.waitFor(() => q('[data-model-inspector-section="heavy"]'), 20000, 'the section'); /** @type {any} */ (sec).reveal();
+      // The inspector may be drawn once more after the first reveal, and its new section is then folded.
+      await f.waitFor(() => { const now = q('[data-model-inspector-section="heavy"]'); if (now && !q('[data-heavy-row]')) now.reveal(); return q('[data-heavy-row]'); }, 30000, 'the rows');
       const ns = Array.from(root.querySelectorAll('[data-heavy-row]')).map((x) => Number(/** @type {any} */ (x).dataset.heavyRow)); assert.ok(ns.length && ns.every((x, i) => !i || x <= ns[i - 1]), 'the heaviest first: ' + ns); assert.equal(bare('[data-heavy]'), 0, 'tips');
       const row = Array.from(root.querySelectorAll('[data-heavy-row]')).find((x) => /IfcWall/.test(x.textContent || '')); assert.equal(/** @type {any} */ (row).dataset.count, '4', 'the walls of one type, two on each of the two storeys');
       /** @type {any} */ (row).querySelector('button').click(); await f.waitFor(() => q('.dm-right [data-model-marked-sum="4"]'), 20000, 'all four marked');

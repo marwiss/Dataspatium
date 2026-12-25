@@ -82,7 +82,9 @@
       await new Promise((r) => setTimeout(r, 1500));
       const now = /** @type {HTMLElement} */ (p.root.querySelector('.dm-center [data-settings="country"]')); let box = /** @type {HTMLElement} */ (now.parentElement); while (box.parentElement && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
       const off = now.getBoundingClientRect().top - box.getBoundingClientRect().top; const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
-      assert.ok(off > -2 && (off < 40 || (end && off < box.clientHeight)), `the card at the top of the page: ${Math.round(off)} px down in ${innerWidth}`); assert.equal(document.activeElement, now, 'with the focus');
+      // What takes the focus keeps the height of a control over it (scroll-padding in shell.css), 44 px in 768 and with fingers.
+      const pad = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0;
+      assert.ok(off > -2 && (off < Math.max(40, pad + 8) || (end && off < box.clientHeight)), `the card at the top of the page: ${Math.round(off)} px down in ${innerWidth}`); assert.equal(document.activeElement, now, 'with the focus');
     } finally { await p.leave(); }
     return 'ok';
   }, 60000);
