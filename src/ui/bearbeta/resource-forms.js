@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/resource-forms', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-resources', 'ui/bearbeta/op-form', 'ai/model-ops', 'ai/write-analysis'], (base, basic, overlays, resources, opForm, catalogue, words) => {
+  D.define('ui/bearbeta/resource-forms', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-resources', 'ui/bearbeta/op-form', 'ai/model-ops', 'ai/write-analysis', 'data/loin-standards'], (base, basic, overlays, resources, opForm, catalogue, words, standards) => {
     const { h, t, i18n, replace } = base;
     const UNITS = catalogue.ENUMS.cost_units;
     const text = (v) => String(v === null || v === undefined ? '' : v).trim();
@@ -74,14 +74,16 @@
       const low = given.toLowerCase(); if (low === t('ai.change.objective.yes').toLowerCase()) return true; if (low === t('ai.change.objective.no').toLowerCase()) return false;
       const n = opForm.number(given); return Number.isFinite(n) ? n : given;
     }
+    /** The document of an objective as it is written in the field: a standard of the register as the register writes it. @param {any} d */
+    const documentText = (d) => { if (!d) return ''; const name = text(d.name) || text(d.identification); const full = [name, text(d.edition)].filter(Boolean).join(' '); return standards.LIST.some((y) => standards.nameOf(y) === full) ? full : name; };
     const O = {
       key: (k) => 'objective.' + k, list: 'objectives', ref: (x) => x.id, tool: 'create_objective',
       kept: () => false,
-      valuesOf: (x) => ({ name: text(x && x.name), description: text(x && x.description), source: text(x && x.source), grade: (x && x.grade) || 'NOTDEFINED', qualifier: (x && x.qualifier) || 'NOTDEFINED', aggregator: (x && x.aggregator) || '',
+      valuesOf: (x) => ({ name: text(x && x.name), description: text(x && x.description), source: text(x && x.source), intent: text(x && x.intent), creating_actor: text(x && x.creating_actor), standard: documentText(x && x.standard), grade: (x && x.grade) || 'NOTDEFINED', qualifier: (x && x.qualifier) || 'NOTDEFINED', aggregator: (x && x.aggregator) || '',
         metrics: ((x && x.metrics) || []).map((m) => ({ name: text(m.name), benchmark: m.benchmark || 'EQUALTO', value: m.value === true ? t('ai.change.objective.yes') : m.value === false ? t('ai.change.objective.no') : typeof m.value === 'number' ? show(m.value) : text(m.value), unit: m.unit || '',
           set: m.property ? text(m.property.set) : '', property: m.property ? text(m.property.name) : '', source: text(m.source) })) }),
       stepOf(v, x, o) {
-        const name = text(v.name); if (!name) return { why: 'name' };
+        const name = text(v.name); if (!name) return { why: 'name' }; if (/@/.test(v.creating_actor || '')) return { why: 'actor' };
         const metrics = [];
         for (const m of v.metrics) {
           if (!text(m.name)) return { why: 'metric' };
@@ -91,10 +93,12 @@
           metrics.push({ name: text(m.name), benchmark: m.benchmark, value, unit: m.unit || null, source: text(m.source) || null, property: !o.old && text(m.set) ? { set: text(m.set), name: text(m.property) } : null });
         }
         const judged = { grade: v.grade, qualifier: v.qualifier, aggregator: o.old ? null : v.aggregator || null };
-        if (!x) return { step: { tool: 'create_objective', args: Object.assign({ name, description: text(v.description) || null, source: text(v.source) || null }, judged, { metrics: metrics.length ? metrics : null, ids: null }) } };
+        const aims = ['intent', 'creating_actor'].filter((k) => text(v[k])).map((k) => [k, text(v[k])]); if (!o.old && text(v.standard)) aims.push(['standard', standards.documentOf(v.standard)]);
+        if (!x) return { step: { tool: 'create_objective', args: Object.assign({ name, description: text(v.description) || null, source: text(v.source) || null }, Object.fromEntries(aims), judged, { metrics: metrics.length ? metrics : null, ids: null }) } };
         const was = O.stepOf(Object.assign(O.valuesOf(x), { name: '-' }), null, o); const before = was.step ? was.step.args : Object.assign({}, judged, { metrics: null });
-        const args = /** @type {any} */ ({ objective: x.id, name: null, description: null, source: null, grade: null, qualifier: null, aggregator: null, metrics: null }); let changed = false;
-        for (const k of ['name', 'description', 'source']) if (text(v[k]) !== text(x[k])) { args[k] = text(v[k]); changed = true; }
+        const args = /** @type {any} */ ({ objective: x.id, name: null, description: null, source: null, intent: null, creating_actor: null, standard: null, grade: null, qualifier: null, aggregator: null, metrics: null }); let changed = false;
+        if (!o.old && text(v.standard) !== documentText(x.standard)) { args.standard = standards.documentOf(v.standard) || {}; changed = true; }
+        for (const k of ['name', 'description', 'source', 'intent', 'creating_actor']) if (text(v[k]) !== text(x[k])) { args[k] = text(v[k]); changed = true; }
         for (const k of Object.keys(judged)) if (!same(judged[k], before[k])) { if (judged[k] === null) return { why: 'keep' }; args[k] = judged[k]; changed = true; }
         if (!same(metrics, before.metrics || [])) { args.metrics = metrics; changed = true; }
         return changed ? { step: { tool: 'edit_objective', args } } : { why: 'same' };
@@ -104,7 +108,7 @@
         const row = (m, i) => { const f = (k) => c.field('metric.' + k, {}, m, k); return h('div', { class: 'dm-field-grid', role: 'listitem', 'data-resource-metric': String(i) }, f('name'), c.select('metric.benchmark', marks.map((b) => ({ value: b, label: signOf(b) })), m, 'benchmark'), f('value'),
           c.select('metric.unit', [{ value: '', label: '–' }].concat(UNITS.map((u) => ({ value: u, label: unitText(u) }))), m, 'unit'), ...(c.old ? [] : [f('set'), f('property')]), f('source'),
           c.icon('metric.remove', 'x', { 'data-resource-metric-remove': '' }, () => { v.metrics.splice(i, 1); c.render(); })); };
-        return [c.field('name'), c.field('description'), c.field('source'), c.select('grade', words.GRADES.map((g) => ({ value: g, label: g === 'NOTDEFINED' ? '–' : t('ai.change.objective.grade.' + g) }))),
+        return [c.field('name'), c.field('description'), c.field('intent'), c.field('creating_actor', { maxlength: '200' }), c.field('source'), c.old ? null : c.field('standard'), c.select('grade', words.GRADES.map((g) => ({ value: g, label: g === 'NOTDEFINED' ? '–' : t('ai.change.objective.grade.' + g) }))),
           c.select('qualifier', words.QUALIFIERS.map((q) => ({ value: q, label: q === 'NOTDEFINED' ? '–' : t('objective.qualifier.' + q) }))), !c.old && v.metrics.length > 1 ? c.select('aggregator', [{ value: '', label: '–' }].concat(words.AGGREGATORS.map((a) => ({ value: a, label: t('objective.aggregator.' + a) })))) : null,
           h('div', { class: 'dm-stack-xs', role: 'list', 'aria-label': t('objective.metrics') }, v.metrics.map(row)),
           v.metrics.length < (c.old ? 1 : catalogue.LIMITS.max_metrics) ? c.icon('metric.add', 'plus', { 'data-resource-metric-add': '', 'icon-only': null }, () => { v.metrics.push(Object.assign({}, EMPTY)); c.render(); }) : null];
