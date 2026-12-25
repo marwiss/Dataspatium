@@ -9,7 +9,8 @@
  * - A whole with a body keeps its own clash, and its parts' with the same thing are left out and counted. What only a part meets is the part's.
  * - A whole is no clash with a part of itself at any depth, nor with its own covering (IfcRelCoversBldgElements), whichever of them was hit.
  * - Two parts of one whole are never made one: what clashes in it is told on the parts, where both were asked for.
- *   That they lie near each other is how it is built: such are left out and counted.
+ *   What is made to lie together is left out and counted: parts near each other, and a bolt, a nail or a weld in what it joins (`belongs`), but for
+ *   one drawn twice. A bar in its own concrete is a part against its whole, above.
  * - Clashes of kind `space` are told for themselves. The rule is each file's, since IfcRelAggregates is.
  * The insulation of a pipe is no part here (analysis/clash-coverings). Pure but for `read`.
  */
@@ -73,6 +74,10 @@
     }
     /** What an element is told as: the outermost whole it belongs to that has no body and is in the set, else itself. @param {Tree} tree @param {number} id @param {(id: number) => boolean} [within] @returns {number} */
     function toldAs(tree, id, within = () => true) { const l = wholesOf(tree, id).filter((x) => !tree.body.has(x) && within(x)); return l.length ? l[l.length - 1] : id; }
+    /** What goes through what it joins. */
+    const FASTENER = /^IFC(MECHANICAL)?FASTENER/;
+    /** Whether two parts of one whole are made to lie so: near each other, or a fastener in what it joins. A bolt drawn twice is not. @param {Tree} tree @param {any} c */
+    const belongs = (tree, c) => c.kind === 'clearance' || (!c.twin && [c.a, c.b].some((x) => FASTENER.test(tree.cls.get(x) || '')));
     /** Whether one is a covering of the other or of a whole it belongs to. @param {Tree} tree @param {number} a @param {number} b */
     const covering = (tree, a, b) => { const on = tree.covers.get(a); return !!on && (on.has(b) || over(tree, b).some((x) => on.has(x))); };
 
@@ -96,7 +101,7 @@
      * The core's clashes, or its touches, by the rule above. @template {{am: number, bm: number, a: number, b: number, kind?: string, twin?: boolean, depth?: number, distance?: number, area?: number, extent?: number}} C
      * @param {C[]} list @param {Tree[]} trees each file's @param {(file: number, side: 'a'|'b', id: number) => boolean} [within] whether the person asked for an element on a side @param {any[]} [also] more that is told: a touch of a part of what clashes is none
      * @returns {{list: Array<C & {ap?: number[], bp?: number[], leftOut?: number}>, own: number, inWhole: number, inner: number, folded: number}} the clashes, each with the parts hit (ap, bp) where parts were made one and `leftOut`, how many
-     *   of its parts' were left out; own: with its own covering; inWhole: left out beside a whole with a body; inner: near each other within one whole; folded: how many more parts' were made one
+     *   of its parts' were left out; own: with its own covering; inWhole: left out beside a whole with a body; inner: made to lie together within one whole; folded: how many more parts' were made one
      */
     function told(list, trees, within = () => true, also = []) {
       if (!trees.some((x) => x.up.size || x.covers.size)) return { list, own: 0, inWhole: 0, inner: 0, folded: 0 };
@@ -106,7 +111,7 @@
         if (c.am === c.bm) {
           if (over(A, c.a).includes(c.b) || over(A, c.b).includes(c.a)) { inWhole++; continue; }
           if (covering(A, c.a, c.b) || covering(A, c.b, c.a)) { own++; continue; }
-          if (homeOf(A, c.a) === homeOf(A, c.b)) { if (c.kind === 'clearance') inner++; else if ((within(c.am, 'a', c.a) && within(c.bm, 'b', c.b)) || (within(c.am, 'b', c.a) && within(c.bm, 'a', c.b))) by.set(keyOf(c.am, c.a, c.bm, c.b, c.kind), c); continue; }
+          if (homeOf(A, c.a) === homeOf(A, c.b)) { if (belongs(A, c)) inner++; else if ((within(c.am, 'a', c.a) && within(c.bm, 'b', c.b)) || (within(c.am, 'b', c.a) && within(c.bm, 'a', c.b))) by.set(keyOf(c.am, c.a, c.bm, c.b, c.kind), c); continue; }
         }
         const a = toldAs(A, c.a, (id) => within(c.am, 'a', id)); const b = toldAs(B, c.b, (id) => within(c.bm, 'b', id)); const key = keyOf(c.am, a, c.bm, b, c.kind); let into = by.get(key);
         if (a === c.a && b === c.b) { if (into) join(into, c); else by.set(key, c); continue; }

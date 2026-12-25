@@ -19,8 +19,10 @@
     assert.deepEqual(run([c(5, 20)]), [[[5, 20, 0.01]], 0, 0], 'the cladding alone is told as itself');
     assert.deepEqual(run([c(7, 20), c(8, 20)]), [[[6, 20, 0.01]], 0, 1], 'a truss without a body is told as the truss');
     assert.deepEqual(run([c(10, 20), c(11, 20)]), [[[9, 20, 0.01]], 0, 1], 'and a node of plates and bolts as the node');
-    assert.deepEqual(run([c(2, 3), c(10, 11), c(7, 8)]), [[[2, 3, 0.01], [10, 11, 0.01], [7, 8, 0.01]], 0, 0], 'two parts of one whole are told on the parts, never made one');
+    assert.deepEqual(run([c(2, 3), c(7, 8)]), [[[2, 3, 0.01], [7, 8, 0.01]], 0, 0], 'two parts of one whole are told on the parts, never made one');
     assert.deepEqual([w.told([c(2, 3, 0, { kind: 'clearance', distance: 0 })], [tree])].map((r) => [r.list.length, r.inner]), [[0, 1]], 'that they lie near each other is how it is built');
+    const made = w.told([c(10, 11), c(11, 10)], [tree]); assert.deepEqual([made.list.length, made.inner], [0, 2], 'a bolt goes through what it joins, whichever is first'); assert.equal(w.told([c(11, 11.5, 0.01, { twin: true })], [w.treeOf([el(9, 'IfcElementAssembly', null, false), el(11, 'IfcMechanicalFastener', 9), el(11.5, 'IfcMechanicalFastener', 9)])]).list.length, 1, 'but one drawn twice is told');
+    assert.deepEqual(run([c(11, 7)]), [[[9, 6, 0.01]], 0, 0], 'and a bolt against another whole is a clash as before');
     assert.deepEqual(run([c(4, 5), c(5, 4, 0.1, { twin: true })]), [[], 2, 0], 'a whole is no clash with a part of itself');
     assert.deepEqual(run([c(2, 20), c(3, 20)], (/** @type {number} */ _f, /** @type {string} */ _s, /** @type {number} */ id) => id !== 1), [[[2, 20, 0.01], [3, 20, 0.01]], 0, 0], 'a set of boards only keeps each board');
     assert.deepEqual(run([c(2, 3)], (/** @type {number} */ _f, /** @type {string} */ _s, /** @type {number} */ id) => id === 1), [[], 0, 0], 'who asks for walls against walls is told nothing of one wall\'s own boards');
@@ -53,14 +55,29 @@
     return 'ok';
   });
 
+  test('whole-once: the server\'s answer says which parts were hit and how many were left out', async (assert) => {
+    await D.ensure(['kontrollera']); const clash = D.require('analysis/clash');
+    // As Dataregium writes it (opencde/ifcgraph/clash.py): `parts` only where parts were made one, `parts_left_out` on every clash and summed.
+    const e = (/** @type {number} */ id, /** @type {string} */ guid, /** @type {string} */ type) => ({ id, guid, type, name: guid, storey: '', document_id: 'd', version_index: 1 });
+    const c = (/** @type {any} */ a, /** @type {any} */ more) => Object.assign({ a, b: e(20, 'kanal', 'IfcDuctSegment'), kind: 'intersection', depth: 0.05, distance: 0, point: [0, 0, 0], extent: null }, more); const models = [{ datasetId: 'x', documentId: 'd', versionIndex: 1 }];
+    const report = { id: 'r', request: { mode: 'intersection' }, truncated: false, count: 2, parts_left_out: 3, clashes: [
+      c(e(1, 'vagg', 'IfcWall'), { parts_left_out: 0, parts: [{ side: 'a', global_id: 'regel', class: 'IfcMember', name: 'Regel' }, { side: 'a', global_id: 'skiva', class: 'IfcBuildingElementPart', name: null }] }), c(e(4, 'vagg2', 'IfcWall'), { parts_left_out: 3 })] };
+    const r = clash.fromServer(report, models); const [one, two] = r.clashes;
+    assert.deepEqual([r.inWhole, one.a.guids, one.b.guids, one.leftOut, two.a.guids, two.leftOut], [3, ['regel', 'skiva'], undefined, 0, undefined, 3]);
+    assert.ok(clash.viewpointOf(one).components.selection.some((/** @type {any} */ x) => x.ifc_guid === 'skiva'), 'a BCF view shows the parts');
+    const old = clash.fromServer({ id: 'r', request: {}, parts_left_out: null, clashes: [c(e(1, 'vagg', 'IfcWall'), {})] }, models);
+    assert.deepEqual([old.inWhole, old.clashes[0].leftOut, old.clashes[0].a.guids], [0, 0, undefined], 'a report from before the rule is read as it was');
+    return 'ok';
+  });
+
   test('whole-once: a duct through four walls, a door, a node and a type with placeholders', async (assert) => {
     await D.ensure(['analysera', 'draw', 'recipes', 'kontrollera', 'dela', 'ai']);
     const ds = await importOf(parts.more()); const id = ds.id; const clash = D.require('analysis/clash');
     try {
       const says = (/** @type {any} */ c) => [c.a.namn, c.b.namn].sort().join(' × '); const both = { a: { datasetId: id }, b: { datasetId: id } };
       const got = await clash.run(Object.assign({ mode: 'intersection' }, both));
-      assert.deepEqual([got.clashes.map(says).sort(), got.inWhole >= 1, got.folded >= 1], [['Kanal × Vagg delar', 'Kanal × Vagg dubbel', 'Kanal × Vagg skikt', 'Kanal × Vagg skikt med panel', 'Knutplat × Skruv 1', 'Knutplat × Skruv 2'], true, true], 'the duct clashes once with each wall, however it is made, and the bolts of the node are told as they lie');
-      const near = await clash.run(Object.assign({ mode: 'clearance' }, both)); assert.deepEqual(near.clashes.map(says).filter((/** @type {string} */ x) => !x.startsWith('Kanal')), ['Knutplat × Skruv 1', 'Knutplat × Skruv 2', 'Knut × Pelare'], 'the node stands close to the column, and that parts of a wall or a door lie near each other is not told');
+      assert.deepEqual([got.clashes.map(says).sort(), got.inWhole >= 1, got.folded >= 1], [['Kanal × Vagg delar', 'Kanal × Vagg dubbel', 'Kanal × Vagg skikt', 'Kanal × Vagg skikt med panel'], true, true], 'the duct clashes once with each wall, however it is made, and the node\'s own bolts with nothing');
+      const near = await clash.run(Object.assign({ mode: 'clearance' }, both)); assert.deepEqual(near.clashes.map(says).filter((/** @type {string} */ x) => !x.startsWith('Kanal')), ['Knut × Pelare'], 'the node stands close to the column, and that parts of a wall or a door lie near each other is not told');
       const boards = await clash.run({ a: { datasetId: id, types: ['IfcBuildingElementPart'] }, b: { datasetId: id, types: ['IfcDuctSegment'] }, mode: 'intersection' });
       assert.ok(boards.clashes.length > 3 && boards.clashes.every((/** @type {any} */ c) => [c.a, c.b].some((x) => x.typ === 'IfcBuildingElementPart')), 'whoever asks for the boards has the boards');
       const wall = got.clashes.find((/** @type {any} */ c) => says(c) === 'Kanal × Vagg delar'); const side = wall.a.namn === 'Vagg delar' ? wall.a : wall.b;
