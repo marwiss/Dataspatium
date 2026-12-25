@@ -43,6 +43,7 @@
       { id: 'splat', name: 'SPLAT, SPZ', ext: ['splat', 'spz'], group: 'models', kind: 'model', importer: 'cloud' },
       { id: 'ids', name: 'IDS', ext: ['ids'], group: 'models', kind: 'ids', importer: 'ids', text: true },
       { id: 'bcf', nameKey: 'import.formats.bcf', ext: ['bcf', 'bcfzip'], group: 'models', kind: 'table', importer: 'bcf' },
+      { id: 'icdd', name: 'ICDD', ext: ['icdd'], group: 'models', kind: 'table', importer: 'icdd' },
       { id: 'epd', name: 'ILCD+EPD', ext: ['xml', 'zip'], group: 'models', kind: 'table', importer: 'epd', content: true },
       { id: 'planjson', nameKey: 'import.formats.planjson', ext: ['geojson', 'json'], group: 'plans', kind: 'plan', importer: 'detaljplan', text: true, content: true },
       { id: 'plansosi', nameKey: 'import.formats.plansosi', ext: ['sos'], group: 'plans', kind: 'plan', importer: 'detaljplan', content: true },

@@ -219,6 +219,8 @@ SV = {
     "assign_objective": "Ger ett krav till fler objekt, eller tar det från dem.",
     "remove_objective": "Tar bort ett krav ur modellen.",
     "create_wall_framing": "Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel.",
+    "layers_to_parts": "Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.",
+    "parts_to_layers": "Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.",
     "create_reinforcing_bar": "Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd.",
     "create_stirrups": "Gör byglar runt en rak balk, pelare, påle eller annat element med rektangulärt tvärsnitt.",
 }

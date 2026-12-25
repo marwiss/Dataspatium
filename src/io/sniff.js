@@ -83,6 +83,8 @@
       if (any(/\.gpkg$/i) && (any(/\.docx$/i) || any(/(^|\/)(manifest|metadata)\.xml$/i))) return hit('zip', 'ZIP', 'application/zip');
       if (any(/(^|\/)bcf\.version$/i) || any(/(^|\/)markup\.bcf$/i)) return hit('bcfzip', 'BCF');
       if (any(/\.qgs$/i)) return hit('qgz', 'QGIS');
+      // A linked container before what lies in it (io/importers/icdd): its index says what it is.
+      if (any(/^([^/]+\/)?index\.rdf$/i)) return hit('icdd', 'ICDD');
       // A USD package is a stored ZIP whose first file is its layer.
       if (/\.usd[ac]?$/i.test(names[0] || '')) return hit('usdz', 'USDZ', 'model/vnd.usdz+zip', 'usd');
       // Shapefiles first, as a .zip name reads them today.

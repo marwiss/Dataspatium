@@ -13,7 +13,7 @@
     // A TIFF is a raster before it is a picture (the browsers cannot draw TIFF files).
     // The plan importer never detects by extension (resolveImporter sniffs JSON heads for it); it is listed for forced formats.
     // The meshes go before JSON and XML, which also know a file by its media type (COLLADA is XML, glTF is JSON).
-    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, meshImp, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, detaljplanImp, graphImp, modelImp, lasImp, cloudImp, planDescImp];
+    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, meshImp, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, D.require('io/importers/icdd'), detaljplanImp, graphImp, modelImp, lasImp, cloudImp, planDescImp];
     /** Importers that turn one or several files into one dataset of their own kind (documents, rasters, images). */
     const collections = [documents, raster, images];
 
@@ -81,6 +81,8 @@
       if (!list.length) return null;
       // An application's package (io/importers/permit-package) is read whole, by its table of contents.
       if (list.some((e) => !e.path.includes('/') && /\.json$/i.test(e.path)) && await D.require('io/importers/permit-package').sniff(file)) return null;
+      // A linked container (io/importers/icdd) is read whole; its documents are opened from it.
+      if (list.some((e) => /^([^/]+\/)?index\.rdf$/i.test(e.path))) return null;
       // An environmental product declaration with the data sets it refers to (io/importers/epd) is read whole.
       if (list.some((e) => /\.xml$/i.test(e.path)) && await D.require('io/importers/epd').sniffZip(file)) return null;
       const manifest = list.find((e) => e.path === 'manifest.json');
@@ -158,6 +160,8 @@
       if (forced === 'permitpackage' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/permit-package').sniff(file))) return D.require('io/importers/permit-package');
       // The preview answers with the importer's name, and the import then asks for it by that name.
       if (forced === 'kontrollplan') return D.require('io/importers/kontrollplan');
+      // A linked container (ICDD) saved as .zip, by its index.rdf.
+      if (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/icdd').sniffZip(file)) return D.require('io/importers/icdd');
       if (forced === 'epd' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/epd').sniffZip(file))) return D.require('io/importers/epd');
       // A ZIP of other files is read file by file (sortFiles); asked for as one file, it says so.
       if (!forced && await zipKind(file) === 'unknown') throw new Error(D.t('import.err.zip.many', { name: file.name }));
@@ -394,7 +398,7 @@
       // A LandXML file with nothing but terrain is its terrain, unless the map layer was asked for (P-2606).
       if (importer.id === 'landxml' && options.model === undefined && await landxml.onlySurfaces(file)) options = Object.assign({}, options, { model: true });
       if (importer.id === 'mesh' || importer.id === 'las' || importer.id === 'cloud' || (options.model && (importer.id === 'cityjson' || importer.id === 'citygml' || importer.id === 'landxml'))) return importer.importFile(file, options, name, progress);
-      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'ifcx' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'epd' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
+      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'ifcx' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'epd' || importer.id === 'icdd' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
       // A plan GeoPackage whole: an ÖP-model one through data/plan-delivery (a delivery of one file, with its sections and
       // links), the others as their plan (data/plan-delivery hands them to the plan importer).
       if (importer.id === 'sqlite' && options.plan) return delivery.importDelivery([file], options, name, progress);

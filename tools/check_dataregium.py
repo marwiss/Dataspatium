@@ -8,10 +8,11 @@ reached on 127.0.0.1 only. With --graph it is a server of tier 3 with Neo4j too,
 from the repository on this computer and runs in Chrome: tests/opencde-tasks-live.test.js with several people at once, whose first
 sign-in goes through the browser's own popup, which this script fills in as a person would, the geodata part of
 tests/opencde-geo-live.test.js, and with a second server under a name that is not this computer's a model with a copy on each
-(tests/opencde-homes-live.test.js, P-2333; the name has to lead to 127.0.0.1, which the hosts file of the machine says). Proposals with names of persons run by themselves with the app's Python (P-1923). Never point it at a server that others use: it takes no address.
+(tests/opencde-homes-live.test.js, P-2333; the name has to lead to 127.0.0.1, which the hosts file of the machine says). Proposals with names of persons run by themselves with the app's Python (P-1923). Logga in igen in the
+administration is tried in Firefox, which blocks a window nobody pressed for (P-1432, tests/opencde-again-live.test.js). Never point it at a server that others use: it takes no address.
 
   python tools/check_dataregium.py                 every part (Docker, Chrome, httpx and websocket-client)
-  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs
+  python tools/check_dataregium.py --only tasks    one of them: tasks, geo, homes, names, runs, bcf21, again
   python tools/check_dataregium.py --large 300     only a model of 300 MB, changed and checked on the server (P-2108)
   python tools/check_dataregium.py --graph         instead what belongs to tier 3, with Neo4j
 
@@ -47,13 +48,14 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 NET = "dataspatium-dataregium"
-SERVER = "ghcr.io/marwiss/opencdeserver@sha256:17c291c11e6492db5034e3d60656c84ed538465fae27e2500b3eb7eaad66bef9"  # 0.1.0
+SERVER = "ghcr.io/marwiss/opencdeserver@sha256:17c291c11e6492db5034e3d60656c84ed538465fae27e2500b3eb7eaad66bef9"  # 0.1.0, the count begun anew after 0.1.0
 STORE = "postgis/postgis@sha256:894f570c0cf0664ed5576a8fd5d5bfb8fb1b19d592885b686c3a88c8bd90c41f"  # 17-3.5-alpine, as the server's own compose file
 GRAPH = base.IMAGES["neo4j"][0]
 CDE = "http://127.0.0.1:8000"
 APP = "http://127.0.0.1:8080"
 HELPER = "http://127.0.0.1:8094"
 DEBUG = 9333
+BIDI = 9334
 # The second server, which the app is to take for one on the net: over TLS, as the app's own policy asks of every server that is not this
 # computer's, with a certificate made for the run, which only this run's Chrome and helper are told of.
 NET_CDE = "https://delad.test:8443"
@@ -229,17 +231,82 @@ FILL = """(() => {
 })()"""
 
 
-def page(query, client, need, popup=None, flags=(), seconds=2400):
+# What Firefox gets beside the runner's own settings: no settings for the sake of the remote control, which would let every window open.
+FIREFOX_PREFS = """user_pref("remote.prefs.recommended", false);
+user_pref("dom.disable_open_during_load", true);"""
+OLD = "".join("UPDATE %s SET auth_time = to_char((now() - interval '20 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'); " % x for x in ("access_tokens", "refresh_tokens"))
+
+
+class Person(threading.Thread):
+    """The person before Firefox, over WebDriver BiDi: presses where the test's page asks, makes the sign-in old, and writes in the server's window."""
+
+    def __init__(self, user, password):
+        super().__init__(daemon=True)
+        self.user, self.password, self.stopped, self.filled, self.last, self.ws, self.n, self.did = user, password, False, 0, "", None, 0, set()
+
+    def run(self):
+        while not self.stopped:
+            try:
+                self.look()
+            except Exception as err:  # noqa: BLE001 - no browser yet, or the page went away
+                self.last = "%s: %s" % (type(err).__name__, str(err)[:200])
+                if "BiDi" not in str(err):
+                    self.ws = None
+            time.sleep(0.5)
+
+    def say(self, method, params):
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            got = json.loads(self.ws.recv())
+            if got.get("id") == self.n:
+                if got.get("type") == "error":
+                    raise RuntimeError("BiDi %s: %s %s" % (method, got.get("error"), str(got.get("message"))[:200]))
+                return got["result"]
+
+    def value(self, context, expression):
+        got = self.say("script.evaluate", {"expression": expression, "target": {"context": context}, "awaitPromise": False})
+        return (got.get("result") or {}).get("value") if got.get("type") == "success" else "error"
+
+    def look(self):
+        import websocket  # type: ignore
+        if not self.ws:
+            self.ws = websocket.create_connection("ws://127.0.0.1:%d/session" % BIDI, timeout=20, suppress_origin=True)
+            self.say("session.new", {"capabilities": {}})
+        for page in self.say("browsingContext.getTree", {"maxDepth": 0})["contexts"]:
+            if page["url"].startswith(CDE + "/"):
+                value = self.value(page["context"], FILL % (json.dumps(self.user), json.dumps(self.password)))
+                self.filled += value == "sent"
+                self.last = "the page said %r" % value
+            elif page["url"].startswith(APP + "/tests/"):
+                wants = json.loads(self.value(page["context"], "JSON.stringify((globalThis.dmLive || {}).wants || {})") or "{}")
+                if wants.get("id") and wants["id"] not in self.did:
+                    self.did.add(wants["id"])
+                    self.value(page["context"], "void (globalThis.dmLive.done = %s)" % json.dumps(self.do(page["context"], wants)))
+
+    def do(self, context, wants):
+        if wants["what"] == "old":
+            code, out = base.docker("exec", "dm-store", "psql", "-U", "opencde", "-d", "opencde", "-v", "ON_ERROR_STOP=1", "-c", OLD, ok=False)[:2]
+            return "ok" if code == 0 else out[-300:]
+        actions = [{"type": "pointerMove", "x": int(wants["x"]), "y": int(wants["y"])}, {"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]
+        self.say("input.performActions", {"context": context, "actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": actions}]})
+        return "ok"
+
+
+def page(query, client, need, popup=None, flags=(), seconds=2400, browser="chromium"):
     """A part of the tests in Chrome, served over http; `need` is how many have to pass, so that a part left out is no pass."""
     env = dict(os.environ, DATASPATIUM_CDE_URL=CDE, DATASPATIUM_CDE_HELPER=HELPER, DATASPATIUM_CDE_CLIENT=client, DATASPATIUM_CDE_USER="officer", DATASPATIUM_CDE_PROJECT="Building permit")
     if flags:
         env["DATASPATIUM_CHROME_FLAGS"] = " ".join([env.get("DATASPATIUM_CHROME_FLAGS", ""), *flags]).strip()
-    if popup:
+    if popup and browser == "firefox":
+        env.update(DATASPATIUM_FIREFOX_FLAGS="--remote-debugging-port=%d" % BIDI, DATASPATIUM_FIREFOX_PREFS=FIREFOX_PREFS)
+        popup.start()
+    elif popup:
         env["DATASPATIUM_CHROME_FLAGS"] = " ".join([env.get("DATASPATIUM_CHROME_FLAGS", ""), "--remote-debugging-port=%d" % DEBUG, "--disable-popup-blocking"]).strip()
         popup.start()
     before = time.time()
     try:
-        done = subprocess.run(["bash", "tools/run-tests.sh", "--browsers", "chromium", "--timeout", str(seconds), "--url", APP + "/tests/index.html?" + query], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        done = subprocess.run(["bash", "tools/run-tests.sh", "--browsers", browser, "--timeout", str(seconds), "--url", APP + "/tests/index.html?" + query], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     finally:
         if popup:
             popup.stopped = True
@@ -270,7 +337,7 @@ def played(server, address, people, cert=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21"))
+    p.add_argument("--only", choices=("tasks", "geo", "homes", "names", "runs", "bcf21", "again"))
     p.add_argument("--large", type=int, metavar="MB", help="only the measurement of a model of that size, changed and checked on the server (P-2108)")
     p.add_argument("--graph", action="store_true", help="a server of tier 3 with Neo4j, and only what needs its graph")
     args = p.parse_args()
@@ -295,15 +362,17 @@ def main():
             if args.graph:
                 base.check("what needs the server's graph", lambda: page("files=opencde-tasks-live&cdetasks=1&cdegraph=1", client, 9, Popup("officer", people)))
             if not args.graph and args.only in (None, "tasks"):
-                base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 49, Popup("officer", people)))
+                base.check("several people at the server", lambda: page("files=opencde-tasks-live&cdetasks=1", client, 51, Popup("officer", people)))
             if not args.graph and args.only in (None, "names"):
                 base.check("change proposals with names of persons, which stay in the app", lambda: page("files=opencde-tasks-live&cdetasks=1&cdenames=1&python=1", client, 7, Popup("officer", people)))
             if not args.graph and args.only in (None, "runs"):
-                base.check("steps and checks run on the server, tried, stopped and proposed", lambda: page("files=opencde-tasks-live&cdetasks=1&cderuns=1&python=1", client, 5, Popup("officer", people)))
+                base.check("steps and checks run on the server, tried, stopped and proposed", lambda: page("files=opencde-tasks-live&cdetasks=1&cderuns=1&python=1", client, 6, Popup("officer", people)))
             if not args.graph and args.only in (None, "bcf21"):
                 base.check("the BCF API of version 2.1, one person at the server", lambda: page("files=opencde-live&cdebcf=2.1&cdeuser=officer&cdeproject=" + urllib.parse.quote(project("Dataspatium-prov")), client, 25))
             if not args.graph and args.only in (None, "geo"):
                 base.check("the project's geodata, a GeoPackage among it", lambda: page("files=opencde-geo-live&cdegeo=1", client, 4))
+            if not args.graph and args.only in (None, "again"):
+                base.check("an old sign-in asked for anew in the administration, in Firefox", lambda: page("files=opencde-again-live&cdeagain=1", client, 1, Person("admin", people), browser="firefox"))
             if not args.graph and args.only in (None, "homes"):
                 other = []
                 base.check("a second server, under a name on the net", lambda: other.append(second(people, store, level)) or NET_CDE)

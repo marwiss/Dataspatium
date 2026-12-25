@@ -26,7 +26,7 @@
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const http = D.require('api/http');
   const writeTools = D.require('ai/write-tools');
-  const hits = []; let approveAnswer = 'ok'; let trialNow = 'try-1'; const asked = []; /** Who approves, as the server says it (P-2358). */ let says = /** @type {any} */ ({});
+  const hits = []; let approveAnswer = 'ok'; let trialNow = 'try-1'; /** What the trial of t-7 answers, in turn; the last one stays (P-2651). */ let quicks = /** @type {any[]} */ ([]); const asked = []; /** Who approves, as the server says it (P-2358). */ let says = /** @type {any} */ ({});
   /** The bodies the virtual servers were sent, by path; the virtual handler itself only sees addresses. */
   const sent = {}; let realRequest = null;
   /** What the virtual servers answer for the project's role and AI policy. */
@@ -69,6 +69,7 @@
       if (path === '/bcf/3.0/projects/p-1/topics/t-9/snippet' && base === OLD && old.refuse && /"ops"/.test(sent[path] ? sent[path].body : '')) return Promise.resolve(json(old.refuse, 400));
       if (path === '/bcf/3.0/projects/p-1/topics/t-9/snippet') return Promise.resolve({ kind: 'text', data: '' });
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/snippet') return Promise.resolve(changeSet ? json(changeSet) : json({ message: 'Topic has no stored BIM snippet' }, 404));
+      if (path === '/bcf/3.0/projects/p-1/topics/t-7/ifc-proposal') return Promise.resolve(json(quicks.length > 1 ? quicks.shift() : quicks[0]));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal') return Promise.resolve(json({ ...says, proposal_id: trialNow, state: 'clean', kind: 'change_set', commit: null, made_by: ['hand', 'hand', 'ai'], steps: trialSteps, issues: [] }));
       if (path === '/bcf/3.0/projects/p-1/topics/t-2/ifc-proposal/approve') {
         if (approveAnswer === 'team') return Promise.resolve(json({ message: 'Only the responsible of the team Stomme approves it', code: 'forbidden' }, 403));
@@ -518,6 +519,38 @@
     } finally { panel.destroy(); panel.el.remove(); await providers.remove(cloud.id).catch(() => {}); }
     return 'ok';
   }, 20000);
+
+  test('proposals: the server\'s quick word on a change is told while the whole model is tried, names the errors, says when it could not be made, and never looks like an approval (P-2651)', async (assert) => {
+    const changeProposal = D.require('ui/share/change-proposal'); const base = { proposal_id: 'try-7', may_approve: true, kind: 'change_set', commit: null, applied: 0, change_count: 1, issues: [] };
+    const state = /** @type {any} */ ({ cde: { connectorId: connector.id, projectId: 'p-1', projectName: 'Testprojekt', documentId: 'doc-1', versionIndex: 4 } });
+    const el = document.createElement('div'); const seen = /** @type {any[]} */ ([]); let last = '';
+    const host = changeProposal.create({ state, log() {}, fail: (/** @type {any} */ err) => { throw err; }, render: () => {
+      el.replaceChildren(...host.view().filter(Boolean)); if (el.innerHTML === last) return; last = el.innerHTML; const q = el.querySelector('[data-ai-quick]'); const line = el.querySelector('[data-ai-trial]');
+      seen.push({ state: line && line.getAttribute('data-ai-trial'), quick: q && q.getAttribute('data-ai-quick'), text: q ? q.querySelector('p').textContent : '', lines: q ? Array.from(q.querySelectorAll('li')).map((x) => x.textContent) : [], more: q && q.querySelector('[data-ai-quick-more]') ? q.querySelector('[data-ai-quick-more]').textContent : '', help: q ? q.querySelector('p').className : '', markup: !!el.querySelector('img'), approve: !!el.querySelector('[data-ai-approve-server]') });
+    } });
+    const during = async (/** @type {any[]} */ answers) => { quicks = answers; seen.length = 0; last = ''; await host.take(connector, { guid: 't-7', title: 'Nytt namn', sent: '', changeSet: { changes: [], base: { version_index: 4 } } }); return seen.find((x) => x.state === 'running') || seen[seen.length - 1]; };
+    const clean = { ...base, state: 'clean', applied: 1, quick: { ok: true, errors: 0, findings: [], checked: 3, instances: 90 } }; const going = t('ai.change.quick.going'); const over = t('ai.change.quick.over');
+    // No new errors: said as help, without a button until the whole check is clean, and then it is gone.
+    let got = await during([{ ...base, state: 'running', quick: { ok: true, errors: 0, findings: [], checked: 3, instances: 90 } }, clean]);
+    assert.deepEqual([got.quick, got.text, got.approve, got.help], ['ok', 'Ändringen har inga nya fel. Hela modellen kontrolleras.', false, 'dm-help dm-xs']);
+    got = seen[seen.length - 1]; assert.deepEqual([got.state, got.quick, got.approve], ['clean', null, true], 'the whole check alone gives the button');
+    // New errors: how many, and each as text.
+    const findings = Array.from({ length: 12 }, (_, i) => ({ check: 'schema', level: 'error', ifc_class: 'IfcWall', id: 41 + i, attribute: 'OwnerHistory', message: 'Not <img src=x onerror=alert(1)> optional' }));
+    got = await during([{ ...base, state: 'running', quick: { ok: false, errors: 60, findings, checked: 3, instances: 90 } }, { ...base, state: 'issues', issue_count: 60, error_count: 60 }]);
+    assert.deepEqual([got.quick, got.text, got.lines.length, got.lines[0], got.markup, got.approve], ['broken', `Ändringen har 60 nya fel. ${going}`, 10, 'IfcWall #41 OwnerHistory: Not <img src=x onerror=alert(1)> optional', false, false]);
+    assert.equal(got.more, t('ai.change.quick.more', { n: 50 }));
+    // Nothing could be said: the reason in words when it is known, else the server's own.
+    got = await during([{ ...base, state: 'running', quick: { errors: 0, findings: [], checked: 0, instances: 90, why: 'many' } }, clean]);
+    assert.deepEqual([got.quick, got.text, got.approve], ['unknown', `${t('ai.change.quick.unknown.why', { why: t('ai.change.quick.why.many') })} ${going}`, false]);
+    got = await during([{ ...base, state: 'failed', error: 'no room', quick: { errors: 0, findings: [], checked: 0, instances: 90, why: 'the <b>worker</b> stopped' } }]);
+    assert.deepEqual([got.quick, got.text, got.approve], ['unknown', `Ändringen gick inte att förhandspröva: the <b>worker</b> stopped. ${over}`, false]);
+    // A model the whole check has no room for keeps its quick word, which still clears nothing; it is kept with the draft.
+    got = await during([{ ...base, state: 'failed', error: 'no room', quick: { ok: true, errors: 0, findings: [], checked: 3, instances: 90 } }]);
+    assert.deepEqual([got.state, got.text, got.approve], ['failed', `${t('ai.change.quick.ok')} ${over}`, false]); assert.equal(host.kept().trial.quick.ok, true);
+    // A server without it: as before.
+    got = await during([{ ...base, state: 'running' }, { ...base, state: 'clean', applied: 1 }]); assert.deepEqual([got.state, got.quick, got.approve], ['running', null, false]); assert.equal(seen[seen.length - 1].approve, true);
+    assert.deepEqual([changeProposal.quickOf(null), changeProposal.quickOf({ state: 'running', quick: 'yes' }), changeProposal.quickOf({ state: 'issues', quick: { ok: true } }), changeProposal.quickOf({ state: 'running', quick: { ok: true, errors: 2 } }).ok], [null, null, null, false]);
+  }, 40000);
 
   test('proposals: cleanup', async (assert) => {
     if (ds) await datasets.remove(ds.id).catch(() => {});

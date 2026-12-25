@@ -522,7 +522,8 @@
       await panel.preview();
       await panel.propose({ title: 'Brandklass EI90', description: 'Bara egenskapen.' });
       await waitFor(() => panel.state.proposed && panel.state.proposed.trial && panel.state.proposed.trial.state === 'clean', 8000, 'the clean trial');
-      const approveBtn = /** @type {any} */ (panel.el.querySelector('[data-ai-approve-server]'));
+      // Who may approve is asked for between the state and the drawing.
+      const approveBtn = /** @type {any} */ (await waitFor(() => panel.el.querySelector('[data-ai-approve-server]'), 8000, 'the button'));
       assert.ok(approveBtn && !approveBtn.disabled, 'Godkänn på servern after a clean trial');
       await panel.approveOnServer({ confirmed: true });
       assert.equal(panel.state.error, '', 'approved without error');

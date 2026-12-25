@@ -2641,14 +2641,14 @@
      * `change_count`, and `issues` in the form of the validation report (kind "proposal" for a change that could not be applied,
      * with the reason); this polls until the state is final. Null when the server does not try proposals.
      * @param {any} connector @param {string|null} proposalUrl from proposeChanges
-     * @param {{signal?: AbortSignal, pollMs?: number, timeoutMs?: number, onStatus?: (state: string) => void}} [options]
+     * @param {{signal?: AbortSignal, pollMs?: number, timeoutMs?: number, onStatus?: (state: string, report: any) => void}} [options]
      */
     async function proposalTrial(connector, proposalUrl, options = {}) {
       if (!proposalUrl) return null;
       const t0 = Date.now();
       let report = await api(connector, proposalUrl, { signal: options.signal });
       while (report && (report.state === 'queued' || report.state === 'running') && Date.now() - t0 < (options.timeoutMs || 180000)) {
-        if (options.onStatus) options.onStatus(report.state);
+        if (options.onStatus) options.onStatus(report.state, report);
         await new Promise((resolve) => setTimeout(resolve, options.pollMs || 2000));
         if (options.signal && options.signal.aborted) break;
         report = await api(connector, proposalUrl, { signal: options.signal });
