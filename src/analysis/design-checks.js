@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/design-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/design-core', 'platform/worker-parts', 'data/ifc-step', 'ui/i18n', 'analysis/stair-headroom', 'data/rulesets', 'data/ruleset-choice', 'data/ifc-places'], (datasets, model, schedule, health, ifc, core, workerParts, ifcStep, i18n, headroom, rulesets, choice, places) => {
+  D.define('analysis/design-checks', ['data/datasets', 'data/model', 'analysis/schedule', 'analysis/model-health', 'engines/ifc', 'analysis/design-core', 'platform/worker-parts', 'data/ifc-step', 'ui/i18n', 'analysis/stair-headroom', 'data/rulesets', 'data/ruleset-choice', 'data/ifc-places', 'data/wall-parts'], (datasets, model, schedule, health, ifc, core, workerParts, ifcStep, i18n, headroom, rulesets, choice, places, wallParts) => {
     const { dataspatiumDesignCore } = core; const { dataspatiumStairHeadroom } = headroom;
     const CHECKS = [
       { id: 'D01', severity: 'major' }, { id: 'D02', severity: 'minor' }, { id: 'D03', severity: 'major' }, { id: 'D04', severity: 'minor' },
@@ -110,7 +110,7 @@
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const items = []; const transfer = []; const kinds = more ? Object.assign({}, KIND, MORE) : KIND;
       const swings = more ? await swingsOf(bytes) : new Map();
-      for (const b of await ifc.bodies(bytes, Object.keys(kinds))) {
+      for (const b of await wallParts.bodies(ifc, bytes, Object.keys(kinds))) {
         const kind = f.kinds.get(b.id) || kinds[b.type]; const row = f.rows.get(b.id);
         if (!kind || f.skip.has(b.id) || (kind === 'opening' && (f.filled.has(b.id) || !f.voids.has(b.id)))) continue;
         const up = f.inside.get(b.id); const parent = up !== undefined ? f.rows.get(up) : null;

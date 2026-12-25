@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.112.2 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.114.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -151,6 +151,8 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_port_sizes`](#setportsizes) | Ger portarna på rör, kanaler och rördelar de mått som de saknar, så som de är ritade. | ändrar | – |
 | [`append_element`](#appendelement) | Kopierar ett element ur en annan öppen fil till modellen, med sin egen form. | skapar | en |
 | [`create_wall_framing`](#createwallframing) | Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel. | skapar | en |
+| [`layers_to_parts`](#layerstoparts) | Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är. | ändrar | – |
+| [`parts_to_layers`](#partstolayers) | Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen. | ändrar | – |
 | [`create_reinforcing_bar`](#createreinforcingbar) | Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd. | skapar | en |
 | [`create_stirrups`](#createstirrups) | Gör byglar runt en rak balk, pelare, påle eller annat element med rektangulärt tvärsnitt. | skapar | en |
 | [`create_alignment`](#createalignment) | Gör en väg- eller spårlinje ur dess designparametrar: plan, profil och rälsförhöjning (IFC 4.3). | skapar | en |
@@ -1299,6 +1301,20 @@ Argument: `id` (heltal | text), `spacing` (tal | null), `thickness` (tal | null)
 
 Gränser: `max_frame_parts` 500.
 
+## layers_to_parts
+
+Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.
+
+Argument: `ids` (lista med heltal | text), `layers` (lista med objekt).
+
+Gränser: `max_frame_parts` 500.
+
+## parts_to_layers
+
+Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.
+
+Argument: `ids` (lista med heltal | text), `lose` (sant eller falskt | null).
+
 ## create_reinforcing_bar
 
 Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd.
@@ -1427,7 +1443,7 @@ Gränser: `max_ids` 500.
 
 Gör ett krav med mätbara gränser och ger det till objekten som ska uppfylla det.
 
-Argument: `name` (text), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `metrics` (lista med objekt | null), `ids` (lista med heltal | text | null).
+Argument: `name` (text), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `intent` (text | null), `creating_actor` (text | null), `standard` (objekt | null), `metrics` (lista med objekt | null), `ids` (lista med heltal | text | null).
 
 Gränser: `max_metrics` 50, `max_ids` 500.
 
@@ -1435,7 +1451,7 @@ Gränser: `max_metrics` 50, `max_ids` 500.
 
 Ändrar ett krav och dess gränser.
 
-Argument: `objective` (heltal | text), `name` (text | null), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `metrics` (lista med objekt | null).
+Argument: `objective` (heltal | text), `name` (text | null), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `intent` (text | null), `creating_actor` (text | null), `standard` (objekt | null), `metrics` (lista med objekt | null).
 
 Gränser: `max_metrics` 50.
 

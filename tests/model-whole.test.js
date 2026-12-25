@@ -121,7 +121,8 @@
   test('model whole: opened in Bearbeta a model says what it lacks, and is read anew there at a press', async (assert) => {
     await ready(); const datasets = D.require('data/datasets'); const person = D.require('tests/person'); const { waitFor } = person; const p = await person.start(); const made = [];
     try {
-      const { id } = await take(12, 'Bruten'); made.push(id); const right = await counts(id); await (await engineOf(id)).execMany(['delete from _properties where rowid % 2 = 0', 'delete from _entities where id % 3 = 0']); const broken = await again(id);
+      // A new model is chosen by itself, and Hantera would look at it, before it is broken or after: Inhämta shows no model.
+      await p.mode('inhamta'); const { id } = await take(12, 'Bruten'); made.push(id); await waitFor(() => p.shell.store.get().selectedId === id, 20000, 'chosen by itself'); const right = await counts(id); await (await engineOf(id)).execMany(['delete from _properties where rowid % 2 = 0', 'delete from _entities where id % 3 = 0']); const broken = await again(id);
       // Bearbeta stands open before the model is chosen, so that it is not Hantera that says it.
       await p.shell.reloadDatasets(); p.shell.store.set({ selectedId: null }); await p.mode('bearbeta'); const says = () => toasts().find((x) => (x.textContent || '').includes(t('modelwhole.lacks.kept'))); assert.ok(!says(), 'not before it is opened');
       p.shell.store.set({ selectedId: id }); const said = await waitFor(says, 30000, 'what the model lacks'); assert.equal(p.shell.store.get().mode, 'bearbeta'); assert.ok(said.textContent.includes('Bruten'), said.textContent); assert.deepEqual(await counts(id), broken, 'nothing done by itself');

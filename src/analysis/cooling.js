@@ -199,7 +199,7 @@
     async function run(id, v) {
       const file = await model.original(id); if (!file) throw new Error(D.t('model.structure.nofile')); const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
       const listed = (await areas.areasOf(id)).rooms.filter((r) => r.kind !== 'GFA' && !r.external); if (!listed.length) return { kind: 'cooling', v, rooms: [] };
-      const bodies = await ifc.bodies(bytes, ['IFCSPACE', ...WINDOWS, ...SOLIDS, 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE']); const shaped = new Map(bodies.filter((b) => b.ix.length > 2).map((b) => [b.id, b]));
+      const bodies = await D.require('data/wall-parts').bodies(ifc, bytes, ['IFCSPACE', ...WINDOWS, ...SOLIDS, 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE']); const shaped = new Map(bodies.filter((b) => b.ix.length > 2).map((b) => [b.id, b]));
       const rooms = listed.filter((r) => shaped.has(r.id)); const said = await told(id, listed, bytes); const place = await sunAt.placeOf(id);
       const weather = { day: said.day || String(v.coolDay || ''), out: said.out === null ? num(v.coolOut) : said.out, swing: num(v.coolSwing), turbidity: num(v.coolTurbid), source: [...new Set([said.out !== null || said.day ? said.station : '', String(v.coolWeather || '').trim()])].filter(Boolean).join(', ') };
       const dated = /^(\d{4})-(\d\d)-(\d\d)$/.exec(weather.day); const sunny = !!place && !!dated && weather.turbidity !== null && weather.turbidity > 0; const suns = sunny ? shared.sunsOf(place, { sunDay: weather.day, sunFrom: '', sunTo: '' }) : [];

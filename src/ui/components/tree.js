@@ -55,6 +55,8 @@
 
     /** Remembered folds, per key: shared by every tree with the key and kept in the browser. */
     const memories = new Map();
+    /** Whether the folds are kept in the browser; not while they stand as at first (asAtFirst). */
+    let keeps = true;
     /** How a folder starts: one answer for all, or a function of the folder's id. @param {boolean|((id: string) => boolean)} d */
     const startsOpen = (d) => (typeof d === 'function' ? (id) => !!d(id) : () => d !== false);
     /**
@@ -68,18 +70,23 @@
       /** The folders folded the other way than they start. */
       const flipped = new Set();
       const views = new Set();
-      const keeper = idb.listKeeper(key); const save = () => { keeper.save(flipped).catch(() => {}); };
+      const keeper = idb.listKeeper(key); const kept = keeps; const save = () => { if (kept) keeper.save(flipped).catch(() => {}); };
       m = {
         key, views,
         isOpen: (id) => (dflt(id) ? !flipped.has(id) : flipped.has(id)),
         setOpen: (id, open) => { if (!!open === dflt(id)) flipped.delete(id); else flipped.add(id); save(); },
-        ready: idb.getSetting(key, []).then((v) => {
+        ready: (kept ? idb.getSetting(key, []) : Promise.resolve([])).then((v) => {
           if (Array.isArray(v)) { keeper.seen(v); for (const x of v) flipped.add(String(x)); }
           for (const ref of Array.from(views)) { const view = ref.deref(); if (view) view.refresh(); else views.delete(ref); }
         }).catch(() => {}),
       };
       memories.set(key, m);
       return m;
+    }
+    /** Every fold as in a browser that remembers none, until the answer is called and those remembered come back untouched (the walks in tests/gang, whatever ran before them). @returns {() => void} */
+    function asAtFirst() {
+      const was = Array.from(memories); memories.clear(); keeps = false;
+      return () => { keeps = true; memories.clear(); for (const [k, m] of was) memories.set(k, m); };
     }
     /** Folds kept only as long as the tree lives. */
     function localExpansion(defaultOpen) {
@@ -1045,6 +1052,6 @@
       return view;
     }
 
-    return { create, memory, VIRTUAL_FROM };
+    return { create, memory, asAtFirst, VIRTUAL_FROM };
   });
 })();

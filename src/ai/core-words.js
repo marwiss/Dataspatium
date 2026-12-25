@@ -32,6 +32,24 @@
       { re: /^(.+?) is made of parts, which swap_fill does not exchange/, key: 'core.err.typeparts.swap', names: ['element'] },
       { re: /^type (['"].*['"]) is made of parts, which (.+?) would not follow/, key: 'core.err.typeparts.change', names: ['type', 'element'] },
       { re: /^type (['"].*['"]) is made of parts, which are the element's shape/, key: 'core.err.typeparts.shape', names: ['type'] },
+      // Walls built up in parts and back (core 1.134.0, P-2643).
+      { re: /^wall (.+) is built up in parts, so the studs stand round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
+      { re: /^wall (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
+      { re: /^wall (.+) is built up in parts, so .+?: take it back to layers/, key: 'core.err.built', names: ['wall'] },
+      { re: /^wall (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
+      { re: /^wall (.+) has no layers across it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
+      { re: /^wall (.+) has a frame drawn within it already: delete that frame first/, key: 'core.err.built.frame', names: ['wall'] },
+      { re: /^wall (.+?) .+, and only upright straight walls with a level top are built up in parts so far$/, key: 'core.err.built.form', names: ['wall'] },
+      { re: /^the layers of wall (.+) do not fill its body from side to side \((\S+) m of (\S+) m\)/, key: 'core.err.built.thick', names: ['wall', 'width', 'thickness'] },
+      { re: /^wall (.+) has other layers than its type (.+), which keeps the recipe/, key: 'core.err.built.type', names: ['wall', 'type'] },
+      { re: /^wall (.+) would have no parts: no layer of it is built$/, key: 'core.err.built.none', names: ['wall'] },
+      { re: /^layer (\d+) of wall (.+) has no material, so nothing can be made of it/, key: 'core.err.built.material', names: ['layer', 'wall'] },
+      { re: /^a layer would be (\d+) sheets, at most (\d+); make them wider$/, key: 'core.err.built.sheets', names: ['count', 'limit'] },
+      { re: /^opening (.+) in (.+) is not a box or a circle along the wall, so the app cannot tell/, key: 'core.err.built.hole', names: ['element', 'wall'] },
+      { re: /^the layers cannot say this of the parts, so it would be lost: (.+)\. Give lose true when it may be$/, key: 'core.err.built.lost', names: ['lost'] },
+      { re: /^(.+) is no wall that layers_to_parts built up$/, key: 'core.err.built.not', names: ['element'] },
+      { re: /^the type of wall (.+) has no layers, so the wall cannot be taken back/, key: 'core.err.built.back.none', names: ['wall'] },
+      { re: /^the type of wall (.+) has layers of (\S+) m, and the wall is (\S+) m thick/, key: 'core.err.built.back.thick', names: ['wall', 'width', 'thickness'] },
       { re: /^(.+?) takes a type of (\S+?),? not the (.+)$/, key: 'core.err.type.fits', names: ['element', 'cls', 'type'] },
       { re: /^no shape was rebuilt: (.+)$/, key: 'core.err.norebuilt', names: ['items'] },
       { re: /^every room the walls enclose has a space already/, key: 'core.err.rooms.all', names: [] },
@@ -745,6 +763,7 @@
       { re: /^(\S+) must be greater than zero$/, key: 'core.err.field.positive', names: ['field'] },
       { re: /^(\S+) must be \[x, y\] in metres$/, key: 'core.err.field.point', names: ['field'] },
       { re: /^(\S+?):? (?:is|has|a tag has) at most (\d+) characters$/, key: 'core.err.field.long', names: ['field', 'n'] },
+      { re: /^standard\.status must be one of (.+), or null$/, key: 'core.err.objective.standard.status', names: ['list'] },
       { re: /^(\S+) must be one of (.+?)(?: \(.*\))?(?:, or null)?$/, key: 'core.err.field.oneof', names: ['field', 'list'] },
       { re: /^an outline needs at least three different corners$|^\S+ must be (?:a closed outline of )?at least three \[x, y\] points$/, key: 'core.err.outline.corners', names: [] },
       { re: /^(\w+) is abstract in (\S+); use one of (.*)$/, key: 'core.err.class.abstract', names: ['cls', 'schema', 'list'] },
@@ -1201,6 +1220,9 @@
       { re: /^(.*?)\.name says what is measured$/, key: 'core.err.metric.name', names: ['_'] },
       { re: /^(.*?): IFC2X3 requires a value/, key: 'core.err.metric.old', names: ['_'] },
       { re: /^ids\[(\d+)\] names (.+?), not an object an objective can hold for$/, key: 'core.err.objective.not', names: ['_', 'element'] },
+      { re: /^creating_actor is the name of an organisation/, key: 'core.err.objective.actor', names: [] },
+      { re: /^standard needs an identification or a name$/, key: 'core.err.objective.standard.name', names: [] },
+      { re: /^standard\.location is the document's address/, key: 'core.err.objective.standard.address', names: [] },
     ];
     /**
      * The codes a refusal has in the catalogue's errors (model-ops.json, core 1.62.0) that say what to do even when the text itself is
@@ -1224,9 +1246,35 @@
       { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.typeparts.left', names: ['type', 'n'] },
       { re: /^type (.+) is made of (\d+) parts, of (\d+) types; (\d+) parts of the same name were numbered$/, key: 'core.note.typeparts.numbered', names: ['type', 'n', 'types', 'same'] },
       { re: /^type (.+) is made of (\d+) parts, of (\d+) types$/, key: 'core.note.typeparts.made', names: ['type', 'n', 'types'] },
+      // Core 1.135.0: what a cost item counts once, deleted elements and old shapes, and an objective's intent and standard.
+      { of: 'the cost item %r counts %s by the parts that make it up, so that nothing is counted twice', key: 'core.note.cost.parts', names: ['name', 'elements'] },
+      { of: 'the cost item %r counts %s and not the parts of it that are there, since not all that make it up are', key: 'core.note.cost.whole', names: ['name', 'elements'] },
+      { of: 'the volume of %s or of its parts is not known, so its parts were taken to be all of it in the cost item %r', key: 'core.note.cost.unsure', names: ['elements', 'name'] },
+      { re: /^the cost item ['"](.*)['"] is counted without what was deleted, and has no quantity left$/, key: 'core.note.cost.deleted.none', names: ['name'] },
+      { re: /^the cost item ['"](.*)['"] is counted without what was deleted$/, key: 'core.note.cost.deleted', names: ['name'] },
+      { of: 'the cost item %r counts %s by quantities of the old shape (%s): measure them anew', key: 'core.note.cost.shape', names: ['name', 'elements', 'what'] },
+      { of: 'the cost item %r no longer counts %s, whose quantity was of its old shape: give it another', key: 'core.note.cost.shape.gone', names: ['name', 'element'] },
+      { of: 'the objective %r has different intents for different objects; the first is told: %s', key: 'core.note.objective.intents', names: ['name', 'what'] },
+      { of: 'IFC2X3 has no relationship between an objective and a document, so the standard is told by the objective\'s source only', key: 'core.note.objective.standard.old', names: [] },
+      { re: /^the document ['"](.*)['"] is in the model already with another (.+), which is kept$/, key: 'core.note.objective.document.kept', names: ['name', '_'] },
+      { re: /^the objective ['"](.*)['"] refers to (\d+) more documents?, which it keeps$/, key: 'core.note.objective.document.more', names: ['name', 'n'] },
+      { of: 'the objective %r refers to %d documents; the first is told', key: 'core.note.objective.documents', names: ['name', 'n'] },
       // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
       { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.frame.counted', names: ['frame', 'wall'] },
       { re: /^(.+) \S+ not under the cost item ['"](.*)['"], which would count (.+?) twice; the item stays on the first piece/, key: 'core.note.cost.pieces', names: ['elements', 'name', 'quantity'] },
+      // What core 1.133.0 and 1.134.0 say.
+      { of: '%s is an IfcWall now: an %s must have its layers in one body', key: 'core.note.built.class', names: ['wall', 'cls'] },
+      { of: 'wall %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
+      { of: 'layer %s of wall %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
+      { of: 'wall %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['wall', 'type'] },
+      { of: 'wall %s had a colour or a surface of its own, which went with its body; its parts are drawn after their materials', key: 'core.note.built.colour', names: ['wall'] },
+      { of: 'the %s that wall %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
+      { of: 'lost with the parts: %s', key: 'core.note.built.lost', names: ['lost'] },
+      { re: /^wall (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
+      { of: 'wall %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layers of wall %s do not say what its studs were of: %s', key: 'core.note.built.studs', names: ['wall', 'material'] },
+      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.type.parts.away', names: ['type', 'count'] },
+      { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
       { of: 'the arcs of the outline are drawn in straight pieces, since %s', key: 'core.note.arcs', names: [] },
       { of: 'the sharp corner of walls %s and %s keeps its point: a cut across it would cut the curved wall elsewhere too', key: 'core.note.corner.point', names: ['a', 'b'] },
@@ -1720,6 +1768,22 @@
       return PARTS.reduce((text, p) => text.replace(p.re, (...m) => (p.key ? t(p.key, Object.fromEntries(p.names.map((name, i) => [name, valueOf(name, m[i + 1] || '')]))) : '')), value);
     };
     /** How a text of the core's or of Python's begins, with an English word in it; one of the app's own texts may do so too, which i18n.owns tells. */
+    /** What parts_to_layers lists as lost, one thing each. @type {Array<{re: RegExp, key: string, names: string[]}>} */
+    const LOST = [
+      { re: /^(.+), which is of none of the wall's layers$/, key: 'core.lost.apart', names: ['element'] },
+      { re: /^the frame of wall (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
+      { re: /^the parts of layer (\d+) of wall (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
+      { re: /^(.+), which reaches out of the wall and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^the material of (.+)$/, key: 'core.lost.material', names: ['element'] },
+      { re: /^((?:properties \(.*?\)|classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag)(?:, (?:classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag))*) of (.+)$/, key: 'core.lost.facts', names: ['facts', 'element'] },
+      { re: /^and (\d+) more$/, key: 'core.lost.more', names: ['n'] },
+    ];
+    const FACTS = /** @type {Record<string, string>} */ ({ 'properties': 'core.lost.fact.properties', 'classification': 'core.lost.fact.classification', 'documents': 'core.lost.fact.documents', 'requirements': 'core.lost.fact.requirements', 'tasks, groups or costs': 'core.lost.fact.tasks', 'type': 'core.lost.fact.type', 'parts': 'core.lost.fact.parts', 'openings': 'core.lost.fact.openings', 'description or tag': 'core.lost.fact.description' });
+    /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
+    const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
+    /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
+    const madeOf = (text) => text.replace(/(\d+) (studs, plates and headers|\w+)/g, (all, n, k) => { const key = 'model.edit.layerparts.count.' + (/^studs/.test(k) ? 'frame' : k); return i18n.has(key) ? t(key, { n }) : all; });
+    const factsOf = (/** @type {string} */ text) => Object.keys(FACTS).reduce((out, k) => out.replace(k, t(FACTS[k])), text);
     const COREISH = /^(?:[a-z#[]|Ifc|IFC).*?\b(?:the|must|names|takes|needs|cannot|is|has|have|not|with|no)\b/s;
     /**
      * An error of the core or of the write tools in the app's language: its own words for an error it knows, the names and numbers
@@ -1755,7 +1819,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.

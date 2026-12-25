@@ -36,7 +36,7 @@
     /** Ändra: what any element takes, what walls take, what doors and windows take, and the information. */
     const MODIFY = [
       ['transform', ['move', 'copy', 'rotate', 'mirror', 'array']],
-      ['walls', ['ends', 'join', 'split', 'merge', 'extend', 'align', 'flip', 'clip']],
+      ['walls', ['ends', 'join', 'split', 'merge', 'extend', 'align', 'flip', 'clip', 'layerparts']],
       ['openings', ['reseat', 'turn', 'symbols']],
       ['info', ['batch', 'totype', 'assembly', 'refit', 'repair']],
       ['phases', ['phases']],
@@ -61,7 +61,7 @@
      */
     const CLASSES = [
       [/^IfcWall/, ['ends', 'split', 'flip', 'extend', 'move', 'copy', 'delete'],
-        ['door', 'window', 'recess', 'join', 'merge', 'align', 'clip', 'rotate', 'mirror', 'array', 'covering', 'framing', 'footing', 'totype']],
+        ['door', 'window', 'recess', 'join', 'merge', 'align', 'clip', 'rotate', 'mirror', 'array', 'covering', 'framing', 'layerparts', 'footing', 'totype']],
       [/^Ifc(Door|Window)/, ['reseat', 'turn', 'copy', 'delete'], ['move', 'symbols', 'totype']],
       [/^IfcOpening/, ['reseat', 'copy', 'delete'], ['move']],
       [/^IfcRoof/, ['dormer', 'slabhole', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'clip', 'totype']],
@@ -85,7 +85,7 @@
     ];
     /** Several marked: what they share, and for walls, openings and rooms alone their own first. */
     const MANY = [
-      [/^IfcWall/, ['join', 'extend'], ['align', 'clip', 'covering', 'footing']],
+      [/^IfcWall/, ['join', 'extend'], ['align', 'clip', 'covering', 'layerparts', 'footing']],
       [/^Ifc(Door|Window)/, ['turn'], ['symbols'], ['rotate', 'mirror', 'array', 'assembly']],
       [/^IfcSpace$/, ['covering', 'refit'], [], ['assembly']],
       [/^Ifc(Pipe|Duct|Flow)(Segment|Fitting)$/, [], ['insulate']],

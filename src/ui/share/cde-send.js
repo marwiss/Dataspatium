@@ -354,7 +354,7 @@
       const { ui, shell, services } = ctx;
       // The OpenCDE family is part of the group 'cde' (src/boot.js), which load() below has loaded before the panel is made.
       const opencde = D.require('api/families/opencde');
-      const s = { connectors: [], connector: null, projects: null, projectId: '', what: '', format: '', facts: {}, factsFor: '', how: 'documents', busy: '', error: '', progress: null, window: /** @type {any} */ (null), done: '', message: '', messageMax: opencde.MESSAGE_MAX, conflict: null,
+      const s = { connectors: [], connector: null, projects: null, projectId: '', what: '', format: '', facts: {}, factsFor: '', how: 'documents', busy: '', error: '', checking: /** @type {{status: string, text: string}|null} */ (null), progress: null, window: /** @type {any} */ (null), done: '', message: '', messageMax: opencde.MESSAGE_MAX, conflict: null,
         // The change proposal (F123 a): whether the server takes them, the model's own steps since it was fetched (for `stepsFor`,
         // read again when `stepsKey` changes), the last proposal computed with its note when it cannot go, and the one sent.
         takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
@@ -444,7 +444,7 @@
         if (!d || !s.connector || s.busy || (bcfDocument && !s.projectId)) return;
         // A BCF document belongs to the BCF API, BIM och GIS (platform/tier), also capped by the server's own tier.
         if (bcfDocument && !tier.shows('cde.bcf', { server: s.connector.id })) return;
-        dangling.clear(d.id); s.busy = 'send'; s.error = ''; s.done = ''; s.progress = null; s.conflict = null; s.merge = null; render();
+        dangling.clear(d.id); s.busy = 'send'; s.error = ''; s.done = ''; s.checking = null; s.progress = null; s.conflict = null; s.merge = null; render();
         try {
           d = Object.assign({}, d, await datasets.get(d.id));
           // A model sent as the next version of its own document is first merged here with what came on the server since it was
@@ -534,6 +534,11 @@
                 if (project && s.what !== 'source' && await teamless(project.project_id, docId)) s.done += ' ' + t('cde.send.noteam', { menu: t('cde.container.edit') });
               }
             }
+          }
+          if (result && result.checking) {
+            const text = await D.require('ui/datasets/check-follow').sent(ctx, opencde, s.connector, result, { cde: { documentId: result.document_id || options.asVersionOf }, name: d.name, datasetId: d.id, alive: () => el.isConnected,
+              onOver: (/** @type {any} */ said, /** @type {string} */ words) => { s.checking = { status: String(said.status || ''), text: words }; render(); } });
+            s.checking = { status: 'pending', text };
           }
           if (result) {
             // The own copy's document says which shared one it belongs to, for the person's other computer (P-2300).
@@ -1033,6 +1038,7 @@
         if (s.conflict) nodes.push(conflictReport(s.conflict));
         // Said whole: what the merge and the names gave is added while the stored version is fetched.
         if (s.done && s.busy !== 'send') nodes.push(h('p', { class: s.done === t('cde.send.cancelled') ? 'dm-help' : 'dm-success', role: 'status', 'data-cde-done': '', text: s.done }));
+        if (s.checking && s.busy !== 'send') nodes.push(h('p', { class: s.checking.status === 'issues' ? 'dm-warn dm-small' : 'dm-help dm-small', role: 'status', 'data-cde-checking': s.checking.status, text: s.checking.text }));
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
         renderProgress(); renderMerging();
       }

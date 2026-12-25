@@ -68,8 +68,10 @@
       return got.objectives.filter((/** @type {any} */ o) => o.source || o.qualifier === 'REQUIREMENT').map((/** @type {any} */ o) => ({ id: o.id, name: str(o.name), source: str(o.source), text: str(o.description), objects: o.objects.length,
         aspects: o.metrics.filter((/** @type {any} */ m) => m.value !== null).map((/** @type {any} */ m) => ({ key: keys.get(str(m.name).toLowerCase()) || '', name: str(m.name), value: str(m.value) })) }));
     }
+    /** A text the model has against one to be written: the same, or the same cut at 200 characters by an earlier core or app. @param {string} has @param {string} want */
+    const same = (has, want) => has === want || (has.length === 200 && want.length > 200 && want.startsWith(has.endsWith('…') ? has.slice(0, 199) : has));
     /** Whether the model states a requirement already, each of its aspects included. @param {Awaited<ReturnType<typeof stated>>} list @param {ReturnType<typeof stepsOf>} steps */
-    const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && o.text === str(args.description) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '').slice(0, 190)) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
+    const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && same(o.text, str(args.description)) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '').slice(0, 190)) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
     return { ASPECTS, holds, typesOf, elementsFor, stepsOf, stated };
   });
 })();

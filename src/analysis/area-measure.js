@@ -22,6 +22,8 @@
     const WALLS = ['IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCCURTAINWALL', 'IFCCOLUMN', 'IFCCOLUMNSTANDARDCASE'];
     /** What a glass façade or a wall of elements is made of: read as wall only when it is a part of one. */
     const PARTS = ['IFCPLATE', 'IFCPLATESTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCBUILDINGELEMENTPART', 'IFCBUILDINGELEMENTPROXY'];
+    /** And of a wall built up in parts alone (P-2643): its finishes and lintels. */
+    const FACED = ['IFCCOVERING', 'IFCBEAM'];
     const STAIRS = ['IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCRAMPFLIGHT', 'IFCTRANSPORTELEMENT'];
     /** The heating a room is meant for: IFC's own properties for the lowest temperature, the winter's first. */
     const TEMPERATURE = ['TemperatureWinterMin', 'SpaceTemperatureWinterMin', 'TemperatureMin', 'SpaceTemperatureMin', 'SpaceTemperature', 'TemperatureSetPoint'];
@@ -111,9 +113,10 @@
       const bytes = original.bytes instanceof Uint8Array ? original.bytes : new Uint8Array(original.bytes);
       const down = await standing.among(list, standing.GONE); let gone = 0;
       // A wall that is to be demolished, or is temporary, bounds nothing in the finished building (P-2484).
-      const bodies = (await ifc.bodies(bytes, ['IFCSPACE', ...WALLS, ...STAIRS, ...(wallOf.size ? PARTS : [])])).filter((b) => { if (b.type === 'IFCSPACE' || !down.has(b.id)) return true; gone++; return false; });
+      const bodies = (await ifc.bodies(bytes, ['IFCSPACE', ...WALLS, ...STAIRS, ...(wallOf.size ? PARTS.concat(FACED) : [])])).filter((b) => { if (b.type === 'IFCSPACE' || !down.has(b.id)) return true; gone++; return false; });
       const shapes = new Map(bodies.filter((b) => b.type === 'IFCSPACE').map((b) => [b.id, b]));
-      const walls = bodies.filter((b) => WALLS.includes(b.type) || (PARTS.includes(b.type) && wallOf.has(b.id))).map((b) => ({ pos: b.pos, ix: b.ix, external: outsideOf(b.id) }));
+      const shaped = new Set(bodies.filter((b) => owners.has(b.id) && b.ix.length > 2).map((b) => b.id));
+      const walls = bodies.filter((b) => WALLS.includes(b.type) || (PARTS.includes(b.type) && wallOf.has(b.id)) || (FACED.includes(b.type) && wallOf.has(b.id) && !shaped.has(wallOf.get(b.id)))).map((b) => ({ pos: b.pos, ix: b.ix, external: outsideOf(b.id) }));
       const stairs = bodies.filter((b) => STAIRS.includes(b.type)).map((b) => ({ pos: b.pos, ix: b.ix }));
       const order = got.storeys.map((s) => s.name);
       for (const r of rooms) if (!order.includes(r.storey)) order.push(r.storey);

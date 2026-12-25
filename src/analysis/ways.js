@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets) => {
+  D.define('analysis/ways', ['data/datasets', 'data/model', 'data/federation', 'engines/ifc', 'analysis/areas', 'analysis/design-checks', 'analysis/room-core', 'platform/worker-parts', 'platform/turns', 'data/rulesets', 'data/wall-parts'], (datasets, model, fed, ifc, areas, design, core, workerParts, turns, rulesets, wallParts) => {
     /** How many times the level difference counts against the longest distance (22 §). */
     const STEEP = rulesets.valuesOf('se-fire-bfs2024').level;
     /** The least free width a way between two places is looked for with, in metres: the app's own value and no requirement. */
@@ -70,7 +70,7 @@
       const file = x.bytes ? { bytes: x.bytes } : await model.original(x.id); if (!file) { if (x.slot) return null; throw new Error(D.t('model.structure.nofile')); }
       const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
       const { listed, f, exits } = x.bytes ? await unsaved(bytes) : await saved(x.id); const to = (/** @type {any} */ id) => fed.idOf(x.slot, Number(id)); const m = x.matrix;
-      const bodies = (await ifc.bodies(bytes, ['IFCSPACE', ...DOORS, ...HOLES, ...STAIRS].concat(all ? WALLS.concat(LOOSE) : []))).filter((b) => b.ix.length > 2); const pace = turns.pace();
+      const bodies = (await wallParts.bodies(ifc, bytes, ['IFCSPACE', ...DOORS, ...HOLES, ...STAIRS].concat(all ? WALLS.concat(LOOSE) : []))).filter((b) => b.ix.length > 2); const pace = turns.pace();
       for (const b of bodies) {
         b.id = to(b.id);
         // The matrix of a link has Y up, as the 3D view; a body Z up.
