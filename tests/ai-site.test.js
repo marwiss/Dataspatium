@@ -3,7 +3,7 @@
 /**
  * Tests for set_site, the write tool that places the model on earth (F43 b, step 1): a valid call lands as one step with its numbers
  * and no ref, the checks refuse a latitude out of range, a missing longitude, a crs without eastings and northings and eastings without
- * a crs, the description names the latitude and the crs in all seven languages, the summary counts it as a change and the wheel keeps
+ * a crs, the description names the latitude and the crs in every language, the summary counts it as a change and the wheel keeps
  * every field. With the real Pyodide (`?python=1` or cached components) the op is applied by the wheel on a model: the site is
  * changed, one IfcProjectedCRS and one IfcMapConversion are created, and a second run on the written file updates them instead of
  * doubling them.
@@ -84,11 +84,11 @@
     return 'ok';
   });
 
-  test('ai site: the description names the latitude and the crs in all seven languages', async (assert) => {
+  test('ai site: the description names the latitude and the crs in every language', async (assert) => {
     const cs = writeTools.create('site-languages');
     assert.ok(writeTools.call(cs, 'set_site', SITE).ok);
     const codes = i18n.LANGUAGES.map((l) => l.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {

@@ -699,7 +699,7 @@ Reads; may have to ask you, so it does not run in a flow at start; was `cde_proj
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 
 Answer: `projects`.
 
@@ -717,7 +717,7 @@ Reads; may have to ask you, so it does not run in a flow at start; from the tier
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 
 Answer: `columns`, `rows`, `truncated`, `total`.
@@ -736,7 +736,7 @@ Reads; may have to ask you, so it does not run in a flow at start; was `cde_file
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 
 Answer: `files`.
@@ -755,7 +755,7 @@ Changes; may have to ask you, so it does not run in a flow at start.
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `file` (text): the file's exact name or document id.
 
@@ -775,7 +775,7 @@ Changes; may have to ask you, so it does not run in a flow at start; sends text 
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `title` (text): the title.
 - `description` (text, may be left out): the description.
@@ -799,7 +799,7 @@ Changes; may have to ask you, so it does not run in a flow at start; sends text 
 
 Arguments:
 
-- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta.
+- `source` (text): the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import.
 - `project` (text): the project's id or exact name (cde_list_projects).
 - `topic` (text): the topic's guid or exact title.
 - `comment` (text): the comment.

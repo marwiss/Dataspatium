@@ -57,7 +57,7 @@ SV = {
     "sort from the largest": "ordna från det största",
     "operation id from list_operations": "åtgärdens id ur list_operations",
     "template id or name": "mallens id eller namn",
-    "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Inhämta": "OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta",
+    "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import": "OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta",
     "the aggregate for y, or null": "sammanräkningen för y, eller null",
     "the chart type": "diagramtypen",
     "the chart's name": "diagrammets namn",

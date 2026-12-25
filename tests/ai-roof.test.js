@@ -4,7 +4,7 @@
  * Tests for create_roof, the write tool that puts a roof on a storey's walls (F45): the four shapes land as steps with their defaults
  * filled in and a ref each, the checks refuse an unknown shape, a pitch of 80°, a negative thickness and an outline of fewer than three
  * corners, an outline that is not a rectangle is followed, the description names the shape (in the words of the facts
- * form) and the pitch in all seven languages, the summary counts the roof as a create and the wheel keeps every field. With the real
+ * form) and the pitch in every language, the summary counts the roof as a create and the wheel keeps every field. With the real
  * Pyodide (`?python=1` or cached components) the wheel builds a gable roof on four new walls of the fixture model: an IfcRoof with the
  * ref, contained in the storey, aggregating two roof slabs. create_dormer (catalogue 1.19.0) lands with the catalogue's defaults, refuses
  * a roof that is not a gable, hip or shed roof of the change set and what the core cannot fit, and is described in Swedish and English;
@@ -124,11 +124,11 @@
     return 'ok';
   });
 
-  test('ai roof: the description names the shape in the words of the facts form and the pitch in all seven languages', async (assert) => {
+  test('ai roof: the description names the shape in the words of the facts form and the pitch in every language', async (assert) => {
     const cs = writeTools.create('roof-languages');
     assert.ok(roof(cs, { outline: BOX }).ok && roof(cs, { shape: 'hip', storey: null }).ok && roof(cs, { shape: 'flat' }).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {
