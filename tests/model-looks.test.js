@@ -57,7 +57,7 @@
         const file = new File([f.text().replace("(('IFC4'))", "(('IFC4X3_ADD2'))")], name); const ds = await D.require('io/import').run(file, { format: 'model' }, null, name); made.push(ds.id); ids.push([wall, free]);
       }
       const SLOT = draw.FEDERATION_SLOT; const boxes = (/** @type {number[]} */ own, z) => draw.indexed(meshes([{ id: own[0], min: [0, 0, z], max: [4, 4, z + 4] }, { id: own[1], min: [6, 0, z], max: [10, 4, z + 4] }]));
-      const both = await draw.federate(boxes(ids[0], 0), [{ slot: 1, id: made[1], meshes: boxes(ids[1], 6) }]);
+      const both = await draw.federate(await boxes(ids[0], 0), [{ slot: 1, id: made[1], meshes: await boxes(ids[1], 6) }]);
       assert.deepEqual(ids[1].map((id) => both.byElement.has(SLOT + id)), [true, true], 'the linked elements, with their file\'s numbers');
       await withBoxes([], async (hd) => {
         const canvas = hd.renderer.domElement; hd.standardView('top'); hd.setSection([{ location: [0, 0, 2], direction: [0, 0, 1] }]); await hd.ready(); hd.redraw(); assert.equal(canvas.getAttribute('data-model-looks'), 'caps:1');
