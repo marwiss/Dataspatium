@@ -61,7 +61,7 @@
       // A change on its way as a step meets the other's save with only the choice waiting: it is to be done once more, and the choice stays.
       await choose(a, [{ name: 'Min' }, { name: 'Två' }]); await other(a, 'andras igen'); assert.equal(await datasets.saveSteps(a, []), false); datasets.close(a); await datasets.flushSaves(); assert.deepEqual([await kept(a), said.splice(0)], [['andras igen', [{ name: 'Min' }, { name: 'Två' }]], []]);
       const b = await make('Samma val'); await choose(b, [{ name: 'Min' }]); await other(b, 'andras', { savedViews: [{ name: 'Andras' }] }); await datasets.flushSaves(); assert.deepEqual([said.splice(0), datasets.inClash(b)], [['clash'], true], 'the person chooses');
-      await datasets.resolveClash(b, 'theirs'); assert.deepEqual(await kept(b), ['andras', [{ name: 'Andras' }]]);
+      await datasets.resolveClash(b, 'theirs'); assert.deepEqual([await kept(b), said.splice(0)], [['andras', [{ name: 'Andras' }]], ['remote']]);
       const c = await make('Innehåll med'); await choose(c, [{ name: 'Min' }]); await (await datasets.ensureOpen(c)).engine.run("update data set a = 'mitt'"); datasets.scheduleSave(c); await other(c, 'andras'); await datasets.flushSaves(); assert.deepEqual([said.splice(0), datasets.inClash(c)], [['clash'], true], 'changed content is never let go of'); await datasets.resolveClash(c, 'mine'); assert.deepEqual(await kept(c), ['mitt', [{ name: 'Min' }]]);
     } finally { off(); await gone(made); }
     return 'ok';
