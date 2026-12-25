@@ -690,6 +690,12 @@
       const markOf = (flow) => JSON.stringify([flow.id, flow.steps.map((s) => bare(s)), !!flow.continueOnError, !!flow.asks]);
       /** A step without the target a run finds, which is no change of the person's. @param {any} s @returns {any} */
       const bare = (s) => ({ type: s.type, id: s.id, params: s.params, steps: (s.steps || []).map(bare), otherwise: (s.otherwise || []).map(bare) });
+      /** A run stopped by whoever asked for it is an error that names the steps that were done: each is whole and stays. @param {any} r @param {AbortSignal} [signal] */
+      function halted(r, signal) {
+        if (!r.aborted || !signal || !signal.aborted) return;
+        const done = r.steps.filter((s) => s.ok).map((s) => s.message); const shown = done.slice(0, 10).map((x, i) => `${i + 1}. ${x}`).join(' ');
+        throw new Error(done.length ? t('commands.err.aborted.steps', { n: done.length, list: shown + (done.length > 10 ? ' …' : '') }) : t('commands.err.aborted'));
+      }
       define({
         name: 'run_flow',
         /** Every step in the words of the command it is, for the approval of the whole, and the mark of what was shown. */
@@ -710,6 +716,7 @@
           // A yes is to the steps that were shown: a flow changed since then is asked about anew.
           if (!ctx.trusted && (!ctx.approved || ctx.approved.mark !== markOf(flow))) throw Object.assign(new Error(t('commands.err.flow.changed', { name: flow.name })), { refused: true });
           const r = await flows.run(flow, { signal: ctx.signal, unattended: !!ctx.unattended, ai: !!ctx.ai, asks: ctx.trusted ? false : 'unseen', approve: ctx.approve });
+          halted(r, ctx.signal);
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },
@@ -725,7 +732,7 @@
           // A plan is a flow that is never stored: its own id keeps its files apart, and run() writes nothing back for it.
           const flow = Object.assign(flows.blank(String(a.name || '')), { id: 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), steps });
           const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, asks: options.trusted ? false : 'unseen', approve: options.approve });
-          if (r.aborted && options.signal && options.signal.aborted) throw new Error(t('commands.err.aborted'));
+          halted(r, options.signal);
           const out = await flows.output(flow.id);
           return { ok: r.ok, stopped: r.stopped || null, steps: r.steps.map((s) => ({ path: s.path, type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },

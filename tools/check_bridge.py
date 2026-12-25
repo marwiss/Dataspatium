@@ -39,8 +39,9 @@ import datetime
 import decimal
 import http.client
 import http.server
-import importlib.util
 import io
+import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -1347,8 +1348,8 @@ def check_chat(kind):
     refuses a page and a strange host, and hands the app's commands to a program that waits for the person."""
     port = free_port()
     root = "http://127.0.0.1:%d" % port
-    cmd = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Port", str(port), "-Chat", "-NoBrowser", "-App", "https://app.example/x/"] if kind == "ps"
-           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(port), "--chat", "--no-browser", "--app", "https://app.example/x/"])
+    cmd = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Port", str(port), "-Chat", "-NoBrowser", "-McpWait", "3", "-App", "https://app.example/x/"] if kind == "ps"
+           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(port), "--chat", "--no-browser", "--mcp-wait", "3", "--app", "https://app.example/x/"])
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
     threading.Thread(target=lambda: [lines.append(x.decode("utf-8", "replace").strip()) for x in proc.stdout], daemon=True).start()
@@ -1422,7 +1423,7 @@ def check_chat(kind):
         catalog = [{"name": "list_datasets", "writes": False, "description": "The datasets.", "parameters": {"type": "object", "properties": {}, "required": []}}, {"name": "run_plan", "writes": True, "description": "Runs a plan.", "parameters": deep}]
         assert send("POST", "/commands/catalog", {"commands": catalog}, key=token)[0] == 200
         tools = rpc(6, "tools/list", **mine)[1]["result"]["tools"]
-        assert [x["name"] for x in tools] == ["list_datasets", "run_plan"] and tools[1]["inputSchema"] == deep and tools[1]["annotations"]["readOnlyHint"] is False, tools
+        assert [x["name"] for x in tools] == ["list_datasets", "run_plan", "read_run", "stop_run"] and tools[1]["inputSchema"] == deep and tools[1]["annotations"]["readOnlyHint"] is False, tools
         assert "approves" in tools[1]["description"] and "approves" not in tools[0]["description"]
         # The program waits while the app answers: the app is told who asks, and other requests are answered meanwhile.
         got = {}
@@ -1441,7 +1442,7 @@ def check_chat(kind):
         a = threading.Thread(target=ask, args=(7, "list_datasets", args))
         a.start()
         nxt = picked()
-        assert nxt["name"] == "list_datasets" and nxt["args"] == args and nxt["client"] == {"name": "provklient", "version": "1"} and nxt["clients"] == ["provklient"], nxt
+        assert nxt["name"] == "list_datasets" and nxt["args"] == args and {k: nxt["client"][k] for k in ("name", "version")} == {"name": "provklient", "version": "1"} and re.fullmatch(r"[0-9a-f]{16}", nxt["client"]["session"]) and nxt["client"]["session"] not in sid and nxt["clients"] == ["provklient"], nxt
         assert rpc(8, "ping", **mine)[0] == 200, "another request is answered while the call waits"
         assert send("POST", "/commands/%s/result" % nxt["id"], {"ok": True, "result": {"datasets": [{"id": "d1", "name": "Blå <b>"}]}}, key=token)[0] == 200
         a.join(20)
@@ -1461,8 +1462,75 @@ def check_chat(kind):
         assert send("GET", "/commands/" + nxt["id"], key=token)[1]["state"] == "cancelling"
         send("POST", "/commands/%s/result" % nxt["id"], {"ok": False, "error": "Avbrutet"}, key=token)
         a.join(20)
-        assert send("DELETE", "/mcp", key=key, Mcp_Session_Id=sid)[0] == 200 and rpc(11, "ping", **mine)[0] == 404
-        assert send("GET", "/chat", key=token)[1]["clients"] == []
+        # Pictures and long runs, over /mcp and through tools/dataspatium.py mcp at the same bridge.
+        spec = importlib.util.spec_from_file_location("mcp_runs", ROOT / "tools/mcp_runs.py")
+        runs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runs)
+        ids = itertools.count(100)
+
+        class Http:
+            def start(self, name, arguments, who=mine):
+                box = {}
+                one = threading.Thread(target=lambda: box.update(out=rpc(next(ids), "tools/call", {"name": name, "arguments": arguments}, **who)[1]["result"]), daemon=True)
+                one.start()
+
+                def wait():
+                    one.join(30)
+                    return box["out"]
+                return wait
+
+            def tool(self, name, arguments):
+                return self.start(name, arguments)()
+
+            def picked(self):
+                return picked()
+
+            def post(self, cid, body):
+                assert send("POST", "/commands/%s/result" % cid, body, key=token)[0] == 200
+
+            def state(self, cid):
+                return send("GET", "/commands/" + cid, key=token)[1]["state"]
+
+        class Stdio(Http):
+            def __init__(self):
+                self.proc = subprocess.Popen([sys.executable, "-I", str(ROOT / "tools/dataspatium.py"), "--bridge", root, "--token", token, "mcp", "--wait", "3"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                self.got, self.come = {}, threading.Condition()
+                threading.Thread(target=self.read, daemon=True).start()
+
+            def read(self):
+                for line in self.proc.stdout:
+                    with self.come:
+                        msg = json.loads(line)
+                        self.got[msg["id"]] = msg
+                        self.come.notify_all()
+
+            def start(self, name, arguments):
+                mid = next(ids)
+                self.proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": mid, "method": "tools/call", "params": {"name": name, "arguments": arguments}}) + "\n").encode())
+                self.proc.stdin.flush()
+
+                def wait():
+                    with self.come:
+                        assert self.come.wait_for(lambda: mid in self.got, 30), "no answer"
+                        return self.got[mid]["result"]
+                return wait
+
+        run = runs.check(Http())
+        out = Http().start("read_run", {"run": run}, who=dict(mine, Mcp_Session_Id=rpc(90, "initialize", hello, key=key)[2]["mcp-session-id"]))()
+        assert out["isError"] is True and "no run" in out["content"][0]["text"], "another connection does not reach the run"
+        other = Stdio()
+        try:
+            run = runs.check(other)
+            assert "no run" in Http().tool("read_run", {"run": run})["content"][0]["text"]
+            # The program ends: what it started and nobody can read any more is stopped.
+            run = runs.text_of(other.tool("run_plan", {}))["run"]
+        finally:
+            other.proc.stdin.close()
+            assert other.proc.wait(timeout=20) == 0
+        assert Http().state(run) == "cancelled"
+        run = runs.text_of(Http().tool("run_plan", {}))["run"]
+        assert send("DELETE", "/mcp", key=key, Mcp_Session_Id=sid)[0] == 200 and Http().state(run) == "cancelled" and rpc(11, "ping", **mine)[0] == 404
+        assert send("GET", "/chat", key=token)[1]["clients"] == ["provklient"], "the other connection is still there"
         assert not [x for x in lines if key in x], "the window never shows the key"
     finally:
         try:
@@ -1589,7 +1657,7 @@ def main():
                     time.sleep(0.2)
             assert status == 403 and "-AllowEdit" in out["error"], (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
-            assert info["edit"] is False and info["version"] == "2.15.0", info
+            assert info["edit"] is False and info["version"] == "2.16.0", info
         finally:
             try:
                 call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})
@@ -1697,10 +1765,10 @@ def main():
                  json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_datasets", "arguments": {}}}),
                  json.dumps({"jsonrpc": "2.0", "id": 4, "method": "nope"})]
         out = subprocess.run(cli + ["mcp"], input="\n".join(lines) + "\n", capture_output=True, text=True, encoding="utf-8", env=env)
-        answers = [json.loads(line) for line in out.stdout.splitlines() if line.strip()]
+        answers = sorted((json.loads(line) for line in out.stdout.splitlines() if line.strip()), key=lambda a: a["id"])
         assert [a["id"] for a in answers] == [1, 2, 3, 4], out.stdout + out.stderr
         assert answers[0]["result"]["protocolVersion"] == "2025-06-18"
-        assert [tl["name"] for tl in answers[1]["result"]["tools"]] == ["list_datasets", "run_plan"] and "inputSchema" in answers[1]["result"]["tools"][0]
+        assert [tl["name"] for tl in answers[1]["result"]["tools"]] == ["list_datasets", "run_plan", "read_run", "stop_run"] and "inputSchema" in answers[1]["result"]["tools"][0]
         assert answers[2]["result"]["isError"] is False and "Befolkning" in answers[2]["result"]["content"][0]["text"]
         assert answers[3]["error"]["code"] == -32601
         th.join(timeout=15)

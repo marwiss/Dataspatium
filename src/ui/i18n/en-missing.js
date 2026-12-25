@@ -153,6 +153,7 @@
     'sheetset.interior': 'The room and the height an interior elevation shows.',
     'sheetset.across': 'The line and the station a cross section stands for.',
     'sheetset.along': 'The stretch of a line that a plan sheet shows.',
+    'commands.err.aborted.steps': 'Cancelled while the command was running. Done before that, and kept ({n} {n|step|steps}): {list}',
     'drawcheck.title': 'The model against the drawing',
     'drawcheck.help': 'Reads walls, doors, windows, columns and rooms in the drawing that lies as an underlay, and compares them with the model. Nothing is changed.',
     'drawcheck.run': 'Compare with the drawing',

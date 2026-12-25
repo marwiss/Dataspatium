@@ -62,8 +62,8 @@
       controller = null; loop = null;
       state.connected = false; state.running = ''; state.clients = [];
     }
-    /** Who asks, as the bridge passes on what the program says of itself. @param {any} c @returns {{name: string, version: string}} */
-    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60) });
+    /** Who asks, as the bridge passes on what the program says of itself. `session` tells one connection from another of the same name; empty when the bridge gives none. @param {any} c @returns {{name: string, version: string, session: string}} */
+    const clientOf = (c) => ({ name: String((c && c.name) || '').slice(0, 60), version: String((c && c.version) || '').slice(0, 60), session: String((c && c.session) || '').slice(0, 60) });
     /** The programs that have connected to the bridge's MCP server, as it tells them with every answer; a new one is said. @param {any} list */
     function heard(list) {
       const now = (Array.isArray(list) ? list : []).map((x) => String(x).slice(0, 60)); if (now.join('\n') === state.clients.join('\n')) return;
