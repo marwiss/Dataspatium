@@ -43,6 +43,18 @@
     assert.deepEqual(out[1].shape.outline.map((/** @type {number[]} */ q) => q.map((v) => Math.round(v * 100) / 100)).sort(), [[5.9, 6.7], [5.9, 7.3], [7.1, 6.7], [7.1, 7.3]]);
   }, 60000);
 
+  test('types of parts: Uppdatera typen tells what follows and what is kept before it is a step, and a refusal in its place (P-2636)', async (assert) => {
+    await ready(['ai', 'bearbeta']); const follow = D.require('ui/bearbeta/type-follow'); const { t } = D.require('ui/i18n'); const w = D.require('ai/write-tools'); const go = () => /** @type {any} */ (document.querySelector('dialog [data-type-follow-go]')); const body = () => /** @type {any} */ (document.querySelector('dialog [data-type-follow]'));
+    const until = async (/** @type {() => any} */ fn) => { for (let i = 0; i < 100; i++) { const v = fn(); if (v) return v; await wait(20); } throw new Error('timeout: ' + (body() ? body().outerHTML : 'no dialog')); };
+    const facts = { type: { id: 'x', name: 'Skylt A' }, occurrences: 50, follow: 49, moved: ['Tavla'], retyped: [], removed: ['Skruv', 'Skruv'], added: [], kept: [{ occurrence: 'a', part: 'b', name: 'Tavla', why: 'place' }], untied: ['c'] };
+    let give = /** @type {any} */ (null); let answer = follow.ask({ name: 'Skylt A', pending: true, read: () => new Promise((r) => { give = r; }) }); await until(go); assert.ok(go().disabled !== false && body().getAttribute('data-type-follow') === 'reading', 'nothing to press until it is known');
+    give(facts); await until(() => body().getAttribute('data-type-follow') === 'told'); const said = body().textContent; for (const x of [t('object.follow.count', { n: 49, of: 50 }), 'Tavla', t('object.times', { name: 'Skruv', n: 2 }), t('object.follow.why.place'), t('object.follow.untied', { n: 1 }), t('object.follow.pending')]) assert.ok(said.includes(x), x + ' in ' + said);
+    go().querySelector('button').click(); assert.equal(await answer, true);
+    answer = follow.ask({ name: 'Skylt A', pending: false, read: async () => ({ refused: "IfcElementAssembly 'Skylt' is as its type 'Skylt A' already, so there is nothing to change" }) }); await until(() => body() && body().getAttribute('data-type-follow') === 'refused'); assert.equal(body().textContent, t('core.err.typefollow.same', { element: "IfcElementAssembly 'Skylt'", type: "'Skylt A'" }));
+    assert.ok(go().querySelector('button').disabled); /** @type {any} */ (Array.from(document.querySelectorAll('dialog .dm-dialog-actions dm-button')).find((b) => b.getAttribute('label') === t('common.cancel'))).querySelector('button').click(); assert.equal(await answer, false);
+    const cs = w.create('follow'); assert.ok(w.call(cs, 'update_type_from_element', { id: 12 }).ok); assert.deepEqual(w.toWheel(cs)[0], { tool: 'update_type_from_element', id: 12 }); assert.equal(w.describe(cs.ops[0]), t('ai.change.update_type_from_element', { id: '12' })); assert.ok(w.call(cs, 'update_type_from_element', {}).error);
+  }, 60000);
+
   test('types of parts in Rita: Gör till typ on a whole, and its type and the file\'s set out where one clicks, one step each', async (assert) => {
     await ready(['ai', 'bearbeta', 'model-new']); const datasets = D.require('data/datasets'); const { t } = D.require('ui/i18n'); let id = /** @type {string|null} */ (null);
     const p = D.require('data/object-parts'); const got = await D.require('data/ifc-step').structures(bytesOf(text())); const idOf = (/** @type {string} */ name, /** @type {RegExp} */ cls) => Number(Object.keys(got.nodes).find((n) => got.nodes[n].n === name && cls.test(got.nodes[n].c)));
@@ -111,6 +123,21 @@
       const nameless = Object.keys(second.got.nodes).filter((n) => second.got.nodes[n].x && !second.got.nodes[n].n); assert.equal(nameless.length, 0, 'every part has a name');
       const own = Number(Object.keys(second.got.nodes).find((n) => second.got.nodes[n].n === 'D2')); assert.equal(p.partsOf(second.ix, own).reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.ids.length, 0), 4, 'the door in the wall has its four parts');
       const drawn = await step.pieces(await fileOf(id), Number(Object.keys(second.got.nodes).find((n) => second.got.nodes[n].n === 'Knut 1' && second.got.nodes[n].x))); assert.equal(drawn.pieces.length, 10, 'and both levels are drawn');
+      // The first sign's board moved: the second follows, but for one that has moved its own post (P-2636).
+      const follows = async () => {
+        const io = D.require('data/ifc-ops'); const nodes = (await read()).got.nodes; const by = p.typesOf(second.ix).flatMap((/** @type {any} */ c) => c.types).find((/** @type {any} */ x) => x.name === 'Skylt A').id; const signs = Object.keys(nodes).map(Number).filter((n) => second.ix.typeBy.get(n) === by);
+        const partOf = (/** @type {number} */ sign, /** @type {string} */ name) => p.within(second.ix, sign).find((/** @type {number} */ n) => new RegExp('^' + name).test(nodes[n].n)); assert.equal(signs.length, 2);
+        const same = await io.typeFollowOf(id, signs[0], []); assert.equal(D.require('ai/core-words').wordsOf(same.refused).includes(String(same.refused)), false, 'the refusal in the app\'s words: ' + same.refused);
+        const cs = w.create(id + 'follow'); const lay = (/** @type {string} */ tool, /** @type {any} */ args) => { const r = w.call(cs, tool, args, { by: 'hand' }); assert.ok(r.ok, tool + ': ' + JSON.stringify(r)); };
+        lay('transform_elements', { ids: [partOf(signs[1], 'Tavla')], dx: 0, dy: 0, dz: 0.3 }); lay('transform_elements', { ids: [partOf(signs[0], 'Tavla'), partOf(signs[0], 'Fundament')], dx: 0, dy: 0, dz: -0.5 });
+        const told = await io.typeFollowOf(id, signs[0], w.toModel(cs)); assert.deepEqual([told.refused, told.occurrences, told.follow, told.moved.sort(), told.kept.map((/** @type {any} */ x) => [x.name, x.why])], [undefined, 1, 1, ['Fundament', 'Tavla'], [['Tavla', 'place']]], JSON.stringify(told));
+        lay('update_type_from_element', { id: signs[0] }); const out = await io.previewChangeset(id, w.toModel(cs), { changesetId: cs.id }); assert.equal(out.report.errors || 0, 0, JSON.stringify(out.report.findings));
+        for (const x of out.report.notes || []) if (/^type |are kept/.test(x)) assert.ok(D.require('ai/core-words').noteOf(x) !== x, x);
+        const low = async (/** @type {Uint8Array} */ bytes, /** @type {string} */ name) => { const got = await step.pieces(bytes, signs[1]); return Math.min(...D.require('data/type-pieces').blocksOf(got.pieces).filter((/** @type {any} */ b) => b.name.startsWith(name)).map((/** @type {any} */ b) => b.low)); };
+        const now = await fileOf(id); const near = (/** @type {number} */ a, /** @type {number} */ b, /** @type {string} */ what) => assert.ok(Math.abs(a - b) < 1e-3, what + ': ' + a + ' and ' + b);
+        near(await low(out.bytes, 'Fundament'), await low(now, 'Fundament') - 0.5, 'the footing follows'); near(await low(out.bytes, 'Tavla'), await low(now, 'Tavla') + 0.3, 'the board moved by itself is kept'); io.forgetPreview();
+      };
+      if (D.require('ai/write-tools').has('update_type_from_element')) await follows();
       await recipes.undo(id); assert.deepEqual(counts(await read()), counts(first), 'undone in one step'); assert.equal(await rows(), before);
     } finally { await D.require('data/datasets').remove(id).catch(() => {}); }
   }, 600000);

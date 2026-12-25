@@ -1191,7 +1191,7 @@
       'src/analysis/route.js',
       'src/ui/bearbeta/pipe-tool.js',
       // Armeringsjärn, Byglar, Element från annan fil, Rördelar and Regelstomme (P-753).
-      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js',
+      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js', 'src/ui/bearbeta/type-follow.js',
       'src/data/insulation.js', 'src/data/demolition-materials.js', 'src/data/layer-parts.js', 'src/ui/bearbeta/port-tool.js',
       'src/ui/bearbeta/run-tools.js',
       'src/ui/bearbeta/insulate-tool.js',
@@ -1807,7 +1807,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1327';
+  const BUILD = 'dataspatium-0.1.1-20261225-1431';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

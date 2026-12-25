@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
-      commit: '017ff6eda7a8cfd7f40f36c29d554bcb1b8f28ec', sha256: '91352878f5afd57efdbfaf057109c25d27bda25e9ef6c874ab7bcec118152907', version: '1.134.0',
+      commit: '797205383deeb866ce23b5e2cc5b4fccb698af0d', sha256: '2ae3f9b69433efc2551a177237b077d7c3b41457893d09a9551f7887811498b0', version: '1.136.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -581,6 +581,23 @@
             return await this.engine.evalJson('_dataspatium._ifc_basics_file("/data/step/model.in", "/data/step/basics.json")');
           } finally {
             for (const p of [MODEL, MODEL + '.json', '/data/step/basics-in.ifc', '/data/step/basics.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
+      /**
+       * What making a type of parts like one of its occurrences would do (P-2636; the wheel's `_ifc_type_follow_file`): the core's facts, or
+       * {refused, step?}. Read-only. @param {any} bytes the model as `give` takes it @param {{id: number|string, steps: any[]}} given @returns {Promise<any>}
+       */
+      async runIfcTypeFollow(bytes, given) {
+        return this.ifcJob(async () => {
+          await this.give(MODEL, bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson(`_dataspatium._ifc_type_follow_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(given))}, "/data/step/follow.json")`);
+          } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/follow-in.ifc', '/data/step/follow.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
       }

@@ -22,7 +22,7 @@
     /**
      * @param {{state: () => ReturnType<typeof fresh>, read: () => any, load: () => Promise<any>, whole: () => any, chosen: () => number[], choose: (ids: number[]) => any,
      *   layers: (id: number) => Promise<Array<{name: string, thickness: number}>>, typeShape: (type: number|null) => Promise<Array<{name: string, thickness: number}>>, clear: () => void, drawn: (id: number) => boolean, show: () => void, fit: () => void, flat: () => boolean, setFlat: (on: boolean) => void,
-     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
+     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
      *   read, load: the file's structures, as ui/bearbeta/whole-mode takes them; whole: that mode; layers: an element's material layers, from the file; drawn: whether the 3D view has an element's shape; show: draws what `visible` says; fit: shows all of it;
      *   typeShape: draws a type that has no occurrences by itself and gives its layers, null: draws none; clear: the panels that lie over the view on a narrow screen go;
      *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out
@@ -162,11 +162,16 @@
         const got = id === null || index().typeBy.has(id) ? null : host.makeType(id); if (!got) return null;
         return basic.button({ label: t('object.totype'), icon: 'package', size: 'sm', disabled: got.off ? '' : null, title: got.off || t('object.totype.tip', { name: name(id) }), [attr]: String(id), onClick: got.run });
       };
+      /** Uppdatera typen for an occurrence of a type made of parts (P-2636). @param {number} id @param {{id: number, name: string}} ty */
+      const followOf = (id, ty) => (parts.madeOf(index(), ty.id).length ? host.followType(id, ty.name) : null);
+      const followButton = (/** @type {number} */ id, /** @type {any} */ ty) => { const run = followOf(id, ty); return run ? basic.button({ label: t('object.follow'), icon: 'refresh-cw', size: 'sm', title: t('object.follow.tip', { name: ty.name }), 'data-object-used-follow': String(id), onClick: run }) : null; };
       /** Gör till typ for an object without a type, else Placera and Redigera typ for its type. */
       function typeItems() {
         const s = st(); const x = index(); if (!x) return []; const ty = typeHere(); const run = ty === null ? null : host.placeType(ty); const got = s.id !== null && ty === null ? host.makeType(s.id) : null;
+        const follow = s.id !== null && ty !== null && x.typeBy.get(s.id) === ty ? followOf(s.id, { id: ty, name: name(ty) }) : null;
         return [got ? { id: 'to-type', label: t('object.totype'), icon: 'package', tip: got.off || t('object.totype.tip', { name: name(s.id) }), disabled: !!got.off, onSelect: got.off ? undefined : got.run } : null,
-          run ? { id: 'place-type', label: t('object.place.named', { name: name(ty) }), icon: 'type-place', tip: t('object.place.tip', { name: name(ty) }), onSelect: run } : null, typeItem()].filter(Boolean);
+          run ? { id: 'place-type', label: t('object.place.named', { name: name(ty) }), icon: 'type-place', tip: t('object.place.tip', { name: name(ty) }), onSelect: run } : null,
+          follow ? { id: 'follow-type', label: t('object.follow'), icon: 'refresh-cw', tip: t('object.follow.tip', { name: name(ty) }), onSelect: follow } : null, typeItem()].filter(Boolean);
       }
       /** Redigera typ for the type of what is chosen, else of the object shown. */
       function typeItem() {
@@ -268,7 +273,7 @@
         const line = (key, text) => h('p', { class: 'dm-small', ['data-object-used-' + key]: '', text });
         return h('div', { class: 'dm-stack-sm', 'data-object-used': String(one) },
           ty ? line('type', t('object.used.type', { name: ty.name, n: i18n.formatNumber(ty.count) })) : line('type', t('object.used.untyped')),
-          ty ? null : makeButton(one, 'data-object-used-totype'),
+          ty ? followButton(one, ty) : makeButton(one, 'data-object-used-totype'),
           ty ? h('div', { class: 'dm-row-wrap' }, s.type === ty.id && s.id === s.top ? null : basic.button({ label: t('object.open.type'), icon: 'shapes', size: 'sm', title: t('object.open.type.tip'), 'data-object-used-open': '', onClick: () => quietly(openType(ty.id)) }), placeButton(ty.id, 'data-object-used-place'),
             edit ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: edit }) : null) : null,
           line('wholes', u.count ? t('object.used.wholes', { n: i18n.formatNumber(u.count) }) : t('object.used.nowhole')),

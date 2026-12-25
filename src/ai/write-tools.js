@@ -1472,6 +1472,16 @@
       return op;
     }
     /**
+     * update_type_from_element (catalogue 1.115.0): id the occurrence that its type of parts becomes like, its id, GlobalId or ref. What it is
+     * and whether it differs is the file's to say, so the core refuses the rest. @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function typeFollowOp(cs, a) {
+      if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the occurrence that its type becomes like');
+      const id = idOrRef(cs, a.id, 'id'); const tool = madeBy(cs, id);
+      if (tool && TYPE_STEPS.includes(tool)) throw new Error(`${id} is a type: name one of its occurrences`);
+      return { tool: 'update_type_from_element', id };
+    }
+    /**
      * define_type_from_element (catalogue 1.29.0): id an element's id, GlobalId or ref, name a text or null (the element's). A ref of
      * a type, a space or a slab's opening names no element, a wall or a slab of create_wall or create_slab keeps its own shape (with
      * a type it has one already, without one it has no layers), and an element made with a type has one: the core refuses all of
@@ -3041,6 +3051,7 @@
         case 'create_coverings': return coveringsOp(cs, a);
         case 'create_slab_opening': return slabOpeningOp(cs, a);
         case 'define_type_from_element': return typeFromElementOp(cs, a);
+        case 'update_type_from_element': return typeFollowOp(cs, a);
         case 'create_separation_line': return separationLineOp(a);
         case 'create_terrain': return terrainOp(a);
         case 'cut_terrain': return cutTerrainOp(cs, a);
@@ -4076,6 +4087,7 @@
             ? t('ai.change.create_slab_opening.recess.' + (op.side === 'bottom' ? 'bottom' : 'top'), Object.assign(args, { depth: fmt(op.depth) }))
             : t('ai.change.create_slab_opening', args);
         }
+        case 'update_type_from_element': return t('ai.change.update_type_from_element', { id: fmt(op.id) });
         case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
         case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),
           x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });

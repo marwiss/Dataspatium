@@ -21,6 +21,15 @@
      */
     const PATTERNS = [
       // A type made of parts, and what is set out of it (P-2635, core 1.133.0).
+      // A type of parts made as one of its occurrences is (P-2636, core 1.136.0).
+      { re: /^(.+?) is not an occurrence of a type: name the element/, key: 'core.err.typefollow.what', names: ['element'] },
+      { re: /^(.+?) has no type: define_type_from_element makes one of it$/, key: 'core.err.typefollow.untyped', names: ['element'] },
+      { re: /^the type (['"].*?['"]) of (.+?) is not made of parts; edit_type changes/, key: 'core.err.typefollow.whole', names: ['type', 'element'] },
+      { re: /^no part of (.+?) says which part of the type (['"].*?['"]) it is/, key: 'core.err.typefollow.untied', names: ['element', 'type'] },
+      { re: /^(.+?) is as its type (['"].*?['"]) already, so there is nothing to change; it is (.+?) that differs from the type (['"].*?['"]): name that part instead$/, key: 'core.err.typefollow.within', names: ['element', 'type', 'part', 'own'] },
+      { re: /^(.+?) is as its type (['"].*?['"]) already, so there is nothing to change$/, key: 'core.err.typefollow.same', names: ['element', 'type'] },
+      { re: /^(.+?) is of the type (['"].*?['"]) itself, or holds one that is/, key: 'core.err.typefollow.round', names: ['element', 'type'] },
+      { re: /^the parts of (.+?) no longer fill its (\S+) x (\S+) m: another size/, key: 'core.err.typefollow.size', names: ['element', 'width', 'height'] },
       { re: /^a type made of parts needs IFC4 or later/, key: 'core.err.typeparts.old', names: [] },
       { re: /^(.+?) has parts in more than 16 levels$/, key: 'core.err.typeparts.deep', names: ['element'] },
       { re: /^(.+?) has no local placement to give its place in the type$/, key: 'core.err.typeparts.place', names: ['element'] },
@@ -1240,6 +1249,9 @@
      */
     const NOTES = [
       { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.typeparts.left', names: ['type', 'n'] },
+      { re: /^type (['"].*?['"]) is made as (.+) is: .+; (\d+) of its (\d+) other occurrences follow$/, key: 'core.note.typefollow.made', names: ['type', 'element', 'n', 'of'] },
+      { re: /^(\d+) parts are kept as they are in their occurrences: (.+)$/, key: 'core.note.typefollow.kept', names: ['n', 'items'] },
+      { re: /^(\d+) occurrences of type (['"].*?['"]) have parts that do not say which of the type's they are, and are left as they are: (.+)$/, key: 'core.note.typefollow.untied', names: ['n', 'type', 'elements'] },
       { re: /^type (.+) is made of (\d+) parts, of (\d+) types; (\d+) parts of the same name were numbered$/, key: 'core.note.typeparts.numbered', names: ['type', 'n', 'types', 'same'] },
       { re: /^type (.+) is made of (\d+) parts, of (\d+) types$/, key: 'core.note.typeparts.made', names: ['type', 'n', 'types'] },
       // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
@@ -1740,6 +1752,11 @@
       { re: /^: /g, key: 'core.part.then', names: [] },
       { re: / moved to (Pset_\w+)/g, key: 'core.part.set.moved', names: ['name'] },
       { re: / left out, since IFC has no place for (?:it|them) on an? (\w+)$/g, key: 'core.part.set.left', names: ['cls'] },
+      { re: /(['"][^'"]*['"]) of (.+?) is not there(?=, |$)/g, key: 'core.part.kept.missing', names: ['part', 'element'] },
+      { re: /(['"][^'"]*['"]) of (.+?) stands elsewhere(?=, |$)/g, key: 'core.part.kept.place', names: ['part', 'element'] },
+      { re: /(['"][^'"]*['"]) of (.+?) is of another type(?=, |$)/g, key: 'core.part.kept.type', names: ['part', 'element'] },
+      { re: /(['"][^'"]*['"]) of (.+?) has a shape of its own(?=, |$)/g, key: 'core.part.kept.shape', names: ['part', 'element'] },
+      { re: /(['"][^'"]*['"]) of (.+?) has something of its own(?=, |$)/g, key: 'core.part.kept.own', names: ['part', 'element'] },
       { re: /\(asked for\)/g, key: 'core.part.w.asked', names: [] },
       { re: /\(([^()]+) is no GlobalId\)/g, key: 'core.part.w.noguid', names: ['value'] },
       { re: /\(shared with (#\d+)\)/g, key: 'core.part.w.sharedguid', names: ['element'] },
