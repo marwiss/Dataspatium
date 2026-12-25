@@ -312,7 +312,7 @@
         const doc = open(now); if (!edits(doc.version)) throw new Error(t('xplan.err.version', { version: doc.version, versions: names.VERSIONS[0] + '–' + names.VERSIONS[names.VERSIONS.length - 1] }));
         const kind = String((c && c.do) || ''); let splices;
         if (kind === 'add' || kind === 'text') { const made = kind === 'add' ? addArea(doc, c) : addText(doc, c); ids.push(made.id); splices = made.splices; }
-        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind })); splices = fn(doc, c); }
+        else { const fn = DO[/** @type {'set'} */ (kind)]; if (!fn) throw new Error(t('xplan.err.do', { name: kind || '–', list: Object.keys(DO).concat('add', 'text').join(', ') })); splices = fn(doc, c); }
         if (!splices.length) continue; const r = docs.splice(now, splices); now = r.text; back.unshift(r.back);
       }
       return { text: now, back, ids };

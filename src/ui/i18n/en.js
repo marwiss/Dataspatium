@@ -7433,7 +7433,7 @@
     'xplan.err.notext': 'Write the text of the provision.',
     'xplan.err.link': 'Only an area and a written provision can be linked.',
     'xplan.err.remove': 'The app does not remove {cls}.',
-    'xplan.err.do': 'Unknown change: {name}.',
+    'xplan.err.do': 'Unknown change: {name}. Each change is an object whose do is one of {list}.',
     'xplan.err.changes': 'The changes must be a list in JSON with at least one change.',
     'xplan.err.same': 'Nothing is changed.',
     'xplan.err.unchanged': 'The plan is unchanged or not a German plan. Export the original instead.',

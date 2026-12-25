@@ -208,6 +208,14 @@
     assert.ok(bad.ok && bad.result.wrong === 3 && bad.result.steps.every((s) => s.error), JSON.stringify(bad.result).slice(0, 300));
     const json = await commands.run('check_model_changes', { dataset: model.id, steps: '{"tool": "create_wall"}', preview: null });
     assert.ok(!json.ok && json.error === t('commands.err.steps'), json.error);
+    // A storey the model does not have is told, with those it has; one an earlier step makes, a ref and building/storey are not.
+    const storeyed = await datasets.create({ name: 'Kommandoprov våningar', columns: ['id', 'kategori', 'vaning'].map((name) => ({ name, type: name === 'id' ? 'integer' : 'text' })), rows: [[1, 'byggdel', 'Plan 1'], [2, 'byggdel', 'Plan 2']], kind: 'model' });
+    created.push(storeyed.id);
+    const wallIn = (storey) => ({ tool: 'create_wall', arguments: { storey, start: [0, 0], end: [6, 0], thickness: 0.2, height: 2.7, name: null } });
+    const madeStep = { tool: 'create_storeys_and_grid', arguments: { storeys: [{ name: 'Vind', elevation: 5.4 }], grid: null } };
+    const triedIn = await commands.run('check_model_changes', { dataset: storeyed.id, steps: JSON.stringify([wallIn('Plan 7'), wallIn('Vind'), wallIn('plan 1'), wallIn('Hus A/Plan 2'), wallIn(null), madeStep, wallIn('Vind')]), preview: null });
+    assert.deepEqual(triedIn.result && triedIn.result.steps.map((s) => !!s.error), [true, true, false, false, false, false, false], JSON.stringify(triedIn.result || triedIn.error).slice(0, 700));
+    assert.ok(/Plan 7.*Plan 1, Plan 2/.test(triedIn.result.steps[0].error), triedIn.result.steps[0].error);
     const notModel = await commands.run('check_model_changes', { dataset: table.id, steps: STEPS, preview: null });
     assert.ok(!notModel.ok && notModel.error === t('commands.err.model', { name: table.name }), notModel.error);
     // A preview from outside never starts Python: the read says so (Python is not running in this test).

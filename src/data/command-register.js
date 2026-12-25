@@ -659,7 +659,7 @@
       "writes": false,
       "json": ["steps"],
       "summary": {"sv": "Prövar steg i en DXF-ritning utan att ändra den.", "en": "Tries steps in a DXF drawing without changing it."},
-      "description": "Checks steps as change_drawing would take them and tries them on the drawing's file, without keeping what they make: per step its description, or what is wrong with it. query_rows reads the drawing's objects.",
+      "description": "Checks steps as change_drawing would take them and tries them on the drawing's file, without keeping what they make: per step its description, or what is wrong with it. read_rows reads the drawing's objects.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; ids are the column id as it was before the first step"}}, "required": ["dataset", "steps"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}}, "required": ["steps", "wrong"], "additionalProperties": false},
       "example": {"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}
@@ -672,7 +672,7 @@
       "writes": true,
       "json": ["steps"],
       "summary": {"sv": "Ändrar en DXF-ritning med ett eller flera steg.", "en": "Changes a DXF drawing with one or more steps."},
-      "description": "Changes a DXF drawing's own file (list_operations with group drawing: move, copy, remove, layer, words, and new lines, polylines, circles and texts), with everything else in the file kept as it is. The steps are made together as one step that can be undone (undo), or nothing is changed. Lengths are in the drawing's units. The objects and their numbers (the column id) are read with query_rows; the numbers may change when the step is done.",
+      "description": "Changes a DXF drawing's own file (list_operations with group drawing: move, copy, remove, layer, words, and new lines, polylines, circles and texts), with everything else in the file kept as it is. The steps are made together as one step that can be undone (undo), or nothing is changed. Lengths are in the drawing's units. The objects and their numbers (the column id) are read with read_rows; the numbers may change when the step is done.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; ids are the column id as it was before the first step"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "objects": {"type": "integer", "description": "how many objects the drawing has now; the new are the last"}, "added": {"type": "integer"}}, "required": ["done", "steps"], "additionalProperties": false},
       "example": {"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"},

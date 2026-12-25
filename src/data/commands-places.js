@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The commands that read and change plans, map layers and DXF drawings (P-2785, B-404), on the pattern of the model's: one that reads
- * (query_plan, query_layer; a drawing's objects are rows and query_rows reads them), one that tries steps without changing anything
+ * (query_plan, query_layer; a drawing's objects are rows and read_rows reads them), one that tries steps without changing anything
  * (check_plan_changes, check_layer_changes, check_drawing_changes) and one that makes them one step of the dataset's log
  * (change_plan, change_layer, change_drawing). The tools of plans and layers are the AI panel's own (ai/plan-tools for a
  * comprehensive plan, ai/dp-tools for a detailed plan, ai/map-tools for a layer), so a command does what the panel's approved change
