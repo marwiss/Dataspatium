@@ -13025,6 +13025,7 @@
     'commands.err.missing': '{what}: {ref} finns inte.',
     'commands.err.noname': 'Namnet är tomt.',
     'commands.err.taken': 'Namnet {name} är upptaget. Välj ett annat.',
+    'commands.err.flow.changed': 'Flödet {name} har ändrats sedan det godkändes. Kör det igen, så visas stegen som de är nu.',
     'commands.err.flow.empty': 'Flödet behöver minst ett steg.',
     'commands.err.flow.kind': 'Steg {step}: {type} skrivs som ett kommando. Ett flöde byggs av {kinds}.',
     'commands.err.flow.args': 'Steg {step}, {name}: {detail}',

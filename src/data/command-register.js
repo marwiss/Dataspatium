@@ -597,7 +597,7 @@
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
-      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. Each step that changes something, sends or runs code asks the person when it runs.",
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. The person approves the flow once, with every step shown; a step that sends something out of the app, or changes something with arguments an earlier step fills in, asks when it runs, and in a flow made by create_flow every step that changes something does. A flow changed after the yes does not run.",
       "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
       "example": {"flow": "Månadsrapport"}
@@ -610,7 +610,7 @@
       "writes": true,
       "json": ["steps"],
       "summary": {"sv": "Kör steg en gång utan att spara dem som ett flöde.", "en": "Runs steps once without saving them as a flow."},
-      "description": "Runs a plan once without saving it: steps as flows store them (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text. Answers how each step went and the files it made. The person approves the whole plan once.",
+      "description": "Runs a plan once without saving it: steps as flows store them (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text. Answers how each step went and the files it made. The person approves the whole plan once; a step that sends something out of the app, or changes something with arguments an earlier step fills in, asks when it runs.",
       "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "what the plan is called"}, "steps": {"type": "string", "description": "the steps as a JSON array"}}, "required": ["name", "steps"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "stopped": {"type": ["string", "null"]}}, "required": ["ok", "steps", "files", "stopped"], "additionalProperties": false},
       "example": {"name": "Två läsningar", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]},

@@ -49,11 +49,29 @@
       const kept = await flows.get(flow.id); await flows.save(Object.assign({}, kept, { asks: undefined, description: 'ändrad' })); assert.ok((await flows.get(flow.id)).asks, 'saved again it still asks');
       const file = JSON.parse(flows.exportJson(await flows.get(flow.id))); assert.equal(file.asks, true); file.id = null; file.name = 'Frågeflödet från fil'; const copy = await flows.importJson(JSON.stringify(file)); made.push(copy.id); assert.ok(copy.asks, 'and from a file');
       assert.ok((await flows.blockers(await flows.get(flow.id))).includes(t('flows.block.asks')), 'it does not run at start'); seen.length = 0; const alone = await flows.run(await flows.get(flow.id), { unattended: true }); assert.ok(!alone.ok && !seen.length, 'unwatched nothing is asked and nothing is done');
-      // A flow of the person's own asks when somebody else starts it, also for the steps that are not written as commands.
       const own = await flows.save(Object.assign(flows.blank('Eget flöde'), { steps: [{ type: 'export', params: { datasetId: ds.id, format: 'csv' } }] })); made.push(own.id); seen.length = 0;
-      const byOther = await commands.run('run_flow', { flow: own.id }, { ai: true, approve: ask }); assert.ok(byOther.ok && byOther.result.ok, JSON.stringify(byOther)); assert.deepEqual(seen.map((x) => x[0]), ['run_flow', 'export_dataset']);
+      const byOther = await commands.run('run_flow', { flow: own.id }, { ai: true, approve: ask }); assert.ok(byOther.ok && byOther.result.ok, JSON.stringify(byOther)); assert.deepEqual(seen.map((x) => x[0]), ['run_flow'], 'the whole is approved once');
       seen.length = 0; assert.ok((await flows.run(await flows.get(own.id))).ok && !seen.length, 'the person who runs their own is not asked'); return `${yes.steps.length} steps`;
     } finally { flows.setApprover(was); for (const f of commands.files()) commands.take(f.name); for (const id of made) await flows.remove(id); await datasets.remove(ds.id); }
+  });
+
+  test('flows by command: the person\'s own flow, started by somebody else, is approved with every step shown (P-2807, F821 a)', async (assert) => {
+    const ds = await table('Flödesprov fyra'); const made = []; let seen = /** @type {any[]} */ ([]); let on = /** @type {(name: string) => any} */ (() => true); const ask = async (/** @type {any} */ cmd, /** @type {any} */ a) => { seen.push([cmd.name, (words.details(cmd.name, a) || []).map((r) => r.join(': ')).join('\n'), a]); return on(cmd.name); };
+    const other = { ai: true, approve: ask }; const save = async (/** @type {string} */ name, /** @type {any[]} */ steps) => { const f = await flows.save(Object.assign(flows.blank(name), { steps })); made.push(f.id); return f; }; const alone = t('flows.step.asks');
+    const rename = (/** @type {string} */ from, /** @type {string} */ to) => command('apply_operation', { dataset: ds.id, operation: 'rename_column', params: JSON.stringify({ column: from, name: to }) });
+    try {
+      const flow = await save('Mitt flöde', [rename('antal', 'n'), { type: 'export', params: { datasetId: ds.id, format: 'csv' } }, { type: 'if', params: { condition: '1 > 2' }, steps: [command('run_python', { code: 'print("dold kod")' })], otherwise: [] }]);
+      const ran = await commands.run('run_flow', { flow: 'Mitt flöde' }, other); assert.ok(ran.ok && ran.result.ok, JSON.stringify(ran)); assert.deepEqual(seen.map((x) => x[0]), ['run_flow']);
+      for (const part of ['Flödesprov fyra', 'antal', 'csv', 'dold kod']) assert.ok(seen[0][1].includes(part), part + ' is not shown in ' + seen[0][1]); assert.ok(!seen[0][1].includes(ds.id) && !seen[0][1].includes(alone), seen[0][1]);
+      // Changed between the yes and the run, the yes is for nothing.
+      on = async () => { const f = await flows.get(flow.id); f.steps[1].params.format = 'json'; await flows.save(f); return true; }; const changed = await commands.run('run_flow', { flow: flow.id }, other); assert.ok(!changed.ok && changed.refused && changed.error === t('commands.err.flow.changed', { name: 'Mitt flöde' }), JSON.stringify(changed)); on = () => true;
+      // What an earlier step fills in, and what goes out of the app, asks for itself, in a flow and in a plan.
+      const steps = [command('describe_dataset', { dataset: ds.id }, { id: 'd' }), command('create_document', { name: 'Fyllt {{d.name}}', body: 'x' }), command('cde_add_comment', { source: 'x', project: 'y', topic: 'z', comment: 'hej' })]; const filled = await save('Fyllda steg', steps); const no = (/** @type {string} */ name) => name === 'run_flow' || name === 'run_plan';
+      for (const [name, args] of /** @type {any[]} */ ([['run_flow', { flow: filled.id }], ['run_plan', { name: 'Plan', steps: JSON.stringify(steps) }]])) {
+        seen = []; on = no; const r = await commands.run(name, args, other); assert.ok(r.ok && !r.result.ok, JSON.stringify(r)); assert.deepEqual(seen.map((x) => x[0]), [name, 'create_document'], 'a no to it ends the run'); assert.equal(seen[1][2].name, 'Fyllt Flödesprov fyra', 'asked with what it became'); assert.equal(seen[0][1].split(alone).length, 3, seen[0][1]);
+      }
+      const sends = await save('Skickar', steps.slice(2)); seen = []; const out = await commands.run('run_flow', { flow: sends.id }, other); assert.ok(out.ok && !out.result.ok, JSON.stringify(out)); assert.deepEqual(seen.map((x) => x[0]), ['run_flow', 'cde_add_comment']); return 'shown';
+    } finally { for (const f of commands.files()) commands.take(f.name); for (const id of made) await flows.remove(id); await datasets.remove(ds.id); }
   });
 
   test('flows by command: an AI\'s flow never approves in a model, neither when it is made nor when the person runs it (P-2807)', async (assert) => {

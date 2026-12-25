@@ -23,7 +23,7 @@
       const named = await ask({ name_contains: 'ÄNDRING vån' }); assert.deepEqual(named.elements.map((/** @type {any} */ e) => e.guid), [wall[2]], JSON.stringify(named));
       const storey = walls.elements[0].storey; assert.equal((await ask({ ifc_class: 'IfcWall', storey: storey.toUpperCase() })).count, (await ask({ ifc_class: 'IfcWall', storey })).count);
       const no = await tool(id, 'query_elements', { storey: 'Plan 99' }); assert.ok(!no.ok && no.error.includes('Plan 99') && no.error.includes(storey), JSON.stringify(no)); const odd = await tool(id, 'query_elements', { ifc_class: 'IfcVägg' }); assert.ok(!odd.ok && /IfcVägg/.test(odd.error), JSON.stringify(odd));
-      assert.ok((await ask({ ifc_class: 'IfcOpeningElement' })).note, 'what the table lacks is said'); const typed = all.elements.find((/** @type {any} */ e) => e.type);
+      const openings = await ask({ ifc_class: 'IfcOpeningElement' }); assert.ok(openings.note || openings.count > 0, 'what the table lacks is said, or read by the core when Python runs'); const typed = all.elements.find((/** @type {any} */ e) => e.type);
       if (typed) { assert.ok((await ask({ type_name: typed.type.toUpperCase() })).count > 0); assert.equal((await tool(id, 'get_element', { guid: typed.guid })).result.type, typed.type); }
       return `${all.count} elements`;
     } finally { await datasets.remove(id); }

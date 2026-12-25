@@ -9684,6 +9684,7 @@
     'commands.err.missing': '{what}: {ref} does not exist.',
     'commands.err.noname': 'The name is empty.',
     'commands.err.taken': 'The name {name} is taken. Choose another.',
+    'commands.err.flow.changed': 'The flow {name} has changed since it was approved. Run it again, and the steps are shown as they are now.',
     'commands.err.flow.empty': 'The flow needs at least one step.',
     'commands.err.flow.kind': 'Step {step}: {type} is written as a command. A flow is built of {kinds}.',
     'commands.err.flow.args': 'Step {step}, {name}: {detail}',

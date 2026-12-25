@@ -2869,22 +2869,7 @@ def _ifc_placement_depth(e, most=32):
     return n
 
 
-def _ifc_shape_differs(base, cand, b, c):
-    """Whether a product's shape (its Representation and all under it, which the proposal's form leaves out) differs between
-    the base and the candidate: another representation, or one whose instances read otherwise in the file."""
-    rb = getattr(b, "Representation", None)
-    rc = getattr(c, "Representation", None)
-    if rb is None or rc is None:
-        return (rb is None) != (rc is None)
-    if rb.id() != rc.id():
-        return True
-    try:
-        return sorted(str(x) for x in base.traverse(rb)) != sorted(str(x) for x in cand.traverse(rc))
-    except Exception:
-        return False
-
-
-def _ifc_proposal_between(base, cand):
+def _ifc_proposal_between(base, cand, said):
     """The changes from a base version to a changed file of the same model (decision F123 a: a change made in the table or with
     Python, proposed as Dataregium's DataregiumIfcChangeSet), in the form of _ChangeSet.proposal: `changes` (at most
     _ChangeSet.MAX_PROPOSAL), `truncated`, `instances` and `unexpressed`.
@@ -2892,12 +2877,16 @@ def _ifc_proposal_between(base, cand):
     The candidate is written from the base, so the instances both have keep their STEP ids. The rooted entities that both files
     have with the same GlobalId, STEP id and class are compared with _Proposal: the products first, in the order of their placements
     (the spatial structure before what it contains), so that a placement others build on is named from the product that owns it,
-    then the relationships, property sets and types by id. What the form cannot say is counted in `unexpressed`: `created` and
+    then the relationships, property sets and types by id. `said` is the core's compare_versions of the two files, which says what was
+    added, what was removed and whose shape differs, so that a proposal counts what every other comparison does (P-2805). What the form cannot say is counted in `unexpressed`: `created` and
     `deleted` products (also a product whose STEP id or class changed under the same GlobalId), `relations` for the other rooted
     entities only one file has and the new members and properties _Proposal meets, and `geometry`, the products whose shape
     differs (the form leaves the Representation out)."""
     p = _Proposal(base, cand)
-    created = deleted = relations = geometry = 0
+    product = lambda model, side: {x["guid"] for x in said[side] if model.by_guid(x["guid"]).is_a("IfcProduct")}
+    created, deleted = len(product(cand, "added")), len(product(base, "removed"))
+    shaped = {x["guid"] for x in said["changed"] if any(a["path"] == "Representation" for a in x["attributes"])}
+    relations = geometry = 0
     pairs = []
     known = set()
     for b in base.by_type("IfcRoot"):
@@ -2911,33 +2900,39 @@ def _ifc_proposal_between(base, cand):
             c = None
         if c is not None and c.id() == b.id() and c.is_a() == b.is_a():
             pairs.append((b, c))
-        elif b.is_a("IfcProduct"):
-            deleted += 1
-            if c is not None:
-                created += 1
-        else:
+        elif not b.is_a("IfcProduct"):
             relations += 1
+        elif c is not None:  # the same GlobalId on another instance or class: the form names neither the old nor the new
+            deleted += 1
+            created += 1
     for c in cand.by_type("IfcRoot"):
         guid = _Proposal.guid_of(c)
-        if guid and guid not in known:
-            if c.is_a("IfcProduct"):
-                created += 1
-            else:
-                relations += 1
+        if guid and guid not in known and not c.is_a("IfcProduct"):
+            relations += 1
     order = lambda pair: (0, _ifc_placement_depth(pair[0]), pair[0].id()) if pair[0].is_a("IfcProduct") else (1, 0, pair[0].id())
     for b, c in sorted(pairs, key=order):
         p.diff(b, c)
-        if b.is_a("IfcProduct") and _ifc_shape_differs(base, cand, b, c):
+        if b.is_a("IfcProduct") and _Proposal.guid_of(b) in shaped:
             geometry += 1
     most = _ChangeSet.MAX_PROPOSAL
     return {"changes": p.changes[:most], "truncated": len(p.changes) > most, "instances": len(p.instances),
             "unexpressed": {"created": created, "deleted": deleted, "relations": relations + p.unexpressed, "geometry": geometry}}
 
 
+def _ifc_compared(a, b, **given):
+    """The core's compare_versions on two IFC files. Since 0.9.1 IfcOpenShell calls get_local_placement get_placement, which the comparison of
+    core 1.146.0 does not know: it then left out every element's placement, shape, property sets and storey without a word."""
+    import ifcopenshell.util.placement as up
+    if not hasattr(up, "get_local_placement"):
+        up.get_local_placement = up.get_placement
+    return compare_versions(a, b, **given)
+
+
 def _ifc_proposal_files(base_path, model_path):
     """_ifc_proposal_between on two IFC files, for the app (data/python-bridge runIfcProposal): the base version as the server
     keeps it and the model's current file. Nothing is written; returns the JSON text."""
-    return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path)), ensure_ascii=False, default=str)
+    said = _ifc_compared(base_path, model_path, entries=10 ** 9)
+    return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path), said), ensure_ascii=False, default=str)
 
 
 def _ifc_global_new(base, model):
@@ -6314,7 +6309,7 @@ def _ifc_read_files(name, in_files, args):
     command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
     given = {k: v for k, v in args.items() if v is not None}
     if name == "compare_versions":
-        out = compare_versions(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
+        out = _ifc_compared(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
     else:
         out = _CORE_READS[name](_ifc_given_model(in_files[0], in_files[0] + ".ifc")[1], **given)
     return json.dumps(out, ensure_ascii=False, default=str)
