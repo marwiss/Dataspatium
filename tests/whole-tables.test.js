@@ -138,7 +138,7 @@
       fails = true; const bad = await during(() => anew().catch((/** @type {any} */ err) => err.message)); assert.deepEqual([bad.out, bad.met], ['avbrutet', [3002]]); fails = false;
       assert.equal((await engine.exec("select count(*) from temp.sqlite_master where name like '\\_ny%' escape '\\'"))[0].values[0][0], 0, 'nothing left of what failed');
       const good = await during(anew); assert.ok(good.met[0] === 3002 && good.met.every((n) => n === 3002 || n === 5003), JSON.stringify(good.met)); assert.equal(await look(), 5003);
-      assert.deepEqual([(await datasets.get(id)).source, (await engine.exec('select count(*) from _columns'))[0].values[0][0]], [{ kind: 'api' }, 3]);
+      assert.deepEqual([JSON.parse((await engine.exec("select value from _meta where key = 'source'"))[0].values[0][0]), (await engine.exec('select count(*) from _columns'))[0].values[0][0]], [{ kind: 'api' }, 3]);
       const other = await during(() => datasets.appendRows(id, { columns: ['a', 'b', 'c'], rows: rows(20, 3) }, { mode: 'replace' })); assert.ok(other.met[0] === 5003 && other.met.every((n) => n === 5003 || n === 2003), JSON.stringify(other.met)); assert.equal(await look(), 2003);
       await datasets.appendRows(id, { columns: ['a', 'b', 'c'], rows: rows(5, 3) }, {}); assert.equal(await look(), 2503, 'added after them');
     } finally { engine.insertRows = real; await datasets.remove(id, { permanent: true }).catch(() => {}); }

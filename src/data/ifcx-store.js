@@ -306,25 +306,27 @@
       const old = new Map((await rows(`select id, kalla, mal, typ, egenskaper from _edges where kalla in ${among(redo)}`)).map((r) => [r[0], r])); const now = new Map(made.edges.map((r) => [r[0], r]));
       const alike = (a, b) => !!a && !!b && a.every((v, i) => v === b[i]);
       const away = Array.from(old.values()).filter((r) => !alike(r, now.get(r[0]))); const fresh = made.edges.filter((r) => !alike(r, old.get(r[0])));
-      if (away.length) await engine.run(`delete from _edges where id in ${among(away.map((r) => r[0]))}`);
-      if (fresh.length) await engine.insertRows('_edges', graph.EDGE_COLUMNS, fresh);
+      // The edges in one message to the engine, and the nodes, whose names are read from the edges, in another: neither is seen half changed (P-2620).
+      const put = (/** @type {string} */ table, /** @type {string[]} */ names, /** @type {any[][]} */ list) => list.map((row) => ({ sql: `insert into ${table} (${names.map((x) => `"${x}"`).join(', ')}) values (${names.map(() => '?').join(', ')})`, params: row }));
+      const swap = async (/** @type {any[]} */ list) => { if (list.length) { engine.epoch++; await engine.execMany(list); } };
+      await swap((away.length ? [`delete from _edges where id in ${among(away.map((r) => r[0]))}`] : []).concat(/** @type {any[]} */ (put('_edges', graph.EDGE_COLUMNS, fresh))));
       // The nodes that are looked at: these, and what they are or were joined with. What is said again changes which name comes first.
       const again = new Set(touched.filter((r) => r[1] === 'children').map((r) => JSON.stringify([r[0], r[2]])));
       const look = new Set(redo); for (const r of away.concat(fresh, made.edges.filter((e) => e[3] === 'CHILD' && again.has(JSON.stringify([e[1], JSON.parse(e[4]).name]))))) if (r[3] !== 'REF') look.add(r[2]);
       const beside = await objectsAmong(engine, Array.from(look).filter((p) => !redo.has(p)), n);
       const nodes = new Map(made.nodes.filter((r) => redo.has(r[0])).map((r) => [r[0], r])); const had = new Map((await rows(`select id, etikett, namn, egenskaper, rowid from data where id in ${among(look)}`)).map((r) => [r[0], r]));
       const called = await callings(engine, look); const hung = new Set((await rows(`select distinct mal from _edges where typ in ('CHILD', 'INHERITS') and mal in ${among(look)}`)).map((r) => r[0]));
-      const gone = []; const come = []; const meshes = (r) => (r && r[3] && Object.prototype.hasOwnProperty.call(JSON.parse(r[3]), MESH) ? 1 : 0); let shapes = facts.shapes;
+      const gone = []; const come = []; const other = /** @type {any[]} */ ([]); const meshes = (r) => (r && r[3] && Object.prototype.hasOwnProperty.call(JSON.parse(r[3]), MESH) ? 1 : 0); let shapes = facts.shapes;
       for (const p of look) {
         const before = had.get(p); let row = null; const name = called.get(p) || p;
         if (there.has(p)) { const r = nodes.get(p); row = [p, r[1], r[2] === null ? name : r[2], r[3]]; } else if (beside.has(p) && before) {
           const own = before[3] ? JSON.parse(before[3])[NAME] : null; row = [p, before[1], typeof own === 'string' && own ? own : name, before[3]];
         } else if (hung.has(p)) row = [p, null, name, STUB];
         if (redo.has(p)) shapes += (there.has(p) ? meshes(row) : 0) - (was.has(p) || (!said.has(p) && there.has(p)) ? meshes(before) : 0);
-        if (!row) { if (before) gone.push(before[4]); } else if (!before) come.push(row); else if (!alike(row, before)) await engine.run('update data set etikett = ?, namn = ?, egenskaper = ? where rowid = ?', [row[1], row[2], row[3], before[4]]);
+        if (!row) { if (before) gone.push(before[4]); } else if (!before) come.push(row); else if (!alike(row, before)) other.push({ sql: 'update data set etikett = ?, namn = ?, egenskaper = ? where rowid = ?', params: [row[1], row[2], row[3], before[4]] });
       }
-      if (gone.length) await engine.run(`delete from data where rowid in (${gone.join(', ')})`);
-      if (come.length) await datasets.appendImportRows(handle, come);
+      if (gone.length) other.push(`delete from data where rowid in (${gone.join(', ')})`);
+      await swap(other.concat(put('data', handle.columns.map((/** @type {any} */ c) => c.name), come)));
       const [[nodeCount, edgeCount, more]] = await rows(`select (select count(*) from data), (select count(*) from _edges), (select count(*) from _opinions where rowid > ${since.row} and part <> '')`);
       const apart = async (when) => (await against(engine, `${ON} and o.change <= ${when} and o.path in ${among(said)}`)).length;
       const next = {
