@@ -41,6 +41,8 @@ WORDS = {
                first="Dátur, ætlanir og bygningsmodell", second="í kaganum hjá tær", small="Eingin innlegging. Bind í ein ambætara, um tú vilt samstarva."),
     "kl": dict(label="Dataspatium. Paasissutissat, pilersaarutit illullu ilusiliaat browserimi.",
                first="Paasissutissat, pilersaarutit", second="illullu ilusiliaat browserinni", small="Ikkussisoqassanngilaq. Suleqateqarusukkuit serverimut atassusiigit."),
+    "de": dict(label="Dataspatium. Daten, Pläne und Gebäudemodelle im Browser. Eine Tabelle, eine Plankarte und ein Haus liegen als drei Blätter übereinander.",
+               first="Daten, Pläne und Gebäudemodelle", second="in Ihrem Webbrowser", small="Keine Installation. Mit einem Server verbinden, um zusammenzuarbeiten."),
 }
 FONT = "Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif"
 SCALE, CX, CY = 14.2, 1040, 312
