@@ -16,6 +16,8 @@
   const run = async (assert, name, args) => { const got = await commands.run(name, args, yes); assert.ok(got.ok, name + ': ' + got.error); return got.result; };
   const refused = async (assert, name, args, text) => { const bad = await commands.run(name, args, yes); assert.ok(!bad.ok && bad.error === text, JSON.stringify([bad, text])); };
 
+  /** A sheet's settings are kept beside the model, so its time of saving moves as when the form saves them; the file and the tables do not. */
+  const sha = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))).join();
   test('commands-sheets: every setting is told in both languages, and what is not taken is found', async (assert) => {
     const all = (await run(assert, 'list_sheet_settings', {})).settings; assert.equal(all.length, Object.keys(settings.SETTINGS).length);
     for (const x of all) assert.ok(x.about && !x.about.startsWith('sheetset.') && x.value, JSON.stringify(x));
@@ -30,7 +32,7 @@
   });
 
   test('commands-sheets: a sheet is added, changed and taken away, an open form follows, and the model stays as it is', async (assert) => {
-    const m = await model('Ritbladshuset'); await datasets.flushSaves(); const was = await datasets.version(m.id);
+    const m = await model('Ritbladshuset'); const file = async () => sha((await D.require('data/model').original(m.id)).bytes); const was = [await file(), datasets.contentMarker(m.id)];
     const first = await run(assert, 'list_sheets', { dataset: m.id }); assert.equal(first.defined, false); assert.ok(first.sheets.length >= 7 && first.storeys.length, JSON.stringify(first.storeys)); const storey = first.storeys[0]; const n = first.sheets.length;
     const no = await commands.run('add_sheet', { dataset: m.id, settings: { kind: 'plan', storey } }); assert.ok(!no.ok && no.refused, 'never without the person');
     const own = { kind: 'plan', storey: storey.toUpperCase(), name: 'Bygglovsplan', paper: 'A2', scale: 50, text: 3.5, notes: [{ text: 'Ny dörr', at: [1, 2], to: [2, 0.2] }], signs: [{ kind: 'level', points: [[1, 1]], text: '+0,00' }], tags: [{ cls: 'IFCWALL', paths: ['Name'] }], styles: 'app', legend: true };
@@ -55,7 +57,7 @@
       assert.ok(Array.from(form.side.querySelectorAll('option')).some((o) => /Ändrad utifrån/.test(o.textContent || '')) || form.side.innerHTML.includes('Ändrad utifrån'), 'the form has the changed sheet ' + !!scale());
     } finally { form.dispose(); }
     const gone = await run(assert, 'delete_sheet', { dataset: m.id, sheet: 1 }); assert.deepEqual([gone.deleted.name, gone.sheets], ['Ändrad utifrån', n]);
-    await datasets.flushSaves(); assert.equal(await datasets.version(m.id), was, 'the model itself is not changed');
+    assert.deepEqual([await file(), datasets.contentMarker(m.id)], was, 'the model itself is not changed');
     return 'ok';
   }, 120000);
 
