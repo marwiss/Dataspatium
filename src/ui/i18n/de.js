@@ -30911,7 +30911,6 @@
     'map.basemap.topo-de': 'Karte – Deutschland (basemap.de)',
     'map.basemap.topo-de-grey': 'Karte, grau – Deutschland (basemap.de)',
     'map.basemap.topo-he-parcels': 'Liegenschaftskarte – Hessen (ab größerer Zoomstufe)',
-=======
     'germany.run': 'Prüfen',
     'germany.status.ok': 'Erfüllt',
     'germany.nothing': '–',
@@ -30919,16 +30918,11 @@
     'germany.facade.has': 'Hat {distance}.',
     'germany.m.terrain': 'Gelände',
     'germany.assume.ground.lowest': 'Weder das Modell noch der Arbeitsbereich hat hier ein Gelände, daher steht der tiefste Punkt des Gebäudes für das Gelände.',
->>>>>>> 67d4d9409
     'export.format.plan-original.gml': 'Die Originaldatei, unverändert (XPlanGML)',
     'export.format.plan-original.archive': 'Das Originalarchiv, unverändert (XPlanArchiv)',
     'export.named.plan-original': 'Original',
     'export.original.note': 'Die Datei ist das Original, {name}, Byte für Byte wie eingelesen. In der App vorgenommene Änderungen sind nicht enthalten.',
     'export.personal.asis': 'Die Datei wird genau so weitergegeben, wie sie kam. Die App hat darin nicht nach personenbezogenen Daten gesucht und kann darin nichts ersetzen.',
     'plan.xplanarchive.left.whole': 'Das Archiv ist größer als 100 MB und wurde nicht als Ganzes gespeichert; der Plan und die Anlagen wurden einzeln gespeichert',
-=========
->>>>>>>>> Temporary merge branch 2
-=======
->>>>>>> 67d4d9409
   }));
 })();
