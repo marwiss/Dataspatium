@@ -430,6 +430,8 @@
             approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options),
             log: (text, kind) => this.log(text, kind),
           });
+          // The app's commands from the person's Python and R (dm_run): the same approval.
+          D.groups.whenLoaded('engines', () => this.wireCode());
           this.follow((fn) => remote.subscribe(fn), (s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-tb-remote-off', !s.connected); this.setNotice('remote', s.on ? 1 : 0); });
           const showWatches = async () => {
             const n = (await watches.pending()).length;
@@ -510,6 +512,12 @@
           this.log(t('shell.run.done', out), out.failed || out.errors ? 'error' : 'ok');
           return out;
         }
+        /** dm_run in the person's code asks with the app's own dialog; the engines' group is in when this runs. */
+        async wireCode() {
+          const calls = await D.ensure(['engines'], () => D.require('data/code-commands'));
+          calls.setAsker({ approve: (cmd, args, options) => D.require('ui/approve').approve(cmd, args, options), log: (text, kind) => this.log(text, kind) });
+        }
+
         /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their activity row. */
         wireFlows() {
           const flows = D.require('data/flows');

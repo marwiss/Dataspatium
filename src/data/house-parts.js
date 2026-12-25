@@ -7,7 +7,8 @@
  * - A roof joins the houses only when it covers a good share of each (COVERS): two eaves that meet leave them two.
  * - A group is a house when it has a wall, is HIGH tall and WIDE wide; a fence, a post or a tree is none. What stands within a house's
  *   outer lines belongs to it.
- * Houses built against each other, or closer than the grid tells apart, are one.
+ * Houses built against each other, or closer than the grid tells apart, are one. Where one house may be several it is told (`may`): when the ground
+ * is not known and there are more of them a storey up ('below': a garage may join them), and when a finer grid has more of them, or cannot be had ('close').
  */
 (function () {
   'use strict';
@@ -15,6 +16,10 @@
   D.define('data/house-parts', [], () => {
     /** The grid's cell in metres, at most CELLS of them; over COARSE the houses cannot be told apart. */
     const CELL = 0.25; const CELLS = 1e6; const COARSE = 1;
+    /** The finer grid that tells whether houses counted as one stand close, and the coarsest it may be to tell it. */
+    const FINE = 0.05; const FINE_CELLS = 4e6; const FINE_MOST = CELL / 2;
+    /** A storey over the lowest wall's foot, where a garage under the houses is left behind. */
+    const STOREY = 3.2;
     /** Metres over the ground up to which a part's top is still in the ground. */
     const PLATE = 0.3;
     const HIGH = 2; const WIDE = 2; const COVERS = 0.25;
@@ -23,9 +28,21 @@
     /**
      * @param {Array<{tris: number[], roof: boolean, kind: string}>} parts data/plan-meter partsOf's, in the model's metres
      * @param {{ground?: number|null, turn?: (() => Promise<any>)|null}} [o] `ground` the ground's height in the model's heights, else the lowest wall's foot
-     * @returns {Promise<{houses: any[][]|null}>} the parts of each house, from west to east; null when the model is too wide to tell its houses apart
+     * @returns {Promise<{houses: any[][]|null, may: string[], apart: number}>} the parts of each house, from west to east; null when the model is too wide to tell its
+     *   houses apart; `may` why one of them may be several; `apart` the metres under which two houses are one
      */
     async function split(parts, o = {}) {
+      const got = await groups(parts, o); if (!got.houses || !got.houses.length) return { houses: got.houses, may: [], apart: 0 };
+      const may = []; const more = (/** @type {any} */ x) => !!x.houses && x.houses.length > /** @type {any[]} */ (got.houses).length;
+      if (!got.known && more(await groups(parts, Object.assign({}, o, { ground: got.ground + STOREY, sure: true })))) may.push('below');
+      const fine = await groups(parts, Object.assign({}, o, { cell: FINE, cells: FINE_CELLS })); if (fine.cell > FINE_MOST || more(fine)) may.push('close');
+      return { houses: got.houses, may, apart: Math.round(got.cell * 20) / 10 };
+    }
+    /**
+     * @param {Array<{tris: number[], roof: boolean, kind: string}>} parts @param {{ground?: number|null, sure?: boolean, cell?: number, cells?: number, turn?: (() => Promise<any>)|null}} o
+     * @returns {Promise<{houses: any[][]|null, known: boolean, ground: number, cell: number}>} `known`: the ground given was used
+     */
+    async function groups(parts, o) {
       let since = performance.now(); const breathe = async () => { if (o.turn && performance.now() - since > 16) { await o.turn(); since = performance.now(); } };
       const boxes = [];
       for (const p of parts) {
@@ -33,12 +50,12 @@
         for (let i = 0; i + 2 < p.tris.length; i += 3) for (let a = 0; a < 3; a++) { const v = p.tris[i + a]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v; }
         boxes.push(b);
       }
-      const walls = parts.map((p, i) => WALL.test(String(p.kind || '')) && boxes[i][3] >= boxes[i][0]); if (!walls.includes(true)) return { houses: [] };
+      const walls = parts.map((p, i) => WALL.test(String(p.kind || '')) && boxes[i][3] >= boxes[i][0]); if (!walls.includes(true)) return { houses: [], known: false, ground: 0, cell: 0 };
       const foot = Math.min(...boxes.filter((_b, i) => walls[i]).map((b) => b[2]));
-      const ground = o.ground === null || o.ground === undefined || !Number.isFinite(o.ground) || !boxes.some((b, i) => walls[i] && b[5] > /** @type {number} */ (o.ground) + HIGH) ? foot : o.ground;
-      const stands = boxes.map((b) => b[3] >= b[0] && b[5] > ground + PLATE); const used = boxes.filter((_b, i) => stands[i]); if (!used.length) return { houses: [] };
+      const known = o.ground !== null && o.ground !== undefined && Number.isFinite(o.ground) && (!!o.sure || boxes.some((b, i) => walls[i] && b[5] > /** @type {number} */ (o.ground) + HIGH)); const ground = known ? /** @type {number} */ (o.ground) : foot;
+      const stands = boxes.map((b) => b[3] >= b[0] && b[5] > ground + PLATE); const used = boxes.filter((_b, i) => stands[i]); if (!used.length) return { houses: [], known, ground, cell: 0 };
       const x0 = Math.min(...used.map((b) => b[0])); const y0 = Math.min(...used.map((b) => b[1])); const w = Math.max(...used.map((b) => b[3])) - x0; const d = Math.max(...used.map((b) => b[4])) - y0;
-      const s = Math.max(CELL, Math.sqrt(w * d / CELLS)); if (s > COARSE) return { houses: null };
+      const s = Math.max(o.cell || CELL, Math.sqrt(w * d / (o.cells || CELLS))); if (s > COARSE) return { houses: null, known, ground, cell: s };
       const nx = Math.floor(w / s) + 1; const ny = Math.floor(d / s) + 1;
       const up = parts.map((_p, i) => i); const root = (/** @type {number} */ i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
       const own = new Int32Array(nx * ny).fill(-1);
@@ -80,7 +97,7 @@
       let list = housesNow().sort((a, b) => flat(b.box) - flat(a.box));
       // A courtyard's pavilion, or a wall that stands free indoors, lies within the house round it.
       const kept = /** @type {typeof list} */ ([]); for (const g of list) if (!kept.some((x) => shared(x.box, g.box) >= 0.99 * flat(g.box))) kept.push(g);
-      list = kept.sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1]); if (list.length < 2) return { houses: list.length ? [parts.slice()] : [] };
+      list = kept.sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1]); if (list.length < 2) return { houses: list.length ? [parts.slice()] : [], known, ground, cell: s };
       const out = list.map(() => /** @type {any[]} */ ([]));
       parts.forEach((p, i) => {
         if (!(boxes[i][3] >= boxes[i][0])) return;
@@ -90,7 +107,7 @@
           if (at >= 0 && !p.roof && list.filter((g) => shared(boxes[i], g.box) > COVERS * flat(g.box)).length > 1) at = -1; }
         if (at >= 0) out[at].push(p);
       });
-      return { houses: out };
+      return { houses: out, known, ground, cell: s };
     }
     return { split };
   });

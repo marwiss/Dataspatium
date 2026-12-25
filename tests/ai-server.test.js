@@ -108,7 +108,7 @@
     const aiServer = D.require('ui/bearbeta/ai-server');
     const asked = [];
     const say = (name, input) => ({ type: 'tool_use', name, input });
-    let plan = [say('server_ifc_open', { document_id: 'd-1', version_index: null }), say('server_ifc_edit', { copy_id: 'c-1', ops: [{ tool: 'set_approval', name: 'Etapp 1', given_by: 'Bygg AB', given_by_person: { family_name: 'Testsson' } }] }), say('server_ifc_summary', { copy_id: 'c-1' })];
+    let plan = [say('server_ifc_open', { document_id: 'd-1', version_index: null }), say('server_ifc_edit', { copy_id: 'c-1', ops: [{ tool: 'assign_actor', ids: [7], organization: 'Bygg AB', role: 'CONTRACTOR', person: { family_name: 'Testsson' } }] }), say('server_ifc_summary', { copy_id: 'c-1' })];
     let turn = 0;
     D.net.virtual('tests/ai-server-llm/', (url, init) => {
       asked.push(JSON.parse(init.body)); const next = plan[turn++];
@@ -126,9 +126,12 @@
       const out = await agent.ask({ provider, datasetId: 'none', question: 'Hur många väggar?', server: await side.forRun({ changing: false, provider }) });
       assert.equal(out.steps[0].error && /no such tool|unknown/i.test(out.steps[0].error) ? 'refused' : 'ran', 'refused', 'a reading question has no working copy');
       turn = 0; asked.length = 0;
+      const kit = await side.forRun({ changing: true, provider }); const sentBefore = seen.mcp.length;
+      const approving = await kit.call('server_ifc_edit', { copy_id: 'c-1', ops: [{ tool: 'set_approval', name: 'Etapp 1', ids: [7] }] });
+      assert.ok(approving.error === D.require('ai/person-only').SAID && seen.mcp.length === sentBefore, 'approving is the person\'s, on the server\'s copy too');
       const changeset = D.require('ai/write-tools').create('none');
       const run = await agent.ask({ provider, datasetId: 'none', question: 'Ändra', changeset, server: await side.forRun({ changing: true, provider }) });
-      const calls = JSON.stringify(seen.mcp); assert.ok(calls.includes('Bygg AB') && !/Testsson|by_person/.test(calls), 'the organisation goes to the server, a person\'s name never (P-1900): ' + calls.slice(-600));
+      const calls = JSON.stringify(seen.mcp); assert.ok(calls.includes('Bygg AB') && !/Testsson|"person"/.test(calls), 'the organisation goes to the server, a person\'s name never (P-1900): ' + calls.slice(-600));
       assert.ok(asked[0].tools.some((x) => x.name === 'server_ifc_edit') && asked[0].tools.some((x) => x.name === 'create_wall'), 'beside the app\'s own');
       assert.ok(/server_ifc_open/.test(JSON.stringify(asked[0].system)), 'the guide goes along');
       assert.ok(/\[data from the server\]/.test(JSON.stringify(asked[1].messages)), 'marked as data');

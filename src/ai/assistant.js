@@ -56,15 +56,26 @@
       const clipped = text.length > MAX_RESULT_CHARS;
       return `[data from the app${clipped ? ', cut' : ''}] ` + (clipped ? text.slice(0, MAX_RESULT_CHARS) : text);
     }
-    /** The steps of a proposed plan, as flows store them; what does not read is an answer the AI can mend. */
-    function planSteps(text) {
+    /**
+     * The steps of a proposed plan, as flows store them; what does not read is an answer the AI can mend. The person runs it as their
+     * own, so what an AI may not do in a model is refused here, and a change of a model stands written out, not filled in on the way.
+     */
+    async function planSteps(text) {
       let steps;
       try { steps = JSON.parse(String(text)); } catch (_e) { return { error: 'steps is not a JSON array' }; }
       if (!Array.isArray(steps) || !steps.length) return { error: 'steps must be a non-empty JSON array' };
-      const unknown = [];
-      const walk = (list) => { for (const s of list || []) { if (!s || !flows.STEP_TYPES.includes(s.type)) unknown.push(s && s.type); else if (s.type === 'command' && !commands.get(s.params && s.params.command)) unknown.push('command ' + (s.params && s.params.command)); else if (s.type === 'command' && s.params.args && typeof s.params.args === 'object') s.params.args = commands.laid(s.params.command, s.params.args); for (const b of ['steps', 'otherwise']) if (Array.isArray(s && s[b])) walk(s[b]); } };
+      const unknown = []; /** @type {any[]} */ const asked = [];
+      const walk = (list) => { for (const s of list || []) { if (!s || !flows.STEP_TYPES.includes(s.type)) unknown.push(s && s.type); else if (s.type === 'command' && !commands.get(s.params && s.params.command)) unknown.push('command ' + (s.params && s.params.command)); else if (s.type === 'command') { asked.push(s.params); if (s.params.args && typeof s.params.args === 'object') s.params.args = commands.laid(s.params.command, s.params.args); } for (const b of ['steps', 'otherwise']) if (Array.isArray(s && s[b])) walk(s[b]); } };
       walk(steps);
       if (unknown.length) return { error: 'unknown steps: ' + unknown.slice(0, 5).join(', ') };
+      for (const p of asked) {
+        let args = p.args; if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_e) { return { error: 'args of ' + p.command + ' is not a JSON object' }; } }
+        const { name, args: given } = commands.resolve(p.command, args || {});
+        const model = name === 'change_model' ? given.steps : name === 'apply_operation' && /changeset|\{\{/.test(String(given.operation)) ? String(given.operation) + given.params : '';
+        if (/\{\{/.test(typeof model === 'string' ? model : JSON.stringify(model))) return { error: 'the steps on a model must be written out in a plan, without {{…}}' };
+        const persons = await commands.personsPart(name, given);
+        if (persons) return { error: persons };
+      }
       return { steps };
     }
 
@@ -106,13 +117,13 @@
               result = got ? { answer: got.answer, index: got.index, own_text: !!got.free } : { error: 'the person closed the question without answering' };
               steps.push({ command: call.name, args: a, ok: !!got, error: got ? null : result.error, writes: false, ms: Math.round(performance.now() - t0) });
             } else if (call.name === PLAN_TOOL.name) {
-              const p = planSteps(call.args && call.args.steps);
+              const p = await planSteps(call.args && call.args.steps);
               if (p.error) result = { error: p.error };
               else { plan = flows.blank(String((call.args && call.args.name) || '')); plan.steps = p.steps; emit({ type: 'plan', plan }); result = { shown: true, note: 'the person decides whether to save or run it' }; }
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });
             } else {
               const cmd = commands.get(call.name);
-              const out = await commands.run(call.name, call.args, { approve: input.approve, signal });
+              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true });
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
               steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
             }
@@ -180,6 +191,6 @@
     function historyOf(exchanges) {
       return (exchanges || []).slice(-MEMORY_TURNS).flatMap((ex) => [{ role: 'user', content: String(ex.task) }, { role: 'assistant', content: [{ type: 'text', text: String(ex.answer) }] }]);
     }
-    return { run, toFlow, recall, remember, forget, historyOf, system, ASK_TOOL, PLAN_TOOL, MAX_RESULT_CHARS, MEMORY_KIND };
+    return { run, planSteps, toFlow, recall, remember, forget, historyOf, system, ASK_TOOL, PLAN_TOOL, MAX_RESULT_CHARS, MEMORY_KIND };
   });
 })();

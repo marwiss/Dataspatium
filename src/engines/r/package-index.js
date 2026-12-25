@@ -77,7 +77,7 @@
     }
 
     /** Our own helpers that need a package the code does not name: a graph's properties are JSON. */
-    const IMPLIED = [[/\bdm_read_(?:edges|nodes)\b/, 'jsonlite']];
+    const IMPLIED = [[/\bdm_(?:read_(?:edges|nodes)|run|commands|help)\b/, 'jsonlite']];
     /** Package names referenced in R code: library(x), require(x), requireNamespace("x"), x::f, webr::install("x"). */
     function referenced(code) {
       const found = new Set();

@@ -244,6 +244,17 @@
     return until(async () => ((await datasets.list()).find((d) => d.id === made[0].id) || {}).name === 'Namnprov två', 5000, 'the new name');
   }), 40000);
 
+  test('seen in the app: a note beside a tool\'s step and its error has a row of its own, and the line stays low', async (assert) => {
+    const line = document.createElement('div'); line.style.cssText = 'position:fixed; left:0; top:0; width:760px;'; const hint = document.createElement('div'); hint.className = 'dm-model-hint'; line.append(hint); document.body.append(line);
+    const say = (/** @type {string} */ cls, /** @type {string} */ text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; hint.append(el); return el; };
+    try {
+      say('dm-model-hint-tool', 'Vägmarkering'); say('dm-model-hint-step', 'Klicka på väglinjen där markeringen börjar.'); const note = say('dm-help', 'Ett av de markerade elementen kan inte bära en markering och räknas inte med.');
+      say('dm-error', 'Markera först det som markeringen ska ligga på, till exempel vägens slitlager.');
+      assert.ok(hint.getBoundingClientRect().height < 90, 'height ' + hint.getBoundingClientRect().height); assert.ok(note.getBoundingClientRect().width > 200, 'the note is read: ' + note.getBoundingClientRect().width);
+      return hint.getBoundingClientRect().height;
+    } finally { line.remove(); }
+  });
+
   test('seen in the app: a web address refused in Inhämta has the way to allow the internet beside the error, and asks again there', async (assert) => {
     const consent = D.require('platform/consent'); const before = await D.require('tests/harness').consentKept('url'); let asked = 0;
     // The test page's own yes to everything (tests/setup.js) lies above the kept answers.

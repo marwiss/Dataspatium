@@ -99,7 +99,12 @@
       const id4 = srv.enqueue('run_plan', { name: 'Fel', steps: JSON.stringify([{ type: 'format_disk', params: {} }]) });
       const r4 = await waitFor(() => srv.done(id4), 8000, 'the bad plan answered');
       assert.equal(r4.ok, false); assert.equal(r4.error, t('flows.err.step.type', { type: 'format_disk' }));
-      assert.equal(remote.status().count, 4, 'four commands counted');
+      // An AI over MCP comes this way too: approving in a model is refused before the person is asked (ai/person-only).
+      const askedBefore = asked.length;
+      const id5 = srv.enqueue('model.set_approval', { dataset: meta.id, name: 'Etapp 1', status: 'Approved', ids: [1] });
+      const r5 = await waitFor(() => srv.done(id5), 15000, 'the approval answered');
+      assert.ok(!r5.ok && r5.error === t('commands.err.person') && asked.length === askedBefore, r5.error);
+      assert.equal(remote.status().count, 5, 'five commands counted');
       // Off: the polling stops, and what is queued afterwards stays in the queue.
       await remote.setOn(false);
       assert.equal(remote.status().on, false);

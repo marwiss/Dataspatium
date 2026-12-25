@@ -45,7 +45,7 @@
       const typed = form.title.querySelector('input'); typed.value = 'Kanal'; typed.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise((resolve) => { setTimeout(resolve, 20); }); assert.ok(!host.querySelector('[data-issue-left="title"]'), 'and goes from the list as it is written (G416)'); form.title.value = '';
       // In a dialog the answer below the fold is brought into view by the press that gave it.
-      const said = document.createElement('p'); said.setAttribute('role', 'alert'); const tall = document.createElement('div'); tall.style.height = '3000px'; const long = document.createElement('div'); long.append(tall, said);
+      const said = document.createElement('p'); said.setAttribute('role', 'alert'); const tall = document.createElement('div'); tall.style.height = '3000px'; const stood = document.createElement('p'); stood.className = 'dm-error'; stood.textContent = 'Ingen BCF-fil.'; const long = document.createElement('div'); long.append(stood, tall, said);
       const asked = D.require('ui/overlays').dialog.open({ title: 'Lång', body: long, actions: [{ label: 'Spara', value: true, primary: true, attrs: { 'data-long-save': '' }, check: () => { said.textContent = 'Skriv en rubrik.'; return false; } }] });
       const save = /** @type {any} */ (document.querySelector('dialog[open] [data-long-save]')); (save.querySelector('button') || save).click();
       const dlg = said.closest('dialog'); const seen = said.getBoundingClientRect(); assert.ok(dlg && seen.top >= dlg.getBoundingClientRect().top && seen.bottom <= window.innerHeight, 'in view: ' + seen.top);

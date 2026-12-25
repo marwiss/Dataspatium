@@ -42,7 +42,7 @@
       ['symbol', /symbol|drawing/],
       ['mått dimension måttsätt', /dimension/],
       ['*grupp group system zon zone', /group|assign/],
-      ['godkän approv krav requirement constraint mål objective', /approval|objective/],
+      ['krav requirement constraint mål objective', /objective/],
       ['ansvar responsib aktör actor person organisation', /responsible|actor/],
       ['roter rotate vrid spegl mirror flytta move', /rotate|mirror|move|transform|flip/],
       ['rad rader array upprepa repeat serie kopior', /array|copy/],

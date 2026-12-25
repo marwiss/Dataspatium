@@ -33,8 +33,8 @@
     assert.equal(model.currency, 'SEK');
     assert.deepEqual(model.schedules.map((s) => [s.name, s.type, s.status, s.roots]), [['Kalkyl', 'ESTIMATE', 'Utkast', [9110, 9113]]]);
     const rows = costs.rowsOf(model, 9101);
-    assert.deepEqual(rows.map((r) => [r.item.identification, r.depth, r.item.rate, r.item.quantity, r.item.unit, r.item.total]), [['1', 0, null, null, '', 3000050], ['1.1', 1, 1000, 3000, 'dm³', 3000000], ['1.2', 1, 12.5, 4, '', 50], ['2', 0, 500, null, '', 500]]);
-    assert.equal(model.schedules[0].total, 3000550);
+    assert.deepEqual(rows.map((r) => [r.item.identification, r.depth, r.item.rate, r.item.quantity, r.item.unit, r.item.total]), [['1', 0, null, null, '', 3050], ['1.1', 1, 1000, 3, 'm³', 3000], ['1.2', 1, 12.5, 4, '', 50], ['2', 0, 500, null, '', 500]]);
+    assert.equal(model.schedules[0].total, 3550);
     assert.deepEqual(rows[1].item.elements, [5, 6]);
     // The model's quantities are in SI: 4 m³ is 4 000 dm³, the item's own unit.
     const volume = costs.follow(rows[1].item, { NetVolume: 4 });
@@ -43,9 +43,22 @@
     assert.equal(costs.follow(rows[1].item, {}), null, 'nothing to compare with');
     assert.equal(costs.follow(rows[2].item, {}).now, 2, 'a count follows the number of elements');
     const table = costs.tableOf(model, 9101, t);
-    assert.deepEqual(table.rows[1].slice(0, 9), [2, '1.1', 'Yttervägg', 3000, 'dm³', 1000, 3000000, 'SEK', 2]);
+    assert.deepEqual(table.rows[1].slice(0, 9), [2, '1.1', 'Yttervägg', 3, 'm³', 1000, 3000, 'SEK', 2]);
     assert.deepEqual(table.rows.filter((r) => r[4] === t('ai.change.cost.pcs')).map((r) => r[1]), ['1.2'], 'a count is in pieces (P-2674)');
     assert.ok(table.columns.every((c) => c.label && !c.label.startsWith('costs5d.')), 'every column has its text');
+    return 'ok';
+  }, 60000);
+
+  test('costs: a price per metre on a length in millimetres counts in metres, and one per square metre on a length counts nothing', async (assert) => {
+    await D.ensure(['ai']);
+    const costs = D.require('data/model-costs');
+    const price = (id, amount, per) => [`#${id}=IFCCOSTVALUE($,$,IFCMONETARYMEASURE(${amount}.),${per ? '#' + per : '$'},$,$,$,$,$,$);`];
+    const model = await costs.load(ifc(["#1=IFCPROJECT(G101,$,'P',$,$,$,$,$,#2);", '#2=IFCUNITASSIGNMENT((#4));', '#4=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#70=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);', '#71=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(1.),#70);', '#72=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);', '#73=IFCMEASUREWITHUNIT(IFCAREAMEASURE(1.),#72);',
+      "#61=IFCQUANTITYLENGTH('Length',$,$,3178.05,$);", "#62=IFCQUANTITYLENGTH('Length',$,#70,2.,$);", "#10=IFCCOSTITEM(G10,$,'Balk',$,$,$,$,(#50),(#61));", "#11=IFCCOSTITEM(G11,$,'Två längder',$,$,$,$,(#50),(#61,#62));", "#12=IFCCOSTITEM(G12,$,'Yta',$,$,$,$,(#51),(#61));", "#13=IFCCOSTITEM(G13,$,'Utan enhet',$,$,$,$,(#52),(#62));",
+      "#14=IFCCOSTITEM(G14,$,'Två delar',$,$,$,$,(#53),(#61));", "#53=IFCCOSTVALUE($,$,$,$,$,$,$,$,.ADD.,(#50,#54));"].concat(price(50, 1000, 71), price(51, 900, 73), price(52, 30, 0), price(54, 200, 71))));
+    const of = (id) => { const k = model.items.get(id); return [k.quantity, k.unit, k.rate, k.total === null ? null : Number(k.total.toFixed(4))]; };
+    assert.deepEqual([10, 11, 13, 14].map(of), [[3.17805, 'm', 1000, 3178.05], [5.17805, 'm', 1000, 5178.05], [2, 'm', 30, 60], [3.17805, 'm', 1200, 3813.66]]);
+    assert.deepEqual([model.items.get(12).total, model.items.get(12).left], [null, 1], 'a price per square metre says nothing of a length');
     return 'ok';
   }, 60000);
 
@@ -128,7 +141,7 @@
       const q = (sel) => /** @type {any} */ (root.querySelector(sel));
       q('[data-model-costs5d-toggle]').click();
       await waitFor(() => q('[data-costs5d-rows="4"]'), 60000, 'the items');
-      assert.equal(q('[data-costs5d-total]').getAttribute('data-costs5d-total'), '3000550');
+      assert.equal(q('[data-costs5d-total]').getAttribute('data-costs5d-total'), '3550');
       const bare = Array.from(root.querySelectorAll('[data-costs5d] dm-button')).filter((b) => !(b.getAttribute('title') || b.querySelector('button[data-tip]')));
       assert.deepEqual(bare.map((b) => b.outerHTML.slice(0, 120)), [], 'every button has its tip');
       // Över tiden opens under the head and closes again.
