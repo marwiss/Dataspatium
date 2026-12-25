@@ -11,7 +11,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
-  const country = D.require('data/country'); const choice = D.require('data/ruleset-choice');
+  const country = D.require('data/country'); const choice = D.require('data/ruleset-choice'); const rulesets = D.require('data/rulesets');
   /** @param {() => Promise<any>} fn */
   async function keeping(fn) {
     const was = [country.choice(), country.stateChoice(), choice.all()];
@@ -47,6 +47,20 @@
     let refused = null; try { await choice.choose('fire', id); } catch (err) { refused = err; } assert.ok(refused, 'nor chosen there');
     await country.set('SE'); assert.ok(country.states().length === 0 && country.state() === null && country.lacking() === '' && country.nameOf(t) === t('country.SE'));
     refused = null; try { await country.setState('HE'); } catch (err) { refused = err; } assert.ok(refused, 'Sweden has no states');
+    return 'ok';
+  }));
+
+  test('germany: the guide values for workplaces are tried only when they are chosen, need no state, and the app names what it does not try (P-2738)', async (assert) => keeping(async () => {
+    await D.ensure(['kontrollera', 'analysera']); const lib = D.require('data/rule-library'); const { ROOMS } = D.require('analysis/building-model'); await country.set('DE'); await country.setState('HE');
+    const own = () => lib.inEffect().filter((/** @type {any} */ r) => r.subject === 'work'); const line = () => choice.lineOf(choice.stamp(choice.USES.rules), t);
+    assert.equal(own().length, 0); assert.ok(choice.current('work').set === null && line().includes(t('rulesets.basis.unused')) && line().includes('HBO'), line());
+    await choice.choose('work', 'de-work-asr'); assert.equal(own().length, 12); assert.ok(line().includes('ASR A1.2') && !line().includes(t('rulesets.basis.unused')), line());
+    for (const r of own()) assert.ok(r.advice === 'refer' && r.soft && !/rulelib\.|undefined|NaN/.test(lib.titleOf(r) + lib.helpOf(r)) && lib.reference(r).startsWith('ASR A') && r.regulation.link.startsWith('https://'), r.id);
+    const rooms = [{ guid: 'S', label: '', height: 2.6, floor: 7 }, { guid: 'M', label: '', height: 2.6, floor: 60 }, { guid: 'L', label: '', height: 3.1, floor: 120 }]; const got = lib.evaluate({ workrooms: rooms }); const at = (/** @type {string} */ id) => { const r = got.find((/** @type {any} */ x) => x.rule.id === id); return [r.status, r.items.length]; };
+    assert.deepEqual([at('de-work-area'), at('de-work-height'), at('de-work-height-50'), at('de-work-height-100'), at('de-work-height-2000')], [['warn', 3], ['ok', 3], ['warn', 2], ['ok', 1], ['none', 0]], 'never failed, for they are guide values');
+    await country.setState(null); assert.equal(own().length, 12, 'the federation\'s, so without a state'); await country.set('SE'); assert.ok(!own().length && !('work' in choice.stamp(choice.USES.rules).by) && !line().includes('ASR'), 'nothing of it in Sweden');
+    await country.set('DE'); assert.deepEqual(rulesets.UNTRIED.DE.lifecycle.length, 1); const el = D.require('ui/settings/rulesets-card').rulesetsCard(null); assert.ok(el.querySelector('[data-rulesets-choice="work"]'), 'one set, and still a choice');
+    assert.ok(['Schlafzimmer', 'Küche', 'Wohnzimmer 1'].every((x) => ROOMS.STAY.test(x)) && ROOMS.WORK.test('Büro 2') && ROOMS.UNIT.test('Wohnung 3') && ROOMS.STORE.test('Abstellraum') && !ROOMS.STAY.test('Flur') && !ROOMS.WORK.test('Flur'), 'German names of rooms');
     return 'ok';
   }));
 

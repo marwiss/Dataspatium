@@ -28,7 +28,11 @@
   const D = globalThis.Dataspatium;
   D.define('data/rulesets', [], () => {
     /** The subjects, in the order they are listed. */
-    const SUBJECTS = ['area', 'permit', 'application', 'access', 'safety', 'fire', 'daylight', 'air', 'workair', 'guard', 'acoustics', 'energy', 'climate', 'lifecycle', 'waste', 'control', 'ventilation', 'classification', 'heights', 'road', 'rail'];
+    const SUBJECTS = ['area', 'permit', 'application', 'access', 'safety', 'fire', 'daylight', 'air', 'workair', 'work', 'guard', 'acoustics', 'energy', 'climate', 'lifecycle', 'waste', 'control', 'ventilation', 'classification', 'heights', 'road', 'rail'];
+    /** Subjects whose sets hold only where the person has chosen them: whether a building has workplaces a model does not say. */
+    const OPTIONAL = ['work'];
+    /** What the app names and never tries, by country and subject: its criteria are free to read but may not be used in a product without the owner's leave. @type {Record<string, Record<string, string[]>>} */
+    const UNTRIED = { DE: { lifecycle: ['QNG (Qualitätssiegel Nachhaltiges Gebäude)'] } };
     const bfs = (/** @type {string} */ no, /** @type {string} */ from) => ({ id: 'BFS' + no.replace(':', '-'), name: 'BFS ' + no, from, url: `https://rinfo.boverket.se/BFS${no.replace(':', '-')}/pdf/BFS${no.replace(':', '-')}.pdf` });
     /** Boverket's rules of 2025 and the older ones that may still be used for a case from before 2026-07-01 (BFS 2024:14 points 1–3). */
     const NEW = '2025-07-01'; const OLD = '2026-07-01';
@@ -84,6 +88,7 @@
     // Hesse's building act as it stands after the third amendment (in force 2025-10-14). The official gazette was searched issue by issue up to 2026-12-22 (nr. 127): no later change to the act was found.
     const HBO = { id: 'DE-HE-HBO2018', name: 'Hessische Bauordnung (HBO) vom 28. Mai 2018', short: 'HBO', from: '2025-10-14', url: 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf', amended: 'GVBl. 2025 Nr. 66', amendedFrom: '2025-10-14' };
     const hessen = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {any} */ values, /** @type {string[]} */ standards = []) => Object.assign({ id: `de-he-${subject}-hbo2025`, key: 'hbo2025', country: 'DE', state: 'HE', subject, name: `HBO ${part}, Oktober 2025`, from: '2025-10-14', terms: 'act', read: '2026-12-25', coming: 'baupaket2', acts: [HBO], values }, standards.length ? { standards } : {});
+    const ASR = (/** @type {string} */ no, /** @type {string} */ from, /** @type {string} */ amended, /** @type {string} */ amendedFrom) => ({ id: 'DE-ASR-' + no, name: 'ASR ' + no, short: 'ASR ' + no, from, url: `https://vorschriften.bgn-branchenwissen.de/daten/tr/asr_${no.toLowerCase().replace('.', '_')}/titel.htm`, amended, amendedFrom });
     const names = (/** @type {string} */ country, /** @type {string} */ subject, /** @type {string[]} */ list) => list.map((name) => ({ id: `${country}-${subject}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), key: name, country, subject, name, terms: 'name' }));
 
     // The line of a road by its reference speed (data/road-rules): the first of a pair is asked of a new road, the second holds when one is rebuilt, or for the transition curves with the client's approval. `bus`: the crest where a bus decides, the only figures that differ between the editions.
@@ -387,6 +392,8 @@
       // The federation's energy act (GModG, called GEG until 2026-07-28), two editions by the day of the application (§ 111). The figures the app holds are the same in both; the calculation standards differ. They stand in data/part-cases.
       ...[['2026', '2026-07-29', '2027-01-01', 'DIN V 18599:2018-09'], ['2027', '2027-01-01', '', 'DIN/TS 18599:2025-10']].map(([year, from, before, standard]) => Object.assign({ id: 'de-energy-gmodg' + year, key: 'gmodg' + year, country: 'DE', subject: 'energy', name: `GModG §§ 19, 36, 39, ${year}`, from, terms: 'act', read: '2026-12-25',
         acts: [{ id: 'DE-GMODG', name: 'GModG, BGBl. 2026 I Nr. 226', from, url: 'https://www.gesetze-im-internet.de/geg/' }], values: { um: {}, alter: {} }, standards: [standard] }, before ? { before } : {})),
+      // The technical rules for workplaces, announced by the ministry in its gazette (P-2738, read 2026-12-25). Whoever keeps them is presumed to meet the regulation; another solution may do (`guide`).
+      { id: 'de-work-asr', key: 'asr', country: 'DE', subject: 'work', name: 'ASR A1.2, A1.8, A2.3', terms: 'figures', read: '2026-12-25', acts: [ASR('A1.2', '', 'GMBl 2022 S. 241', '2022-03-18'), ASR('A1.8', '', 'GMBl 2024 S. 412', ''), ASR('A2.3', '2022-03-18', 'GMBl 2024 S. 913', '2024-11-04')], values: { rules: true, guide: true } },
       ...names('DE', 'classification', ['DIN 276']),
       ...names('DE', 'heights', ['DHHN2016']),
       // ---- The EU's, and the app's own assumptions, everywhere ----
@@ -434,6 +441,6 @@
     /** An act by the name the statute book's service gives it (BFS2024-12). @param {string} id */
     function act(id) { for (const s of SETS) for (const a of s.acts || []) if (a.id === id) return a; throw new Error('No act in the register: ' + id); }
 
-    return { SUBJECTS, SETS, WORKS, of, valuesOf, measuresOf, list, has, countriesOf, namesOf, at, act };
+    return { SUBJECTS, OPTIONAL, UNTRIED, SETS, WORKS, of, valuesOf, measuresOf, list, has, countriesOf, namesOf, at, act };
   });
 })();
