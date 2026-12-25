@@ -527,7 +527,8 @@
       /** The metres a second of the project's unit of speed; one where it has none, as IFC says. */
       function speedUnit() {
         var project = S.rootedIndex(f).of('IFCPROJECT')[0]; var assigned = project === undefined ? null : ent(ref(S.argsOf(f, project)[8]));
-        var given = refs(assigned ? assigned.a[0] : null).map(ent).filter(function (e) { return e && e.n === 'IFCDERIVEDUNIT' && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0];
+        var given = refs(assigned ? assigned.a[0] : null).map(ent).filter(function (e) { return e && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0];
+        if (given && given.n !== 'IFCDERIVEDUNIT') { var own = S.unitInfo(f, refs(assigned.a[0]).filter(function (r) { var e = ent(r); return e && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0]); return own && own.factor > 0 ? own.factor : 1; }
         return !given ? 1 : refs(given.a[0]).reduce(function (all, r) { var x = ent(r); var info = x ? S.unitInfo(f, ref(x.a[0])) : null; return info && info.factor > 0 ? all * Math.pow(info.factor, num(x.a[1]) || 0) : all; }, 1);
       }
       function roadParts() {

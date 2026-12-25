@@ -96,7 +96,7 @@
      * drawn before it has come is filled in then.
      * What a step takes from another model (its `library`) is named from there. Two things the steps name alike are told apart by their storeys, or by
      * where they lie on the one they share (`placeOf`, P-1855).
-     * @param {{datasetId: string, placeOf?: (id: number) => string|null, readPlaces?: () => Promise<any>, typeOf?: (guid: string) => any, along?: (op: any) => number|null, read?: (datasetId: string, keys: Array<number|string>) => Promise<Map<any, any>>, currency?: (datasetId: string) => Promise<string>}} o
+     * @param {{datasetId: string, placeOf?: (id: number) => string|null, readPlaces?: () => Promise<any>, typeOf?: (guid: string) => any, along?: (op: any) => number|null, read?: (datasetId: string, keys: Array<number|string>) => Promise<Map<any, any>>, currency?: (datasetId: string) => Promise<string>, speed?: (datasetId: string) => Promise<number>}} o
      */
     function namer(o) {
       /** @type {Map<number|string, any>} */ const known = new Map(); const waiting = new Set(); /** The lines drawn, which are said anew when another thing of the same words comes. */ const drawn = new Set(); /** @type {Promise<void>|null} */ let asking = null;
@@ -138,6 +138,10 @@
         const at = ops.indexOf(op); const given = (at < 0 ? ops : ops.slice(0, at)).filter((x) => x.currency).pop(); const currency = given ? given.currency : money;
         return currency ? Object.assign({}, op, { currency }) : op;
       };
+      // A road's speed is said in km/h too where the file says which unit it is in, read when the first one is.
+      let speed = /** @type {number|null} */ (null);
+      const speeds = (op) => op.tool === 'set_properties' && !!op.properties && typeof op.properties.DesignSpeed === 'number';
+      const inSpeed = (op) => (speed && speeds(op) ? Object.assign({}, op, { speedUnit: speed }) : op);
       /** What a load is on, for its unit: of the step that made the part, else by the part's class in the model (G421). @param {any} key @param {any[]} ops @returns {''|'point'|'line'|'area'} */
       const liesOn = (key, ops) => {
         const made = stepNames.REF.test(String(key)) ? ops.find((x) => x.ref === key) : null;
@@ -155,11 +159,12 @@
         }
         return out;
       };
-      const partsOf = (op, ops) => folded(writeTools.describeParts(onWhat(said(inMoney(op, ops)), ops), o.typeOf, nameOf(ops)));
+      const partsOf = (op, ops) => folded(writeTools.describeParts(onWhat(said(inSpeed(inMoney(op, ops))), ops), o.typeOf, nameOf(ops)));
       /** Asks for the names not read yet; those not found are not asked for again until the change set is another. @param {any[]} ops */
       async function ready(ops) {
         while (asking) await asking;
         if (ops.some(asks)) money = await Promise.resolve().then(() => (o.currency || elementNames.currency)(o.datasetId)).catch(() => '');
+        if (speed === null && ops.some(speeds)) speed = await Promise.resolve().then(() => (o.speed || elementNames.speed)(o.datasetId)).catch(() => 0);
         const keys = Array.from(new Set(ops.flatMap((op) => stepNames.keysOf(op)))).filter((k) => !stepNames.REF.test(String(k)) && !known.has(k));
         if (!keys.length) { await placed(ops); return; }
         asking = Promise.resolve().then(() => read(o.datasetId, keys)).catch(() => new Map()).then((found) => beyond(ops, keys, found)).then((found) => { for (const k of keys) known.set(k, found.get(k) || null); asking = null; });

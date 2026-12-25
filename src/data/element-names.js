@@ -51,12 +51,15 @@
       }
       return out;
     }
-    /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
-    async function currency(datasetId) {
-      const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return '';
-      const money = (await D.require('data/model-basis').load(own.bytes)).units.find((u) => u.kind === 'MONETARYUNIT');
-      return money ? money.symbol : '';
+    /** The project's unit of a kind, from its file. @param {string} datasetId @param {string} kind @returns {Promise<any>} */
+    async function unitOf(datasetId, kind) {
+      const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return null;
+      return (await D.require('data/model-basis').load(own.bytes)).units.find((/** @type {any} */ u) => u.kind === kind) || null;
     }
-    return { read, currency };
+    /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
+    const currency = async (datasetId) => { const money = await unitOf(datasetId, 'MONETARYUNIT'); return money ? money.symbol : ''; };
+    /** What one of the project's unit of speed is in metres a second, 0 when the file does not say. @param {string} datasetId @returns {Promise<number>} */
+    const speed = async (datasetId) => { const unit = await unitOf(datasetId, 'LINEARVELOCITYUNIT'); return unit && unit.factor > 0 ? unit.factor : 0; };
+    return { read, currency, speed };
   });
 })();

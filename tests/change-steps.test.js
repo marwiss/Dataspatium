@@ -25,14 +25,31 @@
     const task = (/** @type {string} */ identification) => D.require('ai/write-tools').describe({ tool: 'create_task', ref: 'new-1', name: 'Taket målat', identification }); assert.ok(!task('3_92431hAAhvJO0k9RGflX').includes('3_92431h') && task('A.12').includes('A.12'), 'a GlobalId of another model is no number to read: ' + task('3_92431hAAhvJO0k9RGflX'));
   });
 
-  test('change steps: a proposed hole is called so, and a road\'s speed is said in km/h too (P-2609)', async (assert) => {
+  test('change steps: a proposed hole is called so (P-2609)', async (assert) => {
     await load(); const { t } = D.require('ui/i18n'); const steps = D.require('ui/bearbeta/change-steps');
     const all = new Map([[1, { id: 1, guid: 'g1', cls: 'IfcVirtualElement', name: 'H1', type: '', storey: '', kind: 'PROVISIONFORVOID' }], [2, { id: 2, guid: 'g2', cls: 'IfcVirtualElement', name: 'L1', type: '', storey: '' }]]);
     const names = steps.namer({ datasetId: 'm', read: async (_from, keys) => new Map(keys.filter((k) => all.has(k)).map((k) => [k, all.get(k)])) });
-    const ops = [{ tool: 'delete_elements', ids: [1], confirm: true }, { tool: 'delete_elements', ids: [2], confirm: true }, { tool: 'set_properties', ids: [2], pset: 'Pset_RoadDesignCriteriaCommon', properties: { DesignSpeed: 13.8888888889 } }];
+    const ops = [{ tool: 'delete_elements', ids: [1], confirm: true }, { tool: 'delete_elements', ids: [2], confirm: true }];
     await names.ready(ops); const said = ops.map((op) => names.text(op, ops)); const line = t('ai.change.cls.IfcVirtualElement').toLowerCase();
-    assert.ok(said[0].includes(t('thing.kind.PROVISIONFORVOID')) && !said[0].toLowerCase().includes(line) && said[1].toLowerCase().includes(line), said[0]); assert.ok(said[2].includes('50 km/h'), said[2]);
+    assert.ok(said[0].includes(t('thing.kind.PROVISIONFORVOID')) && !said[0].toLowerCase().includes(line) && said[1].toLowerCase().includes(line), said[0]);
   });
+
+  test('change steps: a road\'s speed is said in km/h by the unit the file gives, and alone where it gives none (P-2609)', async (assert) => {
+    await D.ensure(['ai', 'import']); await load(); const i18n = D.require('ui/i18n'); const datasets = D.require('data/datasets'); const steps = D.require('ui/bearbeta/change-steps'); const names = D.require('data/element-names');
+    const second = (/** @type {any} */ add) => add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)'); const metre = (/** @type {any} */ add, prefix = '$') => add(`IFCSIUNIT(*,.LENGTHUNIT.,${prefix},.METRE.)`);
+    const per = (/** @type {any} */ add, /** @type {number} */ length, /** @type {number} */ time) => add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${length},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${time},-1)`)}),.LINEARVELOCITYUNIT.,$)`);
+    const hour = (/** @type {any} */ add) => add(`IFCCONVERSIONBASEDUNIT(#${add('IFCDIMENSIONALEXPONENTS(0,0,1,0,0,0,0)')},.TIMEUNIT.,'hour',#${add(`IFCMEASUREWITHUNIT(IFCTIMEMEASURE(3600.),#${second(add)})`)})`);
+    const files = [['km/h', (/** @type {any} */ add) => [per(add, metre(add, '.KILO.'), hour(add))], 1 / 3.6, ['40 km/h'], ['144', 'm/s']], ['m/s', (/** @type {any} */ add) => [per(add, metre(add), second(add))], 1, ['40 m/s', '144 km/h'], []], ['none', undefined, 0, ['40'], ['km/h', 'm/s']]];
+    for (const [name, units, factor, has, lacks] of /** @type {any[]} */ (files)) {
+      const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc', units });
+      const ds = await D.require('io/import').run(new File([m.text()], 'vag.ifc'), { format: 'model' }, null, 'Väg ' + name.replace('/', ' per '));
+      try {
+        const got = await names.speed(ds.id); assert.ok(Math.abs(got - factor) < 1e-9, `${name}: ${got}`);
+        const op = { tool: 'set_properties', ids: [1], pset: 'Pset_RoadDesignCriteriaCommon', properties: { DesignSpeed: 40 } }; const namer = steps.namer({ datasetId: ds.id }); await namer.ready([op]); const said = namer.text(op, [op]);
+        assert.ok(said.includes(i18n.t('ifcvalue.DesignSpeed')) && has.every((/** @type {string} */ x) => said.includes(x)) && !lacks.some((/** @type {string} */ x) => said.includes(x)), `${name}: ${said}`);
+      } finally { await datasets.remove(ds.id); }
+    }
+  }, 60000);
 
   test('change steps: the AI takes back and mends its own steps only, and a mended step keeps its place and its ref', async (assert) => {
     await load();

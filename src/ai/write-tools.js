@@ -3671,10 +3671,13 @@
       kind: (kind) => { const word = people && D.require('ui/thing-words').kindWord(kind); return people && word ? people(word, kind) : kind; },
       /** A property or a quantity of a set. @param {string} set @param {string} name */
       property: (set, name) => { const word = people && /^(Pset_|Qto_)/.test(set || '') ? D.require('ui/thing-words').propertyWord(name) : ''; return people && word ? people(word, `${set}.${name}`) : name; },
-      /** A property's value. @param {string} name @param {any} v */
-      value: (name, v) => {
-        // The standard keeps a road's speed in metres a second, and the form asks for it in km/h (G810); a value over 45 is of a file in km/h.
-        if (people && name === 'DesignSpeed' && v > 0 && v <= 45) return `${propertyText(v)} (${fmt(Math.round(v * 36) / 10)} km/h)`;
+      /** A property's value. @param {string} name @param {any} v @param {number} [speed] what one of the file's unit of speed is in metres a second, where the file says it */
+      value: (name, v, speed) => {
+        // The form asks for a road's speed in km/h (G810), and the step has it in the file's own unit: without one, the value alone.
+        if (people && name === 'DesignSpeed' && typeof v === 'number' && speed) {
+          const kmh = Math.round(v * speed * 36) / 10;
+          return Math.abs(speed * 3.6 - 1) < 1e-6 ? `${propertyText(v)} km/h` : `${propertyText(v)}${speed === 1 ? ' m/s' : ''} (${fmt(kmh)} km/h)`;
+        }
         const word = people && (typeof v === 'boolean' || typeof v === 'string') ? D.require('ui/thing-words').valueWord(name, v) : ''; return people && word ? people(word, String(v)) : propertyText(v);
       },
       /** An attribute. @param {string} name */
@@ -3942,7 +3945,7 @@
           const refs = op.refs || [];
           return t('ai.change.create_spaces', { ref: refs.length > 1 ? `${refs[0]}–${refs[refs.length - 1]}` : refs[0] || '', storey: op.storey || t('ai.change.spaces.every'), rooms, height: op.height ? t('ai.change.spaces.height', { height: fmt(op.height) }) : '' });
         }
-        case 'set_properties': return t('ai.change.set_properties', { pset: ifcSaid.set(op.pset), ids: op.ids ? idsText(op.ids) : '–', props: Object.entries(op.properties || {}).map(([k, v]) => ifcSaid.pair(ifcSaid.property(op.pset, k), ifcSaid.value(k, v))).join(', ') })
+        case 'set_properties': return t('ai.change.set_properties', { pset: ifcSaid.set(op.pset), ids: op.ids ? idsText(op.ids) : '–', props: Object.entries(op.properties || {}).map(([k, v]) => ifcSaid.pair(ifcSaid.property(op.pset, k), ifcSaid.value(k, v, op.speedUnit))).join(', ') })
           + resourcesText(op);
         case 'add_classification': return t('ai.change.add_classification', { system: [op.system, op.edition].filter(Boolean).join(' ') });
         case 'set_classification': {

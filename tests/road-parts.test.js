@@ -79,6 +79,14 @@
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
 
+  test('road parts: a speed is read by the file\'s own unit, derived or one by itself (P-2609)', async (assert) => {
+    await load('import'); const datasets = D.require('data/datasets'); const base = await road().file.text(); const list = /IFCUNITASSIGNMENT\(\(/; assert.ok(list.test(base));
+    const own = ["#9000=IFCSIUNIT(*,.LENGTHUNIT.,.KILO.,.METRE.);", '#9001=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);', '#9002=IFCMEASUREWITHUNIT(IFCTIMEMEASURE(3600.),#9001);', '#9003=IFCDIMENSIONALEXPONENTS(0,0,1,0,0,0,0);', "#9004=IFCCONVERSIONBASEDUNIT(#9003,.TIMEUNIT.,'hour',#9002);", '#9005=IFCDERIVEDUNITELEMENT(#9000,1);', '#9006=IFCDERIVEDUNITELEMENT(#9004,-1);', '#9007=IFCDERIVEDUNIT((#9005,#9006),.LINEARVELOCITYUNIT.,$);'];
+    const text = base.replace(list, 'IFCUNITASSIGNMENT((#9007,').replace('IFCLINEARVELOCITYMEASURE(13.8888889)', 'IFCLINEARVELOCITYMEASURE(40.)').replace(/ENDSEC;\s*END-ISO/, own.join('\n') + '\nENDSEC;\nEND-ISO');
+    const ds = await read(new File([text], 'vag.ifc'), 'Väg i km/h');
+    try { const got = await partsIn(ds.id); assert.ok(Math.abs(got.speedUnit - 1 / 3.6) < 1e-9, String(got.speedUnit)); assert.equal(D.require('data/road-parts').shownOf(got.parts.find((/** @type {any} */ p) => p.name === 'Sträckan')).DesignSpeed, '40'); } finally { await datasets.remove(ds.id); }
+  }, 60000);
+
   test('road parts with Python: 80 km/h is written on the part alone, read back as 80, and undone (P-1947)', async (assert) => {
     if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
     const datasets = D.require('data/datasets'); const road_ = await load('engines', 'ai', 'recipes'); const x = road(); const ds = await read(x.file, 'Väg'); const of = async (/** @type {number} */ id) => { const p = (await partsIn(ds.id)).parts.find((/** @type {any} */ y) => y.id === id); return road_.shownOf(p); };
