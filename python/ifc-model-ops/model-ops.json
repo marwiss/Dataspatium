@@ -1,5 +1,5 @@
 {
-  "catalogue": "1.115.0",
+  "catalogue": "1.119.0",
   "form": "dataspatium-tools/1",
   "ifcopenshell": {
     "tested": ["0.9.0.post1", "0.9.1"]
@@ -4987,7 +4987,7 @@
       "ref": "none",
       "server": true,
       "summary": "Approve or release objects under a name, such as a control area released for construction, with a status, level and date.",
-      "description": "Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. requested_by and given_by (catalogue 1.74.0) are the organisations that ask for the approval and give it (RequestingApproval and GivingApproval; in IFC2X3 an IfcApprovalActorRelationship with that role), by name, the model's or new ones; null keeps, and an empty text takes one off. requested_by_person and given_by_person (catalogue 1.83.0), each {given_name, family_name} with at least one of them, are the person at that organisation (IfcPersonAndOrganization) or, without one, the person alone (IfcPerson); null keeps the one there unless the organisation becomes another, and {} takes the person off. A person is written only when the user typed one in a form of their own, never by an AI: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names.",
+      "description": "Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. requested_by and given_by (catalogue 1.74.0) are the organisations that ask for the approval and give it (RequestingApproval and GivingApproval; in IFC2X3 an IfcApprovalActorRelationship with that role), by name, the model's or new ones; null keeps, and an empty text takes one off. requested_by_person and given_by_person (catalogue 1.83.0), each {given_name, family_name} with at least one of them, are the person at that organisation (IfcPersonAndOrganization) or, without one, the person alone (IfcPerson); null keeps the one there unless the organisation becomes another, and {} takes the person off. A person is written only when the user typed one in a form of their own, never by an AI: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names. objective (its name, id or ref) ties the approval to the requirement it answers, by an IfcResourceApprovalRelationship, and metric (its name, or its id where several have the name) to one of its metrics, so that each aspect of a requirement can be judged by itself: give each requirement, aspect and object an approval of its own, with an identifier of its own. null keeps what it is tied to and an empty objective unties it. IFC2X3 has no such relationship and refuses them.",
       "operation": {
         "type": "object",
         "properties": {
@@ -5037,6 +5037,8 @@
             },
             "additionalProperties": false
           },
+          "objective": {"type": ["integer", "string", "null"], "minimum": 1, "maxLength": 200},
+          "metric": {"type": ["integer", "string", "null"], "minimum": 1, "maxLength": 200},
           "ids": {
             "type": "array",
             "items": {
@@ -5077,6 +5079,8 @@
           },
           "requested_by": {"type": ["string", "null"]},
           "given_by": {"type": ["string", "null"]},
+          "objective": {"type": ["integer", "string", "null"]},
+          "metric": {"type": ["integer", "string", "null"]},
           "ids": {
             "type": "array",
             "items": {
@@ -5103,7 +5107,7 @@
       "ref": "one",
       "server": true,
       "summary": "Take a type from a library into the model, with its origin.",
-      "description": "Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied. A type made of parts comes without them, which a note names.",
+      "description": "Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied. A type made of parts comes with them and with the types they are of, each with its own GlobalId and origin; a type of a part that the model has already is used as it is, and a note says so when the library's is otherwise. Parts without a type, or with a shape of their own, are refused.",
       "operation": {
         "type": "object",
         "properties": {
@@ -5136,7 +5140,7 @@
       "ref": "none",
       "server": true,
       "summary": "Update a type in the model from the library it came from.",
-      "description": "Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Representation maps are not replaced, which a note says. A type of another class in the library is refused.",
+      "description": "Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Its form follows the library's too, and the elements drawn by it, while an element with a shape of its own keeps that, which a note says. The parts of a type made of parts are moved, added, removed and given other types as in the library, and its occurrences follow but for what is their own, as in update_type_from_element; the types its parts are of are updated too when they came from the same library, and are otherwise kept, which a note says. A door or window type of another size is refused while doors or windows of it stand in openings, and so is a type of another class, or one made of parts where the other has a shape.",
       "operation": {
         "type": "object",
         "properties": {
@@ -5371,7 +5375,7 @@
       "ref": "one",
       "server": true,
       "summary": "Lift a type of another model into this model, a library of types.",
-      "description": "When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written, since the library is where the type comes from now. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library. A type made of parts comes without them, which a note names.",
+      "description": "When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written for that model, since the library is where the type comes from now, but the libraries it came from before that, and their terms, stay. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library. A type made of parts comes with them, as in append_type.",
       "operation": {
         "type": "object",
         "properties": {
@@ -5971,7 +5975,7 @@
       "ref": "none",
       "server": true,
       "summary": "Give building elements another IFC class in place, such as a proxy made a door.",
-      "description": "Give elements (ids, each an id, GlobalId or ref) another class (ifc_class, a concrete class of IfcElement such as IfcDoor or IfcSlab, never an opening or another feature, nor a site, storey or space), keeping their GlobalIds and STEP ids, placement, shape, storey or whole, material, classes and every other relationship. predefined_type is a value of the new class's PredefinedType (null keeps the element's when the new class has it); object_type names a user-defined type and makes it USERDEFINED. An element's type must be of a class its new class takes: a type whose every element the step names changes its class with them, keeping its ids, and gets the predefined_type; when the type has other elements the step is refused, unless detach is true, which takes the elements off their type (their material stays; never an element whose shape is its type's, such as a door made with create_opening and a type). The standard property sets IFC does not apply to the new class are taken off: a property goes to the new class's set of the same property (Reference, Status, IsExternal, FireRating ... from Pset_BuildingElementProxyCommon to Pset_DoorCommon), and the rest and the old class's quantity sets are left out, which a note names with their values; sets of the model's own stay. The base quantities are made anew where the app computes them.",
+      "description": "Give elements (ids, each an id, GlobalId or ref) another class (ifc_class, a concrete class of IfcElement such as IfcDoor or IfcSlab, never an opening or another feature, nor a site, storey or space), keeping their GlobalIds and STEP ids, placement, shape, storey or whole, material, classes and every other relationship. predefined_type is a value of the new class's PredefinedType (null keeps the element's when the new class has it); object_type names a user-defined type and makes it USERDEFINED. An element's type must be of a class its new class takes: a type whose every element the step names changes its class with them, keeping its ids, and gets the predefined_type; when the type has other elements the step is refused, unless detach is true, which takes the elements off their type (their material stays; never an element whose shape is its type's, such as a door made with create_opening and a type). The standard property sets IFC does not apply to the new class are taken off: a property goes to the new class's set of the same property (Reference, Status, IsExternal, FireRating ... from Pset_BuildingElementProxyCommon to Pset_DoorCommon), and the rest and the old class's quantity sets are left out, which a note names with their values; sets of the model's own stay. The base quantities are made anew where the app computes them. Since catalogue 1.119.0 ids may name types too: a type changes its class with all its occurrences and with the parts of other types that are of it, keeping its GlobalId, name, properties, material, shape and parts, and one that has no occurrences by itself; ifc_class is then the element's class or the type's (IfcFurniture or IfcFurnitureType).",
       "operation": {
         "type": "object",
         "properties": {
@@ -6474,13 +6478,14 @@
       "effect": "change",
       "ref": "none",
       "server": true,
-      "summary": "Make a type of parts as one of its occurrences is now, and let the other occurrences follow.",
-      "description": "Make the type of a whole that is drawn as parts (define_type_from_element) as one of its occurrences is now (id: the occurrence's id, GlobalId or ref), after its parts were moved, turned, added to it (add_to_assembly), taken away or given another type. The type's parts get the places and types of the occurrence's, and the type's other occurrences follow, part by part, tied by IfcRelDefinesByObject; they keep their GlobalIds, properties and all else they have. What an occurrence has of its own stays: a part that stood elsewhere than the type had it, was of another type or shape or was taken away already, and a part that goes from the type but has properties, a class, a cost, a task or a connection of its own. Notes say how many occurrences follow and which parts are kept. A part's own shape is its type's: edit_type changes it everywhere. For a whole within a whole, such as a plate with its bolts in a steel node, name the plate, and every plate of its type follows. Everything is read before anything is written. Refused: an element without a type, a type that is not made of parts, an occurrence that is as its type already, a part that a type cannot hold (as define_type_from_element says), a type within itself, and a door or window whose parts no longer fill its width and height, since its openings would not fit. It needs IFC4 or later.",
+      "summary": "Make a type as one of its occurrences is now, or give a type that has no form yet an element's.",
+      "description": "Make the type of a whole that is drawn as parts (define_type_from_element) as one of its occurrences is now (id: the occurrence's id, GlobalId or ref), after its parts were moved, turned, added to it (add_to_assembly), taken away or given another type. The type's parts get the places and types of the occurrence's, and the type's other occurrences follow, part by part, tied by IfcRelDefinesByObject; they keep their GlobalIds, properties and all else they have. What an occurrence has of its own stays: a part that stood elsewhere than the type had it, was of another type or shape or was taken away already, and a part that goes from the type but has properties, a class, a cost, a task or a connection of its own. Notes say how many occurrences follow and which parts are kept. A part's own shape is its type's: edit_type changes it everywhere. For a whole within a whole, such as a plate with its bolts in a steel node, name the plate, and every plate of its type follows. Everything is read before anything is written. Refused: an element without a type, a type that is not made of parts, an occurrence that is as its type already, a part that a type cannot hold (as define_type_from_element says), a type within itself, and a door or window whose parts no longer fill its width and height, since its openings would not fit. It needs IFC4 or later. Since catalogue 1.119.0 a type without a form (create_type) gets the element's instead: type names it when the element has no type (null: the element's own), and the element, keeping its GlobalId and its place, becomes an occurrence of it as with define_type_from_element, with its shape, its parts or its layers. A proxy, whose class is not settled, takes the other's class: a proxy type without occurrences the class of the element's types, and a proxy element that of the type. The type keeps its name, properties, and the material and predefined type it has; occurrences of it that have no form get it too, and those with a form of their own keep it, which a note names. Refused: a type that has a form already, an element of another type, and classes that IFC does not let belong together.",
       "operation": {
         "type": "object",
         "properties": {
           "tool": {"const": "update_type_from_element"},
-          "id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}
+          "id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "type": {"type": ["integer", "string", "null"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}
         },
         "required": ["tool", "id"],
         "additionalProperties": false
@@ -6488,7 +6493,8 @@
       "tool": {
         "type": "object",
         "properties": {
-          "id": {"type": ["integer", "string"]}
+          "id": {"type": ["integer", "string"]},
+          "type": {"type": ["integer", "string", "null"]}
         }
       },
       "limits": [],
@@ -6496,6 +6502,10 @@
         {
           "tool": {"id": "0kT4cYq9W3Rb7Hn2Ls5VxE"},
           "operation": {"tool": "update_type_from_element", "id": "0kT4cYq9W3Rb7Hn2Ls5VxE"}
+        },
+        {
+          "tool": {"id": "0kT4cYq9W3Rb7Hn2Ls5VxE", "type": "2O2Fr$t4X7Zf8NOew3FLOH"},
+          "operation": {"tool": "update_type_from_element", "id": "0kT4cYq9W3Rb7Hn2Ls5VxE", "type": "2O2Fr$t4X7Zf8NOew3FLOH"}
         }
       ]
     },
@@ -13369,8 +13379,8 @@
       "effect": "change",
       "ref": "none",
       "server": true,
-      "summary": "Walls of layers built up in studs, insulation, sheets and what else each layer is.",
-      "description": "Build walls of layers up in parts, by a rule for each layer, for when a wall has to be drawn, counted or planned stud by stud and sheet by sheet; parts_to_layers takes them back. ids are upright straight walls whose type has material layers. layers has a rule per layer: layer is its place in the type's layer set, from 1, and as what it becomes: frame (IfcMember STUD and PLATE and IfcBeam LINTEL, laid as create_wall_framing lays them with spacing, thickness, top_plates and header), sheet (IfcPlate SHEET, one, or one for each width metres from the wall's start of its own x axis), insulation (IfcBuildingElementPart INSULATION), cladding or membrane (IfcCovering), solid (IfcBuildingElementPart named after its material) or none (no part, as an air gap). In a frame with fill true the layer's own material fills the bays between the studs as one part, and material, with material_category, says what the studs are of, which is then required; without fill the frame is of material, or the layer's when it is null. A layer without a rule is solid, or none when it is ventilated or has no material, and one 0 m thick is no part. The parts belong to the wall (IfcRelAggregates), each with its class, material and quantities. The wall keeps its GlobalId, name, properties, openings, doors, windows, joints and rooms, and its type with the layers as the recipe; its own body, layer set usage and volume go, since its parts are its body now, and its outline stays as a FootPrint and a Box. An untyped wall gets a type that keeps its layers, and an IfcWallStandardCase becomes an IfcWall, both with a note. Afterwards the wall and its parts move, turn and are copied together, and its name, properties and documents change as before, but what changes its form or its openings is refused until parts_to_layers. Refused: walls that curve, lean or are cut by a roof, walls without layers or whose layers do not fill them, and one that has a frame of create_wall_framing (delete that first). All walls are checked before one is changed.",
+      "summary": "Walls, floors and roofs of layers built up in studs or joists, insulation, sheets and what else each layer is.",
+      "description": "Build walls and slabs of layers up in parts, by a rule for each layer, for when a wall, a floor or a roof has to be drawn, counted or planned stud by stud and sheet by sheet; parts_to_layers takes them back. ids are upright straight walls, or slabs, a roof's too, whose type has material layers. layers has a rule per layer: layer is its place in the type's layer set, from 1, and as what it becomes: frame (IfcMember STUD and PLATE and IfcBeam LINTEL, laid as create_wall_framing lays them with spacing, thickness, top_plates and header), sheet (IfcPlate SHEET, one, or one for each width metres from the wall's start of its own x axis), insulation (IfcBuildingElementPart INSULATION), cladding or membrane (IfcCovering), solid (IfcBuildingElementPart named after its material) or none (no part, as an air gap). In a frame with fill true the layer's own material fills the bays between the studs as one part, and material, with material_category, says what the studs are of, which is then required; without fill the frame is of material, or the layer's when it is null. A layer without a rule is solid, or none when it is ventilated or has no material, and one 0 m thick is no part. The parts belong to the wall (IfcRelAggregates), each with its class, material and quantities. The wall keeps its GlobalId, name, properties, openings, doors, windows, joints and rooms, and its type with the layers as the recipe; its own body, layer set usage and volume go, since its parts are its body now, and its outline stays as a FootPrint and a Box. An untyped wall gets a type that keeps its layers, and an IfcWallStandardCase becomes an IfcWall, both with a note. Afterwards the wall and its parts move, turn and are copied together, and its name, properties and documents change as before, but what changes its form or its openings is refused until parts_to_layers. Refused: walls that curve, lean or are cut by a roof, walls without layers or whose layers do not fill them, and one that has a frame of create_wall_framing (delete that first). In a slab a frame is joists, in a slope rafters (IfcBeam JOIST; IfcMember RAFTER and MEMBER): a member along each edge, joists at spacing, and trimmers and headers round each opening. They run along direction, degrees in the storey's plane from its x axis, or, when it is null, across the slab's shorter side; rafters run up the slope. top_plates and header are for walls, direction for level slabs. A sheet's width is measured along the joists, and cladding becomes FLOORING or ROOFING on the upper side and CEILING on the lower. The slab's own solid stays under the name Reference, which is not drawn. Refused for slabs: falls toward drains, a slab that another element or a plane cuts, a curved edge with a frame or sheets of a width, and an IfcRoof itself, whose slabs are named instead. All elements are checked before one is changed.",
       "operation": {
         "type": "object",
         "properties": {
@@ -13396,6 +13406,7 @@
                 "thickness": {"type": ["number", "null"], "minimum": 0.01, "maximum": 0.3},
                 "top_plates": {"type": ["integer", "null"], "minimum": 1, "maximum": 2},
                 "header": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 3},
+                "direction": {"type": ["number", "null"], "minimum": -360, "maximum": 360},
                 "fill": {"type": ["boolean", "null"]},
                 "width": {"type": ["number", "null"], "minimum": 0.1},
                 "material": {"type": ["string", "null"], "maxLength": 200},
@@ -13424,6 +13435,7 @@
                 "thickness": {"type": ["number", "null"]},
                 "top_plates": {"type": ["integer", "null"]},
                 "header": {"type": ["number", "null"]},
+                "direction": {"type": ["number", "null"]},
                 "fill": {"type": ["boolean", "null"]},
                 "width": {"type": ["number", "null"]},
                 "material": {"type": ["string", "null"]},
@@ -13439,8 +13451,8 @@
           "tool": {
             "ids": ["3kq7BzUQH1u9mT0dYxRw2c"],
             "layers": [
-              {"layer": 1, "as": "sheet", "spacing": null, "thickness": null, "top_plates": null, "header": null, "fill": null, "width": 1.2, "material": null, "material_category": null},
-              {"layer": 2, "as": "frame", "spacing": 0.6, "thickness": 0.045, "top_plates": 1, "header": null, "fill": true, "width": null, "material": "C24", "material_category": "wood"}
+              {"layer": 1, "as": "sheet", "spacing": null, "thickness": null, "top_plates": null, "header": null, "direction": null, "fill": null, "width": 1.2, "material": null, "material_category": null},
+              {"layer": 2, "as": "frame", "spacing": 0.6, "thickness": 0.045, "top_plates": 1, "header": null, "direction": null, "fill": true, "width": null, "material": "C24", "material_category": "wood"}
             ]
           },
           "operation": {
@@ -13460,8 +13472,8 @@
       "effect": "change",
       "ref": "none",
       "server": true,
-      "summary": "Walls built up in parts taken back to one body of layers.",
-      "description": "Take walls that layers_to_parts built up back to one body with the layers of their type: the same body, layer set usage, openings and quantities as before, with the wall's GlobalId all the way. The parts that lie within the wall are deleted, and others, such as a shelf or a cladding outside it, stay parts of it. What the layers cannot say is refused first, by name: parts with properties, classification, documents, tasks, a type or parts of their own, a part that is none of the wall's layers, another material than the layer's, and a frame or sheets that no longer stand as the rules laid them. With lose true, which the person agrees to, that is lost, and a note says what. What the studs were of is only noted. Refused too when the type has no layers or they are of another thickness than the wall. All walls are checked before one is changed.",
+      "summary": "Walls and slabs built up in parts taken back to one body of layers.",
+      "description": "Take walls and slabs that layers_to_parts built up back to one body with the layers of their type: the same body, layer set usage, openings and quantities as before, with the element's GlobalId all the way. The parts that lie within it are deleted, and others, such as a shelf or a cladding outside it, stay parts of it. What the layers cannot say is refused first, by name: parts with properties, classification, documents, tasks, a type or parts of their own, a part that is none of the wall's layers, another material than the layer's, and a frame or sheets that no longer stand as the rules laid them. With lose true, which the person agrees to, that is lost, and a note says what. What the studs were of is only noted. Refused too when the type has no layers or they are of another thickness than the wall. All elements are checked before one is changed.",
       "operation": {
         "type": "object",
         "properties": {
@@ -13496,6 +13508,85 @@
           "operation": {
             "tool": "parts_to_layers",
             "ids": ["3kq7BzUQH1u9mT0dYxRw2c"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "fill_to_parts",
+      "since": "1.116.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "A plain door or window type divided into frame, leaf or sash, glass and handle.",
+      "description": "Divide a door or window type (type: its GlobalId, id or ref) that define_type drew as one body into parts, for when the leaf, the glass or the handle needs a type, a material or a shape of its own: a door's frame, leaf, handle and threshold, or a window's frame, sash and glass. Each becomes a type of its own, drawn from its own corner so that it can be used elsewhere, and a part of the type; every door or window of the type gets its parts and keeps its GlobalId, opening, properties and colours. A part takes the material the type has for it: a constituent of its name (Lining, Framing, Glazing), or the type's one material for all but the glass and the handle. The type keeps its operation or partitioning and its lining's properties, and parts_to_fill draws it as one body again. Refused with the reason: IFC2X3, more than one leaf or pane, a sliding or folding door, a transom or casings, a body that is not as its properties say, and a type or occurrence with other shapes.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "const": "fill_to_parts"
+          },
+          "type": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"}
+        },
+        "required": ["tool", "type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "type": {"type": ["integer", "string"]}
+        }
+      },
+      "limits": [],
+      "examples": [
+        {
+          "tool": {
+            "type": "3kq7BzUQH1u9mT0dYxRw2c"
+          },
+          "operation": {
+            "tool": "fill_to_parts",
+            "type": "3kq7BzUQH1u9mT0dYxRw2c"
+          }
+        }
+      ]
+    },
+    {
+      "name": "parts_to_fill",
+      "since": "1.116.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "A door or window type that is divided into parts drawn as one body again.",
+      "description": "Draw a door or window type that fill_to_parts divided (type: its GlobalId, id or ref) as one body again, by its operation or partitioning and its lining's properties, and so all its doors or windows, which keep their GlobalIds; the parts and their types go, but a type that is used elsewhere or has something of its own stays. What the one form cannot say is refused first, by name: a part of the type that is changed, added or gone, a part of another material, and a part of a door or window that stands elsewhere, is of another type or has properties, a task or anything else of its own. With lose true, which the person agrees to, that is lost, and a note says what. A part that only one door or window has, and that the type has not, stays its part.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "const": "parts_to_fill"
+          },
+          "type": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "lose": {"type": ["boolean", "null"]}
+        },
+        "required": ["tool", "type"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "type": {"type": ["integer", "string"]},
+          "lose": {"type": ["boolean", "null"]}
+        }
+      },
+      "limits": [],
+      "examples": [
+        {
+          "tool": {
+            "type": "3kq7BzUQH1u9mT0dYxRw2c",
+            "lose": null
+          },
+          "operation": {
+            "tool": "parts_to_fill",
+            "type": "3kq7BzUQH1u9mT0dYxRw2c"
           }
         }
       ]
@@ -17327,6 +17418,90 @@
         {
           "tool": {"name": "Mend the tap", "identification": "A1", "description": null, "long_description": null, "predefined_type": "MAINTENANCEWORKORDER", "status": "Ordered", "ids": ["new-11"], "requests": ["new-115"], "tasks": ["new-71"]},
           "operation": {"tool": "create_project_order", "name": "Mend the tap", "identification": "A1", "predefined_type": "MAINTENANCEWORKORDER", "status": "Ordered", "ids": ["new-11"], "requests": ["new-115"], "tasks": ["new-71"]}
+        }
+      ]
+    },
+    {
+      "name": "create_type",
+      "since": "1.119.0",
+      "effect": "create",
+      "ref": "one",
+      "server": true,
+      "summary": "Make a type that has a name and a class but no form yet, such as something planned but not drawn.",
+      "description": "Make a type before it is drawn: name, and optionally ifc_class, the class of the element or of its type (IfcFurniture or IfcFurnitureType; null: IfcBuildingElementProxyType, IFC's way to say that what it is has not been settled), predefined_type, a value of the class's PredefinedType (null: NOTDEFINED), object_type, which names a user-defined type and makes it USERDEFINED, and description. It is declared to the project in IFC4 and later, and takes properties, classes, documents and a material as any type. change_class gives it another class later, keeping its GlobalId, name, properties and all else; update_type_from_element with type gives it the form of an element that is drawn, its shape or its parts. Until then nothing can be placed by it: create_element refuses such a type without a shape. Refused: a name that another type of the class has, and a class that is no building element's. Answers the ref of the type.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "create_type"},
+          "name": {"type": "string", "maxLength": 200, "pattern": "\\S"},
+          "ifc_class": {"type": ["string", "null"], "maxLength": 200, "pattern": "^Ifc[A-Za-z]+$"},
+          "predefined_type": {"type": ["string", "null"], "maxLength": 200, "pattern": "^[A-Za-z0-9_]+$"},
+          "object_type": {"type": ["string", "null"], "maxLength": 200},
+          "description": {"type": ["string", "null"], "maxLength": 2000}
+        },
+        "required": ["tool", "name"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "ifc_class": {"type": ["string", "null"]},
+          "predefined_type": {"type": ["string", "null"]},
+          "object_type": {"type": ["string", "null"]},
+          "description": {"type": ["string", "null"]}
+        }
+      },
+      "limits": ["text_length"],
+      "examples": [
+        {
+          "tool": {"name": "Bench by the entrance", "ifc_class": null},
+          "operation": {"tool": "create_type", "name": "Bench by the entrance", "ifc_class": null}
+        },
+        {
+          "tool": {"name": "Waste bin 60 l", "ifc_class": "IfcFurniture", "object_type": "WASTE BIN", "description": "To be drawn"},
+          "operation": {"tool": "create_type", "name": "Waste bin 60 l", "ifc_class": "IfcFurniture", "object_type": "WASTE BIN", "description": "To be drawn"}
+        }
+      ]
+    },
+    {
+      "name": "move_origin",
+      "since": "1.119.0",
+      "effect": "change",
+      "ref": "none",
+      "server": true,
+      "summary": "Move the origin of a type or an element and turn its axes, while everything stays where it stands.",
+      "description": "Move the origin of a type (id: its id, GlobalId or ref), or of an element whose shape or parts are its own, to point, and turn its axes so that x points along x_axis and z along z_axis: all [x, y, z] in the coordinates the type or the element has now, point in metres and the axes as directions of any length, each left as it is when null, and at least one given. x_axis is made square to the z axis. Nothing moves in the world: the shape, or the type's parts, are written in the new coordinates with the origin of the type's representation maps at 0, 0, 0, and the placement of each of the type's occurrences takes the difference, a mirrored or scaled one too. An occurrence's parts, openings and what fills them, ports, coverings and what else is placed in it, its own representations (Axis, Box, FootPrint) and its connections to other elements are counted anew with it, and so are the parts of other types that are of the type. An occurrence whose placement is not its own to change, such as one along an alignment, keeps its origin and is drawn from the type's new one, which a note names. Use it to give a drawn thing the origin it is best placed by, such as the middle of its underside, after asking which. Refused, with the reason: doors and windows and their types, whose origin IFC sets at the corner of the opening; types with layers or a profile, and walls, slabs, roofs, stairs and railings, which are drawn along a line of their own; an element whose type has its shape (name the type); a type without a form; a shape of a kind the app cannot give other coordinates; and a plan symbol that would be tilted.",
+      "operation": {
+        "type": "object",
+        "properties": {
+          "tool": {"const": "move_origin"},
+          "id": {"type": ["integer", "string"], "minimum": 1, "pattern": "^([0-9A-Za-z_$]{22}|new-[1-9][0-9]*)$"},
+          "point": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "x_axis": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "z_axis": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+        },
+        "required": ["tool", "id"],
+        "additionalProperties": false
+      },
+      "tool": {
+        "type": "object",
+        "properties": {
+          "id": {"type": ["integer", "string"]},
+          "point": {"type": ["array", "null"], "items": {"type": "number"}},
+          "x_axis": {"type": ["array", "null"], "items": {"type": "number"}},
+          "z_axis": {"type": ["array", "null"], "items": {"type": "number"}}
+        }
+      },
+      "limits": [],
+      "examples": [
+        {
+          "tool": {"id": "2O2Fr$t4X7Zf8NOew3FLOH", "point": [0.9, 0.25, 0]},
+          "operation": {"tool": "move_origin", "id": "2O2Fr$t4X7Zf8NOew3FLOH", "point": [0.9, 0.25, 0]}
+        },
+        {
+          "tool": {"id": "new-33", "point": [0, 0, 0.4], "x_axis": [0, 1, 0], "z_axis": null},
+          "operation": {"tool": "move_origin", "id": "new-33", "point": [0, 0, 0.4], "x_axis": [0, 1, 0], "z_axis": null}
         }
       ]
     }

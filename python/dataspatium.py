@@ -985,7 +985,7 @@ def _ifc_given_model(in_file, work, hold=False):
 
 def _ifc_libraries(given, folder):
     """The libraries a change set's steps name, opened for ifc-model-ops (ChangeSet's libraries): {key: {file, uri, name,
-    version, date}}, from {key: {path, name, uri, version, date}} where path is the library's IFC file, or its dataset as a SQLite file;
+    version, date, terms}}, from {key: {path, name, uri, version, date, terms}} where path is the library's IFC file, or its dataset as a SQLite file;
     None without any."""
     if not isinstance(given, dict) or not given:
         return None
@@ -994,7 +994,7 @@ def _ifc_libraries(given, folder):
         if not isinstance(lib, dict) or not lib.get("path"):
             continue
         entry = {"file": _ifc_given_model(lib["path"], os.path.join(folder, "library-%d.ifc" % n))[1]}
-        for k in ("name", "uri", "version", "date"):
+        for k in ("name", "uri", "version", "date", "terms"):
             if lib.get(k) not in (None, ""):
                 entry[k] = str(lib[k])
         out[str(key)] = entry
@@ -2024,19 +2024,20 @@ def dm_ifc_tree(model):
     return pd.DataFrame(rows, columns=["niva", "guid", "typ", "namn", "foralder", "element"])
 
 
-def _ifc_tell(total):
-    """tell(done) that says to the app how far a long job has come, at most twice a second; None outside the app."""
+def _ifc_tell(total=None):
+    """tell(done) that says to the app how far a long job has come, at most twice a second; tell(done, all) where the job counts them itself.
+    None outside the app."""
     try:
         from js import dataspatiumTell
     except ImportError:
         return None
     last = [time.monotonic()]
 
-    def tell(done):
-        now = time.monotonic()
-        if now - last[0] > 0.5 or done >= total:
+    def tell(done, all_of_them=None):
+        now, most = time.monotonic(), all_of_them or total
+        if most and (now - last[0] > 0.5 or done >= most):
             last[0] = now
-            dataspatiumTell(min(done, total), total)
+            dataspatiumTell(min(done, most), most)
     return tell
 
 
@@ -6246,10 +6247,10 @@ def _ifc_dated_owners(model, report):
 
 def _ifc_upgrade(in_file, out_file, name="", schema="IFC4"):
     """An IFC file (in_file, the file itself) in a later schema, written to out_file by the core's migrate_schema: IFC2X3 as IFC4 or
-    IFC4X3_ADD2, and IFC4 as IFC4X3_ADD2, with every STEP id and GlobalId kept. Returns the core's report as JSON {from, schema, steps,
+    IFC4X3_ADD2, and IFC4 as IFC4X3_ADD2, with every STEP id and GlobalId kept. How far it has come is told to the app. Returns the core's report as JSON {from, schema, steps,
     instances, mapped, dropped, lost, unset, filled, guids}."""
     _ifc_spf_fix()
-    new, report = migrate_schema(_ifc_open(in_file), schema)
+    new, report = migrate_schema(_ifc_open(in_file), schema, progress=_ifc_tell())
     _ifc_dated_owners(new, report)
     _app_header(new, name or None)
     new.write(out_file)
@@ -6899,14 +6900,19 @@ def _ifc_rule_measures_file(in_file, out_file):
     return text
 
 
-def _ifc_type_follow_file(in_file, given_json, out_file):
-    """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
-    {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
-    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
-    from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
+def _ifc_library_update_file(in_file, given_json, out_file):
+    """What update_type would do with a type and a library (the core's library_update_facts, catalogue 1.118.0), for the question before it: given_json
+    is {id: the type, library: its key, libraries (as _ifc_libraries takes them), steps: the change set's steps before it}. As _ifc_type_follow_file."""
     given = json.loads(given_json)
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
-    cs = _ChangeSet(model)
+    folder = os.path.dirname(out_file)
+    _, model = _ifc_given_model(in_file, os.path.join(folder, "update-in.ifc"))
+    return _ifc_told_after(model, given, lambda cs: cs.library_update_facts(given["id"], given["library"]), out_file, _ifc_libraries(given.get("libraries"), folder))
+
+
+def _ifc_told_after(model, given, ask, out_file, libraries=None):
+    """What the core tells (ask) of the model once the steps that wait are carried out on it in memory, or {refused: why}, with step: true when one
+    of those steps cannot be; written as JSON to out_file and returned."""
+    cs = _ChangeSet(model, libraries=libraries) if libraries else _ChangeSet(model)
     out = None
     if given.get("steps"):
         try:
@@ -6915,13 +6921,47 @@ def _ifc_type_follow_file(in_file, given_json, out_file):
             out = {"refused": str(exc), "step": True}
     if out is None:
         try:
-            out = cs.type_update_facts(given["id"])
+            out = ask(cs)
         except ModelOpsError as exc:
             out = {"refused": str(exc)}
     text = json.dumps(out, ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
+
+
+def _ifc_origin_facts(cs, given):
+    """What move_origin would do (the core's origin_facts, catalogue 1.119.0) with the origin put at a place in the box of what is drawn: given
+    `share` is how far along each side of the box it lies, 0 to 1, and x_axis the new X, or None. The facts with the `point` in metres."""
+    facts = cs.origin_facts(given["id"])
+    if facts.get("refused"):
+        return facts
+    if not facts.get("box"):
+        return dict(facts, refused="the size of what is drawn cannot be read, so no place in it can be given")
+    low, high = facts["box"]
+    point = [round(a + (b - a) * float(k), 6) + 0.0 for a, b, k in zip(low, high, given["share"])]
+    return dict(cs.origin_facts(given["id"], point, given.get("x_axis")), point=point)
+
+
+def _ifc_type_facts(cs, given):
+    """What a step on a type would do, as `_ifc_type_follow_file` is asked: the move of an origin, a door or window divided, or a type updated."""
+    if given.get("ask") == "origin":
+        return _ifc_origin_facts(cs, given)
+    if given.get("fill"):
+        return cs.fill_split_facts(given["id"])
+    return cs.type_update_facts(given["id"], given["type"]) if given.get("type") else cs.type_update_facts(given["id"])
+
+
+def _ifc_type_follow_file(in_file, given_json, out_file):
+    """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
+    {id: the occurrence, type: a type without a form that is to get its form, or none, steps: the change set's steps before it}, which are
+    carried out on a copy in memory first; with ask "origin" what move_origin would do (_ifc_origin_facts). Gives the facts, or
+    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. With fill true id is a door or
+    window type, and the facts are what dividing it into parts or drawing it as one again would do (fill_split_facts). The original IFC is read
+    from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
+    given = json.loads(given_json)
+    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
+    return _ifc_told_after(model, given, lambda cs: _ifc_type_facts(cs, given), out_file)
 
 
 def _ifc_phases_file(in_file, out_file):

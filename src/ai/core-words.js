@@ -20,7 +20,45 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // The origin of a type or an element moved, and a type begun without a form (P-2706, P-2707, core 1.140.0).
+      { re: /^(.+?) is a door's or a window's, whose origin is the corner of its opening/, key: 'core.err.origin.fill', names: ['element'] },
+      { re: /^(.+?) is placed by the corner of its opening, from which IFC/, key: 'core.err.origin.fill', names: ['element'] },
+      { re: /^(.+?) has no form yet, so it has no origin to move$/, key: 'core.err.origin.formless', names: ['element'] },
+      { re: /^(.+?) has layers or a profile, which IFC lays along each element's own line/, key: 'core.err.origin.layers', names: ['element'] },
+      { re: /^(.+?) is neither a type nor a building element, so its origin is not moved$/, key: 'core.err.origin.what', names: ['element'] },
+      { re: /^(.+?) has its origin from its type (['"].*?['"]): name the type/, key: 'core.err.origin.typed', names: ['element', 'type'] },
+      { re: /^(.+?) is drawn along its own line, by its layers/, key: 'core.err.origin.line', names: ['element'] },
+      { re: /^(.+?) has neither a shape nor parts, so it has no origin of its own/, key: 'core.err.origin.shapeless', names: ['element'] },
+      { re: /^the origin of (.+?) cannot be moved: (.+)$/, key: 'core.err.origin.stays', names: ['element', 'why'] },
+      { re: /^the shape of type (['"].*?['"]) holds an (\S+), which the app cannot give other coordinates$/, key: 'core.err.origin.kind', names: ['type', 'cls'] },
+      { re: /^type (['"].*?['"]) has a symbol drawn in the plane, which cannot be tilted/, key: 'core.err.origin.symbol', names: ['type'] },
+      { re: /^a part of type (['"].*?['"]) has no place of its own to give other coordinates$/, key: 'core.err.origin.part', names: ['type'] },
+      { re: /^(.+?) of type (['"].*?['"]) cannot follow: (.+)$/, key: 'core.err.origin.follow', names: ['element', 'type', 'why'] },
+      { re: /^an occurrence of type (['"].*?['"]) that can follow shares its shape with one that cannot$/, key: 'core.err.origin.shared', names: ['type'] },
+      { re: /^type (['"].*?['"]) is drawn stretched unevenly somewhere, which other axes would skew/, key: 'core.err.origin.stretched', names: ['type'] },
+      { re: /^the origin is there already, with those axes$/, key: 'core.err.origin.there', names: [] },
+      { re: /^the size of what is drawn cannot be read, so no place in it can be given$/, key: 'core.err.origin.box', names: [] },
+      { re: /^point is at most (\S+) m from the origin it has now$/, key: 'core.err.origin.far', names: ['least'] },
+      { re: /^(\S+) is not a building element's class, nor the class of its type/, key: 'core.err.newtype.class', names: ['cls'] },
+      { re: /^(\S+) has no PredefinedType in (\S+); leave predefined_type null$/, key: 'core.err.newtype.predefined', names: ['cls', 'schema'] },
+      { re: /^(.+?) has the type (['"].*?['"]), so its form is that one's; draw what/, key: 'core.err.form.typed', names: ['element', 'type'] },
+      { re: /^type (['"].*?['"]) has a form already; change_type gives/, key: 'core.err.form.has', names: ['type'] },
+      { re: /^(.+?) cannot give the (\S+) (['"].*?['"]) its form, since IFC does not let an (\S+) have such a type/, key: 'core.err.form.class', names: ['element', 'cls', 'type', 'own'] },
+      { re: /^type (['"].*?['"]) has no form yet, so there is nothing to place/, key: 'core.err.form.none', names: ['type'] },
+      { re: /^type (['"].*?['"]) has a material already, and (.+?) is drawn from layers or a profile/, key: 'core.err.form.material', names: ['type', 'element'] },
+      { re: /^(.+?) holds something of the type (['"].*?['"]) itself, and a type cannot be a part of itself$/, key: 'core.err.form.itself', names: ['element', 'type'] },
       // A type made of parts, and what is set out of it (P-2635, core 1.133.0).
+      // A library's types with their form and their parts (P-2640, core 1.139.0).
+      { re: /^the terms of library (['\"].*?['\"]) are (\d+) characters, over (\d+)/, key: 'core.err.typelib.terms', names: ['library', 'n', 'most'] },
+      { re: /^the library's type (['\"].*?['\"]) is a part of itself$/, key: 'core.err.typelib.itself', names: ['type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has (?:no type|a shape of its own .+?), so it cannot be set out here: give it a type/, key: 'core.err.typelib.part.untyped', names: ['part', 'type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has parts that no type holds, so it cannot be set out here/, key: 'core.err.typelib.part.loose', names: ['part', 'type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has no local placement, so it cannot be set out here$/, key: 'core.err.typelib.part.place', names: ['part', 'type'] },
+      { re: /^the library's type (['\"].*?['\"]) is an (\w+), and the model has an (\w+) with its GlobalId$/, key: 'core.err.typelib.class', names: ['type', 'cls', 'own'] },
+      { re: /^the library's type (['\"].*?['\"]) fills (\S+) x (\S+) m and the model's (\S+) x (\S+) m, or lies elsewhere/, key: 'core.err.typelib.size', names: ['type', 'width', 'height', 'x', 'y'] },
+      { re: /^type (['\"].*?['\"]) is made of parts here and has a shape of its own in the library/, key: 'core.err.typelib.parts.here', names: ['type'] },
+      { re: /^type (['\"].*?['\"]) is made of parts in the library and has a shape of its own here/, key: 'core.err.typelib.parts.there', names: ['type'] },
+      { re: /^the library's type is an (\w+) and the model's an (\w+): append_type/, key: 'core.err.typelib.other', names: ['cls', 'own'] },
       // A type of parts made as one of its occurrences is (P-2636, core 1.136.0).
       { re: /^(.+?) is not an occurrence of a type: name the element/, key: 'core.err.typefollow.what', names: ['element'] },
       { re: /^(.+?) has no type: define_type_from_element makes one of it$/, key: 'core.err.typefollow.untyped', names: ['element'] },
@@ -41,24 +79,58 @@
       { re: /^(.+?) is made of parts, which swap_fill does not exchange/, key: 'core.err.typeparts.swap', names: ['element'] },
       { re: /^type (['"].*['"]) is made of parts, which (.+?) would not follow/, key: 'core.err.typeparts.change', names: ['type', 'element'] },
       { re: /^type (['"].*['"]) is made of parts, which are the element's shape/, key: 'core.err.typeparts.shape', names: ['type'] },
+      // A door or window type divided into parts and drawn as one again (core 1.137.0, P-2641).
+      { re: /^type must name a door or window type \(IfcDoorType, IfcWindowType\), not the (.+)$/, key: 'core.err.fillparts.what', names: ['element'] },
+      { re: /^type (['"].*['"]) has the operation (\S+), and only a door of one leaf/, key: 'core.err.fillparts.leaves', names: ['type', 'operation'] },
+      { re: /^type (['"].*['"]) has (.+), and only a door without them is divided/, key: 'core.err.fillparts.extras', names: ['type', 'extras'] },
+      { re: /^type (['"].*['"]) has the partitioning (\S+), and only a window of one pane/, key: 'core.err.fillparts.panes', names: ['type', 'partitioning'] },
+      { re: /^type (['"].*['"]) does not state its lining's depth and thickness/, key: 'core.err.fillparts.unstated', names: ['type'] },
+      { re: /^type (['"].*['"]) is made of parts already$/, key: 'core.err.fillparts.already', names: ['type'] },
+      { re: /^type (['"].*['"]) has (?:no body|other shapes than one body), and only a type with one body/, key: 'core.err.fillparts.body', names: ['type'] },
+      { re: /^the body of type (['"].*['"]) is not the one its lining and panel properties give/, key: 'core.err.fillparts.other', names: ['type'] },
+      { re: /^type (['"].*['"]) has more than one style on an item of its body$/, key: 'core.err.fillparts.styles', names: ['type'] },
+      { re: /^type (['"].*['"]) is a part of another type, which would then hold parts of parts/, key: 'core.err.fillparts.held', names: ['type'] },
+      { re: /^(.+?) of type (['"].*['"]) has a shape of its own(?: beside the type's, or none)?, so it could not follow$/, key: 'core.err.fillparts.own', names: ['element', 'type'] },
+      { re: /^type (['"].*['"]) is not made of parts$/, key: 'core.err.fillparts.whole', names: ['type'] },
+      { re: /^type (['"].*['"]) has no occurrence and no part Frame to take its size from$/, key: 'core.err.fillparts.size', names: ['type'] },
+      { re: /^the type's one form cannot say this of its parts, so it would be lost: (.+)\. Give lose true when it may be$/, key: 'core.err.fillparts.lost', names: ['lost'] },
+      { re: /^type (['"].*['"]) is made of parts, which this would draw one body over/, key: 'core.err.fillparts.edit', names: ['type'] },
+      // An approval tied to a requirement (core 1.137.0, P-2688).
+      { re: /^metric names one of an objective's metrics: give the objective too$/, key: 'core.err.approval.metric.alone', names: [] },
+      { re: /^IFC2X3 cannot tie an approval to an objective/, key: 'core.err.approval.objective.old', names: [] },
+      { re: /^metric: (\d+) are named ['"](.*)['"] in the objective ['"](.*?)['"]; name the one meant by its id \((.+)\)$/, key: 'core.err.approval.metric.many', names: ['n', 'metric', 'name', 'list'] },
+      { re: /^metric: the objective ['"](.*)['"] has no metric ['"](.*?)['"]; it has (.+)$/, key: 'core.err.approval.metric.none', names: ['name', 'metric', 'list'] },
+      { re: /^identifier has at most (\d+) characters, as the approval is found by it$/, key: 'core.err.approval.identifier', names: ['limit'] },
       // Walls built up in parts and back (core 1.134.0, P-2643).
-      { re: /^wall (.+) is built up in parts, so the studs stand round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts, so .+?: take it back to layers/, key: 'core.err.built', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
-      { re: /^wall (.+) has no layers across it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so the (?:studs stand|joists lie) round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so .+?: take it back to layers/, key: 'core.err.built', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) has no layers (?:across|through) it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
       { re: /^wall (.+) has a frame drawn within it already: delete that frame first/, key: 'core.err.built.frame', names: ['wall'] },
       { re: /^wall (.+?) .+, and only upright straight walls with a level top are built up in parts so far$/, key: 'core.err.built.form', names: ['wall'] },
-      { re: /^the layers of wall (.+) do not fill its body from side to side \((\S+) m of (\S+) m\)/, key: 'core.err.built.thick', names: ['wall', 'width', 'thickness'] },
-      { re: /^wall (.+) has other layers than its type (.+), which keeps the recipe/, key: 'core.err.built.type', names: ['wall', 'type'] },
-      { re: /^wall (.+) would have no parts: no layer of it is built$/, key: 'core.err.built.none', names: ['wall'] },
-      { re: /^layer (\d+) of wall (.+) has no material, so nothing can be made of it/, key: 'core.err.built.material', names: ['layer', 'wall'] },
+      // Floors and roofs built up in parts and back (core 1.138.0, P-2643).
+      { re: /^slab (.+?) (?:falls|is) .+, and only slabs of one outline and one thickness, level or sloping one way, are built up in parts so far$/, key: 'core.err.built.slab.form', names: ['slab'] },
+      { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
+      { re: /^slab (.+) slopes, and its rafters run up the slope: leave direction null$/, key: 'core.err.built.slab.slope', names: ['slab'] },
+      { re: /^slab (.+) is too narrow for joists (\S+) m thick$/, key: 'core.err.built.slab.narrow', names: ['slab', 'thickness'] },
+      { re: /^the frame of slab (.+) would have (\d+) parts, at most (\d+); space the joists wider or split the slab$/, key: 'core.err.built.slab.many', names: ['slab', 'count', 'limit'] },
+      { re: /^spacing must be from two joists' thickness, (\S+) m, to 5 m/, key: 'core.err.built.slab.spacing', names: ['least'] },
+      { re: /^roof (.+) has its layers in its slabs: name those, (.+)$/, key: 'core.err.built.roof', names: ['roof', 'slabs'] },
+      { re: /^opening (.+) in (.+) is not one outline drawn square through the slab, so the app cannot tell/, key: 'core.err.built.hole', names: ['element', 'wall'] },
+      { re: /^the layers of (?:wall|slab) (.+) do not fill its body from (?:side to side|face to face) \((\S+) m of (\S+) m\)/, key: 'core.err.built.thick', names: ['wall', 'width', 'thickness'] },
+      { re: /^(?:wall|slab) (.+) has other layers than its type (.+), which keeps the recipe/, key: 'core.err.built.type', names: ['wall', 'type'] },
+      { re: /^(?:wall|slab) (.+) would have no parts: no layer of it is built$/, key: 'core.err.built.none', names: ['wall'] },
+      { re: /^layer (\d+) of (?:wall|slab) (.+) has no material, so nothing can be made of it/, key: 'core.err.built.material', names: ['layer', 'wall'] },
       { re: /^a layer would be (\d+) sheets, at most (\d+); make them wider$/, key: 'core.err.built.sheets', names: ['count', 'limit'] },
       { re: /^opening (.+) in (.+) is not a box or a circle along the wall, so the app cannot tell/, key: 'core.err.built.hole', names: ['element', 'wall'] },
       { re: /^the layers cannot say this of the parts, so it would be lost: (.+)\. Give lose true when it may be$/, key: 'core.err.built.lost', names: ['lost'] },
-      { re: /^(.+) is no wall that layers_to_parts built up$/, key: 'core.err.built.not', names: ['element'] },
-      { re: /^the type of wall (.+) has no layers, so the wall cannot be taken back/, key: 'core.err.built.back.none', names: ['wall'] },
-      { re: /^the type of wall (.+) has layers of (\S+) m, and the wall is (\S+) m thick/, key: 'core.err.built.back.thick', names: ['wall', 'width', 'thickness'] },
+      { re: /^(.+) is no wall(?: or slab)? that layers_to_parts built up$/, key: 'core.err.built.not', names: ['element'] },
+      { re: /^the opening lies outside the parts of wall (.+), which reach from (\S+) to (\S+) m along it and from (\S+) to (\S+) m up$/, key: 'core.err.built.hole.outside', names: ['wall', 'from', 'to', 'low', 'high'] },
+      { re: /^the parts of wall (.+) do not lie along the wall's own x axis, which an opening is measured along$/, key: 'core.err.built.hole.turned', names: ['wall'] },
+      { re: /^the shape of (.+), a part of wall (.+), cannot be read, so the app cannot tell how thick the wall is$/, key: 'core.err.built.hole.part', names: ['part', 'wall'] },
+      { re: /^the type of (?:wall|slab) (.+) has no layers, so the (?:wall|slab) cannot be taken back/, key: 'core.err.built.back.none', names: ['wall'] },
+      { re: /^the type of (?:wall|slab) (.+) has layers of (\S+) m, and the (?:wall|slab) is (\S+) m thick/, key: 'core.err.built.back.thick', names: ['wall', 'width', 'thickness'] },
       { re: /^(.+?) takes a type of (\S+?),? not the (.+)$/, key: 'core.err.type.fits', names: ['element', 'cls', 'type'] },
       { re: /^no shape was rebuilt: (.+)$/, key: 'core.err.norebuilt', names: ['items'] },
       { re: /^every room the walls enclose has a space already/, key: 'core.err.rooms.all', names: [] },
@@ -1252,7 +1324,29 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
-      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.typeparts.left', names: ['type', 'n'] },
+      // A library's types with their form and their parts (P-2640, core 1.139.0).
+      { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
+      { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
+      { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },
+      { of: 'type %r has the library\'s form now, and the %d of its elements that are drawn by it follow', key: 'core.note.typelib.form', names: ['type', 'n'] },
+      { of: '%d elements of type %r have a shape of their own, and keep it: %s', key: 'core.note.typelib.own', names: ['n', 'type', 'elements'] },
+      { of: 'type %r keeps its %s, which the library\'s type has none of', key: 'core.note.typelib.left', names: ['type', 'what'] },
+      { of: 'type %r did not come from this library and stays as it is; the library\'s is otherwise in its %s', key: 'core.note.typelib.elsewhere', names: ['type', 'differs'] },
+      { of: 'type %r, which a part is of, is made as the library\'s too, in its %s; %d elements in the model have it', key: 'core.note.typelib.inner', names: ['type', 'differs', 'n'] },
+      { of: 'type %r keeps its form: the library\'s type has none', key: 'core.note.typelib.kept', names: ['type'] },
+      { of: 'the profile of type %r is also another type\'s, so its elements keep the shape they have', key: 'core.note.typelib.profile', names: ['type'] },
+      { of: 'the part %r has properties or a material of its own in the library\'s type, beside those of its type; they are left out', key: 'core.note.typelib.part.own', names: ['part'] },
+      { of: 'IFC2X3 has no place for the terms of library %r (IfcLibraryInformation.Description), so they are left out: %s', key: 'core.note.typelib.terms', names: ['library', 'text'] },
+      { re: /^the parts of type ['"](.*?)['"] are made as the library's are: .+; (\d+) of its (\d+) occurrences follow$/, key: 'core.note.typelib.parts', names: ['type', 'n', 'of'] },
+      // The origin moved, and a type given its form (P-2706, P-2707, core 1.140.0).
+      { re: /^the origin of type (['"].*?['"]) is moved; the placements of its (\d+) occurrences were counted anew, and nothing has moved$/, key: 'core.note.origin.type', names: ['type', 'n'] },
+      { re: /^(\d+) occurrences keep their own origin and are drawn from the type's new one: (.+)$/, key: 'core.note.origin.kept', names: ['n', 'elements'] },
+      { re: /^type (['"].*?['"]) is from a library, whose own type has the old origin/, key: 'core.note.origin.library', names: ['type'] },
+      { re: /^the origin of (.+) is moved, and nothing has moved$/, key: 'core.note.origin.element', names: ['element'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) other occurrences got it; (\d+) have a form of their own and keep it: (.+)$/, key: 'core.note.form.both', names: ['type', 'element', 'n', 'kept', 'elements'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) other occurrences got it$/, key: 'core.note.form.taken', names: ['type', 'element', 'n'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) have a form of their own and keep it: (.+)$/, key: 'core.note.form.kept', names: ['type', 'element', 'n', 'elements'] },
+      { re: /^type (['"].*?['"]) has its form from (.+)$/, key: 'core.note.form.made', names: ['type', 'element'] },
       { re: /^type (['"].*?['"]) is made as (.+) is: .+; (\d+) of its (\d+) other occurrences follow$/, key: 'core.note.typefollow.made', names: ['type', 'element', 'n', 'of'] },
       { re: /^(\d+) parts are kept as they are in their occurrences: (.+)$/, key: 'core.note.typefollow.kept', names: ['n', 'items'] },
       { re: /^(\d+) occurrences of type (['"].*?['"]) have parts that do not say which of the type's they are, and are left as they are: (.+)$/, key: 'core.note.typefollow.untied', names: ['n', 'type', 'elements'] },
@@ -1266,6 +1360,17 @@
       { re: /^the cost item ['"](.*)['"] is counted without what was deleted$/, key: 'core.note.cost.deleted', names: ['name'] },
       { of: 'the cost item %r counts %s by quantities of the old shape (%s): measure them anew', key: 'core.note.cost.shape', names: ['name', 'elements', 'what'] },
       { of: 'the cost item %r no longer counts %s, whose quantity was of its old shape: give it another', key: 'core.note.cost.shape.gone', names: ['name', 'element'] },
+      // Core 1.137.0: a door or window type divided into parts and back, and approvals of a requirement that is changed or gone.
+      { of: 'the objective %r has no metric %r any more, so its approvals are tied to no requirement now: %d', key: 'core.note.approval.metric.gone', names: ['name', 'metric', 'n'] },
+      { of: 'the metric %r of the objective %r is changed after it was approved or not; approvals to look at again: %d', key: 'core.note.approval.metric.changed', names: ['metric', 'name', 'n'] },
+      { of: 'the approvals of the objective %r stay with their objects, tied to no requirement now: %d', key: 'core.note.approval.objective.gone', names: ['name', 'n'] },
+      { of: 'the shape aspects of type %s are taken away, since its parts are elements now', key: 'core.note.fillparts.aspects', names: ['type'] },
+      { re: /^type (.+) is made of (\d+) parts \((.+)\), each of a type of its own, and its (\d+) occurrences too; parts_to_fill takes it back$/, key: 'core.note.fillparts.made', names: ['type', 'n', 'fillparts', 'of'] },
+      { of: 'the material of type %s does not say what its %s is of, so that part has none', key: 'core.note.fillparts.bare', names: ['type', 'fillparts'] },
+      { re: /^type (.+) is one body again, and its (\d+) occurrences too; (\d+) parts that are not the type's stay$/, key: 'core.note.fillparts.stay', names: ['type', 'of', 'n'] },
+      { re: /^type (.+) is one body again, and its (\d+) occurrences too$/, key: 'core.note.fillparts.one', names: ['type', 'of'] },
+      { of: 'types that were parts of type %s stay in the model, as they are used or have something of their own: %s', key: 'core.note.fillparts.types', names: ['type', 'list'] },
+      { re: /^doors and windows made of parts keep their types and parts, which are not mirrored/, key: 'core.note.fillparts.mirror', names: [] },
       { of: 'the objective %r has different intents for different objects; the first is told: %s', key: 'core.note.objective.intents', names: ['name', 'what'] },
       { of: 'IFC2X3 has no relationship between an objective and a document, so the standard is told by the objective\'s source only', key: 'core.note.objective.standard.old', names: [] },
       { re: /^the document ['"](.*)['"] is in the model already with another (.+), which is kept$/, key: 'core.note.objective.document.kept', names: ['name', '_'] },
@@ -1278,14 +1383,20 @@
       { of: '%s is an IfcWall now: an %s must have its layers in one body', key: 'core.note.built.class', names: ['wall', 'cls'] },
       { of: 'wall %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
       { of: 'layer %s of wall %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
-      { of: 'wall %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['wall', 'type'] },
       { of: 'wall %s had a colour or a surface of its own, which went with its body; its parts are drawn after their materials', key: 'core.note.built.colour', names: ['wall'] },
       { of: 'the %s that wall %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
       { of: 'lost with the parts: %s', key: 'core.note.built.lost', names: ['lost'] },
-      { re: /^wall (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
+      { re: /^(?:wall|slab) (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
       { of: 'wall %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
       { of: 'the layers of wall %s do not say what its studs were of: %s', key: 'core.note.built.studs', names: ['wall', 'material'] },
-      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.type.parts.away', names: ['type', 'count'] },
+      // The same of a slab (core 1.138.0).
+      { of: '%s is an IfcSlab now: an %s must have its layers in one body', key: 'core.note.built.class.slab', names: ['wall', 'cls'] },
+      { of: 'slab %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
+      { of: 'layer %s of slab %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
+      { of: '%s %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['kind', 'wall', 'type'] },
+      { of: 'the %s that slab %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
+      { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
       { of: 'the arcs of the outline are drawn in straight pieces, since %s', key: 'core.note.arcs', names: [] },
@@ -1557,7 +1668,6 @@
       { of: 'the description of %s was another one and is replaced', key: 'core.note.description.replaced', names: ['what'] },
       { of: 'IFC2X3 has no IfcDistributionSystem or IfcBuildingSystem: the system %r is an IfcSystem whose ObjectType says %s', key: 'core.note.system.old', names: ['name', 'value'] },
       { of: '%s has no LongName in %s, so the long name of %r is left out', key: 'core.note.system.longname', names: ['cls', 'schema', 'name'] },
-      { of: 'update_type: the representation maps of type %r were kept as they were', key: 'core.note.type.maps', names: ['type'] },
       { of: 'type %s has a profile now; its %d elements keep the shapes of their own', key: 'core.note.type.profile', names: ['type', 'n'] },
       { of: 'type %s: %s drawn with a shape of %s own, not the type\'s profile, and kept it', key: 'core.note.type.ownshape', names: ['type', 'elements', '_'] },
       { of: 'type %s: the footings %s keep their lengths, cut where they met at the old width: make them anew for corners that close', key: 'core.note.type.footings', names: ['type', 'elements'] },
@@ -1573,6 +1683,7 @@
       { of: 'tidy_relations took %d parts out of a spatial container of their own; their wholes hold them', key: 'core.note.tidy.relations', names: ['n'] },
       { of: 'set_quantities wrote %s (%s) on %d objects', key: 'core.note.quantities.set', names: ['name', 'method', 'n'] },
       { of: 'quantities measured on %d of %d elements%s', key: 'core.note.quantities.measured', names: ['n', 'm', 'what'] },
+      { of: 'the base quantities of the parts of wall %s are from before the opening; compute_quantities measures them anew', key: 'core.note.parts.quantities', names: ['wall'] },
       { of: '%d of %d doors, windows and openings were given their hole in a host: %s', key: 'core.note.fills.holes', names: ['n', 'm', 'what'] },
       { of: 'the hole is drawn into the host\'s own shape already at %s: the host\'s gross quantities lack it until rebuild_as_extrusion with openings makes the host whole', key: 'core.note.fills.drawn', names: ['elements'] },
       { of: 'left as they were: %s', key: 'core.note.left.as.were', names: ['why'] },
@@ -1673,6 +1784,12 @@
       { re: /(\d+) ([UVW]) ax(?:is|es) (?=\()/g, key: 'core.part.axis', names: ['n', 'axis'] },
       { re: /^no axes$/g, key: 'core.part.axes.none', names: [] },
       { re: /^a symbol is not cut in two$/g, key: 'core.part.mark.symbol', names: [] },
+      { re: /\bit stands along an alignment, on a grid or without a place of its own\b/g, key: 'core.part.origin.line', names: [] },
+      { re: /\bits shape is stretched unevenly\b/g, key: 'core.part.origin.stretched', names: [] },
+      { re: /\bits shapes are placed each in its own way\b/g, key: 'core.part.origin.mixed', names: [] },
+      { re: /\bit has a shape of its own that the app cannot turn\b/g, key: 'core.part.origin.shape', names: [] },
+      { re: /\bsomething placed in it cannot follow\b/g, key: 'core.part.origin.held', names: [] },
+      { re: /\bits joint to another element cannot follow\b/g, key: 'core.part.origin.joint', names: [] },
       { re: /^the shape is not flat faces alone, which can be cut$/g, key: 'core.part.mark.shape', names: [] },
       { re: /^the faces have colours of their own$/g, key: 'core.part.mark.colours', names: [] },
       { re: /^the quantities are shared or measured by another method$/g, key: 'core.part.mark.quantities', names: [] },
@@ -1787,19 +1904,32 @@
     /** How a text of the core's or of Python's begins, with an English word in it; one of the app's own texts may do so too, which i18n.owns tells. */
     /** What parts_to_layers lists as lost, one thing each. @type {Array<{re: RegExp, key: string, names: string[]}>} */
     const LOST = [
-      { re: /^(.+), which is of none of the wall's layers$/, key: 'core.lost.apart', names: ['element'] },
-      { re: /^the frame of wall (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
-      { re: /^the parts of layer (\d+) of wall (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
-      { re: /^(.+), which reaches out of the wall and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^(.+), which is of none of the (?:wall|slab)'s layers$/, key: 'core.lost.apart', names: ['element'] },
+      { re: /^the frame of (?:wall|slab) (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
+      { re: /^the parts of layer (\d+) of (?:wall|slab) (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
+      { re: /^(.+), which reaches out of the (?:wall|slab) and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^(\w+) of the type is changed or gone, and is drawn as it was$/, key: 'core.lost.fill.role', names: ['fillparts'] },
+      { re: /^the material of ['"](.+?)['"], (.+)$/, key: 'core.lost.fill.material', names: ['fillparts', 'material'] },
+      { re: /^the part ['"](.+)['"] of the type$/, key: 'core.lost.fill.part', names: ['fillparts'] },
+      { re: /^['"](.+?)['"] of (.+) is not there$/, key: 'core.lost.fill.missing', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) stands elsewhere$/, key: 'core.lost.fill.place', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) is of another type$/, key: 'core.lost.fill.type', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) has a shape of its own$/, key: 'core.lost.fill.shape', names: ['fillparts', 'element'] },
+      { re: /^what ['"](.+?)['"] of (.+) has of its own$/, key: 'core.lost.fill.own', names: ['fillparts', 'element'] },
+      { re: /^the colours that parts of (.+) have of their own$/, key: 'core.lost.fill.colours', names: ['element'] },
       { re: /^the material of (.+)$/, key: 'core.lost.material', names: ['element'] },
       { re: /^((?:properties \(.*?\)|classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag)(?:, (?:classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag))*) of (.+)$/, key: 'core.lost.facts', names: ['facts', 'element'] },
       { re: /^and (\d+) more$/, key: 'core.lost.more', names: ['n'] },
     ];
     const FACTS = /** @type {Record<string, string>} */ ({ 'properties': 'core.lost.fact.properties', 'classification': 'core.lost.fact.classification', 'documents': 'core.lost.fact.documents', 'requirements': 'core.lost.fact.requirements', 'tasks, groups or costs': 'core.lost.fact.tasks', 'type': 'core.lost.fact.type', 'parts': 'core.lost.fact.parts', 'openings': 'core.lost.fact.openings', 'description or tag': 'core.lost.fact.description' });
+    /** The parts of a door or a window as the core names them (Frame, leaf and handle), in the app's words. @param {string} text @returns {string} */
+    const fillPartsOf = (text) => text.replace(/\b(frame|leaf|sash|glass|handle|threshold)\b/gi, (/** @type {string} */ x) => { const word = t('core.fillpart.' + x.toLowerCase()); return /^[A-Z]/.test(x) ? word.charAt(0).toUpperCase() + word.slice(1) : word; }).replace(/ and /g, ` ${t('core.and')} `);
+    /** What a door has besides its frame and leaf. @param {string} text @returns {string} */
+    const extrasOf = (text) => text.replace('a transom', t('core.fillpart.transom')).replace('casings', t('core.fillpart.casings')).replace(' and ', ` ${t('core.and')} `);
     /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
     const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
     /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
-    const madeOf = (text) => text.replace(/(\d+) (studs, plates and headers|\w+)/g, (all, n, k) => { const key = 'model.edit.layerparts.count.' + (/^studs/.test(k) ? 'frame' : k); return i18n.has(key) ? t(key, { n }) : all; });
+    const madeOf = (text) => text.replace(/(\d+) ((?:studs, plates|joists, trimmers|rafters, trimmers) and headers|\w+)/g, (all, n, k) => { const key = 'model.edit.layerparts.count.' + (/headers$/.test(k) ? 'frame' : k); return i18n.has(key) ? t(key, { n }) : all; });
     const factsOf = (/** @type {string} */ text) => Object.keys(FACTS).reduce((out, k) => out.replace(k, t(FACTS[k])), text);
     const COREISH = /^(?:[a-z#[]|Ifc|IFC).*?\b(?:the|must|names|takes|needs|cannot|is|has|have|not|with|no)\b/s;
     /**
@@ -1836,7 +1966,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'extras' ? extrasOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.
@@ -1844,7 +1974,7 @@
       for (const p of patterns) {
         const m = p.re.exec(own);
         if (!m) continue;
-        const out = t(p.key, Object.fromEntries(p.names.map((name, i) => [name, (MILLE[p.key] || []).includes(name) ? i18n.formatNumber(Number(m[i + 1]) / 10, { maximumFractionDigits: 4 }) : name === 'err' && patterns === PATTERNS ? said(PATTERNS, m[i + 1]) : name === 'items' ? parted(m[i + 1], false) : PARTED.has(name) && patterns === NOTES ? parted(m[i + 1] || '', name === 'why') : valueOf(name, m[i + 1] || '')])));
+        const out = t(p.key, Object.fromEntries(p.names.map((name, i) => [name, (MILLE[p.key] || []).includes(name) ? i18n.formatNumber(Number(m[i + 1]) / 10, { maximumFractionDigits: 4 }) : name === 'err' && patterns === PATTERNS ? said(PATTERNS, m[i + 1]) : name === 'items' ? parted(m[i + 1], false) : PARTED.has(name) && (patterns === NOTES || p.key.startsWith('core.err.origin.')) ? parted(m[i + 1] || '', name === 'why') : valueOf(name, m[i + 1] || '')])));
         // The app's word for a section may begin the sentence.
         return p.names[0] === 'section' ? out.charAt(0).toUpperCase() + out.slice(1) : out;
       }
@@ -1858,6 +1988,6 @@
       const ids = Array.from(own.matchAll(/ #(\d+) ['"]/g), (m) => Number(m[1]));
       return refused ? ids.slice(/^.+? turns, and /.test(own) ? 1 : 0).slice(0, 1) : Array.from(new Set(ids));
     };
-    return { wordsOf, whyOf, refusalOf, noteOf, networkOf, PATTERNS, NOTES };
+    return { wordsOf, whyOf, refusalOf, noteOf, networkOf, lostOf, fillPartsOf, PATTERNS, NOTES };
   });
 })();

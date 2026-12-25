@@ -296,6 +296,31 @@
     assert.deepEqual(steps[1], ['lift_type', { library: lib, type: DOOR }], 'lifted from the model chosen');
   });
 
+  test('type library P-2640: an update from the library is told before it is a step, with the parts and the types that follow or stay, and cancelled it is none', async (assert) => {
+    await ready(); await D.ensure(['bearbeta']); const { t } = D.require('ui/i18n'); const update = D.require('ui/bearbeta/type-update'); const until = async (/** @type {() => any} */ f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); return f(); };
+    const facts = { type: { id: WALL, name: 'Skylt' }, elements: 3, differs: ['shape', 'parts'], compared: true, occurrences: 3, follow: 3, moved: ['Tavla'], retyped: [], removed: ['Fundament'], added: ['Lampa'], kept: [{ name: 'Tavla', why: 'place' }], untied: [],
+      types: { new: ['Lampa'], updated: [{ type: { name: 'Stolpe' }, differs: ['shape'], elements: 1 }], kept: [{ id: DOOR, name: 'Bult', differs: ['material'] }] } };
+    const words = (/** @type {any} */ got, pending = false) => { const box = document.createElement('div'); document.body.append(box); box.append(...update.told(got, pending)); const text = String(box.textContent); box.remove(); return text; };
+    const said = words(facts, true); for (const x of [t('model.types.ask.count', { n: 3 }), t('model.types.differs.shape') + ', ' + t('model.types.differs.parts'), t('object.follow.why.place'), t('model.types.ask.updated.row', { name: 'Stolpe', what: t('model.types.differs.shape'), n: 1 }),
+      t('model.types.ask.kept.row', { name: 'Bult', what: t('model.types.differs.material') }), t('object.follow.pending')]) assert.ok(said.includes(x), x + ' in ' + said);
+    const none = { type: { name: 'V' }, elements: 1, differs: [], compared: true, types: { new: [], updated: [], kept: [] } }; assert.ok(words(none).includes(t('model.types.ask.same')), 'as it is already');
+    const other = words(Object.assign({}, none, { compared: false })); assert.ok(other.includes(t('model.types.ask.units')) && !other.includes(t('model.types.ask.same')), 'in other units it is not said to be the same');
+    // The panel: the question first, and the step only when it is wanted.
+    const taken = await importer.run(new File([TAKEN], 'hus-2.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Huset som frågar'); made.push(taken.id);
+    const steps = /** @type {any[]} */ ([]); const asked = /** @type {any[]} */ ([]); let may = false;
+    const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => taken.id, marked: () => [], add: (tool, args) => { steps.push([tool, args]); return true; }, ask: async (type, library) => { asked.push([type.guid, library]); return may; } });
+    await until(() => !panel.state.loading); const press = () => /** @type {HTMLElement} */ (panel.el.querySelector('[data-type-library-stale-update]')).click();
+    press(); await until(() => asked.length === 1); await new Promise((r) => setTimeout(r, 50)); assert.deepEqual([asked, steps], [[[WALL, made[1]]], []], 'asked, and not wanted: no step');
+    may = true; press(); await until(() => steps.length); assert.deepEqual(steps, [['update_type', { id: WALL, library: made[1] }]]);
+    // The dialog names the type and the library, and nothing can be updated until it is known.
+    let give = /** @type {any} */ (null); const answer = update.ask({ name: 'Skylt', library: 'Vägtyper', pending: false, read: () => new Promise((r) => { give = r; }) }); const go = () => /** @type {any} */ (document.querySelector('dialog [data-type-follow-go]')); await until(go);
+    assert.ok(go().disabled !== false && String(go().closest('dialog').textContent).includes(t('model.types.ask.title', { name: 'Skylt', library: 'Vägtyper' })), 'not yet'); give(facts); await until(() => go().disabled === false);
+    go().click(); assert.equal(await answer, true);
+    // What the core is to write of a library's terms comes from whom the dataset credits.
+    await datasets.updateMeta(made[1], { source: { attribution: 'Provbolaget', license: 'CC BY 4.0' } }); const [given] = await D.require('data/type-library').forChanges([{ tool: 'append_type', library: made[1], type: WALL }]);
+    assert.equal(given.terms, 'Provbolaget, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/');
+  });
+
   test('type library: lift_type, rotate_elements, mirror_elements and copy_elements are checked and described, a copy with a ref per element (core 1.11.0)', async (assert) => {
     await ready();
     const writeTools = D.require('ai/write-tools');
@@ -517,6 +542,36 @@
     const declares = lines.filter((l) => /=IFCRELDECLARES\(/.test(l) && l.includes(`,#${libId},(`));
     assert.ok(libId && typeId && declares.some((l) => /,\(([^)]*)\)\);$/.exec(l)[1].split(',').includes('#' + typeId)), 'declared to the library: ' + declares.join(' | '));
     return 'ok';
+  }, 900000);
+
+  test('type library P-2640: with Python, a type made of parts comes from a library with its parts and its terms, and follows the library when it has changed', async (assert) => {
+    let real = false; try { real = new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { /* no address */ }
+    if (!real && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'ai', 'model-new', 'bearbeta']); const w = D.require('ai/write-tools'); const ops = D.require('data/ifc-ops'); const step = D.require('data/ifc-step'); const ids = /** @type {string[]} */ ([]);
+    const create = async (/** @type {string} */ name) => { const id = (await D.require('data/ifc-new').create({ name, schema: 'IFC4X3_ADD2', project: 'Prov', site: 'Tomt', building: 'Hus', storey: 'Plan 1' })).dataset.id; ids.push(id); return id; };
+    const fileOf = async (/** @type {string} */ id) => new Uint8Array((await D.require('data/model').original(id)).bytes);
+    const text = async (/** @type {string} */ id) => new TextDecoder().decode(await fileOf(id)); const typesOf = async (/** @type {string} */ id) => (await step.types(await fileOf(id))).types;
+    /** Lays steps on a model and applies them as one change. @param {string} id @param {(lay: (tool: string, args: any) => string) => void} say */
+    const change = async (id, say) => { const cs = w.create(id + ids.length + Math.random()); say((tool, args) => { const r = w.call(cs, tool, args, { by: 'hand' }); assert.ok(r.ok, tool + ': ' + JSON.stringify(r)); return cs.ops[cs.ops.length - 1].ref; });
+      await D.require('data/recipes').apply(id, 'ifc_changeset', { changes: JSON.stringify(w.toWheel(cs)), changeset_id: cs.id }); };
+    const box = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {number[]} */ at, /** @type {number} */ z, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ height) => ({ storey: 'Plan 1', ifc_class: cls, name, at, z, rotation: 0, type: null, shape: { profile: 'rectangle', x, y, depth: height } });
+    try {
+      const lib = await create('Skyltbibliotek'); const model = await create('Gatan');
+      await change(lib, (lay) => { const parts = [lay('create_element', box('IfcMember', 'Stolpe', [2, 2], 0, 0.08, 0.08, 3)), lay('create_element', box('IfcPlate', 'Tavla', [2, 2.05], 2.3, 0.6, 0.01, 0.6))]; lay('define_type_from_element', { id: lay('create_assembly', { ids: parts, name: 'Skylt' }), name: 'Skylt A' }); });
+      await datasets.updateMeta(lib, { source: { attribution: 'Provbolaget', license: 'CC BY 4.0' } }); const guid = (await typesOf(lib)).find((/** @type {any} */ x) => x.name === 'Skylt A').guid;
+      await change(model, (lay) => { const ref = lay('append_type', { library: lib, type: guid }); for (const x of [5, 8]) lay('create_element', { storey: 'Plan 1', ifc_class: 'IfcElementAssembly', name: 'Skylt', type: ref, at: [x, 5], z: 0, rotation: 0, shape: null }); });
+      const here = await typesOf(model); const mine = here.find((/** @type {any} */ x) => x.guid === guid); assert.ok(mine && mine.parts === 2 && here.some((/** @type {any} */ x) => x.name === 'Tavla'), 'with its parts and their types: ' + JSON.stringify(here.map((/** @type {any} */ x) => [x.name, x.parts])));
+      assert.ok(/IFCLIBRARYINFORMATION\([^;]*Provbolaget, CC BY 4\.0, https:/.test(await text(model)), 'and the library\'s terms');
+      const same = await ops.libraryUpdateOf(model, guid, lib, []); assert.deepEqual([same.elements, same.differs, same.refused], [2, [], undefined], JSON.stringify(same));
+      // The library's board goes lower and a base is new.
+      const sign = (await D.require('data/model').rowsOf(lib, "select id, namn from data where namn in ('Skylt', 'Tavla')")); const idOf = (/** @type {string} */ n) => Number(sign.find((/** @type {any} */ r) => r.namn === n).id);
+      await change(lib, (lay) => { lay('transform_elements', { ids: [idOf('Tavla')], dx: 0, dy: 0, dz: -0.5 }); lay('update_type_from_element', { id: idOf('Skylt') }); });
+      const facts = await ops.libraryUpdateOf(model, guid, lib, []); assert.ok(facts.elements === 2 && facts.follow === 2 && facts.compared && facts.differs.join() === 'parts' && facts.moved.join() === 'Tavla', JSON.stringify(facts));
+      const said = document.createElement('div'); document.body.append(said); said.append(...D.require('ui/bearbeta/type-update').told(facts, false)); assert.ok(String(said.textContent).includes(D.require('ui/i18n').t('model.types.differs.parts')), String(said.textContent)); said.remove();
+      await change(model, (lay) => { lay('update_type', { id: guid, library: lib }); });
+      assert.deepEqual((await ops.libraryUpdateOf(model, guid, lib, [])).differs, [], 'as the library now');
+      return 'ok';
+    } finally { for (const id of ids) await datasets.remove(id); }
   }, 900000);
 
   test('type library: cleanup', async () => { for (const id of made) await datasets.remove(id); });

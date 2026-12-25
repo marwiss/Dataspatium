@@ -1493,7 +1493,7 @@
         const home = (facts().facilities || []).find((y) => y.guid === guid);
         return home && home.name ? { name: home.name, width: null } : null;
       }
-      /** The model whose types have been read. */ let typesRead = '';
+      /** The model whose types have been read. */ let typesRead = ''; /** The GlobalIds of its types without a form. @type {Set<string>} */ let bareTypes = new Set();
       /** The types that can be set out, the change set's among them, with what they are drawn by (P-2635). @type {any} */ let typePlacing = null;
       const setsOut = () => typePlacing || (typePlacing = D.require('ui/bearbeta/type-placing').create({ ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), shaped: () => shapedTypes, pieceTypes: () => pieceTypes, schema: () => String(facts().schema || ''),
         file: () => (ds ? { key: ds.id + ':' + (ds.updatedAt || ''), bytes: async () => { const file = ds ? await model.original(ds.id) : null; return (file && file.bytes) || null; } } : null),
@@ -1511,6 +1511,8 @@
           pieceTypes = list.filter((x) => x.guid && x.name && /^Ifc(Furniture|SanitaryTerminal|ElectricAppliance|Outlet|SwitchingDevice|LightFixture|Sensor|TrackElement)Type$/.test(x.ifcClass) && (x.maps || []).length)
             .map((x) => ({ ref: x.guid, name: x.name, cls: x.ifcClass.replace(/Type$/, ''), predefined: x.predefinedType || null }));
           shapedTypes = D.require('ui/bearbeta/type-placing').ofModel(list, facts().schema);
+          // What a type begun before it is drawn lacks (P-2706): nothing says how its occurrences look.
+          bareTypes = new Set(list.filter((x) => x.guid && !(x.maps || []).length && !x.parts && !(x.layers || []).length && !x.profile && !x.profiled && !x.drawn && !x.opening && !D.require('data/object-parts').PLACE_TYPE.test(x.ifcClass)).map((x) => x.guid));
           if (key(next) === key(modelTypes)) return;
           modelTypes = next;
           if (modelTools) modelTools.render();
@@ -1535,7 +1537,7 @@
        */
       function typeOfStep(op) {
         if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || (op.layers || []).reduce((/** @type {number} */ sum, /** @type {any} */ l) => sum + (Number(l.thickness) || 0), 0) || null, operation: op.operation || null, profile: op.profile ? op.profile.profile : null, sizes: op.profile || null, predefined: op.predefined_type || null };
-        if (op.tool === 'define_type_from_element') return setsOut().filled(op);
+        if (op.tool === 'define_type_from_element') return setsOut().filled(op); if (op.tool === 'update_type_from_element' && /^new-/.test(String(op.type))) return setsOut().filled({ ref: op.type });
         if (op.tool !== 'append_type' || !op.ref || !D.has('data/type-library')) return null;
         const found = D.require('data/type-library').typeIn(op.library, op.type);
         return found && found.kind ? { ref: op.ref, kind: found.kind === 'roof' ? 'slab' : found.kind, name: found.name || null, width: null, bare: /^(door|window)$/.test(found.kind), drawn: found.opening || found.drawn || null, operation: found.operation || null } : null;
@@ -1681,6 +1683,7 @@
           modelRead: () => (!ds || isDxf() || (typesRead === ds.id && s.planRead) ? null : Promise.all([typesRead === ds.id ? null : loadModelTypes(), readPlanForSnapping()])),
           pieceTypes: () => pieceTypes, placeTypes: () => setsOut().list(), readBlocks: (/** @type {any} */ x) => { void setsOut().blocks(x); },
           // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
+          askUpdate,
           datasetId: () => (ds ? ds.id : null), marked: () => (recordOnly() ? [] : plan ? s.picked.slice() : handle ? (s.picked.some((id) => wholes().isWhole(id) && !handle.meshes.byElement.has(Number(id))) ? s.picked.slice() : handle.marked()) : (s.selected ? [s.selected] : [])), setMarked: keepMarked, remark: () => { if (handle) handle.select(s.picked, { fit: false }); if (plan) plan.select(s.picked); }, onFetch: () => ctx.shell.activate('inhamta'), onShareLibrary: (library) => D.require('ui/share/library-send').send(ctx, library, ds.id),
           overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
           planOf: (name) => storeyInFile(s.planRead, name),
@@ -3405,9 +3408,9 @@
           back: () => objects().leave(), changed: () => { syncTabs(); renderInspector(); }, left: () => { if (options.onLeft) options.onLeft(); },
           busy: () => !!(modelTools && modelTools.state.tool), pane: () => (slots ? slots.center.querySelector('[data-model-pane]') : null), focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
-          tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^IfcWall/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
+          tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^Ifc(Wall|Slab)/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('object.new.layers'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
           editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
-          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), splitType: (id, name, back) => (looking() ? null : splitTypeOf(id, name, back)), newType: () => (looking() ? null : beginType), waiting: waitingTypes, bare: isBare, giveForm: (id, name) => (looking() ? null : giveFormOf(id, name)), changeClass: (id, name) => (looking() ? null : classOfType(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
@@ -3429,6 +3432,83 @@
           const done = await toolAdd('update_type_from_element', { id: ref }); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
         })());
       }
+      /** What a type's update from a library does, told before it is a step (P-2640). @param {{guid: string, name: string|null}} type @param {string} library @returns {Promise<boolean>} */
+      async function askUpdate(type, library) {
+        if (!ds) return false; const of = ds.id; const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
+        return D.require('ui/bearbeta/type-update').ask({ name: type.name || t('model.types.unnamed'), library: D.require('data/type-library').nameOf(library), pending: steps.length > 0, read: () => D.require('data/ifc-ops').libraryUpdateOf(of, type.guid, library, steps) });
+      }
+      /** Dela upp i delar on a door or window type, or Rita som en form on one made of parts (P-2641): what follows is told, and then it is a step. @param {number} id @param {string} name @param {boolean} back @returns {(() => void)|null} */
+      function splitTypeOf(id, name, back) {
+        const fills = D.require('ui/bearbeta/fill-parts'); const tool = back ? 'parts_to_fill' : 'fill_to_parts'; const ref = stepName(id);
+        if (!ds || ref === null || !fills.takes((structureNodes[id] || {}).c) || !D.has('ai/write-tools') || !D.require('ai/write-tools').has(tool)) return null; const of = ds.id;
+        return () => quietly((async () => {
+          const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
+          const said = await fills.ask({ name, back, pending: steps.length > 0, read: () => D.require('data/ifc-ops').fillSplitOf(of, ref, steps) }); if (!said || !ds || ds.id !== of) return;
+          const done = await toolAdd(tool, Object.assign({ type: ref }, said.lose ? { lose: true } : {})); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
+        })());
+      }
+      const stepsNow = () => { const cs = ai && ai.state ? ai.state.changeset : null; return cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : []; };
+      const opsNow = () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []); const may = (/** @type {string} */ tool) => D.has('ai/write-tools') && D.require('ai/write-tools').has(tool);
+      /** A step of Objekt's into the change set; what refuses it is said. @param {string} tool @param {any} args @returns {Promise<any>} */
+      async function objectStep(tool, args) { const done = await toolAdd(tool, args); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' }); if (objectView && s.object.open) { objectView.draw(); renderInspector(); } return done; }
+      /** The types begun by steps that no preview has drawn yet: they are not in the structures, and are told from the steps (P-2706). */
+      function waitingTypes() {
+        const drawn = s.preview && madeRefs && ai && ai.state && ai.state.changeset === madeRefs.of ? new Set(Array.from(madeRefs.ids.values(), String)) : new Set(); const ops = opsNow();
+        return ops.filter((/** @type {any} */ op) => op.tool === 'create_type' && !drawn.has(String(op.ref))).map((/** @type {any} */ op) => {
+          let cls = op.ifc_class || ''; for (const x of ops) if (x.tool === 'change_class' && (x.ids || []).some((/** @type {any} */ i) => String(i) === String(op.ref))) cls = x.ifc_class;
+          return { ref: String(op.ref), name: String(op.name || ''), cls: cls ? cls.replace(/Type$/, '') + 'Type' : 'IfcBuildingElementProxyType', formed: ops.some((/** @type {any} */ x) => x.tool === 'update_type_from_element' && String(x.type) === String(op.ref)) }; });
+      }
+      /** The types without a form that waiting steps do not give one: the model's and the change set's. @returns {Array<{ref: number|string, name: string, cls: string}>} */
+      function bareList() {
+        const given = new Set(opsNow().filter((/** @type {any} */ op) => op.tool === 'update_type_from_element' && op.type).map((/** @type {any} */ op) => String(op.type))); const out = waitingTypes().filter((x) => !given.has(x.ref));
+        if (bareTypes.size || opsNow().some((/** @type {any} */ op) => op.tool === 'create_type')) for (const [id, node] of Object.entries(structureNodes)) if (/Type$/.test(String((node || {}).c || '')) && isBare(Number(id))) out.push({ ref: /** @type {any} */ (stepName(Number(id))), name: String(node.n || node.c), cls: node.c });
+        return out;
+      }
+      /** Whether a type is one begun before it is drawn: no form, and nothing is of it, as many programs leave types whose objects have their own. @param {number} id */
+      const isBare = (id) => noForm(id) && !(objectView && objectView.occurs(id));
+      /** Whether a type has no form. @param {number} id */
+      function noForm(id) {
+        const node = structureNodes[id]; const ref = node ? stepName(id) : null; if (ref === null) return false; const ops = opsNow();
+        if (ops.some((/** @type {any} */ op) => op.tool === 'update_type_from_element' && String(op.type) === String(ref))) return false;
+        return typeof ref === 'string' ? ops.some((/** @type {any} */ op) => op.tool === 'create_type' && String(op.ref) === ref) : bareTypes.has(String(node.g || ''));
+      }
+      /** Ny typ (P-2706): a name and a class, or none yet, and it is a step. */
+      function beginType() {
+        const of = ds ? ds.id : ''; quietly((async () => {
+          await D.ensure(['ai', 'model-new']); const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || '') }); if (!said || !ds || ds.id !== of) return;
+          await objectStep('create_type', { name: said.name, ifc_class: said.cls });
+        })());
+      }
+      /** Ändra klass on a type, by its id or by the ref of a step that begins it. @param {number|string} id @param {string} name @returns {(() => void)|null} */
+      function classOfType(id, name) {
+        const wait = typeof id === 'string' ? waitingTypes().find((x) => x.ref === id) : null; const ref = typeof id === 'string' ? id : stepName(id); const cls = wait ? wait.cls : String((structureNodes[id] || {}).c || '');
+        if (!ds || ref === null || !/Type$/.test(cls) || D.require('data/object-parts').PLACE_TYPE.test(cls) || !may('change_class')) return null; const of = ds.id; const now = /^IfcBuildingElementProxy/.test(cls) ? '' : cls;
+        return () => quietly((async () => {
+          const said = await D.require('ui/bearbeta/type-new').ask({ schema: String(facts().schema || ''), name, cls: now }); if (!said || !ds || ds.id !== of || (said.cls || '') === now.replace(/Type$/, '')) return;
+          await objectStep('change_class', { ids: [ref], ifc_class: said.cls || 'IfcBuildingElementProxy' });
+        })());
+      }
+      /** Ge en typ formen (P-2706): an object without a type gives a type without a form its own, after what follows is told. @param {number} id @param {string} name @returns {(() => void)|null} */
+      function giveFormOf(id, name) {
+        const node = structureNodes[id]; const ref = node && node.x && !NO_TYPE.test(String(node.c || '')) ? stepName(id) : null; if (!ds || ref === null || !may('create_type') || !bareList().length) return null; const of = ds.id;
+        return () => quietly((async () => {
+          const list = bareList(); let type = String(list[0].ref); const steps = stepsNow(); const taken = () => /** @type {any} */ (list.find((x) => String(x.ref) === type)); const words = D.require('ui/thing-words');
+          const told = (/** @type {any} */ got, /** @type {boolean} */ pending) => (got.refused ? D.require('ui/bearbeta/type-follow').told(got, pending) : [t('object.form.' + (got.form || 'shape')), got.follow ? t('object.form.also', { n: got.follow }) : '', (got.untied || []).length ? t('object.form.own', { n: got.untied.length }) : '', pending ? t('object.follow.pending') : ''].filter(Boolean).map((text) => D.require('ui/base').h('p', { text })));
+          const over = (/** @type {() => void} */ again) => { const el = /** @type {any} */ (D.require('ui/base').h('dm-select', { label: t('object.form.type'), 'data-object-form-type': '' })); el.options = list.map((x) => ({ value: String(x.ref), label: `${x.name} (${words.classWord(x.cls.replace(/Type$/, ''))})` })); el.value = type; el.addEventListener('change', () => { type = String(el.value); again(); }); return el; };
+          if (!(await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, told, over, title: t('object.form.title', { name }), go: t('object.form.go'), read: () => D.require('data/ifc-ops').typeFollowOf(of, ref, steps, taken().ref) })) || !ds || ds.id !== of) return;
+          await objectStep('update_type_from_element', { id: ref, type: taken().ref });
+        })());
+      }
+      /** Flytta nollpunkten (P-2707) of what Objekt shows: the type's, when the object has one with a form; told first, then a step. @param {number} id @returns {((to: any) => void)|null} */
+      function moveOriginOf(id) {
+        const x = objectView ? objectView.typeOf(id) : null; const one = x !== null && !noForm(x) ? x : id; const ref = structureNodes[one] ? stepName(one) : null; if (looking() || !ds || ref === null || !may('move_origin')) return null; const of = ds.id;
+        return (to) => quietly((async () => {
+          const steps = stepsNow(); let point = /** @type {number[]|null} */ (null); const name = String(structureNodes[one].n || structureNodes[one].c);
+          const said = await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, title: t('object.origin.move.title', { name }), reading: t('object.origin.move.reading'), go: t('object.origin.move.go'), told: (got, pending) => D.require('ui/bearbeta/object-origin').told(got, to.place, pending),
+            read: async () => { const got = await D.require('data/ifc-ops').originFactsOf(of, ref, to, steps); point = got.point || null; return got; } });
+          if (!said || !point || !ds || ds.id !== of) return; await objectStep('move_origin', Object.assign({ id: ref, point }, to.xAxis ? { x_axis: to.xAxis } : {}));
+        })());
+      }
       /** Placera on a type of the model or the change set (P-2635): back in the model, with the tool that sets it out. @param {number} id @returns {(() => void)|null} */
       function placeTypeOf(id) {
         const node = structureNodes[id]; if (!node) return null; const ref = stepName(id); const name = typeof ref === 'string' ? ref : String(node.g || ''); const cls = String(node.c || '').replace(/(Type|Style)$/, '');
@@ -3447,12 +3527,12 @@
       function drawOrigin() {
         if (!originPart) return null; const type = objectView ? objectView.lone() : null; const id = type === null ? s.object.id : type; const cls = String((structureNodes[id] || {}).c || '');
         const box = type !== null ? (typeView ? typeView.box() : null) : ownPlaced && handle ? handle.boundsAlong(alone() || [], ownPlaced) : null;
-        const better = originPart.draw(cls, box, type !== null ? {} : ownPlaced ? shapeKnown || {} : null); if (type !== null && typeView && box) typeView.mark(better);
+        const better = originPart.draw({ id, cls, box, known: type !== null ? {} : ownPlaced ? shapeKnown || {} : null, move: id === null ? null : moveOriginOf(Number(id)) }); if (type !== null && typeView && box) typeView.mark(better);
         return better;
       }
       function originSection() {
         const type = s.object.open && objectView ? objectView.lone() : null; const id = s.object.open && objectView && !isDxf() ? (type === null ? s.object.id : type) : null; if (id === null || fed.isLinked(Number(id))) return null;
-        const first = !originPart; if (first) originPart = D.require('ui/bearbeta/object-origin').create(); const better = drawOrigin(); if (first && type === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), better);
+        const first = !originPart; if (first) originPart = D.require('ui/bearbeta/object-origin').create({ changed: () => { const at = drawOrigin(); if (objectView && objectView.lone() === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), at); } }); const better = drawOrigin(); if (first && type === null && handle && ownPlaced) handle.setOwnPlacement(ownPlaced, alone(), better);
         return section('origin', t('object.origin'), false, [originPart.el]);
       }
       /** The object shown by itself in its own placement: its axes at its origin, and the views along them; the model's again without one. */
