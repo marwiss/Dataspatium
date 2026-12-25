@@ -145,7 +145,13 @@
       if (got !== next) return { why: 'mismatch' };
       return { patch, stats: { replaced, added, deleted, header: patch.header !== null, instances: b.order.length } };
     }
-    return { split, diff, apply };
+    /** A server's patch as it came (JSON as text) applied to the base: what it says of itself, and the new file. */
+    function applyText(base, json, maxLines) {
+      const patch = JSON.parse(json);
+      if (!patch || typeof patch !== 'object' || !Array.isArray(patch.lines) || patch.lines.length > maxLines) throw new Error('invalid_patch: the lines');
+      return { form: patch.form, base: patch.base, result_sha256: patch.result_sha256, lines: patch.lines.length, text: apply(base, patch) };
+    }
+    return { split, diff, apply, applyText };
   }
 
   /** Above this many bytes the files are compared in a worker. */
@@ -160,12 +166,15 @@
   async function sha256(bytes) {
     return D.require('platform/digest').sha256Hex(bytes);
   }
-  /** The kernel's diff in a worker of its own, ended after it. */
-  async function inWorker(base, next) {
+  /** The kernel's diff, or with `maxLines` a server's patch applied, in a worker of its own, ended after it. */
+  async function inWorker(base, next, maxLines = 0) {
     const { copy } = D.require('platform/turns'); const a = await copy(base); const b = await copy(next);
     const source = D.workers.functionSource(dataspatiumIfcPatchKernel).replace(/\n;dataspatiumIfcPatchKernel\(\);\n$/, '\n') +
       ';(function () { var K = dataspatiumIfcPatchKernel(); var dec = new TextDecoder("latin1");' +
-      ' self.onmessage = function (ev) { try { self.postMessage({ ok: true, result: K.diff(dec.decode(new Uint8Array(ev.data.base)), dec.decode(new Uint8Array(ev.data.next))) }); }' +
+      ' self.onmessage = function (ev) { try { var base = dec.decode(new Uint8Array(ev.data.base));' +
+      ' if (!ev.data.maxLines) { self.postMessage({ ok: true, result: K.diff(base, dec.decode(new Uint8Array(ev.data.next))) }); return; }' +
+      ' var got = K.applyText(base, new TextDecoder().decode(new Uint8Array(ev.data.next)), ev.data.maxLines); var text = got.text; got.text = ""; var out = new Uint8Array(text.length);' +
+      ' for (var i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 255; got.bytes = out; self.postMessage({ ok: true, result: got }, [out.buffer]); }' +
       ' catch (err) { self.postMessage({ ok: false, error: String((err && err.message) || err) }); } }; })();\n';
     D.workers.provider('ifc-patch', { initial: async () => [] });
     const worker = D.workers.create({ namespace: 'ifc-patch', source, name: 'ifc-patch', net: 'none' });
@@ -177,7 +186,7 @@
         if (m.ok) resolve(m.result); else reject(new Error(m.error || 'ifc-patch'));
       };
       worker.onerror = (ev) => { worker.terminate(); reject(new Error(String((ev && ev.message) || 'ifc-patch'))); };
-      worker.postMessage({ base: a.buffer, next: b.buffer }, [a.buffer, b.buffer]);
+      worker.postMessage({ base: a.buffer, next: b.buffer, maxLines }, [a.buffer, b.buffer]);
     });
   }
 
@@ -201,5 +210,18 @@
    */
   function apply(base, patch) { return bytesOf(K().apply(latin1(asBytes(base)), patch)); }
 
-  D.define('data/ifc-patch', [], () => ({ diff, apply, INLINE_MAX, kernel: dataspatiumIfcPatchKernel }));
+  /**
+   * A server's patch (`ifc-patch?from=`, P-2165), as the bytes of its JSON, applied to the version kept here. The caller holds the sums
+   * against each other: what comes back is not yet known to be the server's file.
+   * @param {Uint8Array|ArrayBuffer} base @param {Uint8Array|ArrayBuffer} answer @param {number} maxLines
+   * @returns {Promise<{form: string, base: any, result_sha256: string, lines: number, bytes: Uint8Array}>}
+   */
+  async function applyAnswer(base, answer, maxLines) {
+    const a = asBytes(base); const b = asBytes(answer);
+    if (a.byteLength + b.byteLength > INLINE_MAX) return inWorker(a, b, maxLines);
+    const { text, ...rest } = K().applyText(latin1(a), new TextDecoder().decode(b), maxLines);
+    return Object.assign(rest, { bytes: bytesOf(text) });
+  }
+
+  D.define('data/ifc-patch', [], () => ({ diff, apply, applyAnswer, INLINE_MAX, kernel: dataspatiumIfcPatchKernel }));
 })();
