@@ -1221,6 +1221,9 @@
     assert.ok(/=IFCCLASSIFICATIONREFERENCE\(\$,'3',/.test(added) && /=IFCCLASSIFICATIONREFERENCE\(\$,'17 02 01',/.test(added), 'a property requirement and a waste code');
     assert.ok(/=IFCDOCUMENTINFORMATION\('BFS 2024:12','TIL','123',[^;]*'2026-01-15T00:00:00',\$,'2025-07-01',/.test(added), 'the regulation, when it changed, in force from');
     assert.ok(/=IFCDOCUMENTREFERENCE\(\$,'[0-9a-f-]{36}',\$,'SHA-256 039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',#\d+\);/.test(added), 'the attachment by guid and SHA-256');
+    // P-2668: the regulation and the attachment are documents of the project, where other programs list them.
+    const listed = Array.from(added.matchAll(new RegExp(`=IFCRELASSOCIATESDOCUMENT\\('[^']{22}',\\$,'ControlPlan',\\$,\\(#${project}\\),#(\\d+)\\);`, 'g')), (x) => x[1]);
+    assert.deepEqual(listed.sort(), Array.from(added.matchAll(/#(\d+)=IFCDOCUMENTINFORMATION\(/g), (x) => x[1]).sort(), 'each document once with the project'); assert.equal(listed.length, 2);
     assert.equal(count(/=IFCMETRIC\(/g), 3); assert.equal(count(/=IFCCONTEXTDEPENDENTUNIT\(/g), 2);
     assert.ok(/IFCTEXT\('0,8'\)/.test(added) && /IFCREAL\(0\.4\)/.test(added) && /IFCREAL\(1180\.\)/.test(added), 'measured values: a number as a real, anything else as text');
     assert.ok(/=IFCQUANTITYWEIGHT\('Mass',\$,#\d+,1200\.,\$\);/.test(added), 'the planned mass of waste');
@@ -1475,6 +1478,7 @@
     const anchors = await step.anchors(out.bytes, []);
     const next = new TextDecoder().decode(cp.build(out.bytes, anchors, points.slice(0, 2), { key: 'objectives', replace: old.owned, planGuid: old.guid }).bytes);
     assert.deepEqual([count(next, /=IFCOBJECTIVE\(/g), count(next, /=IFCMETRIC\(/g), count(next, /=IFCRELASSOCIATESCONSTRAINT\(/g), count(next, /=IFCSIUNIT\(/g)], [1, 1, 1, 1], 'only the doors\' objective');
+    const docs = (/** @type {string} */ x) => [count(x, /=IFCDOCUMENTINFORMATION\(/g), count(x, /'ControlPlan',\$,\(#1\),#\d+\);/g)]; assert.deepEqual([docs(text), docs(next)], [[2, 2], [1, 1]], 'the regulations with the project, and those the new plan lacks are gone with their relationships');
     const defined = new Set(Array.from(next.matchAll(/^#(\d+)=/gm), (y) => y[1]));
     const used = Array.from(next.slice(next.indexOf('DATA;')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g), (y) => y[1]);
     assert.ok(used.every((x) => defined.has(x)), 'no reference without its entity');

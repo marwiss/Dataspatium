@@ -5001,7 +5001,7 @@
         if (typeAt(k) !== 'IFCDOCUMENTREFERENCE') return null;
         var a = args(k); var i = kOf(a[4]); var info = null;
         mine(k);
-        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { mine(i); var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
+        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { mine(i); documents.from(i).forEach(function (r) { if (r.a[2] === 'ControlPlan') mine(r.rel); }); var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
         return { location: a[0] || '', identification: a[1] || '', name: a[2] || '', description: a[3] || '', info: info };
       };
       var documentsOf = function (k) {
