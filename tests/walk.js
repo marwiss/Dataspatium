@@ -15,7 +15,7 @@
     const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     /** Left alone: what starts a heavy engine or a device, prints, or starts the app anew. */
     const ALONE = /spela in|kamera|\bVR\b|ege[nt] fönster|helskärm|skriv ut|starta om|ladda om|exempel/i;
-    const V = { p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, allow: /** @type {Set<string>} */ (new Set()) };
+    const V = { p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, browser: /** @type {Map<string, string>} */ (new Map()), books: /** @type {Set<string>} */ (new Set()), allow: /** @type {Set<string>} */ (new Set()) };
 
     const roots = () => [V.p.root].concat(Array.from(document.querySelectorAll('dialog[open], .dm-menu, .dm-toasts, body > .dm-floating')));
     const shown = (el) => { if (!el || !el.isConnected || !a11y.exposed(el)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -109,9 +109,11 @@
       consent.setAsker(async (purpose) => { V.p.asked.push(purpose); signal.n++; return { allow: V.allow.has(purpose), remember: false }; });
       V.undo.push(async () => { for (const [p, v] of kept) await consent.set(p, v); if (was !== null) localStorage.setItem(key, was); });
     }
+    /** The notebooks kept, the assistant's memory among them. */
+    const notebooks = () => D.require('platform/storage/idb').listNotebooks();
     async function begin() {
       if (V.p) return;
-      V.before = new Set((await datasets.list('all')).map((d) => d.id));
+      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); V.books = new Set((await notebooks()).map((/** @type {any} */ b) => b.id));
       V.p = await start();
       await refuse(); listen();
       // On the screen, so that what is hidden behind something counts as it would for a person.
@@ -279,6 +281,10 @@
       V.undo = [];
       await V.p.leave(); D.require('viz/model-draw').clearCache(); await datasets.flushSaves();
       for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
+      for (const b of await notebooks()) if (!V.books.has(b.id)) await D.require('platform/storage/idb').deleteNotebook(b.id);
+      // What the browser keeps of the presses (the tool row loose, widths, headings unfolded) is the walk's own too.
+      for (const k of Object.keys(localStorage)) if (!V.browser.has(k)) localStorage.removeItem(k);
+      for (const [k, v] of V.browser) if (localStorage.getItem(k) !== v) localStorage.setItem(k, v);
       V.p = null; V.ids = {}; V.allow.clear();
       return `${V.doors} dialogs left`;
     }

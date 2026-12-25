@@ -173,8 +173,11 @@
       const id = made[0].id; shell.store.set({ selectedId: id, openElement: { datasetId: id, id: x.walls[0] } }); shell.activate('rita'); await drawn(q);
       const hands = D.require('tests/pointer').hands(root, assert); const right = () => q('.dm-right');
       await until(() => all('.dm-right [data-model-inspector-section]').length > 3, 20000, 'the inspector'); for (const s of all('.dm-right [data-model-inspector-section]')) s.open = true; await wait(500);
+      if (innerWidth < 1100) { // The inspector is a sheet here, so the tool's options stand over the bar instead of in it.
+        await hands.use('wall', '[data-model-tools-dock]:not([hidden])'); const d = q('[data-model-tools-dock]').getBoundingClientRect(); assert.ok(d.height > 20 && d.top >= 0 && d.bottom <= innerHeight, `over the bar: ${d.top}-${d.bottom}`); return 'the options over the bar';
+      }
       const scroller = () => { let el = q('.dm-right [data-model-inspector-section]'); while (el && el !== root && !(el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; return el; };
-      const box = scroller(); assert.ok(box && box !== root, 'the inspector scrolls'); box.scrollTop = box.scrollHeight; await wait(100); assert.ok(box.scrollTop > 100, 'scrolled: ' + box.scrollTop);
+      const box = scroller(); assert.ok(box && box !== root, 'the inspector scrolls: ' + all('.dm-right [data-model-inspector-section]').map((s) => `${s.getAttribute('data-model-inspector-section')} ${s.offsetHeight}${s.open ? '' : ' closed'}`).join(', ')); box.scrollTop = box.scrollHeight; await wait(100); assert.ok(box.scrollTop > 100, 'scrolled: ' + box.scrollTop);
       await hands.use('wall', '.dm-right [data-model-tools-panel]'); await wait(400);
       const field = q('.dm-right [data-model-tools-panel]'); assert.ok(field, 'the tool\'s section is in the inspector');
       const f = field.getBoundingClientRect(); const r = right().getBoundingClientRect(); assert.ok(f.bottom > r.top && f.top < r.bottom, `in sight: ${f.top}-${f.bottom} in ${r.top}-${r.bottom}`); return 'ok';
