@@ -75,6 +75,25 @@
     return 'ok';
   });
 
+  test('runoff: the way and its ground become a line and a zone that the change set takes (P-1962)', async (assert) => {
+    const { runoff } = await load(); await D.ensure(['draw']); const steps = D.require('analysis/runoff-steps'); const writeTools = D.require('ai/write-tools'); const names = { way: 'Vägen', zone: 'Zonen', wayKind: 'Vattnets väg', zoneKind: 'Avrinningsområde', schema: 'IFC4X3' };
+    const pic = (/** @type {number} */ w, /** @type {number} */ v, /** @type {(c: number, r: number) => boolean} */ f) => ({ width: w, height: v, step: 0.5, x0: 100, y1: 200, whose: Int32Array.from({ length: w * v }, (_x, k) => (f(k % w, Math.floor(k / w)) ? 0 : 1)) });
+    const box = steps.outlineOf(pic(100, 60, (c, k) => c >= 10 && c < 50 && k >= 20 && k < 40), 0); assert.deepEqual([box.area, box.outline.map(String).sort()], [200, ['105,180', '105,190', '125,180', '125,190']]);
+    const disc = steps.outlineOf(pic(400, 400, (c, k) => Math.hypot(c - 200, k - 200) < 180), 0); assert.ok(disc.outline.length <= steps.MOST && near(disc.area, Math.PI * 90 * 90, 60) && !steps.crosses(disc.outline), String(disc.area));
+    const touch = steps.outlineOf(pic(30, 30, (c, k) => (c < 10 && k < 10) || (c >= 10 && c < 20 && k >= 10 && k < 20) || (c >= 20 && k < 15) || (c >= 10 && k >= 14 && k < 16)), 0); assert.ok(touch && !steps.crosses(touch.outline), 'what touches itself at a corner'); assert.equal(steps.outlineOf(pic(5, 5, () => false), 0), null);
+    assert.ok(steps.crosses([[0, 0], [2, 2], [2, 0], [0, 2]]) && !steps.crosses([[0, 0], [2, 0], [2, 2], [0, 2]]));
+    // The funnel: all of it leads to its tip.
+    const s = surface(10, 5, (x, y) => Math.hypot(x - 25, y - 25) * 0.2); const w = await runoff.open(s, { fill: 0.1 });
+    try {
+      const way = await w.at(E + 5, N + 40); const out = steps.stepsOf(way, w.build, s, names); const [line, zone] = out.steps; assert.deepEqual([out.steps.map((x) => x.tool), out.why], [['create_line', 'create_spatial'], '']);
+      assert.ok(near(out.area, 2500, 15) && near(zone.args.elevation, way.end[2], 1e-3) && near(zone.args.height, Math.hypot(25, 25) * 0.2, 0.05) && line.args.points.length > 1, JSON.stringify(zone.args));
+      const cs = writeTools.create('m'); for (const x of out.steps) assert.ok(!writeTools.call(cs, x.tool, x.args).error, x.tool); assert.deepEqual(cs.ops.map((x) => [x.tool, x.object_type]), [['create_line', 'Vattnets väg'], ['create_spatial', 'Avrinningsområde']]);
+      assert.deepEqual([steps.stepsOf(way, w.build, s, Object.assign({}, names, { schema: 'IFC2X3' }))].map((x) => [x.steps.length, x.why, x.area]), [[1, 'schema', null]]);
+      const long = Object.assign({}, way, { path: Array.from({ length: 3000 }, (_x, i) => [E + i * 0.01, N + Math.sin(i / 50), 5 - i * 0.001, 0]) }); const cut = steps.stepsOf(long, w.build, s, names).steps[0].args.points; assert.ok(cut.length <= steps.MOST && near(cut[cut.length - 1][0], E + 29.99, 1e-3), 'a long way with fewer points, to its end');
+    } finally { w.close(); }
+    return 'ok';
+  }, 30000);
+
   test('runoff: the tool shows the way from a press and from figures, lists the places and saves them (Väg 28)', async (assert) => {
     const { t } = D.require('ui/i18n'); const datasets = D.require('data/datasets'); await load(); const tool = D.require('ui/analysis/runoff-panel'); const made = []; const saved = /** @type {any[]} */ ([]);
     const host = document.createElement('div'); host.style.cssText = 'position:fixed; left:0; top:0; width:900px; height:900px; overflow:auto; z-index:9000; background:white;'; document.body.append(host);
@@ -90,6 +109,8 @@
       const map = q('[data-runoff-map]'); const r = map.getBoundingClientRect(); map.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 0.1, clientY: r.top + r.height * 0.2, bubbles: true }));
       await waitFor(() => q('[data-runoff-ends="low"]'), 8000, 'the way'); assert.equal(q('[data-runoff-ends]').getAttribute('data-runoff-area'), '2500'); assert.ok(near(Number(q('[data-runoff-x]').value), 5, 1) && near(Number(q('[data-runoff-y]').value), 40, 1), 'the place pressed');
       press('[data-runoff-save-way]'); const rows = saved[0].rows; assert.ok(rows.length > 2 && near(rows[rows.length - 1][1], 25, 1e-3) && rows[rows.length - 1][0] > 20, 'the way as a table');
+      const openIn = D.require('data/open-in'); const opened = openIn.open; let handed = /** @type {any} */ (null); openIn.open = (/** @type {any} */ _c, /** @type {string} */ id, /** @type {any} */ o) => { handed = { id, o: o.openModelAi }; };
+      try { press('[data-runoff-write]'); } finally { openIn.open = opened; } assert.deepEqual([handed.id, handed.o.mode, handed.o.steps.map((/** @type {any} */ x) => x.tool)], [ds.id, 'change', ['create_line', 'create_spatial']], 'to Ändringar'); assert.ok(handed.o.steps[1].args.name.includes(t('runoff.write.zone.kind')) && !/runoff\.|undefined|NaN/.test(JSON.stringify(handed)), JSON.stringify(handed).slice(0, 400));
       change('[data-runoff-x]', '49'); q('[data-runoff-y]').value = '99'; press('[data-runoff-show]'); await waitFor(() => q('[data-runoff-outside]'), 5000, 'outside');
       press('[data-runoff-place="0"]'); await waitFor(() => q('[data-runoff-ends="low"]'), 5000, 'the place itself'); press('[data-runoff-save]'); assert.deepEqual([saved[1].rows.length, saved[1].rows[0][0]], [1, t('runoff.kind.low')]); assert.ok(saved.every((x) => x.columns.every((c, i) => c.type === (x.rows.every((r) => r[i] === null || typeof r[i] === 'number') ? 'number' : 'text'))), 'the columns keep the types of their values');
       change('[data-runoff-fill]', '50'); await waitFor(() => q('[data-runoff-sums="0,2500,0,2500"]'), 10000, 'filled to the brim'); assert.ok(!/runoff\.|undefined|NaN/.test(host.textContent || ''), host.textContent || '');

@@ -727,6 +727,7 @@
       'src/analysis/tin-checks.js',
       'src/analysis/runoff-core.js',
       'src/analysis/runoff.js',
+      'src/analysis/runoff-steps.js',
       'src/analysis/drawing-diff.js',
       'src/analysis/room-checks.js',
       'src/analysis/network-checks.js',
@@ -1777,7 +1778,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-0930';
+  const BUILD = 'dataspatium-0.1.1-20261225-1048';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

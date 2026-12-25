@@ -34,7 +34,7 @@
       const pick = (/** @type {string} */ key, /** @type {Array<{value: string, label: string}>} */ list, /** @type {(v: string) => void} */ set, more = {}) => basic.select(t('sight.' + key), list, String(c[key]), (v) => { set(v); redraw(); }, Object.assign({ 'data-sight-field': key }, more));
       const toggle = (/** @type {string} */ key) => { const el = /** @type {any} */ (h('dm-switch', { label: t('sight.' + key), title: t(`sight.${key}.tip`), 'data-sight-field': key })); el.checked = !!c[key]; el.addEventListener('change', () => { c[key] = !!el.checked; }); return el; };
       /** The heights go with what is seen and the speed, until the person writes others. */
-      const heights = () => { const got = sight.heightsOf(c.kind, c.speed); if (got) Object.assign(c, got); };
+      const heights = () => { const got = sight.heightsOf(c.kind); if (got) Object.assign(c, got); };
       function options() {
         const crossing = c.kind === 'crossing'; const need = c.kind === 'own' ? null : sight.needOf(c); const accepted = sight.acceptedOf(c);
         const said = c.kind === 'own' ? '' : need === null ? t('sight.speed.none') : accepted ? t('sight.speed.accepted', { m: fmt(need), least: fmt(accepted) }) : t(crossing || c.kind === 'bus' || c.kind === 'overtake' ? 'sight.speed.need' : 'sight.speed.level', { m: fmt(need) });

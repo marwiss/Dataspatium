@@ -3,7 +3,8 @@
 /**
  * Vattnets väg among the model tools in Analysera (Väg 28, analysis/runoff): the model's ground from above with the areas that lead to
  * one place each. A press on it, or a place given in figures, shows the way the water takes, where it ends and how much ground leads
- * there; the largest places are listed. What the surface alone cannot tell is said in the view.
+ * there; the largest places are listed. What the surface alone cannot tell is said in the view. The way and its ground go into the model as
+ * steps in Ändringar (analysis/runoff-steps, P-1962), where they are seen before they are kept.
  */
 (function () {
   'use strict';
@@ -60,7 +61,14 @@
         replace(answer, h('p', { 'data-runoff-ends': way.ends, 'data-runoff-area': String(Math.round(b.area * 100) / 100) }, h('strong', { text: t('runoff.ends.' + way.ends, { place: place(way.end) }) })),
           line('length', way.path.length > 1 ? t('runoff.length', { length: n(way.length, 1), drop: n(way.drop, 2) }) : t('runoff.still')), way.ends === 'lost' ? null : line('leads', b.area ? t('runoff.leads.' + (b.kind === 'flat' ? 'flat' : 'place'), { area: areaOf(b.area), share: n(100 * b.area / water.build.total, 1) }) : t('runoff.leads.none')),
           way.ends === 'low' && b.deep !== null ? line('deep', t('runoff.deep', { d: n(b.deep, 2) })) : null, way.path.some((/** @type {number[]} */ q) => q[3]) ? line('filled', t('runoff.over')) : null,
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('runoff.save.way'), icon: 'table', size: 'sm', title: t('runoff.save.way.tip'), 'data-runoff-save-way': '', onClick: () => hooks.save(Object.assign(wayOf(way), { name: `${ds.name}: ${t('model.tool.runoff')}` })) })));
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('runoff.save.way'), icon: 'table', size: 'sm', title: t('runoff.save.way.tip'), 'data-runoff-save-way': '', onClick: () => hooks.save(Object.assign(wayOf(way), { name: `${ds.name}: ${t('model.tool.runoff')}` })) }),
+            way.path.length > 1 || b.area ? ui.button({ label: t('runoff.write'), icon: 'plus', size: 'sm', title: t('runoff.write.tip'), 'data-runoff-write': '', onClick: write }) : null));
+      }
+      /** The way and the ground that leads to it, to Ändringar. What cannot go there is said. */
+      function write() {
+        const xy = (/** @type {number[]} */ p) => `X ${n(p[0], 1)}, Y ${n(p[1], 1)}`; const x = got.terrains.find((/** @type {any} */ g) => String(g.id) === s.ground);
+        const out = D.require('analysis/runoff-steps').stepsOf(way, water.build, x, { way: t('runoff.write.way', { place: xy(way.path[0]) }), zone: t('runoff.write.zone', { place: xy(way.end) }), wayKind: t('runoff.write.way.kind'), zoneKind: t('runoff.write.zone.kind'), schema: String((ds.model || {}).schema || '') });
+        ui.toast.show(out.area !== null ? t('runoff.write.area', { area: areaOf(out.area), counted: areaOf(way.basin.area) }) : t('runoff.write.none.' + out.why), { kind: 'info' }); if (out.steps.length) parts.hand(ctx, ds.id, out.steps);
       }
       /** The water's way from a place. @param {number} x @param {number} y */
       async function ask(x, y) {
