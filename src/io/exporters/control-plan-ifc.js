@@ -28,6 +28,8 @@
  *   method, Description the note, GivingApproval who; the measured value an IfcMetric (IfcResourceConstraintRelationship), with its
  *   unit as IfcContextDependentUnit; each attachment an IfcDocumentReference (its guid, name, type and SHA-256; the bytes go as a
  *   document of their own) through IfcExternalReferenceRelationship.
+ * - Each IfcDocumentInformation, the regulations and the attachments, is also associated with the IfcProject (IfcRelAssociatesDocument named
+ *   ControlPlan), where other programs list a file's documents (P-2668; ifcopenshell.api.document writes them so, and Bonsai shows no others).
  * - The day of the technical consultation is an IfcEvent (INTERMEDIATEEVENT, ObjectType TechnicalConsultation) that the schedule
  *   controls, the day the ScheduleDate of its IfcEventTime. The day of the application is one too (STARTEVENT, ObjectType
  *   PermitApplication), the day the ActualDate.
@@ -173,6 +175,8 @@
       }
 
       const document = (key, rel, target, body) => add(`IFCRELASSOCIATESDOCUMENT(${gid(key)},$,${str(rel)},$,(#${target}),#${add(body)})`);
+      /** A document of the project, by the key its relationship's GlobalId is made from. */
+      const known = (key, body) => shared('document:' + key, body) && shared('document:' + key + ':rel', `IFCRELASSOCIATESDOCUMENT(${gid(`${own}:document:${key}`)},$,'ControlPlan',$,(#${anchors.project}),#${once.get('document:' + key)})`) && once.get('document:' + key);
       // The organisation, and the parties a row or a verification names that are not in it.
       const roleOf = (key) => {
         const r = ROLE_IFC[key];
@@ -265,7 +269,7 @@
         for (const n of p.properties || []) classify(PBL, String(n), t('controlplan.property.' + n), task);
         const req = p.requirementRef;
         if (req && req.regulation) {
-          const doc = shared(`regulation:${req.regulation}:${req.id}:${req.updated}:${req.inForce}:${req.abbreviation}`,
+          const doc = known(`regulation:${req.regulation}:${req.id}:${req.updated}:${req.inForce}:${req.abbreviation}`,
             `IFCDOCUMENTINFORMATION(${str(req.regulation)},${str(req.abbreviation || req.regulation)},${opt(req.id)},$,$,$,$,$,$,$,$,${dateTime(req.updated) ? `'${dateTime(req.updated)}'` : '$'},$,${day(req.inForce) ? `'${req.inForce}'` : '$'},$,$,$)`);
           document(row + ':requirement', DOCS.requirement, task, `IFCDOCUMENTREFERENCE(${opt(req.link, 500)},${opt(req.paragraph)},$,${opt(req.heading)},#${doc})`);
           const rule = deviation ? null : rules.ruleFor(req, p.requirementText);
@@ -298,7 +302,7 @@
           // The attachments here and those read from a model and not fetched yet (`remote`), with their address on the server.
           for (const f of (v.files || []).concat(v.remote || [])) {
             const hash = options.hashes && options.hashes[f.guid];
-            const doc = add(`IFCDOCUMENTINFORMATION(${str(f.guid)},${str(f.name || 'bilaga')},$,$,$,$,$,$,$,$,$,$,${opt(f.type, 120)},$,$,$,$)`);
+            const doc = known(`file:${f.guid}`, `IFCDOCUMENTINFORMATION(${str(f.guid)},${str(f.name || 'bilaga')},$,$,$,$,$,$,$,$,$,$,${opt(f.type, 120)},$,$,$,$)`);
             add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE(${opt(f.location, 2000)},${str(f.guid)},$,${hash ? str('SHA-256 ' + hash) : '$'},#${doc})`)},(#${approval}))`);
           }
           // The server's signature of the verifikat (F266 d, SA-364): its BCF document's address, the document's guid, its name and

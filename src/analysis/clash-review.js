@@ -11,12 +11,13 @@
  * export keeps. A pair no run has checked gives clashes without a state, and one left out of this run keeps what was found before.
  * An approval is kept per clash, not per group: a clash that later joins an approved group is not approved, and shows. It is one of the
  * model's approvals of findings (data/approvals), with the reason, and holds while the clash measures the same (P-908).
+ * A clash whose parts were made one goes by what its parts had too, state and approval (analysis/clash-earlier, P-2720).
  * Long lists are worked a slice at a time.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/clash-review', ['data/clash-store', 'analysis/clash', 'analysis/clash-triage', 'data/approvals', 'analysis/clash-sides'], (store, clash, triage, approvals, conditions) => {
+  D.define('analysis/clash-review', ['data/clash-store', 'analysis/clash', 'analysis/clash-triage', 'data/approvals', 'analysis/clash-sides', 'analysis/clash-earlier'], (store, clash, triage, approvals, conditions, earlier) => {
     const STATUSES = ['open', 'all', 'new', 'remaining', 'resolved', 'approved'];
     const BY = ['file', 'discipline', 'party'];
     const fileOf = store.fileOf;
@@ -46,13 +47,14 @@
     /**
      * A run set against the previous one of its kind. Pure.
      * @param {{pairs: string[], clashes: Map<string, any>}|null} before @param {string[]} pairs this run's @param {any[]} clashes
-     * @param {string[]} keys the clashes' keys
+     * @param {string[]} keys the clashes' keys @param {(c: any) => string[]} [was] the keys a clash's parts had
      * @returns {{states: string[], resolved: any[], kept: {pairs: string[], clashes: Map<string, any>}}} states: 'new', 'remaining', or
      *   '' where no run had looked; kept: what the next run is set against
      */
-    function compare(before, pairs, clashes, keys) {
+    function compare(before, pairs, clashes, keys, was = () => []) {
       const looked = new Set(before ? before.pairs : []); const now = new Set(pairs); const found = new Set(keys);
-      const states = clashes.map((c, i) => (!looked.has(pairOf(fileOf(c.a), fileOf(c.b))) ? '' : before && before.clashes.has(keys[i]) ? 'remaining' : 'new'));
+      const had = clashes.map((c, i) => { if (!before) return false; let any = before.clashes.has(keys[i]); for (const key of was(c)) if (before.clashes.has(key)) { any = true; found.add(key); } return any; });
+      const states = clashes.map((c, i) => (!looked.has(pairOf(fileOf(c.a), fileOf(c.b))) ? '' : had[i] ? 'remaining' : 'new'));
       const resolved = []; const kept = new Map();
       if (before) for (const [key, c] of before.clashes) {
         if (!now.has(pairOf(fileOf(c.a), fileOf(c.b)))) kept.set(key, c); else if (!found.has(key)) resolved.push(c);
@@ -70,7 +72,7 @@
       const clashes = result.clashes || [];
       const keys = await triage.inSlices(clashes, clash.keyOf);
       const answer = await store.replace(datasetId, signature(result), (before) => {
-        const got = compare(before, pairsOf(result), clashes, keys);
+        const got = compare(before, pairsOf(result), clashes, keys, (c) => earlier.keysOf(c).map((x) => x.key));
         // A run of the same kind that looked at none of these pairs is nothing to compare with (L58).
         const looked = !!before && pairsOf(result).some((p) => before.pairs.includes(p));
         return { run: got.kept, answer: { since: looked ? before.at : null, states: got.states, keys, resolved: got.resolved } };
@@ -78,19 +80,24 @@
       return Object.assign(answer, standing(await store.approvals(datasetId), clashes.map((c, i) => ({ key: keys[i], clash: c })), !!result.server));
     }
     /**
-     * The approvals that hold, and those that ended since the clash measures something else now. @param {Map<string, any>} given
+     * The approvals that hold, and those that ended since the clash measures something else now; `parts`: given for so many of its parts, before they were one. @param {Map<string, any>} given
      * @param {Array<{key: string, clash: any}>} rows the clashes there are @param {boolean} server whether the server measured them @returns {{approved: Map<string, any>, changed: Map<string, any>}}
      */
     function standing(given, rows, server) {
       const approved = new Map(given); const changed = new Map();
-      for (const x of rows) { const by = given.get(x.key); if (by && !approvals.holds(by.value, store.valueOf(x.clash, server))) { approved.delete(x.key); changed.set(x.key, by); } }
+      for (const x of rows) { const by = given.get(x.key); if (by && !approvals.holds(by.value, store.valueOf(x.clash, server))) { approved.delete(x.key); changed.set(x.key, by); } if (by) continue; const parts = earlier.of(x.clash, given, store.valueOf(x.clash, server)); if (parts) (parts.stands ? approved : changed).set(x.key, Object.assign({}, parts.by, { parts: parts.keys.length })); }
       return { approved, changed };
     }
     /**
      * Approves clashes with a reason, or takes the approval back. @param {string} datasetId the host @param {Array<{key: string, clash: any}>} rows @param {boolean} on
      * @param {{who?: string, why?: string, server?: boolean}} [said] @returns {Promise<Map<string, any>>} every approval given
      */
-    const approve = (datasetId, rows, on, said = {}) => store.approve(datasetId, rows.map((x) => ({ key: x.key, value: store.valueOf(x.clash, said.server) })), on, { who: said.who, why: said.why });
+    async function approve(datasetId, rows, on, said = {}) {
+      const list = rows.map((x) => ({ key: x.key, value: store.valueOf(x.clash, said.server) }));
+      // Taken back for the whole, it is taken back for its parts too, or theirs would stand for it again.
+      if (!on) { const given = await store.approvals(datasetId); const seen = new Set(rows.map((x) => x.key)); for (const x of rows) for (const { key } of earlier.keysOf(x.clash)) if (given.has(key) && !seen.has(key)) { seen.add(key); list.push({ key, value: given.get(key).value }); } }
+      return store.approve(datasetId, list, on, { who: said.who, why: said.why, n: rows.length });
+    }
 
     /**
      * The clashes of a list with all that they are sorted, counted and picked by, critical and deepest first.

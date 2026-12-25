@@ -14,7 +14,7 @@
     const canRepair = () => tier.shows('op:ifc_changeset');
 
     /** What the upgrade costs, before it is begun. @param {number|undefined} instances @param {number} [bytes] @returns {HTMLElement[]} */
-    const costOf = (instances, bytes) => cost.words(instances, bytes).map((w) => h('p', { class: (w.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: w.text }));
+    const costOf = (instances, bytes) => cost.words(instances, bytes, 'IFC2X3').map((w) => h('p', { class: (w.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: w.text }));
     /** The upgrade under way, with the button that stops it. @param {() => void} [stop] @param {string} [tip] what is left when it is stopped */
     const upgrading = (stop, tip = 'intake.stop.tip') => h('div', { class: 'dm-stack-sm', 'data-intake-upgrading': '' }, h('dm-progress', { indeterminate: true, label: t('intake.progress.upgrade') }),
       stop ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t(tip), 'data-intake-stop': '', onClick: (/** @type {any} */ e) => { e.currentTarget.disabled = true; stop(); } })) : null);

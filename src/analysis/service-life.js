@@ -4,13 +4,14 @@
  * Service life and the years of replacement per kind of element (P-991): the model's elements by class and type with their quantities
  * (analysis/element-quantities), the service life each has in the model (IFC's own Pset_ServiceLife, ServiceLifeDuration, and in IFC2X3 the
  * IfcServiceLife that controls it, P-1239), and the one the person gives where the model says none or another. The app has no service lives of its own. An element is replaced each time its life
- * is over within the time reckoned with; at the very end of that time nothing is replaced. The lives given are kept in the browser per
+ * is over within the time reckoned with; at the very end of that time nothing is replaced. A whole and its parts that are replaced the same
+ * year are counted once that year (data/counted-once, P-2716): the whole in its parts where they all are, else the parts in the whole. The lives given are kept in the browser per
  * model, and written to the model only as steps in Ändringar. No DOM.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/service-life', ['data/datasets', 'data/model', 'analysis/element-quantities', 'platform/storage/idb', 'platform/turns'], (datasets, model, quantities, idb, turns) => {
+  D.define('analysis/service-life', ['data/datasets', 'data/model', 'analysis/element-quantities', 'platform/storage/idb', 'platform/turns', 'data/counted-once'], (datasets, model, quantities, idb, turns, once) => {
     const PSET = 'Pset_ServiceLife'; const NAME = 'ServiceLifeDuration'; const MOST = 999; const OLD = /^IFC2X/i;
     /** Years of an ISO 8601 duration of years and months ('P30Y', 'P2Y6M'), or null for one that is not that. @param {any} text */
     function yearsOf(text) { const m = /^P(?:(\d+(?:[.,]\d+)?)Y)?(?:(\d+(?:[.,]\d+)?)M)?(?:0D)?(?:T.*)?$/.exec(String(text || '').trim()); if (!m || (!m[1] && !m[2])) return null; const v = Number(String(m[1] || 0).replace(',', '.')) + Number(String(m[2] || 0).replace(',', '.')) / 12; return v > 0 ? v : null; }
@@ -41,7 +42,8 @@
     function replacements(life, start, period) { const out = []; if (life && life > 0) for (let k = 1; life * k < period - 1e-9; k++) out.push(Math.floor(start + life * k)); return out; }
 
     /**
-     * @typedef {{key: string, typ: string, typnamn: string, ids: number[], n: number, langd: number|null, area: number|null, volym: number|null, cost?: number|null, life: number|null, lives: number[], said: number}} Group
+     * @typedef {{key: string, typ: string, typnamn: string, ids: number[], n: number, langd: number|null, area: number|null, volym: number|null, cost?: number|null, life: number|null, lives: number[], said: number, covers?: Map<number, number[]>, costs?: Map<number, number>}} Group
+     *   covers: its wholes that are counted in their parts, with those parts; costs: the elements' own prices;
      *   cost: the elements' part of the model's cost schedule, once `price` has read it;
      *   life: the model's own when every element that says one says the same; lives: all it says; said: how many elements say one
      */
@@ -62,7 +64,8 @@
       }
       const got = await quantities.takeoff(id, { groups: ['typ', 'typnamn'], category: 'byggdel', plain: true });
       for (const r of got.rows) { const g = by.get(JSON.stringify([r[0], r[1] || ''])); if (g) { g.langd = r[3]; g.area = r[4]; g.volym = r[5]; } }
-      for (const g of by.values()) if (g.lives.length === 1) g.life = g.lives[0];
+      const covers = await quantities.wholesOf(id, { measure: true });
+      for (const g of by.values()) { if (g.lives.length === 1) g.life = g.lives[0]; const own = g.ids.filter((/** @type {number} */ x) => covers.has(x)); if (own.length) g.covers = new Map(own.map((/** @type {number} */ x) => [x, covers.get(x)])); }
       return Array.from(by.values()).sort((a, b) => a.typ.localeCompare(b.typ) || a.typnamn.localeCompare(b.typnamn));
     }
 
@@ -77,9 +80,29 @@
     const sourceOf = (g, c) => (c.lives[g.key] ? String((c.sources || {})[g.key] || '').trim() : '');
     /** The lives the person has given, each with its source. @param {Group[]} groups @param {Choice} c */
     const given = (groups, c) => groups.filter((g) => c.lives[g.key]).map((g) => ({ name: g.typnamn || g.typ, life: c.lives[g.key], source: sourceOf(g, c), n: g.n }));
-    /** What is replaced each year, the first year first. @param {Group[]} groups @param {Choice} c @returns {Array<{year: number, groups: Group[], n: number}>} */
+    /**
+     * What is counted of the groups replaced in one year: a whole and the parts it is counted in are not both. What is left out takes its price to what it is
+     * counted in. A group that all of is counted elsewhere is there with none; the measures are not known for a part of a group. @param {Group[]} groups @returns {Group[]}
+     */
+    function together(groups) {
+      const covers = new Map(groups.flatMap((g) => Array.from(g.covers || []))); if (!covers.size) return groups;
+      const there = new Set(groups.flatMap((g) => g.ids)); const left = once.leftOut(there, covers); if (!left.size) return groups;
+      const over = new Map(Array.from(covers).flatMap(([whole, parts]) => parts.map((/** @type {number} */ x) => [x, whole]))); const price = new Map(groups.flatMap((g) => Array.from(g.costs || [])));
+      for (const x of left) {
+        const v = price.get(x); price.delete(x); if (v === undefined) continue;
+        /** @type {number[]} */ let to = []; const seen = new Set([x]); for (let up = over.get(x); up !== undefined && !seen.has(up); up = over.get(up)) { seen.add(up); if (there.has(up) && !left.has(up)) { to = [up]; break; } }
+        const down = (/** @type {number} */ k) => { for (const p of covers.get(k) || []) if (!seen.has(p)) { seen.add(p); if (there.has(p) && !left.has(p)) to.push(p); else down(p); } }; if (!to.length) down(x);
+        for (const k of to) price.set(k, (price.get(k) || 0) + v / to.length);
+      }
+      return groups.map((g) => {
+        const ids = g.ids.filter((x) => !left.has(x)); const own = ids.filter((x) => price.has(x)); const some = ids.length < g.ids.length ? { langd: null, area: null, volym: null } : {};
+        return Object.assign({}, g, { ids, n: ids.length }, some, g.cost === undefined && !own.length ? {} : { cost: own.length ? own.reduce((n, x) => n + price.get(x), 0) : null });
+      });
+    }
+    /** What is replaced each year, the first year first, a whole and its parts once; n: how many, left: how many are counted in another. @param {Group[]} groups @param {Choice} c @returns {Array<{year: number, groups: Group[], n: number, left: number}>} */
     function byYear(groups, c) {
-      const by = new Map(); for (const g of groups) for (const y of replacements(lifeFor(g, c), c.start, c.period)) { const x = by.get(y) || { year: y, groups: [], n: 0 }; x.groups.push(g); x.n += g.n; by.set(y, x); }
+      const by = new Map(); for (const g of groups) for (const y of replacements(lifeFor(g, c), c.start, c.period)) { const x = by.get(y) || { year: y, groups: [], n: 0, left: 0 }; x.groups.push(g); x.left += g.n; by.set(y, x); }
+      for (const x of by.values()) { x.groups = together(x.groups); x.n = x.groups.reduce((/** @type {number} */ n, /** @type {Group} */ g) => n + g.n, 0); x.left -= x.n; }
       return Array.from(by.values()).sort((a, b) => a.year - b.year);
     }
     /**
@@ -88,7 +111,7 @@
      */
     async function price(id, groups) {
       const got = await D.ensure(['kontrollera'], () => D.require('analysis/live-figures').elementCosts(id)); if (!got) return null;
-      for (const g of groups) { const own = g.ids.filter((x) => got.of.has(x)); g.cost = own.length ? own.reduce((n, x) => n + /** @type {number} */ (got.of.get(x)), 0) : null; }
+      for (const g of groups) { const own = g.ids.filter((x) => got.of.has(x)); g.costs = new Map(own.map((x) => [x, /** @type {number} */ (got.of.get(x))])); g.cost = own.length ? own.reduce((n, x) => n + /** @type {number} */ (got.of.get(x)), 0) : null; }
       return { currency: got.currency, name: got.name };
     }
     /** What the replacements of a year cost, null when none of them has a price. @param {Group[]} groups */
@@ -106,7 +129,7 @@
         for (const r of await datasets.allRows(o.from)) rows.push(at.map((i) => (i < 0 ? null : r[i])));
         for (const f of await files.list(o.from, 'original')) { const got = await files.read(o.from, f.name); if (got) kept.push({ name: f.name, type: got.type, bytes: got.bytes }); }
       }
-      for (const y of byYear(groups, c)) for (const g of y.groups) {
+      for (const y of byYear(groups, c)) for (const g of y.groups.filter((x) => x.n)) {
         const life = lifeFor(g, c); const amount = [t('service.plan.pieces', { n: n(g.n, 0) }), g.area ? n(g.area, 1) + '\u00a0m²' : ''].filter(Boolean).join(', ');
         const action = typeof g.cost === 'number' ? t('service.plan.action.cost', { amount, cost: `${n(g.cost, 0)} ${o.currency || ''}`.trim() }) : t('service.plan.action', { amount });
         rows.push(findings.rowOf({ photoName: null, elementId: g.n === 1 ? g.ids[0] : null, elementGuid: null, title: t('service.plan.title', { name: g.typnamn || g.typ }), description: t('service.plan.about', { life: n(life, 1), start: String(c.start) }) + (sourceOf(g, c) ? ' ' + t('service.plan.source', { source: sourceOf(g, c) }) : ''), condition: null, priority: null,
@@ -115,12 +138,13 @@
       const building = await findings.buildingFacts(ds.id);
       return files.createDataset({ name: o.name, kind: 'table', description: t('service.note', { start: String(c.start), period: String(c.period) }), columns, rows, files: kept, source: Object.assign({ kind: 'derived', from: ds.id, tool: findings.PLANNED }, building ? { building } : {}) });
     }
-    /** A row for each kind of element and year it is replaced, and one without a year for what is not. @param {Group[]} groups @param {Choice} c @param {string} [currency] with the costs `price` read */
+    /** A row for each kind of element and year it is replaced, as `byYear` counts them, and one without a year for what is not. @param {Group[]} groups @param {Choice} c @param {string} [currency] with the costs `price` read */
     function tableOf(groups, c, currency) {
       const t = D.t; const col = (name, type) => ({ name, type, label: t('service.col.' + name) });
+      const counted = new Map(byYear(groups, c).flatMap((y) => y.groups.map((g) => [y.year + g.key, g]))); const prices = /** @type {any[]} */ ([]);
       const out = { columns: [col('ar', 'integer'), col('klass', 'text'), col('typnamn', 'text'), col('livslangd', 'number'), col('kalla', 'text'), col('antal', 'integer'), col('langd_m', 'number'), col('area_m2', 'number'), col('volym_m3', 'number')],
-        rows: groups.flatMap((g) => { const life = lifeFor(g, c); const years = replacements(life, c.start, c.period); return (years.length ? years : [null]).map((y) => [y, g.typ, g.typnamn || null, life, life === null ? null : sourceOf(g, c) ? t('service.from.source', { source: sourceOf(g, c) }) : t(c.lives[g.key] ? 'service.from.given' : 'service.from.model'), g.n, g.langd, g.area, g.volym]); }) };
-      if (currency !== undefined) { const cost = new Map(groups.map((g) => [JSON.stringify([g.typ, g.typnamn || null]), g.cost])); out.columns.push(col('kostnad', 'number'), col('valuta', 'text')); for (const r of out.rows) { const v = cost.get(JSON.stringify([r[1], r[2]])); r.push(typeof v === 'number' ? v : null, typeof v === 'number' ? currency || null : null); } }
+        rows: groups.flatMap((g) => { const life = lifeFor(g, c); const years = replacements(life, c.start, c.period); return (years.length ? years : [null]).map((y) => { const k = counted.get(y + g.key) || g; prices.push(k.cost); return [y, g.typ, g.typnamn || null, life, life === null ? null : sourceOf(g, c) ? t('service.from.source', { source: sourceOf(g, c) }) : t(c.lives[g.key] ? 'service.from.given' : 'service.from.model'), k.n, k.langd, k.area, k.volym]; }); }) };
+      if (currency !== undefined) { out.columns.push(col('kostnad', 'number'), col('valuta', 'text')); out.rows.forEach((r, i) => { const v = prices[i]; r.push(typeof v === 'number' ? v : null, typeof v === 'number' ? currency || null : null); }); }
       return out;
     }
     /**

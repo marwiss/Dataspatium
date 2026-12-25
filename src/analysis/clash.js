@@ -255,12 +255,12 @@
       const infos = [];
       for (let f = 0; f < files.length; f++) {
         const hit = new Set();
-        for (const c of res.clashes.concat(res.touches || [])) { if (c.am === f) hit.add(c.a); if (c.bm === f) hit.add(c.b); }
+        for (const c of res.clashes.concat(res.touches || [])) { if (c.am === f) [c.a].concat(c.ap || []).forEach((x) => hit.add(x)); if (c.bm === f) [c.b].concat(c.bp || []).forEach((x) => hit.add(x)); }
         // The parts of a whole without a body are what a BCF view can show, so their GlobalIds are read too.
         for (const id of Array.from(hit)) if (!trees[f].body.has(id)) for (const x of wholes.partsOf(trees[f], id).slice(0, PARTS_SHOWN)) hit.add(x);
         infos.push(await infoOf(files[f].datasetId, Array.from(hit)));
       }
-      const side = (f, id, parts) => Object.assign({ id, guid: '', typ: '', namn: '', vaning: '' }, infos[f].get(id) || {}, covers[f].has(id) ? { covers: covers[f].get(id) } : {}, madeOf(trees[f], id, placed[f].slot, infos[f]), { datasetId: files[f].datasetId, file: placed[f].key, fid: fed.idOf(placed[f].slot, id) }, parts && parts.length ? { parts: parts.map((/** @type {number} */ x) => fed.idOf(placed[f].slot, x)) } : {});
+      const side = (f, id, parts) => Object.assign({ id, guid: '', typ: '', namn: '', vaning: '' }, infos[f].get(id) || {}, covers[f].has(id) ? { covers: covers[f].get(id) } : {}, madeOf(trees[f], id, placed[f].slot, infos[f]), { datasetId: files[f].datasetId, file: placed[f].key, fid: fed.idOf(placed[f].slot, id) }, parts && parts.length ? { parts: parts.map((/** @type {number} */ x) => fed.idOf(placed[f].slot, x)), hits: parts.map((/** @type {number} */ x) => (infos[f].get(x) || {}).guid || '') } : {});
       const clashes = await triage.inSlices(res.clashes, (c) => twinOf({ a: side(c.am, c.a, c.ap), b: side(c.bm, c.b, c.bp), kind: c.kind, depth: c.depth === undefined ? null : c.depth, distance: c.distance === undefined ? null : c.distance, point: c.point, extent: c.extent || 0, leftOut: c.leftOut || 0 }, c.twin));
       const touches = spec.touches ? await triage.inSlices(res.touches || [], (c) => ({ a: side(c.am, c.a, c.ap), b: side(c.bm, c.b, c.bp), area: c.area, point: c.point, extent: c.extent || 0 })) : null;
       if (touches) touches.sort((x, y) => y.area - x.area);
@@ -469,7 +469,7 @@
       const which = (e) => (models.find((m) => m.documentId === e.document_id && Number(m.versionIndex) === Number(e.version_index)) || models[0]).datasetId;
       // The parts a whole of theirs was hit in (a wall without a body of its own).
       const hit = (c, k) => (Array.isArray(c.parts) ? c.parts : []).filter((p) => p && p.side === k && p.global_id).map((p) => String(p.global_id));
-      const side = (e, guids) => Object.assign({ id: Number(e.id), guid: e.guid || '', typ: e.type || '', namn: e.name || '', vaning: e.storey || '', datasetId: which(e) }, guids.length ? { guids } : {});
+      const side = (e, guids) => Object.assign({ id: Number(e.id), guid: e.guid || '', typ: e.type || '', namn: e.name || '', vaning: e.storey || '', datasetId: which(e) }, guids.length ? { guids, hits: guids } : {});
       const req = report.request || {};
       const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
       return {
@@ -564,7 +564,7 @@
       for (let f = 0; f < all.length; f++) if (news[f].size) for (const [id, x] of await infoOf(all[f], Array.from(news[f]))) sides.set(all[f] + ':' + id, Object.assign(x, { datasetId: all[f] }));
       // A whole with no body of its own is shown by its parts.
       const sideOf = (/** @type {number} */ f, /** @type {number} */ id) => { const x = sides.get(all[f] + ':' + id); const parts = trees[f].body.has(id) && !(x.guids || []).length ? [] : wholes.partsOf(trees[f], id); return parts.length ? Object.assign({}, x, { made: parts, fids: parts }) : x; };
-      result.clashes = result.clashes.filter((c) => !c.a.datasetId || !c.b.datasetId).concat(told.list.map((x) => { const c = Object.assign({}, x.of, { a: sideOf(x.am, x.a), b: sideOf(x.bm, x.b), leftOut: (x.of.leftOut || 0) + (x.leftOut || 0) }); return x.ap ? Object.assign(c, { depth: x.depth, distance: x.distance, point: x.point, extent: x.extent, kind: x.twin ? 'twin' : x.kind === 'twin' ? 'intersection' : x.kind }) : c; }));
+      result.clashes = result.clashes.filter((c) => !c.a.datasetId || !c.b.datasetId).concat(told.list.map((x) => { const c = Object.assign({}, x.of, { a: sideOf(x.am, x.a), b: sideOf(x.bm, x.b), leftOut: (x.of.leftOut || 0) + (x.leftOut || 0) }); const hits = (/** @type {number} */ f, /** @type {number[]|undefined} */ l) => ({ hits: (l || []).map((id) => (sides.get(all[f] + ':' + id) || {}).guid || '') }); return x.ap ? Object.assign(c, { a: Object.assign({}, c.a, hits(x.am, x.ap)), b: Object.assign({}, c.b, hits(x.bm, x.bp)), depth: x.depth, distance: x.distance, point: x.point, extent: x.extent, kind: x.twin ? 'twin' : x.kind === 'twin' ? 'intersection' : x.kind }) : c; }));
       result.own += told.own; result.inWhole = (result.inWhole || 0) + told.inWhole; result.inner = told.inner; result.folded = told.folded;
       return result;
     }

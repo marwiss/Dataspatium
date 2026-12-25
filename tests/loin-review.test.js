@@ -60,6 +60,21 @@
     const log = JSON.stringify(await datasets.log(ds.id)); assert.ok(!log.includes('Granskaren') && !log.includes('fattas'), 'the history has neither name nor reason');
   }, 60000);
 
+  test('loin review: the answers that no longer fit the model are counted for themselves', async (assert) => {
+    await load(); const r = D.require('data/loin-review'); const stale = D.require('data/loin-stale'); const step = D.require('data/ifc-step'); const { text, ids } = house(); const ds = await model(text, 'Granskhus räknat');
+    const other = { element: 'IfcSlab', uppbyggnad: 'x' }; const count = async (/** @type {any} */ o = {}) => { const x = await stale.count(ds.id, [ROW, other], o); return x && [x.rows[0].given, x.rows[0].stale, x.rows[1].given, x.read, x.of]; };
+    assert.deepEqual(await count(), [0, 0, 0, 0, 0], 'nothing is read where nothing is answered');
+    const facts = async (/** @type {number} */ id) => r.factsOf(ds.id, id, await step.shape('granskraknat', async () => new TextEncoder().encode(text), id), [ROW]); const { guids, types } = await r.links(ds.id);
+    const give = async (/** @type {number} */ id, /** @type {any} */ o = {}) => r.give(ds.id, Object.assign({ row: ROW, aspect: 'uppbyggnad', guid: guids.get(id), type: false, facts: await facts(id), answer: 'yes', why: 'Skikten finns', who: '' }, o));
+    await give(ids.c); assert.deepEqual(await count(), [1, 0, 0, 0, 0], 'an answer given since the model was changed is not read again');
+    await give(ids.b, { type: true, guid: guids.get(types.get(ids.b)) }); assert.deepEqual(await count(), [2, 1, 0, 2, 2], 'wall A is not built up as the one its type was judged by');
+    assert.deepEqual(await count({ most: 1 }), [2, 1, 0, 1, 2], 'and it is told when not all were read'); assert.equal(await count({ live: () => false }), null, 'and it stops when nobody looks');
+    await give(ids.a); assert.deepEqual(await count(), [3, 0, 0, 1, 1], 'an answer of its own takes it away');
+    // An older answer, for a wall that then was built up in another way, is read again since the model is newer.
+    const approvals = D.require('data/approvals'); const handle = await datasets.ensureOpen(ds.id); const key = r.keyOf(ROW, 'uppbyggnad', guids.get(ids.c)); const old = (await approvals.words(handle)).find((/** @type {any} */ x) => x.key === key);
+    await approvals.put(handle, [Object.assign({}, old, { at: '2020-01-01T00:00:00.000Z', value: '=yes t1 3' })]); assert.deepEqual(await count(), [3, 1, 0, 2, 2], 'and told');
+  }, 60000);
+
   test('loin review: from Kontrollera to the object, judged for its type, on to the next, and taken back', async (assert) => {
     await load(); const person = await D.require('tests/person').start(); const { shell, root } = person; const { text, ids } = house();
     const q = (/** @type {string} */ x) => /** @type {any} */ (root.querySelector(x)); const press = (/** @type {any} */ b) => (b.querySelector('button') || b).click();
