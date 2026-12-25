@@ -951,6 +951,15 @@
         if (face < 0) why.push('open'); else inFace.set(face, (inFace.get(face) || 0) + 1);
         out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: r.ring.map(pt), at: pt(at), area: r.area, gap: r.gap, name: named.name, number: named.number, why, face, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
       }
+      // A room nobody has drawn the outline of (a printed plan) is what the walls enclose round its text; without a name there is none.
+      const loose = new Map(); for (const x of by.label) if (x.kind === 'text') { const i = enclosed(x.c); if (i >= 0 && !inFace.has(i)) loose.set(i, (loose.get(i) || []).concat(x)); }
+      for (const [i, texts] of Array.from(loose).sort((x, y) => x[1][0].c[1] - y[1][0].c[1] || x[1][0].c[0] - y[1][0].c[0])) {
+        const lines = texts.sort((x, y) => y.c[1] - x.c[1] || x.c[0] - y.c[0]).flatMap((x) => String(x.text).split('\n')).map((x) => x.trim()).filter(Boolean); const named = roomName(lines);
+        if (!named.name) continue;
+        const why = lines.length > 3 || named.name.length > 40 ? ['texts'] : []; if (named.number && numbers.has(named.number)) { why.push('twin'); named.number = ''; } if (named.number) numbers.add(named.number);
+        const at = texts[0].c; const ring = enclosed.faces[i]; inFace.set(i, 1);
+        out.spaces.push({ id: 'r' + (out.spaces.length + 1), kind: 'space', ring: ring.map(pt), at: pt(at), area: Math.abs(areaOf(ring)), gap: 0, name: named.name, number: named.number, why, face: i, sure: false, off: false, own: false, exists: (found.spaces || []).some((x) => inside(x, at)) });
+      }
       // What the drawing does not show the side of faces outwards, where one side of it is a room or walls all round and the other is not.
       const insides = out.spaces.map((x) => x.ring); const within = (p) => enclosed(p) >= 0 || insides.some((r) => inside(r, p));
       for (const x of out.openings) {
@@ -969,7 +978,9 @@
         if (x.why.includes('open') || x.why.includes('shared')) { x.own = !drawn.some((y) => y !== x && (over(x, y) || over(y, x))); x.off = !x.own || (x.why.includes('open') && !x.name && !x.number); }
         x.sure = !x.why.length; delete x.face;
       }
-      out.grid = gridOf(by.grid.concat(picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
+      // A page's texts lie on a layer of their own, the axes' too.
+      const tagged = by.grid.some((x) => x.kind === 'text') ? [] : by.label.filter((x) => x.kind === 'text');
+      out.grid = gridOf(by.grid.concat(tagged, picked && options.picked && options.picked.role === 'grid' ? labels.filter((x) => !x.at) : []), straight(by.grid, 'grid'), o, left, found.tags || []);
       return out;
     }
     /** A wall's line as points: its ends, and for a curved one points along it. */
@@ -977,7 +988,7 @@
     /** Which of the areas the walls' axes enclose a point lies in, or -1. @param {Array<number[][]>} axes */
     function rooms(axes) {
       const faces = areas(axes.flatMap((l) => l.slice(1).map((p, i) => [l[i], p])), 0.05).inner.map((x) => x.ring);
-      return (p) => faces.findIndex((r) => inside(r, p));
+      return Object.assign((p) => faces.findIndex((r) => inside(r, p)), { faces });
     }
     /** A column's profile: a circle, a rectangle in its own direction, or its outline. */
     function columnShape(r) {
