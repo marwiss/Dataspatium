@@ -938,7 +938,7 @@
       // structure as a tree read when the section is unfolded; a storey clicked in it is chosen itself, and Välj innehållet marks its
       // elements (F618 a).
       const viewTabs = /** @type {any} */ (root.querySelector('[data-view-tabs]'));
-      assert.deepEqual(viewTabs.tabs.map((x) => x.id), ['model:3d', 'model:2d', ...(innerWidth < 1100 ? [] : ['model:both'])], '3D, 2D, 3D + 2D where there is room, and no table to draw in');
+      assert.deepEqual(viewTabs.tabs.map((x) => x.id), ['model:3d', 'model:2d', ...(innerWidth < 1100 ? [] : ['model:both']), 'model:object'], '3D, 2D, 3D + 2D where there is room, Objekt, and no table to draw in');
       await openStructure(root);
       const choose = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-left [data-model-structure] [data-model-structure-choose]'), 30000, 'the structures read').catch((err) => {
         const side = /** @type {HTMLElement} */ (root.querySelector('[data-model-structure]'));
