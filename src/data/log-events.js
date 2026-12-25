@@ -6,7 +6,8 @@
  * is known by its identification and type, never by its name, which is in the person's language. An event is an IfcTask with its days
  * (IfcTaskTime), what it was done to (IfcRelAssignsToProcess), its documents, codes, organisations, quantities and approval. What was done
  * of a plan is a task nested under the plan's own. An IfcEvent of another program with an actual day is read too. A person's name is never
- * read: an actor who is a person alone comes without one. Everything is read from the file's records (data/step-pick); what is not
+ * read: an actor who is a person alone comes without one. What has been asked for (IfcActionRequest) and ordered (IfcProjectOrder) is read with what it
+ * is about, the orders that answer a request and the tasks that carry an order out, each with its points (IfcProcedure; data/faults says what it means). Everything is read from the file's records (data/step-pick); what is not
  * there is empty and never guessed. IFC2X3 can hold the diary but no steps can be written to it (`old`), and its days are not read.
  * Pure but for `load`: no DOM.
  */
@@ -22,11 +23,11 @@
     /** The groups that are systems, and what puts a member in a group. */
     const SYSTEMS = ['IFCSYSTEM', 'IFCDISTRIBUTIONSYSTEM', 'IFCDISTRIBUTIONCIRCUIT', 'IFCBUILTSYSTEM', 'IFCBUILDINGSYSTEM']; const GROUPED = ['IFCRELASSIGNSTOGROUP', 'IFCRELASSIGNSTOGROUPBYFACTOR'];
     const WHAT = {
-      classes: ['IFCWORKSCHEDULE', 'IFCTASK', 'IFCTASKTIME', 'IFCTASKTIMERECURRING', 'IFCEVENT', 'IFCEVENTTIME', 'IFCRELASSIGNSTOCONTROL', 'IFCRELNESTS', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESAPPROVAL',
+      classes: ['IFCWORKSCHEDULE', 'IFCTASK', 'IFCTASKTIME', 'IFCTASKTIMERECURRING', 'IFCEVENT', 'IFCEVENTTIME', 'IFCACTIONREQUEST', 'IFCPROJECTORDER', 'IFCPROCEDURE', 'IFCRELNESTS', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESAPPROVAL',
         'IFCRELASSIGNSTOACTOR', 'IFCUNITASSIGNMENT', 'IFCOBJECTIVE', 'IFCRELAGGREGATES', ...SYSTEMS, 'IFCINVENTORY', ...GROUPED, 'IFCRELCONNECTSWITHREALIZINGELEMENTS', ...RESOURCES, LABOR],
       follow: ['IFCDOCUMENTINFORMATION', 'IFCDOCUMENTREFERENCE', 'IFCCLASSIFICATIONREFERENCE', 'IFCCLASSIFICATION', 'IFCAPPROVAL', 'IFCACTOR', 'IFCACTORROLE', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION',
         ...Object.keys(QUANTITIES), 'IFCSIUNIT', 'IFCCONVERSIONBASEDUNIT', 'IFCMETRIC', 'IFCRECURRENCEPATTERN', 'IFCMECHANICALFASTENER', 'IFCFASTENER'],
-      names: ['IFCRELASSIGNSTOPROCESS', 'IFCRELASSIGNSTOPRODUCT'] };
+      names: ['IFCRELASSIGNSTOPROCESS', 'IFCRELASSIGNSTOPRODUCT', 'IFCRELASSIGNSTOCONTROL'] };
     /** The metric of the goal for the waste (data/waste-log METRIC). */ const GOAL = 'WasteRecoveryShare';
     const PREFIXES = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 100, DECA: 10, DECI: 0.1, CENTI: 0.01, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
     const SUM = /^sha256:([0-9a-f]{64})$/i;
@@ -56,7 +57,9 @@
      *   start: the first day a plan has it, repeat: how it comes back (IfcRecurrencePattern), both only on a plan's own
      * @typedef {LogDocument & {count: number, on: number[]}} LogPaper a document on anything, with how many it is on and which
      * @typedef {{id: number, guid: string, cls: string, name: string, kind: string, members: number[]}} LogGroup a system or a stock (IfcInventory), with its own members only
-     * @typedef {{schema: string, old: boolean, papers?: LogPaper[], groups?: LogGroup[], joints?: Map<number, Array<{cls: string, kind: string}>>, wholes?: Map<number, number>, diary: {id: number, guid: string, name: string}|null, plans: Record<string, {id: number, guid: string, name: string}>, names: string[], goal: {name: string, share: number}|null, events: LogEvent[]}} LogRead wholes: the whole each part is aggregated in; joints: what holds each element where it is, by the fasteners the model has or what it says of the joint; names: those of every work schedule; goal: the share of the waste to be recovered, 0 to 1
+     * @typedef {{id: number, guid: string, name: string, plan: string, started: string, due: string, day: string, done: boolean, status: string, points: string[]}} OrderTask a task that carries an order out, in whatever schedule it is; day: when it was done; points: what must be done before it is closed
+     * @typedef {{id: number, guid: string, ident: string, name: string, about: string, words: string, kind: string, status: string, places: Array<{id: number, guid: string, cls: string, name: string}>, orders: number[], tasks: OrderTask[], documents: LogDocument[], actors: any[], codes: any[], approval: any}} Asked a request or an order; about: its Description, words: its LongDescription; orders: those that answer a request
+     * @typedef {{schema: string, old: boolean, requests?: Asked[], orders?: Asked[], papers?: LogPaper[], groups?: LogGroup[], joints?: Map<number, Array<{cls: string, kind: string}>>, wholes?: Map<number, number>, diary: {id: number, guid: string, name: string}|null, plans: Record<string, {id: number, guid: string, name: string}>, names: string[], goal: {name: string, share: number}|null, events: LogEvent[]}} LogRead wholes: the whole each part is aggregated in; joints: what holds each element where it is, by the fasteners the model has or what it says of the joint; names: those of every work schedule; goal: the share of the waste to be recovered, 0 to 1
      */
     /** The events from picked records, the latest first and those without a day last. @param {any} got @returns {LogRead} */
     function read(got) {
@@ -133,6 +136,24 @@
       for (const [, , a] of of('IFCRELASSIGNSTOPROCESS')) give(refsOf(a[6])[0], refsOf(a[4]));
       for (const [, , a] of of('IFCRELASSIGNSTOPRODUCT')) for (const id of refsOf(a[4])) give(id, refsOf(a[6]));
 
+      // What has been asked for and ordered: a request controls what it is about and its orders, an order what it is about and its tasks.
+      const points = new Map(); for (const [, , a] of of('IFCRELNESTS')) { const top = refsOf(a[4])[0]; for (const id of tasks.has(top) ? refsOf(a[5]) : []) { const p = byId.get(id); if (p && p[1] === 'IFCPROCEDURE') points.set(top, (points.get(top) || []).concat(text(p[2][2]))); } }
+      const orderTask = (/** @type {number} */ id) => {
+        const a = tasks.get(id)[2]; const x = old ? null : one(a[11], 'IFCTASKTIME', 'IFCTASKTIMERECURRING'); const at = (/** @type {number} */ i) => (x ? dayOf(text(x[2][i])) : ''); const status = text(a[old ? 6 : 7]); const day = at(17);
+        return { id, guid: text(a[0]), name: text(a[2]), plan: roleFor(id), started: at(16), due: at(6) || at(5), day, done: !!day || status.trim().toUpperCase() === 'COMPLETED', status, points: points.get(id) || [] };
+      };
+      const asked = new Map(of('IFCACTIONREQUEST', 'IFCPROJECTORDER').map(([id, cls, a]) => [id, { id, order: cls === 'IFCPROJECTORDER', guid: text(a[0]), ident: text(a[5]), name: text(a[2]), about: text(a[3]), words: old ? '' : text(a[8]), kind: enumOf(a[6]) || '', status: text(a[7]),
+        places: [], orders: [], tasks: [], documents: [], actors: [], codes: [], approval: null }]));
+      for (const [, , a] of of('IFCRELASSIGNSTOCONTROL')) {
+        const r = /** @type {any} */ (asked.get(refsOf(a[6])[0])); if (!r) continue;
+        for (const id of refsOf(a[4])) {
+          const other = asked.get(id); if (other) { if (!r.order && other.order && !r.orders.includes(id)) r.orders.push(id); continue; }
+          const task = byId.get(id); if (task && task[1] === 'IFCTASK') { if (!r.tasks.some((/** @type {any} */ x) => x.id === id)) r.tasks.push(orderTask(id)); continue; }
+          const own = groups.get(id); const n = own ? [own.cls, own.guid, own.name] : (got.names || {})[id]; if (n && !aside(String(n[0])) && !r.places.some((/** @type {any} */ x) => x.id === id)) r.places.push({ id, guid: n[1] || '', cls: String(n[0]), name: n[2] || '' });
+        }
+      }
+      out.requests = Array.from(asked.values()).filter((r) => !r.order); out.orders = Array.from(asked.values()).filter((r) => r.order);
+
       const documentOf = (v) => {
         const r = one(v); if (!r) return null; const a = r[2];
         const said = (name, identification, location, more) => ({ name, identification, location, sum: ((SUM.exec(identification) || [])[1] || '').toLowerCase(), day: '', until: '', purpose: '', ...more });
@@ -149,7 +170,7 @@
         return { code: text(r[2][1]), name: text(r[2][2]), system: up && up[1] === 'IFCCLASSIFICATION' ? text(up[2][3]) : '', uri: text(r[2][0]) };
       };
       const approvalOf = (v) => { const r = one(v, 'IFCAPPROVAL'); if (!r) return null; const a = r[2]; return old ? { name: text(a[5]), status: text(a[2]), day: '' } : { name: text(a[1]) || text(a[0]), status: text(a[4]), day: dayOf(text(a[3])) }; };
-      const link = (cls, what) => { for (const [, , a] of of(cls)) { const on = refsOf(a[4]).filter((id) => events.has(id)); const x = on.length ? what(a) : null; if (x) for (const id of on) x(events.get(id)); } };
+      const link = (cls, what) => { for (const [, , a] of of(cls)) { const on = refsOf(a[4]).filter((id) => events.has(id) || asked.has(id)); const x = on.length ? what(a) : null; if (x) for (const id of on) x(events.get(id) || asked.get(id)); } };
       link('IFCRELASSOCIATESDOCUMENT', (a) => { const x = documentOf(a[5]); return x && ((e) => e.documents.push(x)); });
       link('IFCRELASSOCIATESCLASSIFICATION', (a) => { const x = codeOf(a[5]); return x && ((e) => e.codes.push(x)); });
       link('IFCRELASSOCIATESAPPROVAL', (a) => { const x = approvalOf(a[5]); return x && ((e) => { e.approval = x; }); });

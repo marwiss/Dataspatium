@@ -77,6 +77,9 @@
 .dm-m-photo dm-button > button { min-width: 44px; min-height: 44px; }
 /* A photo's place on a storey's drawing (mobile/photo): the drawing takes the finger, so the page does not scroll under a drag. */
 .dm-m-plan { display: block; width: 100%; height: auto; max-height: 70dvh; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-plan-paper, var(--dm-surface-2)); touch-action: none; cursor: crosshair; }
+.dm-m-plan[data-whole] { touch-action: pan-y; }
+.dm-m-plan-chosen { fill: none; stroke: var(--dm-accent); stroke-width: 4; vector-effect: non-scaling-stroke; stroke-linecap: round; pointer-events: none; }
+.dm-m-plan-pin { fill: var(--dm-warn); stroke: var(--dm-surface); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .dm-m-plan:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
 .dm-m-plan-room { fill: var(--dm-accent); fill-opacity: 0.1; }
 .dm-m-plan-outline { fill: none; stroke: var(--dm-text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; }

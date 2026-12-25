@@ -681,6 +681,7 @@
           { id: 'engine-compare', group: 'versions', title: 'enginecompare.title', run: true, make: () => engineCompare.card(ctx, ds) },
           { id: 'model-description', group: 'site', title: 'modeldesc.card', make: () => handoverCards.descriptionCard(ctx, ds) },
           { id: 'site-checklist', group: 'site', title: 'sitecheck.title', make: lazy('ui/kinds/site-checklist', (m) => m.create(ctx, ds)) },
+          { id: 'plan-remarks', group: 'site', title: 'remark.title', make: lazy('ui/kinds/remark-card', (m) => m.create(ctx, ds)) },
           { id: 'photo', group: 'site', title: 'photo.title', make: () => photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch(told); }, () => { D.require('ui/kinds/inspection-photos').open(ctx, ds).catch(told); }) },
         ].filter((e) => !NATIONAL['card:' + e.id] || country.shows('card:' + e.id)).map((e) => {
           const made = e.maybe ? e.make() : null; // these three say themselves whether the model has them

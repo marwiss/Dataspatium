@@ -14,6 +14,7 @@
     /** The modules of the sections, one line each. @type {string[]} */
     const SECTIONS = [
       'ui/bearbeta/log-place',
+      'ui/bearbeta/log-faults',
       'ui/bearbeta/log-upkeep',
       'ui/bearbeta/log-documents',
       'ui/bearbeta/log-waste',

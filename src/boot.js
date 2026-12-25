@@ -159,6 +159,13 @@
     'src/mobile/kind-views.js',
     'src/mobile/photo.js',
     'src/mobile/checklist.js',
+    'src/data/bcf-xml.js',
+    'src/data/personal-texts.js',
+    'src/ui/share/issue-review.js',
+    'src/data/plan-remarks.js',
+    'src/mobile/remark.js',
+    'src/data/fault-report.js',
+    'src/mobile/fault.js',
     'src/mobile/field.js',
     'src/mobile/app.js',
   ]);
@@ -541,10 +548,12 @@
     { name: 'share', needs: ['recipes', 'server-answer'], scripts: [
       'src/data/file-marks.js',
       'src/docgen/odt-clean.js', 'src/docgen/word-clean.js', 'src/data/word-files.js',
+      'src/data/personal-texts.js',
       'src/data/share-scan.js',
       'src/data/party-names.js',
       'src/data/handover-texts.js',
       'src/data/review-memory.js',
+      'src/ui/share/issue-review.js',
       'src/ui/share/review.js',
       'src/ui/share/georef-note.js',
       'src/ui/share/picture-note.js', 'src/ui/share/unapproved-note.js', 'src/ui/share/file-note.js', 'src/ui/share/personal-note.js',
@@ -713,6 +722,7 @@
       'src/analysis/ways.js',
       'src/data/step-pick.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
+      'src/data/fault-report.js', 'src/data/faults.js',
       'src/data/model-basis.js', 'src/data/element-names.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
@@ -929,6 +939,8 @@
       'src/ui/datasets/server-revisions.js',
       'src/ui/datasets/server-actions.js',
       'src/api/families/opencde-admin.js',
+      'src/data/bcf-merge.js',
+      'src/ui/share/bcf-arrival.js',
       'src/io/importers/bcf.js',
       'src/data/model-server.js',
       'src/ui/api/merge-dialog.js',
@@ -1381,7 +1393,7 @@
       'src/viz/gantt-sheet.js', 'src/ui/bearbeta/gantt-sheet-form.js',
       'src/ui/bearbeta/schedule-view.js',
       'src/ui/bearbeta/costs-view.js',
-      'src/ui/bearbeta/log-place.js', 'src/ui/bearbeta/log-waste.js', 'src/ui/bearbeta/log-form.js', 'src/ui/bearbeta/log-timeline.js', 'src/ui/bearbeta/log-upkeep.js', 'src/ui/bearbeta/log-documents.js', 'src/ui/bearbeta/log-reuse.js', 'src/ui/bearbeta/log-systems.js', 'src/ui/bearbeta/log-consumption.js', 'src/ui/bearbeta/log-values.js', 'src/ui/bearbeta/log-follow.js', 'src/ui/bearbeta/logbook-view.js',
+      'src/ui/bearbeta/log-place.js', 'src/ui/bearbeta/log-waste.js', 'src/ui/bearbeta/log-form.js', 'src/ui/bearbeta/log-timeline.js', 'src/ui/bearbeta/log-faults.js', 'src/ui/bearbeta/log-upkeep.js', 'src/ui/bearbeta/log-documents.js', 'src/ui/bearbeta/log-reuse.js', 'src/ui/bearbeta/log-systems.js', 'src/ui/bearbeta/log-consumption.js', 'src/ui/bearbeta/log-values.js', 'src/ui/bearbeta/log-follow.js', 'src/ui/bearbeta/logbook-view.js',
       // Åk längs linje (P-1946): the ride and its strip.
       'src/viz/line-drive.js', 'src/ui/bearbeta/line-drive-view.js',
       // Film mellan vyer (P-2445): the camera's way between saved views and its strip.
@@ -1452,6 +1464,9 @@
       'src/ui/kinds/inspection-compare.js',
       'src/data/site-checklists.js',
       'src/ui/kinds/site-checklist.js',
+      'src/data/remark-form.js',
+      'src/data/fault-form.js',
+      'src/ui/kinds/remark-card.js',
       'src/data/site-plan.js',
       'src/data/model-elevations.js',
       'src/data/model-views.js',
@@ -1698,6 +1713,9 @@
       'src/mobile/kind-views.js',
       'src/mobile/photo.js',
       'src/mobile/checklist.js',
+      'src/data/plan-remarks.js',
+      'src/mobile/remark.js',
+      'src/mobile/fault.js',
       'src/mobile/field.js',
       'src/mobile/app.js',
     ] },
@@ -1777,7 +1795,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1003';
+  const BUILD = 'dataspatium-0.1.1-20261225-1115';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

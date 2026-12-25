@@ -73,7 +73,8 @@
      */
     /** The plan's tasks with their next day, the earliest first and those with nothing left last. @param {any} read data/log-events' @param {string} [today] @returns {UpkeepRow[]} */
     function rowsOf(read, today = controlDue.today()) {
-      const own = read.events.filter((e) => e.plan === PLAN); const by = new Map(own.map((e) => [e.guid, e])); const rows = [];
+      const ordered = new Set((read.orders || []).flatMap((/** @type {any} */ o) => o.tasks.map((/** @type {any} */ x) => x.guid))); // the work of an order is followed there, with its points (data/faults)
+      const own = read.events.filter((e) => e.plan === PLAN && !ordered.has(e.guid)); const by = new Map(own.map((e) => [e.guid, e])); const rows = [];
       for (const e of own) {
         const top = by.get(e.parent); if (top && e.done) continue; // what was done of a task is told on it
         const done = own.filter((x) => x.parent === e.guid && x.done); const last = done.map((x) => x.day).filter(Boolean).sort().pop() || (e.done && !e.repeat ? e.day : ''); const first = e.start || e.due;
