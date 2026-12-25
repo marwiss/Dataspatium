@@ -1041,6 +1041,14 @@ Exempel:
 python tools/dataspatium.py run query_plan --args '{"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}}'
 ```
 
+```python
+await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", arguments={"kind": "anvandning"})
+```
+
+```r
+dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
+```
+
 ### check_plan_changes
 
 Prövar steg i en plan utan att ändra den.
@@ -1058,6 +1066,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_plan_changes --args '{"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}'
+```
+
+```python
+await dm_run("check_plan_changes", dataset="Detaljplanen", steps=[{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}])
+```
+
+```r
+dm_run("check_plan_changes", dataset = "Detaljplanen", steps = list(list(tool = "edit_provision", objektid = "4b1c", upper = 12)))
 ```
 
 ### change_plan
@@ -1080,6 +1096,14 @@ Exempel:
 python tools/dataspatium.py run change_plan --args '{"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"}'
 ```
 
+```python
+await dm_run("change_plan", dataset="Översiktsplanen", steps=[{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], note="Nytt namn efter samrådet")
+```
+
+```r
+dm_run("change_plan", dataset = "Översiktsplanen", steps = list(list(tool = "edit_area", objektid = "a12", name = "Norra ängen")), note = "Nytt namn efter samrådet")
+```
+
 ### query_layer
 
 Läser ett kartlager med ett av läsverktygen.
@@ -1096,6 +1120,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run query_layer --args '{"dataset": "Vägar", "tool": "list_features", "arguments": {"contains": "Storgatan", "limit": 20}}'
+```
+
+```python
+await dm_run("query_layer", dataset="Vägar", tool="list_features", arguments={"contains": "Storgatan", "limit": 20})
+```
+
+```r
+dm_run("query_layer", dataset = "Vägar", tool = "list_features", arguments = list(contains = "Storgatan", limit = 20))
 ```
 
 ### check_layer_changes
@@ -1115,6 +1147,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_layer_changes --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}]}'
+```
+
+```python
+await dm_run("check_layer_changes", dataset="Vägar", steps=[{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}])
+```
+
+```r
+dm_run("check_layer_changes", dataset = "Vägar", steps = list(list(tool = "set_values", id = "3", values = list(list(field = "namn", value = "Storgatan")))))
 ```
 
 ### change_layer
@@ -1137,6 +1177,14 @@ Exempel:
 python tools/dataspatium.py run change_layer --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], "note": "Namnet rättat"}'
 ```
 
+```python
+await dm_run("change_layer", dataset="Vägar", steps=[{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], note="Namnet rättat")
+```
+
+```r
+dm_run("change_layer", dataset = "Vägar", steps = list(list(tool = "set_values", id = "3", values = list(list(field = "namn", value = "Storgatan")))), note = "Namnet rättat")
+```
+
 ### check_drawing_changes
 
 Prövar steg i en DXF-ritning utan att ändra den.
@@ -1154,6 +1202,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_drawing_changes --args '{"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}'
+```
+
+```python
+await dm_run("check_drawing_changes", dataset="Plan 1", steps=[{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}])
+```
+
+```r
+dm_run("check_drawing_changes", dataset = "Plan 1", steps = list(list(tool = "move_objects", ids = c(4, 5), dx = 100, dy = 0)))
 ```
 
 ### change_drawing
@@ -1174,6 +1230,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run change_drawing --args '{"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"}'
+```
+
+```python
+await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], note="Rummens namn")
+```
+
+```r
+dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
 ## Diagram, kartor och dashboards
