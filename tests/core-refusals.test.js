@@ -457,9 +457,16 @@
     ['standard needs an identification or a name', 'objective.standard.name', {}],
     ["standard.location is the document's address, such as https://..., without spaces", 'objective.standard.address', {}],
     ['standard.status must be one of DRAFT, FINAL, or null', 'objective.standard.status', { list: 'DRAFT, FINAL' }],
+    // Each with a wider pattern before it that would take it with other words.
+    ["IfcRoof #30 'Tak' is not a slab: extend_walls extends walls to a slab", 'extend.what', { element: "IfcRoof #30 'Tak'" }],
+    ['IFC2X3 requires an identification of every request, which no other has (its RequestID); give identification', 'request.old', {}],
+    ['IFC2X3 requires an identification of every task (its TaskId); give identification', 'plan.id', {}],
+    ["schedule: 2 are named 'Kalkyl'; name the one meant by its GlobalId (x)", 'named.many', { n: '2', name: 'Kalkyl' }],
+    ["objective: 2 are named 'Brand'; name the one meant by its id (x)", 'named.many', { n: '2', name: 'Brand' }],
+    ["after[1]: 2 are named 'Gjut'; name the one meant by its GlobalId (x)", 'task.many', { n: '2', name: 'Gjut' }],
   ];
 
-  test('core refusals: 416 that a form can meet are said in the app\'s language, with every value (P-2103)', async (assert) => {
+  test('core refusals: 422 that a form can meet are said in the app\'s language, with every value (P-2103)', async (assert) => {
     for (const [said, key, values] of REFUSALS) {
       const got = words.wordsOf(said);
       assert.equal(got, t('core.err.' + key, values), key + ': ' + said);
