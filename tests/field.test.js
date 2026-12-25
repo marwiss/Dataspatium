@@ -791,8 +791,8 @@
       const field = h.meta.field; field.form.fields.find((/** @type {any} */ f) => f.name === 'anteckning').options = [{ value: secret, label: secret }]; await collect.save(meta.id, field.form);
       const raw = new TextDecoder().decode(await datasets.exportBytes(meta.id)); assert.ok(raw.includes(secret) && raw.includes(field.key), 'at home they are there');
       const drop = { drop: ['anteckning'] }; const ds = await datasets.get(meta.id); const zip = D.require('platform/storage/zip'); const workspace = D.require('data/workspace');
-      const holds = (/** @type {any} */ bytes) => { const text = new TextDecoder().decode(bytes); return [secret, 'Anna Andersson', field.key, '2026-06-02T11:00'].filter((x) => text.includes(x)); };
-      const inBundle = async (/** @type {any} */ tr) => { const made = await workspace.bundle([meta.id], Object.assign({ name: 'Prov' }, tr ? { transform: { [meta.id]: tr } } : {})); const entries = await zip.readZip(made.blob || made); const path = Object.keys(entries).find((p) => /\.sqlite$/.test(p)); return entries[/** @type {string} */ (path)]; };
+      const holds = (/** @type {any} */ bytes) => { const text = new TextDecoder().decode(bytes); assert.ok(text.startsWith('SQLite format 3'), 'a file to look in'); return [secret, 'Anna Andersson', field.key, '2026-06-02T11:00'].filter((x) => text.includes(x)); };
+      const inBundle = async (/** @type {any} */ tr) => { const made = await workspace.bundle(Object.assign({ datasetIds: [meta.id], name: 'Prov' }, tr ? { transform: { [meta.id]: tr } } : {})); const entries = await zip.readZip(made.blob || made); const path = Object.keys(entries).find((p) => /\.sqlite$/.test(p)); return entries[/** @type {string} */ (path)]; };
       const file = async (/** @type {any} */ out) => new Uint8Array(await out.blob.arrayBuffer());
       const ways = /** @type {Record<string, () => Promise<any>>} */ ({
         'the reviewed copy (a place, a page)': () => scan.copy(meta.id, drop), 'a package, and Enheter': () => inBundle(drop), 'a container and the share sheet': async () => file(await scan.exportCopy(ds, 'sqlite', drop)),
