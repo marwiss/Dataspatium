@@ -1785,7 +1785,7 @@
     }
     /**
      * The model's rooms with their walls as drawings (P-911, data/interior-views), by storey and name.
-     * @param {any} ds @returns {Promise<Array<{id: number, name: string, storey: string, walls: Array<{name: string, length: number, drawing: any}>}>>}
+     * @param {any} ds @returns {Promise<Array<{id: number, name: string, storey: string, box: number[], walls: Array<{name: string, length: number, drawing: any}>}>>}
      */
     async function interiorsOf(ds) {
       const c = await contextOf(ds); const storeys = c.m.storeys.slice().sort((a, b) => a.floor - b.floor); const out = [];
@@ -1793,8 +1793,10 @@
         const i = storeys.findIndex((s) => r.z[0] <= s.floor + 0.5 && r.z[1] >= s.floor + 0.5 && !(s.elsewhere && s.elsewhere(r.id))); const name = r.name || t('drawing.interior.unnamed', { id: r.id });
         const got = interiors.of({ outline: plansMod.outlineOf(r.tris, true), z: r.z }, c.north); if (!got.length) continue;
         const walls = got.map((w, k) => { const same = got.filter((x) => x.compass === w.compass); const wall = t('drawing.interior.wall.' + w.compass) + (same.length > 1 ? ` ${same.indexOf(w) + 1}` : '');
-          const { height, ...drawing } = w.drawing; return { name: wall, length: w.length, at: k, drawing: Object.assign({ id: 'A', axis: 'y' }, drawing, { interior: { name: `${name}, ${wall}`, height } }) }; });
-        out.push({ id: r.id, name, storey: i < 0 ? '' : storeys[i].name, at: i, walls });
+          const { height, ...drawing } = w.drawing; return { name: wall, compass: w.compass, length: w.length, at: k, drawing: Object.assign({ id: 'A', axis: 'y' }, drawing, { interior: { name: `${name}, ${wall}`, height } }) }; });
+        const line = plansMod.outlineOf(r.tris, true); const [xs, ys] = [0, 1].map((j) => Array.from(line).filter((_v, k) => k % 2 === j));
+        const box = [xs, ys].map((v) => v.reduce((x, y) => Math.min(x, y), Infinity)).concat([xs, ys].map((v) => v.reduce((x, y) => Math.max(x, y), -Infinity)));
+        out.push({ id: r.id, name, storey: i < 0 ? '' : storeys[i].name, at: i, box, walls });
       }
       return out.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name, undefined, { numeric: true }));
     }

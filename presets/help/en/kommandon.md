@@ -1159,6 +1159,76 @@ await dm_run("add_sheet", dataset="Huset", settings={"kind": "plan", "storey": "
 dm_run("add_sheet", dataset = "Huset", settings = list(kind = "plan", storey = "Plan 1", paper = "A3", scale = 100))
 ```
 
+### check_sheets
+
+Counts the sheets create_sheets would make.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `of` (text): storeys: a plan of each storey (or a ceiling plan, with kind in settings); rooms: a plan of each room, cut to it; walls: every wall of each room seen from inside, the interior elevations: `storeys`, `rooms`, `walls`.
+- `settings` (text, may be left out): the settings all of them share as a JSON object, as list_sheet_settings has them: paper, scale, tags, measures and so on; null for the usual.
+- `storeys` (list, may be left out): only these storeys, by name; null for all.
+- `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
+- `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
+- `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
+- `before` (whole number, may be left out): the number of the sheet they go before, null for last.
+
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_sheets --args '{"dataset": "Huset", "of": "walls", "settings": {"paper": "A3", "scale": 50}, "name": "{room} {side}"}'
+```
+
+```python
+await dm_run("check_sheets", dataset="Huset", of="walls", settings={"paper": "A3", "scale": 50}, name="{room} {side}")
+```
+
+```r
+dm_run("check_sheets", dataset = "Huset", of = "walls", settings = list(paper = "A3", scale = 50), name = "{room} {side}")
+```
+
+### create_sheets
+
+Makes many sheets at once: per storey, per room or of every room's walls.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `of` (text): storeys: a plan of each storey (or a ceiling plan, with kind in settings); rooms: a plan of each room, cut to it; walls: every wall of each room seen from inside, the interior elevations: `storeys`, `rooms`, `walls`.
+- `settings` (text, may be left out): the settings all of them share as a JSON object, as list_sheet_settings has them: paper, scale, tags, measures and so on; null for the usual.
+- `storeys` (list, may be left out): only these storeys, by name; null for all.
+- `rooms` (list, may be left out): only these rooms, by number and name as list_rooms has them; null for all.
+- `sides` (list, may be left out): for walls: only those that lie to the north, east, south or west; null for all.
+- `per_sheet` (whole number, may be left out): the most drawings on one sheet, laid in a grid; null for 1, and for walls all of a room's.
+- `name` (text, may be left out): the drawings' names as a pattern with {storey}, {room}, {side}, {detail} (the place on the sheet: 1, 2 …) and {n} (the sheet's number; {nnn} for 001); a wall's name is printed on the sheet, the others stand in the lists and the PDF; null for the app's own.
+- `start` (whole number, may be left out): the number {n} has on the first sheet, null for its place among the sheets.
+- `before` (whole number, may be left out): the number of the sheet they go before, null for last.
+
+Answer: `sheets`, `views`, `rooms`, `list`, `left_out`, `total`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_sheets --args '{"dataset": "Huset", "of": "walls", "settings": {"paper": "A3", "scale": 50}, "name": "{room} {side}"}'
+```
+
+```python
+await dm_run("create_sheets", dataset="Huset", of="walls", settings={"paper": "A3", "scale": 50}, name="{room} {side}")
+```
+
+```r
+dm_run("create_sheets", dataset = "Huset", of = "walls", settings = list(paper = "A3", scale = 50), name = "{room} {side}")
+```
+
 ### update_sheet
 
 Changes a sheet's settings.

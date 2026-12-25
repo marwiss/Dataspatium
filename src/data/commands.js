@@ -598,7 +598,7 @@
        * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
        */
       async function explain(name, args) {
-        const asked = resolve(name, args); const a = asked.args || {}; const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
+        const asked = resolve(name, args); const a = asked.args || {}; const like = registry.get(asked.name); if (like && like.explain) return like.explain(present(laid(asked.name, a))); const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
         if (kind) {
           const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
           const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
