@@ -16,7 +16,7 @@
     async function ask(o) {
       const anew = o.cls !== undefined; let all = /** @type {any[]} */ ([]); let cls = anew ? String(o.cls).replace(/(Type|Style)$/, '') : ''; let find = '';
       const input = (/** @type {Record<string, any>} */ attrs, /** @type {(v: string) => void} */ take) => { const el = /** @type {any} */ (h('dm-input', attrs)); for (const kind of ['input', 'change']) el.addEventListener(kind, () => take(String(el.value || ''))); return el; };
-      let name = o.name || ''; const field = input({ label: t('object.new.name'), 'data-type-new-name': '' }, (v) => { name = v; }); field.value = name;
+      let name = o.name || ''; const field = input({ label: t('object.new.name'), 'data-type-new-name': '' }, (v) => { name = v; if (v.trim()) field.removeAttribute('error'); }); field.value = name;
       const pick = h('div', { class: 'dm-stack-sm', 'data-type-new-pick': 'reading' }, h('p', { class: 'dm-help dm-small', text: t('object.new.reading') }));
       const words = () => D.require('ui/thing-words'); const label = (/** @type {string} */ n) => { const w = words().classWord(n); return w === n ? n : `${w} (${n})`; };
       /** The classes that the search leaves; the one chosen is always among them. */

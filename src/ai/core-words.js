@@ -20,6 +20,33 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // The origin of a type or an element moved, and a type begun without a form (P-2706, P-2707, core 1.140.0).
+      { re: /^(.+?) is a door's or a window's, whose origin is the corner of its opening/, key: 'core.err.origin.fill', names: ['element'] },
+      { re: /^(.+?) is placed by the corner of its opening, from which IFC/, key: 'core.err.origin.fill', names: ['element'] },
+      { re: /^(.+?) has no form yet, so it has no origin to move$/, key: 'core.err.origin.formless', names: ['element'] },
+      { re: /^(.+?) has layers or a profile, which IFC lays along each element's own line/, key: 'core.err.origin.layers', names: ['element'] },
+      { re: /^(.+?) is neither a type nor a building element, so its origin is not moved$/, key: 'core.err.origin.what', names: ['element'] },
+      { re: /^(.+?) has its origin from its type (['"].*?['"]): name the type/, key: 'core.err.origin.typed', names: ['element', 'type'] },
+      { re: /^(.+?) is drawn along its own line, by its layers/, key: 'core.err.origin.line', names: ['element'] },
+      { re: /^(.+?) has neither a shape nor parts, so it has no origin of its own/, key: 'core.err.origin.shapeless', names: ['element'] },
+      { re: /^the origin of (.+?) cannot be moved: (.+)$/, key: 'core.err.origin.stays', names: ['element', 'why'] },
+      { re: /^the shape of type (['"].*?['"]) holds an (\S+), which the app cannot give other coordinates$/, key: 'core.err.origin.kind', names: ['type', 'cls'] },
+      { re: /^type (['"].*?['"]) has a symbol drawn in the plane, which cannot be tilted/, key: 'core.err.origin.symbol', names: ['type'] },
+      { re: /^a part of type (['"].*?['"]) has no place of its own to give other coordinates$/, key: 'core.err.origin.part', names: ['type'] },
+      { re: /^(.+?) of type (['"].*?['"]) cannot follow: (.+)$/, key: 'core.err.origin.follow', names: ['element', 'type', 'why'] },
+      { re: /^an occurrence of type (['"].*?['"]) that can follow shares its shape with one that cannot$/, key: 'core.err.origin.shared', names: ['type'] },
+      { re: /^type (['"].*?['"]) is drawn stretched unevenly somewhere, which other axes would skew/, key: 'core.err.origin.stretched', names: ['type'] },
+      { re: /^the origin is there already, with those axes$/, key: 'core.err.origin.there', names: [] },
+      { re: /^the size of what is drawn cannot be read, so no place in it can be given$/, key: 'core.err.origin.box', names: [] },
+      { re: /^point is at most (\S+) m from the origin it has now$/, key: 'core.err.origin.far', names: ['least'] },
+      { re: /^(\S+) is not a building element's class, nor the class of its type/, key: 'core.err.newtype.class', names: ['cls'] },
+      { re: /^(\S+) has no PredefinedType in (\S+); leave predefined_type null$/, key: 'core.err.newtype.predefined', names: ['cls', 'schema'] },
+      { re: /^(.+?) has the type (['"].*?['"]), so its form is that one's; draw what/, key: 'core.err.form.typed', names: ['element', 'type'] },
+      { re: /^type (['"].*?['"]) has a form already; change_type gives/, key: 'core.err.form.has', names: ['type'] },
+      { re: /^(.+?) cannot give the (\S+) (['"].*?['"]) its form, since IFC does not let an (\S+) have such a type/, key: 'core.err.form.class', names: ['element', 'cls', 'type', 'own'] },
+      { re: /^type (['"].*?['"]) has no form yet, so there is nothing to place/, key: 'core.err.form.none', names: ['type'] },
+      { re: /^type (['"].*?['"]) has a material already, and (.+?) is drawn from layers or a profile/, key: 'core.err.form.material', names: ['type', 'element'] },
+      { re: /^(.+?) holds something of the type (['"].*?['"]) itself, and a type cannot be a part of itself$/, key: 'core.err.form.itself', names: ['element', 'type'] },
       // A type made of parts, and what is set out of it (P-2635, core 1.133.0).
       // A library's types with their form and their parts (P-2640, core 1.139.0).
       { re: /^the terms of library (['\"].*?['\"]) are (\d+) characters, over (\d+)/, key: 'core.err.typelib.terms', names: ['library', 'n', 'most'] },
@@ -1308,6 +1335,15 @@
       { of: 'the part %r has properties or a material of its own in the library\'s type, beside those of its type; they are left out', key: 'core.note.typelib.part.own', names: ['part'] },
       { of: 'IFC2X3 has no place for the terms of library %r (IfcLibraryInformation.Description), so they are left out: %s', key: 'core.note.typelib.terms', names: ['library', 'text'] },
       { re: /^the parts of type ['"](.*?)['"] are made as the library's are: .+; (\d+) of its (\d+) occurrences follow$/, key: 'core.note.typelib.parts', names: ['type', 'n', 'of'] },
+      // The origin moved, and a type given its form (P-2706, P-2707, core 1.140.0).
+      { re: /^the origin of type (['"].*?['"]) is moved; the placements of its (\d+) occurrences were counted anew, and nothing has moved$/, key: 'core.note.origin.type', names: ['type', 'n'] },
+      { re: /^(\d+) occurrences keep their own origin and are drawn from the type's new one: (.+)$/, key: 'core.note.origin.kept', names: ['n', 'elements'] },
+      { re: /^type (['"].*?['"]) is from a library, whose own type has the old origin/, key: 'core.note.origin.library', names: ['type'] },
+      { re: /^the origin of (.+) is moved, and nothing has moved$/, key: 'core.note.origin.element', names: ['element'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) other occurrences got it; (\d+) have a form of their own and keep it: (.+)$/, key: 'core.note.form.both', names: ['type', 'element', 'n', 'kept', 'elements'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) other occurrences got it$/, key: 'core.note.form.taken', names: ['type', 'element', 'n'] },
+      { re: /^type (['"].*?['"]) has its form from (.+?); (\d+) have a form of their own and keep it: (.+)$/, key: 'core.note.form.kept', names: ['type', 'element', 'n', 'elements'] },
+      { re: /^type (['"].*?['"]) has its form from (.+)$/, key: 'core.note.form.made', names: ['type', 'element'] },
       { re: /^type (['"].*?['"]) is made as (.+) is: .+; (\d+) of its (\d+) other occurrences follow$/, key: 'core.note.typefollow.made', names: ['type', 'element', 'n', 'of'] },
       { re: /^(\d+) parts are kept as they are in their occurrences: (.+)$/, key: 'core.note.typefollow.kept', names: ['n', 'items'] },
       { re: /^(\d+) occurrences of type (['"].*?['"]) have parts that do not say which of the type's they are, and are left as they are: (.+)$/, key: 'core.note.typefollow.untied', names: ['n', 'type', 'elements'] },
@@ -1744,6 +1780,12 @@
       { re: /(\d+) ([UVW]) ax(?:is|es) (?=\()/g, key: 'core.part.axis', names: ['n', 'axis'] },
       { re: /^no axes$/g, key: 'core.part.axes.none', names: [] },
       { re: /^a symbol is not cut in two$/g, key: 'core.part.mark.symbol', names: [] },
+      { re: /\bit stands along an alignment, on a grid or without a place of its own\b/g, key: 'core.part.origin.line', names: [] },
+      { re: /\bits shape is stretched unevenly\b/g, key: 'core.part.origin.stretched', names: [] },
+      { re: /\bits shapes are placed each in its own way\b/g, key: 'core.part.origin.mixed', names: [] },
+      { re: /\bit has a shape of its own that the app cannot turn\b/g, key: 'core.part.origin.shape', names: [] },
+      { re: /\bsomething placed in it cannot follow\b/g, key: 'core.part.origin.held', names: [] },
+      { re: /\bits joint to another element cannot follow\b/g, key: 'core.part.origin.joint', names: [] },
       { re: /^the shape is not flat faces alone, which can be cut$/g, key: 'core.part.mark.shape', names: [] },
       { re: /^the faces have colours of their own$/g, key: 'core.part.mark.colours', names: [] },
       { re: /^the quantities are shared or measured by another method$/g, key: 'core.part.mark.quantities', names: [] },
@@ -1928,7 +1970,7 @@
       for (const p of patterns) {
         const m = p.re.exec(own);
         if (!m) continue;
-        const out = t(p.key, Object.fromEntries(p.names.map((name, i) => [name, (MILLE[p.key] || []).includes(name) ? i18n.formatNumber(Number(m[i + 1]) / 10, { maximumFractionDigits: 4 }) : name === 'err' && patterns === PATTERNS ? said(PATTERNS, m[i + 1]) : name === 'items' ? parted(m[i + 1], false) : PARTED.has(name) && patterns === NOTES ? parted(m[i + 1] || '', name === 'why') : valueOf(name, m[i + 1] || '')])));
+        const out = t(p.key, Object.fromEntries(p.names.map((name, i) => [name, (MILLE[p.key] || []).includes(name) ? i18n.formatNumber(Number(m[i + 1]) / 10, { maximumFractionDigits: 4 }) : name === 'err' && patterns === PATTERNS ? said(PATTERNS, m[i + 1]) : name === 'items' ? parted(m[i + 1], false) : PARTED.has(name) && (patterns === NOTES || p.key.startsWith('core.err.origin.')) ? parted(m[i + 1] || '', name === 'why') : valueOf(name, m[i + 1] || '')])));
         // The app's word for a section may begin the sentence.
         return p.names[0] === 'section' ? out.charAt(0).toUpperCase() + out.slice(1) : out;
       }

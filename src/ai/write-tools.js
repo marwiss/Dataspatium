@@ -4123,7 +4123,7 @@
             : t('ai.change.create_slab_opening', args);
         }
         case 'update_type_from_element': return op.type ? t('ai.change.update_type_from_element.form', { id: fmt(op.id), type: fmt(op.type) }) : t('ai.change.update_type_from_element', { id: fmt(op.id) });
-        case 'create_type': return t('ai.change.create_type', { ref: op.ref || '', name: op.name, cls: op.ifc_class ? ifcSaid.cls(String(op.ifc_class).replace(/Type$/, ''), op.predefined_type) : t('ai.change.create_type.unknown') });
+        case 'create_type': return t('ai.change.create_type', { name: op.name, cls: op.ifc_class ? ifcSaid.cls(String(op.ifc_class).replace(/Type$/, ''), op.predefined_type) : t('ai.change.create_type.unknown') });
         case 'move_origin': return t('ai.change.move_origin', { id: fmt(op.id) }) + (op.point ? t('ai.change.move_origin.point', { x: fmt(op.point[0]), y: fmt(op.point[1]), z: fmt(op.point[2]) }) : '') + (op.x_axis || op.z_axis ? t('ai.change.move_origin.turned') : '');
         case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
         case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),

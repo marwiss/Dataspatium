@@ -15,7 +15,7 @@
     /** What the core says it would do, in words. @param {any} got @param {boolean} pending whether steps that wait are counted in @returns {HTMLElement[]} */
     function told(got, pending) {
       const p = (/** @type {string} */ key, /** @type {string} */ text) => h('p', { ['data-type-follow-' + key]: '', text });
-      if (got.refused) return [p('refused', D.require('ai/core-words').wordsOf(got.refused))];
+      if (got.refused) return follow.told(got, pending);
       const types = got.types || {}; const kept = types.kept || []; const updated = types.updated || []; const same = !(got.differs || []).length && !updated.length && !(types.new || []).length;
       const rows = /** @type {any[][]} */ ([]);
       if ((got.differs || []).length) rows.push([t('model.types.ask.differs'), differs(got.differs)]);
