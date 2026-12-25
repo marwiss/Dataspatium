@@ -295,6 +295,14 @@
       /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('viz.gallery')))).click();
       await waitFor(() => root.querySelector('.dm-gallery-card'), 5000, 'gallery cards');
       await waitFor(() => Array.from(root.querySelectorAll('.dm-gallery-card')).some((c) => c.textContent.includes('UI-diagram')), 5000, 'chart in gallery');
+      // A chart is opened and the gallery chosen before its columns are read: the gallery stands, answers, and nothing goes wrong.
+      const data = D.require('viz/data'); const columnsOf = data.columnsOf; let read = false;
+      data.columnsOf = async (/** @type {any[]} */ ...a) => { await wait(200); try { return await columnsOf(...a); } finally { setTimeout(() => { read = true; }, 100); } };
+      try {
+        /** @type {HTMLElement} */ (root.querySelector(`.dm-left [data-viz-chart="${savedId}"]`)).click(); /** @type {HTMLElement} */ (root.querySelector('.dm-left [data-viz-gallery]')).click();
+        await waitFor(() => read, 5000, 'the columns read');
+      } finally { data.columnsOf = columnsOf; }
+      assert.ok(root.querySelector('.dm-gallery-card') && !root.querySelector('.dm-center[data-held]'), 'the gallery stands and answers');
       shell.activate('exportera');
       await waitFor(() => root.querySelectorAll('dm-tabs [role="tab"]').length === 3, 5000, 'export tabs');
       /** @type {HTMLElement} */ (root.querySelectorAll('dm-tabs [role="tab"]')[1]).click();

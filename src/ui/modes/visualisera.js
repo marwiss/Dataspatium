@@ -230,7 +230,11 @@
           view = 'chart'; chart = JSON.parse(JSON.stringify(record)); chartBase = fresh ? null : JSON.parse(JSON.stringify(record)); dirty = fresh; dashboard = null;
           disposePreview(); if (rpanel) { rpanel.destroy(); rpanel = null; } controls = null;
           if (shell.holdView) shell.holdView();
-          columns = chart.datasetId ? await D.require('viz/data').columnsOf(chart.datasetId, chart.kind === 'vega' && chart.vega ? chart.vega.table : null).catch(() => []) : [];
+          const mine = chart;
+          const got = mine.datasetId ? await D.require('viz/data').columnsOf(mine.datasetId, mine.kind === 'vega' && mine.vega ? mine.vega.table : null).catch(() => []) : [];
+          // The person has gone to the gallery, a dashboard or another chart meanwhile: what they chose stands.
+          if (chart !== mine) { if (!chart && shell.letView) shell.letView(); return; }
+          columns = got;
           if (chart.kind === 'vega' && !chart.vega.state) chart.vega.state = builder.defaultState(chart.vega.type || 'bar', columns);
           // The dataset's kind decides its layers: a raster's pictures and outlines, a table's features.
           if (chart.kind === 'map' && !chart.map) chart.map = leaflet.defaultMap(columns, { id: chart.datasetId, name: chart.datasetName, shortName: chart.datasetShort, kind: (store.get().datasets.find((d) => d.id === chart.datasetId) || {}).kind });
