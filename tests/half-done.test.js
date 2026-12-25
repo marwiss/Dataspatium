@@ -239,6 +239,25 @@
     } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (d).close(); for (const x of said) x.remove(); }
   });
 
+  test('messages: where no place is free a reminder and a receipt go, which the log is told of, and an error and one with Undo stay, folded to a line', async (assert) => {
+    const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
+    const center = h('main', { class: 'dm-center', style: 'position:absolute; inset:0; overflow:auto; background:var(--dm-bg);' }); const shell = h('div', { class: 'dm-shell', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center); document.body.prepend(shell);
+    const rows = (/** @type {number} */ gap) => replace(center, ...Array.from({ length: Math.ceil(innerHeight / (32 + gap)) }, (_, i) => h('button', { type: 'button', style: `position:absolute; left:0; right:0; top:${i * (32 + gap)}px; height:32px;`, text: 'Rad ' + i })));
+    const told = /** @type {string[]} */ ([]); const before = overlays.toast.keptBy((/** @type {string} */ text) => told.push(text)); const said = /** @type {HTMLElement[]} */ ([]); const say = (/** @type {string} */ text, /** @type {any} */ o) => { const el = overlays.toast.show(text, Object.assign({ timeout: 0 }, o)); said.push(el); return el; };
+    const long = 'Servern tog inte emot filen, och det här är en lång förklaring av varför, som i sin helhet behöver flera rader i en smal ruta. '.repeat(2); const undo = { label: 'Ångra', onClick: () => {} };
+    const text = (/** @type {HTMLElement} */ el) => /** @type {HTMLElement} */ (el.querySelector('.dm-toast-text')); const box = () => /** @type {HTMLElement} */ (document.querySelector('.dm-toasts'));
+    try {
+      rows(0); const reminder = say('Säkerhetskopiera.', { kind: 'warn', reminder: true, action: { label: 'Nu', onClick: () => {} } }); const receipt = say('Sparat.', { kind: 'ok' }); assert.ok(!reminder.isConnected && !receipt.isConnected, 'both gave way'); assert.deepEqual(told, ['Säkerhetskopiera.', 'Sparat.'], 'and the log was told');
+      const error = say(long, { kind: 'error' }); const back = say('Raden togs bort.', { kind: 'ok', action: undo }); const warn = say('Två rader saknas.', { kind: 'warn' }); assert.ok(error.isConnected && back.isConnected && warn.isConnected, 'an error, a warning and one with Undo stay'); assert.equal(told.length, 2);
+      const line = parseFloat(getComputedStyle(text(error)).fontSize) * 2; assert.ok(box().hasAttribute('data-folded') && text(error).getBoundingClientRect().height < line && text(error).scrollWidth > text(error).clientWidth, 'the error is one line');
+      for (const b of [...error.querySelectorAll('button'), ...back.querySelectorAll('button')]) { const r = b.getBoundingClientRect(); const x = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); assert.ok(!!x && (b.contains(x) || x.contains(b)), 'its buttons take a press'); }
+      /** @type {HTMLElement} */ (error.querySelector('button')).focus(); assert.ok(text(error).getBoundingClientRect().height > line, 'whole under the focus'); /** @type {HTMLElement} */ (document.activeElement).blur();
+      // A gap that holds the folded line but not the whole message: it lies there, off the buttons, and is whole again when there is room.
+      back.remove(); warn.remove(); rows(72); await new Promise((r) => setTimeout(r, 300)); const at = box().getBoundingClientRect(); assert.ok(box().hasAttribute('data-folded') && Array.from(center.querySelectorAll('button')).every((b) => { const r = b.getBoundingClientRect(); return at.bottom <= r.top || r.bottom <= at.top; }), 'in the gap, folded');
+      replace(center, h('p', { text: 'Klart' })); await new Promise((r) => setTimeout(r, 300)); assert.ok(!box().hasAttribute('data-folded') && text(error).getBoundingClientRect().height > line, 'whole again'); return 'ok';
+    } finally { overlays.toast.keptBy(before); for (const x of said) x.remove(); shell.remove(); }
+  });
+
   test('dialog: what was said just before a form opens again lies over it, not behind its backdrop, and stays when it closes', async (assert) => {
     const { h } = D.require('ui/base'); const overlays = D.require('ui/overlays'); const said = overlays.toast.show('Ange organisationens namn.', { kind: 'warn' });
     const done = overlays.dialog.open({ title: 'Prov', body: h('p', { text: 'Prov' }), actions: [{ label: 'Spara', variant: 'primary', value: 'ok', primary: true }] }); const dlg = /** @type {HTMLDialogElement} */ (document.querySelector('dialog[open]'));
