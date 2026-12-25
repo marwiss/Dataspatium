@@ -1,7 +1,7 @@
 {
  "form": "dataspatium-shared-commands/1",
- "version": "1.0.0",
- "about": "The commands that the app (Dataspatium) and the server (Dataregium) both have, with the same name, arguments and answer (B-402, F824 a). `parameters` are common to both; `where` says how each names the model and is added to them, or stands in place of an argument with `where_of`. The server may answer with a job instead of the answer; the job's result then has the form in `returns`. Dataspatium's repository owns the file; Dataregium copies it unchanged and tries itself against it.",
+ "version": "1.1.0",
+ "about": "The commands that the app (Dataspatium) and the server (Dataregium) both have, with the same name, arguments and answer (B-402, F824 a). `parameters` are common to both; `where` says how each names the model and is added to them, or stands in place of an argument with `where_of`. A command with `job` may answer on the server with a job instead of the answer (`server`); the job's result then has the form in `returns`. The app always answers with `returns`. Dataspatium's repository owns the file; Dataregium copies it unchanged and tries itself against it.",
  "job": {
   "type": "object",
   "properties": {
@@ -32,7 +32,7 @@
     "sv": "Prövar en modell mot en IDS.",
     "en": "Tries a model against an IDS."
    },
-   "description": "Tries an IFC model against the requirements of an IDS file (buildingSMART) and answers, per specification and requirement, which elements fail and why. It changes nothing and approves nothing.",
+   "description": "Tries an IFC model against the requirements of an IDS file (buildingSMART) and answers first one row per specification with its status, then one row per element and requirement that fails, with the reason. A specification that is optional and matches nothing, or is for another IFC version than the model's, is not_applicable; one that is required and matches nothing fails; one that is prohibited and matches nothing passes. The whole fails when any specification fails, passes when at least one was tried and none failed, and is otherwise not_applicable. What cannot be read or tried at all is an error, never a pass. It changes nothing and approves nothing.",
    "where": {
     "app": {
      "type": "object",
@@ -60,10 +60,11 @@
       },
       "version_index": {
        "type": [
-        "string",
+        "integer",
         "null"
        ],
-       "description": "its version, null for the latest"
+       "description": "its version, null for the latest",
+       "minimum": 1
       }
      },
      "required": [
@@ -86,7 +87,7 @@
        "integer",
        "null"
       ],
-      "description": "at most this many findings in the answer, null for 200",
+      "description": "at most this many rows in the answer, the specifications counted in, null for 200",
       "minimum": 1,
       "maximum": 1000
      }
@@ -110,8 +111,10 @@
       "type": "string",
       "enum": [
        "pass",
-       "fail"
-      ]
+       "fail",
+       "not_applicable"
+      ],
+      "description": "fail when any specification fails, else pass when at least one was tried, else not_applicable"
      },
      "specifications": {
       "type": "integer"
@@ -119,6 +122,10 @@
      "failed": {
       "type": "integer",
       "description": "specifications that fail"
+     },
+     "not_applicable": {
+      "type": "integer",
+      "description": "specifications that tried nothing"
      },
      "results": {
       "type": "array",
@@ -138,7 +145,8 @@
          "type": "string",
          "enum": [
           "pass",
-          "fail"
+          "fail",
+          "not_applicable"
          ]
         },
         "guid": {
@@ -157,7 +165,8 @@
          "type": [
           "string",
           "null"
-         ]
+         ],
+         "description": "why it fails or does not apply, such as the IFC version the specification is for"
         }
        },
        "required": [
@@ -169,10 +178,12 @@
         "reason"
        ],
        "additionalProperties": false
-      }
+      },
+      "description": "first one row per specification, whatever its status (requirement, guid and ifc_class null), then one row per element and requirement that fails"
      },
      "truncated": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "true when rows were left out"
      }
     },
     "required": [
@@ -180,6 +191,7 @@
      "status",
      "specifications",
      "failed",
+     "not_applicable",
      "results",
      "truncated"
     ],
@@ -225,10 +237,11 @@
       },
       "version_index": {
        "type": [
-        "string",
+        "integer",
         "null"
        ],
-       "description": "its version, null for the latest"
+       "description": "its version, null for the latest",
+       "minimum": 1
       }
      },
      "required": [
@@ -419,10 +432,11 @@
        },
        "version_index": {
         "type": [
-         "string",
+         "integer",
          "null"
         ],
-        "description": "its version, null for the latest"
+        "description": "its version, null for the latest",
+        "minimum": 1
        },
        "types": {
         "type": [
@@ -477,10 +491,11 @@
        },
        "version_index": {
         "type": [
-         "string",
+         "integer",
          "null"
         ],
-        "description": "its version, null for the latest"
+        "description": "its version, null for the latest",
+        "minimum": 1
        },
        "types": {
         "type": [
@@ -526,7 +541,7 @@
        "number",
        "null"
       ],
-      "description": "how deep elements may go into each other, null for the program's own (app 0.002, server 0.001)",
+      "description": "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share",
       "minimum": 0
      },
      "clearance": {
@@ -681,7 +696,51 @@
      ]
     },
     "mode": "intersection"
-   }
+   },
+   "job": true
   }
- ]
+ ],
+ "server": {
+  "about": "Only the server's: the app has no jobs and no get_job. find_clashes waits up to 20 seconds there and answers with the result, else with {job, state}. get_job then answers in the form of the command that began the job, or with {job, state} while it runs and {job, state: \"failed\"} when it failed. check_ids and check_schema answer at once.",
+  "wait_seconds": 20,
+  "commands": [
+   {
+    "name": "get_job",
+    "writes": false,
+    "summary": {
+     "sv": "Hämtar resultatet av ett jobb hos servern.",
+     "en": "Fetches the result of a job on the server."
+    },
+    "description": "Fetches the result of a job that a command has begun: the command's own answer when the job is done, else {job, state}. It changes nothing.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "project_id": {
+       "type": "string",
+       "description": "the project"
+      },
+      "job": {
+       "type": "string",
+       "description": "the job, from the answer of the command that began it"
+      },
+      "wait_seconds": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "wait at most this long for the job to be done, null for 20",
+       "minimum": 0,
+       "maximum": 20
+      }
+     },
+     "required": [
+      "project_id",
+      "job",
+      "wait_seconds"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ]
+ }
 }

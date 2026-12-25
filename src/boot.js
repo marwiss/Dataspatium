@@ -360,6 +360,7 @@
       'src/engines/python/catalog.js',
       'src/engines/python/python-engine.js',
       'src/data/selected-frame.js',
+      'src/data/code-commands.js',
       'src/data/r-bridge.js',
       'src/data/python-bridge.js',
     ] },
@@ -629,6 +630,7 @@
       'src/ai/write-forms.js',
       'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
       'src/ai/step-names.js',
+      'src/ai/person-only.js',
       'src/ai/write-tools.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-start.js',
@@ -1833,7 +1835,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2125';
+  const BUILD = 'dataspatium-0.2.0-20261225-2129';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

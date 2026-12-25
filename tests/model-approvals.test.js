@@ -156,7 +156,7 @@
       assert.deepEqual(approvals.withSteps([], cs.ops).map((x) => [x.giver, approvals.personText(x.giverPerson)]), [['Bygg AB', ''], ['Bygg AB', 'Test Testsson']]);
       // The AI and code cannot name anyone, and what the AI reads of the steps says only that somebody is named.
       const args = { name: 'Etapp 3', ids: [12], given_by: 'Bygg AB', given_by_person: test };
-      for (const app of [undefined, { by: 'ai' }, { by: 'code' }]) { const out = writeTools.call(cs, 'set_approval', args, app); assert.ok(/personal data/.test(String(out.error)), JSON.stringify(out)); }
+      for (const app of [undefined, { by: 'ai' }, { by: 'code' }]) { const out = writeTools.call(cs, 'set_approval', args, app); assert.ok(app && app.by === 'ai' ? out.error === D.require('ai/person-only').SAID : /personal data/.test(String(out.error)), JSON.stringify(out)); }
       const list = JSON.stringify(writeTools.call(cs, 'manage_changeset', { action: 'list' })); assert.ok(list.includes(D.t('ai.change.set_approval.person')) && !list.includes('Testsson'), list);
       // A role said anew without a person takes the earlier one off.
       assert.deepEqual(approvals.roleArgs('given_by', 'Annat AB', null, { firm: 'Bygg AB', person: { given: 'Test', family: '' } }), { given_by: 'Annat AB', given_by_person: {} });

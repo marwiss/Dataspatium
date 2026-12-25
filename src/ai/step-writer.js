@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/step-writer', ['ai/write-tools', 'ai/class-check'], (writeTools, classCheck) => {
+  D.define('ai/step-writer', ['ai/write-tools', 'ai/class-check', 'ai/person-only'], (writeTools, classCheck, personOnly) => {
     /** Who can have made a step. */
     const MAKERS = ['hand', 'code', 'ai'];
     const REVISE_TOOL = { name: 'revise_step', description: 'Mend one step you made where it stands in the change set (manage_changeset list numbers the steps and says who made each): step is its number, tool and arguments (a JSON object as text) what it should be instead, complete and not only what differs. The steps after it stay. A step with refs keeps them, so its tool must be the same and it must make as many elements. remove true takes the step away instead, only when it has no refs. Steps the person made cannot be changed.',
@@ -32,6 +32,8 @@
     /** A step checked and appended as the AI's. @param {any} cs @param {string} name @param {any} args */
     async function write(cs, name, args) {
       const mark = { by: 'ai' }; let a = args; let note = '';
+      const persons = await personOnly.check(cs.datasetId, [{ tool: name, args }]);
+      if (persons) return { error: persons };
       if (name === 'set_classification') {
         const got = await classCheck.check(args);
         if (got.error) return { error: got.error };

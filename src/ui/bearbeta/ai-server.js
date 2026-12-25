@@ -67,7 +67,10 @@
         const names = new Set(tools.map((x) => x.name));
         return {
           tools, guide: GUIDE + (run.changing ? GUIDE_COPY : ''), has: (name) => names.has(name),
-          call: async (name, args, how) => { const result = await mcp.call(connector, name, D.require('ai/write-tools').nameless(args), how); follow(name, args, result); return result; },
+          call: async (name, args, how) => {
+            // The copy's steps are the AI's, so the person's own are refused here too; what an instance is, the server alone knows.
+            const persons = D.require('ai/person-only').inCall(args); if (persons) return { error: persons };
+            const result = await mcp.call(connector, name, D.require('ai/write-tools').nameless(args), how); follow(name, args, result); return result; },
         };
       }
       async function propose(copyId, defaults) {

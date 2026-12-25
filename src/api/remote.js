@@ -99,7 +99,8 @@
                 await sleep(CANCEL_POLL, own.signal);
               }
             })();
-            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge' }) : Promise.resolve(false)), signal: own.signal });
+            // The bridge cannot tell the person's command line from an AI over MCP, so both are held to what an AI may do.
+            const out = await commands.run(name, next.args, { approve: (cmd, args) => (asker && asker.approve ? asker.approve(cmd, args, { source: 'bridge' }) : Promise.resolve(false)), signal: own.signal, ai: true });
             running = false; signal.removeEventListener('abort', onAbort);
             state.running = ''; notify();
             if (asker && asker.log) asker.log(out.ok ? t('remote.log.done', { name }) : t('remote.log.failed', { name, error: String(out.error || '') }), out.ok ? 'info' : 'warn');
