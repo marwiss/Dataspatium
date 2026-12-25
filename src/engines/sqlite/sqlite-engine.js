@@ -8,6 +8,16 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  /** The calls that change the database; a question (`query`) cannot. */
+  const WRITES = new Set(['open', 'run', 'insertRows', 'updateRows', 'execMany']);
+  const DML = /^\s*(insert|update|delete|replace)\b/i;
+  /** Statements that leave nothing to save: an index, a table for the moment, a setting, and a side table or a column in one that is made ready while it is read. */
+  const BESIDE = /^\s*(create\s+(unique\s+)?index|drop\s+index|reindex|analyze|vacuum|pragma|attach|detach|create\s+temp(orary)?|create\s+table\s+if\s+not\s+exists|alter\s+table\s+"?_\w+"?\s+add\s+column)\b/i;
+  const POINT = /^\s*(savepoint|release|rollback\s+to)\s+(\w+)\s*;?\s*$/i;
+  const TEMP = /^\s*create\s+temp(?:orary)?\s+table\s+(?:if\s+not\s+exists\s+)?"?(\w+)"?/i;
+  /** What a statement writes in: a schema of its own, and the table. */
+  const TARGET = /^\s*(?:(?:insert|replace)\s+(?:or\s+\w+\s+)?into|update|delete\s+from|drop\s+table(?:\s+if\s+exists)?)\s+(?:(\w+)\.)?"?(\w+)"?/i;
+  const several = (/** @type {string} */ sql) => /;\s*\S/.test(sql);
   D.define('engines/sqlite', ['engines/sqlite/worker-source', 'data/ifc-names'], (workerFn, ifcNames) => {
     D.workers.provider('sqljs', { initial: async () => D.assets.names('sqljs/') });
 
@@ -21,6 +31,10 @@
         /** @type {Map<number, {resolve: Function, reject: Function, parts?: Map<number, any[][]>}>} */
         this.pending = new Map();
         /** How many times the tables have changed place as a whole (data/whole-tables, another file, a step taken back): data/datasets `whole`. */ this.epoch = 0;
+        // Whether something is changed here that the stored file lacks (data/datasets `changing`): told by the calls' own numbers, which the worker answers in order.
+        /** The changes under way. */ this.writing = 0; /** The last call that changed something and stands. */ this.changed = 0; /** The last call whose changes are stored. */ this.stored = 0; /** The call that gave the last file out. */ this.exported = 0;
+        /** The savepoints that are open, with the last change before each. @type {Array<{name: string, was: number}>} */ this.points = [];
+        /** The tables that were made for the moment. @type {Set<string>} */ this.moment = new Set();
       }
 
       /** Start the worker (idempotent). */
@@ -50,13 +64,45 @@
       }
 
       /** @returns {Promise<any>} */
-      call(op, args, transfer) {
+      call(op, args, transfer, beside = false) {
         if (!this.worker) throw this.ended || new Error('SqliteEngine not started');
         return new Promise((resolve, reject) => {
           const id = ++this.seq;
-          this.pending.set(id, { resolve, reject });
+          this.pending.set(id, this.counted(id, op, args, beside, { resolve, reject }));
           this.worker.postMessage({ id, op, args }, transfer || []);
         });
+      }
+
+      /** Whether a statement leaves nothing to save. @param {string} sql @returns {boolean} */
+      leaves(sql) {
+        if (several(sql)) return false;
+        const made = TEMP.exec(sql); if (made) this.moment.add(made[1]);
+        if (BESIDE.test(sql)) return true;
+        const at = TARGET.exec(sql); return !!at && (at[1] ? at[1].toLowerCase() === 'temp' : this.moment.has(at[2]));
+      }
+      /**
+       * Keeps count of what is changed: a call that failed, a statement that met no row and a step rolled back have changed nothing.
+       * @param {number} id @param {string} op @param {any} args @param {boolean} beside @param {{resolve: Function, reject: Function}} answer @returns {{resolve: Function, reject: Function}}
+       */
+      counted(id, op, args, beside, answer) {
+        const sql = args && typeof args.sql === 'string' ? args.sql : '';
+        if (op === 'export') return { resolve: (/** @type {any} */ v) => { this.exported = id; answer.resolve(v); }, reject: answer.reject };
+        const point = op === 'run' ? POINT.exec(sql) : null;
+        if (point) { this.writing++; return { resolve: (/** @type {any} */ v) => { this.writing--; this.pointed(point[1].toLowerCase(), point[2]); answer.resolve(v); }, reject: (/** @type {any} */ err) => { this.writing--; answer.reject(err); } }; }
+        if (beside || (op === 'exec' ? !DML.test(sql) : !WRITES.has(op))) return answer;
+        if (op === 'execMany' ? args.statements.map((/** @type {any} */ x) => this.leaves(typeof x === 'string' ? x : x.sql)).every(Boolean) : args.table ? this.moment.has(args.table) : sql && this.leaves(sql)) return answer;
+        this.writing++;
+        return {
+          resolve: (/** @type {any} */ v) => { this.writing--; if (op === 'open') this.points = []; if (!(op === 'run' && v === 0 && DML.test(sql) && !several(sql))) this.changed = id; answer.resolve(v); },
+          // Of several statements in one the first may stand.
+          reject: (/** @type {any} */ err) => { this.writing--; if (sql && several(sql)) this.changed = id; answer.reject(err); },
+        };
+      }
+      /** @param {string} what @param {string} name */
+      pointed(what, name) {
+        if (what === 'savepoint') { this.points.push({ name, was: this.changed }); return; }
+        const at = this.points.map((p) => p.name).lastIndexOf(name); if (at < 0) return;
+        if (what === 'release') this.points.length = at; else { this.changed = this.points[at].was; this.points.length = at + 1; }
       }
 
       /** Open a database from bytes, or a new empty one. A model's class names are put right in the opened copy (data/ifc-names). @param {ArrayBuffer} [bytes] */
@@ -68,17 +114,18 @@
       }
       /** @returns {Promise<Array<{columns: string[], values: any[][]}>>} */
       exec(sql, params) { return this.call('exec', { sql, params }); }
-      /** @returns {Promise<number>} rows modified */
-      run(sql, params) { return this.call('run', { sql, params }); }
+      /** @param {string} sql @param {any[]} [params] @param {boolean} [beside] what is written is nobody's change (a viewing aid) @returns {Promise<number>} rows modified */
+      run(sql, params, beside = false) { return this.call('run', { sql, params }, undefined, beside); }
       /**
        * Bulk insert rows (arrays in column order), in chunks to bound message size.
        * @param {string} table @param {string[]} columns @param {any[][]} rows @param {number} [chunk]
        * @param {Transferable[]} [transfer] buffers among the values that are handed over instead of copied, when the rows are one chunk
+       * @param {boolean} [beside] the table is one for the moment
        */
-      async insertRows(table, columns, rows, chunk = 20000, transfer = undefined) {
+      async insertRows(table, columns, rows, chunk = 20000, transfer = undefined, beside = false) {
         let inserted = 0;
         for (let i = 0; i < rows.length; i += chunk) {
-          inserted += await this.call('insertRows', { table, columns, rows: rows.slice(i, i + chunk) }, rows.length <= chunk ? transfer : undefined);
+          inserted += await this.call('insertRows', { table, columns, rows: rows.slice(i, i + chunk) }, rows.length <= chunk ? transfer : undefined, beside);
         }
         return inserted;
       }
