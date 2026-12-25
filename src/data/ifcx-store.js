@@ -167,10 +167,10 @@
      * @param {any} engine @param {any} work @param {number} n @returns {Promise<{graph: any, stubs: number}>}
      */
     async function compose(engine, work, n) {
-      await engine.run(`drop table if exists ${HELD}`);
+      await scratch(engine, `drop table if exists ${HELD}`);
       // First every object in the order the layers name them, then their words. A long value stays where it is, but for what refers to an object.
-      await engine.run(`create table ${HELD} as select o.path, '' as part, '' as name, null as value, null as size from _opinions o join _layers a on a.nr = o.layer where ${ON} and o.change <= ${n} and coalesce(o.kind, '') <> 'none' and (exists (select 1 from _opinions x join _layers y on y.nr = x.layer where y.off = 0 and x.path = o.path and x.part = '' and x.change <= ${n}) or o.path in (${NAMED(n)})) group by o.path order by min(o.rowid)`);
-      await engine.run(`insert into ${HELD} ${holding(`${ON} and o.change <= ${n}`, "<> ''")} select h.path, h.part, h.name, case when h.large is null then h.value when h.part <> 'attributes' or instr(l.value, '"ref"') > 0 then l.value end, length(l.value) from held h left join _large l on l.id = h.large where h.top = 1 and h.kind = 'value' order by h.at`);
+      await scratch(engine, `create table ${HELD} as select o.path, '' as part, '' as name, null as value, null as size from _opinions o join _layers a on a.nr = o.layer where ${ON} and o.change <= ${n} and coalesce(o.kind, '') <> 'none' and (exists (select 1 from _opinions x join _layers y on y.nr = x.layer where y.off = 0 and x.path = o.path and x.part = '' and x.change <= ${n}) or o.path in (${NAMED(n)})) group by o.path order by min(o.rowid)`);
+      await scratch(engine, `insert into ${HELD} ${holding(`${ON} and o.change <= ${n}`, "<> ''")} select h.path, h.part, h.name, case when h.large is null then h.value when h.part <> 'attributes' or instr(l.value, '"ref"') > 0 then l.value end, length(l.value) from held h left join _large l on l.id = h.large where h.top = 1 and h.kind = 'value' order by h.at`);
       await hand(engine, work);
       return work.build();
     }
@@ -182,7 +182,7 @@
     async function pages(engine, columns, size, each) {
       const parts = values(await engine.exec(`select min(at), max(at) from (select rowid as at, (sum(${size} + 64) over (order by rowid)) / 4000000 as part from ${HELD}) group by part, at / 5000 order by 1`));
       for (const [from, to] of parts) await each(values(await engine.exec(`select ${columns} from ${HELD} where rowid between ${from} and ${to} order by rowid`)));
-      await engine.run(`drop table ${HELD}`);
+      await scratch(engine, `drop table ${HELD}`);
     }
     /**
      * The model's shapes as they stand in the graph now (P-803): a binary glTF whose nodes are the elements with a mesh, numbered as in
@@ -195,8 +195,8 @@
         if (!(await has(engine))) return { elements: [], triangles: 0, rooms: [], glb: null };
         const work = reader.session();
         try {
-          await engine.run(`drop table if exists ${HELD}`);
-          await engine.run(`create table ${HELD} as ${holding(ON, `<> '' and (o.part <> 'attributes' or o.name in (${reader.SHAPE.map(quote).join(', ')}))`)} select h.path, h.part, h.name, coalesce(h.value, l.value) as value, case when h.kind = 'delete' then -1 end as size from held h left join _large l on l.id = h.large where h.top = 1 order by h.at`);
+          await scratch(engine, `drop table if exists ${HELD}`);
+          await scratch(engine, `create table ${HELD} as ${holding(ON, `<> '' and (o.part <> 'attributes' or o.name in (${reader.SHAPE.map(quote).join(', ')}))`)} select h.path, h.part, h.name, coalesce(h.value, l.value) as value, case when h.kind = 'delete' then -1 end as size from held h left join _large l on l.id = h.large where h.top = 1 order by h.at`);
           await hand(engine, work);
           return await work.shape();
         } finally { work.close(); }
@@ -235,6 +235,8 @@
       queue.set(id, next);
       return next.finally(() => { if (queue.get(id) === next) queue.delete(id); });
     }
+    /** A statement in a table being worked in, which is gone when the work is done: nothing to save. @param {any} engine @param {string} sql */
+    const scratch = (engine, sql) => engine.run(sql, undefined, true);
     /** Worked out in one go, or not at all. */
     async function inOne(engine, fn) {
       await engine.run('savepoint dm_ifcx');
@@ -875,8 +877,8 @@
     const fileOf = (top, text) => new Blob([`{"header":${JSON.stringify(top.header)},"imports":[],"schemas":${JSON.stringify(top.schemas)},"data":[\n`, ...text, '\n]}\n'], { type: 'application/json' });
     /** Fills the table being worked in with objects and their words, each object's together: `words` gives path, part, name, value (null: taken away). */
     async function layOut(engine, objects, words) {
-      await engine.run(`drop table if exists ${HELD}`);
-      await engine.run(`create table ${HELD} as with w as (${words}), p as (select path, min(rowid) as first from _opinions o where ${objects} group by path)
+      await scratch(engine, `drop table if exists ${HELD}`);
+      await scratch(engine, `create table ${HELD} as with w as (${words}), p as (select path, min(rowid) as first from _opinions o where ${objects} group by path)
         select p.path, coalesce(w.part, '') as part, w.name, w.value from p left join w on w.path = p.path order by p.first, w.part desc, w.at`);
     }
     /**
@@ -1013,8 +1015,8 @@
         const [base, own, all, mineOnly] = [`o.change <= ${at.base}`, `o.change <= ${at.base} or (${theirs})`, `o.change <= ${at.nr}`, `o.change <= ${at.base} or (${mine})`];
         // Made from the latest there is nothing to meet: what the change makes of the tree is all of it.
         for (const [name, which] of at.base < at.latest ? [['_tree_base', base], ['_tree_own', own], ['_tree_mine', mineOnly], ['_tree_all', all]] : [['_tree_mine', all]]) {
-          await engine.run(`drop table if exists ${name}`);
-          await engine.run(`create table ${name} as ${holding(which, "in ('children', 'inherits')")} select path, part, name, json_extract('[' || value || ']', '$[0]') as target from held where top = 1 and kind = 'value' and value is not null`);
+          await scratch(engine, `drop table if exists ${name}`);
+          await scratch(engine, `create table ${name} as ${holding(which, "in ('children', 'inherits')")} select path, part, name, json_extract('[' || value || ']', '$[0]') as target from held where top = 1 and kind = 'value' and value is not null`);
           await engine.run(`create index ${name}_target on ${name} (part, target)`);
         }
         // Hung or inherited by a name nobody has said anything of.
@@ -1058,7 +1060,7 @@
             await add(reason, [r[3], r[1], ''], await parent('_tree_base', ''), other, { value: r[0] }, by);
           }
         }
-        for (const name of TREES) await engine.run(`drop table if exists ${name}`);
+        for (const name of TREES) await scratch(engine, `drop table if exists ${name}`);
       }
       if (conflicts.length) { const latest = receiptsBefore[receiptsBefore.length - 1]; throw refuse('version_conflict', conflicts.length === 1 ? 'conflict.one' : 'conflict', { n: conflicts.length }, { conflicts, latest: { version: latest.version, chain: latest.chain } }); }
     }
