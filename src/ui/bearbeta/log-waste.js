@@ -70,7 +70,7 @@
         const last = r.loads[r.loads.length - 1] || {}; const said = (k) => last[k] || r.plan[k] || ''; s.files = []; drawFiles();
         return opForm.create({ name: 'log-waste-done', grid: true, label: t('logbook.waste.enter'), tip: t('logbook.waste.enter.tip'), icon: 'plus',
           values: { day: i18n.formatDate(), kg: '', treatment: said('treatment'), outcome: said('outcome'), transport: said('transport'), transporter: said('transporter'), receiver: said('receiver'), from: '', to: '' },
-          fields: [field('day', { type: 'date' }), field('kg', { type: 'number' }), field('treatment', { type: 'select', redraw: true, options: () => [{ value: '', label: '–' }].concat(wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${x[lang()]}` }))) }),
+          fields: [field('day', { type: 'date' }), field('kg', { type: 'number' }), field('treatment', { type: 'select', long: true, redraw: true, options: () => [{ value: '', label: '–' }].concat(wasteCodes.TREATMENTS.filter((x) => x.outcomes.length).map((x) => ({ value: x.code, label: `${x.code} ${x[lang()]}` }))) }),
             field('outcome', { type: 'select', shown: (v) => chosen(v).length > 1, options: () => [{ value: '', label: t('logbook.waste.unknown') }].concat(wasteCodes.OUTCOMES.map((x) => ({ value: x, label: t('logbook.waste.outcome.' + x) }))) }),
             field('transport', { type: 'select', options: () => opForm.choices(wasteCodes.TRANSPORTS, (x) => t('logbook.waste.transport.' + x), '–') }), ...TEXTS.map((k) => field(k))],
           go: async (v) => {

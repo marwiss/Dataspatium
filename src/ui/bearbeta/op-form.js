@@ -15,7 +15,7 @@
     const number = (v) => { const x = String(v === undefined || v === null ? '' : v).replace(/\s/g, '').replace(',', '.'); return x === '' ? NaN : Number(x); };
 
     /**
-     * @typedef {{key: string, label: string, tip: string, type?: 'text'|'number'|'date'|'select'|'switch', options?: () => Array<{value: string, label: string}>, shown?: (values: any) => boolean, redraw?: boolean, step?: string, named?: (values: any) => string}} Field `named` the label by what the other fields say, such as a unit
+     * @typedef {{key: string, label: string, tip: string, type?: 'text'|'number'|'date'|'select'|'switch', options?: () => Array<{value: string, label: string}>, shown?: (values: any) => boolean, redraw?: boolean, step?: string, long?: boolean, named?: (values: any) => string}} Field `long` the row to itself, for a choice in long words; `named` the label by what the other fields say, such as a unit
      * @param {{name: string, title?: string, fields: Field[], values: Record<string, any>, label: string, tip: string, icon?: string, grid?: boolean, go: (values: any) => Promise<string|null|undefined|false>|string|null|undefined|false}} o
      *   name: the form's name in its data attributes; grid: many fields, in even columns with their labels in line instead of one after the other; go: makes the steps, and answers with the error's text, or nothing when they are made
      */
@@ -28,7 +28,7 @@
       function fieldOf(given) {
         const f = given.named ? Object.assign({}, given, { label: given.named(s.values) }) : given;
         const set = (v) => { change(f.key, v); if (f.redraw) render(); };
-        const attrs = { title: f.tip, 'data-op-field': f.key };
+        const attrs = { title: f.tip, 'data-op-field': f.key, 'data-long': f.long ? '' : null };
         if (f.type === 'select') return basic.select(f.label, f.options ? f.options() : [], String(s.values[f.key] || ''), set, Object.assign({ inline: '' }, attrs));
         if (f.type === 'switch') {
           const sw = /** @type {any} */ (h('dm-switch', Object.assign({ label: f.label }, attrs)));

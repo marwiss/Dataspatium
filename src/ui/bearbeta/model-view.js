@@ -3316,7 +3316,7 @@
               f.base = f.placed.matrix;
               if (given[f.id] && links.isMesh(meta)) f.placed = Object.assign({}, f.placed, { how: 'origin', why: 'moved', matrix: links.movedMatrix(f.base, given[f.id]) });
               if (f.placed.why === 'mixed') mixed.push(f.name);
-              parts.push({ slot: f.slot, meshes: m, geo: f.placed.matrix });
+              parts.push({ slot: f.slot, id: f.id, meshes: m, geo: f.placed.matrix });
               files.push(f);
             } else missing.push(f.name);
           } catch (err) { if (signal.aborted) throw err; D.log('model-view', err); missing.push(f.name); }

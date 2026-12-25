@@ -60,9 +60,11 @@
       const ids = c.all.concat(linked ? Array.from(meshes.byElement.keys()).filter((id) => id >= SLOT) : []); const colourings = new Map();
       const coloursFor = (by) => { if (!colourings.has(by)) colourings.set(by, coloursOf(meta, by, files, ids).catch((err) => { D.log('kept-views', 'colours', err); return null; })); return colourings.get(by); };
       const seenBy = async (vis) => { if (!visibility.narrows(vis)) return null; const got = new Set((await visibility.find(files, visibility.guidsIn(vis))).ids); return vis.default_visibility !== false ? (id) => !got.has(id) : got.size ? (id) => got.has(id) : null; };
+      // What only asks for room (a clearance, a zone, a proposal for a hole) is no body, and the section leaves it unfilled (P-2573).
+      const bare = new Set(c.asks || []); for (const f of linked ? linked.files : []) for (const id of await D.require('data/model-drawings').asksOf(f.id)) bare.add(f.slot * SLOT + id);
       return async (v, w, h) => {
         const axes = axo.axesOfView(v.viewpoint, { caps: !(v.looks && v.looks.caps === false) }); const none = { png: null, title: '', legend: [], missing: [] };
-        if (!axes) return none;
+        if (!axes) return none; axes.lens.bare = bare;
         // What the view hides (P-2550); what it draws see-through is drawn as the rest, and one whose elements are all gone shows everything.
         const own = v.seeThrough ? null : await seenBy(v.visibility);
         const shown = ids.filter((id) => { const file = slots.get(Math.floor(id / SLOT)); return file !== undefined && !hidden(v, file) && (!own || own(id)); }); const colour = v.colorBy ? await coloursFor(v.colorBy) : null;

@@ -84,6 +84,7 @@
   --dm-text: var(--dm-n-800);
   --dm-text-muted: var(--dm-n-500);
   --dm-text-faint: var(--dm-n-400);
+  --dm-cut: var(--dm-n-500); /* what a section cuts in 3D: apart from both a light ground and a black background */
   --dm-selection: #dbe7f6;
 
   /* Accent (one hue for the whole app) */
@@ -263,6 +264,7 @@
   --dm-text: #e6e9ee;
   --dm-text-muted: #a9b1bd;
   --dm-text-faint: #8c95a2;
+  --dm-cut: var(--dm-n-350);
   --dm-selection: #1f3550;
   --dm-accent: #63a4ff;
   --dm-accent-hover: #7fb5ff;
@@ -301,6 +303,7 @@
     --dm-text: #e6e9ee;
     --dm-text-muted: #a9b1bd;
     --dm-text-faint: #8c95a2;
+    --dm-cut: var(--dm-n-350);
     --dm-selection: #1f3550;
     --dm-accent: #63a4ff;
     --dm-accent-hover: #7fb5ff;

@@ -4811,7 +4811,7 @@
     'python.whole': 'Python (Pyodide {version}) with its basic packages; packages a function needs are fetched when it is used',
     'consent.why.express': 'to check the change against the rules of the IFC schema before it is saved',
     'consent.change.hint': 'The choice can be changed at any time under Manage, Workspace, Internet access.',
-    'consent.denied': 'Internet access is not allowed for: {purpose}.',
+    'consent.denied': 'The app has not been allowed to reach the internet. This concerns: {purpose}.',
     'consent.way': 'Allow internet …',
     'consent.way.tip': 'Asks about internet access again ({purpose}), with address and size, and goes on if you say yes.',
     'consent.unattended': 'At start the app asks nothing, and internet access for {purpose} is not allowed for good. Allow it under Manage, Workspace, Internet access, or run the flow by hand once.',
