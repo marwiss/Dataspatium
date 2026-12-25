@@ -12,8 +12,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops'], (base, basic, collapsible, overlays, parts, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue) => {
-    const { h, t, i18n, replace } = base;
+  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawing-finds', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops'], (base, basic, collapsible, overlays, parts, finds, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue) => {
+    const { h, t, i18n, replace } = base; const { MEASURES, existingOf } = finds;
     const say = (key, params) => t('model.plan.parts.' + key, params);
     /** How near (pixels) a click takes a line or a find. */
     const REACH = 8;
@@ -30,8 +30,6 @@
     ];
     /** What a click takes first where finds lie on each other. */
     const RANK = { door: 0, window: 0, opening: 0, column: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6 };
-    /** The measures, with the roles that need them and the values they start with (metres). */
-    const MEASURES = { wallHeight: { roles: ['wall', 'column'], value: 3 }, doorHeight: { roles: ['wall', 'door'], value: 2.1 }, windowHeight: { roles: ['window'], value: 1.2 }, sill: { roles: ['window'], value: 0.9 }, slabThickness: { roles: ['slab'], value: 0.25 } };
     /** The choices made for a drawing, while the app runs. @type {Map<string, any>} */
     const remembered = new Map();
     /** The texts read of a scanned underlay, by the underlay, as long as the app is open: another dataset or the dialog again does not ask for the reading anew (G537). @type {Map<string, {items: any[], scale: any}>} */
@@ -41,47 +39,6 @@
     const count = (n) => i18n.formatNumber(n);
     const mm = (v) => i18n.formatNumber(Math.round(v * 1000));
     const metres = (v) => i18n.formatNumber(Math.round(v * 100) / 100);
-
-    /**
-     * What the storey has already, so that a drawing built twice gives nothing twice: its walls with their thickness, and its other
-     * parts' outlines, with those the change set has drafted on it.
-     * @param {any} plan the storey of data/ifc-step's `plan` @param {any[]} ops the change set's steps @param {string} storey
-     * @param {(p: number[]) => number[]} back from the storey's plane to the one shown
-     */
-    function existingOf(plan, ops, storey, back) {
-      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
-      const rings = new Map();
-      for (const x of (plan && plan.outlines) || []) {
-        const ring = x.rings && x.rings[0]; if (!ring) continue;
-        if (/Wall/.test(x.type)) { if (!rings.has(x.id)) rings.set(x.id, []); rings.get(x.id).push(...ring); }
-        const list = /Column/.test(x.type) ? out.columns : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : null;
-        if (list) list.push(ring.map(back));
-      }
-      for (const x of (plan && plan.axes) || []) {
-        if (!/Wall/.test(x.type) || !x.pts || x.pts.length < 2) continue;
-        const a = x.pts[0]; const b = x.pts[x.pts.length - 1]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const off = (rings.get(x.id) || []).map((p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l);
-        out.walls.push({ id: x.id, pts: x.pts.map(back), t: off.length ? Math.max(...off) - Math.min(...off) : 0.2 });
-      }
-      for (const x of (plan && plan.grids) || []) if (x.tag) out.tags.push(String(x.tag));
-      const middle = (a, u, w) => back([a[0] + u[0] * w / 2, a[1] + u[1] * w / 2]);
-      for (const x of (plan && plan.fills) || []) if (x.origin) out.openings.push({ at: middle(x.origin, [Math.cos(x.angle || 0), Math.sin(x.angle || 0)], x.width || 0) });
-      const box = (p, r) => [[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]].map(back);
-      const drafted = new Map();
-      for (const op of D.require('ai/many-steps').each(ops)) {
-        if (op.tool === 'create_grid' && op.container === storey) for (const x of (op.u_axes || []).concat(op.v_axes || [])) out.tags.push(String(x.tag));
-        if (op.tool === 'create_opening' && drafted.has(op.wall_id)) {
-          const w = drafted.get(op.wall_id); const l = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) || 1; const u = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
-          out.openings.push({ at: middle([w.start[0] + u[0] * op.offset, w.start[1] + u[1] * op.offset], u, Number(op.width || op.diameter) || 0.9) });
-        }
-        if (op.storey !== storey) continue;
-        if (op.tool === 'create_wall' && op.start && op.end) { drafted.set(op.ref, op); out.walls.push({ id: op.ref, pts: parts.axisOf(op).map(back), t: op.thickness || 0.2 }); }
-        if (op.tool === 'create_slab' && op.outline) out.slabs.push(D.require('data/arc-outline').chords(op.outline).map(back));
-        if (op.tool === 'create_element' && op.ifc_class === 'IfcColumn') { const o = op.shape && op.shape.outline; if (op.at) out.columns.push(box(op.at, 0.05)); else if (o) out.columns.push(o.map(back)); }
-        if (op.tool === 'create_spaces') for (const x of op.rooms || []) if (x.at) out.spaces.push(box(x.at, 0.05));
-      }
-      return out;
-    }
 
     /**
      * @param {any} ctx the shell's context (ui)
@@ -116,11 +73,7 @@
         return { plan, map: (p) => olStorey.toPlan(there, view.toWorld(p)), back: (p) => view.toPlan(olStorey.toWorld(there, p)), turn: (view.frame.angle - there.angle) * 180 / Math.PI };
       }
       /** The storey's height to the next one above, when that is a storey's height; else 3 m. */
-      function storeyHeight(key) {
-        const z = (k) => { const p = o.host.planOf(k); return p && p.elevation !== null && p.elevation !== undefined ? Number(p.elevation) : NaN; };
-        const own = z(key); const up = o.host.storeys().map(z).filter((v) => v > own + 0.5).sort((a, b) => a - b)[0] - own;
-        return up >= 2 && up <= 8 ? Math.round(up * 100) / 100 : MEASURES.wallHeight.value;
-      }
+      const storeyHeight = (key) => finds.heightOf(o.host.planOf(key), o.host.storeys().map((k) => o.host.planOf(k)));
       function startChoice() {
         const kept = copy(remembered.get(memo) || {});
         const guesses = (list) => Object.fromEntries(list.map((x) => [x.name, x.guess || '']));
@@ -134,26 +87,12 @@
         return c;
       }
       /** Which of the file's drawings lies where the model has it, in the underlay as it is: noted when it was moved here, else the plan nearest the storey's parts. */
-      function lying() {
-        const list = s.summary.drawings || []; if (list[o.item.drawing] && list[o.item.drawing].offset) return o.item.drawing;
-        const plan = o.host.planOf(o.storey); const pts = ((plan && plan.outlines) || []).flatMap((x) => (x.rings && x.rings[0]) || []);
-        let best = -1; let near = Infinity;
-        const mid = [0, 1].map((k) => { let lo = Infinity; let hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; });
-        list.forEach((d, i) => {
-          if (!d.offset || d.kind === 'other') return;
-          const at = tr().to([(d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2]); const far = pts.length ? Math.hypot(at[0] - mid[0], at[1] - mid[1]) : Math.hypot(d.offset[0], d.offset[1]);
-          if (far < near) { near = far; best = i; }
-        });
-        return best;
-      }
+      const lying = () => finds.lying(s.summary.drawings, o.item, o.host.planOf(o.storey));
       /** Moves the underlay so that a drawing of the file lies where the model has it. @param {number} i @returns {boolean} whether it moved */
       function lay(i) {
-        const d = (s.summary.drawings || [])[i]; const was = d && d.offset ? lying() : -1;
-        if (was < 0) return false;
-        const { to } = tr(); const a = to(s.summary.drawings[was].offset); const b = to(d.offset); const by = [a[0] - b[0], a[1] - b[1]];
-        o.item.drawing = i;
-        if (Math.hypot(by[0], by[1]) < 1e-6) return false;
-        o.item.origin = [o.item.origin[0] + by[0], o.item.origin[1] + by[1]];
+        const got = finds.laid(s.summary.drawings, o.item, o.host.planOf(o.storey), i); if (!got) return false;
+        o.item.drawing = i; if (!got.moved) return false;
+        o.item.origin = got.origin;
         return true;
       }
       /** The scale to begin with: the page's own where nobody has given the underlay another, else the one it lies in. */
@@ -292,18 +231,9 @@
       const sizesOf = () => (s.finds ? parts.sizesOf(s.finds) : { walls: [], fills: [] });
       // A type the change set makes has a ref of its own there, which other steps handed over at once cannot name.
       const typesOf = (kind) => o.host.types().filter((x) => x.kind === kind && x.ref && !/^new-/.test(String(x.ref)));
-      const typeName = (x) => say('type.name.' + x.kind, { w: String(Math.round(x.width * 1000)), h: String(Math.round((x.height || s.choice.measures[x.kind + 'Height']) * 1000)) }) + (x.operation ? ', ' + say('op.' + x.operation) : '');
+      const typeName = (x) => finds.typeName(x, s.choice.measures);
       /** The type of each size: the one chosen before, the model's own that fits, and for a door or a window without one a new. */
-      function chosenTypes() {
-        const out = {}; const sizes = sizesOf();
-        for (const x of sizes.walls.concat(sizes.fills)) {
-          const list = typesOf(x.kind); const kept = s.choice.types[x.key];
-          if (kept === '' || kept === 'new' || list.some((y) => y.ref === kept)) { out[x.key] = kept; continue; }
-          const named = x.kind === 'wall' ? null : list.find((y) => y.name === typeName(x));
-          out[x.key] = named ? named.ref : parts.typeFor(x, list) || (x.kind === 'wall' ? '' : 'new');
-        }
-        return out;
-      }
+      const chosenTypes = () => finds.chosenTypes(s.finds, typesOf, s.choice.types, s.choice.measures);
       /** An opening in a wall the change set has drafted waits until the wall is approved. */
       const drafted = (x) => !!x.wall && typeof x.wall.model === 'string';
       const free = (x) => !x.exists && !drafted(x);
@@ -351,17 +281,7 @@
         draw(); render();
       }
       const reasons = (x) => (x.exists ? ['exists'] : drafted(x) ? ['drafted'] : x.why).map((w) => say('why.' + w));
-      function labelOf(x) {
-        const op = x.operation ? ', ' + say('op.' + x.operation) : '';
-        switch (x.kind) {
-          case 'wall': return say(x.through ? 'find.wall.bent' : 'find.wall', { t: mm(x.t), l: metres(x.length) });
-          case 'column': return say('find.column.' + x.profile, { x: mm(x.x || 0), y: mm(x.y || 0), d: mm(2 * (x.radius || 0)) });
-          case 'axis': return say('find.axis', { tag: x.tag });
-          case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
-          case 'slab': case 'hole': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
-          default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
-        }
-      }
+      const { labelOf } = finds;
       /** The approval that says that nobody has verified the parts yet: found and changed in Godkännanden once somebody has. */
       const markOf = () => { const d = new Date(); const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); return { name: say('mark.name', { name: o.name }), status: say('mark.status'), description: say('mark.why.' + s.from, { name: o.name, scale: ratio(o.item.scale) }), date: day }; };
       /** The finds kept as steps, as many as the change set has room for. */

@@ -1079,6 +1079,326 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
 ```
 
+### list_sheets
+
+Listar en modells ritblad med inställningar och namnruta.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `sheets`, `title_block`, `defined`, `storeys`, `documents`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_sheets --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_sheets", dataset="Huset")
+```
+
+```r
+dm_run("list_sheets", dataset = "Huset")
+```
+
+### list_sheet_settings
+
+Listar inställningarna ett ritblad kan ha.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `kind` (text, får utelämnas): bara de som gäller detta slag; null för alla: `plan`, `ceiling`, `section`, `elevation`, `schedule`.
+
+Svar: `settings`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_sheet_settings --args '{"kind": "plan"}'
+```
+
+```python
+await dm_run("list_sheet_settings", kind="plan")
+```
+
+```r
+dm_run("list_sheet_settings", kind = "plan")
+```
+
+### add_sheet
+
+Lägger till ett ritblad i en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
+- `before` (heltal, får utelämnas): numret på bladet det läggs före; null för sist.
+
+Svar: `sheet`, `title`, `settings`, `sheets`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run add_sheet --args '{"dataset": "Huset", "settings": {"kind": "plan", "storey": "Plan 1", "paper": "A3", "scale": 100}}'
+```
+
+```python
+await dm_run("add_sheet", dataset="Huset", settings={"kind": "plan", "storey": "Plan 1", "paper": "A3", "scale": 100})
+```
+
+```r
+dm_run("add_sheet", dataset = "Huset", settings = list(kind = "plan", storey = "Plan 1", paper = "A3", scale = 100))
+```
+
+### update_sheet
+
+Ändrar ett ritblads inställningar.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `sheet` (heltal): bladets nummer, ur list_sheets.
+- `settings` (text): inställningarna som ett JSON-objekt {namn: värde}, så som list_sheet_settings har dem; i update_sheet tar null bort en.
+
+Svar: `sheet`, `title`, `settings`, `before`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_sheet --args '{"dataset": "Huset", "sheet": 1, "settings": {"scale": 50, "paper": "A2", "notes": [{"text": "Ny dörr", "at": [1.0, 2.0], "to": [2.5, 0.3]}]}}'
+```
+
+```python
+await dm_run("update_sheet", dataset="Huset", sheet=1, settings={"scale": 50, "paper": "A2", "notes": [{"text": "Ny dörr", "at": [1.0, 2.0], "to": [2.5, 0.3]}]})
+```
+
+```r
+dm_run("update_sheet", dataset = "Huset", sheet = 1, settings = list(scale = 50, paper = "A2", notes = list(list(text = "Ny dörr", at = c(1.0, 2.0), to = c(2.5, 0.3)))))
+```
+
+### delete_sheet
+
+Tar bort ett ritblad ur en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `sheet` (heltal): bladets nummer, ur list_sheets.
+
+Svar: `deleted`, `sheets`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_sheet --args '{"dataset": "Huset", "sheet": 2}'
+```
+
+```python
+await dm_run("delete_sheet", dataset="Huset", sheet=2)
+```
+
+```r
+dm_run("delete_sheet", dataset = "Huset", sheet = 2)
+```
+
+### update_title_block
+
+Ändrar namnrutan på modellens ritblad.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `property` (text, får utelämnas): fastighetens beteckning; tom för modellens egen.
+- `drawn` (text, får utelämnas): vem som har ritat bladen.
+- `responsible` (text, får utelämnas): vem som ansvarar för dem.
+- `logo` (text, får utelämnas): logotypen: id eller exakt namn på en datamängd med bilden (PNG, JPEG eller SVG); tom för att ta bort den.
+- `logo_file` (text, får utelämnas): bilden i den datamängden; null för den första.
+
+Svar: `title_block`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_title_block --args '{"dataset": "Huset", "property": "Exempelby 1:2"}'
+```
+
+```python
+await dm_run("update_title_block", dataset="Huset", property="Exempelby 1:2")
+```
+
+```r
+dm_run("update_title_block", dataset = "Huset", property = "Exempelby 1:2")
+```
+
+### render_sheet
+
+Ritar ett ritblad som bild eller PDF.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `sheet` (heltal): bladets nummer, ur list_sheets.
+- `format` (text, får utelämnas): null för png: `png`, `svg`, `pdf`.
+
+Svar: `file`, `title`, `note`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run render_sheet --args '{"dataset": "Huset", "sheet": 1, "format": "png"}'
+```
+
+```python
+await dm_run("render_sheet", dataset="Huset", sheet=1, format="png")
+```
+
+```r
+dm_run("render_sheet", dataset = "Huset", sheet = 1, format = "png")
+```
+
+### add_underlay
+
+Lägger en PDF-sida, en DXF-ritning eller en bild som underlag i en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `drawing` (text): ritningen: id eller exakt namn på en datamängd med ett PDF-dokument, en DXF-ritning eller bilder.
+- `file` (text, får utelämnas): dokumentet eller bilden i datamängden; null för den första.
+- `page` (heltal, får utelämnas): PDF:ens sida; null för 1.
+- `storey` (text, får utelämnas): våningens namn, byggnad/namn eller GlobalId; null för den lägsta som används.
+- `scale` (tal, får utelämnas): hur många gånger större byggnaden är än ritningen: 100 för 1:100; null för det ritningen anger.
+- `origin` (lista, får utelämnas): var ritningens nedre vänstra hörn (en DXF:s nollpunkt) ligger, [x, y] i meter i våningens plan.
+- `rotation` (tal, får utelämnas): grader moturs.
+- `drawing_points` (lista, får utelämnas): två punkter på ritningen, [[x, y], [x, y]]: millimeter på papperet från sidans nedre vänstra hörn, en DXF:s egna enheter eller en bilds pixlar från dess nedre vänstra hörn; tillsammans med model_points ger de skalan, läget och vridningen.
+- `model_points` (lista, får utelämnas): var de två punkterna ligger, [[x, y], [x, y]] i meter i våningens plan.
+- `units` (text, får utelämnas): en DXF:s enheter; null för det filen anger: `m`, `cm`, `mm`, `in`, `ft`.
+- `opacity` (tal, får utelämnas): 0 till 1; null för 0,6.
+
+Svar: `underlay`, `drawing`, `name`, `kind`, `file`, `page`, `storey`, `origin`, `scale`, `rotation`, `units`, `visible`, `opacity`, `replaced`, `paper`, `scale_stated`, `scales_mentioned`, `scale_from`, `scale_sure`, `placed_by`, `place_sure`, `extent`, `uncertain`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run add_underlay --args '{"dataset": "Huset", "drawing": "Planritningar", "page": 1, "storey": "Plan 1", "scale": 100, "origin": [0, 0]}'
+```
+
+```python
+await dm_run("add_underlay", dataset="Huset", drawing="Planritningar", page=1, storey="Plan 1", scale=100, origin=[0, 0])
+```
+
+```r
+dm_run("add_underlay", dataset = "Huset", drawing = "Planritningar", page = 1, storey = "Plan 1", scale = 100, origin = c(0, 0))
+```
+
+### list_underlays
+
+Listar en modells underlag.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+
+Svar: `underlays`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_underlays --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_underlays", dataset="Huset")
+```
+
+```r
+dm_run("list_underlays", dataset = "Huset")
+```
+
+### delete_underlay
+
+Tar bort ett underlag ur en modell.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `underlay` (heltal, får utelämnas): underlagets nummer, ur list_underlays; null när modellen har ett enda.
+
+Svar: `deleted`, `left`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_underlay --args '{"dataset": "Huset", "underlay": 1}'
+```
+
+```python
+await dm_run("delete_underlay", dataset="Huset", underlay=1)
+```
+
+```r
+dm_run("delete_underlay", dataset = "Huset", underlay = 1)
+```
+
+### read_drawing_parts
+
+Läser byggdelar ur ett underlag: väggar, dörrar, fönster, pelare, rum och nät.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `underlay` (heltal, får utelämnas): underlagets nummer, ur list_underlays; null när modellen har ett enda.
+- `roles` (text, får utelämnas): vad lager och block är, som ett JSON-objekt {namn: roll} i stället för det namnen föreslår: wall, slab, space, column, grid, door, window, label eller null för inget; ett block är door, window eller column.
+- `part` (heltal, får utelämnas): vilken av flera ritningar i filen; null för våningens.
+- `wall_height` (tal, får utelämnas): meter; null för höjden till våningen ovanför, annars 3.
+- `door_height` (tal, får utelämnas): meter; null för 2,1.
+- `window_height` (tal, får utelämnas): meter; null för 1,2.
+- `sill` (tal, får utelämnas): höjden under ett fönster i meter; null för 0,9.
+- `slab_thickness` (tal, får utelämnas): meter; null för 0,25.
+- `leave_out` (lista, får utelämnas): fynd, med sina id, som inte ska vara med i stegen.
+- `uncertain` (ja eller nej, får utelämnas): om också de osäkra fynden är med i stegen; null för ja.
+
+Svar: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_drawing_parts --args '{"dataset": "Huset", "underlay": 1, "roles": {"A-WALL": "wall"}, "wall_height": 2.7, "uncertain": false}'
+```
+
+```python
+await dm_run("read_drawing_parts", dataset="Huset", underlay=1, roles={"A-WALL": "wall"}, wall_height=2.7, uncertain=False)
+```
+
+```r
+dm_run("read_drawing_parts", dataset = "Huset", underlay = 1, roles = list(`A-WALL` = "wall"), wall_height = 2.7, uncertain = FALSE)
+```
+
 ### list_type_libraries
 
 Listar typbibliotek och typerna i dem.
@@ -2271,6 +2591,27 @@ Letar delar som kan ha fel klass, efter form och läge (Misstänkt fel klass).
 För slagen: `model`. Behöver: appens Python.
 
 Inga argument.
+
+### check.drawing
+
+Jämför modellen med ritningarna som ligger som underlag: vad som saknas, är för mycket, är flyttat eller har fel mått (Modellen mot ritningen).
+
+För slagen: `model`.
+
+- `underlay` (text, får utelämnas): en ritning, med datamängdens id eller namn; null för alla som ligger under modellen.
+- `storey` (text, får utelämnas): bara ritningarna under den här våningen.
+- `layers` (lista, får utelämnas): vad lager och block är, när namnen inte säger det.
+- `exact_mm` (tal, får utelämnas): mindre skillnader räknas som lika (20).
+- `near_mm` (tal, får utelämnas): hur långt bort en flyttad del söks (500).
+
+### check.sheet_clashes
+
+Letar texter och märken som krockar på modellens ritblad (Texterna på ritbladen).
+
+För slagen: `model`.
+
+- `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
+- `depth_mm` (tal, får utelämnas): hur långt in i varandra två texter måste ligga för att räknas, på papperet (0,2).
 
 ### check.logcheck
 

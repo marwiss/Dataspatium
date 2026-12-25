@@ -1538,6 +1538,10 @@ def check_start():
                 proc.wait(timeout=15)
             except (OSError, subprocess.TimeoutExpired):
                 proc.kill()
+    left = [x.name for x in folder.iterdir() if x != local]
+    if left:
+        failed += 1
+        print("  FAIL left in the app's folder: %s" % left)
     shutil.rmtree(folder, ignore_errors=True)
     print("check_bridge start: %s" % ("%d failed" % failed if failed else "ok"))
     return 1 if failed else 0

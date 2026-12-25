@@ -1818,17 +1818,41 @@ def app_address(given=""):
 
 
 def open_link(link):
-    """Open the link in the person's browser. A system that is handed a file's address drops what stands after #, so a page of one line in
-    a folder of its own goes there; it is removed when the code in it no longer holds."""
+    """Open the link in the person's browser. A system that is handed a file's address drops what stands after #, so a page of one line
+    goes there; it is removed when the code in it no longer holds. Safari lets a page in a folder go only to pages of the same folder, so
+    on a Mac it is put beside the app's own page when it may be, and otherwise in a folder of its own."""
     if not link.lower().startswith("file:"):
         return webbrowser.open(link)
-    folder = tempfile.mkdtemp(prefix="dataspatium-")
-    page = pathlib.Path(folder, "dataspatium.html")
-    page.write_text('<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(%s)</script>' % json.dumps(link).replace("<", "\\u003c"), encoding="utf-8")
-    timer = threading.Timer(Pairing.TTL, shutil.rmtree, (folder,), {"ignore_errors": True})
+    text = '<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(%s)</script>' % json.dumps(link).replace("<", "\\u003c")
+
+    def write(file):
+        with os.fdopen(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+            out.write(text)
+
+    page = None
+    if sys.platform == "darwin":
+        beside = pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(link).path)).parent / (".dataspatium-%s.html" % secrets.token_hex(6))
+        try:
+            write(beside)
+            page = beside
+        except OSError:
+            pass  # a folder nobody may write in
+    folder = None
+    if not page:
+        folder = tempfile.mkdtemp(prefix="dataspatium-")
+        page = pathlib.Path(folder, "dataspatium.html")
+        write(page)
+
+    def remove():
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+        else:
+            page.unlink(missing_ok=True)
+
+    timer = threading.Timer(Pairing.TTL, remove)
     timer.daemon = True
     timer.start()
-    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    atexit.register(remove)
     return webbrowser.open(page.as_uri())
 
 

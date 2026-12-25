@@ -18,7 +18,7 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const VERSION = require('./manifest.json').version;
 const WEB_APP = 'https://marwiss.github.io/Dataspatium/';
@@ -54,7 +54,7 @@ function createBridge(options = {}) {
   const connected = () => state.catalog !== null && Date.now() - state.seen < PAGE_MS;
   const clients = () => (state.client.name ? [state.client.name] : []);
 
-  function removePages() { for (const dir of state.pages) { try { fs.rmSync(dir, { recursive: true, force: true }); state.pages.delete(dir); } catch (_err) { /* tried again when the program ends */ } } }
+  function removePages() { for (const page of state.pages) { try { fs.rmSync(page, { recursive: true, force: true }); state.pages.delete(page); } catch (_err) { /* tried again when the program ends */ } } }
 
   async function listen() {
     if (state.server) return;
@@ -124,10 +124,12 @@ function createBridge(options = {}) {
     state.code = secret(); state.until = Date.now() + CODE_MS; state.token = ''; state.catalog = null;
     let link = `${app.url}#/hantera/bryggan?port=${state.port}&kod=${state.code}`;
     if (app.origin === 'null') {
-      // A system that is handed a file's address drops what stands after #: a page of one line in a folder of its own goes there.
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dataspatium-')); state.pages.add(dir);
-      const page = path.join(dir, 'dataspatium.html');
-      fs.writeFileSync(page, `<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(${JSON.stringify(link).replace(/</g, '\\u003c')})</script>`, { mode: 0o600 });
+      // A system that is handed a file's address drops what stands after #: a page of one line goes there, removed again soon.
+      const write = (file) => fs.writeFileSync(file, `<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(${JSON.stringify(link).replace(/</g, '\\u003c')})</script>`, { mode: 0o600, flag: 'wx' });
+      let page = '';
+      // Safari lets a page in a folder go only to pages of the same folder, so on a Mac it is put beside the app's own page when it may be.
+      if (process.platform === 'darwin') { const beside = path.join(path.dirname(fileURLToPath(app.url)), `.dataspatium-${crypto.randomBytes(6).toString('hex')}.html`); try { write(beside); page = beside; state.pages.add(page); } catch (_err) { /* a folder nobody may write in */ } }
+      if (!page) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dataspatium-')); state.pages.add(dir); page = path.join(dir, 'dataspatium.html'); write(page); }
       link = pathToFileURL(page).href;
       setTimeout(removePages, CODE_MS).unref();
     }
