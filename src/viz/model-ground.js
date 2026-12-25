@@ -161,8 +161,8 @@
         const p = over && off <= over.off + 5e-4 ? over : { up, off, slope, area: 0, z: [Infinity, -Infinity], points: [] }; sheets.set(way, p);
         p.area += len / 2;
         for (const q of tri) { p.z[0] = Math.min(p.z[0], q[2]); p.z[1] = Math.max(p.z[1], q[2]); p.points.push(view(q)); }
-      });
-      const joined = (/** @type {any[]} */ list) => Object.assign({}, list[0], { area: list.reduce((n, p) => n + p.area, 0), z: [Math.min(...list.map((p) => p.z[0])), Math.max(...list.map((p) => p.z[1]))], points: list.flatMap((p) => p.points) }); }
+      }); }
+      const joined = (/** @type {any[]} */ list) => Object.assign({}, list[0], { area: list.reduce((n, p) => n + p.area, 0), z: [Math.min(...list.map((p) => p.z[0])), Math.max(...list.map((p) => p.z[1]))], points: list.flatMap((p) => p.points) });
       const all = Array.from(planes.values(), (sheets) => joined(Array.from(sheets.values()))).filter((p) => p.area >= 1).sort((a, b) => b.area - a.area);
       const upper = all.filter((p) => !all.some((q) => q !== p && q.up.every((v, i) => Math.abs(v - p.up[i]) < 0.03) && q.off > p.off + 0.01));
       if (!upper.length) return null;
