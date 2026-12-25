@@ -483,7 +483,11 @@ jobs:
         run: |
           py=python3; screen=
           if [ "$RUNNER_OS" = Windows ]; then py=python; fi
-          if [ "$RUNNER_OS" = Linux ]; then screen='xvfb-run -a'; fi
+          if [ "$RUNNER_OS" = Linux ]; then # Chrome is the default there and does not start on this machine, so Firefox is made the default.
+            screen='xvfb-run -a'; mkdir -p ~/.local/share/applications
+            printf '[Desktop Entry]\nType=Application\nName=Firefox\nExec=/usr/bin/firefox %%u\nMimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;\n' > ~/.local/share/applications/check-firefox.desktop
+            for type in text/html x-scheme-handler/http x-scheme-handler/https; do xdg-mime default check-firefox.desktop $type; done; export BROWSER=/usr/bin/firefox
+          fi
           code=0
           { $py -I tools/build_extension.py --check || code=1
             $py -I tools/check_bridge.py chat || code=1

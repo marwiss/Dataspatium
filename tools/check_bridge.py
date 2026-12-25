@@ -1356,7 +1356,7 @@ def check_chat(kind):
     def send(method, path, body=None, key="", raw=None, **headers):
         """(status, answer, headers), with the headers given: Host and Origin too."""
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        data = raw if raw is not None else (json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
         h = {k.replace("_", "-"): v for k, v in headers.items()}
         if key:
             h["Authorization"] = "Bearer " + key

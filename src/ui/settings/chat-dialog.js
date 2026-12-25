@@ -42,8 +42,9 @@
       if (!given) throw new Error(t('chat.err.link'));
       if (!(await overlays.dialog.confirm(t('chat.offer', { address: '127.0.0.1:' + given.port }), { title: t('chat.title'), okLabel: t('chat.offer.yes') }))) return false;
       await remote.setOn(false);
-      await bridge.pair(given.port, given.code);
-      await remote.setOn(true, { asked: true });
+      const view = {}; // one yes to the internet question is enough, also when it is not kept
+      await bridge.pair(given.port, given.code, { openView: view });
+      await remote.setOn(true, { asked: true, openView: view });
       ctx.shell.log(t('remote.on'), 'ok');
       return true;
     }
@@ -99,7 +100,7 @@
       function render() {
         const s = remote.status(); const on = bridge.isConnected() && s.on && s.reason !== 'flag';
         // The key is asked for once the steering stands, and forgotten with it.
-        if (!on) { state.chat = null; state.asked = false; } else if (!state.asked) { state.asked = true; bridge.chat().then((got) => { state.chat = got; render(); }, fail); }
+        if (!on) { state.chat = null; state.asked = false; } else if (!state.asked) { state.asked = true; bridge.chat({ openView: remote.view() }).then((got) => { state.chat = got; render(); }, fail); }
         replace(body,
           state.error ? h('p', { class: 'dm-error', role: 'alert', 'data-chat-error': '', text: state.error }) : null,
           on ? (state.chat ? ready() : h('p', { class: 'dm-help', text: t('remote.state.waiting') }))

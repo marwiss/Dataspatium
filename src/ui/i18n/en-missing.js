@@ -163,6 +163,8 @@
     'dela.inspector.hint': 'Choose what to share to see details here.',
     'dela.share.nodataset': 'Choose a dataset first.',
     'soka.list.untitled': 'Untitled list',
+    'consent.lead.databases.chat': 'The app wants to answer an AI program on this computer.',
+    'consent.sends.databases.chat': 'Your link from the bridge, and then what the AI program reads in the app. The program may send it on to its service.',
     'needed.step': 'Only IFC files in STEP form (.ifc) can be saved like this.',
     'handoff.full': '{n} files are waiting between the app and Mobile already. Receive them first.',
     'present.open': 'Present',

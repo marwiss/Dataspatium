@@ -1292,7 +1292,8 @@ while ($listener.IsListening) {
     $body = $null
     $fileBytes = ""
     if ($req.HasEntityBody) {
-      $sr = New-Object IO.StreamReader($req.InputStream, $req.ContentEncoding); $text = $sr.ReadToEnd(); $sr.Close()
+      # JSON is UTF-8 whatever the header leaves unsaid; ContentEncoding would then be the computer's own code page.
+      $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $text = $sr.ReadToEnd(); $sr.Close()
       # A model's base64 is taken out before the rest is read as JSON, so that ConvertFrom-Json only meets the small fields.
       if ($isEdit -or $isStore -or $isConvert) { $m = [regex]::Match($text, '"bytes"\s*:\s*"([A-Za-z0-9+/=]*)"'); if ($m.Success) { $fileBytes = $m.Groups[1].Value; $text = $text.Remove($m.Index, $m.Length).Insert($m.Index, '"bytes":""') } }
       if ($text.Trim() -ne "") { $body = $text | ConvertFrom-Json }

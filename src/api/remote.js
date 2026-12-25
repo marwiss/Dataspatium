@@ -42,12 +42,12 @@
     const sleep = (ms, signal) => new Promise((resolve) => { if (signal.aborted) { resolve(); return; } const timer = setTimeout(resolve, ms); signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
 
     /**
-     * Turns the control on (after the person's confirmation, unless they have just given it) or off. @param {boolean} on @param {{asked?: boolean}} [options] @returns {Promise<boolean>} the state afterwards
+     * Turns the control on (after the person's confirmation, unless they have just given it) or off. @param {boolean} on @param {{asked?: boolean, openView?: object}} [options] @returns {Promise<boolean>} the state afterwards
      */
     async function setOn(on, options = {}) {
       if (on && !state.on) {
         if (!options.asked && asker && asker.confirm && !(await asker.confirm())) return false;
-        state.on = true; state.count = 0; state.error = ''; state.reason = ''; open = {};
+        state.on = true; state.count = 0; state.error = ''; state.reason = ''; open = options.openView || {};
         notify();
         start();
       } else if (!on && state.on) {
@@ -70,6 +70,8 @@
       const fresh = now.filter((x) => !state.clients.includes(x)); state.clients = now; notify();
       for (const name of fresh) { if (asker && asker.log) asker.log(t('remote.joined', { name }), 'warn'); if (asker && asker.joined) asker.joined(name); }
     }
+    /** What a one-time yes to the internet question is kept with while the switch is on. */
+    function view() { return open; }
     /** Starts polling when the switch is on and a bridge is connected; a bridge without --allow-commands is told. */
     function start() {
       if (loop || !state.on) return;
@@ -134,6 +136,6 @@
       if (!state.on) return;
       if (bridge.isConnected()) { if (!loop) start(); } else { stop(); state.reason = 'bridge'; notify(); }
     });
-    return { WAIT, PAUSE, CANCEL_POLL, status, subscribe, setAsker, setOn, start, stop };
+    return { WAIT, PAUSE, CANCEL_POLL, status, subscribe, setAsker, setOn, view, start, stop };
   });
 })();

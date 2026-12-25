@@ -165,7 +165,7 @@
 
   test('remote: the link of the bridge connects an AI chat after a yes, its code is used once and leaves the address, and who connects and asks is said', async (assert) => {
     await D.ensure(['chat']);
-    const chat = D.require('ui/settings/chat'); const { h } = D.require('ui/base');
+    const chat = D.require('ui/settings/chat');
     const srv = fakeBridge(); srv.code = 'engangskod-1234567890-abc';
     const link = 'bryggan?port=8765&kod=' + srv.code;
     assert.deepEqual(chat.parse('file:///C:/app/index.html#/hantera/' + link), { port: 8765, code: 'engangskod-1234567890-abc' });
@@ -176,6 +176,8 @@
     const press = async (label) => { const b = await waitFor(() => dialogs().flatMap((d) => Array.from(d.querySelectorAll('dm-button, button'))).find((x) => (x.getAttribute('label') || x.textContent || '').trim() === label), 5000, 'the button ' + label); /** @type {any} */ (b).click(); };
     bridge.setTransport(srv.transport);
     remote.setAsker({ confirm: async () => { confirms++; return true; }, approve: async (cmd, args, o) => { asked.push([o.source, o.client]); return false; }, joined: (n) => joined.push(n), log: (x) => lines.push(x) });
+    const words = D.require('ui/consent-dialog').words('databases', { host: '127.0.0.1:8765', sends: 'chat' });
+    assert.deepEqual([words.lead, words.sends], [t('consent.lead.databases.chat'), t('consent.sends.databases.chat')], 'the internet question speaks of the AI program, not of a database');
     try {
       // A no: nothing has been called, and the code still holds.
       const no = chat.connect(ctx, link);
@@ -213,12 +215,10 @@
       assert.equal(why.textContent, t('chat.err.used')); assert.equal(remote.status().on, false, 'off after a link that does not hold');
       await press(t('common.close')); await again;
       // The address: the shell takes the code out of it before anything is asked.
-      const seen = []; const Shell = D.require('ui/shell/shell').Shell; void h;
-      if (Shell) {
-        const was = chat.fromLink; chat.fromLink = async (_c, x) => { seen.push(x); };
-        try { await Shell.prototype.openRoute.call({ loadMode: async () => ({}), store: { get: () => ({ datasets: [] }), set() {} }, setAddress: (x) => seen.push(x), ctx }, { mode: 'hantera', object: link }); } finally { chat.fromLink = was; }
-        assert.deepEqual(seen, ['#/hantera', link]);
-      }
+      const seen = []; const { Shell } = D.require('ui/shell');
+      const was = chat.fromLink; chat.fromLink = async (_c, x) => { seen.push(x); };
+      try { await Shell.prototype.openRoute.call({ loadMode: async () => ({}), store: { get: () => ({ datasets: [] }), set() {} }, setAddress: (x) => seen.push(x), ctx }, { mode: 'hantera', object: link }); } finally { chat.fromLink = was; }
+      assert.deepEqual(seen, ['#/hantera', link]);
     } finally {
       await remote.setOn(false);
       remote.setAsker(null);
