@@ -99,7 +99,8 @@
       await bridge.start(); await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
       const suspects = D.require('analysis/class-suspects'); const r = await suspects.run(m.ds.id); const k4 = r.checks.find((c) => c.id === 'K04');
       assert.ok(k4.count === 1 && k4.found[0].id === m.slab.id && k4.found[0].to === 'IfcWall' && k4.proposals.length === 1, JSON.stringify(r.checks.filter((c) => c.count)).slice(0, 900));
-      assert.deepEqual(r.checks.filter((c) => c.count && c.id !== 'K04' && c.id !== 'K08').map((c) => c.id), [], 'nothing else but the room that the wall closed');
+      // Its name still says Wall, which is another sign of the same; the room it closed may be seen as open.
+      assert.deepEqual(r.checks.filter((c) => c.count && c.id !== 'K04' && c.id !== 'K08').map((c) => [c.id, c.found.map((x) => x.id)]), [['K10', [m.slab.id]]], 'nothing else');
       return `${r.parts} bodies in ${r.seconds} s`;
     } finally { await datasets.remove(m.ds.id); }
   }, 900000);
