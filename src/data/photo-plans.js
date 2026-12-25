@@ -41,16 +41,17 @@
      * @returns {{segments: number[], truncated: boolean}}
      */
     function sectionOf(meshes, ids, z, toModel, fine) {
+      return turns.whole(sectionIn(meshes, ids, z, toModel, fine));
+    }
+    /** The same as a generator that may rest where it yields (platform/turns): a long road's ground is one element. @returns {Generator<any, {segments: number[], truncated: boolean}, any>} */
+    function* sectionIn(meshes, ids, z, toModel, fine) {
       const c = cutter(meshes, z, toModel, fine);
-      for (const id of ids || []) c.element(id);
+      for (const id of ids || []) { yield* c.element(id); yield; }
       return c.result();
     }
     /** The same section in turns, with a turn for the main thread between them. @returns {Promise<{segments: number[], truncated: boolean}>} */
     async function sectionAsync(meshes, ids, z, toModel) {
-      const c = cutter(meshes, z, toModel);
-      const pace = turns.pace();
-      for (const id of ids || []) { c.element(id); if (pace.due()) await pace.rest(); }
-      return c.result();
+      return turns.through(sectionIn(meshes, ids, z, toModel));
     }
     /** A section being cut, one element at a time. */
     function cutter(meshes, z, toModel, fine) {
@@ -64,16 +65,17 @@
         if (out.length / 4 >= MAX_SEGMENTS) { truncated = true; return; }
         seen.add(key); out.push(s[0], s[1], s[2], s[3]);
       };
-      function element(id) {
+      function* element(id) {
         const list = meshes.byElement.get(id);
         if (!list || truncated) return;
         // A side of a triangle that lies in the plane is cut where the body goes on past it, with triangles on both sides (G761): the engines
         // part a long body in rings, and one of them may lie just where it is cut. A body that only ends there is not cut.
-        const lying = /** @type {Map<string, {a: number[], b: number[], sides: number}>} */ (new Map());
+        let n = 0; const lying = /** @type {Map<string, {a: number[], b: number[], sides: number}>} */ (new Map());
         for (let i = 0; i + 2 < list.length; i += 3) {
           const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
           if (batch.points) continue;
           for (let k = list[i + 1]; k + 2 < list[i + 1] + list[i + 2]; k += 3) {
+            if (++n % 500 === 0) yield;
             const p = [0, 1, 2].map((j) => { const v = index[k + j] * 3; return toModel(pos[v], pos[v + 1], pos[v + 2]); });
             const off = p.filter((x) => x[2] !== z);
             if (off.length === 1) {
@@ -141,6 +143,6 @@
       };
     }
 
-    return { CUT, MAX_SEGMENTS, affineOf, sectionOf, sectionAsync, outlineOf, build, summaryOf };
+    return { CUT, MAX_SEGMENTS, affineOf, sectionOf, sectionIn, sectionAsync, outlineOf, build, summaryOf };
   });
 })();
