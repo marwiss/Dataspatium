@@ -18,7 +18,7 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'];
     /**
      * How sensitive a dataset is (ISO 19650-5, PLAN 28 step 4, phase 5 of modelling): open, for anyone; internal, for the project;
      * sensitive, for those who need to know. '' (or none) is not assessed. The review before sharing names a sensitive dataset on
@@ -26,7 +26,7 @@
      */
     const SENSITIVITIES = ['open', 'internal', 'sensitive'];
     /** Metadata of the dataset kinds (set by their importers), restored with the file on undo and version restore. */
-    const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids', 'ifcx', 'drawings', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues'];
+    const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids', 'ifcx', 'drawings', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'requirementTable'];
     /** Tables with people's words about a model (data/approvals, data/clash-store) and the files of its diary (data/log-files), not its content: an undo or a restored version keeps those there are now. */
     const KEPT_TABLES = ['_clash_checks', '_clash_found', '_clash_approved', '_approved', '_clash_tests', '_clash_distances', '_control_plan', '_control_verif', '_control_files', '_control_plan_info', '_logbook_files'];
     /** Kinds of datasets: what the file holds and which views apply (data/kinds says what each one is). */
@@ -946,7 +946,7 @@
       // The highest STEP id a model has had never falls (decision F70 d), also when an undo or a restored version brings back an
       // earlier file: the wheel then gives no new instance an id that the later version had (ifcmerge merges on ids).
       const maxId = (handle.meta.model && Number(handle.meta.model.maxId)) || 0;
-      const aids = ['underlays', 'savedViews', 'viewFilm', 'planWork', 'links', 'linkPlaces', 'alternatives', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus'].map((key) => ({ key, now: handle.meta[key] }));
+      const aids = ['underlays', 'savedViews', 'viewFilm', 'planWork', 'links', 'linkPlaces', 'alternatives', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'].map((key) => ({ key, now: handle.meta[key] }));
       const kept = []; let said = /** @type {any} */ (null); const labels = new Map((logEntry && handle.meta.documents || []).filter((/** @type {any} */ d) => d.labels).map((/** @type {any} */ d) => [d.name, d.labels]));
       if (logEntry) {
         said = (await handle.engine.exec("select 1 from sqlite_master where type = 'table' and name = '_comments'"))[0] ? (await handle.engine.exec('select * from _comments'))[0] || { columns: ['id'], values: [] } : null;

@@ -421,7 +421,7 @@
       return withNotes(await datasets.create({
         name: name || baseName(file.name),
         columns, rows,
-        source: options.pasted ? { kind: 'paste', format: table.meta.format } : { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: table.meta.format, linked: !!options.linked },
+        source: options.pasted ? { kind: 'paste', format: table.meta.format } : { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: table.meta.format, linked: !!options.linked, ...(options.beside ? { beside: true } : {}) },
         importOptions: Object.assign({}, options, table.meta, leftOut(columnSpecs, table.columns)),
       }), notesOf([typed]));
     }
@@ -452,7 +452,7 @@
             took(first);
             handle = await datasets.createEmpty({
               name: name || baseName(file.name), columns: first.columns,
-              source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'csv', linked: !!options.linked },
+              source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'csv', linked: !!options.linked, ...(options.beside ? { beside: true } : {}) },
               importOptions: Object.assign({}, options),
             });
             await datasets.appendImportRows(handle, first.rows);
@@ -472,7 +472,7 @@
           if (!result.columns.length) throw new Error(D.t('import.err.nocolumns'));
           names = types.cleanColumnNames(result.columns);
           columnSpecs = columnSpecs || names.map((n) => ({ name: n, type: 'text', include: true }));
-          handle = await datasets.createEmpty({ name: name || baseName(file.name), columns: materialize({ columns: names, rows: [] }, columnSpecs, options).columns, source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'csv', linked: !!options.linked }, importOptions: Object.assign({}, options) });
+          handle = await datasets.createEmpty({ name: name || baseName(file.name), columns: materialize({ columns: names, rows: [] }, columnSpecs, options).columns, source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'csv', linked: !!options.linked, ...(options.beside ? { beside: true } : {}) }, importOptions: Object.assign({}, options) });
         }
         return withNotes(await datasets.finishImport(handle, { importOptions: Object.assign({}, options, result.meta, leftOut(columnSpecs, names)), streamed: true }), notesOf(parts));
       } catch (err) {

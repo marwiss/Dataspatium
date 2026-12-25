@@ -17,7 +17,7 @@
     const MOST = 500;
     const PARTIES = ['leverantor', 'mottagare'];
     /** How the geometry is told in a matrix: the five aspects of ISO 7817-1, the level and the words. */
-    const GEOMETRY = ['lod', 'detaljering', 'dimensionalitet', 'lage', 'utseende', 'parametrik', 'geometri'];
+    const GEOMETRY = ['standard', 'beteckning', 'lod', 'uppbyggnad', 'detaljering', 'dimensionalitet', 'lage', 'utseende', 'parametrik', 'geometri'];
     const str = (v) => (v === null || v === undefined ? '' : String(v)).trim();
     /** A value on one line of a table, its parts with a semicolon between. @param {any} v */
     const cell = (v) => lit(str(v).split(/\s*\n\s*/).filter(Boolean).join('; ').replace(/\s+/g, ' '));
