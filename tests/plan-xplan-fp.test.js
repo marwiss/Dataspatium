@@ -97,7 +97,7 @@
         const meta = await importer.run(zip, {}, null, null); made.push(meta);
         assert.deepEqual([meta.kind, meta.name, meta.plan.slag, meta.source.format], ['plan', 'FNP Musterstadt', 'oversiktsplan', 'xplan-archive']);
         const files = await D.require('data/dataset-files').list(meta.id);
-        assert.deepEqual(files.map((f) => [f.name, f.kind]), [['Anlagen/Begruendung.pdf', 'bilaga'], ['anlagen/extra.png', 'bilaga'], ['xplan.gml', 'original']]);
+        assert.deepEqual(files.map((f) => [f.name, f.kind]), [['Anlagen/Begruendung.pdf', 'bilaga'], ['anlagen/extra.png', 'bilaga'], ['plan.zip', 'arkiv'], ['xplan.gml', 'original']]);
         const lev = meta.plan.leverans; assert.equal(lev.filer.find((f) => f.namn === 'Anlagen/Begruendung.pdf').typ, 'Begründung');
         assert.deepEqual(lev.varningar.map((w) => w.split(':')[0]).sort(), ['anlagen/fehlt.pdf', 'inner.zip', 'start.exe']);
       }
@@ -194,6 +194,51 @@
       Object.assign(ps.LIMITS, before); const was = (await datasets.list()).length;
       importer.createPlanDataset = async () => { throw new Error('full'); }; await assert.throws(() => xa.importFile(zip)); assert.equal((await datasets.list()).length, was, 'no rasters are left behind');
     } finally { importer.createPlanDataset = real; Object.assign(ps.LIMITS, before); for (const id of ids) await datasets.remove(id); }
+    return 'ok';
+  }, 60000);
+
+  const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
+  const alike = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+
+  test('plan-original: the plan that was read in goes out byte for byte, its file or its archive, named as the original, on every way out (P-2774)', async (assert) => {
+    await D.ensure(['plan', 'import', 'export', 'dela', 'kontrollera']); const importer = D.require('io/import'); const exporter = D.require('io/export'); const scan = D.require('data/share-scan'); const send = D.require('ui/share/cde-send');
+    const datasets = D.require('data/datasets'); const made = [];
+    try {
+      const odd = new File([new Uint8Array([0xef, 0xbb, 0xbf]), PLAN6.replace(/\n/g, '\r\n') + '\r\n<!-- sist -->\r\n'], 'fnp.gml'); // a mark, CRLF and a comment that no writer would make again
+      const zip = await zipOf({ 'xplan.gml': PLAN6, 'Anlagen/Begruendung.pdf': PDF, 'start.exe': new Uint8Array([77, 90]) }, 6);
+      for (const [file, ext] of /** @type {any[]} */ ([[odd, 'gml'], [zip, 'zip']])) {
+        const was = await bytesOf(file); const meta = await importer.run(file, {}, null, null); made.push(meta);
+        const own = exporter.originalFormat(meta); assert.deepEqual([own.id, own.ext, own.key], ['plan-original', ext, 'export.format.plan-original.' + (ext === 'gml' ? 'gml' : 'archive')]);
+        const out = await exporter.exportDataset(meta.id, 'plan-original'); assert.equal(out.filename, 'FNP Musterstadt original.' + ext); assert.ok(alike(await bytesOf(out.blob), was), ext + ': exported unchanged');
+        assert.ok(out.note.includes(file.name), 'what it is told to be: ' + out.note);
+        // The copy that a review makes, with a changed name in the table: the original is still the original.
+        const copy = await scan.exportCopy(meta, 'plan-original', { hash: ['namn'], drop: [], mask: [], side: {}, salt: 's' }); assert.ok(alike(await bytesOf(copy.blob), was), ext + ': in a reviewed copy'); assert.equal(copy.filename, out.filename);
+        const asked = []; const review = D.require('ui/share/review'); const real = review.warn; review.warn = async (ctx, ids) => { asked.push(ids); return asked.length > 1; };
+        try {
+          const ctx = { store: null, services: { exporter }, shell: null }; const go = () => send.fileOf(ctx, meta, { what: 'original' });
+          assert.equal(await go(), null, 'the answer no sends nothing'); const sent = await go(); assert.equal(sent.name, out.filename); assert.ok(alike(await bytesOf(sent), was), ext + ': to a server'); assert.deepEqual(asked, [[meta.id], [meta.id]]);
+        } finally { review.warn = real; }
+        const flow = await D.require('data/flows').STEPS.export.run({ datasetId: meta.id, format: 'original' }); assert.ok(alike(await bytesOf(flow.files[0].blob), was), ext + ': as a step and the command export_dataset');
+      }
+    } finally { for (const d of made) await datasets.remove(d.id); }
+    return 'ok';
+  }, 60000);
+
+  test('plan-original: the archive stays behind when its documents are cleaned or taken away, and one that is too large is told (P-2774)', async (assert) => {
+    await D.ensure(['plan', 'import', 'export', 'kontrollera']); const exporter = D.require('io/export'); const scan = D.require('data/share-scan'); const xa = D.require('io/importers/xplan-archive'); const datasets = D.require('data/datasets'); const { readZip } = D.require('platform/storage/zip');
+    const w = D.require('tests/fixtures/word-file'); const made = []; const before = Object.assign({}, xa.LIMITS); const base = { hash: [], drop: [], mask: [], side: {} };
+    try {
+      const word = await w.marked(); const zip = await zipOf({ 'xplan.gml': PLAN6, 'Anlagen/Begruendung.docx': word }, 6);
+      const meta = await xa.importFile(zip); made.push(meta);
+      const found = await scan.inspect(meta.id, { words: true }); assert.ok(found.parts.some((p) => p.kind === 'words'), 'the Word file is looked into');
+      assert.ok(found.parts.find((p) => p.kind === 'originals').names.includes('plan.zip'), 'the archive is told among the originals');
+      const clean = await scan.exportCopy(meta, 'plan-original', Object.assign({ words: 'clean' }, base)); const inside = await readZip(await bytesOf(clean.blob));
+      const names = (Array.isArray(inside) ? inside.map((e) => e.name) : Object.keys(inside)).sort(); assert.deepEqual(names, ['Anlagen/Begruendung.docx', 'xplan.gml'], 'the files, cleaned, in a new archive: never the uncleaned one'); assert.ok(!alike(await bytesOf(clean.blob), await bytesOf(zip)));
+      assert.ok(!/ original\./.test(clean.filename), 'and it is not called the original: ' + clean.filename);
+      await assert.throws(() => scan.exportCopy(meta, 'plan-original', Object.assign({ originals: true }, base)));
+      xa.LIMITS.file = 100; const large = await xa.importFile(zip); made.push(large); assert.equal(large.source.archive, false); assert.ok(large.plan.leverans.varningar.some((v) => v.startsWith('plan.zip: ')));
+      assert.ok(!(await D.require('data/dataset-files').list(large.id)).some((f) => f.kind === 'arkiv')); assert.equal(exporter.formatsFor(large, {}).find((f) => f.id === 'plan-original').key, 'export.format.plan-original', 'the files in a new ZIP, as before');
+    } finally { Object.assign(xa.LIMITS, before); for (const d of made) await datasets.remove(d.id); }
     return 'ok';
   }, 60000);
 })();

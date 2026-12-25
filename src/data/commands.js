@@ -545,7 +545,7 @@
         S.obj({ document: S.str('template id or name'), dataset: DATASET, format: S.oneOf(['docx', 'pdf', 'html', 'md', 'tex'], 'file format'), group_column: S.strOrNull('column to make one document per value of') }),
         async (a) => ({ documentId: (await item('documents', a.document, 'document')).id, datasetId: (await dataset(a.dataset)).id, format: a.format, groupColumn: a.group_column || '' }));
       fromStep('export', 'export_dataset', 'Writes a dataset as a file.',
-        S.obj({ dataset: DATASET, format: S.oneOf(['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite'], 'file format') }),
+        S.obj({ dataset: DATASET, format: S.oneOf(['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original'], 'file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)') }),
         async (a) => ({ datasetId: (await dataset(a.dataset)).id, format: a.format }));
       define({
         name: 'run_flow', writes: true,

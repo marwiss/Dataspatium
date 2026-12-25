@@ -21,6 +21,8 @@
     const ROLES = ['plankarta', 'underlag', 'textdokument', 'bilaga', 'manifest', 'metadata', 'ovrigt'];
     /** The sorts of files that are originals, as they came: everything but what the app made itself (previews, thumbnails). */
     const ORIGINAL_KINDS = ['original'].concat(ROLES);
+    /** The archive a plan came in, whole, beside the files unpacked from it (io/importers/xplan-archive): only for giving it back as it came. */
+    const ARCHIVE = 'arkiv';
     /** @type {Map<string, Map<string, string>>} dataset id -> (kind/name -> object URL) */
     const urls = new Map();
 
@@ -166,6 +168,6 @@
       }
     }
 
-    return { TABLE, ROLES, ORIGINAL_KINDS, ensureTable, put, list, read, listed, url, tabType, clearUrls, hasTable, writeTable, createDataset };
+    return { TABLE, ROLES, ORIGINAL_KINDS, ARCHIVE, ensureTable, put, list, read, listed, url, tabType, clearUrls, hasTable, writeTable, createDataset };
   });
 })();

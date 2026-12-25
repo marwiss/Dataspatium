@@ -442,4 +442,29 @@
     assert.equal(before.package, 'NO', 'a backup from before the packages keeps the package in effect');
     return 'ok';
   }), 60000);
+
+  /** A German plan as small as they come: its edge and one area. */
+  const GERMAN = () => { const poly = '<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>480000 5524000 480100 5524000 480100 5524100 480000 5524100 480000 5524000</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>';
+    return `<?xml version="1.0" encoding="UTF-8"?><xplan:XPlanAuszug xmlns:xplan="http://www.xplanung.de/xplangml/6/0" xmlns:gml="http://www.opengis.net/gml/3.2" gml:id="a"><gml:featureMember><xplan:BP_Plan gml:id="p"><xplan:name>Am Musterweg</xplan:name><xplan:raeumlicherGeltungsbereich>${poly}</xplan:raeumlicherGeltungsbereich></xplan:BP_Plan></gml:featureMember><gml:featureMember><xplan:BP_BaugebietsTeilFlaeche gml:id="f"><xplan:position>${poly}</xplan:position><xplan:GRZ>0.4</xplan:GRZ></xplan:BP_BaugebietsTeilFlaeche></gml:featureMember></xplan:XPlanAuszug>`; };
+  test('country: nothing German is offered in Sweden or Norway, and a German plan opened there is shown with one line on where its tools are', async (assert) => keeping(async () => {
+    const german = Object.keys(country.SCOPES).filter((k) => country.SCOPES[k] === 'DE'); assert.ok(german.includes('card:germany-check') && german.includes('format:xplanarchive'), 'what is Germany\'s: ' + german.join(', '));
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search); const made = [];
+    try {
+      await country.set('NO'); const shell = await D.require('app').start(root); await D.ensure(['plan', 'import']);
+      const plan = await importer.run(new File([GERMAN()], 'plan.gml'), {}, null, null); made.push(plan.id); assert.ok(plan.kind === 'plan' && plan.plan.land === 'DE', 'read under Norway\'s package');
+      const model = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Huset'); made.push(model.id);
+      await waitFor(() => made.every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'both in the store');
+      for (const code of ['NO', 'SE', 'DE']) {
+        const de = code === 'DE'; await country.set(code); assert.deepEqual(german.filter((k) => country.shows(k)), de ? german : [], code + ': the table');
+        await shell.activate('inhamta'); /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('import.sources.files'))), 8000, 'Filer')).click();
+        const list = await waitFor(() => root.querySelector('.dm-center [data-import-formats]'), 8000, 'the formats'); assert.equal(list.textContent.includes('XPlanArchiv'), de, code + ': in the list of formats'); assert.ok(list.textContent.includes('GeoJSON'), 'the others stand');
+        shell.store.set({ selectedId: model.id }); await shell.activate('kontrollera'); await waitFor(() => root.querySelector('.dm-center [data-check-open="designations"]'), 8000, 'the checks');
+        assert.equal(!!root.querySelector('.dm-center [data-check-open="germany-check"]'), de, code + ': the German check'); assert.ok(!root.querySelector('[data-country-notice="DE"]'), 'and no notice of it');
+        shell.store.set({ selectedId: plan.id }); await shell.activate('bearbeta'); await waitFor(() => root.querySelector('.dm-right [data-plan-about]'), 15000, code + ': the plan shown');
+        const line = root.querySelectorAll('.dm-right [data-plan-country="DE"]'); assert.equal(line.length, de ? 0 : 1, code + ': the one line');
+        if (!de) assert.ok(line[0].textContent.includes(t('country.DE')) && line[0].querySelector('[data-country-change]'), 'names the package and has the way to it');
+      }
+      return 'ok';
+    } finally { for (const id of made) await datasets.remove(id); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
+  }), 90000);
 })();
