@@ -6386,6 +6386,7 @@
     'model.edit.analysis.gather': 'Enden zusammenführen innerhalb (m)',
     'model.edit.analysis.marked': 'Aus Markiertem',
     'model.edit.analysis.made': '{n} Teile erstellt.',
+    'model.edit.analysis.made.one': '{n} Teil erstellt.',
     'model.edit.analysis.left': 'Ausgelassen: {list}.',
     'model.edit.analysis.which': 'Das Modell hat mehrere Gebäude. Zuerst im Inspektor unter „Berechnungsmodell“ oder mit „Neue Struktur“ das Berechnungsmodell erstellen, damit klar ist, für welches es gilt.',
     'model.edit.analysis.upright': 'Der Stab hat keine Länge. Für einen lotrechten Stab eine andere Höhe am Ende angeben.',
