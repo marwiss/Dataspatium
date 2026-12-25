@@ -3,12 +3,13 @@
 /**
  * The guides for whoever tries the app out (P-2721, P-2722): what they call the app's texts is what the app says, their links lead
  * somewhere, and their steps are walked in the app as they are written, by the names read on the screen. An AI is a mock here, and
- * nothing is fetched. The steps that change a model need Python (?python=1).
+ * nothing is fetched. Each walk is made in Swedish and in English. The steps that read shapes or change a model need Python (?python=1).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  const { test } = D.require('tests/harness');
+  const { test, restores } = D.require('tests/harness');
+  restores('ai.lastProvider', 'ai.section');
   const { start, waitFor, wait } = D.require('tests/person');
   const a11y = D.require('tests/a11y');
   const i18n = D.require('ui/i18n');
@@ -46,11 +47,28 @@
 
   // ---- a person who follows a guide ----
   const V = { p: /** @type {any} */ (null), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]) };
-  async function begin() {
-    if (V.p) return V.p;
+  const OWN = i18n.language();
+  /** What the person writes, in the language of the guide. */
+  const WORDS = {
+    sv: { part: 'byggdelsdel', sand: 'Sandbädd', doors: 'Hur många dörrar har modellen, och i vilka våningar står de?', answer: 'Modellen har 5 dörrar', house: 'Guidens hus', brief: 'Ett litet bostadshus i tegel från 1920-talet, sadeltak.', high: 'Hur hög är en våning?', unknown: 'Vet inte', guess: 'Jag antar 2,7 m.' },
+    en: { part: 'element part', sand: 'Sand bedding', doors: 'How many doors does the model have, and on which storeys are they?', answer: 'The model has 5 doors', house: 'The guide\'s house', brief: 'A small brick house from the 1920s, gable roof.', high: 'How high is a storey?', unknown: 'Don\'t know', guess: 'I assume 2.7 m.' },
+  };
+  const LANGS = /** @type {Array<'sv'|'en'>} */ (['sv', 'en']);
+  /** The app started in a language, as after the reload that a choice of language makes. @param {'sv'|'en'} lang */
+  async function begin(lang) {
+    if (V.p && i18n.language() === lang) return V.p;
+    await end();
+    await i18n.loadLanguage(lang); i18n.setLanguage(lang, { persist: false });
     V.before = new Set((await D.require('data/datasets').list('all')).map((/** @type {any} */ d) => d.id));
     V.p = await start();
     return V.p;
+  }
+  async function end() {
+    if (!V.p) return;
+    await V.p.leave(); V.p = null;
+    for (const f of V.undo.splice(0).reverse()) await f();
+    const datasets = D.require('data/datasets');
+    for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
   }
   const PRESSED = 'button, a[href], summary, [role="tab"], [role="treeitem"], [role="menuitem"]';
   const shown = (/** @type {Element} */ el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && a11y.exposed(el); };
@@ -73,8 +91,12 @@
       .catch((/** @type {any} */ err) => { throw new Error(err.message + '; there is: ' + Array.from(new Set(V.p.all((inside ? inside + ' ' : '') + ':is(' + PRESSED + ')').filter(shown).map((/** @type {Element} */ x) => squash(a11y.nameOf(x)).slice(0, 40)))).slice(0, 80).join(' | ')); });
     /** @type {any} */ (el).click(); await wait(80);
   }
-  /** Fråga AI, first in the panel to the right. */
-  const askAi = () => press(t('ai.button'), '.dm-right', 60000);
+  /** Fråga AI, first in the panel to the right, opened: it stays open for the next time once it has been. */
+  async function askAi() {
+    await pane('right'); await waitFor(() => named(t('ai.button'), '.dm-right'), 60000, 'Fråga AI');
+    for (let i = 0; i < 2 && !aiPanel(); i++) { await press(t('ai.button'), '.dm-right', 60000); await waitFor(aiPanel, 3000, 'the panel').catch(() => null); }
+  }
+  const aiPanel = () => V.p.see('[data-ai-panel]');
   /** A field of the app by its label. @param {string} label */
   const field = (label) => V.p.all('dm-input, dm-select, dm-switch').reverse().find((/** @type {any} */ x) => shown(x) && squash(x.getAttribute('label') || x.label || x.getAttribute('aria-label')) === label) || null;
   /** @param {string} label @param {string} value the text of a choice, or what is written */
@@ -99,9 +121,9 @@
   const python = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
   const HOUSE = '[data-example="bjorreds-vangar-hus"]'; const FZK = '[data-sample-model="ac20-fzk-haus"]';
 
-  test('guides: Är IFC-klasserna rätt?, from the check to a class changed by hand', async (assert) => {
+  for (const lang of LANGS) test(`guides: Är IFC-klasserna rätt? in ${lang}, from the checks to a class changed by hand`, async (assert) => {
     if (!python()) return 'skipped: needs Python (?python=1)';
-    const p = await begin();
+    const p = await begin(lang); const w = WORDS[lang];
     const house = await example(t('examples.title'), HOUSE);
     const { rowsOf } = D.require('data/model');
     const proxies = async () => (await rowsOf(house.id, "select namn from data where typ = 'IfcBuildingElementProxy' order by namn")).map((/** @type {any} */ r) => r.namn);
@@ -112,6 +134,20 @@
     await waitFor(() => p.see('[data-classes-summary], [data-classes-error]'), 400000, 'the report');
     say('the card: ' + squash(p.see('[data-card="classes"]').textContent));
     assert.equal(p.see('[data-classes-check="proxies"]').getAttribute('data-classes-count'), '3');
+    // The check that reads the shapes: what it finds is a suspicion, and nothing is changed by looking.
+    await press(t('suspects.title'), '', 30000);
+    await press(t('suspects.run'), '', 30000);
+    await waitFor(() => p.see('[data-suspects-summary], [data-suspects-error]'), 400000, 'the suspected classes');
+    const suspects = p.see('[data-card="suspects"]'); say('suspected: ' + squash(suspects.textContent));
+    assert.ok(!p.see('[data-suspects-error]'), 'the shapes were read');
+    say('suspected, by check: ' + Array.from(suspects.querySelectorAll('[data-suspects-check]'), (/** @type {any} */ x) => x.getAttribute('data-suspects-check') + ' ' + x.getAttribute('data-suspects-count')).join(', '));
+    const tick = suspects.querySelector('[data-suspects-row]');
+    if (tick) {
+      tick.closest('dm-collapsible').querySelector('summary').click(); tick.click();
+      await waitFor(() => { const b = named(t('importcheck.take')); return b && !b.disabled; }, 5000, 'the ticked proposal ready for the changes');
+      tick.click();
+    }
+    assert.equal((await proxies()).length, 3, 'nothing changed by itself');
     await p.mode('rita');
     await pane('left');
     const section = await waitFor(() => p.see('.dm-left dm-collapsible[data-pane-section="structure"]'), 60000, 'Struktur');
@@ -121,12 +157,12 @@
     const row = await waitFor(() => p.all('[data-model-structure-tree] [role="treeitem"]').find((/** @type {any} */ x) => /sand bedding/.test(x.textContent)), 15000, 'the element in the tree');
     row.click();
     await press(t('element.edit.open'), '.dm-right', 30000);
-    await fill(t('element.edit.ifcclass.search'), 'byggdelsdel');
+    await fill(t('element.edit.ifcclass.search'), w.part);
     const to = await waitFor(() => { const x = field(t('element.edit.ifcclass.to')); return x && x.options.some((/** @type {any} */ o) => o.value === 'IfcBuildingElementPart') ? x : null; }, 120000, 'the classes found');
-    say('classes for byggdelsdel: ' + to.options.map((/** @type {any} */ o) => o.label).join(' | '));
+    say(`classes for ${w.part}: ` + to.options.map((/** @type {any} */ o) => o.label).join(' | '));
     await fill(t('element.edit.ifcclass.to'), 'IfcBuildingElementPart').catch((/** @type {any} */ err) => { throw new Error(err.message + ' ' + squash(p.see('.dm-right').textContent).slice(0, 600)); });
     say('the form: ' + squash(p.see('.dm-right').textContent).slice(0, 700));
-    await fill(t('element.edit.ifcclass.predefined'), 'USERDEFINED'); await fill(t('element.edit.ifcclass.objecttype'), 'Sandbädd');
+    await fill(t('element.edit.ifcclass.predefined'), 'USERDEFINED'); await fill(t('element.edit.ifcclass.objecttype'), w.sand);
     await press(t('element.edit.add'), '.dm-right');
     await press(t('ai.change.preview'), '.dm-right', 30000);
     await waitFor(() => p.see('[data-ai-report], [data-changes-error]') && !named(t('ai.change.preview'), '.dm-right [loading]'), 400000, 'the preview');
@@ -152,8 +188,8 @@
     D.require('platform/consent').setAsker(async (/** @type {string} */ purpose) => { V.p.asked.push(purpose); return { allow: purpose === 'ai', remember: false }; });
   }
 
-  test('guides: Fråga modellen med AI, from the example model to the answer\'s elements marked', async (assert) => {
-    const p = await begin();
+  for (const lang of LANGS) test(`guides: Fråga modellen med AI in ${lang}, from the example model to the answer's elements marked`, async (assert) => {
+    const p = await begin(lang); const w = WORDS[lang];
     const ds = await example(t('samples.title'), FZK);
     await p.mode('bearbeta');
     await askAi();
@@ -171,12 +207,12 @@
     const count = async (/** @type {string} */ typ) => Number((await D.require('data/model').rowsOf(ds.id, `select count(*) as n from data where typ = '${typ}'`))[0].n);
     assert.deepEqual([doors.length, await count('IfcWindow'), await count('IfcSpace')], [5, 11, 7], 'the answers the guide gives');
     await mocked([{ id: 'm1', content: [{ type: 'tool_use', id: 'u1', name: 'query_elements', input: { ifc_class: 'IfcDoor' } }], stop_reason: 'tool_use', usage: { input_tokens: 80, output_tokens: 30 } },
-      words(`Modellen har 5 dörrar: ${doors.map((/** @type {number} */ x) => '#' + x).join(', ')}.`)]);
+      words(`${w.answer}: ${doors.map((/** @type {number} */ x) => '#' + x).join(', ')}.`)]);
     // The provider is added: the panel opened anew knows it.
-    await askAi(); await wait(200); if (!p.see('[data-ai-panel]')) await askAi();
+    await press(t('ai.button'), '.dm-right', 60000); await wait(200); await askAi();
     await pane('right');
     await waitFor(() => p.see('[data-ai-panel] [data-ai-run], [data-ai-panel] dm-button') && field(t('ai.mode')), 10000, 'the provider in the panel');
-    await fill(t('ai.question'), 'Hur många dörrar har modellen, och i vilka våningar står de?');
+    await fill(t('ai.question'), w.doors);
     await press(t('ai.ask'), '[data-ai-panel]');
     await waitFor(() => p.see('[data-ai-answer], [data-ai-error]'), 20000, 'the answer');
     say('the panel, answered: ' + squash(p.see('[data-ai-panel]').textContent));
@@ -186,12 +222,12 @@
     return 'ok';
   }, 180000);
 
-  test('guides: Modell ur ofullständigt underlag, from the brief to the AI\'s question', async (assert) => {
-    const p = await begin();
+  for (const lang of LANGS) test(`guides: Modell ur ofullständigt underlag in ${lang}, from the brief to the AI's question`, async (assert) => {
+    const p = await begin(lang); const w = WORDS[lang];
     if (!(await D.require('ai/providers').list()).some((/** @type {any} */ x) => x.id === 'guides-mock')) await mocked([]);
     await p.mode('inhamta');
     await press(t('import.sources.newmodel'), '.dm-left');
-    await fill(t('newmodel.name'), 'Guidens hus'); await fill(t('newmodel.brief'), 'Ett litet bostadshus i tegel från 1920-talet, sadeltak.');
+    await fill(t('newmodel.name'), w.house); await fill(t('newmodel.brief'), w.brief);
     say('the form: ' + V.p.all('.dm-center :is(dm-input, dm-select, dm-switch, dm-button)').filter(shown).map((/** @type {any} */ x) => x.getAttribute('label') || squash(x.textContent)).join(' | '));
     await press(t('newmodel.create'));
     await press(t('newmodel.build'), '', 60000);
@@ -199,10 +235,10 @@
     say('the panel: ' + p.all('[data-ai-panel] :is(dm-input, dm-select, dm-switch, dm-button)').filter(shown).map((/** @type {any} */ x) => x.getAttribute('label') || x.label || squash(x.textContent)).join(' | '));
     await fill(t('ai.build.form.storeys'), '2'); await fill(t('ai.build.form.length'), '9'); await fill(t('ai.build.form.width'), '7');
     await fill(t('ai.build.purpose'), t('ai.build.purpose.volume')); await fill(t('ai.build.stage'), t('ai.build.stage.existing'));
-    world.script = [{ id: 'm1', content: [{ type: 'tool_use', id: 'u1', name: 'ask_person', input: { question: 'Hur hög är en våning?', options: [{ label: '2,7 m', description: null }, { label: 'Vet inte', description: null }], allow_free: true } }], stop_reason: 'tool_use', usage: { input_tokens: 80, output_tokens: 30 } }, words('Jag antar 2,7 m.')];
+    world.script = [{ id: 'm1', content: [{ type: 'tool_use', id: 'u1', name: 'ask_person', input: { question: w.high, options: [{ label: '2,7 m', description: null }, { label: w.unknown, description: null }], allow_free: true } }], stop_reason: 'tool_use', usage: { input_tokens: 80, output_tokens: 30 } }, words(w.guess)];
     world.bodies = [];
     await press(t('ai.build.run'), '[data-ai-panel]');
-    await waitFor(() => /Hur hög är en våning/.test(p.see('[data-ai-panel]').textContent), 20000, 'the question');
+    await waitFor(() => p.see('[data-ai-panel]').textContent.includes(w.high), 20000, 'the question');
     say('the question: ' + squash(p.see('[data-ai-panel]').textContent).slice(0, 500));
     const first = JSON.parse(world.bodies[0]); say('the brief sent: ' + squash(JSON.stringify(first.messages[0].content)));
     assert.ok(/1920/.test(world.bodies[0]) && /9/.test(world.bodies[0]), 'what was written and filled in goes along');
@@ -210,10 +246,7 @@
   }, 180000);
 
   test('guides: cleanup', async () => {
-    if (V.p) await V.p.leave();
-    for (const f of V.undo.reverse()) await f();
-    const datasets = D.require('data/datasets');
-    for (const d of await datasets.list('all')) if (V.p && !V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
+    await end(); i18n.setLanguage(OWN, { persist: false });
     return 'ok';
   });
 })();
