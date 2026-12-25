@@ -891,8 +891,10 @@
       const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'the map'));
       const width = canvas.getBoundingClientRect().width;
       assert.ok(Math.abs(width - /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width) < 1, `the layer is as wide on screen as its map: ${width}`);
-      const painted = () => { const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; for (let i = 3; i < data.length; i += 4) if (data[i]) return true; return false; };
-      await waitFor(painted, 3000, 'painted points');
+      // The canvas that is in the page now: the map may be drawn anew while it is waited for.
+      const inPage = () => /** @type {HTMLCanvasElement|null} */ (root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'));
+      const painted = () => { const c = inPage(); if (!c || !c.width || !c.height) return false; const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < data.length; i += 4) if (data[i]) return true; return false; };
+      await waitFor(painted, 3000, 'painted points').catch((err) => { const c = inPage(); throw new Error(`${err.message}: ${c === canvas ? 'the first canvas' : c ? 'another canvas' : 'no canvas'}, ${c ? c.width + ' x ' + c.height : ''}, in the page ${canvas.isConnected}, ${document.visibilityState}`); });
     });
     return 'ok';
   }, 30000);
