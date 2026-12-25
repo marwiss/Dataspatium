@@ -14,7 +14,7 @@
   const bytesOf = (text) => new TextEncoder().encode(text);
 
   /** Two outer doors of one type in a wall with layers, each with a leaf that has three hinges alike and a lock with a cylinder; a third lock lies loose. Made up. */
-  function doors() {
+  function doors(more = false) {
     const f = D.require('tests/fixtures/small-ifc').start({ storeys: ['Plan 1', 'Plan 2'], name: 'dorrar.ifc' }); const { add, G, list, place, box } = f; const ids = /** @type {Record<string, number>} */ ({});
     const part = (key, cls, name, at, form, end) => (ids[key] = add(`${cls}('${G()}',$,'${name}',$,$,#${place(...at)},${form ? '#' + box(...form) : '$'},$${end})`));
     const typed = (type, list1) => add(`IFCRELDEFINESBYTYPE('${G()}',$,$,$,${list(list1)},#${type})`);
@@ -33,7 +33,15 @@
     ids.wallType = add(`IFCWALLTYPE('${G()}',$,'YV 300',$,$,$,$,$,$,.STANDARD.)`); typed(ids.wallType, [ids.wall]);
     const layer = (name, d) => add(`IFCMATERIALLAYER(#${add(`IFCMATERIAL('${name}',$,$)`)},${d.toFixed(3)},$,$,$,$,$)`);
     add(`IFCRELASSOCIATESMATERIAL('${G()}',$,$,$,(#${ids.wallType}),#${add(`IFCMATERIALLAYERSET(${list([layer('Tegel', 0.12), layer('Mineralull', 0.15), layer('Gips', 0.03)])},'YV 300',$)`)})`);
-    f.contain(f.storeys[0], [ids.door1, ids.door2, ids.wall, ids.slab, ids.loose]);
+    if (more) {
+      // Three types that nothing is of: one with a shape, one with layers and one with neither; and a wall turned thirty degrees.
+      const body = box(0.6, 0.02, 0.6); const rep = add(`IFCREPRESENTATIONMAP(#${add('IFCAXIS2PLACEMENT3D(#' + add('IFCCARTESIANPOINT((0.,0.,0.))') + ',$,$)')},#${/#(\d+)/.exec(/IFCPRODUCTDEFINITIONSHAPE\(\$,\$,\((#\d+)/.exec(f.text().split('\n').find((l) => l.startsWith(`#${body}=`)) || '')[1])[1]})`);
+      ids.signType = add(`IFCSIGNTYPE('${G()}',$,'Skylt P',$,$,$,(#${rep}),$,$,.PICTORAL.)`); ids.innerType = add(`IFCWALLTYPE('${G()}',$,'IV 100',$,$,$,$,$,$,.STANDARD.)`); ids.bareType = add(`IFCDOORTYPE('${G()}',$,'Tom typ',$,$,$,$,$,$,.DOOR.,.SINGLE_SWING_LEFT.,$,$)`);
+      add(`IFCRELASSOCIATESMATERIAL('${G()}',$,$,$,(#${ids.innerType}),#${add(`IFCMATERIALLAYERSET(${list([layer('Skiva', 0.013), layer('Regel', 0.07)])},'IV 100',$)`)})`);
+      const at = add(`IFCLOCALPLACEMENT($,#${add(`IFCAXIS2PLACEMENT3D(#${add('IFCCARTESIANPOINT((2.,8.,0.))')},#${add('IFCDIRECTION((0.,0.,1.))')},#${add('IFCDIRECTION((0.866025404,0.5,0.))')})`)})`);
+      ids.turned = add(`IFCWALL('${G()}',$,'Sned vägg',$,$,#${at},#${box(4, 0.2, 2.5)},$,.STANDARD.)`);
+    }
+    f.contain(f.storeys[0], [ids.door1, ids.door2, ids.wall, ids.slab, ids.loose].concat(more ? [ids.turned] : []));
     return { text: f.text(), ids };
   }
 
@@ -59,6 +67,34 @@
     assert.deepEqual((await read(ids.wall)).layerRows, [{ name: 'Tegel', thickness: 0.12 }, { name: 'Mineralull', thickness: 0.15 }, { name: 'Gips', thickness: 0.03 }]);
     assert.equal((await read(ids.slab)).layerRows, null, 'none without a set');
   }, 30000);
+
+  test('object-view in Rita: a type nothing is of is shown by itself, and an object in its own placement', async (assert) => {
+    await ai();
+    const datasets = D.require('data/datasets'); const { t } = D.require('ui/base'); const { text, ids } = doors(true); let id = /** @type {string|null} */ (null); const root = document.createElement('div');
+    const p = D.require('data/object-parts'); const ix = p.indexOf(await D.require('data/ifc-step').structures(bytesOf(text)));
+    assert.deepEqual(p.typesOf(ix).flatMap((c) => c.types.filter((x) => !x.count).map((x) => x.name)).sort(), ['IV 100', 'Skylt P', 'Tom typ']); assert.equal(p.occurrenceOf(ix, ids.signType), null);
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root); const q = (sel) => /** @type {any} */ (root.querySelector(sel));
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); const ds = await D.require('io/import').run(new File([text], 'typer.ifc'), { format: 'model' }, null, 'Typerna'); id = ds.id;
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === id), 5000, 'in the store'); shell.store.set({ openElement: { datasetId: id, id: ids.turned, ids: [ids.turned] } }); shell.activate('rita');
+      const canvas = await waitFor(() => q('[data-model-frame] .dm-model-host canvas'), 60000, 'the model drawn'); const press = (sel) => q(sel + ' button').click();
+      (await waitFor(() => q('[data-model-open-object]'), 30000, 'Öppna för sig')).querySelector('button').click();
+      await waitFor(() => canvas.getAttribute('data-model-own-placement') === '2 8 0 30', 20000, 'the wall in its own placement');
+      assert.equal(document.querySelectorAll('[data-gap-mark]').length, 0, 'nothing measured to what is away');
+      press('[data-object-flat="true"]'); await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m.getAttribute('data-storey-rotation') === '30'; }, 30000, 'level in plan'); press('[data-object-flat="false"]'); await waitFor(() => !q('[data-model-frame] .dm-model-host').hidden, 10000, '3D');
+      const open = async (/** @type {number} */ type, /** @type {string} */ cls) => {
+        if (!q(`.dm-left [data-object-open-type="${type}"]`)) { const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-left [data-object-types] [data-tree-row]')).find((x) => x.textContent.includes(cls)), 10000, cls); /** @type {any} */ (row.querySelector('[data-part="main"]') || row).click(); }
+        const row = await waitFor(() => q(`.dm-left [data-object-open-type="${type}"]`), 5000, 'the type'); (row.querySelector('[data-part="main"]') || row).click(); await waitFor(() => q(`[data-object-shown-type="${type}"]`), 10000, 'its line');
+      };
+      await open(ids.signType, 'IfcSignType'); await waitFor(() => q(`[data-object-type-shown="${ids.signType}"] canvas`), 30000, 'its shape').catch((err) => { const m = q('[data-object-type-view]'); throw new Error(err.message + ': ' + (m ? m.outerHTML.replace(/"/g, '').slice(0, 500) : 'no view')); }); assert.equal(canvas.getAttribute('data-model-shown'), '0', 'nothing of the model'); assert.ok(!canvas.hasAttribute('data-model-own-placement'));
+      assert.equal(q('.dm-right [data-object-used-type]').textContent, t('object.type.unused.long', { name: 'Skylt P' })); assert.ok(q('[data-object-unused]'));
+      await open(ids.innerType, 'IfcWallType'); await waitFor(() => q(`[data-object-type-shown="${ids.innerType}"]`), 30000, 'a sample of its layers'); await waitFor(() => root.querySelectorAll('.dm-left [data-object-layer]').length === 2, 10000, 'and the layers');
+      await open(ids.bareType, 'IfcDoorType'); await waitFor(() => (q('[data-object-type-said]') || {}).textContent === t('object.type.noshape'), 30000, 'said when there is nothing to show');
+      // From a type with none to one with an occurrence, and back to the model.
+      await open(ids.signType, 'IfcSignType'); press('[data-object-up]'); await waitFor(() => canvas.getAttribute('data-model-shown') === 'all' && !q('[data-object-type-view]'), 10000, 'the model again');
+    } finally { root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
+  }, 180000);
 
   test('object-view in Rita: a door by itself, into its lock and out, in plan, a type, and back to the model', async (assert) => {
     await ai();

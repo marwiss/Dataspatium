@@ -136,8 +136,10 @@
     // The frame: units, contexts and the project.
     var origin = add('IFCCARTESIANPOINT((0.,0.,0.))');
     var metre = add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)');
-    var units = add('IFCUNITASSIGNMENT(' + list([metre, add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)'), add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)'),
-      add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)'), add('IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)'), add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)')]) + ')');
+    var second = add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)');
+    var speed = add('IFCDERIVEDUNIT(' + list([add('IFCDERIVEDUNITELEMENT(' + metre + ',1)'), add('IFCDERIVEDUNITELEMENT(' + second + ',-1)')]) + ',.LINEARVELOCITYUNIT.,$,$)');
+    var units = add('IFCUNITASSIGNMENT(' + list([metre, second, speed, add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)'), add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)'),
+      add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)'), add('IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)')]) + ')');
     // True north beside the map position, which gives the map's (F662 a, P-1508): degrees clockwise from +Y, from the main thread; none when it cannot be said.
     var north = typeof info.trueNorth === 'number' && isFinite(info.trueNorth) ? info.trueNorth * Math.PI / 180 : null;
     var context = add("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05," + add('IFCAXIS2PLACEMENT3D(' + origin + ',$,$)') + ',' + (north === null ? '$' : add('IFCDIRECTION((' + num(Math.sin(north)) + ',' + num(Math.cos(north)) + '))')) + ')');

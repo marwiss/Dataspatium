@@ -50,8 +50,8 @@ qarasaasianni nammineq pisarput, appillu internetti atortinnagu aperisarpoq.
 
 1. ZIP-fili **aajuk**, *Assets* ataani, [saqqummersitami kingullermi](https://github.com/marwiss/Dataspatium/releases/latest), anisillugulu (*pak ud*).
 2. `index.html` **ammaruk** Edgemi, Chromemi Firefoximiluunniit, oqaatsillu toqqakkit. **Grundkursus** minutsit qulit missaanni sivisussuseqarpoq.
-3. **Paasissutissat aakkit** *Hent*-imi: fili iliuk, *Næste* aamma *Importér* tuukkit, imaluunniit *Example data* toqqaruk.
-4. **Nangigit**: *Håndter*, *Søg*, *Draw*, *Bearbejd*, *Kontrollér*, *Analysér*, *Visualisér*, *Eksportér* aamma *Del*.
+3. **Paasissutissat aakkit** *Hent*-imi: fili iliuk, *Næste* aamma *Importér* tuukkit, imaluunniit *Eksempeldata* toqqaruk.
+4. **Nangigit**: *Håndter*, *Søg*, *Tegn*, *Bearbejd*, *Kontrollér*, *Analysér*, *Visualisér*, *Eksportér* aamma *Del*.
 
 Suliatit browserimi toqqortarineqarput. *Håndter > Arbejdsområde* iluani sillimmatitut assiliisarit. **F1** ikiuisarpoq.
 

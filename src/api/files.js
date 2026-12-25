@@ -117,7 +117,7 @@
       const chosen = list.slice(0, MAX_FILES);
       const result = { datasets: [], saved: 0, errors: [] };
       const reading = readingOf(connector, options);
-      const rasters = [];
+      const rasters = []; const few = datasets.fewOpen();
       for (let i = 0; i < chosen.length; i++) {
         if (options.signal && options.signal.aborted) break;
         const item = chosen[i];
@@ -130,7 +130,9 @@
             else result.datasets.push(...(await importOne(part, item.url, connector, item.terms)));
           }
         } catch (err) { result.errors.push(`${item.name}: ${(err && err.message) || err}`); }
+        await few.trim();
       }
+      few.stop();
       await importRasters(rasters, connector, result);
       return result;
     }

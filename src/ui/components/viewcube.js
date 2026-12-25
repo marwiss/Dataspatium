@@ -7,6 +7,7 @@
  * matrixWorldInverse (column-major, as three.js keeps it) turns the cube so that its faces point where the model's do.
  * A face seen aslant is narrower than a finger. On narrow windows and for a finger the stage therefore takes the presses beside the
  * cube too, as far out as the turned cube reaches, and gives each to the nearest face that shows.
+ * A face that the keyboard's focus stops at is turned to the eye while it has the focus, for half of them are on the cube's far side.
  *
  * <dm-viewcube></dm-viewcube>
  */
@@ -77,6 +78,8 @@
           const face = h('button', { type: 'button', class: 'dm-viewcube-face', 'data-view': name, 'aria-label': t('model.view.' + name + '.hint'), 'data-tip': t('model.view.' + name + '.hint'), text: t('model.view.' + name) });
           face.style.transform = transform;
           face.addEventListener('click', () => this.go(name));
+          face.addEventListener('focus', () => { if (face.matches(':focus-visible')) this.showFace(transform); });
+          face.addEventListener('blur', () => this.showFace(''));
           this.cube.appendChild(face);
         }
         const iso = h('button', { type: 'button', class: 'dm-viewcube-iso', 'data-view': 'iso', 'aria-label': t('model.view.iso.hint'), 'data-tip': t('model.view.iso.hint') }, icons.icon('box'));
@@ -85,7 +88,7 @@
         stage.addEventListener('click', (ev) => { if (ev.target === stage) this.go(this.faceNear(ev.clientX, ev.clientY)); });
         this.appendChild(stage);
         this.appendChild(iso);
-        if (this.pending) { this.cube.style.transform = this.pending; this.pending = ''; }
+        this.draw();
       }
       /** The face a press beside the cube is for. @param {number} clientX @param {number} clientY @returns {string} */
       faceNear(clientX, clientY) {
@@ -96,9 +99,18 @@
       go(view) { this.dispatchEvent(new CustomEvent('dm-view', { detail: { view }, bubbles: true })); }
       /** @param {ArrayLike<number>} e the camera's matrixWorldInverse elements */
       set orientation(e) {
-        const css = cssOf(e);
         this.turned = Array.from(e);
-        if (this.cube) this.cube.style.transform = css; else this.pending = css;
+        this.draw();
+      }
+      /** Turn a face to the eye while the keyboard stands on it. @param {string} transform the face's own, empty for the camera's turn */
+      showFace(transform) {
+        const [, axis, angle] = /(rotate[XY])\((-?\d+)deg\)/.exec(transform) || [];
+        this.held = transform ? (axis ? `${axis}(${-Number(angle)}deg)` : 'none') : '';
+        this.draw();
+      }
+      /** The cube as it is to stand: a held face, or the camera's turn. */
+      draw() {
+        if (this.cube) this.cube.style.transform = this.held || (this.turned ? cssOf(this.turned) : '');
       }
     }
     define('dm-viewcube', DmViewcube);

@@ -12,7 +12,7 @@
   D.define('ui/bearbeta/layer-parts-tool', ['ui/base', 'ui/basic', 'data/layer-parts', 'ai/model-ops'], (base, basic, layerParts, catalogue) => {
     const { t, h, i18n } = base;
     const NEWER = { layerparts: 'layers_to_parts' };
-    const ICONS = { layerparts: 'layers' };
+    const ICONS = { layerparts: 'stud-wall' };
     const WALL = /^IfcWall/; /** Walls read at a time. */ const READ = 200;
     const CATEGORIES = (catalogue.ENUMS && catalogue.ENUMS.material_categories) || ['wood', 'steel'];
     const is = (/** @type {string} */ name) => Object.prototype.hasOwnProperty.call(NEWER, name);

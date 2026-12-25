@@ -235,6 +235,21 @@
     });
   }, 45000);
 
+  test('import: of many datasets brought in at once only the last few stay open, and each can be read (P-2671)', async (assert) => {
+    const mine = await datasets.create({ name: 'öppen sedan förut', columns: [{ name: 'x', type: 'integer' }], rows: [[7]] }); created.push(mine.id); assert.ok(datasets.isOpen(mine.id));
+    const files = Array.from({ length: 13 }, (_, i) => csvFile(`x\n${i}\n`, `tal${i}.csv`)); const results = await importer.runSorted(files.map((f) => ({ importer: 'csv', collection: false, files: [f] })));
+    const ids = results.map((r) => r.meta.id); created.push(...ids); assert.deepEqual(ids.map((id) => datasets.isOpen(id)), ids.map((_, i) => i >= 5), 'the last eight'); assert.ok(datasets.isOpen(mine.id), 'and what was open before');
+    for (const [i, id] of ids.entries()) assert.equal(Number(Object.values((await datasets.allRows(id))[0]).pop()), i);
+    // The same through the object panel, where each gets its folder, and out of a package.
+    for (const id of ids) datasets.close(id);
+    const got = await D.require('ui/datasets/file-drop').bring({}, files, { folder: 'Mätning' }); created.push(...got.ids); assert.equal(got.ids.length, 13); assert.equal(got.ids.filter((id) => datasets.isOpen(id)).length, 8);
+    for (const id of got.ids) assert.equal((await datasets.get(id)).folder, 'Mätning');
+    const entries = /** @type {Record<string, Uint8Array>} */ ({}); for (const id of ids.slice(0, 10)) { entries[`datasets/${id}.sqlite`] = new Uint8Array(await datasets.exportBytes(id)); datasets.close(id); await datasets.remove(id); }
+    for (const id of got.ids) datasets.close(id);
+    const back = await D.require('data/workspace').restoreEntries(entries, { received: { name: 'Paket' } }); assert.equal(back.imported.length, 10, back.skipped.join('; ')); assert.equal(back.imported.filter((m) => datasets.isOpen(m.id)).length, 8);
+    for (const m of back.imported) { if (!ids.includes(m.id)) created.push(m.id); assert.ok(JSON.stringify(await datasets.log(m.id)).includes('Paket'), 'what was noted in one that was let go is kept'); }
+  }, 60000);
+
   test('import wizard: a mixed choice is sorted, a folder can be dropped, and one failure does not stop the rest', async (assert) => {
     const pics = [await photo('a.jpg'), await photo('b.jpg')];
     const sorted = await importer.sortFiles([csvFile('x\n1\n', 'tal.csv'), pics[0], new File(['# R\n\nText\n'], 'text.md', { type: 'text/markdown' }), pics[1], new File(['x'], 'Thumbs.db'), new File([new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00])], 'program.exe')]);

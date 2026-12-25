@@ -13,6 +13,8 @@
   const { t, formatNumber } = D.require('ui/i18n');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
+    ["IFC2X3 has no relationship that says that #20 'Stomme' lies within #12 'V1', so the wall's net volume counts the frame too", 'frame.counted', { frame: "#20 'Stomme'", wall: "#12 'V1'" }],
+    ["#13 'V1 (2)' is not under the cost item 'Målning', which would count NetSideArea twice; the item stays on the first piece, and assign_cost puts the others under it", 'cost.pieces', { elements: "#13 'V1 (2)'", name: 'Målning', quantity: 'NetSideArea' }],
     ["the volume of #12 'V1' could not be counted: the faces that IfcOpenShell makes of its body do not close", 'volume.open', { element: "#12 'V1'" }],
     ["#9 'Lager' was drawn anew under a surface of 36 m² seen from above", 'layer.drawn', { element: "#9 'Lager'", area: 36 }],
     ["walls #12 'V1' and new-1 'V2' were joined as drawn: their faces do not meet where their ends do", 'joint.faces', { a: "#12 'V1'", b: "new-1 'V2'" }],

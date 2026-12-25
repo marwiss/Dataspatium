@@ -89,8 +89,9 @@
       return out;
     }
 
-    /** @param {any} f the file @param {{id: number, holder: number}} [one] all faces of one element, with their numbers, instead of what has a look of its own */
-    function surfacesOf(f, one) {
+    /** @param {any} f the file @param {{id: number, holder: number}} [one] all faces of one element, with their numbers, instead of what has a look of its own
+     * @param {number[]} [apart] a body in one colour, by a map alone, is told in `whole` ([element, colour]) without its faces, but for these elements */
+    function surfacesOf(f, one, apart) {
       var by = {};
       var WANTED = { IFCINDEXEDTRIANGLETEXTUREMAP: 1, IFCINDEXEDPOLYGONALTEXTUREMAP: 1, IFCTEXTURECOORDINATEGENERATOR: 1, IFCANNOTATIONSURFACE: 1, IFCINDEXEDCOLOURMAP: 1, IFCSTYLEDITEM: 1, IFCSHAPEREPRESENTATION: 1, IFCFACETEDBREP: 1, IFCFACEBASEDSURFACEMODEL: 1, IFCSHELLBASEDSURFACEMODEL: 1 };
       f.typeNames.forEach(function (n) { if (WANTED[n]) by[n] = []; });
@@ -104,6 +105,8 @@
       var looks = []; var pictures = []; var pictureOf = {}; var unread = 0;
       /** Per item with something of its own: its faces as {p: loops of corners, uv, look}, in the item's coordinates and units. */
       var faces = new Map();
+      /** Items that a map gives one colour and no style says otherwise: {color, all: their faces, made when asked for}. */
+      var single = new Map(); var whole = []; var wanted = new Set(apart || []);
 
       var point = function (id) { var c = args(id)[0]; return Array.isArray(c) ? [num(c[0], 0), num(c[1], 0), num(c[2], 0)] : null; };
       /** A B-rep face's loops of corners. */
@@ -188,8 +191,13 @@
         var a = argsOf(f, j); var item = ref(a[0]); var colours = args(ref(a[2]))[0]; var alpha = Math.min(1, Math.max(0, num(a[1], 1)));
         // Some programs write a map with one colour, the item's own, on every body: the engine has drawn it so already. Laid once more
         // face by face a house of 80 MB took ten minutes to be shown (P-2457).
-        var no = a[3]; var own = ownColor.get(item); var only = own && Array.isArray(colours) && Array.isArray(no) && no.length && no.every(function (x) { return x === no[0]; }) ? colours[no[0] - 1] : null;
-        if (only && own.every(function (v, k) { return Math.abs(v - (k < 3 ? num(only[k], 0.8) : alpha)) < 0.002; })) return;
+        var no = a[3]; var own = ownColor.get(item); var only = Array.isArray(colours) && Array.isArray(no) && no.length && no.every(function (x) { return x === no[0]; }) ? colours[no[0] - 1] : null;
+        if (own && only && own.every(function (v, k) { return Math.abs(v - (k < 3 ? num(only[k], 0.8) : alpha)) < 0.002; })) return;
+        if (apart && only && !own) {
+          var look = looks.push({ color: [num(only[0], 0.8), num(only[1], 0.8), num(only[2], 0.8), alpha] }) - 1; var kept = null;
+          single.set(item, { color: looks[look].color, all: function () { var s = kept ? null : faceSet(item); return kept || (kept = (s ? s.faces : []).filter(Boolean).map(function (p) { return { p: p, look: look }; })); } });
+          return;
+        }
         var set = faceSet(item);
         if (!set || !Array.isArray(colours) || !Array.isArray(a[3])) { unread++; return; }
         var first = looks.length;
@@ -285,7 +293,7 @@
       }
       // A generator names a way (COORD) without saying which axes or what unit it counts in, so its picture is not laid.
       unread += (by.IFCTEXTURECOORDINATEGENERATOR || []).length;
-      if (!faces.size) return { elements: [], looks: [], pictures: [], unread: unread };
+      if (!faces.size && !single.size) return { elements: [], looks: [], pictures: [], unread: unread, whole: whole };
 
       // Where each item is shown: the representations it is in, straight or as a shared shape, and the elements they belong to.
       var repOf = new Map(); var maps = new Map();
@@ -295,7 +303,7 @@
         if (repOf.has(id)) return repOf.get(id);
         var out = []; repOf.set(id, out);
         refs(args(id)[3]).forEach(function (item) {
-          if (faces.has(item)) { out.push({ item: item, m: SAME }); return; }
+          if (faces.has(item) || single.has(item)) { out.push({ item: item, m: SAME }); return; }
           if (type(item) !== 'IFCMAPPEDITEM' || depth > 8) return;
           var a = args(item); var src = ref(a[0]); if (!maps.has(src)) maps.set(src, itemsOf(ref(args(src)[1]), depth + 1));
           if (!maps.get(src).length) return;
@@ -334,7 +342,9 @@
           shapes.get(shape).forEach(function (r) {
             repOf.get(r).forEach(function (x) {
               // An IFC2X3 picture is read with the shape and with its annotation surface, which an element may both show.
-              var list = faces.get(x.item); var lies = JSON.stringify(x.m); if (seen.some(function (y) { return y.list === list && y.lies === lies; })) return;
+              var one = faces.has(x.item) ? null : single.get(x.item);
+              if (one && !wanted.has(f.ids[j])) { whole.push([f.ids[j], one.color]); return; }
+              var list = one ? one.all() : faces.get(x.item); var lies = JSON.stringify(x.m); if (seen.some(function (y) { return y.list === list && y.lies === lies; })) return;
               seen.push({ list: list, lies: lies });
               var m = mul(where, x.m);
               list.forEach(function (face) {
@@ -354,14 +364,14 @@
         });
       });
       pictures.forEach(function (p) { if (p.bytes) transfer.push(p.bytes.buffer); });
-      return { result: { elements: elements, looks: looks, pictures: pictures, unread: unread }, transfer: transfer };
+      return { result: { elements: elements, looks: looks, pictures: pictures, unread: unread, whole: whole }, transfer: transfer };
     }
     self.onmessage = function (ev) {
       try {
         var f = S.scan(new Uint8Array(ev.data.bytes), function () {});
         if (ev.data.names) { self.postMessage({ result: namesOf(f) }); return; }
         if (ev.data.one) { var all = surfacesOf(f, ev.data.one); self.postMessage({ result: all }, [all.points.buffer, all.loops.buffer, all.faces.buffer, all.look.buffer]); return; }
-        var got = surfacesOf(f);
+        var got = surfacesOf(f, undefined, ev.data.apart);
         self.postMessage({ result: got.result || got }, got.transfer || []);
       } catch (err) { self.postMessage({ error: String((err && err.message) || err) }); }
     };

@@ -45,8 +45,8 @@ egen datamaskin, og appen spør før den bruker internett.
 
 1. **Last ned** ZIP-filen under *Assets* i [den siste utgaven](https://github.com/marwiss/Dataspatium/releases/latest), og pakk den ut.
 2. **Åpne** `index.html` i Edge, Chrome eller Firefox, og velg språk. **Grunnkurs** tar omtrent ti minutter.
-3. **Hent data** i *Hent*: slipp en fil og trykk *Neste* og *Importer*, eller velg *Example data*.
-4. **Arbeid videre** i *Håndter*, *Søk*, *Draw*, *Bearbeid*, *Kontroller*, *Analyser*, *Visualiser*, *Eksporter* og *Del*.
+3. **Hent data** i *Hent*: slipp en fil og trykk *Neste* og *Importer*, eller velg *Eksempeldata*.
+4. **Arbeid videre** i *Håndter*, *Søk*, *Tegn*, *Bearbeid*, *Kontroller*, *Analyser*, *Visualiser*, *Eksporter* og *Del*.
 
 Arbeidet lagres i nettleseren. Ta en sikkerhetskopi under *Håndter > Arbeidsområde*. **F1** gir hjelp. Det som ennå ikke er
 oversatt i appen, vises på engelsk.

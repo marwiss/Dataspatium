@@ -6906,7 +6906,7 @@ def _ifc_new_owner(model):
 
 
 def _ifc_new_model(schema, settings_json, out_file):
-    """A new, empty building model (OB-06): a project with metre units and the model contexts, a site, a building and a
+    """A new, empty building model (OB-06): a project with metre units, metres per second and the model contexts, a site, a building and a
     first storey, written in the schema chosen (IFC4X3_ADD2 by default, IFC4 or IFC2X3).
 
     The names come from settings_json ({"project", "site", "building", "storey", "elevation"}); the storeys, walls and the rest
@@ -6944,7 +6944,9 @@ def _ifc_new_model(schema, settings_json, out_file):
     project = model.create_entity("IfcProject", GlobalId=ifcopenshell.guid.new(), Name=name("project", "Project"))
     if owner is not None:
         project.OwnerHistory = owner
-    units = [ifcopenshell.api.unit.add_si_unit(model, unit_type=kind) for kind in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT")]
+    units = [ifcopenshell.api.unit.add_si_unit(model, unit_type=kind) for kind in ("LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT", "TIMEUNIT")]
+    # A speed has no unit unless the project assigns one, and IFC has no SI unit of it (P-2670).
+    units.append(ifcopenshell.api.unit.add_derived_unit(model, "LINEARVELOCITYUNIT", None, {units[0]: 1, units[4]: -1}))
     cs = _ChangeSet(model)
     previous = cs.owner_settings()
     try:

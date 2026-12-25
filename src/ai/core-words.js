@@ -1227,8 +1227,10 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
-      // What core 1.132.0 to 1.134.0 say.
-      { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.framing.ifc2x3', names: ['element', 'wall'] },
+      // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
+      { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.frame.counted', names: ['frame', 'wall'] },
+      { re: /^(.+) \S+ not under the cost item ['"](.*)['"], which would count (.+?) twice; the item stays on the first piece/, key: 'core.note.cost.pieces', names: ['elements', 'name', 'quantity'] },
+      // What core 1.133.0 and 1.134.0 say.
       { of: '%s is an IfcWall now: an %s must have its layers in one body', key: 'core.note.built.class', names: ['wall', 'cls'] },
       { of: 'wall %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
       { of: 'layer %s of wall %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
@@ -1239,7 +1241,6 @@
       { re: /^wall (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
       { of: 'wall %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
       { of: 'the layers of wall %s do not say what its studs were of: %s', key: 'core.note.built.studs', names: ['wall', 'material'] },
-      { of: '%s %s not under the cost item %r, which would count %s twice; the item stays on the first piece, and assign_cost puts the others under it', key: 'core.note.split.cost', names: ['elements', 'verb', 'item', 'what'] },
       { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.type.parts.away', names: ['type', 'count'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.

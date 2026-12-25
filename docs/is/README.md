@@ -45,8 +45,8 @@ eigin tölvu og forritið spyr áður en það notar netið.
 
 1. **Sæktu** ZIP-skrána undir *Assets* í [nýjustu útgáfunni](https://github.com/marwiss/Dataspatium/releases/latest) og afþjappaðu hana.
 2. **Opnaðu** `index.html` í Edge, Chrome eða Firefox og veldu tungumál. **Grunnnámskeið** tekur um tíu mínútur.
-3. **Sæktu gögn** í *Sækja*: slepptu skrá og ýttu á *Áfram* og *Flytja inn*, eða veldu *Example data*.
-4. **Haltu áfram** í *Umsjón*, *Leita*, *Draw*, *Vinna*, *Athuga*, *Greina*, *Myndgera*, *Flytja út* og *Deila*.
+3. **Sæktu gögn** í *Sækja*: slepptu skrá og ýttu á *Áfram* og *Flytja inn*, eða veldu *Sýnidæmi*.
+4. **Haltu áfram** í *Umsjón*, *Leita*, *Teikna*, *Vinna*, *Athuga*, *Greina*, *Myndgera*, *Flytja út* og *Deila*.
 
 Vinnan vistast í vafranum. Taktu öryggisafrit undir *Umsjón > Vinnusvæði*. **F1** opnar hjálpina. Það sem ekki hefur enn verið þýtt
 í forritinu birtist á ensku.

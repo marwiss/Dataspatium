@@ -44,6 +44,7 @@
     assert.equal(costs.follow(rows[2].item, {}).now, 2, 'a count follows the number of elements');
     const table = costs.tableOf(model, 9101, t);
     assert.deepEqual(table.rows[1].slice(0, 9), [2, '1.1', 'Yttervägg', 3000, 'dm³', 1000, 3000000, 'SEK', 2]);
+    assert.deepEqual(table.rows.filter((r) => r[4] === t('ai.change.cost.pcs')).map((r) => r[1]), ['1.2'], 'a count is in pieces (P-2674)');
     assert.ok(table.columns.every((c) => c.label && !c.label.startsWith('costs5d.')), 'every column has its text');
     return 'ok';
   }, 60000);

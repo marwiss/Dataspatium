@@ -14,7 +14,10 @@
  *   BRE's way is to take that part as a window of its own times the floor's reflectance (read as quoted in a consultant's published
  *   report; the guide itself is sold). Held against path tracing under the same sky (Blender Cycles, a room of 4 × 5 m, P-1366): the
  *   mean 0–4 per cent from it for a window, a glazed door and a glass front with an open view; with a house in front 13–21 per cent
- *   too high, and at the back of the room too high, as the room's own light is one mean for all of it; low glass alone too low.
+ *   higher, which is a difference of assumptions (2026-12-25): the method gives what stands in front a fifth of the light of the sky it
+ *   hides, whatever its colour, while the traced house reflects 20 per cent of what falls on it. With 30 per cent our own path tracing
+ *   gives the same means within 5 per cent for houses 6 m high at 6 m, 12 and 24 m at 12 m and 9 m at 24 m; with 20 per cent the app is
+ *   2–22 per cent higher. The note says so. Low glass alone comes out too low.
  * - Escape: BFS 2024:7 7 kap. 16 §, 19 § (45, 30 or 15 m by occupancy class, measured at right angles), 21 § (sprinklers) and 22 §
  *   (less by four times the level difference on the way); the ways are analysis/ways'. Held against them only when the person has chosen the class.
  *   Finland's (848/2017 32 §) and Iceland's (9.5.6) ways are counted in another way than the app measures, so only what holds however they

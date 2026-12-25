@@ -923,8 +923,9 @@
     assert.ok(made < 20000, 'the page made in ' + Math.round(made) + ' ms');
     // The page itself, in a frame, with the inlined library: drawn, and the hatch's colour on its canvas.
     const lib = await leaflet.source();
+    // Within the window, though not seen: Safari gives a frame outside it one animation frame every tenth second.
     const frame = document.createElement('iframe');
-    frame.style.cssText = 'position:absolute; left:-10000px; top:0; width:900px; height:600px;';
+    frame.style.cssText = 'position:fixed; left:0; top:0; opacity:0; pointer-events:none; width:900px; height:600px;';
     document.body.appendChild(frame);
     const urls = [];
     try {
@@ -941,7 +942,7 @@
       await new Promise((r) => frame.contentWindow.requestAnimationFrame(() => r(undefined)));
       const drawn = performance.now() - t0;
       const doc = frame.contentDocument;
-      assert.ok(drawn < 20000, 'the page drawn in ' + Math.round(drawn) + ' ms');
+      assert.ok(drawn < 20000, 'the page drawn in ' + Math.round(drawn) + ' ms, the frame at ' + JSON.stringify(frame.getBoundingClientRect()) + ', visible ' + document.visibilityState);
       const nature = opSymbols.symbolOf({ tema: 'riksintressen', innehallstyp: 'Naturvård' }).hatchColor;
       const want = [1, 3, 5].map((i) => parseInt(nature.slice(i, i + 2), 16));
       const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;

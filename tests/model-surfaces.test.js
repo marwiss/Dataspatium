@@ -104,11 +104,18 @@
     const drawn = (/** @type {any} */ m, /** @type {number} */ id) => { const out = []; for (let i = 0; i < m.ranges.length; i += 4) if (m.ranges[i] === id) out.push(m.batches[m.ranges[i + 1]].color.map(r2).join() + ' x' + m.ranges[i + 3] / 3); return out; };
     const same = textOf('0.2,0.4,0.6'); const got = await surfaces.read(bytesOf(same)); const ids = got.elements.map((/** @type {any} */ e) => e.id);
     assert.ok(!ids.includes(idOf(same, 'Colour map')) && ids.includes(idOf(same, 'Polygons')) && ids.includes(idOf(same, 'Shared')), 'the map that says what the style says is not laid');
+    // Told apart: a body in one colour by its map alone is named with its colour, and its faces are read only when asked for.
+    const apart = await surfaces.read(bytesOf(same), []); const one = idOf(same, 'Polygons'); const two = idOf(same, 'Shared');
+    assert.deepEqual(apart.whole.map((/** @type {any} */ x) => [x[0], x[1].join()]).sort(), [[one, BLUE], [two, BLUE]].sort()); assert.ok(!apart.elements.some((/** @type {any} */ e) => e.id === one || e.id === two), 'without their faces');
+    const some = await surfaces.read(bytesOf(same), [one]); assert.deepEqual([some.whole.length, some.elements.find((/** @type {any} */ e) => e.id === one).look.length], [1, 2]);
     const other = await surfaces.read(bytesOf(textOf('0.2,0.4,0.5'))); const clear = await surfaces.read(bytesOf(textOf('0.2,0.4,0.6', '0.5')));
     for (const x of [other, clear]) assert.ok(x.elements.some((/** @type {any} */ e) => e.id === idOf(same, 'Colour map')), 'another colour, and another opacity, is');
     const had = await ifc.engine();
     try {
+      // A material's colour gives way to the map's.
+      const painted = same.replace('ENDSEC;\nEND-ISO', `#9001=IFCCOLOURRGB($,0.,1.,0.);\n#9002=IFCSURFACESTYLESHADING(#9001,$);\n#9003=IFCSURFACESTYLE('M',.BOTH.,(#9002));\n#9004=IFCSTYLEDITEM($,(#9003),$);\n#9005=IFCSTYLEDREPRESENTATION(#9,'Style','Material',(#9004));\n#9006=IFCMATERIAL('Grön',$,$);\n#9007=IFCMATERIALDEFINITIONREPRESENTATION($,$,(#9005),#9006);\n#9008=IFCRELASSOCIATESMATERIAL('0SurfaceFixture0000700',$,$,$,(#${one}),#9006);\nENDSEC;\nEND-ISO`); assert.ok(painted.length > same.length);
       for (const name of ['ifclite', 'web-ifc']) {
+        await ifc.setEngine(name); assert.deepEqual(drawn(await surfaces.meshed(bytesOf(painted), null, (b) => ifc.meshes(b)), one), [BLUE + ' x4'], name + ', with a coloured material');
         await ifc.setEngine(name); let raw = /** @type {any} */ (null); let before = /** @type {any[]} */ ([]);
         const m = await surfaces.meshed(bytesOf(same), null, async (b) => { raw = await ifc.meshes(b); before = raw.batches.slice(); return raw; });
         assert.deepEqual(['Colour map', 'Polygons', 'Shared'].map((n) => drawn(m, idOf(same, n))), [[PLAIN + ' x2'], [BLUE + ' x4'], [BLUE + ' x2']], name);
@@ -116,6 +123,15 @@
       }
     } finally { await ifc.setEngine(had); }
     return 'ok';
+  }, 60000);
+
+  test('model surfaces: the face under a point is found among 80 000 fine ones close together (P-2457)', async (assert) => {
+    const { surfaces } = await load(); const N = 200; const size = 0.06 / N; const points = []; const loops = []; const faces = []; const look = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (const t of [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]]) { faces.push(loops.length); loops.push(points.length / 3); look.push(look.length % 7); for (const [a, b] of t) points.push((i + a) * size, (j + b) * size, 0); }
+    faces.push(loops.length); loops.push(points.length / 3); const t0 = performance.now();
+    const find = await surfaces.finder({ points: new Float64Array(points), loops: new Uint32Array(loops), faces: new Uint32Array(faces), look: new Uint32Array(look) }); let wrong = 0;
+    for (let i = 0; i < look.length; i++) { const at = [0, 1, 2].map((k) => (points[i * 9 + k] + points[i * 9 + 3 + k] + points[i * 9 + 6 + k]) / 3); if (find.faceAt(at, [0, 0, 1], 0.002) !== i) wrong++; }
+    const ms = Math.round(performance.now() - t0); assert.equal(wrong, 0); assert.ok(ms < 20000, ms + ' ms'); return `${look.length} faces in ${ms} ms`;
   }, 60000);
 
   test('model surfaces: a photo on a surface is kept without where it was taken, and the review before sharing names it and can leave it out', async (assert) => {

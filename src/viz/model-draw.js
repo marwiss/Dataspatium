@@ -732,6 +732,8 @@
       const colorMaterials = new Map();
       const highlight = new THREE.Group();
       scene.add(highlight);
+      /** The placement of the object that Objekt shows (P-2638), drawn as its three axes: the standard views and the way it is fitted follow its own front. */
+      const ownAxes = new THREE.Group(); scene.add(ownAxes); let ownTurn = 0;
       /** The elements a filter leaves out, drawn see-through when it asks for it: neither picked nor counted when the view fits. */
       const ghosts = new THREE.Group();
       scene.add(ghosts);
@@ -855,7 +857,8 @@
        */
       function fit(ids, dir, among) {
         const { centre, radius } = sphereOf(ids, among);
-        const towards = new THREE.Vector3().fromArray(dir || [0.6, 0.5, 0.62]).normalize();
+        const towards = new THREE.Vector3().fromArray(dir || [0.6, 0.5, 0.62]); if (!dir && ownTurn) towards.applyAxisAngle(new THREE.Vector3(0, 1, 0), ownTurn);
+        towards.normalize();
         const aspect = width() / height();
         const margin = aspect < 1 ? 1.1 / aspect : 1.05;
         const distance = radius / Math.sin((persp.fov * Math.PI / 180) / 2) * margin;
@@ -886,12 +889,33 @@
         wide = again && !wide;
         fit();
       }
+      /**
+       * The object shown by itself stands in its own placement (P-2638): its axes at its origin, as long as a quarter of it, and the views
+       * turned about the vertical with its x axis; one that stands along the vertical (a column's) turns nothing. null: the model's again.
+       * A view nobody has moved is fitted anew. @param {{o: number[], x: number[], y: number[], z: number[]}|null} own @param {number[]} [ids]
+       */
+      function setOwnPlacement(own, ids) {
+        for (const l of ownAxes.children.splice(0)) { const x = /** @type {any} */ (l); x.geometry.dispose(); x.material.dispose(); }
+        const was = ownTurn; ownTurn = own && Math.hypot(own.x[0], own.x[1]) > 1e-6 ? Math.atan2(own.x[1], own.x[0]) : 0; if (Math.abs(ownTurn) < 1e-9) ownTurn = 0;
+        if (own) {
+          const { radius } = sphereOf(ids || null); const at = fromIfc(meshes.coordination, own.o); const tk = theme.tokens();
+          [own.x, own.y, own.z].forEach((d, i) => {
+            const to = fromIfcDir(meshes.coordination, d); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, ...to.map((v) => v * radius / 4)], 3));
+            const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(tk.palette[[3, 2, 0][i]]), depthTest: false, transparent: true })); line.position.fromArray(at); line.renderOrder = 12; ownAxes.add(line);
+          });
+          canvas.setAttribute('data-model-own-placement', [...own.o, ownTurn * 180 / Math.PI].map((v) => Math.round(v * 1000) / 1000).join(' '));
+        } else canvas.removeAttribute('data-model-own-placement');
+        if (was !== ownTurn && stillFitted() && fitted.args[0] && !fitted.args[1]) fit(...fitted.args); else schedule();
+      }
+      /** How the camera is turned against the axes the standard views follow, for the view cube. @param {any} cam @returns {number[]} */
+      const orientation = (cam) => (ownTurn ? cam.matrixWorldInverse.clone().multiply(new THREE.Matrix4().makeRotationY(ownTurn)).elements : cam.matrixWorldInverse.elements);
       /** One of the standard views of what is shown (top, front, right, back, left, bottom, iso); straight at a section it is without perspective (P-1461). */
       function standardView(name) {
         const d = VIEWS[name];
         if (!d) return false;
         if (section.length && name !== 'iso') setProjection('orthographic');
-        fit(null, fromIfcDir(meshes.coordination, d));
+        const c = Math.cos(ownTurn); const sn = Math.sin(ownTurn);
+        fit(null, fromIfcDir(meshes.coordination, ownTurn ? [d[0] * c - d[1] * sn, d[0] * sn + d[1] * c, d[2]] : d));
         return true;
       }
       const projection = () => (camera === ortho ? 'orthographic' : 'perspective');
@@ -2383,7 +2407,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setOwnColours, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setOwnPlacement, orientation, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,

@@ -45,8 +45,8 @@ tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
 1. **Lataa** ZIP-tiedosto [uusimman julkaisun](https://github.com/marwiss/Dataspatium/releases/latest) kohdasta *Assets* ja pura se.
 2. **Avaa** `index.html` Edgessä, Chromessa tai Firefoxissa ja valitse kieli. **Peruskurssi** kestää noin kymmenen minuuttia.
-3. **Tuo aineisto** tilassa *Nouda*: pudota tiedosto ja paina *Seuraava* ja *Tuo*, tai valitse *Example data*.
-4. **Jatka** tiloissa *Hallitse*, *Hae*, *Draw*, *Muokkaa*, *Tarkista*, *Analysoi*, *Visualisoi*, *Vie* ja *Jaa*.
+3. **Tuo aineisto** tilassa *Nouda*: pudota tiedosto ja paina *Seuraava* ja *Tuo*, tai valitse *Esimerkkiaineistot*.
+4. **Jatka** tiloissa *Hallitse*, *Hae*, *Piirrä*, *Muokkaa*, *Tarkista*, *Analysoi*, *Visualisoi*, *Vie* ja *Jaa*.
 
 Työsi tallentuu selaimeen. Ota varmuuskopio kohdassa *Hallitse > Työtila*. **F1** avaa ohjeen. Sovelluksen vielä kääntämättömät
 osat näkyvät englanniksi.

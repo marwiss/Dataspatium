@@ -97,6 +97,21 @@
     return 'ok';
   }, 60000);
 
+  test('electrical load: the cables whose conductor the model does not say are asked for in the panel, and the answer is kept and reckoned with (P-2097)', async (assert) => {
+    const e = await mod(); await D.ensure(['analysera'], () => true); const m = net('IFC2X3'); const id = await load(new File([m.text.replace("'CrossSectionalArea',$,IFCAREAMEASURE(10.0E-6)", "'OuterDiameter',$,IFCAREAMEASURE(10.0E-6)").replace("IFCMATERIAL('Aluminium')", "IFCMATERIAL('PVC')")], 'utan-ledare.ifc')); const host = document.createElement('div'); document.body.append(host);
+    const { t } = D.require('ui/i18n'); const q = (/** @type {string} */ s) => /** @type {any} */ (host.querySelector(s));
+    try {
+      const ds = await D.require('data/datasets').get(id); const ctx = { ui: { button: D.require('ui/basic').button, toast: D.require('ui/overlays').toast }, store: null, shell: null };
+      const show = () => D.require('ui/analysis/electric-panel').show(ctx, ds, host, { isCurrent: () => true, save: () => {}, mark: () => {} }); await show();
+      const asked = q('[data-elload-asked="1"]'); assert.equal(asked.getAttribute('heading'), t('elload.asked')); assert.ok(asked.details.open && asked.textContent.includes('Typ K4'), 'open while it waits for an answer: ' + asked.textContent);
+      const set = (/** @type {string} */ s, /** @type {string} */ v) => { const el = q(s); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      set('[data-elload-area]', '0'); assert.equal(q('[data-elload-area]').value, '', 'no area of nothing'); set('[data-elload-area]', '10'); set('[data-elload-metal]', 'aluminium'); assert.ok(q('[data-elload-asked]') === asked, 'the fields stay while the person writes');
+      assert.deepEqual((await e.choice(id)).cables['Typ K4'], { area: 10, metal: 'aluminium' }); asked.summaryEl.click(); assert.ok(!asked.details.open, 'folded by its heading');
+      host.textContent = ''; await show(); assert.ok(!q('[data-elload-asked]').details.open && q('[data-elload-area]').value === '10' && q('[data-elload-metal]').value === 'aluminium', 'answered: folded the next time, with the answer in it'); q('[data-elload-asked]').summaryEl.click(); assert.ok(q('[data-elload-asked]').details.open);
+    } finally { host.remove(); await drop(id); }
+    return 'ok';
+  }, 60000);
+
   test('electrical load: the tool in Analysera lists the circuits, takes what is missing and hands the steps to Ändringar (P-1612)', async (assert) => {
     const e = await mod(); await D.ensure(['analysera'], () => true); const m = net('IFC4'); const id = await load(m.file()); const host = document.createElement('div'); document.body.append(host);
     const q = (/** @type {string} */ s) => /** @type {any} */ (host.querySelector(s)); const { t } = D.require('ui/i18n'); const openIn = D.require('data/open-in'); const open = openIn.open; let handed = /** @type {any} */ (null); const saved = /** @type {any[]} */ ([]); const marked = /** @type {any[]} */ ([]);
