@@ -154,6 +154,58 @@
     return notes.join(' | ') || 'skipped: neither is here';
   }, 60000);
 
+  /** What a person writes where the kind asks for a question of one's own: the field's text, the question, and what the answer holds. */
+  const ASK = {
+    influxdb: () => ['families.param.flux', 'from(bucket: "matning") |> range(start: 2024-01-01T00:00:00Z)', 'Älvdalen'],
+    oxigraph: () => ['families.param.sparql', 'SELECT ?s ?namn ?stort WHERE { ?s <urn:namn> ?namn OPTIONAL { ?s <urn:stort> ?stort } } ORDER BY ?s', 'Malmö'],
+    postgraphile: () => ['families.param.query', '{ __schema { queryType { fields { name } } } }', 'ommun'],
+  };
+  test('databases live: every kind of database is added in Inhämta by its form, refused with a wrong password, asked, saved as a dataset and taken away again (P-1788)', async (assert) => {
+    const c = await config(); const P = await D.require('tests/person').start(); const notes = []; const failed = []; const made = [];
+    const words = (/** @type {string} */ key) => t(key);
+    try {
+      D.require('platform/consent').setAsker(async () => ({ allow: true, remember: false }));
+      for (const service of ['postgrest', 'odata', 'postgraphile', 'couchdb', 'clickhouse', 'opensearch', 'oxigraph', 'influxdb', 'arangodb', 'surrealdb']) {
+        const s = c.http[service]; if (!s) { notes.push(service + ' is not here'); continue; }
+        let source = '';
+        try {
+          await P.mode('inhamta'); await P.press('.dm-left [data-source="database"]', 'Extern databas');
+          const form = '.dm-center [data-source-form="database"] ';
+          await P.choose(form + '[data-family-form] > dm-select', s.family, 'the kind ' + s.family);
+          const before = new Set((await D.require('api/connectors').list()).map((/** @type {any} */ x) => x.id));
+          const fill = async (/** @type {any} */ values) => { for (const [k, v] of Object.entries(values)) await P.write(`${form}[data-family-field="${k}"]`, v, k); };
+          const secret = s.values.password ? 'password' : s.values.token ? 'token' : '';
+          if (secret) {
+            await fill(Object.assign({}, s.values, { [secret]: 'fel-losen' })); await P.press(P.named(words('families.add')), 'Lägg till källa');
+            const no = await P.until(form + '[data-family-unanswered]', 'the refusal of a wrong password', 20000); assert.ok(!no.textContent.includes('fel-losen'), no.textContent); assert.ok(no.textContent.trim().length > 40, 'and says why');
+            await fill({ [secret]: s.values[secret] });
+          } else await fill(s.values);
+          await P.press(P.named(words('families.add')), 'Lägg till källa');
+          const added = await P.until('.dm-center .dm-api-fields', 'the source opened: ' + ((P.see(form + '.dm-error') || {}).textContent || ''), 20000); assert.ok(added);
+          source = (await D.require('api/connectors').list()).map((/** @type {any} */ x) => x.id).find((/** @type {string} */ id) => !before.has(id)) || ''; assert.ok(source, 'kept among the sources');
+          const own = ASK[service] && ASK[service]();
+          if (own) await P.write(`.dm-center .dm-api-fields dm-input[label="${words(own[0])}"]`, own[1], 'the question');
+          else await P.choose(`.dm-center dm-select[label="${words('api.endpoint')}"]`, new RegExp('^' + s.table + '$'), 'the table ' + s.table);
+          await P.press(P.named(words('api.fetch')), 'Hämta');
+          const save = await (async () => { for (const end = performance.now() + 30000; ;) { const b = P.named(words('api.save'))(); if (b) return b; const e = P.see('.dm-center .dm-card .dm-error'); if (e) throw new Error('refused: ' + e.textContent); if (performance.now() > end) throw new Error('timeout waiting for the answer'); await new Promise((r) => setTimeout(r, 60)); } })();
+          await P.write(`.dm-center .dm-api-save dm-input[label="${words('api.name')}"]`, 'Prov ' + service, 'the name'); await P.press(save, 'Spara');
+          await P.until('.dm-center .dm-success', 'saved', 20000);
+          const ds = P.shell.store.get().datasets.find((/** @type {any} */ d) => d.name === 'Prov ' + service); assert.ok(ds, 'in the list'); made.push(ds.id);
+          const rows = JSON.stringify(await datasets.query(ds.id, { limit: 5000 })); assert.ok(rows.includes(own ? own[2] : c.name), rows.slice(0, 300));
+          assert.ok(!secret || !JSON.stringify(await datasets.get(ds.id)).includes(s.values[secret]), 'the password is in no dataset');
+          notes.push(`${service} ${ds.rowCount}`);
+        } catch (err) { failed.push(`${service}: ${(err && err.message) || err}`); }
+        // Taken away by its cross in the list of sources.
+        if (source) try {
+          await P.press(`.dm-left [data-remove-source="api:${source}"]`, 'the cross'); const ok = await P.until('dialog[open] .dm-dialog-actions', 'the question before it goes', 5000); const all = ok.querySelectorAll('button'); all[all.length - 1].click();
+          for (const end = performance.now() + 8000; await D.require('api/connectors').get(source);) { if (performance.now() > end) throw new Error('still among the sources'); await new Promise((r) => setTimeout(r, 60)); }
+        } catch (err) { failed.push(`${service} taken away: ${(err && err.message) || err}`); await D.require('api/connectors').remove(source); }
+      }
+      assert.deepEqual(failed, [], failed.join(' | '));
+    } finally { P.leave(); for (const id of made) await datasets.remove(id); }
+    return notes.join(' | ');
+  }, 400000);
+
   test('databases live: a GraphQL service answers the user\'s own question, with variables, and its errors are told', async (assert) => {
     const c = await config();
     const s = c.http.postgraphile;
