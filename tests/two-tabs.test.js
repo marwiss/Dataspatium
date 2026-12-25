@@ -132,8 +132,8 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root); await shell.reloadDatasets();
-      for (const id of all) for (const mode of ['hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera']) { shell.store.set({ selectedId: id }); await shell.setMode(mode); await new Promise((r) => setTimeout(r, 400)); }
-      await shell.setMode('hantera');
+      for (const id of all) for (const mode of ['hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera']) { shell.store.set({ selectedId: id }); await shell.activate(mode); await new Promise((r) => setTimeout(r, 400)); }
+      await shell.activate('hantera');
       for (const id of all) { await datasets.query(id, { limit: 5 }); await comments.list(id); await D.require('data/query').select(id, 'select count(*) from data'); const column = id === table ? 'a' : 'namn'; await D.require('data/rules').run(id, [{ id: 'r1', type: 'notnull', column }, { id: 'r2', type: 'reference', column, dataset: table, refColumn: 'a' }]); await datasets.exportBytes(id); }
       await graph.whole(net); await D.require('data/model').original(model);
       await datasets.flushSaves(); assert.deepEqual([Array.from(held, (id) => all.indexOf(id)), all.map((id) => datasets.isOpen(id)), all.map((id) => datasets.changing(id))], [[], [true, true, true], [false, false, false]], 'never held');
