@@ -882,6 +882,7 @@
       'src/ui/import/model-part.js', 'src/ui/import/epd-view.js', 'src/ui/import/icdd-view.js',
       'src/ui/import/ifcx-layers-form.js',
       'src/ui/import/dwg-convert.js',
+      'src/io/link-import.js', 'src/ui/import/link-card.js',
     ] },
     // IFC5 models as graphs of their layers (tier Experimentell, P-799): the reader of IFCX, where the layers are kept, the importer.
     { name: 'ifcx', needs: ['graph', 'places'], scripts: [
@@ -1812,7 +1813,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1825';
+  const BUILD = 'dataspatium-0.2.0-20261225-1827';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

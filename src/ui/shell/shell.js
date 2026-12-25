@@ -873,6 +873,8 @@
          * published pages point at.
          */
         parseRoute() {
+          // #/inhamta?hamta=<https address>: a file to ask about (P-2735). Its address has slashes and codes of its own, so it goes on as written.
+          const asked = /^#\/?inhamta\/?\?(hamta=[^]*)$/.exec(location.hash || ''); if (asked) return { mode: 'inhamta', object: '?' + asked[1] };
           const parts = (location.hash || '').replace(/^#\/?/, '').split('/');
           let object = parts.slice(1).join('/');
           try { object = decodeURIComponent(object); } catch (_err) { /* keep as typed */ }
@@ -929,6 +931,9 @@
             if (server && /^https?:\/\//i.test(server)) {
               this.store.set({ pendingSource: { family: 'opencde', baseUrl: server, projectId: q.get('project') || null, documentId: q.get('document') || null, versionIndex: version && /^\d+$/.test(version) ? Number(version) : null, at: Date.now() } });
             } else this.store.set({ pendingImportSource: 'opencde' });
+          } else if (mode === 'inhamta' && object.startsWith('?hamta=')) {
+            // Inhämta shows what the link says; nothing is fetched before a press, and the address leaves the bar, so that a reload asks for nothing.
+            this.setAddress('#/inhamta'); this.store.set({ pendingLink: { query: object.slice(1), at: Date.now() } }); return;
           } else if (mode === 'inhamta' && INHAMTA_TO_HANTERA.includes(object)) {
             // A new dataset and the saved fetches were Inhämta's and are Hantera's pages now: the old link opens them there.
             this.store.set({ pendingManage: { page: object, at: Date.now() } });
