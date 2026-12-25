@@ -49,18 +49,20 @@
 /* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
    symbol, 3 palette and help into the menu too, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
    with the text on the active one, 7 that one its text alone, 8 the assistant into the menu, so that a long name shows as a short one does (P-2387), 9 its
-   icon alone, 10 no symbol and no lines between the buttons, so that a notice at 768 px does not
-   push the last mode out of sight. */
+   icon alone, 10 no symbol and no lines between the buttons. Steps 4 to 7 and 9 are a wide window's: under 1100 px every mode has
+   its name under its icon (P-2401). */
 .dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-fit3 { display: none; }
 .dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
 .dm-topbar.dm-fit-2 .dm-brand-name { display: none; }
+@media (min-width: 1100px) {
 .dm-topbar.dm-fit-4 .dm-mode-btn { padding: 0 var(--dm-s-2); gap: var(--dm-s-1); }
-@media (min-width: 1100px) { .dm-topbar.dm-fit-5:not(.dm-fit-6) .dm-mode-btn dm-icon { display: none; } }
+.dm-topbar.dm-fit-5:not(.dm-fit-6) .dm-mode-btn dm-icon { display: none; }
 .dm-topbar.dm-fit-6 .dm-mode-btn:not([aria-current="page"]) span, .dm-topbar.dm-fit-7:not(.dm-fit-9) .dm-mode-btn[aria-current="page"] dm-icon { display: none; }
 /* No room beside the icon: the active mode's name stands small under it, and may reach over its neighbours' edges but not
    to their icons, so it grows with the text size only as far as that allows (P-2387). */
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] { position: relative; z-index: 1; height: 44px; padding-bottom: calc(var(--dm-text-xs) + var(--dm-s-1)); }
 .dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] span { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: min(var(--dm-text-xs), calc(44px * 0.27)); line-height: 1.1; white-space: nowrap; pointer-events: none; }
+}
 /* A phone has its modes in a row of their own (599 px and less), so there the assistant stays. */
 @media (min-width: 600px) { .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } }
 .dm-topbar.dm-fit-10 :is(.dm-brand dm-icon, .dm-tb-sep) { display: none; }
@@ -205,8 +207,8 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 .dm-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--dm-s-3); align-items: start; min-height: 0; overflow-y: auto; }
 .dm-top-values li { display: flex; justify-content: space-between; gap: var(--dm-s-2); font-size: var(--dm-text-sm); padding: 2px 0; }
 
-/* Tablets and narrow windows: the inspector is a sheet from the right edge (data-right="sheet"), the mode buttons
-   show icons only (text on the active one), and touch targets grow. */
+/* Tablets and narrow windows: the inspector is a sheet from the right edge (data-right="sheet"), each mode has its
+   name under its icon, on the active one as on the others, so that none moves when another is chosen (P-2401), and touch targets grow. */
 @media (max-width: 1099px) {
   .dm-shell, .dm-shell[data-right="closed"], .dm-shell[data-right="sheet"] { grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) 0; }
   .dm-shell[data-left="closed"], .dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
@@ -215,12 +217,9 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-shell .dm-right { display: flex; position: absolute; grid-column: 1 / -1; grid-row: 2 / 4; top: 0; bottom: 0; right: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
   .dm-shell[data-right="sheet"] .dm-right { transform: none; }
   .dm-right dm-splitter { display: none; }
-  .dm-mode-btn span { display: none; }
-  .dm-mode-btn[aria-current="page"] span { display: inline; }
   .dm-mode-btn, .dm-topbar-right :is(dm-button, dm-menu-button) > button { min-height: 44px; }
-  .dm-mode-btn { min-width: 44px; justify-content: center; padding: 0 var(--dm-s-2); }
   .dm-modes { gap: 0; }
-  .dm-mode-btn { flex: 0 0 auto; min-width: 44px; justify-content: center; } /* never narrower than its text, or fitTopbar sees nothing to fit */
+  .dm-mode-btn { flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 44px; height: 44px; padding: 0 var(--dm-s-1); font-size: var(--dm-text-xs); line-height: 1.1; } /* never narrower than its name: what does not fit is scrolled */
   .dm-topbar-right :is(dm-button, dm-menu-button)[icon-only] > button, .dm-tb-btn, .dm-tb-save { min-width: 44px; height: 44px; }
   .dm-topbar-right { gap: 0; }
   .dm-brand-name { display: none; }
@@ -231,7 +230,7 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-toolrow :is(.dm-toolrow-grip, .dm-toolrow-dock) > button { min-width: 44px; min-height: 44px; }
   .dm-center, .dm-view-frame > .dm-view-body { padding: var(--dm-s-4); }
 }
-/* A tablet held upright: the bar gives its air to the ten modes, 44 px each. */
+/* A tablet held upright and a phone: the bar's air goes to its buttons. */
 @media (max-width: 899px) {
   .dm-topbar { gap: var(--dm-s-1); padding: 0 var(--dm-s-1); }
   .dm-modes { gap: 0; }
@@ -251,12 +250,13 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
   .dm-tb-sep { display: none; }
   .dm-toolrow-grip { display: none; }
 }
-/* A phone held upright: beside the bar's buttons there was room for one or two modes, so they have a row of their own under them (P-1647). */
-@media (max-width: 599px) {
+/* Beside the bar's buttons there is no room for ten names, so the modes have a row of their own under them (P-1647, P-2401), which is
+   scrolled where it is too long. A phone on its side keeps one row: it has no height to spare. */
+@media (max-width: 599px), (max-width: 1099px) and (min-height: 481px) {
   .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto; }
   .dm-topbar { flex-wrap: wrap; row-gap: 0; }
   .dm-modes-frame { order: 1; flex: 1 1 100%; }
-  .dm-mode-btn { flex: 1 0 auto; height: 44px; }
+  .dm-modes { flex: 1 1 100%; }
 }
 
 /* R console (Analysera) */

@@ -2531,6 +2531,11 @@
         try { await big('largest'); await shot('storst'); const own = q('[data-text-size]'); press(own && own.getClientRects().length ? '[data-text-size]' : '[data-topbar-more]'); await wait(400); await shot('valet'); const menu = D.require('ui/menu').current(); if (menu) menu.close(false); } finally { theme.setTextSize('normal'); }
         D.shell.showHelp(); const f = await until(() => q('.dm-help-panel dm-input'), 'the search'); f.value = 'diagram'; f.dispatchEvent(new Event('input', { bubbles: true })); await wait(900); await shot('hjalpen-soker');
       } },
+      // The modes' names under their icons on a tablet, a tablet on its side and a phone (P-2401), the last mode chosen, and at the largest text.
+      { name: 'lagesnamn', widths: [1024, 390], async run() {
+        await s.app(); const theme = D.require('ui/theme'); await s.mode('hantera'); await shot('hantera'); await s.mode('kontrollera'); await shot('kontrollera'); await s.mode('dela'); D.shell.fitTopbar(); await shot('dela');
+        try { theme.setTextSize('largest'); D.shell.fitTopbar(); await wait(400); await shot('storst'); } finally { theme.setTextSize('normal'); }
+      } },
       // The largest text (P-2403): the active mode's name under its icon in every mode, and what the modes hold.
       { name: 'syn-textstorlek', async run() {
         const ds = await s.drawn(); const theme = D.require('ui/theme');

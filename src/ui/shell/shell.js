@@ -269,20 +269,24 @@
          * Fit the top bar to its width (F587 a), a step at a time until the modes have their room: 1 the language, the text size and the theme
          * go into Fler alternativ, 2 the app's name gives way to its symbol, 3 the palette goes into the menu too, 4 the modes
          * stand closer, 5 they show their names only, so that a window of 1 280 px still names them all (P-1505), 6 the modes show
-         * their icons only, with the text on the active one (as always under 1 100 px), 7 the active one its name only, 8 the AI assistant
+         * their icons only, with the text on the active one, 7 the active one its name only, 8 the AI assistant
          * goes into the menu too, which is what the longest name lacks on a tablet held upright (P-2387), 9 the active one its icon with the name small
          * under it, 10 the symbol and the lines between the buttons go, and under 900 px the assistant goes into the menu. The version stays at every width, so that a picture of the app always tells it.
-         * Whatever still does not fit scrolls, and the row's edges say so.
+         * Whatever still does not fit scrolls, and the row's edges say so. Under 1 100 px every mode has its name under its icon, on a row of
+         * their own under the buttons (P-2401): there the steps are for the buttons alone, when they lack room beside the version.
          */
         fitTopbar() {
           const bar = this.topbar; const nav = this.modeNav;
           if (!bar || !bar.isConnected) return;
           for (const n of FIT_LEVELS) bar.classList.remove('dm-fit-' + n);
-          const over = () => nav.scrollWidth > nav.clientWidth + 1;
+          const beyond = () => nav.scrollWidth > nav.clientWidth + 1;
+          // With a row of their own for the modes the buttons are short of room when they no longer stand beside the version.
+          const [brand, right] = ['.dm-brand', '.dm-topbar-right'].map((sel) => /** @type {Element} */ (bar.querySelector(sel))); const own = getComputedStyle(bar).flexWrap === 'wrap';
+          const over = () => (own ? right.getBoundingClientRect().top >= brand.getBoundingClientRect().bottom - 1 : beyond());
           for (const n of FIT_LEVELS) { if (!over()) break; bar.classList.add('dm-fit-' + n); }
           // The active mode in the middle when it lies at an edge or beyond, so that the ones beside it can be reached from it.
           const cur = nav.querySelector('[aria-current="page"]');
-          if (cur && over()) {
+          if (cur && beyond()) {
             const nr = nav.getBoundingClientRect(); const cr = cur.getBoundingClientRect(); const edge = parseFloat(getComputedStyle(nav).scrollPaddingLeft) || 0;
             if (cr.left < nr.left + edge || cr.right > nr.right - edge) nav.scrollLeft += (cr.left + cr.right - nr.left - nr.right) / 2;
           }

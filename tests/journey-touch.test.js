@@ -455,7 +455,8 @@
       }, true);
       await p.step('väggar', async () => {
         await tool('wall'); await fill(t('model.edit.thickness'), '0.2', FORM);
-        const h = plan().getBoundingClientRect().height; log(`the plan has ${Math.round(h)} of ${innerHeight} px while the walls are drawn`); assert.ok(h > innerHeight * 0.35, `room for the plan: ${Math.round(h)} px`);
+        // A third of the window: the modes' names have a row of their own under the bar's buttons, 41 px (P-2401).
+        const h = plan().getBoundingClientRect().height; log(`the plan has ${Math.round(h)} of ${innerHeight} px while the walls are drawn`); assert.ok(h > innerHeight / 3, `room for the plan: ${Math.round(h)} px`);
         look('Vägg'); await draw('the walls', [[0, 0], [5, 0], [5, 4], [0, 4], [0, 0]], 4); held('the walls');
       }, true);
       await p.step('dörr', async () => { await tool('door'); await draw('the door', [[2, 0]]); held('the door'); });

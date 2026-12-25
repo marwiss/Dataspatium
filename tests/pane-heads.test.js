@@ -114,9 +114,9 @@
    * The shell's markup in a frame of the given width with the app's style sheets, so that the breakpoints apply as in a window
    * that wide (the frame has this page's origin; the copy has no handlers, which the test above covers).
    */
-  async function inFrame(shellEl, width, fn) {
+  async function inFrame(shellEl, width, fn, height = 800) {
     const frame = document.createElement('iframe');
-    frame.style.cssText = `position:absolute; left:-10000px; top:0; width:${width}px; height:800px; border:0;`;
+    frame.style.cssText = `position:absolute; left:-10000px; top:0; width:${width}px; height:${height}px; border:0;`;
     document.body.appendChild(frame);
     try {
       const doc = frame.contentDocument;
@@ -206,41 +206,59 @@
   }, 30000);
 
 
-  test('top bar: a phone shows eight modes or more at once, in a row of their own under the bar\'s buttons; a wider window keeps one row (P-1647)', async (assert) => {
+  test('top bar: under 1 100 px every mode has its name under its icon at the same place whichever is chosen, in a row of its own under the buttons (P-1647, P-2401)', async (assert) => {
     const out = /** @type {string[]} */ ([]);
     await withApp(async (shell) => {
-      for (const width of [390, 360, 700]) await inFrame(shell.el, width, (copy) => {
-        const bar = copy.querySelector('.dm-topbar'); for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) bar.classList.add('dm-fit-' + n);
-        const box = (/** @type {Element} */ el) => el.getBoundingClientRect(); const nav = box(copy.querySelector('nav.dm-modes')); const buttons = box(copy.querySelector('.dm-topbar-right'));
-        const modes = Array.from(copy.querySelectorAll('nav.dm-modes > *'), box); const seen = modes.filter((r) => r.left >= nav.left - 1 && r.right <= nav.right + 1).length;
-        out.push(`${width} px: ${seen} modes in ${Math.round(nav.width)} px, the bar ${Math.round(box(bar).height)} px`);
-        if (width > 599) { assert.ok(nav.top < buttons.bottom && box(bar).height <= 49, 'one row: ' + out.at(-1)); return; }
-        assert.ok(seen >= (width === 390 ? 8 : 7) && nav.top >= buttons.bottom - 1, out.at(-1)); assert.ok(modes.every((r) => r.width >= 43.5 && r.height >= 43.5), '44 px each');
-        assert.ok(buttons.right <= width + 1, 'the buttons lie in the window'); assert.ok(box(copy.querySelector('.dm-center')).top >= box(bar).bottom - 1, 'the view under the bar');
-      });
-    });
-    return out.join('; ');
-  }, 30000);
-
-  test('top bar: at 768 px the active mode shows its name in every one of the ten, long as short (P-2387)', async (assert) => {
-    const out = /** @type {string[]} */ ([]);
-    await withApp(async (shell) => {
-      await inFrame(shell.el, 768, (copy) => {
-        const bar = copy.querySelector('.dm-topbar'); const nav = copy.querySelector('nav.dm-modes'); const modes = Array.from(nav.children);
-        const wide = (/** @type {Element} */ el) => Math.round(el.getBoundingClientRect().width); const parts = () => `the brand ${wide(copy.querySelector('.dm-brand'))}, the right ${Array.from(copy.querySelector('.dm-topbar-right').children).map(wide).join('+')}`;
+      for (const width of [1000, 768, 700, 390, 360]) await inFrame(shell.el, width, (copy) => {
+        const bar = copy.querySelector('.dm-topbar'); const nav = copy.querySelector('nav.dm-modes'); const modes = Array.from(nav.children); const box = (/** @type {Element} */ el) => el.getBoundingClientRect();
+        /** @type {number[][]} */ const stood = [];
         for (const cur of modes) {
           for (const b of modes) if (b === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-          shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} });
-          const span = cur.querySelector('span'); const name = span.textContent.trim();
-          assert.ok(span.getBoundingClientRect().width > 0, `${name}: no name; ${bar.className}, ${nav.scrollWidth} px in ${nav.clientWidth}; ${parts()}`);
-          { const r = span.getBoundingClientRect(); const b = bar.getBoundingClientRect(); assert.ok(r.top >= b.top && r.bottom <= b.bottom + 1 && r.left >= b.left, name + ': the name inside the bar'); }
-          assert.ok(nav.scrollWidth <= nav.clientWidth + 1 && cur.getBoundingClientRect().width >= 43.5, name + ': all ten fit');
-          out.push(`${name} ${wide(cur)}`);
+          shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); const at = `${width} px, ${cur.textContent}: `; const n = box(nav);
+          for (const b of modes) { const i = box(b.querySelector('dm-icon')); const r = box(b.querySelector('span')); const f = box(b); assert.ok(r.width > 0 && r.top >= i.bottom - 0.5 && r.bottom <= f.bottom + 0.5 && r.left >= f.left && r.right <= f.right, at + b.textContent + ' under its icon'); assert.ok(f.width >= 43.5 && f.height >= 43.5, at + '44 px'); }
+          assert.ok(box(cur).left >= n.left - 1 && box(cur).right <= n.right + 1, at + 'the chosen one in sight');
+          stood.push(modes.map((b) => Math.round(box(b).left - n.left + nav.scrollLeft)));
         }
+        assert.ok(stood.every((x) => String(x) === String(stood[0])), `${width} px: none moves when another is chosen`);
+        const buttons = box(copy.querySelector('.dm-topbar-right')); const n = box(nav); nav.scrollLeft = 0; const seen = modes.filter((b) => box(b).right <= n.right + 1).length;
+        out.push(`${width} px: ${seen} modes, ${nav.scrollWidth} px in ${nav.clientWidth}, the bar ${Math.round(box(bar).height)} px`);
+        assert.ok(n.top >= buttons.bottom - 1 && box(bar).height <= 96, 'two rows: ' + out.at(-1)); assert.ok(seen >= (width >= 700 ? 10 : 5), out.at(-1));
+        assert.ok(buttons.right <= width + 1, 'the buttons lie in the window'); assert.ok(box(copy.querySelector('.dm-center')).top >= box(bar).bottom - 1, 'the view under the bar');
       });
+      // A phone on its side has no height to spare: one row, scrolled, with the names.
+      await inFrame(shell.el, 844, (copy) => {
+        const bar = copy.querySelector('.dm-topbar'); const nav = copy.querySelector('nav.dm-modes'); const box = (/** @type {Element} */ el) => el.getBoundingClientRect(); const cur = nav.lastElementChild;
+        for (const b of nav.children) if (b === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+        shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} });
+        assert.ok(box(bar).height <= 49 && box(cur).right <= box(nav).right + 1 && box(cur.querySelector('span')).bottom <= box(bar).bottom, `on its side: ${Math.round(box(bar).height)} px, ${nav.scrollWidth} px in ${nav.clientWidth}`);
+      }, 390);
     });
-    assert.equal(out.length, 10); console.log('DATASPATIUM-LOG: the names at 768 px: ' + out.join(', ')); return 'ok';
-  }, 30000);
+    console.log('DATASPATIUM-LOG: the names under the icons: ' + out.join('; ')); return out.join('; ');
+  }, 60000);
+
+  test('top bar: the modes\' names are whole in all seven languages and at every text size, on a tablet and a phone (P-2401)', async (assert) => {
+    const i18n = D.require('ui/i18n'); const theme = D.require('ui/theme'); const had = new Set(i18n.loaded()); /** @type {string[]} */ const out = []; const codes = i18n.LANGUAGES.map((/** @type {any} */ l) => l.code); assert.equal(codes.length, 7);
+    try {
+      for (const code of codes) await i18n.loadLanguage(code);
+      await withApp(async (shell) => {
+        for (const width of [1000, 768, 390]) await inFrame(shell.el, width, (copy) => {
+          const bar = copy.querySelector('.dm-topbar'); const nav = copy.querySelector('nav.dm-modes'); const box = (/** @type {Element} */ el) => el.getBoundingClientRect();
+          for (const size of theme.TEXT_SIZES) {
+            const html = copy.ownerDocument.documentElement; if (size === 'normal') html.removeAttribute('data-text'); else html.setAttribute('data-text', size);
+            let most = 0;
+            for (const code of codes) {
+              for (const b of nav.children) b.querySelector('span').textContent = i18n.tIn(code, 'mode.' + b.getAttribute('data-mode'));
+              shell.fitTopbar.call({ topbar: bar, modeNav: nav, markMore() {} }); most = Math.max(most, nav.scrollWidth);
+              for (const b of nav.children) { const r = box(b.querySelector('span')); const f = box(b); assert.ok(r.width > 0 && r.left >= f.left && r.right <= f.right && r.bottom <= f.bottom + 0.5 && r.top >= box(b.querySelector('dm-icon')).bottom - 0.5 && f.height <= 45, `${width} px, ${size}, ${code}: ${b.textContent} ${Math.round(r.width)}x${Math.round(r.height)} in ${Math.round(f.width)}x${Math.round(f.height)}`); }
+              if (width >= 768) assert.ok(nav.scrollWidth <= nav.clientWidth + 1, `${width} px, ${size}, ${code}: all ten without scrolling: ${nav.scrollWidth} in ${nav.clientWidth}`);
+            }
+            out.push(`${width} ${size}: ${most}`);
+          }
+        });
+      });
+    } finally { for (const code of codes) if (!had.has(code)) i18n.unloadLanguage(code); }
+    console.log('DATASPATIUM-LOG: the widest row of modes: ' + out.join(', ')); return 'ok';
+  }, 60000);
 
   test('panels: Inhämta is no wider than a phone\'s screen: its steps go on to a second row, each still named (P-2386)', async (assert) => {
     await withApp(async (shell, root) => {
