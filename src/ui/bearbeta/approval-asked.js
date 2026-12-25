@@ -9,7 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/approval-asked', ['ui/base', 'ui/overlays'], (base, overlays) => {
-    /** How long a press waits for the next panel, in ms. */ const WAITS = 6000;
+    /** How long a press waits for the next panel, in ms. */ const WAITS = 10000;
     /** @type {Map<string, {steps: string, timer: any}>} */ const asked = new Map();
     /** The panels that stand, by dataset. @type {Map<string, Set<{steps: () => string, approve: () => any}>>} */ const standing = new Map();
     /** A panel stands. @param {string} id the dataset @param {{steps: () => string, approve: () => any}} panel @returns {() => void} it is gone */
