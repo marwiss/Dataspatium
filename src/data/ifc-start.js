@@ -3,7 +3,7 @@
 /**
  * The file of a new, empty building model, written here (P-986), so that the first model needs neither Python nor the internet: the
  * same instances as the wheel's `_ifc_new_model` makes (python/dataspatium.py, which the tests compare it with): an IfcProject in
- * metres with the contexts Model (Body, Axis) and Plan (Axis, Annotation; P-1725), an IfcSite, an IfcBuilding and the first IfcBuildingStorey at its height, the names
+ * metres and metres per second with the contexts Model (Body, Axis) and Plan (Axis, Annotation; P-1725), an IfcSite, an IfcBuilding and the first IfcBuildingStorey at its height, the names
  * and numbers that were entered, and the responsible party as an IfcActor. In IFC2X3 every rooted instance shares one owner history
  * that names the app and no person. Steps after it are the core's, in Python.
  */
@@ -39,7 +39,10 @@
       }
       const axis = (z) => add(`IFCAXIS2PLACEMENT3D(${add(`IFCCARTESIANPOINT((0.,0.,${num(z)}))`)},${add('IFCDIRECTION((0.,0.,1.))')},${add('IFCDIRECTION((1.,0.,0.))')})`);
       const place = (rel, z = 0) => add(`IFCLOCALPLACEMENT(${rel},${axis(z)})`);
-      const units = add(`IFCUNITASSIGNMENT((${[['LENGTHUNIT', 'METRE'], ['AREAUNIT', 'SQUARE_METRE'], ['VOLUMEUNIT', 'CUBIC_METRE'], ['PLANEANGLEUNIT', 'RADIAN']].map(([kind, unit]) => add(`IFCSIUNIT(*,.${kind}.,$,.${unit}.)`)).join(',')}))`);
+      const si = [['LENGTHUNIT', 'METRE'], ['AREAUNIT', 'SQUARE_METRE'], ['VOLUMEUNIT', 'CUBIC_METRE'], ['PLANEANGLEUNIT', 'RADIAN'], ['TIMEUNIT', 'SECOND']].map(([kind, unit]) => add(`IFCSIUNIT(*,.${kind}.,$,.${unit}.)`));
+      // A speed has no unit unless the project assigns one, and IFC has no SI unit of it (P-2670). IFC 4.3 has a Name after the user defined type.
+      const speed = add(`IFCDERIVEDUNIT((${add(`IFCDERIVEDUNITELEMENT(${si[0]},1)`)},${add(`IFCDERIVEDUNITELEMENT(${si[4]},-1)`)}),.LINEARVELOCITYUNIT.,$${schema === 'IFC4X3_ADD2' ? ',$' : ''})`);
+      const units = add(`IFCUNITASSIGNMENT((${si.concat(speed).join(',')}))`);
       const context = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${axis(0)},$)`);
       for (const [name, view] of [['Body', 'MODEL_VIEW'], ['Axis', 'GRAPH_VIEW']]) add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('${name}','Model',*,*,*,*,${context},$,.${view}.,$)`);
       // The plan's contexts are there from the start: two people who each make them in the same version get a conflict in the merge (P-1725).

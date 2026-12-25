@@ -95,7 +95,9 @@
       const base = lo.map((v) => (Math.abs(v) > 1000 && Number.isFinite(v) ? Math.floor(v / 10) * 10 : 0));
 
       const metre = add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)');
-      const units = add(`IFCUNITASSIGNMENT((${[metre, add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)'), add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)'), add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')].join(',')}))`);
+      const second = add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)');
+      const speed = add(`IFCDERIVEDUNIT((${add(`IFCDERIVEDUNITELEMENT(${metre},1)`)},${add(`IFCDERIVEDUNITELEMENT(${second},-1)`)}),.LINEARVELOCITYUNIT.,$,$)`);
+      const units = add(`IFCUNITASSIGNMENT((${[metre, second, speed, add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)'), add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)'), add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')].join(',')}))`);
       const axis = (p) => add(`IFCAXIS2PLACEMENT3D(${add(`IFCCARTESIANPOINT((${p.map(num).join(',')}))`)},$,$)`);
       const context = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${axis([0, 0, 0])},$)`);
       const body = add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${context},$,.MODEL_VIEW.,$)`);
