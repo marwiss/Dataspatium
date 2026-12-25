@@ -41,14 +41,17 @@
 
     /**
      * The steps that put a requirement in the model: one objective with its aspects, in IFC2X3, where an objective holds one value, one for each aspect. @param {Record<string, any>} row a row of the matrix by its columns @param {number[]} ids @param {boolean} [old] IFC2X3
+     * @param {string[]} [taken] the names of the model's objectives: the core has no two with one name
      * @returns {Array<{tool: string, args: any}>}
      */
-    function stepsOf(row, ids, old = false) {
+    function stepsOf(row, ids, old = false, taken = []) {
       const say = (/** @type {string} */ key) => (str(row[key]) ? `${D.t('loin.matrix.col.' + key)}: ${str(row[key])}` : '');
       const what = str(row.element) + (str(row.predefinedtype) ? '.' + str(row.predefinedtype) : '');
       const source = [row.standard, str(row.beteckning) || str(row.lod)].map(str).filter(Boolean).join(', ');
+      const names = new Set(taken);
+      const free = (/** @type {string} */ name) => { let out = label(name); for (let n = 2; names.has(out); n++) out = `${name.slice(0, 245)} (${n})`; names.add(out); return out; };
       const metrics = ASPECTS.filter(([key]) => str(row[key])).map(([key, name]) => ({ name, benchmark: 'EQUALTO', value: str(row[key]) }));
-      return (old && metrics.length > 1 ? metrics.map((m) => [m]) : [metrics]).map((list) => ({ tool: 'create_objective', args: { name: label([what, row.syfte, row.skede, source].map(str).filter(Boolean).join(' · ')), description: ['syfte', 'skede', 'leverantor', 'mottagare'].map(say).filter(Boolean).join('\n') || null, source: label(source) || null,
+      return (old && metrics.length > 1 ? metrics.map((m) => [m]) : [metrics]).map((list) => ({ tool: 'create_objective', args: { name: free([what, row.syfte, row.skede, source, old && metrics.length > 1 ? list[0].name : row.egenskap].map(str).filter(Boolean).join(' · ')), description: ['syfte', 'skede', 'leverantor', 'mottagare'].map(say).filter(Boolean).join('\n') || null, source: label(source) || null,
         grade: 'HARD', qualifier: 'REQUIREMENT', ids, metrics: list } }));
     }
 
@@ -62,6 +65,8 @@
       return got.objectives.filter((/** @type {any} */ o) => o.source || o.qualifier === 'REQUIREMENT').map((/** @type {any} */ o) => ({ id: o.id, name: str(o.name), source: str(o.source), text: str(o.description), objects: o.objects.length,
         aspects: o.metrics.filter((/** @type {any} */ m) => m.value !== null).map((/** @type {any} */ m) => ({ key: keys.get(str(m.name).toLowerCase()) || '', name: str(m.name), value: str(m.value) })) }));
     }
-    return { ASPECTS, elementsFor, stepsOf, stated };
+    /** Whether the model states a requirement already, each of its aspects included. @param {Awaited<ReturnType<typeof stated>>} list @param {ReturnType<typeof stepsOf>} steps */
+    const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && o.text === str(args.description) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '')) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
+    return { ASPECTS, holds, elementsFor, stepsOf, stated };
   });
 })();

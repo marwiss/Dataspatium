@@ -5127,6 +5127,7 @@
     'loin.need.err.source': 'Välj standarden som beteckningen kommer ur.',
     'loin.need.put': 'Lägg i modellen',
     'loin.need.put.tip': 'Lägger kravet i Ändringar som ett IfcObjective för elementen, med standarden som källa',
+    'loin.need.put.already': 'Kravet står redan i modellen.',
     'loin.need.part.what': 'Objekt',
     'loin.need.part.why': 'Varför, när och vem',
     'loin.need.part.geometry': 'Geometri',

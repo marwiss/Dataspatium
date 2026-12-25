@@ -73,6 +73,7 @@
     const [step, ...more] = m.stepsOf(row, solid); assert.equal(more.length, 0);
     assert.deepEqual([step.tool, step.args.source, step.args.qualifier, step.args.metrics.map((/** @type {any} */ x) => x.value)], ['create_objective', 'SIMBA 2.1, X', 'REQUIREMENT', ['Skikten för sig', 'Pset_WallCommon.FireRating']]);
     assert.deepEqual(m.stepsOf(row, solid, true).map((/** @type {any} */ x) => x.args.metrics.length), [1, 1], 'IFC2X3 holds one value for each objective'); assert.equal(m.stepsOf({ element: 'IfcWall', syfte: 'x' }, solid, true).length, 1);
+    const names = [...m.stepsOf(row, solid), ...m.stepsOf(row, solid, false, [step.args.name]), ...m.stepsOf(row, solid, true)].map((/** @type {any} */ x) => x.args.name); assert.equal(new Set(names).size, 4, 'the core has no two objectives with one name: ' + names.join(' | '));
     const cs = w.create('loin'); for (const x of [step, ...m.stepsOf(row, solid, true)]) { const out = w.call(cs, x.tool, x.args); assert.ok(out.ok, JSON.stringify(out)); }
     for (const schema of ['IFC4', 'IFC2X3']) {
       const other = keep(await importer.run(new File([D.require('tests/fixtures/analysis-models')[schema].text], schema + '.ifc'), { format: 'model' }, null, schema));
@@ -98,6 +99,7 @@
       say('element', 'IfcWall'); say('syfte', 'Mängder'); say('standard', 'SIMBA 2.1'); await wait(100); say('beteckning', 'X'); say('uppbyggnad', 'Skikten för sig'); q('[data-loin-need-add]').click();
       await until(() => q('[data-loin-need-rows="1"]'), 'the requirement'); const list = await until(() => shell.store.get().datasets.find((/** @type {any} */ d) => !before.has(d.id)), 'the list'); made.push(list.id);
       assert.equal(shell.store.get().selectedId, house.id, 'the model stays in view');
+      if (innerWidth < 1100) assert.equal(root.querySelector('.dm-shell').getAttribute('data-right'), 'sheet', 'in a narrow window the sheet stays open');
       assert.ok(q('[data-loin-need-source]').textContent.includes('SIMBA 2.1, X')); assert.ok(Number(q('[data-loin-need-count]').getAttribute('data-loin-need-count')) > 1);
       const mine = t('loin.own.mark', { name: 'Husets krav' }); say('element', 'IfcWall'); say('standard', mine); await until(() => has(q('[data-loin-need-field="beteckning"]'), 'V2'), 'the own designations');
       assert.ok(!has(q('[data-loin-need-field="beteckning"]'), 'D1'), 'not the door\'s'); say('beteckning', 'V2'); assert.equal((await until(() => q('[data-loin-own-text]'), 'the own text')).textContent, 'Väggen är delad i skikt');
@@ -121,6 +123,7 @@
       const out = await D.require('data/ifc-ops').previewChangeset(ds.id, w.toWheel(cs), { changesetId: cs.id }); assert.equal(out.report.errors, 0, schema + ': ' + JSON.stringify(out.report.findings));
       const after = keep(await importer.run(new File([out.bytes], 'efter.ifc'), { format: 'model' }, null, schema + ' efter')); const got = (await m.stated(after.id)).filter((/** @type {any} */ o) => o.source === 'SIMBA 2.1, X');
       assert.deepEqual(got.flatMap((/** @type {any} */ o) => o.aspects.map((/** @type {any} */ a) => [a.key, a.value])), [['uppbyggnad', 'Hel'], ['dokument', 'Produktblad']], schema); assert.ok(got.every((/** @type {any} */ o) => o.objects === some.length), schema);
+      assert.ok(m.holds(got, m.stepsOf(row, some, schema === 'IFC2X3')) && !m.holds(got, m.stepsOf(Object.assign({}, row, { uppbyggnad: 'Delad' }), some, schema === 'IFC2X3')), schema + ': known as already there');
     }
     return 'ok';
   }, 300000);
