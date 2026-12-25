@@ -11,7 +11,7 @@
   D.define('ui/share/file-note', ['ui/base', 'data/file-marks', 'data/dataset-files', 'ui/share/review'], (base, fileMarks, datasetFiles, review) => {
     const { h, t } = base;
     /** The formats that carry the files as they are. */
-    const FORMATS = ['document-originals', 'plan-original', 'plan-delivery'];
+    const FORMATS = ['document-originals', 'plan-original', 'plan-xplan', 'plan-delivery'];
     /** @param {any} ds @returns {HTMLElement} the line, shown once the files have been read */
     function create(ds) {
       const el = h('p', { class: 'dm-warn dm-small', 'data-file-note': '', hidden: true });

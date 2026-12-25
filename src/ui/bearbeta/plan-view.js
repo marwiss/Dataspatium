@@ -86,7 +86,7 @@
       let scanner = /** @type {any} */ (null); let digitise = /** @type {any} */ (null);
       const endScan = () => { if (scanner) { const x = scanner; scanner = null; x.destroy(); } };
       const again = () => { s.updatedAt = null; if (ds && slots) render(ds, slots); };
-      const letGo = () => { if (measurer.mode) measurer.stop(); editor.escape(); if (s.boxMode) setBoxMode(false); if (scanner) scanner.escape(); };
+      const letGo = () => { if (measurer.mode) measurer.stop(); editor.escape(); if (german) german.escape(); if (s.boxMode) setBoxMode(false); if (scanner) scanner.escape(); };
       /** The map sheet beside the map, with the points pointed out in both. */
       function openScan() {
         if (scanner || !ds) return;
@@ -148,7 +148,23 @@
       /** The workspace's terrain the 3D ground was read from, for a plan of another country. */
       let groundName = '';
       const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : ''), source: () => ({ own: !swedish() || !!groundName, name: groundName }), changed: () => onTool(), hintLine: true });
-      const editor = planEdit.create(ctx, { draw: !!options.draw, beforeTool: () => { if (measurer.mode) measurer.stop(); if (scanner) scanner.escape(); if (digitise) digitise.finder.escape(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []).concat(digitise ? digitise.finder.snapSources() : []), pick: (rows) => pick(rows), redrawing, drawn, idle: () => { const d = held; held = null; if (d && slots && ds && d.id === ds.id) render(d, slots); }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); onTool(); } });
+      const editor = planEdit.create(ctx, { draw: !!options.draw, beforeTool: () => { if (measurer.mode) measurer.stop(); if (scanner) scanner.escape(); if (digitise) digitise.finder.escape(); if (german) german.escape(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []).concat(digitise ? digitise.finder.snapSources() : []), pick: (rows) => pick(rows), redrawing, drawn, idle: () => { const d = held; held = null; if (d && slots && ds && d.id === ds.id) render(d, slots); }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); onTool(); } });
+      /** The form that changes a German plan's own file (ui/bearbeta/xplan-form), loaded with the group 'xplan' the first time such a plan is shown with Germany's package. */
+      let german = /** @type {any} */ (null); let germanAsked = false;
+      /** The form's sections, none for another plan or package. @returns {any[]} */
+      function germanSections() {
+        if (!ds || !(s.info || {}).xplan || !D.require('data/xplan-ops').editable(ds)) return [];
+        if (!german) {
+          if (!germanAsked) {
+            germanAsked = true; D.ensure(['xplan'], () => D.require('ui/bearbeta/xplan-form')).then((form) => {
+              german = form.create(ctx, { dataset: () => ds, handle: () => (s.view === 'map' ? handle : null), marker: () => String(datasets.contentMarker(ds.id) || '') + '|' + ((ds.plan || {}).andrad || 0), selected: () => (s.picked.length === 1 ? s.selected : null), inspector: () => renderInspector(), beforeTool: () => { if (measurer.mode) measurer.stop(); editor.escape(); if (scanner) scanner.escape(); },
+                changed: () => again(), pick: async (/** @type {string} */ id) => { s.updatedAt = null; if (ds && slots) await render(ds, slots); const row = s.rows.find((r) => String(r.objektid) === id); if (row) pick([row]); } }); renderInspector();
+            }).catch((err) => { D.log('xplan', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); });
+          }
+          return [];
+        }
+        return german.sections();
+      }
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
       /**
@@ -292,7 +308,7 @@
        * saved then): a shape begun meanwhile would go away with the map, so the plan waits for it. @param {any} dataset @param {any} target
        */
       function show(dataset, target) {
-        if (ds && slots && dataset.id === ds.id && mapEl && mapEl.isConnected && editor.drawing) { held = dataset; return Promise.resolve(); }
+        if (ds && slots && dataset.id === ds.id && mapEl && mapEl.isConnected && (editor.drawing || (german && german.busy))) { held = dataset; return Promise.resolve(); }
         if (onlySaved(dataset, target)) return Promise.resolve();
         return render(dataset, target);
       }
@@ -435,7 +451,7 @@
         if (now !== wasWorking || (mode && mode !== headed)) { wasWorking = now; headed = mode; renderInspector(); }
       }
       /** Whether a tool works: an edit tool drawing or changing a shape, or Mät. */
-      const working = () => !!(editor.busy || measuring() || (scanner && scanner.busy) || (digitise && digitise.finder.busy));
+      const working = () => !!(editor.busy || measuring() || (scanner && scanner.busy) || (digitise && digitise.finder.busy) || (german && german.busy));
       /**
        * The thin line at the view's foot (F585 d): what to do next while Mät measures, while the plan is edited, while Markera med
        * rektangel or Markera flera is on, and in 3D what the view shows (the volumes and their heights). Hidden with nothing to say.
@@ -1162,6 +1178,8 @@
           }
           items.push(fold('selected', t('plan.selected'), parts, { attrs: { 'data-plan-selected': '' } }));
         } else if (s.boundary) items.push(fold('selected', t('plan.selected'), [boundaryDetails(s.boundary)], { attrs: { 'data-plan-selected': '' } }));
+        const xparts = germanSections(); const xfold = (/** @type {any} */ x) => fold(x.id, x.heading, x.children, { held: !!(german && german.busy), closed: x.closed, attrs: x.attrs });
+        for (const x of xparts) if (x.id === 'xplan-object') items.push(xfold(x));
         // In edit mode the areas chosen can be given one provision or linked to a ställningstagande (ui/bearbeta/plan-edit).
         const linking = editor.selection();
         if (linking) items.push(card('linking', linking, t('plan.edit.link')));
@@ -1170,6 +1188,7 @@
         if (about) items.push(card('object-sections', about, t('plan.sections.object')));
         // Om planen: the plan's facts, its status to change, and the archive package it came from.
         items.push(fold('about', t('plan.about'), aboutParts(info), { attrs: { 'data-plan-about': '' } }));
+        for (const x of xparts) if (x.id !== 'xplan-object') items.push(xfold(x));
         // An older plan digitised step by step (P-1056): open for a plan that is being so, else folded.
         const digitising = digitiseBlock();
         // While its own tool chooses on the map it stays open: the choice is shown and approved in it (G628).
@@ -1265,7 +1284,7 @@
           info.status ? { label: t(isOp && info.land !== 'DE' ? 'plan.field.planhandelse' : 'plan.field.status'), value: isOp ? `${info.status} ${info.datumPlanhandelse || ''}`.trim() : info.status } : null,
           // A foreign plan's own dates and facts, under their own names.
           ...(Array.isArray(info.uppgifter) ? info.uppgifter : []).map((x) => ({ label: String(x.label), value: String(x.value) })),
-          info.datumLagakraft ? { label: t('plan.field.lagakraft'), value: info.datumLagakraft } : null,
+          info.datumLagakraft ? { label: t(info.land && info.land !== 'SE' ? 'plan.field.force' : 'plan.field.lagakraft'), value: info.datumLagakraft } : null,
           info.datumAntagande ? { label: t('plan.field.antagande'), value: info.datumAntagande } : null,
           info.datumOverklagat ? { label: t('plan.field.overklagat'), value: info.datumOverklagat } : null,
           info.datumPaborjat ? { label: t('plan.field.paborjat'), value: info.datumPaborjat } : null,
@@ -1293,7 +1312,9 @@
         if (info.land === 'DE' && !country.is('DE')) parts.push(h('div', { class: 'dm-row-wrap', role: 'status', 'data-plan-country': 'DE' }, h('span', { class: 'dm-small', text: t('plan.land.other', { owner: t('country.DE') }) }), ui.button({ label: t('country.notice.button'), icon: 'globe', size: 'sm', title: t('country.notice.button.tip'), 'data-country-change': '', onClick: () => ctx.shell.openSetting('country') })));
         // A system the app cannot convert: the objects are read, but not drawn in the wrong place.
         if (geo.crsUnknown(info.crs)) parts.push(h('p', { class: 'dm-error dm-small', 'data-plan-crs-unknown': '', text: t('plan.crs.unknown', { crs: String(info.crs) }) }));
-        parts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(swedish() ? 'plan.facts.edit' : 'plan.status.edit'), icon: 'pencil', size: 'sm', title: t(!swedish() ? 'plan.status.edit.hint' : s.slag === 'oversiktsplan' ? 'plan.facts.edit.hint.op' : 'plan.facts.edit.hint'), 'data-plan-facts-edit': '', onClick: () => editStatus().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }),
+        // A plan whose own file the app changes has its status there, not in the table beside it.
+        const inFile = !!ds && !!info.xplan && D.require('data/xplan-ops').holds(ds) && D.require('data/xplan-ops').VERSIONS.includes(String(info.xplan));
+        parts.push(h('div', { class: 'dm-row-wrap' }, inFile ? null : ui.button({ label: t(swedish() ? 'plan.facts.edit' : 'plan.status.edit'), icon: 'pencil', size: 'sm', title: t(!swedish() ? 'plan.status.edit.hint' : s.slag === 'oversiktsplan' ? 'plan.facts.edit.hint.op' : 'plan.facts.edit.hint'), 'data-plan-facts-edit': '', onClick: () => editStatus().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }),
           // The municipality's own description in Word, tagged with themes and motives in a copy (P-1267).
           s.slag === 'detaljplan' && swedish() ? ui.button({ label: t('planword.tags.open'), icon: 'file-text', size: 'sm', title: t('planword.tags.hint'), 'data-plan-word-tags': '', onClick: () => D.require('ui/bearbeta/plan-word').tagDescription(ctx, ds.id).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 })) }) : null));
         const archive = archiveBlock(info);
@@ -1615,7 +1636,7 @@
       }
       /** The name of what is half drawn in the plan, or ''. */
       const begun = () => (back ? back.begun || '' : ds && slots && s.id === ds.id ? editor.begun() || (halfDrawn && halfDrawn.id === ds.id && halfDrawn.half.drawing && halfDrawn.half.drawing.corners.length ? t('viewbar.drawArea') : '') : '');
-      function destroy() { D.require('ui/typing').within('plan', null); seq++; settle(); endMerge(); endScan(); if (digitise) digitise.destroy(); digitise = null; if (headFit) { headFit.disconnect(); headFit = null; } if (narrowQuery) narrowQuery.removeEventListener('change', onNarrow); if (shutEye) { shutEye.disconnect(); shutEye = null; } note3d = null; editBarEl = null; measureBtn = null; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (unDrawn) { unDrawn(); unDrawn = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); measurer3d.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; }
+      function destroy() { D.require('ui/typing').within('plan', null); seq++; settle(); endMerge(); endScan(); if (digitise) digitise.destroy(); digitise = null; if (german) german.destroy(); german = null; germanAsked = false; if (headFit) { headFit.disconnect(); headFit = null; } if (narrowQuery) narrowQuery.removeEventListener('change', onNarrow); if (shutEye) { shutEye.disconnect(); shutEye = null; } note3d = null; editBarEl = null; measureBtn = null; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (unDrawn) { unDrawn(); unDrawn = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); measurer3d.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; }
       return { render: show, destroy, keep: leave, begun, pick, selectBox, setBoxMode, renderInspector, leftPanel, fit, setView, state: s, sections, editor, measurer, measurer3d, openAi, get ai() { return ai; }, get handle() { return handle; }, get redrawing() { return redrawing(); }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     /**
