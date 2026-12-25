@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.113.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.114.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -1249,7 +1249,7 @@ Limits: `text_length` 200 characters, `max_cost_values` 50, `max_quantities` 50.
 
 Give a cost item the elements it covers, and their quantities, or take them away.
 
-The elements a cost item covers (item: its GlobalId, id, ref or name; ids: elements, spaces, tasks or resources), by an IfcRelAssignsToControl. quantity_name makes the elements' own quantities of that name the item's quantities, such as NetSideArea, or Qto_WallBaseQuantities.NetSideArea when an element has the name in more than one set: the item then follows the elements, also when they are measured anew. Every element must have the quantity (compute_quantities and set_quantities give one), all of one kind and unit, and an item with a quantity of its own is refused, since the two would be added. null covers the elements without quantities. An element may be covered by several items. remove true takes the elements off the item, with their quantities. IFC2X3 has no quantities of an item, so quantity_name is refused there.
+The elements a cost item covers (item: its GlobalId, id, ref or name; ids: elements, spaces, tasks or resources), by an IfcRelAssignsToControl. quantity_name makes the elements' own quantities of that name the item's quantities, such as NetSideArea, or Qto_WallBaseQuantities.NetSideArea when an element has the name in more than one set: the item then follows the elements, also when they are measured anew. Every element must have the quantity (compute_quantities and set_quantities give one), all of one kind and unit, and an item with a quantity of its own is refused, since the two would be added. Nothing is counted twice: where the item covers a whole and all the parts that make it up, the parts' quantities are taken and not the whole's, and where only some of them are there, the whole's and not theirs. A whole without a shape of its own is its parts; one with a shape is them when its walls, slabs, plates, members and other building parts have at least 80 % of its volume. Claddings, reinforcement and fittings are always added. The elements stay under the item, and a note says what was left out, also where a volume is not known and the parts were taken for the whole. null covers the elements without quantities. An element may be covered by several items. When something it counts is deleted the item is counted again, and when an element gets another shape a note names the items that count it by a quantity the core does not measure anew, such as one of set_quantities. remove true takes the elements off the item, with their quantities. IFC2X3 has no quantities of an item, so quantity_name is refused there.
 
 Arguments: `item` (whole number | text), `ids` (list of whole number | text), `quantity_name` (text | null), `remove` (true or false | null).
 
@@ -1761,9 +1761,9 @@ Limits: `max_ids` 500.
 
 Make an objective, such as a requirement, with the values it is measured by.
 
-Make an objective (IfcObjective) with a ref: name, description, source (where it comes from, such as a brief or a regulation), grade HARD (must be met), SOFT or ADVISORY, qualifier what sort it is, such as REQUIREMENT, CODECOMPLIANCE, DESIGNINTENT or SPECIFICATION, and ids the objects it holds for: elements, types, rooms, storeys, tasks; null is the whole project. metrics lists what it is measured by (IfcMetric), each {name, benchmark, value, unit, source, property}: value a number, a text, true or false, unit its unit when it is a measure, benchmark how the real value is compared with it (GREATERTHANOREQUALTO, LESSTHAN, EQUALTO ...; INCLUDES and the like in IFC4 and later), and property {set, name} the property that holds the real value, such as Pset_WallCommon and FireRating (IFC4 and later). aggregator says how several count together, LOGICALAND or LOGICALOR (IFC4 and later). IFC2X3 holds one metric, with a value. An objective says what is aimed at; it checks nothing: rules to check by are an IDS. Do not copy a standard's text into it.
+Make an objective (IfcObjective) with a ref: name, description, source (where it comes from, such as a brief or a regulation), grade HARD (must be met), SOFT or ADVISORY, qualifier what sort it is, such as REQUIREMENT, CODECOMPLIANCE, DESIGNINTENT or SPECIFICATION, and ids the objects it holds for: elements, types, rooms, storeys, tasks; null is the whole project. metrics lists what it is measured by (IfcMetric), each {name, benchmark, value, unit, source, property}: value a number, a text, true or false, unit its unit when it is a measure, benchmark how the real value is compared with it (GREATERTHANOREQUALTO, LESSTHAN, EQUALTO ...; INCLUDES and the like in IFC4 and later), and property {set, name} the property that holds the real value, such as Pset_WallCommon and FireRating (IFC4 and later). aggregator says how several count together, LOGICALAND or LOGICALOR (IFC4 and later). IFC2X3 holds one metric, with a value. intent is what the objective is for, such as a use of the information, and creating_actor the organisation that sets it, by its name: never a person or an e-mail address. standard is the document it comes from, {identification, name, edition, location, status}: identification its designation, edition its version, location its address (a URI) and status DRAFT, FINALDRAFT, FINAL or REVISION, null when not known; objectives of the same identification and edition share the model's document, and what the document says already is kept. IFC2X3 cannot tie a document to an objective: there source tells it, and a note says so. An objective says what is aimed at; it checks nothing: rules to check by are an IDS. Do not copy a standard's text into it.
 
-Arguments: `name` (text), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `metrics` (list of object | null), `ids` (list of whole number | text | null).
+Arguments: `name` (text), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `intent` (text | null), `creating_actor` (text | null), `standard` (object | null), `metrics` (list of object | null), `ids` (list of whole number | text | null).
 
 Limits: `max_metrics` 50, `max_ids` 500.
 
@@ -1771,9 +1771,9 @@ Limits: `max_metrics` 50, `max_ids` 500.
 
 Change an objective or the values it is measured by.
 
-Change an objective in place (objective: its name, id or ref): name, description, source, grade, qualifier, aggregator and metrics, which replace those it had, as create_objective takes them. null leaves a field, and an empty text takes a text off.
+Change an objective in place (objective: its name, id or ref): name, description, source, grade, qualifier, aggregator, intent, creating_actor, standard and metrics, which replace those it had, as create_objective takes them. null leaves a field, an empty text takes a text off, and an empty standard {} takes the document off, which goes from the model when nothing else has it.
 
-Arguments: `objective` (whole number | text), `name` (text | null), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `metrics` (list of object | null).
+Arguments: `objective` (whole number | text), `name` (text | null), `description` (text | null), `source` (text | null), `grade` (text | null), `qualifier` (text | null), `aggregator` (text | null), `intent` (text | null), `creating_actor` (text | null), `standard` (object | null), `metrics` (list of object | null).
 
 Limits: `max_metrics` 50.
 

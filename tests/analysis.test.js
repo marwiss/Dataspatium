@@ -78,6 +78,14 @@
     const goal = add('create_objective', { name: 'Tysta rum', source: 'Byggherrens program', grade: 'HARD', qualifier: 'REQUIREMENT', aggregator: 'LOGICALAND', ids: null,
       metrics: [{ name: 'Brandklass', benchmark: 'EQUALTO', value: 'EI 60', property: { set: 'Pset_WallCommon', name: 'FireRating' } }, { name: 'Area', benchmark: 'GREATERTHANOREQUALTO', value: 12, unit: 'm2' }, { name: 'Belagd', benchmark: 'INCLUDES', value: true }] });
     add('edit_objective', { objective: goal, grade: 'SOFT', source: '', metrics: [] });
+    // What it is for, who sets it and the document it comes from (core 1.135.0): told before it is approved, and taken off by an empty one.
+    const made = [cs.ops.length]; const doc = { identification: 'Handbok 7', name: null, edition: '2026', location: 'https://example.org/handbok-7', status: 'FINAL' };
+    add('create_objective', { name: 'Leverans', intent: 'Mängder till kalkylen', creating_actor: 'Beställaren AB', standard: doc }); add('edit_objective', { objective: 'Leverans', intent: '', creating_actor: '', standard: {} }); add('create_objective', { name: 'Utan', standard: {} });
+    const [with_, off, without] = cs.ops.slice(made[0]); assert.deepEqual(with_.standard, { identification: 'Handbok 7', edition: '2026', status: 'FINAL', location: 'https://example.org/handbok-7' });
+    assert.deepEqual([with_.intent, with_.creating_actor, off.intent, off.creating_actor, off.standard, without.standard], ['Mängder till kalkylen', 'Beställaren AB', '', '', {}, undefined]);
+    const told = w.describe(with_); for (const x of ['Mängder till kalkylen', 'Beställaren AB', 'Handbok 7, 2026', 'https://example.org/handbok-7']) assert.ok(told.includes(x), told);
+    assert.ok(w.describe(off).includes(D.require('ui/i18n').t('ai.change.objective.standard.none')), w.describe(off));
+    refused('create_objective', { name: 'x', standard: { edition: '2' } }, 'an identification or a name'); refused('create_objective', { name: 'x', standard: { name: 'y', location: 'handbok 7' } }, 'address');
     add('assign_objective', { objective: goal, ids: [task] });
     add('remove_objective', { objective: 'Gammalt krav', confirm: true });
     assert.equal(w.summary(cs).deletes, 1, 'the person confirms what is removed');

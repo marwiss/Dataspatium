@@ -751,6 +751,7 @@
       { re: /^(\S+) must be greater than zero$/, key: 'core.err.field.positive', names: ['field'] },
       { re: /^(\S+) must be \[x, y\] in metres$/, key: 'core.err.field.point', names: ['field'] },
       { re: /^(\S+?):? (?:is|has|a tag has) at most (\d+) characters$/, key: 'core.err.field.long', names: ['field', 'n'] },
+      { re: /^standard\.status must be one of (.+), or null$/, key: 'core.err.objective.standard.status', names: ['list'] },
       { re: /^(\S+) must be one of (.+?)(?: \(.*\))?(?:, or null)?$/, key: 'core.err.field.oneof', names: ['field', 'list'] },
       { re: /^an outline needs at least three different corners$|^\S+ must be (?:a closed outline of )?at least three \[x, y\] points$/, key: 'core.err.outline.corners', names: [] },
       { re: /^(\w+) is abstract in (\S+); use one of (.*)$/, key: 'core.err.class.abstract', names: ['cls', 'schema', 'list'] },
@@ -1210,7 +1211,6 @@
       { re: /^creating_actor is the name of an organisation/, key: 'core.err.objective.actor', names: [] },
       { re: /^standard needs an identification or a name$/, key: 'core.err.objective.standard.name', names: [] },
       { re: /^standard\.location is the document's address/, key: 'core.err.objective.standard.address', names: [] },
-      { re: /^standard\.status must be one of (.+), or null$/, key: 'core.err.objective.standard.status', names: ['list'] },
     ];
     /**
      * The codes a refusal has in the catalogue's errors (model-ops.json, core 1.62.0) that say what to do even when the text itself is
