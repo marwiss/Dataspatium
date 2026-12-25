@@ -186,10 +186,27 @@
       return made.map((x) => x[1]);
     }
     /** Proposals left out, or taken back. @param {string} planId @param {string} key @param {string[]} ids @param {boolean} out */
-    const leave = (planId, key, ids, out) => mark(planId, key, ids, (a) => { a.out = out; });
+    const leave = (planId, key, ids, out) => mark(planId, key, ids, (a) => { a.out = out; delete a.swept; });
+    /**
+     * The size under which areas are proposed to be left out together (P-1127): a square of an eightieth of the sheet's longest side, as it is on the ground, and so
+     * larger the smaller the map's scale is; a round number of square metres. @param {any} entry @returns {number}
+     */
+    function smallest(entry) {
+      const side = Math.max(entry.width, entry.height) * placeOf(entry).pixel / 80; const v = side * side; if (!(v > 0)) return 0; const ten = 10 ** Math.floor(Math.log10(v));
+      return [1, 2, 5, 10].reduce((b, x) => (Math.abs(Math.log(x * ten / v)) < Math.abs(Math.log(b / v)) ? x * ten : b), ten);
+    }
+    /** The proposals not gone through that are smaller than `m2`, and their share of the size of all that was found. @param {any} entry @param {number} m2 @param {Set<string>} have the plan's objects @returns {{ids: string[], area: number, share: number}} */
+    function under(entry, m2, have) {
+      const all = entry.areas.map((a) => ({ a, m2: groundArea(entry, a) })); const small = all.filter((x) => x.m2 < m2 && !proposals.stateOf(x.a, have)); const sum = (list) => list.reduce((v, x) => v + x.m2, 0);
+      return { ids: small.map((x) => x.a.id), area: sum(small), share: sum(small) / (sum(all) || 1) };
+    }
+    /** The proposals that were left out together for their size, until each is taken back. @param {any} entry @param {Set<string>} have @returns {string[]} */
+    const sweptOf = (entry, have) => entry.areas.filter((a) => a.swept && proposals.stateOf(a, have) === 'out').map((a) => a.id);
+    /** Proposals left out together for their size. @param {string} planId @param {string} key @param {string[]} ids */
+    const sweep = (planId, key, ids) => mark(planId, key, ids, (a) => { a.out = true; a.swept = true; });
     /** The groups an area found can be of: every one but the plan's own geometry and its underlag. @returns {Array<[string, string]>} */
     const groups = () => Object.entries(plan.OP_CATEGORIES).filter(([k]) => !planEdit.NO_GROUP.has(k));
 
-    return { SURE, maps, keyOf, entryOf, entries, placeOf, fine, pick, wordsBeside, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, stateOf: proposals.stateOf, groups };
+    return { SURE, maps, keyOf, entryOf, entries, placeOf, fine, pick, wordsBeside, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, smallest, under, sweptOf, sweep, stateOf: proposals.stateOf, groups };
   });
 })();

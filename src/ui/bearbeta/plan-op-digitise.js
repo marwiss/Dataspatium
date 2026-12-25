@@ -48,7 +48,7 @@
 
       async function load(id) {
         if (s.busy) s.busy.abort();
-        Object.assign(s, { id, read: false, open: '', map: '', least: '', at: '', out: false, busy: null, error: '' }); s.chosen.clear(); point('');
+        Object.assign(s, { id, read: false, open: '', map: '', least: '', small: '', at: '', out: false, busy: null, error: '' }); s.chosen.clear(); point('');
         const notes = await work.read(id); if (s.id !== id || gone) return;
         s.notes = notes; s.read = true; o.ready();
       }
@@ -200,9 +200,19 @@
       const leave = (out) => guard(async () => { const e = entry(); const areas = picked(); if (!e || !areas.length) return; await op.leave(s.id, e.key, areas.map((a) => a.id), out); next(areas); await reload(); });
       /** The number in a field, 0 when it is empty; null, with the field saying so, when it is none (G675). @param {any} el */
       function numberIn(el) { const v = Number(String(el.value).replace(/\s/g, '').replace(',', '.')); const ok = Number.isFinite(v) && v >= 0; el.error = ok ? '' : t('opdigi.err.number'); return ok ? v : null; }
+      /** The small areas left out in one step (P-1127): under which size, how many they are and how much of the map, and all of them back again. @param {any} e @param {Set<string>} have */
+      function smallParts(e, have) {
+        const swept = op.sweptOf(e, have); if (!swept.length && !op.under(e, Infinity, have).ids.length) return [];
+        const field = /** @type {any} */ (h('dm-input', { label: t('opdigi.small.under'), help: t('opdigi.small.help'), inputmode: 'decimal', 'data-opdigi': 'small' })); field.value = s.small || i18n.formatNumber(op.smallest(e));
+        const told = h('p', { class: 'dm-small', role: 'status', 'data-opdigi-small-count': '' }); const got = () => { const m2 = numberIn(field); return m2 === null ? null : op.under(e, m2, have); };
+        const act = small('sweep', 'eye-off', guard(async () => { const x = got(); if (!x) { field.focus(); return; } if (!x.ids.length) return; await op.sweep(s.id, e.key, x.ids); s.chosen.clear(); s.at = ''; await reload(); }), { label: t('opdigi.sweep'), title: t('opdigi.sweep.tip') });
+        const say = () => { const x = got(); told.textContent = x ? t('opdigi.small.count', { n: x.ids.length, left: op.under(e, Infinity, have).ids.length - x.ids.length, area: size(x.area), share: i18n.formatNumber(100 * x.share, { maximumFractionDigits: 1 }) }) : ''; act.toggleAttribute('disabled', !x || !x.ids.length); };
+        field.addEventListener('input', () => { s.small = field.value; say(); }); say();
+        return [h('div', { class: 'dm-stack-sm', 'data-opdigi-smalls': '' }, field, told, h('div', { class: 'dm-row-wrap' }, act, swept.length ? small('unsweep', 'undo-2', guard(async () => { await op.leave(s.id, e.key, swept, false); await reload(); }), { label: t('opdigi.unsweep', { n: swept.length }), title: t('opdigi.unsweep.tip') }) : null))];
+      }
       function findParts() {
         const e = entry(); if (!e || !e.legend.some((r) => !r.skip)) return [note('nolegend')];
-        const parts = [note('find.note')]; const least = /** @type {any} */ (h('dm-input', { label: t('planfind.least'), inputmode: 'decimal', placeholder: t('planfind.least.auto'), 'data-opdigi': 'least' })); least.value = s.least; least.addEventListener('input', () => { s.least = least.value; least.error = ''; }); least.addEventListener('change', () => { numberIn(least); });
+        const parts = [note('find.note'), h('p', { class: 'dm-warn dm-small', 'data-opdigi-interpreted': '', text: t('opdigi.find.interpreted') })]; const least = /** @type {any} */ (h('dm-input', { label: t('planfind.least'), inputmode: 'decimal', placeholder: t('planfind.least.auto'), 'data-opdigi': 'least' })); least.value = s.least; least.addEventListener('input', () => { s.least = least.value; least.error = ''; }); least.addEventListener('change', () => { numberIn(least); });
         const sure = /** @type {any} */ (h('dm-input', { label: t('opdigi.sure'), help: t('opdigi.sure.help'), inputmode: 'decimal', 'data-opdigi': 'sure' })); const had = op.uncertaintyOf(s.notes, e); sure.value = had ? i18n.formatNumber(had) : '';
         sure.addEventListener('change', () => { const m = map(); if (!m) return; const v = numberIn(sure); if (v === null) return; op.keepUncertainty(s.id, m, v > 0 ? v : null).then(reload).catch((err) => tell(String((err && err.message) || err), 'error')); });
         parts.push(least, sure, h('div', { class: 'dm-row-wrap' }, s.busy ? found('stop', 'x', () => { if (s.busy) s.busy.abort(); }) : found(e.day ? 'again' : 'find', 'scan-line', () => { if (numberIn(least) === null) { least.focus(); return; } find(); }, { 'data-opdigi-run': '' })));
@@ -213,6 +223,7 @@
         parts.push(h('p', { class: 'dm-small', 'data-opdigi-count': '', text: t('planfind.count', { left: count(''), ok: count('ok'), out }) })); if (e.cut) parts.push(h('p', { class: 'dm-help dm-small', text: t('planfind.cutoff') }));
         if (e.small) parts.push(h('p', { class: 'dm-warn dm-small', 'data-opdigi-small': String(e.small.n), text: t(e.small.sheet ? 'planscan.small.read' : 'opdigi.small', { n: i18n.formatNumber(e.small.n) }) }));
         if (out || s.out) { const sw = /** @type {any} */ (h('dm-switch', { label: t('planfind.showout'), 'data-opdigi-showout': '' })); sw.checked = s.out; sw.addEventListener('change', () => { s.out = sw.checked; s.chosen.clear(); s.at = ''; mark(); draw(); }); parts.push(sw); }
+        if (!s.out) parts.push(...smallParts(e, have));
         if (!now) { parts.push(h('p', { class: 'dm-help dm-small', 'data-opdigi-end': '', text: t(s.out ? 'planfind.noneout' : e.areas.length ? 'planfind.all' : 'opdigi.nothing') })); return parts; }
         const place = all.findIndex((x) => x.id === now.id); const step = (d) => { const a = all[(place + d + all.length) % all.length]; s.at = a.id; s.chosen.clear(); mark(); look(a); draw(); };
         const row = says(now) || { colour: [255, 255, 255], heading: '', typ: '', tema: '' }; const kv = /** @type {any} */ (h('dm-kv')); const alike = all.filter((a) => a.row === now.row);
@@ -255,7 +266,7 @@
         if (id === 'find') return findParts();
         if (id === 'boundary') return [note('boundary.note'), outline() ? null : h('div', { class: 'dm-row-wrap' }, small('draw', 'pencil', guard(() => o.editor.drawWith({ target: 'theme:plangeometri' }))))];
         const n = o.rows().filter((r) => !['plangeometri', 'underlag'].includes(str(r.tema))).length; const seen = finish.stateOf('review');
-        return [n && seen.state !== 'done' ? h('p', { class: 'dm-warn dm-small', 'data-opdigi-unreviewed': '', text: t('opdigi.result.unreviewed') }) : null, h('div', { class: 'dm-stack-sm', 'data-opdigi-result': 'platform' }, h('h4', { text: t('opdigi.result.platform') }), note('result.platform.note')), h('div', { class: 'dm-stack-sm', 'data-opdigi-result': 'material' }, h('h4', { text: t('opdigi.result.material') }), note('result.material.note', { n })),
+        return [n && seen.state !== 'done' ? h('p', { class: 'dm-warn dm-small', 'data-opdigi-unreviewed': '', text: t('opdigi.result.unreviewed') }) : null, h('div', { class: 'dm-stack-sm', 'data-opdigi-result': 'platform' }, h('h4', { text: t('opdigi.result.platform') }), note('result.platform.note'), lacking().includes('origin') ? h('p', { class: 'dm-warn dm-small', 'data-opdigi-origin': '', text: t('opdigi.result.origin') }) : null), h('div', { class: 'dm-stack-sm', 'data-opdigi-result': 'material' }, h('h4', { text: t('opdigi.result.material') }), note('result.material.note', { n })),
           h('div', { class: 'dm-row-wrap' }, small('check', 'list-checks', guard(() => shell.activate('kontrollera'))), small('export', 'file-output', guard(async () => { ctx.store.set({ openExport: { datasetId: s.id, format: 'plan-oversiktsplan' } }); await shell.activate('exportera'); })))];
       }
       function draw() {

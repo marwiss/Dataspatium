@@ -40,6 +40,7 @@
       if (colour) out.push(t('opdesc.colour', { n: colour })); if (areas.length > colour) out.push(t('opdesc.hand', { n: areas.length - colour }));
       if (areas.length) out.push(t('opdesc.types')); const open = openHeadings(notes); if (open.length) out.push(t('opdesc.open', { names: open.join(', ') }));
       const skipped = Array.from(new Set(maps.flatMap((e) => e.legend.filter((r) => r.skip && !r.open && r.heading).map((r) => r.heading)))); if (skipped.length) out.push(t('opdesc.skipped', { names: skipped.join(', ') }));
+      const small = maps.reduce((n, e) => n + e.areas.filter((a) => a.swept && a.out).length, 0); if (small) out.push(t('opdesc.small', { n: small }));
       out.push(t('opdesc.original')); return out.join(' ');
     }
     return { printOf, areasOf, said, say, byColour, openHeadings, summary, describe };

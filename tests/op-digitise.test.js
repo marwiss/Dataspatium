@@ -132,6 +132,23 @@
     return 'ok';
   });
 
+  test('op digitise P-1127: lines far apart one way are not taken for lines both ways, and those both ways still are', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    for (const [gap, both] of [[6, false], [12, false], [16, false], [6, true], [12, true]]) {
+      const c = document.createElement('canvas'); c.width = 200; c.height = 150; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true })); g.fillStyle = 'rgb(250,250,246)'; g.fillRect(0, 0, 200, 150); g.strokeStyle = 'rgb(170,40,50)'; g.lineWidth = Math.max(1.5, Number(gap) / 4.4);
+      for (const angle of both ? [45, -45] : [45]) { g.save(); g.translate(103, 76); g.rotate(angle * Math.PI / 180); for (let d = -30; d < 30; d++) { g.beginPath(); g.moveTo(-300, d * Number(gap)); g.lineTo(300, d * Number(gap)); g.stroke(); } g.restore(); }
+      const got = await colours.pointed(async (/** @type {number} */ n) => g.getImageData(100 - (n >> 1), 75 - (n >> 1), n, n).data); assert.ok(got.hatch && Math.abs(got.hatch.gap - Number(gap)) < 1 && !!got.hatch.across === both, `${gap} ${both}: ${JSON.stringify(got)}`);
+    }
+    return 'ok';
+  });
+
+  test('op digitise P-1127: the size of a small area follows the map on the ground, and what is approved or left out is not counted', (assert) => {
+    const areas = [[1, 100], [2, 400], [3, 90000], [4, 50, { out: true }], [5, 60, { as: ['x'] }], [6, 70, { out: true, swept: true }]].map(([n, area, more]) => Object.assign({ id: 'a' + n, area, as: [], out: false }, more));
+    const entry = { width: WIDTH, height: HEIGHT, bounds: map.BOUNDS, areas }; const m2 = op.placeOf(entry).pixel ** 2; assert.equal(op.smallest(entry), 2000); assert.ok(op.smallest(Object.assign({}, entry, { width: WIDTH / 10, height: HEIGHT / 10 })) === 2000, 'whatever the resolution');
+    const got = op.under(entry, 400.5 * m2, new Set(['x'])); assert.deepEqual(got.ids, ['a1', 'a2']); assert.ok(Math.abs(got.share - 500 / 90680) < 1e-9 && Math.abs(got.area - 500 * m2) < 1e-3); assert.deepEqual(op.sweptOf(entry, new Set(['x'])), ['a6']);
+    return 'ok';
+  });
+
   test('op digitise P-1127: the words beside a box of the legend are found, those of the next column and of the map are not', async (assert) => {
     const text = D.require('data/op-legend-text'); const [w, h] = [600, 120]; const rgba = new Uint8ClampedArray(w * h * 4).fill(255);
     const fill = (/** @type {number[]} */ b, /** @type {(x: number, y: number) => number[]|null} */ of) => { for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) { const c = of(x, y); if (c) rgba.set(c, (y * w + x) * 4); } };
@@ -209,7 +226,7 @@
     const ds = await map.raster('Karta från 1992'); const plan = await D.require('data/plan-new').create({ name: 'ÖP 1992', kommunkod: '1880', boundary: false }); all.made.push(ds.id, plan.id); made.plan = plan.id;
     await D.require('data/plan-edit').setFacts(plan.id, { digitaltUrsprung: false });
     await p.shell.reloadDatasets(); await p.open(plan.id); await p.map();
-    await waitFor(() => p.see('[data-opdigi-step="papers"]'), 15000, 'the steps'); await step(p, 'papers');
+    await waitFor(() => p.see('[data-opdigi-step="papers"]'), 15000, 'the steps'); const section = () => p.see('[data-plan-digitise-fold]'); if (!section().open) { section().querySelector('summary').click(); await waitFor(() => section().open, 5000, 'the section opened'); } await step(p, 'papers');
     assert.equal(p.see('[data-opdigi-lacking]').getAttribute('data-opdigi-lacking'), 'original', 'what is left to say of the plan');
     await step(p, 'legend'); assert.equal(p.see('[data-opdigi-note="nomap"]').textContent, t('opdigi.nomap'));
     await step(p, 'sheet'); await p.choose('[data-opdigi="map"]', /1992/, 'the map'); await step(p, 'legend');
@@ -225,7 +242,7 @@
       if (what !== 'skip') { const f = await waitFor(() => { const x = p.see('[data-opdigi="type"]'); return x && !x.hidden && (x.options || []).length > 3 ? x : null; }, 15000, 'the types'); await p.choose('[data-opdigi="type"]', typ || f.options.find((x) => x.value).value); }
       await p.press(p.named(t('common.save'), '.dm-dialog-actions'), 'Spara'); await waitFor(() => p.all('[data-opdigi-row]').some((x) => x.textContent.includes(heading)), 15000, heading + ' in the legend');
     }
-    ocr.setEngine(null); assert.equal(p.all('[data-opdigi-row]').length, 4);
+    ocr.setEngine(null); assert.equal(p.all('[data-opdigi-row]').length, 4); assert.ok(p.see('[data-plan-digitise-fold]').open, 'the section opened by hand stays open when the first step is taken');
     // The words of the heading give a proposal, which the person takes.
     await p.press(() => p.all('[data-opdigi-row]').find((x) => x.textContent.includes('Bostäder')).querySelector('[data-opdigi-edit]'), 'the housing again'); await p.until('[data-opdigi-hint="Bostadsbebyggelse"]', 'the proposal'); await p.write('[data-opdigi="heading"]', 'Skogsbygd'); await p.press('[data-opdigi-hint="Skogsbruk"]');
     await waitFor(() => p.see('[data-opdigi="type"]').value === 'Skogsbruk', 10000, 'the proposal taken'); await p.press(p.named(t('common.cancel'), '.dm-dialog-actions'), 'Avbryt');
@@ -243,6 +260,11 @@
     await p.write('[data-opdigi="least"]', 'abc'); await p.press('[data-opdigi-run]'); assert.equal(field('least').error, t('opdigi.err.number')); assert.ok(!p.see('[data-opdigi-count]') && !op.entries(await work.read(made.plan))[0].day, 'nothing searched'); await p.write('[data-opdigi="least"]', '');
     await p.press('[data-opdigi-run]'); const count = () => (p.see('[data-opdigi-count]') || { textContent: '' }).textContent; const said = (left, ok, out) => waitFor(() => count() === t('planfind.count', { left, ok, out }), 20000, `${left} left, ${ok} approved, ${out} out; it says ${count()}`);
     await said(4, 0, 0); assert.equal(p.see('[data-opdigi-small]').textContent, t('planscan.small.read', { n: D.require('ui/i18n').formatNumber(1600) }), 'the reduced copy told'); await work.write(made.plan, { scans: [] }); assert.ok(p.see('[data-opdigi-one]').textContent.includes(t('planfind.one', { n: 1, all: 4 })));
+    // P-1127: the small ones left out in one step, by their size on the ground, with their number told before, and all of them back.
+    const smalls = () => p.see('[data-opdigi-small-count]').textContent; assert.ok(p.see('[data-opdigi-interpreted]').textContent === t('opdigi.find.interpreted'), 'that it is no legal plan'); assert.equal(field('small').value, D.require('ui/i18n').formatNumber(2000), 'by the map\'s size on the ground'); assert.ok(p.see('[data-opdigi-sweep]').hasAttribute('disabled'), 'nothing that small');
+    await p.write('[data-opdigi="small"]', 'abc'); assert.equal(field('small').error, t('opdigi.err.number')); await p.write('[data-opdigi="small"]', '100000'); assert.ok(smalls().startsWith('1 yta') && smalls().includes('3 blir kvar'), smalls());
+    await p.press('[data-opdigi-sweep]'); await said(3, 0, 1); assert.ok(D.require('data/op-review').describe(await work.read(made.plan), [], () => 'Kartan').includes(t('opdesc.small', { n: 1 })), 'told in the description');
+    await p.press('[data-opdigi-unsweep]'); await said(4, 0, 0); assert.ok(!p.see('[data-opdigi-unsweep]') && !op.entries(await work.read(made.plan))[0].areas.some((a) => a.out || a.swept), 'as before');
     const { handle } = await p.map(); assert.equal(handle.map.getLayers().getArray().filter((l) => l.getSource && l.getSource() && l.getSource().getFeatures).flatMap((l) => l.getSource().getFeatures()).filter((f) => f.get('dmProposal')).length, 4, 'drawn over the plan');
     await p.drawnAgain(() => p.press('[data-opdigi-approve]'), 'the first'); await said(3, 1, 0);
     await p.press('[data-opdigi-leave]'); await said(2, 1, 1);
@@ -253,6 +275,8 @@
     await step(p, 'result'); const text = (id) => p.see(`[data-opdigi-result="${id}"]`).textContent;
     assert.ok(text('platform').includes(t('opdigi.result.platform.note')) && text('material').includes(t('opdigi.result.material.note', { n: 2 })), 'the file, and the material that has the areas');
     assert.ok(p.see('[data-opdigi-unreviewed]'), 'the review is left');
+    // A plan not said to be older has every area in the file: told where the file is described.
+    assert.ok(!p.see('[data-opdigi-origin]')); const facts = async (/** @type {boolean} */ own) => { await D.require('data/plan-edit').setFacts(made.plan, { digitaltUrsprung: own }); await p.shell.reloadDatasets(); await waitFor(() => !!p.see('[data-opdigi-origin]') === own, 20000, 'the origin ' + own); }; await facts(true); await facts(false);
     await step(p, 'boundary'); assert.equal(p.see('[data-opdigi-step="boundary"]').getAttribute('data-state'), 'left'); await p.press('[data-opdigi-draw]'); await waitFor(() => p.see('.dm-plan-view[data-plan-drawing]'), 20000, 'the boundary being drawn');
     assert.equal(p.see('[data-plan-edit-target]').value, 'theme:plangeometri'); assert.deepEqual(p.asked, [], 'nothing fetched');
     // The plan's outline, corner by corner in the map.

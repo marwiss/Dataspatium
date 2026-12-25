@@ -1173,7 +1173,9 @@
         // An older plan digitised step by step (P-1056): open for a plan that is being so, else folded.
         const digitising = digitiseBlock();
         // While its own tool chooses on the map it stays open: the choice is shown and approved in it (G628).
-        if (digitising) items.push(fold('digitise', t('plandig.title'), [digitising], { held: digitise.finder.busy, closed: !(digitise.begun || (info.status === 'laga kraft' && info.format === 'detaljplan-ny')), tip: t('plandig.tip'), attrs: { 'data-plan-digitise-fold': '' } }));
+        // Two names in the memory, as it keeps what differs from how a section starts: opened by hand it would else be folded away when the first step is taken.
+        const begun = !!(digitising && (digitise.begun || (info.status === 'laga kraft' && info.format === 'detaljplan-ny')));
+        if (digitising) items.push(fold(begun ? 'digitise.begun' : 'digitise', t('plandig.title'), [digitising], { held: digitise.finder.busy, closed: !begun, tip: t('plandig.tip'), attrs: { 'data-plan-digitise-fold': '' } }));
         // Planens skeden (P-380): where the plan stands, its other stages in the workspace and what differs from them.
         const stages = D.require('ui/bearbeta/plan-stages-view').parts(ctx, ds, info, () => renderInspector(), startMerge);
         if (stages) items.push(fold('stages', t('planstages.title'), stages, { attrs: { 'data-plan-stages': '' } }));
