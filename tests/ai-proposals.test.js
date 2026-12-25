@@ -187,7 +187,7 @@
       const other = await steps.lines(Object.assign({}, changeSet, { ops: [], base: { version_index: 3 }, keep_theirs: [] }), o);
       assert.ok(other[2].includes('#' + wallId) && !other[2].includes(wallName), other[2]);
       const many = await steps.lines({ base: { version_index: 4 }, changes: Array.from({ length: 250 }, () => ({ guid: wallGuid, attribute: 'Name', op: 'set', new: 'x' })) }, o);
-      assert.ok(many.length === steps.MOST + 1 && many[steps.MOST] === t('proposals.steps.more', { n: D.require('ui/i18n').formatNumber(250 - steps.MOST) }), 'what is left out is counted: ' + many[many.length - 1]);
+      assert.ok(many.length === 250 && many[249].includes('”x”'), 'nothing is left out: ' + many.length + ' ' + many[many.length - 1]);
       changeSet = { ops_form: 'another/1', ops: [{ tool: 'x' }] }; await card.showDiff(rows[0]);
       assert.ok(!block('own') && block('server').open, 'a form the app does not know: the server\'s lines alone');
       // What was read is what is approved: proposed again since then, nothing is, and the new one is read (P-704).

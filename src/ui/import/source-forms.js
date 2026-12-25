@@ -146,7 +146,7 @@
       }
       if (list.length) draw();
       return body;
-    }, 'presets.geo.label', 'kallor#gränser-för-kartor');
+    }, 'presets.geo.label', 'kallor');
 
     /** API från fil: a configuration of a source (dataspatium-api/1) dropped or chosen, added as a source of the user's own. */
     const apiFileForm = twoPlaces((ctx, _options, finish) => {

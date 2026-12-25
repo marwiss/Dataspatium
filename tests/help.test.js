@@ -53,33 +53,31 @@
   test('help: a document or section missing in a translation is shown in English, then Swedish', async (assert) => {
     const help = D.require('ui/help');
     // A document: the first of the language, English and Swedish that tools/wrap_local.py embedded it in.
-    assert.equal(help.docLanguage('da', 'mobil'), 'da', 'Danish has it');
-    const saved = { da: D.assets.info('docs/da/mobil.md'), en: D.assets.info('docs/en/mobil.md') };
+    const saved = { de: D.assets.info('docs/de/dela.md'), en: D.assets.info('docs/en/dela.md') };
     try {
-      D.assets.addEntries({ 'docs/da/mobil.md': undefined });
-      assert.equal(help.docLanguage('da', 'mobil'), 'en', 'missing in Danish: English');
-      D.assets.addEntries({ 'docs/en/mobil.md': undefined });
-      assert.equal(help.docLanguage('da', 'mobil'), 'sv', 'missing in Danish and English: Swedish');
-      assert.equal(help.docLanguage('en', 'mobil'), 'sv');
+      D.assets.addEntries({ 'docs/de/dela.md': undefined });
+      assert.equal(help.docLanguage('de', 'dela'), 'en', 'missing in German: English');
+      D.assets.addEntries({ 'docs/en/dela.md': undefined });
+      assert.equal(help.docLanguage('de', 'dela'), 'sv', 'missing in German and English: Swedish');
+      assert.equal(help.docLanguage('en', 'dela'), 'sv');
     } finally {
-      D.assets.addEntries({ 'docs/da/mobil.md': saved.da, 'docs/en/mobil.md': saved.en });
+      D.assets.addEntries({ 'docs/de/dela.md': saved.de, 'docs/en/dela.md': saved.en });
     }
-    assert.equal(help.docLanguage('da', 'mobil'), 'da', 'restored');
-    // A section: a Danish document with fewer headings than the Swedish one lacks sections added later, so a Swedish
+    assert.equal(help.docLanguage('en', 'dela'), 'en', 'restored');
+    // A section: a translation with fewer headings than the Swedish one lacks sections added later, so a Swedish
     // slug is looked up in the English document instead of by position.
-    const [sv, en, da] = [await help.load('sv'), await help.load('en'), await help.load('da')];
-    const daDela = da.byId.get('dela');
-    assert.equal(daDela.lang, 'da');
-    assert.equal(daDela.sections.length, sv.byId.get('dela').sections.length, 'the shipped translation shares the structure');
-    const own = await help.locate(da, 'dela', 'enheter');
-    assert.ok(own.doc === daDela && own.slug && own.slug !== 'enheter', 'found in Danish by position: ' + own.slug);
-    const short = Object.assign({}, daDela, { sections: daDela.sections.slice(0, -1) });
-    const lagging = { lang: 'da', docs: da.docs.map((d) => (d.id === 'dela' ? short : d)), byId: new Map(da.byId) };
+    const [sv, en] = [await help.load('sv'), await help.load('en')];
+    const enDela = en.byId.get('dela');
+    assert.equal(enDela.sections.length, sv.byId.get('dela').sections.length, 'the shipped translation shares the structure');
+    const own = await help.locate(en, 'dela', 'enheter');
+    assert.ok(own.doc === enDela && own.slug && own.slug !== 'enheter', 'found in English by position: ' + own.slug);
+    const short = Object.assign({}, enDela, { lang: 'de', sections: enDela.sections.slice(0, -1) });
+    const lagging = { lang: 'de', docs: en.docs.map((d) => (d.id === 'dela' ? short : d)), byId: new Map(en.byId) };
     lagging.byId.set('dela', short);
     assert.equal(await help.resolveSection(lagging, 'dela', 'enheter'), null, 'no position to trust in a lagging translation');
     const found = await help.locate(lagging, 'dela', 'enheter');
-    assert.ok(found.doc === en.byId.get('dela') && found.doc.lang === 'en', 'shown in English');
-    assert.ok(en.byId.get('dela').sections.some((s) => s.slug === found.slug), 'at the English heading: ' + found.slug);
+    assert.ok(found.doc === enDela && found.doc.lang === 'en', 'shown in English');
+    assert.ok(enDela.sections.some((s) => s.slug === found.slug), 'at the English heading: ' + found.slug);
     const none = await help.locate(lagging, 'dela', 'finns-inte');
     assert.ok(none.doc === short && none.slug === null, 'a section nowhere: the document in its own language');
     return 'ok';
@@ -157,9 +155,9 @@
       assert.equal(p4.state.doc, 'lagen'); assert.ok(p4.state.section, 'chapter found: ' + p4.state.section);
       p4.close();
       await waitFor(() => !help.current(), 2000, 'closed after Exportera');
-      // In Rita and Bearbeta a building opens CAD och BIM and a plan Planer; elsewhere, and for a table, the mode decides (G767).
+      // In Bearbeta a building opens Se en modell and a plan Planer, in Rita Modellera and Planer; else the mode decides (G767).
       const at = async (/** @type {string} */ mode, /** @type {string} */ kind) => { const x = await shell.showHelp.call({ store: { get: () => ({ mode, selectedId: 'x', datasets: [{ id: 'x', kind }] }) }, toast() {} }); return x.state.doc; };
-      assert.deepEqual([await at('rita', 'model'), await at('bearbeta', 'model'), await at('rita', 'plan'), await at('rita', 'table'), await at('visualisera', 'model')], ['cad-bim', 'cad-bim', 'planer', 'bearbeta', 'visualisera']);
+      assert.deepEqual([await at('rita', 'model'), await at('bearbeta', 'model'), await at('rita', 'plan'), await at('bearbeta', 'table'), await at('visualisera', 'model')], ['modellera', 'cad-bim', 'planer', 'bearbeta', 'visualisera']);
       help.current().close(); await waitFor(() => !help.current(), 2000, 'closed after the kinds');
       // The palette lists the handbook's documents, and Lämna förslag.
       const cmds = await help.commands();
@@ -180,7 +178,7 @@
     const made = { docs: [{ id: 'a', title: 'A', sections: [section('Berättelsen om en karta', 'Här står ta bort en rad mitt i texten.'), section('Datamängder', 'Man kan ta bort mycket, en rad i taget.'), section('Rader', 'Den som vill ta bort en rad gör så.'), section('Så kan du ta bort en rad', 'Tryck på raden.')] }] };
     assert.deepEqual(help.search(made, 'ta bort en rad').map((x) => x.section.title), ['Så kan du ta bort en rad', 'Rader', 'Berättelsen om en karta', 'Datamängder'], 'the heading as written, more of the words in the heading, less of them, the words in the text only');
     const sv = await help.load('sv');
-    const hits = help.search(sv, 'papperskorgen'); const flags = hits.map((x) => x.inTitle);
+    const hits = help.search(sv, 'versioner'); const flags = hits.map((x) => x.inTitle);
     assert.ok(hits.length && flags.lastIndexOf(true) < (flags.indexOf(false) < 0 ? flags.length : flags.indexOf(false)), 'no text before a heading: ' + flags.join(' '));
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
     history.replaceState(null, '', location.pathname + location.search);

@@ -600,7 +600,7 @@ Argument:
 - `arguments` (text, får utelämnas): kontrollens argument som JSON (describe_operation), eller null för dess egna förval.
 - `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
 
-Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
 Exempel:
 
@@ -1562,6 +1562,36 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 dm_run("render_chart", chart = "Per kommun", format = "png")
 ```
 
+### create_dashboard
+
+Skapar och sparar en dashboard av sparade diagram.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): dashboardens namn.
+- `charts` (lista): diagrammen med id eller exakt namn, i ordning.
+- `columns` (heltal, får utelämnas): hur många diagram bredvid varandra, 1 till 3; null är 2.
+- `filters` (lista, får utelämnas): kolumner att filtrera alla diagrammen på, eller null.
+- `description` (text, får utelämnas): vad den visar, eller null.
+
+Svar: `id`, `name`, `charts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_dashboard --args '{"name": "Månaden", "charts": ["Per kommun"], "columns": 2}'
+```
+
+```python
+await dm_run("create_dashboard", name="Månaden", charts=["Per kommun"], columns=2)
+```
+
+```r
+dm_run("create_dashboard", name = "Månaden", charts = list("Per kommun"), columns = 2)
+```
+
 ### render_dashboard
 
 Skriver en sparad dashboard som en HTML-fil.
@@ -1648,6 +1678,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Filer
 
+### import_file
+
+Läser in en fil, en text eller en webbadress som datamängd.
+
+Ändrar.
+
+Argument:
+
+- `name` (text, får utelämnas): filens namn med ändelse, till exempel kommuner.csv; datamängden får namn efter den.
+- `address` (text, får utelämnas): en webbadress (https) att hämta filen från.
+- `text` (text, får utelämnas): innehållet som text, till exempel CSV, JSON eller IFC.
+- `content_base64` (text, får utelämnas): innehållet i vilken fil som helst som base64, högst 64 MB.
+
+Svar: `datasets`, `notes`, `skipped`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Skriver en datamängd som en fil.
@@ -1657,7 +1716,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Svar: `done`, `files`, `problems`.
 
@@ -1699,6 +1758,32 @@ await dm_run("list_files")
 dm_run("list_files")
 ```
 
+### fetch_file
+
+Lämnar ut en fil som ett kommando har gjort.
+
+Ändrar.
+
+Argument:
+
+- `file` (text): filens exakta namn, ur list_files.
+
+Svar: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
+```
+
 ### export_package
 
 Packar datamängder i ett paket att dela.
@@ -1728,6 +1813,35 @@ dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = N
 ```
 
 ## Flöden
+
+### create_flow
+
+Skapar och sparar ett flöde av kommandon.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): flödets namn.
+- `steps` (text): stegen som en JSON-lista.
+- `description` (text, får utelämnas): vad flödet gör, eller null.
+- `continue_on_error` (ja eller nej, får utelämnas): fortsätt efter ett steg som misslyckas; null är nej. Ett steg som personen säger nej till avslutar alltid flödet.
+
+Svar: `id`, `name`, `steps`, `asks`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_flow --args '{"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}'
+```
+
+```python
+await dm_run("create_flow", name="Månadsexport", steps=[{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}])
+```
+
+```r
+dm_run("create_flow", name = "Månadsexport", steps = list(list(type = "command", params = list(command = "export_dataset", args = list(dataset = "Befolkning", format = "csv")))))
+```
 
 ### run_flow
 

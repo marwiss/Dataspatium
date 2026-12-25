@@ -133,7 +133,7 @@
      */
     function localize(raw, lang) {
       const code = lang || i18n.language();
-      if (code !== 'sv' && code !== 'en' && i18n.LANGUAGES.some((l) => l.code === code) && raw.i18n && raw.i18n.en) raw = localize(raw, 'en');
+      if (code !== 'sv' && code !== 'en' && i18n.NAMES.some((l) => l.code === code) && raw.i18n && raw.i18n.en) raw = localize(raw, 'en');
       const ov = raw.i18n && raw.i18n[code];
       if (!ov) return raw;
       const out = Object.assign({}, raw);

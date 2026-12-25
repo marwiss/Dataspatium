@@ -8,9 +8,8 @@ som inte gör det. Appen är i beta. Den körs i webbläsaren och behöver ingen
 - **Klasserna i en modell**: [Är IFC-klasserna rätt?](ifc-klasser.md)
 - **En AI som läser en modell**: [Fråga modellen med AI](fraga-modellen.md)
 - **En modell ur foton, gamla ritningar och en beskrivning**: [Modell ur ofullständigt underlag](ofullstandigt-underlag.md)
-- **En modell mot krav**: [IDS och schema](cad-bim.md#validera-modellen), [grunduppgifter](cad-bim.md#grunduppgifter) och
-  [krockar](cad-bim.md#kollisionskontroll)
-- **Tabeller, kartor och statistik**: [lägena](lagen.md), [kartor](kartor.md) och [R](r-guide.md)
+- **En modell mot krav**: [IDS, grunduppgifter och krockar](kontrollera.md)
+- **Tabeller, kartor och statistik**: [lägena](lagen.md), [kartor](kartor.md) och [R](analysera.md)
 
 En del funktioner syns först i en högre nivå, se [Nivåer](anvandarguide.md#nivåer).
 

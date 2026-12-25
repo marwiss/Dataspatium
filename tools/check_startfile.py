@@ -51,6 +51,8 @@ FILES = {
 VERSION = "0.1.0"
 AT = f"https://github.com/marwiss/Dataregium/releases/download/v{VERSION}/"
 ENGINE = "http://127.0.0.1:8000"
+# What the start file opens once the server is up (P-2814).
+LINK = "#/inhamta/opencde?server=" + urllib.parse.quote(ENGINE, safe="")
 HOST = "client.opencdeserver.org"
 MODEL = "presets/exempeldata/ac20-fzk-haus.ifc"
 PEOPLE = {"IFCPERSON", "IFCORGANIZATION", "IFCPERSONANDORGANIZATION", "IFCOWNERHISTORY", "IFCAPPLICATION", "IFCPOSTALADDRESS", "IFCTELECOMADDRESS"}
@@ -325,8 +327,9 @@ def labelled(key, at="dm-button button, button, a"):
     return SEEN + f"const want = Dataspatium.require('ui/i18n').t({json.dumps(key)}); return [...document.querySelectorAll({json.dumps(at)})].find((b) => vis(b) && (b.textContent.trim() === want || (b.closest('dm-button') && b.closest('dm-button').getAttribute('label') === want))) || null;"
 
 
-def opened(b):
-    """The card with Anslut, by the source's own row in Inhämta; its group is unfolded first when it is folded."""
+def opened(b, link=False):
+    """The card with Anslut, by the source's own row in Inhämta; its group is unfolded first when it is folded. By the link the start file
+    opens (P-2814) the card is there by itself, with the server's port filled in."""
     # The first visit asks for the language, and then offers the course.
     b.press(MAIN, "keep the language of the first visit", 30)
     b.until("return !document.querySelector('dialog[open]')", 20, "the language chosen")
@@ -334,6 +337,15 @@ def opened(b):
         b.press(labelled("course.later"), "the course later", 8)
     except Refused:
         say(f"  {b.name}: no course was offered")
+    if link:
+        try:
+            port = b.until("const p = document.querySelector('[data-local-connect]') && document.querySelector('[data-local-port] input'); return p ? p.value : null", 60, "the card with Anslut from the link")
+            if port != ENGINE.rsplit(":", 1)[1]:
+                raise Refused(f"the card says port {port!r}")
+        except Refused:
+            b.shot("no-card")
+            raise
+        return
     b.js("location.hash = '#/inhamta'")
     row = SEEN + "return [...document.querySelectorAll('.dm-left [data-source=\"opencde\"]')].find(vis) || null"
     try:
@@ -427,11 +439,13 @@ class Errand:
         try:
             b.to(handle)
             address = b.call("GET", "/url")
-            if "/foundation/oauth2/auth" in address and b.js("return !!document.querySelector('input[name=\"password\"]')"):
+            if "/foundation/oauth2/auth" in address and b.js("return !!document.querySelector('button[name=\"decision\"][value=\"allow\"]')"):
                 self.asked("Dataregium", b.js("return document.querySelector('main, body').innerText"))
                 b.shot("sign-in")
-                b.write('input[name="username"]', "admin")
-                b.write('input[name="password"]', secret["password"])
+                # Signed in at the server already, the person only allows the app.
+                if b.js("return !!document.querySelector('input[name=\"password\"]')"):
+                    b.write('input[name="username"]', "admin")
+                    b.write('input[name="password"]', secret["password"])
                 self.press("return document.querySelector('button[name=\"decision\"][value=\"allow\"]')", "allow on Dataregium's page")
                 time.sleep(1.5)
                 if self.kind == "file" and handle in b.windows():
@@ -453,15 +467,15 @@ class Errand:
         finally:
             b.to(main)
 
-    def run(self, address):
+    def run(self, address, link=False):
         b = self.b
         b.call("POST", "/timeouts", {"script": 240000, "pageLoad": 120000})
-        b.go(address + "index.html")
+        b.go(address + "index.html" + (LINK if link else ""))
         ready = "return !!document.querySelector('.dm-shell') && !!globalThis.Dataspatium && Dataspatium.has('ui/i18n')"
         b.until(ready, 90, "the app")
         time.sleep(3)  # over http(s) the page loads itself once more for its service worker
         b.until(ready, 90, "the app")
-        opened(b)
+        opened(b, link)
         say(f"  {b.name} {b.version}, {self.kind}: isSecureContext {b.js('return isSecureContext')}, loopback-network {self.permission()}")
         b.shot("card")
         self.began = time.monotonic()
@@ -716,7 +730,7 @@ def main() -> int:
         serve(8080)
         if WINDOWS:
             serve(443, work)
-        cases = [(x, k) for x in (("edge", "firefox") if WINDOWS else ("chrome", "firefox")) for k in kinds]
+        cases = [(x, k) for x in (("edge", "firefox") if WINDOWS else ("chrome", "firefox")) for k in kinds + ["link"]]
         only = [x for x in options.only.split(",") if x]
         for browser, kind in cases:
             case = f"{browser}-{kind}"
@@ -728,7 +742,7 @@ def main() -> int:
                 b.case = case
                 errand = Errand(b, kind, out)
                 try:
-                    errand.run({"file": ROOT.as_uri() + "/", "http": "http://127.0.0.1:8080/", "https": f"https://{HOST}/"}[kind])
+                    errand.run({"file": ROOT.as_uri() + "/", "http": "http://127.0.0.1:8080/", "link": "http://127.0.0.1:8080/", "https": f"https://{HOST}/"}[kind], kind == "link")
                     if kind == "https" and 443 not in Quiet.seen:
                         raise Refused("the page did not come from this computer")
                     return f"signed in {errand.connected} s after Anslut; {errand.presses} presses in all"

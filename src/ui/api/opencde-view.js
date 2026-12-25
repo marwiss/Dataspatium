@@ -193,6 +193,7 @@
         }
       }
       async function afterSignIn() {
+        if (!read) readServer();
         await readUser();
         const who = s.user.name || s.user.id;
         log(who ? t('opencde.signed.in', { name: who, host: opencde.hostOf(connector.baseUrl) }) : t('opencde.signed.in.plain', { host: opencde.hostOf(connector.baseUrl) }));
@@ -292,7 +293,7 @@
         const body = h('div', { class: 'dm-stack-sm', 'data-opencde-large': '' },
           h('p', { class: 'dm-help dm-small', text: t('large.hint') }),
           basic.select(t('large.lod'), [{ value: 'full', label: t('large.lod.full') }, { value: 'box', label: t('large.lod.box') }], choice.lod, (v) => { choice.lod = v; }));
-        const ok = await overlays.dialog.open({ title: t('large.title'), help: 'cad-bim#stora-modeller-från-servern', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('large.run'), variant: 'primary', value: true, primary: true }] });
+        const ok = await overlays.dialog.open({ title: t('large.title'), help: 'server', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('large.run'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return;
         s.fetching = entry.reference; s.error = ''; render();
         try {
@@ -525,12 +526,19 @@
         const list = known.map((k) => t('opencde.ext.' + k)).concat(keys.length > known.length ? [t('opencde.ext.more', { n: keys.length - known.length })] : []);
         return t('opencde.caps', { server, list: list.length ? list.join(', ') : t('opencde.caps.none') });
       }
-      function start() {
-        s.caps = null;
-        graphLink = graphSource.takeLink(api.ctx, connector);
+      /** What the server says of itself, for the page and its panels. */
+      let read = false;
+      function readServer() {
+        read = true;
         opencde.capabilities(connector).then((caps) => { s.caps = caps; render(); followGraphLink(); }).catch((err) => D.log('opencde', 'capabilities', err));
         adminUi.start().catch((err) => D.log('opencde', 'admin', err));
         manageUi.start().catch((err) => D.log('opencde', 'manage', err));
+      }
+      function start() {
+        s.caps = null;
+        graphLink = graphSource.takeLink(api.ctx, connector);
+        // A server on this computer is not called before the press: a link opened the page, and the browser may ask about the computer.
+        if (opencde.signedIn(connector) || !local.isLocal(connector)) readServer();
         const link = takeDeepLink();
         const signed = opencde.signedIn(connector);
         if (link && !signed) { pendingLink = link; s.note = t('opencde.deeplink.signin'); }

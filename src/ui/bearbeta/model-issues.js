@@ -400,7 +400,7 @@
         // Cancelled in the review, the issue is there again as it was written; it is given up in its own dialog (P-2428).
         while (!out) {
           const ok = await ui.dialog.open({
-            title: t('issues.new'), size: 'md', help: 'cad-bim#ärenden-från-ett-cde', body,
+            title: t('issues.new'), size: 'md', help: 'arenden', body,
             actions: [{ label: t('common.cancel'), value: false }, { label: t('issues.new.create'), variant: 'primary', value: true, primary: true, check: form.check }],
           });
           if (ok !== true) return;
@@ -455,7 +455,7 @@
           if (!shown) each.checked = false;
           shown = { form, each };
           const ok = await ui.dialog.open({
-            title: t('issues.file'), size: 'md', help: 'cad-bim#ärenden-ur-ett-urval',
+            title: t('issues.file'), size: 'md', help: 'arenden',
             body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('issues.file.marked', { n: i18n.formatNumber(marked.length) }) }), ...form.nodes, marked.length > 1 ? each : null),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('issues.file.save'), variant: 'primary', value: true, primary: true, check: form.check }],
           });

@@ -522,6 +522,7 @@
         wireFlows() {
           const flows = D.require('data/flows');
           flows.setAsker((q) => D.require('ui/ask').ask(q));
+          flows.setApprover((cmd, args, options) => D.require('ui/approve').approve(cmd, args, options));
           this.follow((fn) => flows.subscribe(fn), (type, p) => {
             if (type === 'step') {
               this.flowEl.hidden = false; this.flowStopEl.hidden = false;
@@ -607,7 +608,7 @@
             pick('list', t('selection.menu.list'), t('selection.menu.list.hint')),
             pick('dataset', t('selection.menu.dataset'), t('selection.menu.dataset.hint')),
             pick('clear', t('selection.menu.clear'), t('selection.menu.clear.hint')));
-          await overlays.dialog.open({ title: t('selection.status', { n: i18n.formatNumber(sel.rowids.length) }), help: 'hantera', body, actions: [{ label: t('common.close'), value: false }] });
+          await overlays.dialog.open({ title: t('selection.status', { n: i18n.formatNumber(sel.rowids.length) }), help: 'lagen#hantera', body, actions: [{ label: t('common.close'), value: false }] });
           try {
             if (action === 'clear') selectionMod.clear();
             if (action === 'list') {
@@ -931,7 +932,7 @@
           const byName = (o) => state.datasets.find((d) => d.shortName === o || d.id === o || d.name === o) || null;
           let found = true; let gap = '';
           // #/inhamta/opencde?server=https://…[&project=…&document=…&version=…] : a server (Dataregium's "Open in Dataspatium") lands in
-          // the source dialog, filled in, or opens directly when it is a source already; a named project is chosen and a document fetched.
+          // the source's form, filled in, or opens directly when it is a source already (this computer's own on its card with Anslut); a named project is chosen and a document fetched.
           if (mode === 'inhamta' && /^opencde(\?|$)/.test(object)) {
             const q = new URLSearchParams(object.split('?')[1] || '');
             const server = q.get('server');

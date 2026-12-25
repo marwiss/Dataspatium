@@ -87,6 +87,8 @@
     const LIST_FROM = 640;
     const round = (v) => Math.round(v * 100) / 100;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
+    /** A plan of another country: none of the Swedish steps, papers or law. @param {any} info */
+    const abroad = (info) => !!(info && info.land && info.land !== 'SE');
     /** A number with spaces between thousands (6 580 400). */
     const grouped = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const upper = (s) => String(s).toLocaleUpperCase('sv');
@@ -436,7 +438,7 @@
         if (!ground.length) add(without || t('plan.sheet.base.none'));
         for (const d of ground) { const about = [d.source, d.date].filter(Boolean).join(', '); add(d.name + (about ? ` (${about})` : '')); }
         add(t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }));
-        add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
+        if (info.hojdsystem || !abroad(info)) add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
         // A background picture is no base map (HMK): it is named as such, with its sources.
         if (backdrop && backdrop.about && backdrop.about.length) {
           rows.push({ h: 1.5 });
@@ -683,13 +685,14 @@
         add(`${t('plan.field.diarienummer')}: ${str(info.diarienummer) || '…'}`);
         // The day the map was drawn up when it is given; a plan fetched or opened is not drawn up today, only printed.
         add(o.date ? t('plan.sheet.made', { date: o.date }) : t('plan.sheet.printed', { date: i18n.formatDate() }), SIZE.body, false, 1.5);
-        const steps = [['samrad', ''], ['granskning', ''], ['godkannande', ''], ['antagande', info.datumAntagande], ['lagakraft', info.datumLagakraft]];
-        rows.push({ table: steps.map(([k, v]) => [t('plan.sheet.step.' + k), str(v)]), h: (steps.length + 1) * lh(SIZE.body) + 1.5 });
-        const docs = Array.isArray(info.handlingar) && info.handlingar.length ? info.handlingar.map((d) => str(d.namn)).filter(Boolean) : [t('plan.sheet.doc.plankarta'), t('plan.sheet.doc.planbeskrivning')];
-        add(`${t('plan.sheet.belongs')}: ${docs.join(', ')}`, SIZE.body, false, 1);
-        add(t('plan.sheet.law'), SIZE.small);
+        // The steps, the papers and the law of a Swedish plan are not another country's: such a plan has its two days and the papers it names.
+        const steps = abroad(info) ? [['antagande', info.datumAntagande], ['force', info.datumLagakraft]].filter(([, v]) => v) : [['samrad', ''], ['granskning', ''], ['godkannande', ''], ['antagande', info.datumAntagande], ['lagakraft', info.datumLagakraft]];
+        if (steps.length) rows.push({ table: steps.map(([k, v]) => [t('plan.sheet.step.' + k), str(v)]), h: (steps.length + 1) * lh(SIZE.body) + 1.5 });
+        const docs = Array.isArray(info.handlingar) && info.handlingar.length ? info.handlingar.map((d) => str(d.namn)).filter(Boolean) : abroad(info) ? [] : [t('plan.sheet.doc.plankarta'), t('plan.sheet.doc.planbeskrivning')];
+        if (docs.length) add(`${t('plan.sheet.belongs')}: ${docs.join(', ')}`, SIZE.body, false, 1);
+        if (!abroad(info)) add(t('plan.sheet.law'), SIZE.small);
         if (o.digitised) add(D.require('data/plan-exchange').DIGITISED, SIZE.small);
-        add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
+        if (!abroad(info)) add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
       }
       add(o.site && o.site.page ? str(typeof o.site.page === 'function' ? o.site.page(page - 1, pages) : o.site.page) : t('plan.sheet.page', { n: page, of: pages }), SIZE.head, true);
       const boxH = rows.reduce((s, r) => s + r.h, 0) + 4;

@@ -723,7 +723,7 @@
         };
         input.addEventListener('input', () => { draw().catch((err) => D.log('plan-edit', err)); });
         const chosen = await ui.dialog.open({
-          title: changes ? t('plan.kind.to.' + typ) : t('plan.dp.search.title', { type: t('plan.type.' + typ) }), help: 'planer#en-ny-detaljplan', size: 'lg',
+          title: changes ? t('plan.kind.to.' + typ) : t('plan.dp.search.title', { type: t('plan.type.' + typ) }), help: 'planer#så-börjar-du-rita-en-plan', size: 'lg',
           body: (finish) => { done = finish; draw().catch((err) => D.log('plan-edit', err)); return h('div', { class: 'dm-stack', 'data-plan-dp-search-dialog': '' }, changes ? h('p', { 'data-plan-kind-changes': typ, text: t('plan.kind.changes.' + typ, { name: changes }) }) : null, h('p', { class: 'dm-help dm-small', text: t('plan.dp.search.release', { release: cat.release || '' }) }), input, list); },
           actions: [{ label: t('common.cancel'), value: null }],
         });
@@ -1265,7 +1265,7 @@
         const ok = () => { const v = numberOf(input.value); if (!Number.isFinite(v) || v === 0) { input.error = t('plan.edit.edge.err.number'); return; } if (done) done(v); };
         input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
         const v = await ui.dialog.open({
-          title: t('plan.edit.edge.title'), help: 'planer#verktygen-under-kartan',
+          title: t('plan.edit.edge.title'), help: 'planer#så-börjar-du-rita-en-plan',
           body: (finish) => { done = finish; setTimeout(() => input.focus(), 0); return h('div', { class: 'dm-stack', 'data-plan-edge-dialog': '' }, input, h('div', { class: 'dm-row' }, basic.button({ title: t('tip.plan.do'), label: t('plan.edit.edge.ok'), icon: 'move-horizontal', variant: 'primary', 'data-plan-edge-ok': '', onClick: ok }))); },
           actions: [{ label: t('common.cancel'), value: null }],
         });
@@ -1547,7 +1547,7 @@
         };
         for (const el of inputs) el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } });
         const v = await ui.dialog.open({
-          title: t(key + '.title'), help: 'planer#fler-verktyg',
+          title: t(key + '.title'), help: 'planer#så-börjar-du-rita-en-plan',
           body: (finish) => { done = finish; setTimeout(() => { inputs[0].focus(); inputs[0].select(); }, 0); return h('div', { class: 'dm-stack', 'data-plan-more-dialog': key.split('.').pop() }, ...inputs); },
           actions: [{ label: t('common.cancel'), value: null }, { title: t('tip.plan.do'), label: t(key + '.ok'), variant: 'primary', attrs: { 'data-plan-more-ok': '' }, check: () => { ok(); return false; } }],
         });
@@ -2224,7 +2224,7 @@
           .concat(sections.filter((s) => !planEdit.isStatement(s)).map((s) => ({ value: keyOf(s), label: label(s), group: t('plan.sections.others') })));
         pick.value = keyOf(statements[0] || sections[0]);
         const ok = await ui.dialog.open({
-          title: t('plan.edit.link'), help: 'planer#redigera-planen',
+          title: t('plan.edit.link'), help: 'planer#så-börjar-du-rita-en-plan',
           body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('plan.edit.selected', { n: pickedIds().length }) }), pick),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('plan.edit.link.ok'), variant: 'primary', value: true, primary: true }],
         });
@@ -2277,7 +2277,7 @@
           if (done) done({ avsnitt: name, rubrik: head.value, text: body.value, typ: type.value, dokument: docs.length > 1 ? doc.value : docs[0] || '', link: !!(linkSel && linkSel.checked) });
         };
         const values = await ui.dialog.open({
-          title: t(typ === planEdit.STATEMENT ? 'plan.edit.section.add.statement' : 'plan.edit.section.add'), help: 'planer#redigera-planen', size: 'lg',
+          title: t(typ === planEdit.STATEMENT ? 'plan.edit.section.add.statement' : 'plan.edit.section.add'), help: 'planer#så-börjar-du-rita-en-plan', size: 'lg',
           body: (finish) => { done = finish; return h('div', { class: 'dm-stack', 'data-plan-new-section': '' }, head, body, type, docs.length > 1 ? doc : null, linkSel, h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), mark)); },
           actions: [{ label: t('common.cancel'), value: null }, { title: t('tip.plan.new'), label: t('common.add'), variant: 'primary', attrs: { 'data-plan-new-add': '' }, check: () => { add(); return false; } }],
         });

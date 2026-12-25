@@ -89,7 +89,7 @@
       const body = h('div', { class: 'dm-stack', 'data-party-form': '' }, h('p', { class: 'dm-help', text: t('party.lead') }), ...f.nodes,
         current.person ? h('p', { class: 'dm-help dm-xs', text: t('party.person.kept') }) : null, drop, h('p', { class: 'dm-help dm-xs', text: t('party.python') }));
       for (;;) {
-        const ok = await ctx.ui.dialog.open({ title: t('party.title'), size: 'md', help: 'cad-bim#ansvarig-part', body,
+        const ok = await ctx.ui.dialog.open({ title: t('party.title'), size: 'md', help: 'modellera', body,
           actions: [{ label: t('common.cancel'), value: false }, { label: t('party.save'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return false;
         const missing = f.check();

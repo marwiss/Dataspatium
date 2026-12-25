@@ -11,10 +11,10 @@
   D.define('viz/locale', ['ui/i18n'], (i18n) => {
     const locale = i18n.locale();
     // The same second choice as formatNumber in ui/i18n, for a browser without the language's data.
-    const parts = new Intl.NumberFormat([locale, /^is/.test(locale) ? 'da-DK' : 'nb-NO']).formatToParts(1234567.5);
+    const parts = new Intl.NumberFormat(locale).formatToParts(1234567.5);
     const decimal = (parts.find((p) => p.type === 'decimal') || { value: ',' }).value;
     const group = (parts.find((p) => p.type === 'group') || { value: ' ' }).value;
-    const currencyByLanguage = { sv: ' kr', da: ' kr.', de: ' €', nb: ' kr', nn: ' kr', fi: ' €', is: ' kr.', en: ' £' };
+    const currencyByLanguage = { sv: ' kr', de: ' €', en: ' £' };
     const numberLocale = { decimal, thousands: group, grouping: [3], currency: ['', currencyByLanguage[i18n.language()] || ''], percent: ' %', minus: '−', nan: '' };
 
     const names = (options, count, mk) => Array.from({ length: count }, (_, i) => new Intl.DateTimeFormat(locale, options).format(mk(i)));

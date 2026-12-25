@@ -333,6 +333,22 @@
         await shot('wohnflache', { show: '[data-areas-by]' }); await country.setState(null); await country.set(null);
       } },
       // Three houses in one model, two of them so close that they are counted as one (P-2769).
+      // The approval of the commands for plans, map layers and drawings, of many steps and of code (P-2795).
+      { name: 'godkannandet', async run() {
+        await s.app(); D.require('data/commands'); const approve = D.require('ui/approve').approve; const data = D.require('data/datasets'); const planNew = D.require('data/plan-new');
+        const take = async (label, name, args, options, show) => { const said = approve({ name }, args, options); await until(() => q(`dialog[open] [data-assistant-approve="${name}"]`), 'the approval'); await shot(label, show ? { show } : {}); q('dialog[open] .dm-dialog-actions dm-button button').click(); await said; };
+        const wkt = (e, n, w, h) => `POLYGON ((${e} ${n}, ${e + w} ${n}, ${e + w} ${n + h}, ${e} ${n + h}, ${e} ${n}))`;
+        const plan = await planNew.create({ name: 'Översiktsplan Kvarnen', kommunkod: '1880', description: 'Bostäder.' });
+        await take('plan', 'change_plan', { dataset: plan.id, steps: [{ tool: 'add_area', theme: 'markochvattenanvandning', content_type: null, name: 'Norra ängen', precision: null, geometry_wkt: wkt(512000, 6571000, 800, 800), copy_from: null }, { tool: 'add_section', heading: 'Bostäder', text: 'Här byggs bostäder i två till tre våningar, med en park i mitten och en skola i söder.', type: null, after: null, areas: ['new-1'] }] });
+        const geo = D.require('data/geo'); const at = (e) => JSON.stringify(geo.toWgs84(geo.wktToGeoJson(wkt(e, 6571000, 50, 50)), 'EPSG:3006'));
+        const lay = await data.create({ name: 'Lekplatser', columns: [{ name: 'namn', type: 'text' }, { name: 'antal', type: 'integer' }, { name: 'geometri', type: 'text' }], rows: [['Parken', 3, at(512000)], ['Torget', 5, at(512500)]] });
+        await take('lager', 'change_layer', { dataset: lay.id, steps: [{ tool: 'set_values', id: '1', values: [{ field: 'antal', value: 4 }] }, { tool: 'add_feature', geometry_wkt: wkt(513000, 6571000, 40, 40), values: [{ field: 'namn', value: 'Skolgården' }] }, { tool: 'delete_feature', id: '99', confirm: true }] }, { source: 'bridge' });
+        const dxf = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '8', 'VÄGG', '10', '0', '20', '0', '11', '4', '21', '0', '0', 'TEXT', '8', '0', '10', '1', '20', '1', '40', '0.25', '1', 'Rum', '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
+        const drawing = await D.ensure(['import'], () => D.require('io/import').run(new File([dxf], 'plan.dxf'), { format: 'model' }, null, 'Planritning'));
+        await take('ritning', 'change_drawing', { dataset: drawing.id, steps: [{ tool: 'move_objects', ids: [1], dx: 10, dy: 0 }, { tool: 'set_text', ids: [2], text: 'Kök' }, { tool: 'add_circle', center: [5, 5], radius: 1, layer: 'Pelare' }] });
+        await take('manga-steg', 'change_drawing', { dataset: drawing.id, steps: Array.from({ length: 500 }, (_x, i) => ({ tool: 'add_line', from: [i, 0], to: [i, 4], layer: 'VÄGG' })) });
+        await take('kod', 'run_python', { code: Array.from({ length: 40 }, (_x, i) => `print("rad ${i + 1}")`).join('\n') }, {}, '[data-approve-code]');
+      } },
       { name: 'tyska-hus', async run() {
         await s.app(); const country = D.require('data/country'); await country.set('DE'); await country.setState('HE'); const text = D.require('tests/house-fixture').house({ windows: true }).text; const lines = text.split('\n').filter((/** @type {string} */ l) => Number((/^#(\d+)=/.exec(l) || [])[1]) >= 14).join('\n');
         const copy = (/** @type {number} */ k, /** @type {number} */ x) => `#${k * 10000 - 3}=IFCCARTESIANPOINT((${x},0.,0.));\n#${k * 10000 - 2}=IFCAXIS2PLACEMENT3D(#${k * 10000 - 3},#2,#3);\n#${k * 10000 - 1}=IFCLOCALPLACEMENT($,#${k * 10000 - 2});\n` + lines.replace(/#(\d+)/g, (_all, id) => '#' + (Number(id) >= 14 ? Number(id) + k * 10000 : id)).replace(/'0House/g, `'${k}House`).replace(/IFCLOCALPLACEMENT\(\$,/g, `IFCLOCALPLACEMENT(#${k * 10000 - 1},`);

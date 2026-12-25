@@ -316,7 +316,7 @@
             if (done) done(meta);
           } catch (err) { errEl.textContent = String((err && err.message) || err); }
         } })));
-      return overlays.dialog.open({ title: t('graph.from.title'), help: 'grafer#graf-av-två-tabeller', size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: null }] });
+      return overlays.dialog.open({ title: t('graph.from.title'), help: 'grafer', size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: null }] });
     }
 
     return { create, fromTablesDialog, TOOLS };

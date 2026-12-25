@@ -88,7 +88,7 @@
     const cs = writeTools.create('site-languages');
     assert.ok(writeTools.call(cs, 'set_site', SITE).ok);
     const codes = i18n.LANGUAGES.map((l) => l.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {

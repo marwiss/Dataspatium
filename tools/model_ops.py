@@ -235,7 +235,7 @@ WORDS = {
         "title": "Modelleringens operationer",
         "intro": [
             "Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett",
-            "ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i",
+            "ändringsset (se [Modellera](modellera.md) och [Analysera](analysera.md)). De kommer ur katalogen i",
             "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
         ],
         "rules": [
@@ -253,7 +253,7 @@ WORDS = {
         "title": "The modelling operations",
         "intro": [
             "These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change",
-            "set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of",
+            "set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of",
             "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
         ],
         "rules": [

@@ -8,7 +8,7 @@ Från nedladdning till ditt första resultat, på ungefär tio minuter. Du behö
 
 **På datorn:**
 
-1. Hämta ZIP-filen `dataspatium-<version>.zip` under *Assets* i
+1. Hämta ZIP-filen `dataspatium-<version>.zip` under "Assets" i
    [senaste utgåvan](https://github.com/marwiss/Dataspatium/releases/latest).
 2. Packa upp hela filen i en mapp du väljer själv. Mappen kan flyttas, men låt filerna i den ligga som de ligger.
 3. Dubbelklicka på `index.html`. Händer inget, dra filen till ett öppet webbläsarfönster.

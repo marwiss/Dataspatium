@@ -82,7 +82,7 @@
         };
         find.addEventListener('input', narrow);
         find.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const left = tiles().filter((x) => !x.hidden); if (left.length === 1) left[0].click(); });
-        await overlays.dialog.open({ title: t('bearbeta.actions'), help: 'bearbeta#åtgärder', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
+        await overlays.dialog.open({ title: t('bearbeta.actions'), help: 'bearbeta', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
         if (!chosen) return null;
         return run(ctx, chosen);
       }
@@ -112,7 +112,7 @@
           basic.button({ label: t('reorder.up', { name }), icon: 'arrow-up', 'icon-only': true, size: 'sm', variant: 'ghost', disabled: i === 0, 'data-move': '-1', onClick: () => shift(i, -1) }),
           basic.button({ label: t('reorder.down', { name }), icon: 'arrow-down', 'icon-only': true, size: 'sm', variant: 'ghost', disabled: i === order.length - 1, 'data-move': '1', onClick: () => shift(i, 1) }))));
         render();
-        const ok = await overlays.dialog.open({ title: t('op.reorder_columns'), help: 'bearbeta#åtgärder', body: list, actions: [{ label: t('common.cancel'), value: false }, { label: t('op.apply'), variant: 'primary', value: true }] });
+        const ok = await overlays.dialog.open({ title: t('op.reorder_columns'), help: 'bearbeta', body: list, actions: [{ label: t('common.cancel'), value: false }, { label: t('op.apply'), variant: 'primary', value: true }] });
         if (ok !== true) return null;
         const result = await recipes.apply(ctx.datasetId, 'reorder_columns', { order });
         if (ctx.onApplied) ctx.onApplied(result, t('op.reorder_columns'));
@@ -121,7 +121,7 @@
 
       async function profileDialog(ctx) {
         const body = h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('common.loading') }));
-        const dlg = overlays.dialog.open({ title: t('bearbeta.profile'), help: 'bearbeta#datakvalitet', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
+        const dlg = overlays.dialog.open({ title: t('bearbeta.profile'), help: 'bearbeta', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
         try {
           const prof = await profileMod.profile(ctx.datasetId);
           const rows = prof.columns.map((c) => h('tr', null,
@@ -323,7 +323,7 @@
         await render();
         // Opened at one version (the dataset tree, P-1140): its row is marked and in sight.
         if (ctx.version) requestAnimationFrame(() => { const row = body.querySelector('tr[aria-current="true"]'); if (row) row.scrollIntoView({ block: 'nearest' }); });
-        return overlays.dialog.open({ title: t('bearbeta.versions'), help: 'bearbeta#versioner', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
+        return overlays.dialog.open({ title: t('bearbeta.versions'), help: 'bearbeta#recept-och-versioner', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
       }
 
       async function recipeDialog(ctx) {
@@ -371,7 +371,7 @@
               await replay(ctx.datasetId, data.steps, true);
             } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
           } })));
-        return overlays.dialog.open({ title: t('bearbeta.recipe'), help: 'bearbeta#recept', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
+        return overlays.dialog.open({ title: t('bearbeta.recipe'), help: 'bearbeta#recept-och-versioner', body, size: 'lg', actions: [{ label: t('common.close'), value: true }] });
       }
 
       async function clustersDialog(ctx, presetColumn) {
@@ -402,7 +402,7 @@
         if (!presetColumn) for (const c of textCols) if ((await derive.clusters(ctx.datasetId, c.name)).length) { sel.value = c.name; break; }
         await load();
         const body = h('div', { class: 'dm-stack' }, await opDialog.wholeNote(ctx), h('p', { class: 'dm-help', text: t('clusters.help') }), sel, list);
-        const ok = await overlays.dialog.open({ title: t('op.clusters'), help: 'bearbeta#åtgärder', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('op.apply'), variant: 'primary', value: true }] });
+        const ok = await overlays.dialog.open({ title: t('op.clusters'), help: 'bearbeta', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('op.apply'), variant: 'primary', value: true }] });
         if (ok !== true) return null;
         let changed = 0; const merges = groups.filter((g) => g.merge && g.target).flatMap((g) => g.values.filter((v) => v.value !== g.target).map((v) => ({ column: sel.value, from: v.value, to: g.target })));
         // One press of Ångra takes the whole merge back, also when it is pressed before all of it is done.
@@ -431,7 +431,7 @@
         };
         const whole = await opDialog.wholeNote(ctx); if (whole) o.body.prepend(whole);
         o.body.append(problem);
-        await overlays.dialog.open({ title: o.title, help: 'bearbeta#åtgärder', body: o.body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('derive.create'), variant: 'primary', value: true, check }] });
+        await overlays.dialog.open({ title: o.title, help: 'bearbeta', body: o.body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('derive.create'), variant: 'primary', value: true, check }] });
         if (!meta) return null;
         overlays.toast.show(t('derive.created', { name: meta.name, rows: i18n.formatNumber(meta.rowCount) }) + (meta.unmatched ? ' ' + t('derive.unmatched', { n: i18n.formatNumber(meta.unmatched) }) : ''), { kind: meta.unmatched ? 'warn' : 'ok', timeout: meta.unmatched ? 8000 : undefined });
         if (ctx.onDerived) ctx.onDerived(meta);

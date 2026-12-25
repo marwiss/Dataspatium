@@ -98,7 +98,7 @@
      * @returns {Promise<true|'choose'|null>}
      */
     async function confirmLoss(ui, m, theirs) {
-      const got = await ui.dialog.open({ title: t('cde.merge.lost.title'), help: 'dela#till-cde',
+      const got = await ui.dialog.open({ title: t('cde.merge.lost.title'), help: 'server#skicka-tillbaka',
         body: h('div', { class: 'dm-stack-sm', 'data-cde-merge-loss': '' }, lossLines(m, theirs).map((text) => h('p', { text })), h('p', { class: 'dm-help', text: t('cde.merge.lost.hint') })),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.merge.lost.send'), value: 'send' }, { label: t('cde.merge.lost.choose'), variant: 'primary', value: 'choose', primary: true }] });
       return got === 'send' || got === true ? true : got === 'choose' ? 'choose' : null;
@@ -827,7 +827,7 @@
           const persons = proposal.persons || (people && people.persons.length) ? [t(whole ? 'ai.change.propose.persons.file' : 'cde.propose.persons')] : [];
           const defaults = { title: t('cde.propose.default.title', { name: d.name }).slice(0, 120), description: s.steps.descriptions.slice(0, 20).concat([''], lines).join('\n').trim() };
           const how = (s.steps.labels || s.steps.steps).map((op) => t('op.' + op)).join(', ');
-          const values = given && !errors ? given : await D.require('ui/share/change-proposal').askWords(Object.assign({ hint: t(whole ? 'cde.propose.file.dialog.hint' : 'cde.propose.dialog.hint', { project, version: String(cde.versionIndex), how }), lines: lines.concat(persons), help: 'dela#till-cde' }, defaults, given || {}, { errors }));
+          const values = given && !errors ? given : await D.require('ui/share/change-proposal').askWords(Object.assign({ hint: t(whole ? 'cde.propose.file.dialog.hint' : 'cde.propose.dialog.hint', { project, version: String(cde.versionIndex), how }), lines: lines.concat(persons), help: 'server#skicka-tillbaka' }, defaults, given || {}, { errors }));
           if (!values) return;
           words = values;
           if (whole) {

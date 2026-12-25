@@ -174,7 +174,7 @@
       "summary": {"sv": "Kör en kontroll på en datamängd och ger fynden, och det som inte är prövat.", "en": "Runs a check on a dataset and gives the findings, and what was not tried."},
       "description": "Runs one check of list_checks and answers its rows as the card's table has them. status: findings; none, nothing found and everything tried; partly, nothing found but untried names what was not tried; untried, nothing could be tried. Never read partly or untried as no findings. Changes nothing.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "check": {"type": "string", "description": "a check from list_checks, such as check.health"}, "arguments": {"type": ["string", "null"], "description": "the check's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "check", "arguments", "limit"], "additionalProperties": false},
-      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["findings", "none", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "checks": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "severity": {"type": "string"}, "status": {"type": "string", "enum": ["fail", "warn", "info", "pass", "unread", "off", "elsewhere"]}, "count": {"type": "integer"}}, "required": ["id", "title", "severity", "status", "count"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "checks"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["findings", "none", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "checks": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "severity": {"type": "string"}, "status": {"type": "string", "enum": ["fail", "warn", "info", "pass", "unread", "off", "elsewhere"]}, "count": {"type": "integer"}}, "required": ["id", "title", "severity", "status", "count"], "additionalProperties": false}}, "details": {"type": "object", "description": "only of some checks, what the rows have no place for: of a German plan in XPlanGML its version, each finding of the file with the object's id and class, the property and its value (more: how many beyond those), whether the cover was tried, what the app does not know, and what was changed since the plan was read in"}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "checks"], "additionalProperties": false},
       "example": {"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}
     },
     {
@@ -591,6 +591,18 @@
       "covers": ["flow:chart"]
     },
     {
+      "name": "create_dashboard",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar en dashboard av sparade diagram.", "en": "Makes and saves a dashboard of saved charts."},
+      "description": "Makes and saves a dashboard of saved charts (create_chart, list_items charts) in the order given; filters are columns that every chart's dataset has. The name must be free. Answers the dashboard's id; render_dashboard writes it as a file.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the dashboard's name"}, "charts": {"type": "array", "items": {"type": "string"}, "description": "the charts by id or exact name, in order"}, "columns": {"type": ["integer", "null"], "minimum": 1, "maximum": 3, "description": "how many charts beside each other, 1 to 3; null is 2"}, "filters": {"type": ["array", "null"], "items": {"type": "string"}, "description": "columns to filter all the charts by, or null"}, "description": {"type": ["string", "null"], "description": "what it shows, or null"}}, "required": ["name", "charts", "columns", "filters", "description"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "charts": {"type": "integer"}}, "required": ["id", "name", "charts"], "additionalProperties": false},
+      "example": {"name": "Månaden", "charts": ["Per kommun"], "columns": 2}
+    },
+    {
       "name": "render_dashboard",
       "group": "charts",
       "tier": "documents",
@@ -631,17 +643,30 @@
       "covers": ["flow:document"]
     },
     {
+      "name": "import_file",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Läser in en fil, en text eller en webbadress som datamängd.", "en": "Reads a file, a text or a web address in as a dataset."},
+      "description": "Reads data into the app as one or more datasets: a file's content as base64, a text, or a web address, which the person consents to. Its format is recognised by the name's ending and by the content (tables, geodata, building models, plans, documents, pictures). Only data: packages, charts, notebooks and flows are added by the person in the app.",
+      "parameters": {"type": "object", "properties": {"name": {"type": ["string", "null"], "description": "the file's name with its ending, such as kommuner.csv; the dataset is named after it"}, "address": {"type": ["string", "null"], "description": "a web address (https) to fetch the file from"}, "text": {"type": ["string", "null"], "description": "the content as text, such as CSV, JSON or IFC"}, "content_base64": {"type": ["string", "null"], "description": "the content of any file as base64, at most 64 MB"}}, "required": ["name", "address", "text", "content_base64"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false}}, "notes": {"type": "array", "items": {"type": "string"}, "description": "what the import has to say, such as values that did not fit their type"}, "skipped": {"type": "array", "items": {"type": "string"}, "description": "files in a ZIP that the app does not read"}}, "required": ["datasets"], "additionalProperties": false},
+      "example": {"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"},
+      "covers": ["source:file", "source:paste", "source:url"]
+    },
+    {
       "name": "export_dataset",
       "group": "files",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
-      "description": "Writes a dataset as a file.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "description": "Writes a dataset as a file, in any format of the app's Export. The file stays in the app: list_files names it, the person fetches it there, and fetch_file hands it to the program that asks.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["xlsx", "csv", "pdf", "ods", "json", "geojson", "kml", "gpx", "gpkg", "dxf", "xml", "sqlite", "datapackage", "dcat", "quality", "parquet", "sav", "dta", "rds", "graphml", "gexf", "graph-json", "cypher", "graph-csv", "ifcx-original", "document-originals", "document-text", "images-zip", "images-sheet", "plan-sheet", "plan-sheet-svg", "plan-provisions", "plan-description", "plan-interpretation", "plan-original", "plan-xplan", "plan-delivery", "plan-detaljplan", "plan-oversiktsplan", "model-original", "model-view-reference", "model-view-transfer", "model-ifczip", "model-ifcxml", "model-ifcjson", "model-selection", "model-storeys", "model-landxml", "model-properties", "model-quantities", "model-svg", "model-pdf", "model-quantities-xlsx", "model-glb", "model-glb-elements", "model-obj", "model-stl", "model-usdz", "model-3mf", "model-drawings", "model-drawings-svg", "model-drawings-dxf", "model-drawings-bonsai", "model-bip", "model-trafikverket", "model-cityjson", "model-byggnad", "model-control-plan", "model-ifcx-changes", "model-ifcx-layers", "raster-original", "raster-image", "ids-original", "schedule-pdf", "original"], "description": "file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has"}}, "required": ["dataset", "format"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"dataset": "Befolkning", "format": "xlsx"},
-      "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "flow:export"]
+      "covers": ["export:xlsx", "export:csv", "export:pdf", "export:ods", "export:json", "export:geojson", "export:kml", "export:gpx", "export:gpkg", "export:dxf", "export:xml", "export:sqlite", "export:datapackage", "export:dcat", "export:quality", "export:parquet", "export:sav", "export:dta", "export:rds", "export:graphml", "export:gexf", "export:graph-json", "export:cypher", "export:graph-csv", "export:ifcx-original", "export:document-originals", "export:document-text", "export:images-zip", "export:images-sheet", "export:plan-sheet", "export:plan-sheet-svg", "export:plan-provisions", "export:plan-description", "export:plan-interpretation", "export:plan-original", "export:plan-xplan", "export:plan-delivery", "export:plan-detaljplan", "export:plan-oversiktsplan", "export:model-original", "export:model-view-reference", "export:model-view-transfer", "export:model-ifczip", "export:model-ifcxml", "export:model-ifcjson", "export:model-selection", "export:model-storeys", "export:model-landxml", "export:model-properties", "export:model-quantities", "export:model-svg", "export:model-pdf", "export:model-quantities-xlsx", "export:model-glb", "export:model-glb-elements", "export:model-obj", "export:model-stl", "export:model-usdz", "export:model-3mf", "export:model-drawings", "export:model-drawings-svg", "export:model-drawings-dxf", "export:model-drawings-bonsai", "export:model-bip", "export:model-trafikverket", "export:model-cityjson", "export:model-byggnad", "export:model-control-plan", "export:model-ifcx-changes", "export:model-ifcx-layers", "export:raster-original", "export:raster-image", "export:ids-original", "export:schedule-pdf", "flow:export"]
     },
     {
       "name": "list_files",
@@ -656,13 +681,38 @@
       "example": {}
     },
     {
+      "name": "fetch_file",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Lämnar ut en fil som ett kommando har gjort.", "en": "Hands out a file that a command has made."},
+      "description": "Hands the content of one of the files in list_files to the program that asks: text as utf-8, anything else as base64. The person approves each file and reviews its personal data first, so the file may come back with other values than it had. The file also stays in the app.",
+      "parameters": {"type": "object", "properties": {"file": {"type": "string", "description": "the file's exact name, from list_files"}}, "required": ["file"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "size": {"type": "integer"}, "encoding": {"type": "string", "enum": ["utf-8", "base64"]}, "content": {"type": "string"}, "changed_in_review": {"type": "boolean", "description": "true when the person had personal data replaced or taken out"}}, "required": ["name", "type", "size", "encoding", "content"], "additionalProperties": false},
+      "example": {"file": "Befolkning.xlsx"}
+    },
+    {
+      "name": "create_flow",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Skapar och sparar ett flöde av kommandon.", "en": "Makes and saves a flow of commands."},
+      "description": "Makes and saves a flow: steps (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text, as run_plan takes them. The person sees every step before the flow is saved, and each step that changes something, sends or runs code asks again when it runs. The name must be free, and the flow never starts by itself. Answers the flow's id and the places of the steps that ask; run_flow runs it.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the flow's name"}, "steps": {"type": "string", "description": "the steps as a JSON array"}, "description": {"type": ["string", "null"], "description": "what the flow does, or null"}, "continue_on_error": {"type": ["boolean", "null"], "description": "go on after a step that fails; null is no. A step the person says no to always ends the flow"}}, "required": ["name", "steps", "description", "continue_on_error"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "steps": {"type": "integer"}, "asks": {"type": "array", "items": {"type": "string"}, "description": "the places of the steps that ask when they run, as 2 or 2.1"}}, "required": ["id", "name", "steps", "asks"], "additionalProperties": false},
+      "example": {"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}
+    },
+    {
       "name": "run_flow",
       "group": "flows",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
-      "description": "Runs a saved flow from start to end; answers how each step went and the files it made.",
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. The person approves the flow once, with every step shown; a step that sends something out of the app, or changes something with arguments an earlier step fills in, asks when it runs, and in a flow made by create_flow every step that changes something does. A flow changed after the yes does not run.",
       "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
       "example": {"flow": "Månadsrapport"}
@@ -675,7 +725,7 @@
       "writes": true,
       "json": ["steps"],
       "summary": {"sv": "Kör steg en gång utan att spara dem som ett flöde.", "en": "Runs steps once without saving them as a flow."},
-      "description": "Runs a plan once without saving it: steps as flows store them (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text. Answers how each step went and the files it made. The person approves the whole plan once.",
+      "description": "Runs a plan once without saving it: steps as flows store them (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text. Answers how each step went and the files it made. The person approves the whole plan once; a step that sends something out of the app, or changes something with arguments an earlier step fills in, asks when it runs.",
       "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "what the plan is called"}, "steps": {"type": "string", "description": "the steps as a JSON array"}}, "required": ["name", "steps"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "stopped": {"type": ["string", "null"]}}, "required": ["ok", "steps", "files", "stopped"], "additionalProperties": false},
       "example": {"name": "Två läsningar", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]},

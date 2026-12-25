@@ -75,7 +75,7 @@
       assert.ok(zone.textContent.includes(t('import.drop')), 'files and folders can be dropped');
       const list = await waitFor(() => root.querySelector('.dm-center [data-import-formats]'), 3000, 'the formats');
       const fold = /** @type {HTMLDetailsElement} */ (list.closest('details')); assert.ok(!fold.open && fold.querySelector('summary').textContent === t('import.formats.which'), 'folded (P-2396)');
-      const groups = formats.grouped();
+      const listedHere = (f) => D.require('data/country').shows('format:' + f.id); const groups = formats.grouped(listedHere); // a format of one country's package shows with that country (P-2797)
       assert.deepEqual(groups.map((g) => g.group), ['models', 'plans', 'geo', 'tables', 'databases', 'stats', 'documents', 'images', 'graphs', 'archives'], 'by purpose, in order');
       assert.deepEqual(listed(list), expected(groups));
       const shown = listed(list).formats;
@@ -129,7 +129,7 @@
       shell.activate('inhamta');
       click(await waitFor(() => root.querySelector('.dm-left [data-source="paste"]'), 5000, 'Klistra in'));
       const list = await waitFor(() => root.querySelector('.dm-center [data-paste-formats]'), 5000, 'the list');
-      const groups = formats.grouped((f) => !!f.text);
+      const groups = formats.grouped((f) => !!f.text && D.require('data/country').shows('format:' + f.id));
       assert.deepEqual(listed(list), expected(groups), 'the formats a text is recognised as, by group');
       const all = listed(list).formats.join(', ');
       assert.ok(['JSON', 'XML', 'IFC', 'Markdown', 'TSV', 'GeoJSON', 'GraphML'].every((n) => all.includes(n)), all);

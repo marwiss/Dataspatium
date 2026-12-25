@@ -1,7 +1,7 @@
 # The modelling operations
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
-set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
+set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
 [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.122.2 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.

@@ -600,7 +600,7 @@ Arguments:
 - `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
 
-Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`, `details`.
 
 Example:
 
@@ -1562,6 +1562,36 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 dm_run("render_chart", chart = "Per kommun", format = "png")
 ```
 
+### create_dashboard
+
+Makes and saves a dashboard of saved charts.
+
+Changes.
+
+Arguments:
+
+- `name` (text): the dashboard's name.
+- `charts` (list): the charts by id or exact name, in order.
+- `columns` (whole number, may be left out): how many charts beside each other, 1 to 3; null is 2.
+- `filters` (list, may be left out): columns to filter all the charts by, or null.
+- `description` (text, may be left out): what it shows, or null.
+
+Answer: `id`, `name`, `charts`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_dashboard --args '{"name": "Månaden", "charts": ["Per kommun"], "columns": 2}'
+```
+
+```python
+await dm_run("create_dashboard", name="Månaden", charts=["Per kommun"], columns=2)
+```
+
+```r
+dm_run("create_dashboard", name = "Månaden", charts = list("Per kommun"), columns = 2)
+```
+
 ### render_dashboard
 
 Writes a saved dashboard as an HTML file.
@@ -1648,6 +1678,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Files
 
+### import_file
+
+Reads a file, a text or a web address in as a dataset.
+
+Changes.
+
+Arguments:
+
+- `name` (text, may be left out): the file's name with its ending, such as kommuner.csv; the dataset is named after it.
+- `address` (text, may be left out): a web address (https) to fetch the file from.
+- `text` (text, may be left out): the content as text, such as CSV, JSON or IFC.
+- `content_base64` (text, may be left out): the content of any file as base64, at most 64 MB.
+
+Answer: `datasets`, `notes`, `skipped`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Writes a dataset as a file.
@@ -1657,7 +1716,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Answer: `done`, `files`, `problems`.
 
@@ -1699,6 +1758,32 @@ await dm_run("list_files")
 dm_run("list_files")
 ```
 
+### fetch_file
+
+Hands out a file that a command has made.
+
+Changes.
+
+Arguments:
+
+- `file` (text): the file's exact name, from list_files.
+
+Answer: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
+```
+
 ### export_package
 
 Packs datasets into a package to share.
@@ -1728,6 +1813,35 @@ dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = N
 ```
 
 ## Flows
+
+### create_flow
+
+Makes and saves a flow of commands.
+
+Changes.
+
+Arguments:
+
+- `name` (text): the flow's name.
+- `steps` (text): the steps as a JSON array.
+- `description` (text, may be left out): what the flow does, or null.
+- `continue_on_error` (yes or no, may be left out): go on after a step that fails; null is no. A step the person says no to always ends the flow.
+
+Answer: `id`, `name`, `steps`, `asks`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_flow --args '{"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}'
+```
+
+```python
+await dm_run("create_flow", name="Månadsexport", steps=[{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}])
+```
+
+```r
+dm_run("create_flow", name = "Månadsexport", steps = list(list(type = "command", params = list(command = "export_dataset", args = list(dataset = "Befolkning", format = "csv")))))
+```
 
 ### run_flow
 
