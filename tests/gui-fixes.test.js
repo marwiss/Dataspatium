@@ -97,7 +97,9 @@
         await waitFor(() => approve() && !approve().disabled && view.handle, 20000, 'the preview');
         assert.ok(!center.querySelector('canvas[data-model-draft]'), 'no marks beside the preview, which has the steps');
         assert.ok(colored() > 0, 'the wall changed has the colour of a change in the preview');
-        const F = D.require('ui/i18n').formatBytes; assert.ok(told[0].includes('Python') && told[0].includes(F(5e6)) && told[0].includes(F(20e6)) && told[1] === '' && fetching() === null, 'what is fetched and how far, while it is (P-2376): ' + JSON.stringify(told));
+        const F = D.require('ui/i18n').formatBytes; assert.ok(told[0].includes('Python') && told[0].includes(F(5e6)) && told[0].includes(F(20e6)) && !String(told[1]).includes('Python'), 'what is fetched and how far, while it is (P-2376): ' + JSON.stringify(told));
+        // Over http a file of the app itself can be on its way at the same time, and is told too until it has come.
+        await waitFor(() => fetching() === null, 5000, 'nothing is told once all has come');
         assert.ok(!center.querySelector('.dm-model-still'), 'the picture before is gone once the new one is drawn');
         const previewed = view.handle; const listed = () => shell.store.get().datasets.find((d) => d.id === ds.id).updatedAt; const was = listed(); press(right, '[data-ai-approve]');
         // The change set removes a wall, which is asked first.

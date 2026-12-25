@@ -47,7 +47,11 @@
       }
     }
 
-    const draw = D.require('viz/model-draw'); const meshes = await must('geometrin', () => draw.meshesOf(id));
+    const draw = D.require('viz/model-draw');
+    // The engines alone, and with what the app lays on their triangles.
+    const ifc = D.require('engines/ifc'); const source = await D.require('data/model').original(id); const had = await ifc.engine();
+    for (const engine of ['ifclite', 'web-ifc']) { const m = await must(`bara motorn ${engine}`, () => ifc.meshes(source.bytes, { engine })); if (m) log(`${name}: ${engine} ${m.batches.reduce((/** @type {number} */ sum, /** @type {any} */ b) => sum + b.index.length / 3, 0)} trianglar, ${m.workers || 1} arbetare`); ifc.terminate(); }
+    const meshes = await must('geometrin', () => draw.meshesOf(id));
     if (meshes) {
       const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:0; top:0; width:1280px; height:720px;'; document.body.appendChild(host);
       try {
@@ -61,6 +65,9 @@
         }
       } finally { host.remove(); draw.clearCache(); }
     }
+
+    // After the rest: the slowest, and what it has not ended with goes on beside the next.
+    try { await ifc.setEngine('web-ifc'); draw.clearCache(); await must('geometrin med web-ifc', () => draw.meshesOf(id)); } finally { await ifc.setEngine(had); draw.clearCache(); }
 
     // Last, since it starts Python.
     const bridge = await python(); const file = 'Dataspatium_Materialpass.ids'; const ids = await D.require('analysis/ids-presets').load('presets/ids/' + file); await bridge.writeFile('/data/ids/' + file, new TextEncoder().encode(ids.text));

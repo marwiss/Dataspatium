@@ -108,7 +108,9 @@
       const trueNorth = add(`IFCDIRECTION((${Math.sin(north).toFixed(9)},${Math.cos(north).toFixed(9)}))`);
       const context = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#${axes},#${trueNorth})`);
       const body = add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#${context},$,.MODEL_VIEW.,$)`);
-      const units = add(`IFCUNITASSIGNMENT((#${add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)')},#${add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)')},#${add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)')},#${add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')}))`);
+      const metre = add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'); const second = add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)');
+      const speed = add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${metre},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${second},-1)`)}),.LINEARVELOCITYUNIT.,$,$)`);
+      const units = add(`IFCUNITASSIGNMENT((#${metre},#${second},#${speed},#${add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)')},#${add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)')},#${add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')}))`);
       const project = add(`IFCPROJECT('${newGlobalId()}',$,${str(plan.name)},${str(plan.levelled ? D.t('planvolumes.description.levelled', { system: norway ? 'NN2000' : 'RH 2000' }) : D.t('planvolumes.description'))},$,$,$,(#${context}),#${units})`);
       const crs = add(`IFCPROJECTEDCRS('EPSG:${zone}',${str(norway ? 'ETRS89 / UTM ' + String(zone).slice(3) + 'N' : 'SWEREF 99 TM')},$,${plan.levelled ? `'${heights}'` : '$'},$,$,$)`);
       add(`IFCMAPCONVERSION(#${context},#${crs},${real(e0)},${real(n0)},${real(h0)},1.,0.,$)`);

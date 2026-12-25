@@ -18,7 +18,7 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'ventilationControl', 'sensitivity', 'underlays', 'links', 'linkPlaces', 'alternatives', 'savedViews', 'viewFilm', 'planWork', 'planNorth', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'];
     /**
      * How sensitive a dataset is (ISO 19650-5, PLAN 28 step 4, phase 5 of modelling): open, for anyone; internal, for the project;
      * sensitive, for those who need to know. '' (or none) is not assessed. The review before sharing names a sensitive dataset on
@@ -26,7 +26,7 @@
      */
     const SENSITIVITIES = ['open', 'internal', 'sensitive'];
     /** Metadata of the dataset kinds (set by their importers), restored with the file on undo and version restore. */
-    const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids', 'ifcx', 'drawings', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues'];
+    const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids', 'ifcx', 'drawings', 'classTable', 'scheduleRules', 'guidMoves', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'requirementTable'];
     /** Tables with people's words about a model (data/approvals, data/clash-store) and the files of its diary (data/log-files), not its content: an undo or a restored version keeps those there are now. */
     const KEPT_TABLES = ['_clash_checks', '_clash_found', '_clash_approved', '_approved', '_clash_tests', '_clash_distances', '_control_plan', '_control_verif', '_control_files', '_control_plan_info', '_logbook_files'];
     /** Kinds of datasets: what the file holds and which views apply (data/kinds says what each one is). */
@@ -946,7 +946,7 @@
       // The highest STEP id a model has had never falls (decision F70 d), also when an undo or a restored version brings back an
       // earlier file: the wheel then gives no new instance an id that the later version had (ifcmerge merges on ids).
       const maxId = (handle.meta.model && Number(handle.meta.model.maxId)) || 0;
-      const aids = ['underlays', 'savedViews', 'viewFilm', 'planWork', 'links', 'linkPlaces', 'alternatives', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus'].map((key) => ({ key, now: handle.meta[key] }));
+      const aids = ['underlays', 'savedViews', 'viewFilm', 'planWork', 'links', 'linkPlaces', 'alternatives', 'photoPoints', 'builder', 'caseProperty', 'climateValues', 'drawStatus', 'requirementTable'].map((key) => ({ key, now: handle.meta[key] }));
       const kept = []; let said = /** @type {any} */ (null); const labels = new Map((logEntry && handle.meta.documents || []).filter((/** @type {any} */ d) => d.labels).map((/** @type {any} */ d) => [d.name, d.labels]));
       if (logEntry) {
         said = (await handle.engine.exec("select 1 from sqlite_master where type = 'table' and name = '_comments'"))[0] ? (await handle.engine.exec('select * from _comments'))[0] || { columns: ['id'], values: [] } : null;
@@ -1491,6 +1491,24 @@
       const was = openHandles.has(id) || opening.has(id);
       try { return await fn(); } finally { if (!was && !holds(id)) close(id); }
     }
+    /**
+     * While many datasets are brought in, only the last few of them stay open (P-2671): what is made from now on is noted, and `trim` lets
+     * go of the oldest when they are more than `keep`, once each is saved. One that something is being read from stays open.
+     * @param {number} [keep] @returns {{trim: (id?: string) => Promise<void>, stop: () => void}} trim's id: one that was opened again
+     */
+    function fewOpen(keep = 8) {
+      const was = new Set(openHandles.keys()); /** @type {Set<string>} */ const mine = new Set();
+      const note = (/** @type {string|undefined} */ id) => { if (id && !was.has(id)) { mine.delete(id); mine.add(id); } };
+      const stop = subscribe((/** @type {string} */ type, /** @type {any} */ meta) => { if (type === 'created' && meta) note(meta.id); });
+      return { stop, trim: async (id) => {
+        note(id);
+        for (const old of Array.from(mine).slice(0, Math.max(0, mine.size - keep))) {
+          mine.delete(old);
+          if (saveTimers.has(old)) await saveNow(old).catch(() => {}); // a refused save is said, and the dataset stays open
+          const handle = openHandles.get(old); if (handle && !holds(old) && !handle.engine.pending.size) close(old);
+        }
+      } };
+    }
     function close(id) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
     // ---- storage places (F169 c): a dataset that lives in a folder on the computer -------------------------------------------
@@ -1619,7 +1637,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

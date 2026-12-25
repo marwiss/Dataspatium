@@ -233,7 +233,7 @@
         // A control plan received as kontrollplan.json: the building committee's checklist first (KPL-12).
         if (ds.source && ds.source.format === 'kontrollplan') parts.push(controlPlan.committeeCard(ctx, ds));
         // A table that is a matrix of the information need (P-434): what its rows lack.
-        if (result && D.require('data/loin-matrix').isMatrix(result.columns.map((c) => c.name))) parts.push(qualityCards.matrixCard(ds));
+        if (result && D.require('data/loin-matrix').isMatrix(result.columns.map((c) => c.name))) parts.push(D.require('ui/kinds/loin-card').create(ctx, ds).el, qualityCards.matrixCard(ds));
         // A delivery plan or such a matrix as a document for a procurement (P-1095).
         if (kinds.shown('model') && result && [D.require('data/loin-matrix').isMatrix, D.require('data/delivery-plan').isPlan].some((is) => is(result.columns.map((c) => c.name)))) parts.push(handoverCards.requirementsCard(ctx, ds).el);
         const findings = D.require('docgen/findings');
@@ -654,6 +654,7 @@
           { id: 'model-quality', group: 'overview', title: 'modelquality.title', make: () => qualityCards.reportCard(ctx, ds) },
           { id: 'validation', group: 'file', title: 'validation.title', make: () => cards.validationCard(ctx, ds), run: () => D.require('data/version-checks').one('schema', ds.id) },
           { id: 'health', group: 'file', title: 'modelhealth.title', run: true, make: () => healthCard.create(ctx, ds) },
+          { id: 'loin-need', group: 'file', title: 'loin.title', make: lazy('ui/kinds/loin-card', (m) => m.create(ctx, ds)) },
           { id: 'import', group: 'file', title: 'importcheck.title', run: true, make: () => importCard.create(ctx, ds) },
           { id: 'native', group: 'file', title: 'kontrollera.native', run: true, make: () => nativeCard(ds) },
           { id: 'basics', group: 'file', title: 'kontrollera.basics', run: true, make: () => basicsCard(ds) },

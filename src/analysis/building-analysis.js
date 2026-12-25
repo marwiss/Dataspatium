@@ -14,7 +14,11 @@
  *   BRE's way is to take that part as a window of its own times the floor's reflectance (read as quoted in a consultant's published
  *   report; the guide itself is sold). Held against path tracing under the same sky (Blender Cycles, a room of 4 × 5 m, P-1366): the
  *   mean 0–4 per cent from it for a window, a glazed door and a glass front with an open view; with a house in front 13–21 per cent
- *   too high, and at the back of the room too high, as the room's own light is one mean for all of it; low glass alone too low.
+ *   higher, which is a difference of assumptions (2026-12-25): the method gives what stands in front a fifth of the light of the sky it
+ *   hides, whatever its colour, while the traced house reflects 20 per cent of what falls on it. With 30 per cent our own path tracing
+ *   gives the same means within 5 per cent for houses 6 m high at 6 m, 12 and 24 m at 12 m and 9 m at 24 m; with 20 per cent the app is
+ *   2–22 per cent higher. The note says so, and the person may state another
+ *   reflectance (P-2681): with 20 to 70 per cent the means are then within 7 per cent of the traced, but 11 lower for the tallest house at 20. Low glass alone comes out too low.
  * - Escape: BFS 2024:7 7 kap. 16 §, 19 § (45, 30 or 15 m by occupancy class, measured at right angles), 21 § (sprinklers) and 22 §
  *   (less by four times the level difference on the way); the ways are analysis/ways'. Held against them only when the person has chosen the class.
  *   Finland's (848/2017 32 §) and Iceland's (9.5.6) ways are counted in another way than the app measures, so only what holds however they
@@ -43,10 +47,12 @@
     const { SOLIDS, WINDOWS, AIR, clock, sunsOf, compute, stated, glassOf } = shared;
     const KEY = 'analysis.building';
     /** What the person may change, with the app's own assumptions; '' is not told. */
-    const DEFAULTS = { place: '', tau: '0.70', glazing: '0.75', occupancy: '', sprinkler: false, protection: '0', roomHeight: '', use: 'dwelling', alphaFloor: '', alphaCeiling: '', alphaWall: '', furniture: '', target: '0.5', indoor: '21', constant: '1',
+    const DEFAULTS = { place: '', tau: '0.70', glazing: '0.75', facade: '0.30', occupancy: '', sprinkler: false, protection: '0', roomHeight: '', use: 'dwelling', alphaFloor: '', alphaCeiling: '', alphaWall: '', furniture: '', target: '0.5', indoor: '21', constant: '1',
       airflow: '0.35', recovery: '', leakage: '', gains: '', usable: '70', modules: '200', ratio: '0.80', sunDay: `${new Date().getFullYear()}-03-20`, sunFrom: '', sunTo: '', ...cooling.DEFAULTS };
     /** Reflectances of an ordinary light room (floor, walls, ceiling), the app's assumption. */
     const REFLECTANCE = { floor: 0.2, wall: 0.5, ceiling: 0.7 };
+    /** How much of the light the houses opposite reflect, 0 to 1 or in per cent as the glass is; what is no such number is the method's own. The wall's own niche outside the glass counts with it. @param {any} v */
+    const facadeOf = (v) => { const x = num(v.facade); return x === null || x > 100 ? Number(DEFAULTS.facade) : x > 1 ? x / 100 : x; };
     /** The figures the analyses are held against (data/rulesets): BFS 2024:7, 2024:8 and AFS 2023:12. */
     const FIRE = rulesets.valuesOf('se-fire-bfs2024');
     /** The subject of the register each analysis is held against, and what of it the workspace uses (its choice and own figures, data/ruleset-choice). */
@@ -238,7 +244,7 @@
       }
       if (kind === 'daylight') {
         const { windows, solids, ...glass } = await glassOf(id, bodies, v); const asked = /** @type {any} */ (rulesFor(kind)).values; const light0 = Object.assign({ factor: 1, share: null }, asked); // BBR gives a factor and no share: measured, not judged
-        const light = await compute({ task: 'daylight', rooms: shapes, windows, solids, reflectance: REFLECTANCE, limit: light0.factor }); const all = join(light.rooms); if (light0.counts) { const by = new Map(windows.map((w) => [w.id, w])); for (const r of all) /** @type {any} */ (r).counted = countedGlass(r, by, light0.counts); } const bent = light.opaque.length;
+        const light = await compute({ task: 'daylight', rooms: shapes, windows, solids, reflectance: REFLECTANCE, facade: facadeOf(v), limit: light0.factor }); const all = join(light.rooms); if (light0.counts) { const by = new Map(windows.map((w) => [w.id, w])); for (const r of all) /** @type {any} */ (r).counted = countedGlass(r, by, light0.counts); } const bent = light.opaque.length;
         return { kind, v, rooms: all, without, windows: windows.length - bent, own: glass.own, glass: Object.assign(glass, { panels: glass.panels - bent, bent }), units: daylightSum(all), least: light0.share, counts: light0.counts || null, shaded: light0.counts ? all.filter((/** @type {any} */ r) => r.stay && (r.faces || []).some((/** @type {any} */ f) => f.shade > 0)).length : 0, factor: light0.factor, pane: light0.glass || null, atleast: light0.atleast || 0, mean: light0.mean || null, clear: light0.clear ? light0.clear / (num(v.tau) || 1) : null, work: !!light0.work, named: all.some((r) => r.stay) };
       }
       const got = join((await compute({ task: 'rooms', rooms: shapes })).rooms);
@@ -345,7 +351,7 @@
         const dim = stay.filter((/** @type {any} */ r) => !(r.mean >= got.mean - 1e-6));
         const verdict = !got.windows ? t('banalys.nowindows') : !got.named ? t('banalys.nostay') : got.mean ? t('banalys.daylight.mean', { low: n(dim.length), n: n(stay.length), factor: n(got.mean), share: n(got.clear * 100, 0), both: n(dim.filter((/** @type {any} */ r) => r.glass < got.clear * r.floor - 1e-6).length) }) : got.pane ? t(got.counts ? 'banalys.daylight.pane.counted' : got.work ? 'banalys.daylight.pane.work' : got.atleast ? 'banalys.daylight.pane.least' : 'banalys.daylight.pane', { area: n(got.atleast), low: n(stay.filter((/** @type {any} */ r) => (got.counts ? r.counted : r.glass) < Math.max(got.pane * r.floor, got.atleast) - 1e-6).length), n: n(stay.length), share: n(got.pane * 100, 0) }) : got.least === null || got.least === undefined ? t('banalys.daylight.measured', { list: got.units.map((u) => n(u.share * 100, 0) + ' %').join(', '), factor: n(got.factor, 2) }) : got.units.length === 1 ? t('banalys.daylight.one', { share: n(got.units[0].share * 100, 0), area: n(got.units[0].area) })
           : t('banalys.daylight.units', { low: n(got.units.filter((u) => u.share < got.least).length), n: n(got.units.length) });
-        return say([verdict, got.counts ? t('banalys.daylight.counts', { shaded: n(got.shaded) }) : '', t('banalys.note.daylight', { tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
+        return say([verdict, got.counts ? t('banalys.daylight.counts', { shaded: n(got.shaded) }) : '', t('banalys.note.daylight', { facade: n(facadeOf(v), 2), tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
           got.glass.guessed ? t('banalys.glass.guessed', { n: got.glass.guessed }) : '', got.glass.unsaid ? t('banalys.glass.unsaid', { n: got.glass.unsaid }) : '', got.glass.bent ? t('banalys.glass.bent', { n: got.glass.bent }) : '', got.glass.shades ? t('banalys.shades', { n: got.glass.shades }) : '', shape, source]);
       }
       if (got.kind === 'sun') {
@@ -368,6 +374,6 @@
     const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort();
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts };
+    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts };
   });
 })();

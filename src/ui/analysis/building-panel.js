@@ -10,7 +10,7 @@
   D.define('ui/analysis/building-panel', ['ui/base', 'ui/basic', 'analysis/building-analysis', 'analysis/cooling', 'ui/analysis/rule-date', 'data/ruleset-choice', 'data/rule-dates', 'analysis/energy-number'], (base, basic, analysis, cooling, ruleDate, rules, dates, number) => {
     const { h, t, i18n } = base;
     /** The numbers each analysis asks for. */
-    const NUMBERS = { daylight: ['tau', 'glazing'], escape: [], air: [], reverberation: ['alphaFloor', 'alphaCeiling', 'alphaWall', 'furniture', 'target'], heat: ['indoor', 'constant', 'airflow', 'recovery', 'leakage', 'gains'], solar: ['usable', 'modules', 'ratio'], sun: [], cooling: ['coolOut', 'coolSwing', 'coolTurbid', 'coolIn'] };
+    const NUMBERS = { daylight: ['tau', 'glazing', 'facade'], escape: [], air: [], reverberation: ['alphaFloor', 'alphaCeiling', 'alphaWall', 'furniture', 'target'], heat: ['indoor', 'constant', 'airflow', 'recovery', 'leakage', 'gains'], solar: ['usable', 'modules', 'ratio'], sun: [], cooling: ['coolOut', 'coolSwing', 'coolTurbid', 'coolIn'] };
     /** What the cooling need asks for beside the day and its weather, folded: [group, numbers, times and sources]. */
     const COOLING = [['loads', ['coolPerson', 'coolSpace', 'coolLight', 'coolEquip'], [['coolFrom', 'time'], ['coolTo', 'time'], ['coolGains', 'text']]], ['glass', ['coolG', 'coolGlass', 'coolU', 'coolBlind', 'coolAir', 'coolSupply'], []], ['mass', ['coolMass'], [['coolMassFrom', 'text']]], ['skin', ['coolAbsorb', 'coolFilm'], [['coolSkinFrom', 'text']]]];
     /** The analyses set against BFS 2024:7, 2024:8 or 2024:10, which older cases may leave for BBR (P-364). */

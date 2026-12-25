@@ -48,8 +48,8 @@ egnu teldu, og appin spyr, áðrenn hon brúkar internetið.
 
 1. **Heinta** ZIP-fíluna undir *Assets* í [nýggjastu útgávuni](https://github.com/marwiss/Dataspatium/releases/latest), og pakka hana út.
 2. **Lat** `index.html` **upp** í Edge, Chrome ella Firefox, og vel mál. **Grundkursus** tekur umleið tíggju minuttir.
-3. **Heinta dátur** í *Hent*: slepp eina fílu og trýst á *Næste* og *Importér*, ella vel *Example data*.
-4. **Arbeið víðari** í *Håndter*, *Søg*, *Draw*, *Bearbejd*, *Kontrollér*, *Analysér*, *Visualisér*, *Eksportér* og *Del*.
+3. **Heinta dátur** í *Hent*: slepp eina fílu og trýst á *Næste* og *Importér*, ella vel *Eksempeldata*.
+4. **Arbeið víðari** í *Håndter*, *Søg*, *Tegn*, *Bearbejd*, *Kontrollér*, *Analysér*, *Visualisér*, *Eksportér* og *Del*.
 
 Arbeiðið verður goymt í kaganum. Tak trygdaravrit undir *Håndter > Arbejdsområde*. **F1** gevur hjálp.
 

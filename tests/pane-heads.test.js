@@ -115,8 +115,9 @@
    * that wide (the frame has this page's origin; the copy has no handlers, which the test above covers).
    */
   async function inFrame(shellEl, width, fn, height = 800) {
+    // Within the window, though not seen: Safari gives a frame outside it one animation frame every tenth second.
     const frame = document.createElement('iframe');
-    frame.style.cssText = `position:absolute; left:-10000px; top:0; width:${width}px; height:${height}px; border:0;`;
+    frame.style.cssText = `position:fixed; left:0; top:0; opacity:0; pointer-events:none; width:${width}px; height:${height}px; border:0;`;
     document.body.appendChild(frame);
     try {
       const doc = frame.contentDocument;

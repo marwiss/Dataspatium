@@ -57,6 +57,11 @@
     assert.ok(lit.share > 0 && lit.share < 1, 'a part of the area reaches 1 per cent: ' + lit.share);
     const dim = run(shell.concat(front, [box(11, [-20, -8, 0], [24, -6, 20])]), [pane]);
     assert.ok(dim.mean < lit.mean * 0.6, `a house in front takes the light: ${dim.mean} of ${lit.mean}`);
+    // The houses opposite (P-2681): the default is the method's own fifth, a darker facade gives less light and a lighter one more.
+    const facing = (/** @type {number|undefined} */ facade) => core({ task: 'daylight', rooms: [box(1, [0, 0, 0], [4, 5, 2.6])], solids: shell.concat(front, [box(11, [-20, -8, 0], [24, -6, 6])]), windows: [pane], reflectance, facade }).rooms[0].mean;
+    near(assert, facing(0.3), facing(undefined), 1e-9, 'the default changes nothing'); assert.ok(facing(0.2) < facing(0.3) * 0.95 && facing(0.5) > facing(0.3) * 1.1, 'the facade counts');
+    near(assert, core({ task: 'daylight', rooms: [box(1, [0, 0, 0], [4, 5, 2.6])], solids: shell.concat(front), windows: [pane], reflectance, facade: 0.1 }).rooms[0].mean, lit.mean, lit.mean * 0.03, 'nothing opposite: only the niche of the window itself reflects');
+    assert.deepEqual(['0,2', '20', '', 'x', '300'].map((facade) => D.require('analysis/building-analysis').facadeOf({ facade })), [0.2, 0.2, 0.3, 0.3, 0.3]);
     // Glass to the floor (P-1047): what lies under the working plane gives almost nothing, and glass between rooms no sky of its own.
     const wide = [box(8, [0, -0.2, 0], [1, 0, 2.6]), box(9, [3, -0.2, 0], [4, 0, 2.6]), box(7, [1, -0.2, 2.1], [3, 0, 2.6])]; const door = Object.assign(box(21, [1, -0.12, 0], [3, -0.08, 2.1]), { tau: 0.5 });
     const tall = run(shell.concat(wide), [door]); assert.ok(tall.mean > lit.mean && tall.mean < lit.mean * 1.4, `a glazed door ${tall.mean}, a window ${lit.mean}`);

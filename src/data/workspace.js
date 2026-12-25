@@ -316,7 +316,7 @@
       const trashMarks = new Map(manifest && manifest.kind !== 'bundle' ? (manifest.datasets || []).filter((e) => e && e.trashed && typeof e.trashed === 'object').map((e) => [e.id, e.trashed]) : []);
       let existing = 0;
       // A dataset whose id is taken here gets a new one; what names it by the id follows (lists and flows, below).
-      const moved = new Map();
+      const moved = new Map(); const few = datasets.fewOpen();
       for (const [path, bytes] of Object.entries(entries)) {
         if (!/\.sqlite$/i.test(path)) continue;
         const m = /([^/]+)\.sqlite$/i.exec(path);
@@ -332,11 +332,13 @@
           const meta = await datasets.importBytes(bytes, trashMarks.has(id) ? { trashed: trashMarks.get(id) } : {});
           imported.push(meta);
           if (id && meta.id !== id) moved.set(id, meta.id);
+          await few.trim();
         } catch (err) {
           skipped.push(path + ': ' + ((err && err.message) || err));
         }
       }
-      if (options.received) for (const meta of imported.concat(replaced)) await markLog(meta.id, 'received', options.received);
+      if (options.received) for (const meta of imported.concat(replaced)) { await markLog(meta.id, 'received', options.received); await few.trim(meta.id); }
+      few.stop();
       /** An object of a file with the new ids of the datasets it names under `keys`, at any depth. */
       const follow = (v, keys) => (Array.isArray(v) ? v.map((x) => follow(x, keys))
         : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && keys.includes(k) && moved.has(x) ? moved.get(x) : follow(x, keys)])) : v);
