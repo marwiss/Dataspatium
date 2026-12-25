@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit) => {
+  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places', 'data/place-versions', 'data/heading-rows', 'platform/turns', 'platform/digest', 'data/credit', 'data/whole-tables'], (sqlite, idb, types, sync, places, placeVersions, headingRows, turns, digest, credit, wholeTables) => {
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
@@ -730,14 +730,18 @@
       await handle.engine.insertRows('_log', ['ts', 'action', 'details'], [[new Date().toISOString(), action, JSON.stringify(d)]]);
     }
 
+    /** A fact written in the dataset's file. @param {string} key @param {any} value */
+    const metaRow = (key, value) => ({ sql: 'insert or replace into _meta (key, value) values (?, ?)', params: [key, JSON.stringify(value)] });
     /** Rewrite the _columns table from a columns array (after schema-changing operations). */
     async function writeColumns(handle, columns) {
-      handle.columns = columns.map((c, i) => ({ position: i, name: c.name, type: c.type || 'text', label: c.label || c.name, format: c.format || null, sourceName: c.sourceName || c.name, description: c.description || null, unit: c.unit || null, valueLabels: normaliseValueLabels(c.valueLabels) }));
       await ensureColumnsSchema(handle.engine);
-      await handle.engine.run('delete from _columns');
-      await handle.engine.insertRows('_columns', COLUMN_FIELDS, handle.columns.map(columnRow));
+      await handle.engine.execMany(columnsAs(handle, columns));
+    }
+    /** The handle's columns from now on, and the statements that write them. @param {any} handle @param {any[]} columns */
+    function columnsAs(handle, columns) {
+      handle.columns = columns.map((c, i) => ({ position: i, name: c.name, type: c.type || 'text', label: c.label || c.name, format: c.format || null, sourceName: c.sourceName || c.name, description: c.description || null, unit: c.unit || null, valueLabels: normaliseValueLabels(c.valueLabels) }));
       handle.meta.columnCount = handle.columns.length;
-      await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['columnCount', JSON.stringify(handle.columns.length)]);
+      return ['delete from _columns', ...handle.columns.map((/** @type {any} */ c) => ({ sql: `insert into _columns (${COLUMN_FIELDS.join(', ')}) values (${COLUMN_FIELDS.map(() => '?').join(', ')})`, params: columnRow(c) })), metaRow('columnCount', handle.columns.length)];
     }
 
     /** Give columns a wider type, with every value kept: one that the column cannot hold is on its way in. @param {any} handle @param {Record<string, string>} to column to type */
@@ -875,21 +879,21 @@
     async function rebuild(id, input) {
       const handle = await ensureOpen(id);
       await dropIndexes(handle);
-      const before = await handle.engine.export();
+      const before = await exported(handle);
       const names = types.cleanColumnNames(input.columns.map((c) => c.name));
       const old = new Map(handle.columns.map((c) => [c.name, c]));
       const columns = input.columns.map((c, i) => {
         const o = old.get(names[i]);
         return { name: names[i], type: c.type || 'text', label: (o && o.label) || c.label || names[i], format: o ? o.format : null, sourceName: c.sourceName || c.name, description: o ? o.description : null, unit: o ? o.unit : null, valueLabels: o ? o.valueLabels : null };
       });
-      await handle.engine.execMany(['drop table if exists data', `create table data (${columns.map((c) => `${q(c.name)} ${types.sqlType(c.type)}`).join(', ')})`]);
-      await writeColumns(handle, columns);
-      await handle.engine.insertRows('data', handle.columns.map((c) => c.name), input.rows);
+      await ensureColumnsSchema(handle.engine);
+      // Rows, columns and source change place in one moment (data/whole-tables): who reads meanwhile gets the old table or the new.
+      const next = await wholeTables.staged(handle.engine, { data: names }, { data: columns.map((c) => `${q(c.name)} ${types.sqlType(c.type)}`) });
+      try {
+        await next.insert('data', input.rows);
+        await next.swap(() => { if (input.source) handle.meta.source = input.source; return columnsAs(handle, columns).concat(input.source ? [metaRow('source', input.source)] : []); });
+      } catch (err) { await next.drop(); throw err; }
       await setZones(handle, input.columns.map((c, i) => ({ name: names[i], zone: c.zone })));
-      if (input.source) {
-        handle.meta.source = input.source;
-        await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['source', JSON.stringify(input.source)]);
-      }
       await refreshCounts(handle);
       handle.replaced = (handle.replaced || 0) + 1;
       return before;
@@ -1118,10 +1122,11 @@
       }
       await handle.engine.run('savepoint dm_append');
       try {
-        if (options.mode === 'replace') await handle.engine.run('delete from data');
-        await handle.engine.insertRows('data', handle.columns.map((c) => c.name), rows);
+        const names = handle.columns.map((c) => c.name);
+        if (options.mode === 'replace') { const next = await wholeTables.staged(handle.engine, { data: names }); await next.insert('data', rows); await next.swap(); } else await handle.engine.insertRows('data', names, rows);
         await handle.engine.run('release dm_append');
       } catch (err) {
+        handle.engine.epoch++;
         try { await handle.engine.run('rollback to dm_append'); await handle.engine.run('release dm_append'); } catch (_e) { /* ignore */ }
         throw err;
       }

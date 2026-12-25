@@ -134,12 +134,13 @@
       let before = 0; let converted = null;
       try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
       const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS });
-      const summary = await step.tables(bytes, {
-        onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows),
-      });
-      if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
-      // What did not come whole is refused, and the step that asked takes the old model back.
-      await modelWhole.checkTables(e, summary);
+      let summary;
+      try {
+        summary = await step.tables(bytes, { onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows) });
+        if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
+        // What did not come whole is refused, before it takes the old model's place.
+        await modelWhole.checkTables(e, summary, next.name);
+      } catch (err) { await next.drop(); throw err; }
       await files.ensureTable(e);
       summary.file = fileName;
       summary.maxId = Math.max(Number(summary.maxId) || 0, before);

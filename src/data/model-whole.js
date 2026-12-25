@@ -13,9 +13,9 @@
     /** What is counted: the fact in `_meta.model`, and the table. */
     const PARTS = [['elements', 'rows', 'data'], ['properties', 'properties', '_properties'], ['quantities', 'quantities', '_quantities'], ['entities', 'records', '_entities']];
     const values = async (/** @type {any} */ engine, /** @type {string} */ sql) => { const [r] = await engine.exec(sql); return r ? r.values : []; };
-    /** The rows of each table. @param {any} engine @returns {Promise<Record<string, number>>} */
-    async function count(engine) {
-      const [row] = await values(engine, `select ${PARTS.map((p) => `(select count(*) from ${p[2]})`).join(', ')}`);
+    /** The rows of each table. @param {any} engine @param {(table: string) => string} [at] where it is, when it is beside the one it will replace (data/whole-tables) @returns {Promise<Record<string, number>>} */
+    async function count(engine, at = (table) => table) {
+      const [row] = await values(engine, `select ${PARTS.map((p) => `(select count(*) from ${at(p[2])})`).join(', ')}`);
       return Object.fromEntries(PARTS.map((p, i) => [p[0], Number(row[i])]));
     }
     /** @typedef {{part: string, found: number, told: number|null}} Off `told` null when the facts do not say how many */
@@ -28,8 +28,8 @@
       const list = off(found, facts);
       if (list.length) throw Object.assign(new Error(D.t('modelwhole.err', { what: words(list) })), { code: 'model.part' });
     }
-    /** The same for what now stands in a dataset's tables. @param {any} engine @param {any} facts */
-    const checkTables = async (engine, facts) => check(await count(engine), facts);
+    /** The same for what now stands in a dataset's tables. @param {any} engine @param {any} facts @param {(table: string) => string} [at] */
+    const checkTables = async (engine, facts, at) => check(await count(engine, at), facts);
 
     /**
      * What a model that is opened lacks beside its facts; null when nothing does, or when it was not read from an IFC file. Rows taken away in the

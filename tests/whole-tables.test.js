@@ -79,7 +79,7 @@
         assert.deepEqual(await now(), same(what === 'undone' ? BEFORE : AFTER), what);
       }
       assert.ok(slow.writes() >= 3, 'the tables were written: ' + slow.writes()); assert.deepEqual(await indexes(), had, 'the indexes stand');
-      assert.equal((await engine.exec("select count(*) from temp.sqlite_master where name like '\\_ny\\_%' escape '\\'"))[0].values[0][0], 0, 'nothing left beside the tables');
+      assert.equal((await engine.exec("select count(*) from temp.sqlite_master where name like '\\_ny%' escape '\\'"))[0].values[0][0], 0, 'nothing left beside the tables');
     } finally { if (slow) slow.back(); await datasets.remove(id, { permanent: true }).catch(() => {}); }
     return 'ok';
   }, 180000);
@@ -124,6 +124,24 @@
     assert.deepEqual(await tables, [BEFORE, AFTER], 'both files whole'); const all = (await Promise.all(asked)).map(plain); assert.ok(all.length > 3 && all.every((n) => n === all[0] && n > 0), JSON.stringify(all));
     // Stopped on purpose, a question is refused and not left waiting; the next one starts a worker again.
     const left = step.climate(bytes(BEFORE)).then(() => 'answered', () => 'refused'); step.stop(); assert.ok(['answered', 'refused'].includes(await Promise.race([left, still]))); assert.ok((await step.climate(bytes(BEFORE))).elements.length > 0);
+    return 'ok';
+  }, 60000);
+
+  test('whole tables: a table fetched again or replaced is the old or the new with its own columns, and one that fails is the old (P-2620)', async (assert) => {
+    const datasets = D.require('data/datasets'); const rows = (/** @type {number} */ n, /** @type {number} */ wide) => Array.from({ length: n }, (_, i) => Array.from({ length: wide }, (_x, k) => i + k)); const col = (/** @type {string} */ name) => ({ name, type: 'integer' });
+    const { id } = await datasets.create({ name: 'Hel tabell', columns: ['a', 'b'].map(col), rows: rows(30, 2) }); const { engine } = await datasets.ensureOpen(id); const real = engine.insertRows; let fails = false;
+    engine.insertRows = async (/** @type {any[]} */ ...args) => { const got = await real.apply(engine, args); await wait(200); if (fails) throw new Error('avbrutet'); return got; };
+    try {
+      const look = () => datasets.whole(id, async () => { const h = await datasets.ensureOpen(id); const got = await engine.exec(`select ${h.columns.map((/** @type {any} */ c) => c.name).join(', ')} from data`); return (got[0] ? got[0].values.length : 0) * 100 + h.columns.length; });
+      const during = async (/** @type {() => Promise<any>} */ work) => { const { met, out } = await meanwhile({ look }, work); return { out, met: Array.from(new Set(met.look)) }; };
+      const anew = () => datasets.rebuild(id, { columns: ['a', 'b', 'c'].map(col), rows: rows(50, 3), source: { kind: 'api' } });
+      fails = true; const bad = await during(() => anew().catch((/** @type {any} */ err) => err.message)); assert.deepEqual([bad.out, bad.met], ['avbrutet', [3002]]); fails = false;
+      assert.equal((await engine.exec("select count(*) from temp.sqlite_master where name like '\\_ny%' escape '\\'"))[0].values[0][0], 0, 'nothing left of what failed');
+      const good = await during(anew); assert.ok(good.met[0] === 3002 && good.met.every((n) => n === 3002 || n === 5003), JSON.stringify(good.met)); assert.equal(await look(), 5003);
+      assert.deepEqual([(await datasets.get(id)).source, (await engine.exec('select count(*) from _columns'))[0].values[0][0]], [{ kind: 'api' }, 3]);
+      const other = await during(() => datasets.appendRows(id, { columns: ['a', 'b', 'c'], rows: rows(20, 3) }, { mode: 'replace' })); assert.ok(other.met[0] === 5003 && other.met.every((n) => n === 5003 || n === 2003), JSON.stringify(other.met)); assert.equal(await look(), 2003);
+      await datasets.appendRows(id, { columns: ['a', 'b', 'c'], rows: rows(5, 3) }, {}); assert.equal(await look(), 2503, 'added after them');
+    } finally { engine.insertRows = real; await datasets.remove(id, { permanent: true }).catch(() => {}); }
     return 'ok';
   }, 60000);
 

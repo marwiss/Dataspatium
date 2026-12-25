@@ -212,6 +212,8 @@
       const checker2 = await fieldForm.createChecker(second, local);
       assert.deepEqual((await checker2.check({ plats: 'Umeå' }, [{ plats: 'Umeå' }])).map((r) => r.id), ['u']);
       assert.deepEqual((await checker2.check({ plats: 'Piteå' }, [{ plats: 'Umeå' }])).map((r) => r.id), []);
+      // Two rows at once each get their own answer (P-2620).
+      assert.deepEqual((await Promise.all(['Umeå', 'Piteå', 'Umeå'].map((plats) => checker2.check({ plats }, [{ plats: 'Umeå' }])))).map((list) => list.length), [1, 0, 1]);
       second.terminate();
     } finally { engine.terminate(); }
     return 'ok';

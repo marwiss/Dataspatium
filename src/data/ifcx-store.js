@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifcx-store', ['data/datasets', 'data/graph', 'data/dataset-files', 'data/ifcx-graph', 'platform/turns'], (datasets, graph, dsFiles, reader, turns) => {
+  D.define('data/ifcx-store', ['data/datasets', 'data/graph', 'data/dataset-files', 'data/ifcx-graph', 'platform/turns', 'data/whole-tables'], (datasets, graph, dsFiles, reader, turns, wholeTables) => {
     const LAYERS = ['nr', 'id', 'place', 'off'];
     const CHANGES = ['nr', 'id', 'layer', 'parent', 'time', 'author', 'file', 'header', 'imports', 'schemas', 'entries', 'chain', 'base', 'message', 'received'];
     const OPINIONS = ['layer', 'path', 'part', 'name', 'kind', 'value', 'large', 'change'];
@@ -239,6 +239,7 @@
     async function inOne(engine, fn) {
       await engine.run('savepoint dm_ifcx');
       try { const r = await fn(); await engine.run('release dm_ifcx'); return r; } catch (err) {
+        engine.epoch++;
         try { await engine.run('rollback to dm_ifcx'); await engine.run('release dm_ifcx'); } catch (_e) { /* ignore */ }
         throw err;
       }
@@ -248,12 +249,11 @@
       const { engine, meta } = handle;
       const n = Number(values(await engine.exec('select max(nr) from _changes'))[0][0]);
       const made = await compose(engine, work, n);
-      await engine.run('delete from data'); await engine.run('delete from _edges');
-      await work.rows('nodes', (part) => datasets.appendImportRows(handle, part));
-      await work.rows('edges', (part) => engine.insertRows('_edges', graph.EDGE_COLUMNS, part));
+      const next = await wholeTables.staged(engine, { data: handle.columns.map((/** @type {any} */ c) => c.name), _edges: graph.EDGE_COLUMNS });
+      await work.rows('nodes', (part) => next.insert('data', part)); await work.rows('edges', (part) => next.insert('_edges', part));
       const [opinionsNow] = values(await engine.exec("select count(*) from _opinions where part <> ''"))[0];
       const facts = { graph: made.graph, ifcx: Object.assign({}, meta.ifcx, patch, { opinions: Number(opinionsNow), changes: n, stubs: made.stubs, shapes: made.shapes, conflicts: await disagreeing(engine) }) };
-      for (const [key, value] of Object.entries(facts)) await engine.run('insert or replace into _meta (key, value) values (?, ?)', [key, JSON.stringify(value)]);
+      await next.swap(Object.entries(facts).map(([key, value]) => ({ sql: 'insert or replace into _meta (key, value) values (?, ?)', params: [key, JSON.stringify(value)] })));
       return facts;
     }
     /** Of more paths than this the whole graph is worked out. */

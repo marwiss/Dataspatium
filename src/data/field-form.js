@@ -120,12 +120,18 @@
       await engine.run(`create table if not exists data (${names.map(q).join(', ')})`);
       const toCell = (v) => (v === true ? 1 : v === false ? 0 : v === undefined ? null : v);
       const rowOf = (values) => names.map((n) => toCell(values[n]));
+      // One row at a time: the table holds the row that is checked, and another put there meanwhile would be the one the rules answer for.
+      /** @type {Promise<any>} */ let before = Promise.resolve();
       return {
         /**
          * @param {Record<string, any>} values the row being checked @param {Array<Record<string, any>>} [others] rows already collected
          * @returns {Promise<any[]>} the rules the row breaks
          */
-        async check(values, others = []) {
+        check(values, others = []) {
+          const mine = before.then(() => this.checkNow(values, others)); before = mine.catch(() => {}); return mine;
+        },
+        /** @param {Record<string, any>} values @param {Array<Record<string, any>>} others */
+        async checkNow(values, others) {
           await engine.run('delete from data');
           if (others.length) await engine.insertRows('data', names, others.map(rowOf));
           await engine.insertRows('data', names, [rowOf(values)]);
