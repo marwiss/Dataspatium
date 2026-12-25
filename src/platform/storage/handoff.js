@@ -131,16 +131,16 @@
     }
     /**
      * Do something with every file in a box, oldest first; each goes when its work has succeeded and stays when it has not. The first
-     * failure is thrown when all have been tried. @param {string} box @param {(file: {name: string, kind: string, label: string, blob: Blob}) => Promise<any>} work
+     * failure is thrown when all have been tried. @param {string} box @param {(file: {name: string, kind: string, label: string, blob: Blob}) => Promise<any>} work @param {(item: any) => boolean} [want] only these
      */
-    async function each(box, work) {
+    async function each(box, work, want) {
       let failed = /** @type {any} */ (null);
-      for (const it of await claim(box)) {
+      for (const it of await claim(box, want)) {
         try {
           const blob = await blobOf(box, it);
           if (blob) await work({ name: it.name, kind: it.kind, label: it.label, blob }); else D.log('handoff', 'the bytes are gone', it.id);
           await settle(box, [it.id]);
-        } catch (err) { failed = failed || err; await settle(box, [it.id], false); }
+        } catch (err) { failed = failed || err; await settle(box, [it.id], false, String((err && err.message) || err)); }
       }
       if (failed) throw failed;
     }

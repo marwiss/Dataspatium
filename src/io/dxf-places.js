@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/dxf-places', ['data/datasets', 'data/geo', 'io/dxf-write'], (datasets, geo, writer) => {
+  D.define('io/dxf-places', ['data/datasets', 'data/geo', 'io/dxf-write', 'data/measure'], (datasets, geo, writer, measure) => {
     /** The most layers a column gives; a column with more values is not one of layers. */
     const MOST_LAYERS = 250;
     /** The columns a plan's layers and texts come from when nothing is chosen. */
@@ -18,9 +18,10 @@
     /** The colours the layers get in turn (AutoCAD's index colours, readable on white and on black). */
     const COLOURS = [7, 1, 5, 3, 6, 30, 4, 34, 94, 174, 214, 8];
 
-    /** The system degrees are written in: SWEREF 99 TM in Sweden, else the UTM zone (ETRS89, zones 32-35). @param {number} lon @param {number} lat */
+    /** The system degrees are written in: SWEREF 99 TM in Sweden, UTM zone 32 in Denmark, which its maps stand in as far as Bornholm, else the UTM zone (ETRS89, zones 32-35) (P-2200). @param {number} lon @param {number} lat */
     function systemFor(lon, lat) {
-      if (lon >= 10.5 && lon <= 24.5 && lat >= 55 && lat <= 69.5) return '3006';
+      if (measure.inSweden(lon, lat)) return '3006';
+      if (lat > 54.5 && lat < 58 && lon > 7.5 && lon < 15.3) return '25832';
       if (lat < 50 || lat > 84 || lon < 4 || lon > 32) return '3857';
       return String(25800 + Math.min(35, Math.max(32, Math.floor((lon + 180) / 6) + 1)));
     }

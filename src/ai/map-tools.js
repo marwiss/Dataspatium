@@ -49,7 +49,7 @@
       const kept = projected ? named || 3006 : 4326;
       st.crs = 'EPSG:' + kept;
       const at = first ? geo.firstCoordinate((geo.toWgs84(first, st.crs) || first).coordinates) : null;
-      st.grid = projected ? kept : at && at[0] > 10 && at[0] < 24.5 && at[1] > 55 && at[1] < 69.5 ? 3006 : 4326;
+      st.grid = projected ? kept : at && D.require('data/measure').inSweden(at[0], at[1]) ? 3006 : 4326;
       return st;
     }
     /** @typedef {Awaited<ReturnType<typeof stateOf>>} State */

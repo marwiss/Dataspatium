@@ -138,6 +138,13 @@
     return 'ok';
   }, 60000);
 
+  test('dxf-convert: degrees are written in the system of the country they lie in, also just across the Sound (P-2200)', (assert) => {
+    const at = D.require('io/dxf-places').systemFor;
+    assert.deepEqual([at(13.0, 55.6), at(12.7, 56.05), at(18.06, 59.33), at(24.13, 65.83)], ['3006', '3006', '3006', '3006'], 'Malmö, Helsingborg, Stockholm, Haparanda');
+    assert.deepEqual([at(12.58, 55.68), at(12.6, 56.03), at(10.2, 56.15), at(14.8, 55.1)], ['25832', '25832', '25832', '25832'], 'Köpenhamn, Helsingör, Århus, Bornholm');
+    assert.deepEqual([at(10.75, 59.91), at(17.43, 68.44), at(24.94, 60.17)], ['25832', '25833', '25835'], 'Oslo, Narvik, Helsingfors');
+  });
+
   test('dxf-convert: a hatch keeps its islands as holes, a block becomes its lines, a text its point', async (assert) => {
     const maker = await D.ensure(['model'], () => D.require('data/dxf-geo'));
     const shapes = maker.shapesOf('<svg><g data-layer="a&lt;"><g data-id="1"><path d="M0 0L10 0L10 -10L0 -10ZM2 -2L8 -2L8 -8L2 -8ZM4 -4L5 -4L5 -5Z" fill="x"/></g><g data-id="2"><g stroke="#fff"><path d="M0 0L1 -1"/><path d="M0 0L2 0L2 -2Z"/></g></g><g data-id="3"><circle cx="3" cy="-4" r="0.5"/></g></g></svg>');
