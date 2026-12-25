@@ -20,7 +20,7 @@
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(20); }
   }
   const answersOf = () => ({
-    '/.well-known/dataregium': { server: { name: 'Dataregium', version: '0.7.17', public_url: BASE }, tier: 'bim-gis', apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: {} },
+    '/.well-known/dataregium': { server: { name: 'Dataregium', version: '0.1.0', public_url: BASE }, tier: 'bim-gis', apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: {} },
     '/foundation/versions': { versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] },
     '/foundation/1.0/auth': { oauth2_auth_url: BASE + '/oauth2/authorize', oauth2_token_url: BASE + '/oauth2/token', oauth2_dynamic_client_reg_url: BASE + '/foundation/oauth2/reg', oauth2_pkce_required: true },
     '/foundation/oauth2/reg': { client_id: 'made-up-local-client' },

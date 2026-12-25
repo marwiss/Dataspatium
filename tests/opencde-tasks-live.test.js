@@ -184,7 +184,7 @@
     const names = await opencde.ifcQueriesOffered(who.officer, '00000000-0000-4000-8000-000000000000', 1); // of one element at most (P-2284)
     assert.deepEqual([opencde.graphStoreOf(caps), names.filter((x) => !FILE_ONLY.includes(x)), await opencde.canMerge(who.officer)], ['', [], false], 'nothing of the graph');
     assert.deepEqual([has('ifc_changes'), caps.extensions.ifc_changes.tried, await opencde.canClash(who.officer), has('git'), has('ifc_diff'), has('ifc_validation'), has('ifc_precheck'), has('containers'), has('publication'), has('revert')], Array(10).fill(true), short(caps.extensions, 3000));
-    // The geometry and an element's properties come without the graph since 0.7.17 (tried on a model below).
+    // The geometry and an element's properties come without the graph (tried on a model below).
     assert.equal(await opencde.canGeometry(who.officer), true);
     assert.equal(await opencde.proposeUnreachable(who.officer, shared.project, '00000000-0000-4000-8000-000000000000', 1), null, 'no such proposal is asked for');
     const no = await refused(opencde.mergeReport(who.officer, shared.project, {})); assert.equal(no.message, t('merge.unsupported'));
@@ -621,7 +621,7 @@
     return `${programs(after)} program`;
   }, 900000);
 
-  // The server makes it without its graph since 0.7.17.
+  // The server makes it without its graph.
   test('opencde tasks live: a large model\'s geometry comes as boxes and in full (P-507)', async (assert) => {
     const text = house({ walls: 2500, name: 'stort.ifc' });
     const t0 = performance.now();
@@ -1499,9 +1499,8 @@
       // The server tries the file against the IDS files as it is shared, and until then no requirement is called passed.
       await moveOn('inspection_manager', pid, model, 'shared'); await moveOn('officer', pid, model, 'published');
       const asks = (await opencde.containerRequirements(who.officer, pid, model)).data.requirements; log('what the organisation asks of the model: ' + short(asks, 1500)); assert.deepEqual(asks.map((r) => [r.code, r.status]).sort(), [['AIR-1', 'passed'], ['OIR-1', 'passed']], short(asks, 900));
-      // The report of a version tried against an organisation's IDS file is a 500 in Dataregium 0.7.17 (the entry has no document_id): the app has to say so, and never that the model passed.
-      // Mended in the release after 0.7.17, whose entries have requirement_id and no document_id; the 500 is no longer taken here once the test runs against that release (P-2530).
-      const report = await opencde.validationReport(who.officer, model, 1).catch((e) => e); log('the report with an organisation\'s IDS file: ' + (report instanceof Error ? said(report) : short(report.checks, 1500))); assert.ok(!(report instanceof Error) || (report.status === 500 && report.message.includes(t('api.http.5xx', { status: 500 }))), 'told as an error: ' + said(report));
+      // A version tried against an organisation's IDS file has a report, whose entry has requirement_id and no document_id (P-2530).
+      const report = await opencde.validationReport(who.officer, model, 1).catch((e) => e); log('the report with an organisation\'s IDS file: ' + (report instanceof Error ? said(report) : short(report.checks, 1500))); assert.ok(!(report instanceof Error) && report.checks, 'the report is read: ' + said(report));
       const caps = await opencde.containersOf(who.officer); const projectRow = (n) => ({ id: `s:${pins[n]}|p|${pid}`, label: 'Överlämning', data: { connectorId: who[n].id, project: true, parts: caps.parts } });
       // An editor reads that it is open and has nothing to press.
       const reading = choose(writer, projectRow('inspection_manager'), 'server-handover'); const open = await waitFor(() => sel(document, 'dialog[open] [data-server-dialog="handover"]'), 20000, 'the editor\'s dialog'); assert.ok(open.textContent.includes(t('cde.handover.open')) && !sel(open, '[data-server-handover-retain]'), open.textContent.slice(0, 400)); await answer('handover', t('common.close')); await within(reading, 10000, 'the editor\'s reading');
