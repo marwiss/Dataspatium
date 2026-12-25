@@ -707,7 +707,7 @@
   test('control plan: a point whose elements have no shape says their GlobalIds in its description, in the BCF file and on the server, and gets no view made up (P-2572)', async (assert) => {
     const plan = D.require('data/control-plan'); const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde')); const f = D.require('tests/fixtures/small-ifc').start({ name: 'utan-form.ifc' });
     const guids = [f.G(), f.G()]; const bare = guids.map((g, i) => f.add(`IFCWALL('${g}',$,'Utan form ${i + 1}',$,$,#${f.place(i * 5)},$,$,$)`)); const solid = f.G(); f.contain(f.storeys[0], bare.concat(f.add(`IFCWALL('${solid}',$,'Med form',$,$,#${f.place(20)},#${f.box(4, 0.3, 2.6)},$,$)`)));
-    const ds = await D.require('io/import').run(f.file(), { format: 'model' }, null, 'Utan form'); world.topics = []; world.comments = new Map(); world.references = []; world.documents = []; realRequest = http.request; http.request = spyRequest;
+    const ds = await D.require('io/import').run(f.file(), { format: 'model' }, null, 'Utan form'); world.topics = []; world.viewpoints = new Map(); world.comments = new Map(); world.references = []; world.documents = []; realRequest = http.request; http.request = spyRequest;
     try {
       await plan.add(ds.id, { title: 'Brandtätning', elements: guids }); await plan.add(ds.id, { title: 'Båda slagen', elements: [guids[0], solid] }); const rows = await plan.list(ds.id);
       const named = (/** @type {any} */ topic) => (plan.readLine(topic.description) || {}).elements; const by = (/** @type {any[]} */ list, /** @type {string} */ title) => list.find((x) => x.title === title);

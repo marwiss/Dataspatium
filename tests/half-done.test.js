@@ -222,6 +222,20 @@
     } finally { for (const x of said) x.remove(); shell.remove(); }
   });
 
+  test('dialog: the messages that move into it lie over none of its buttons, and a reminder goes when there is no room (P-2346)', async (assert) => {
+    const { h } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
+    const said = [overlays.toast.show('Arbetsytan har aldrig säkerhetskopierats.', { kind: 'warn', timeout: 0, reminder: true }), overlays.toast.show('Datamängden sparades i en annan flik.', { kind: 'warn', timeout: 0 })]; const box = /** @type {HTMLElement} */ (said[0].parentElement);
+    const open = (/** @type {any} */ more) => { const done = overlays.dialog.open({ title: 'Prov', body: h('div', { style: 'height:80px' }, h('p', { text: 'Prov' }), more), actions: ['Senare', 'Ta den andras', 'Behåll min'].map((label) => ({ label, value: label })) }); return { done, dlg: /** @type {HTMLDialogElement} */ (Array.from(document.querySelectorAll('dialog[open]')).pop()) }; };
+    const hit = (/** @type {HTMLElement} */ dlg) => Array.from(dlg.querySelectorAll('.dm-dialog-actions button')).every((b) => { const r = b.getBoundingClientRect(); const x = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!x && (b.contains(x) || x.contains(b)); });
+    try {
+      const first = open(null); assert.ok(first.dlg.contains(said[1]) && hit(first.dlg), 'each button takes the press'); const now = box.getBoundingClientRect(); assert.ok(now.top >= 0 && now.left >= 0 && now.right <= innerWidth && now.bottom <= innerHeight, 'in the window');
+      /** @type {HTMLElement} */ (first.dlg.querySelector('.dm-dialog-actions button')).click(); await first.done; assert.ok(said.every((x) => x.isConnected) && box.parentElement === document.body, 'both stand on the page again');
+      // A dialog whose rows of fields fill the window: no place is free.
+      const full = open(h('button', { type: 'button', style: 'position:fixed; inset:0; opacity:0; pointer-events:none;', text: 'Allt' })); assert.ok(!said[0].isConnected && said[1].isConnected, 'the reminder goes, which stands in the log, and the message stays');
+      full.dlg.close(); await full.done; return 'ok';
+    } finally { for (const d of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (d).close(); for (const x of said) x.remove(); }
+  });
+
   test('dialog: what was said just before a form opens again lies over it, not behind its backdrop, and stays when it closes', async (assert) => {
     const { h } = D.require('ui/base'); const overlays = D.require('ui/overlays'); const said = overlays.toast.show('Ange organisationens namn.', { kind: 'warn' });
     const done = overlays.dialog.open({ title: 'Prov', body: h('p', { text: 'Prov' }), actions: [{ label: 'Spara', variant: 'primary', value: 'ok', primary: true }] }); const dlg = /** @type {HTMLDialogElement} */ (document.querySelector('dialog[open]'));

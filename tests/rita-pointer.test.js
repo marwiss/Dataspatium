@@ -40,7 +40,7 @@
       };
       const inPlan = async (/** @type {number[]} */ p, /** @type {any} */ more = {}) => { const now = await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 30000, 'the plan'); now.map.renderSync(); const el = now.map.getViewport(); const px = now.pixelOf(p); const b = el.getBoundingClientRect(); if (now.fit && !(px[0] > 2 && px[1] > 2 && px[0] < b.width - 2 && px[1] < b.height - 2)) { now.map.updateSize(); now.fit(); await wait(500); now.map.renderSync(); } await point(el, now.pixelOf(p), el.querySelector('canvas') || el, more); };
       const more = async (/** @type {number} */ n, /** @type {string} */ what) => { await waitFor(() => steps() > n, 20000, what); return steps(); };
-      const yes = (/** @type {any} */ body) => press(body.closest('dialog').querySelector('.dm-dialog-actions dm-button[variant="primary"]'));
+      const yes = (/** @type {any} */ body) => { const at = body.closest('dialog').querySelector('.dm-dialog-actions'); press(at.querySelector('dm-button[variant="primary"]') || at.querySelector('dm-button[variant="danger"]')); };
 
       // Two windows marked, the second with Ctrl, and Delete: their holes go along, asked about once.
       shows('2d'); const plan = await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 30000, 'the plan'); if (plan.fit) plan.fit(); await wait(1000);
