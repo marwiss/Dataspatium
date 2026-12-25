@@ -1444,6 +1444,36 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 dm_run("render_chart", chart = "Per kommun", format = "png")
 ```
 
+### create_dashboard
+
+Skapar och sparar en dashboard av sparade diagram.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): dashboardens namn.
+- `charts` (lista): diagrammen med id eller exakt namn, i ordning.
+- `columns` (heltal, får utelämnas): hur många diagram bredvid varandra, 1 till 3; null är 2.
+- `filters` (lista, får utelämnas): kolumner att filtrera alla diagrammen på, eller null.
+- `description` (text, får utelämnas): vad den visar, eller null.
+
+Svar: `id`, `name`, `charts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_dashboard --args '{"name": "Månaden", "charts": ["Per kommun"], "columns": 2}'
+```
+
+```python
+await dm_run("create_dashboard", name="Månaden", charts=["Per kommun"], columns=2)
+```
+
+```r
+dm_run("create_dashboard", name = "Månaden", charts = list("Per kommun"), columns = 2)
+```
+
 ### render_dashboard
 
 Skriver en sparad dashboard som en HTML-fil.
@@ -1610,6 +1640,35 @@ dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = N
 ```
 
 ## Flöden
+
+### create_flow
+
+Skapar och sparar ett flöde av kommandon.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): flödets namn.
+- `steps` (text): stegen som en JSON-lista.
+- `description` (text, får utelämnas): vad flödet gör, eller null.
+- `continue_on_error` (ja eller nej, får utelämnas): fortsätt efter ett steg som misslyckas; null är nej. Ett steg som personen säger nej till avslutar alltid flödet.
+
+Svar: `id`, `name`, `steps`, `asks`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_flow --args '{"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}'
+```
+
+```python
+await dm_run("create_flow", name="Månadsexport", steps=[{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}])
+```
+
+```r
+dm_run("create_flow", name = "Månadsexport", steps = list(list(type = "command", params = list(command = "export_dataset", args = list(dataset = "Befolkning", format = "csv")))))
+```
 
 ### run_flow
 

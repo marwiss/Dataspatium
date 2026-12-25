@@ -75,6 +75,7 @@
                 ui.button({ label: t('flows.edit'), icon: 'pencil', title: t('flows.edit.hint'), onClick: () => edit(flow) }),
                 ui.button({ label: t('flows.remove'), icon: 'trash-2', 'icon-only': true, variant: 'ghost', title: t('flows.remove.hint'), onClick: () => removeFlow(flow) })),
               flow.description ? h('p', { class: 'dm-help', text: flow.description }) : null,
+              flow.asks ? h('p', { class: 'dm-help dm-small', 'data-flow-asks': '', text: t('flows.asks') }) : null,
               h('p', { class: 'dm-help dm-small', text: `${t('flows.steps.n', { n: flow.steps.length })} · ${flow.steps.map((x) => flows.nameOf(x)).join(', ') || '–'}` }),
               ui.button({ label: lastText, variant: 'ghost', size: 'sm', title: t('flows.run.hint'), onClick: () => { s.selected = flow.id; draw(); } }));
           }));
@@ -191,7 +192,7 @@
         const add = select(t('flows.add.type'), flows.STEP_TYPES.map((x) => ({ value: x, label: t('flows.step.' + x) })), addType, (v) => { addType = v; });
         const steps = stepCards(flow.steps, 0);
         return h('div', { class: 'dm-stack' },
-          h('div', { class: 'dm-card dm-stack-sm' }, name, desc, onStart, h('p', { class: 'dm-help dm-small', text: t('flows.onstart.help') }), goOn),
+          h('div', { class: 'dm-card dm-stack-sm' }, name, desc, onStart, h('p', { class: 'dm-help dm-small', text: t('flows.onstart.help') }), goOn, flow.asks ? h('p', { class: 'dm-help dm-small', text: t('flows.asks') }) : null),
           steps.length ? h('div', { class: 'dm-stack-sm' }, steps) : h('p', { class: 'dm-help', text: t('flows.steps.none') }),
           h('div', { class: 'dm-row-wrap dm-flow-add' }, add, ui.button({ label: t('flows.add'), icon: 'plus', title: t('flows.add.hint'), onClick: () => { flow.steps.push({ type: addType, params: {} }); draw(); } })));
       }
