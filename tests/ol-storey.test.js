@@ -917,6 +917,27 @@
     await waitFor(() => section.details.open, 3000, 'Struktur unfolded');
   }
 
+  test('storey plan: P-2565 measured, where the wall stands on the screen from when the plan is drawn', async () => {
+    const said = [];
+    for (let i = 0; i < 8; i++) {
+      const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
+      try {
+        history.replaceState(null, '', location.pathname + location.search);
+        const shell = await D.require('app').start(root); const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Planvyhuset'); created.push(meta.id);
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store'); shell.store.set({ selectedId: meta.id }); shell.activate('rita');
+        await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu'); const sel = /** @type {any} */ (storeyView(root));
+        await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
+        sel.value = 'Plan 1'; sel.dispatchEvent(new Event('change'));
+        const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan')); const t0 = performance.now(); while (!mapEl._dmStorey && performance.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 0));
+        const view = mapEl._dmStorey; const at = view.pixelOf([5, 0]); const wall = view.pickAt(at[0], at[1]); const from = performance.now(); let last = ''; const trace = [];
+        while (performance.now() - from < 1500) { const p = view.pixelOf([5, 0]); const now = `${p.map(Math.round)} of ${view.map.getSize()}${view.pickAt(at[0], at[1]) === wall ? '' : ' MISSED'}`; if (now !== last) { last = now; trace.push(`${Math.round(performance.now() - from)} ms ${now}`); } await new Promise((r) => setTimeout(r, 0)); }
+        view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} }); await new Promise((r) => setTimeout(r, 800));
+        said.push(`${i}: ${trace.join(' > ')}; ${/Vägg 1\.2/.test(root.querySelector('.dm-right').textContent) ? 'chosen' : 'NOT chosen'}`);
+      } finally { root.remove(); }
+    }
+    return said.join(' | ');
+  }, 240000);
+
   test('storey plan: 2D in Rita shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
