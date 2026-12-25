@@ -3,7 +3,7 @@
 /**
  * The guides for whoever tries the app out (P-2721, P-2722): what they call the app's texts is what the app says, their links lead
  * somewhere, and their steps are walked in the app as they are written, by the names read on the screen. An AI is a mock here, and
- * nothing is fetched. Each walk is made in Swedish and in English. The steps that read shapes or change a model need Python (?python=1).
+ * nothing is fetched. Each walk is made in Swedish, English and German. The steps that read shapes or change a model need Python (?python=1).
  */
 (function () {
   'use strict';
@@ -14,15 +14,16 @@
   const a11y = D.require('tests/a11y');
   const i18n = D.require('ui/i18n');
   const t = i18n.t;
+  const LANGS = /** @type {Array<'sv'|'en'|'de'>} */ (['sv', 'en', 'de']);
   const GUIDES = ['testa', 'ifc-klasser', 'fraga-modellen', 'ofullstandigt-underlag'];
   const say = (/** @type {string} */ text) => console.log('DATASPATIUM-LOG: GUIDE | ' + text.replace(/\s+/g, ' ').slice(0, 900));
   const squash = (/** @type {any} */ s) => String(s || '').replace(/\s+/g, ' ').trim();
 
-  test('guides: what stands in italics is a text of the app, every link leads to a section, and both languages say the same (P-2721)', async (assert) => {
+  test('guides: what stands in italics is a text of the app, every link leads to a section, and the languages say the same (P-2721, P-2740)', async (assert) => {
     const help = D.require('ui/help');
-    await i18n.loadLanguage('en');
+    await i18n.loadLanguage('en'); await i18n.loadLanguage('de');
     /** @type {Record<string, any>} */ const made = {};
-    for (const lang of ['sv', 'en']) {
+    for (const lang of LANGS) {
       const book = await help.load(lang);
       const texts = Object.values(D.require('i18n/' + lang)).filter((v) => typeof v === 'string');
       const plain = new Set(texts);
@@ -38,10 +39,13 @@
           return !doc || (hash && !doc.sections.some((/** @type {any} */ s) => s.slug === decodeURIComponent(hash)));
         });
         assert.deepEqual(lost, [], `${lang}/${id}: links that lead nowhere`);
-        made[lang + id] = { labels: said.length, sections: book.byId.get(id).sections.length, words: text.split(/\s+/).length };
+        made[lang + id] = { lang: book.byId.get(id).lang, labels: said.length, sections: book.byId.get(id).sections.length, words: text.split(/\s+/).length };
       }
     }
-    for (const id of GUIDES) { assert.equal(made['sv' + id].sections, made['en' + id].sections, id + ': as many sections'); assert.equal(made['sv' + id].labels, made['en' + id].labels, id + ': as many of the app\'s texts'); }
+    for (const id of GUIDES) for (const lang of ['en', 'de']) {
+      assert.equal(made[lang + id].lang, lang, `${id} is shown in its own language`);
+      assert.equal(made['sv' + id].sections, made[lang + id].sections, `${lang}/${id}: as many sections`); assert.equal(made['sv' + id].labels, made[lang + id].labels, `${lang}/${id}: as many of the app's texts`);
+    }
     return JSON.stringify(made);
   }, 30000);
 
@@ -52,9 +56,9 @@
   const WORDS = {
     sv: { part: 'byggdelsdel', sand: 'Sandbädd', doors: 'Hur många dörrar har modellen, och i vilka våningar står de?', answer: 'Modellen har 5 dörrar', house: 'Guidens hus', brief: 'Ett litet bostadshus i tegel från 1920-talet, sadeltak.', high: 'Hur hög är en våning?', unknown: 'Vet inte', guess: 'Jag antar 2,7 m.' },
     en: { part: 'element part', sand: 'Sand bedding', doors: 'How many doors does the model have, and on which storeys are they?', answer: 'The model has 5 doors', house: 'The guide\'s house', brief: 'A small brick house from the 1920s, gable roof.', high: 'How high is a storey?', unknown: 'Don\'t know', guess: 'I assume 2.7 m.' },
+    de: { part: 'element part', sand: 'Sandbett', doors: 'Wie viele Türen hat das Modell, und in welchen Geschossen stehen sie?', answer: 'Das Modell hat 5 Türen', house: 'Das Haus der Anleitung', brief: 'Ein kleines Backsteinhaus aus den 1920er Jahren, Satteldach.', high: 'Wie hoch ist ein Geschoss?', unknown: 'Weiß ich nicht', guess: 'Ich nehme 2,7 m an.' },
   };
-  const LANGS = /** @type {Array<'sv'|'en'>} */ (['sv', 'en']);
-  /** The app started in a language, as after the reload that a choice of language makes. @param {'sv'|'en'} lang */
+  /** The app started in a language, as after the reload that a choice of language makes. @param {'sv'|'en'|'de'} lang */
   async function begin(lang) {
     if (V.p && i18n.language() === lang) return V.p;
     await end();

@@ -1365,6 +1365,41 @@ Dataspatium.assets.addEntries({
   "library": "dataspatium",
   "fileSize": 446359
  },
+ "docs/de/kom-igang.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 4385,
+  "library": "dataspatium",
+  "fileSize": 22242
+ },
+ "docs/de/testa.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 5102,
+  "library": "dataspatium",
+  "fileSize": 22242
+ },
+ "docs/de/ifc-klasser.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 5545,
+  "library": "dataspatium",
+  "fileSize": 22242
+ },
+ "docs/de/fraga-modellen.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 3217,
+  "library": "dataspatium",
+  "fileSize": 22242
+ },
+ "docs/de/ofullstandigt-underlag.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 3212,
+  "library": "dataspatium",
+  "fileSize": 22242
+ },
  "docs/nb/kom-igang.md": {
   "file": "presets/help/nb.js",
   "encoding": "text",
