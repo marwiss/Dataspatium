@@ -282,11 +282,18 @@
         export: {
           icon: 'download',
           fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original'] }],
-          async run(p) {
-            const ds = await datasetOf(p.datasetId);
-            const own = p.format === 'original' ? exporter.originalFormat(ds) : null; if (p.format === 'original' && !own) throw new Error(t('export.err.nofiles'));
-            const out = await exporter.exportDataset(ds.id, own ? own.id : p.format || 'csv');
-            return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }] };
+          /** A format of a kind of its own may start an engine or need a choice, so at start only the table's own are written. */
+          async blockers(p) { return ownFormat(p.format) ? [t('flows.block.format', { name: t(ownFormat(p.format).key) })] : []; },
+          async run(p, ctx = {}) {
+            const ds = await datasetOf(p.datasetId); const file = p.format === 'original' ? exporter.originalFormat(ds) : null; if (p.format === 'original' && !file) throw new Error(t('export.err.nofiles'));
+            const id = file ? file.id : p.format || 'csv'; const own = file ? null : ownFormat(id);
+            if (own && ctx.unattended) throw new Error(t('flows.block.format', { name: t(own.key) }));
+            const now = D.require('data/selection').get();
+            const all = exporter.formatsFor(ds, { selection: !!(now && now.datasetId === ds.id && now.rowids.length) }); const fmt = all.find((f) => f.id === id);
+            if (!fmt) throw new Error(t('commands.err.format', { format: id, name: ds.name, formats: all.filter((f) => !f.unavailable).map((f) => f.id).join(', ') }));
+            if (fmt.unavailable) throw new Error(`${t(fmt.key)}: ${t(fmt.unavailable)}`);
+            const out = await exporter.exportDataset(ds.id, id);
+            return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }], problems: out.note ? [out.note] : [] };
           },
         },
         command: {
@@ -343,6 +350,8 @@
           },
         },
       };
+      /** A format that is not a table's own, which an engine or its kind's writer makes, or null. @param {string} id */
+      const ownFormat = (id) => exporter.FORMATS.find((f) => f.id === id && (f.kind || f.viaR || f.tool)) || null;
       /** @type {((q: {question: string, options: any[], free: boolean, signal?: AbortSignal}) => Promise<any>)|null} */ let asker = null;
       /** Who answers the step ask: the shell's dialog, a test's stand-in, or nobody (the step then fails). */
       function setAsker(fn) { asker = typeof fn === 'function' ? fn : null; }

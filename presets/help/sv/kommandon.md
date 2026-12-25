@@ -1530,6 +1530,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Filer
 
+### import_file
+
+Läser in en fil, en text eller en webbadress som datamängd.
+
+Ändrar.
+
+Argument:
+
+- `name` (text, får utelämnas): filens namn med ändelse, till exempel kommuner.csv; datamängden får namn efter den.
+- `address` (text, får utelämnas): en webbadress (https) att hämta filen från.
+- `text` (text, får utelämnas): innehållet som text, till exempel CSV, JSON eller IFC.
+- `content_base64` (text, får utelämnas): innehållet i vilken fil som helst som base64, högst 64 MB.
+
+Svar: `datasets`, `notes`, `skipped`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Skriver en datamängd som en fil.
@@ -1539,7 +1568,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Svar: `done`, `files`, `problems`.
 
@@ -1579,6 +1608,32 @@ await dm_run("list_files")
 
 ```r
 dm_run("list_files")
+```
+
+### fetch_file
+
+Lämnar ut en fil som ett kommando har gjort.
+
+Ändrar.
+
+Argument:
+
+- `file` (text): filens exakta namn, ur list_files.
+
+Svar: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
 ```
 
 ### export_package

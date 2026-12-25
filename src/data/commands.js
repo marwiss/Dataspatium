@@ -19,14 +19,14 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces, sourceCommands, sharedCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/command-files'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, commandFiles) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
       const MAX_FILES = 50;
       /** @type {Map<string, any>} */ const registry = new Map();
-      /** @type {Map<string, Blob>} */ const outputs = new Map();
+      /** What each file is made of is kept with it, for the review when a program fetches it. @type {Map<string, {blob: Blob, made: any}>} */ const outputs = new Map();
       /** In the tests: an answer that is not what the register says is an error. */
       let strict = false;
 
@@ -99,22 +99,22 @@
       const item = async (type, ref, what) => pick(await ITEMS[type](), ref, what);
 
       // ---------------------------------------------------------------------------- files
-      /** Keeps what a command made, under a name not yet taken; the person fetches it later. */
-      function keep(files) {
+      /** Keeps what a command made, under a name not yet taken; the person fetches it later. @param {any[]} files @param {any} [made] what they are made of (data/command-files origin), null when it is not known */
+      function keep(files, made = null) {
         const names = [];
         for (const f of files || []) {
           let name = f.name; let n = 2;
           while (outputs.has(name)) { name = String(f.name).replace(/(\.[^.]+)?$/, ` ${n}$1`); n++; }
-          outputs.set(name, f.blob);
+          outputs.set(name, { blob: f.blob, made });
           names.push(name);
         }
         while (outputs.size > MAX_FILES) outputs.delete(outputs.keys().next().value);
         return names;
       }
       /** The files commands have made and not yet handed over. */
-      function files() { return Array.from(outputs.entries()).map(([name, blob]) => ({ name, size: blob.size, type: blob.type })); }
+      function files() { return Array.from(outputs.entries()).map(([name, { blob }]) => ({ name, size: blob.size, type: blob.type })); }
       /** A file a command made, handed to the person once. @param {string} name @returns {{name: string, blob: Blob}|null} */
-      function take(name) { const blob = outputs.get(name); if (!blob) return null; outputs.delete(name); return { name, blob }; }
+      function take(name) { const kept = outputs.get(name); if (!kept) return null; outputs.delete(name); return { name, blob: kept.blob }; }
 
       // ---------------------------------------------------------------------------- the registry
       /**
@@ -579,12 +579,24 @@
        * A command from a flow step: the same code, with references by id or name and the files kept here. `step` tells data/flows
        * which step it is, so that a flow at start checks what that step needs.
        */
+      /** What a step's file is made of, before it is made. A chart of code or a map, and a document with its charts, may hold more than their dataset. @param {string} type @param {any} p */
+      async function madeOf(type, p) {
+        if (type === 'export') {
+          // `original` is the format the dataset's own file has.
+          const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
+          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format });
+        }
+        if (type === 'document') return commandFiles.origin([p.datasetId]);
+        if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
+        return null;
+      }
       function fromStep(type, name, toParams) {
         define({
           name, step: { type, toParams },
           async run(a, ctx) {
-            const out = await flows.STEPS[type].run(await toParams(a), { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
-            const made = keep(out.files);
+            const params = await toParams(a); const from = await madeOf(type, params);
+            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
+            const made = keep(out.files, from);
             return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {});
           },
         });
@@ -605,6 +617,15 @@
         async (a) => ({ documentId: (await item('documents', a.document, 'document')).id, datasetId: (await dataset(a.dataset)).id, format: a.format, groupColumn: a.group_column || '' }));
       fromStep('export', 'export_dataset',
         async (a) => ({ datasetId: (await dataset(a.dataset)).id, format: a.format }));
+      define({ name: 'import_file', attended: true, run: (a, ctx = {}) => commandFiles.bring(a, ctx) });
+      define({
+        name: 'fetch_file', attended: true, sends: true,
+        async run(a, ctx = {}) {
+          const kept = outputs.get(String(a.file));
+          if (!kept) throw new Error(t('commands.err.missing', { what: t('commands.what.file'), ref: String(a.file) }));
+          return commandFiles.handOut(String(a.file), kept, ctx);
+        },
+      });
       define({
         name: 'run_flow',
         async run(a, ctx = {}) {

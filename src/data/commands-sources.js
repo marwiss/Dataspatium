@@ -156,7 +156,7 @@
           if (!reviewed) throw Object.assign(new Error(t('commands.err.review')), { refused: true });
           const name = String(a.name || '').trim() || t('bundle.default.name');
           const res = await D.require('data/workspace').bundle({ name, datasetIds: ids, include, author: '', message: a.message || '', transform: reviewed.transform, extras: reviewed.extras });
-          return { files: keep([{ name: D.require('platform/files').safeName(name, 'dataspatium.zip'), blob: res.blob }]), datasets: res.counts.datasets };
+          return { files: keep([{ name: D.require('platform/files').safeName(name, 'dataspatium.zip'), blob: res.blob }], { reviewed: true }), datasets: res.counts.datasets };
         },
       });
 

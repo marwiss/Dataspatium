@@ -1530,6 +1530,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Files
 
+### import_file
+
+Reads a file, a text or a web address in as a dataset.
+
+Changes.
+
+Arguments:
+
+- `name` (text, may be left out): the file's name with its ending, such as kommuner.csv; the dataset is named after it.
+- `address` (text, may be left out): a web address (https) to fetch the file from.
+- `text` (text, may be left out): the content as text, such as CSV, JSON or IFC.
+- `content_base64` (text, may be left out): the content of any file as base64, at most 64 MB.
+
+Answer: `datasets`, `notes`, `skipped`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Writes a dataset as a file.
@@ -1539,7 +1568,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Answer: `done`, `files`, `problems`.
 
@@ -1579,6 +1608,32 @@ await dm_run("list_files")
 
 ```r
 dm_run("list_files")
+```
+
+### fetch_file
+
+Hands out a file that a command has made.
+
+Changes.
+
+Arguments:
+
+- `file` (text): the file's exact name, from list_files.
+
+Answer: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
 ```
 
 ### export_package
