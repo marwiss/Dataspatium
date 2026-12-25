@@ -83,15 +83,15 @@
       file.items.forEach((k, i) => {
         const found = byGuid.get(k.guid) || (k.code && codes.has(k.code) ? byCode.get(k.code) : null) || (names.has(low(k.name)) && (!k.code || old || !clean((byName.get(low(k.name)) || {}).identification)) ? byName.get(low(k.name)) : null) || null;
         if (found && met.has(found.id)) { out.twice++; return; }
-        const q = found ? found.quantities[0] : null; const v = found ? found.values[0] : null; const has = q ? o.unitOf(q.unit, 'pcs') : v && v.basis ? o.unitOf(v.basis.unit, 'pcs') : null;
+        const q = found ? found.quantities[0] : null; const v = found ? found.values[0] : null; const has = q ? o.unitOf(found.unit || q.unit, 'pcs') : v && v.basis ? o.unitOf(v.basis.unit, 'pcs') : null;
         const said = saidOf(k, heads.has(i), has); if (said.whole) out.whole++;
         if (found) {
           met.add(found.id); ids[i] = found.id;
           const can = o.fits(found, old); const args = /** @type {any} */ ({ item: found.id });
           const was = { rate: found.rate, quantity: found.quantity, unit: has };
-          // The model counts in the project's unit, square millimetres perhaps: held against the file in the file's.
+          // The model may count in the project's unit, square millimetres perhaps: held against the file in the file's.
           const like = q && q.factor && k.unit && k.unit !== has ? (SI[q.cls] || {})[k.unit] : null;
-          if (like && was.quantity !== null) { was.quantity = Number((was.quantity * q.factor / like).toPrecision(10)); was.unit = k.unit; } const now = Object.assign({}, was);
+          if (like && was.quantity !== null) { was.quantity = Number((was.quantity * (found.factor || q.factor) / like).toPrecision(10)); was.unit = k.unit; } const now = Object.assign({}, was);
           if (!o.prices && k.name !== clean(found.name)) args.name = k.name;
           if (!o.prices && !old && k.code && k.code !== clean(found.identification)) args.identification = k.code;
           if (said.rate !== null) {

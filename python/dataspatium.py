@@ -2919,19 +2919,10 @@ def _ifc_proposal_between(base, cand, said):
             "unexpressed": {"created": created, "deleted": deleted, "relations": relations + p.unexpressed, "geometry": geometry}}
 
 
-def _ifc_compared(a, b, **given):
-    """The core's compare_versions on two IFC files. Since 0.9.1 IfcOpenShell calls get_local_placement get_placement, which the comparison of
-    core 1.146.0 does not know: it then left out every element's placement, shape, property sets and storey without a word."""
-    import ifcopenshell.util.placement as up
-    if not hasattr(up, "get_local_placement"):
-        up.get_local_placement = up.get_placement
-    return compare_versions(a, b, **given)
-
-
 def _ifc_proposal_files(base_path, model_path):
     """_ifc_proposal_between on two IFC files, for the app (data/python-bridge runIfcProposal): the base version as the server
     keeps it and the model's current file. Nothing is written; returns the JSON text."""
-    said = _ifc_compared(base_path, model_path, entries=10 ** 9)
+    said = compare_versions(base_path, model_path, entries=10 ** 9)
     return json.dumps(_ifc_proposal_between(_ifc_open(base_path), _ifc_open(model_path), said), ensure_ascii=False, default=str)
 
 
@@ -6309,7 +6300,7 @@ def _ifc_read_files(name, in_files, args):
     command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
     given = {k: v for k, v in args.items() if v is not None}
     if name == "compare_versions":
-        out = _ifc_compared(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
+        out = compare_versions(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
     else:
         out = _CORE_READS[name](_ifc_given_model(in_files[0], in_files[0] + ".ifc")[1], **given)
     return json.dumps(out, ensure_ascii=False, default=str)
