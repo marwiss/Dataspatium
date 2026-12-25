@@ -9,7 +9,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const { walk, take, waitFor, wait } = D.require('tests/gang'); const { file, draw, part, approve } = D.require('tests/gang-steps');
-  const w = walk(test, 'approve'); const { step, end } = w;
+  const w = walk(test, 'approve', { python: true }); const { step, end } = w;
   const house = (o) => D.require('tests/fixtures/void-house').make(o);
   /** Three pipes in a line along z, 0.1 m wide, each with a port in both ends and joined; the last port says another size. */
   function pipes() {

@@ -9,7 +9,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const { walk, take, waitFor, wait } = D.require('tests/gang'); const { lines, file, draw, part, approve } = D.require('tests/gang-steps');
-  const w = walk(test, 'python'); const { step, end } = w;
+  const w = walk(test, 'python', { python: true }); const { step, end } = w;
   /** Two walls of one type, its layers 0.05 and 0.15 m; and a type nothing has. */
   function typed(kind = 'SOLIDWALL') {
     const m = D.require('tests/fixtures/small-ifc').start({ name: 'typer.ifc' }); const walls = [0, 1].map((i) => m.add(`IFCWALL('${m.G()}',$,'Typad ${i + 1}',$,$,#${m.place(3, i * 5, 0)},#${m.box(4, 0.2, 2.5, true)},$,$)`)); m.contain(m.storeys[0], walls);
