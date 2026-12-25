@@ -63,7 +63,7 @@ Er kann auch auf Ihrem eigenen Rechner laufen und Modelle übernehmen, die für 
 - **Sicherheit:** Nichts wird ohne Ihr Zutun und Ihre Einwilligung gesendet. Melden Sie Schwachstellen wie in [SECURITY.md](../../SECURITY.md) beschrieben.
 - **Fehler und Vorschläge:** Eröffnen Sie ein [Issue](https://github.com/marwiss/Dataspatium/issues), ohne personenbezogene Daten. Die App ist im Beta-Stadium.
 - **Lizenz:** kostenlos für nichtkommerzielle Nutzung und für Behörden unter [PolyForm Strict 1.0.0](../../LICENSE),
-  mit dem Zusatz, dass KI nicht dazu verwendet werden darf, die App zu kopieren, zu kartieren oder mit ihr zu trainieren.
+  mit dem Zusatz, dass KI nicht dazu verwendet werden darf, die App zu kopieren oder systematisch zu erfassen, und dass KI nicht mit ihr trainiert werden darf.
   Bestandteile Dritter haben [ihre eigenen Lizenzen](../../THIRD_PARTY_LICENSES.md).
 
 <sub>Das Modell im Bild ist Simple-Scene von buildingSMART, © buildingSMART International Ltd., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bevölkerung und Provinzgrenzen: SCB, CC0. Der Bebauungsplan ist erfunden.</sub>
