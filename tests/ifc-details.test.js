@@ -216,6 +216,11 @@
       await waitFor(() => { if (q('[data-model-inspector-section="details-bounds"]')) open('details-bounds'); return q('[data-bounds-level="2"]'); }, 10000, 'the second level');
       assert.ok(/11/.test(q('[data-bounds-area="2"]').textContent) && /ute|external/.test(q('[data-bounds-level="2"]').textContent), q('[data-bounds-level="2"]').textContent);
       assert.ok(!/(align|player|bounds)\.\w/.test(q('[data-model-inspector-section="details-bounds"]').textContent));
+      // The faces in the plan too, as lines, and out of it with the switch (G316).
+      tabTo('model:2d');
+      const flat = await waitFor(() => { const el = q('[data-model-plan] .dm-model-plan-map'); return el && el._dmStorey && el._dmStorey.routesDrawn() > 0 && el._dmStorey; }, 30000, 'the faces in the plan');
+      toggle(q('[data-bounds-outline]'), false); assert.equal(flat.routesDrawn(), 0, 'and out of the plan'); toggle(q('[data-bounds-outline]'), true); assert.ok(flat.routesDrawn() > 0, 'and back');
+      tabTo('model:3d'); await waitFor(() => q('[data-bounds-write="2"]'), 20000, 'the section again');
       // Skriv nivå 2 answers where the person is: the step waits, or why it does not.
       press('[data-bounds-write="2"]');
       const answered = await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).find((e) => e.textContent.includes(D.t('georef.waiting'))), 20000, 'the answer');
