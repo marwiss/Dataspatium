@@ -364,7 +364,7 @@ detaljplan i arbetsytan och tryck på *Pröva*:
   på varandra. En prövning som inte går igenom säger vilka våningar och byggnadsdelar som ligger i området, med sina m², och en höjd
   som inte går igenom säger vilka våningar som når över gränsen.
 
-Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med bestämmelsens text, siffrorna och *Visa i planen*:
+Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med bestämmelsens text, siffrorna och *Visa i detaljplanen*:
 
 - **Användning:** byggnaden ska stå på kvartersmark, inte på allmän plats eller vattenområde och inte utanför planens användningar.
 - **Prickmark:** marken får inte förses med byggnad. Det som avgör är byggnadsarean, så en balkong mer än 3 m över marken bryter
@@ -515,10 +515,10 @@ läses ur planerna i arbetsytan, vid modellens origo när kortet öppnas och vid
   reglerar. I övrigt prövar byggnadsnämnden om platsen är lämplig (2 och 8 kap. PBL).
 - **Planförslag – inte laga kraft:** ingen gällande plan täcker platsen, men ett förslag till detaljplan på samråd eller i
   granskning gör det. Förslaget används då som en detaljplan: kortet väljer det, planen ritas under våningen och i 3D, och
-  *Hämta ur planen* tar dess gränsvärden. Så kan du se hur byggnaden skulle prövas om planen antogs som den är. Förslaget har
+  *Hämta ur detaljplanen* tar dess gränsvärden. Så kan du se hur byggnaden skulle prövas om planen antogs som den är. Förslaget har
   ändå **inte vunnit laga kraft** och är inte bindande: det kan ändras eller avslås före antagandet. Därför står det med en
   varning överallt där det används: i prövningsgrunden, i kortet bredvid planvalet och över resultatet, under våningen och i 3D,
-  i *Redo för bygglov*, i dokumenthänvisningen som *Hämta ur planen* skriver i IFC-filen och i det AI:n får veta. En gällande plan
+  i *Redo för bygglov*, i dokumenthänvisningen som *Hämta ur detaljplanen* skriver i IFC-filen och i det AI:n får veta. En gällande plan
   går alltid före ett förslag, och förslaget går före en bekräftelse av att platsen saknar plan.
 - **Ingen plan:** du har bekräftat att kommunen säger att platsen saknar både detaljplan och områdesbestämmelser. Byggnadsnämnden
   prövar då om platsen är lämplig. Översiktsplanen och kartlagren är underlag för den bedömningen, inte gränser.
@@ -671,7 +671,7 @@ Allt går med fingrarna på en surfplatta. Flera områden markeras så här:
 - **Markera flera** i verktygsraden under kartan (tangenten M): när knappen är intryckt lägger varje tryck på ett område till det
   eller tar bort det. Tryck på knappen igen för att stänga av.
 - **Skift-klick** eller Ctrl-klick gör detsamma med mus och tangentbord på en dator.
-- **Markera område** i verktygsraden: dra sedan en rektangel i kartan, så väljs alla områden som visas och som rektangeln rör.
+- **Markera med rektangel** i verktygsraden: dra sedan en rektangel i kartan, så väljs alla områden som visas och som rektangeln rör.
   Planens gräns räknas inte. Skift och dra gör detsamma utan knappen och lägger till områdena till dem som redan är valda.
   Esc avbryter.
 
@@ -710,9 +710,9 @@ En GeoPackage med många lager som inte är en plan kan på samma sätt bli en e
   och skriver koordinater i; leveransen skrivs alltid i SWEREF 99 TM;
 - en beskrivning för AI:n, som sparas med planen.
 
-*Skapa planen* gör en plan i Boverkets ÖP-modell med en ny objektidentitet, tomma tabeller för planbeskrivningen och kopplingarna
+*Skapa översiktsplanen* gör en plan i Boverkets ÖP-modell med en ny objektidentitet, tomma tabeller för planbeskrivningen och kopplingarna
 och, med en kommun vald, plangeometrin. Inget hämtas från nätet. Planen öppnas i planvyn som en levererad plan: den kan redigeras,
-byggas med AI och exporteras som leverans. *Bygg planen med AI* öppnar den med AI-panelen i läget *Bygg från beskrivning* och
+byggas med AI och exporteras som leverans. *Bygg översiktsplanen med AI* öppnar den med AI-panelen i läget *Bygg från beskrivning* och
 beskrivningen ifylld.
 
 ## En ny detaljplan
@@ -725,8 +725,8 @@ de detaljplaner appen läser in. Formuläret har:
 - koordinatsystemet: SWEREF 99 TM om inget annat väljs, eller en av de lokala SWEREF 99-zonerna. Planen exporteras i det;
 - planens syfte.
 
-*Skapa planen* gör en plan med en ny objektidentitet och dagens datum som påbörjad, utan objekt. Inget hämtas från nätet. *Rita
-planen* öppnar den i planvyn med *Redigera planen* påslaget.
+*Skapa detaljplanen* gör en plan med en ny objektidentitet och dagens datum som påbörjad, utan objekt. Inget hämtas från nätet. *Rita
+detaljplanen* öppnar den i planvyn med *Redigera planen* påslaget.
 
 I redigeringsläget väljer raden ovanför kartan vad som ritas: *Plangräns*, *Användningsområde* eller *Egenskapsområde*.
 
@@ -1007,7 +1007,7 @@ Hörnen fästs också mot mittpunkten på varje kant medan du ritar och ändrar 
 
 ### Kopplingar
 
-Områden väljs som annars i planvyn: klick, Skift-klick, *Markera område* eller Skift och dra. Med områden valda i
+Områden väljs som annars i planvyn: klick, Skift-klick, *Markera med rektangel* eller Skift och dra. Med områden valda i
 redigeringsläget finns *Koppla till ställningstagande* i inspektören, som kopplar dem till det ställningstagande eller avsnitt
 som väljs i listan. Från avsnittets sida gör *Koppla markerade områden* detsamma, och *Ta bort kopplingen till markerade* tar
 bort de valda områdenas kopplingar till avsnittet. I inspektörens lista över avsnitten som gäller de valda områdena tar *Ta
@@ -1312,7 +1312,7 @@ sammanfattning, bestämmelser och areor för dessa.
 
 | Land | Detaljplan / översiktsplan | Så får du in dem |
 |---|---|---|
-| Danmark | lokalplan (delområder, byggefelter) / kommuneplanrammer | Källan *Plandata.dk (WFS)*: **Hämta plan** med planid eller plannummer hämtar lokalplanen med delområden och byggefelter; ett lager (t.ex. kommuneplanrammer) hämtas som karta och sparas med *Spara som plan*. GeoJSON-filer från Plandata känns igen på innehållet. Färg per generel anvendelse: bolig gul, erhverv lila, center brun, rekreativt grön, offentlige formål blå, tekniske anlæg grå, sommerhus orange, landområde ljusgrön. |
+| Danmark | lokalplan (delområder, byggefelter) / kommuneplanrammer | Källan *Plandata.dk (WFS)*: **Hämta plan** med planid eller plannummer hämtar lokalplanen med delområden och byggefelter; ett lager (t.ex. kommuneplanrammer) hämtas som karta och sparas med *Spara som översiktsplan*. GeoJSON-filer från Plandata känns igen på innehållet. Färg per generel anvendelse: bolig gul, erhverv lila, center brun, rekreativt grön, offentlige formål blå, tekniske anlæg grå, sommerhus orange, landområde ljusgrön. |
 | Finland | asemakaava / yleiskaava | En plan i kaavatietomallen (Ryhti-JSON med `planObjects` och `planRegulationGroups`) importeras som fil: kaavakohteenas användningsbestämmelser får kartbeteckningen (AK, VP …) ur kodlistan RY_Kaavamaarayslaji (inbäddad kopia) och den finska plankartans färger; övriga bestämmelser blir egenskapsbestämmelser. Källan *Ryhti kaavatiedot* ger planindexet (gällande och pågående planer med länkar till handlingarna) som tabell och karta; Helsingfors avoindata-WFS har stadens planindex och kaavayksiköt. |
 | Island | deiliskipulag / aðalskipulag | Källan *Skipulagsstofnun skipulagsgögn (ArcGIS)*: **Hämta plan** med skipulagsnúmer hämtar plangräns, tomter, byggrätter, restriktioner och trafik (fem lager); `ask:` före numret hämtar ett aðalskipulag med landnotkun-klasser (ÍB, M, VÞ …). En GeoPackage enligt Skipulagsstofnuns mall importeras hel med valet *Hela planen som plan*. |
 | Norge | reguleringsplan / kommuneplan | Vektordata kräver Norge digitalt-avtal: ladda ned planen som GeoPackage, SOSI eller GML från Geonorge eller kommunen och importera den hel (tabellerna eller objekttyperna RpOmråde, RpArealformålOmråde, RpBestemmelseOmråde, hensynssoner med flera). SOSI-filen läses med sitt teckensnitt (UTF-8, ISO 8859-10, ND7 med flera), sitt koordinatsystem (KOORDSYS 21–25 = EUREF89 UTM 31–35), kurvor som vänds, hål och bågar; i plan-GML 5.0 hämtas planens namn och id ur objektet Arealplan; originalfilen sparas med datamängden; arealformål-koderna får namn ur den inbäddade kodlistan och färg per huvudformål (bebyggelse gul, sentrum brun, næring lila, samferdsel ljusgrå, grønnstruktur grön, LNFR ljusgrön, sjø blå). DiBK:s WMS `https://nap.ft.dibk.no/services/wms/reguleringsplaner/` kan läggas som bakgrund i kartvyn. |

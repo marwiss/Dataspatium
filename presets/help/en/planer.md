@@ -68,7 +68,7 @@ according to the national specification (Detaljplan 4.1), that file is fetched a
 or when the file cannot be read, the plan's reference objects are fetched page by page. The key goes only to Lantmäteriet's
 own server, never to a file on another host.
 
-**Comprehensive plans from the geodata platform.** Under *Geodata source*, *Comprehensive plans (geodata platform)* adds
+**Comprehensive plans from the geodata platform.** Under *Geodata source*, *Översiktsplaner (geodataplattformen)* adds
 Lantmäteriet's search for comprehensive plans (version 2, in WGS 84) as a source of its own with the same login and keys as the
 detailed plans. The municipalities' collections become layers, and a layer is fetched as a map. The specification for comprehensive
 plans is still a test (Test 5), and on 2026-11-28 search version 2 could not be subscribed to in the production API portal (only
@@ -112,8 +112,8 @@ with their circles.
 
 In the dark theme the plan map and its legend are turned over: black ink becomes white on a black ground, and every colour becomes
 dark in its own hue, so that light green becomes dark green and light yellow dark yellow. The OpenStreetMap background map is
-darkened the same way, while orthophotos and WMS maps are shown as they are. This is the plan view in Bearbeta. A saved map in
-Visualisera, the exports as SVG, PNG and PDF, published pages and the QGIS styles always have the paper's light colours.
+darkened the same way, while orthophotos and WMS maps are shown as they are. This is the plan view in Process. A saved map in
+Visualise, the exports as SVG, PNG and PDF, published pages and the QGIS styles always have the paper's light colours.
 
 The designations stand as on a paper plan map. The use stands large in the middle of the area, with the property designations in rows
 under it and the height in a rhombus. Indices are written below the line (e₁, GATA₁). A detailed plan is legally binding, so either
@@ -142,7 +142,7 @@ The map fills the area under the bar without margins. It has the zoom buttons wi
 north arrow. Turn the map with Alt, Shift and drag (or two fingers), and the north arrow follows. A press on the north arrow turns
 north up again.
 
-A detailed plan saved as a map view is drawn with the plan view's own layers, symbols and designations outside Bearbeta too. In
+A detailed plan saved as a map view is drawn with the plan view's own layers, symbols and designations outside Process too. In
 Visualise it is shown in the same map as here, with the map view's background map. The export, the thumbnail, the documents and
 the published pages draw the plan as a picture with a scale bar and a north arrow, and with the provisions to the right of the map
 when the legend is on and the picture is at least 640 pixels wide. The background map is not part of the picture. If you add
@@ -259,17 +259,17 @@ BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
   north arrow. The margins are 20 mm on the left and 10 mm elsewhere on A3, 30 and 15 mm on A2, 40 and 20 mm on A1. The sheet,
   the scale, the document's status and the day it was drawn up can be chosen in Export, with a preview of the sheet.
 - **The designations** are larger on a larger sheet, as on the municipalities' plan maps: the sheet's size applies at 1:1000 and
-  larger scales, and at a smaller scale they shrink as the areas do, down to their base size. The size on the map in Bearbeta (A+)
+  larger scales, and at a smaller scale they shrink as the areas do, down to their base size. The size on the map in Process (A+)
   does not affect the sheet.
 - **More options** in Export: *Size of the designations* (by the sheet and the scale, smaller or larger), *Extent* (the whole plan
-  with its surroundings or the map view in Bearbeta, what the plan map last showed in the session), *Base map* (the datasets over
-  the plan or none), *Background map* (none or the one shown in Bearbeta, toned down like the background picture and marked as a
+  with its surroundings or the map view in Process, what the plan map last showed in the session), *Base map* (the datasets over
+  the plan or none), *Background map* (none or the one shown in Process, toned down like the background picture and marked as a
   background, not a base map; it is fetched with the consent for background maps and not drawn when the service does not allow
   it), *Sheet orientation* (landscape or portrait) and *Coordinate crosses and values* (on or off).
 - **The map** has a frame with coordinate values (*N* and *E*) along its edges and crosses inside, in the plan's coordinate
   system. Its lower left corner gives the base map with its source and date, the coordinate and height systems, and the base map's
   symbols (*Grundkartans beteckningar*).
-- **The base map** is the datasets shown over the plan in Bearbeta (*Visa i kartan* in the list), for example properties and
+- **The base map** is the datasets shown over the plan in Process (*Show on the map* in the list), for example properties and
   buildings from Lantmäteriet or the municipality. They are drawn toned down in grey under the plan's boundaries and designations,
   as HMK has it: buildings and property division dark grey, the rest lighter, with property designations where the dataset has
   them. A layer's name tells its kind (building, property). Plans and raster maps do not become base map. With nothing shown over
@@ -367,7 +367,7 @@ below). Choose a detailed plan in the workspace and press *Check*:
   other. A check that fails says which storeys and building parts lie in the area, with their m², and a height that fails says which
   storeys reach over the limit.
 
-The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the numbers and *Show in the plan*:
+The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the numbers and *Show in the detailed plan*:
 
 - **Use:** the building is to stand on kvartersmark, not on a public place or a water area and not outside the plan's uses.
 - **Prickmark:** the land may not have buildings. What decides is the building area, so a balcony more than 3 m above the ground
@@ -434,7 +434,7 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   the model's parts name no storey.
 - **Distance to the property boundary:** the building area's outline against the nearest property boundary, when a provision says
   *minst … meter från fastighetsgräns* (at least … metres from the property boundary) or *inte närmare fastighetsgräns än …*. The
-  boundaries are read from the map layers in the workspace that you fetched in Inhämta, for example Lantmäteriet's property division
+  boundaries are read from the map layers in the workspace that you fetched in Import, for example Lantmäteriet's property division
   or a surveyed boundary from a new-building map; the card reads them only when the plan has such a provision. If the source gives
   its position uncertainty, a distance within it is *Unknown*. If it does not, the finding says so, since the register map's line is
   not the boundary as legally marked (SOU 2025:80). *Unknown* when the workspace has no property boundaries at the model.
@@ -442,7 +442,7 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   boundary, section 39 of the old building ordinance may apply. The building must then stand at least the larger of 4.5 m and half
   the plan's highest height from the neighbour's boundary. It is the plan's allowed height that counts, not the measured one, and
   boundaries to a public place do not count. The distance to other buildings on the plot is not tried.
-- **Complementary building without a permit:** turn on *Pröva också som lovbefriad komplementbyggnad* before the check. The card
+- **Complementary building without a permit:** turn on *Also try as a complementary building without a permit* before the check. The card
   then tries the building area and the ridge height against PBL 9:4 in a detailed plan (at most 30 m² and 4.0 m) and 9:5 outside one
   (at most 50 m² and 4.5 m), also without a plan. The ridge height is measured to the roof's highest point from the ground's mean
   level, with the six-metre rule and no tolerance. What the model does not show is unknown: that the building is smaller than the
@@ -474,7 +474,7 @@ building area. You draw the land use yourself in the plan view. The proposal is 
 **The site's conditions.** Under the checks the card shows what the map layers in the workspace say about the place: shore
 protection (strandskydd), ancient monuments and cultural remains, protected nature (nature reserves, Natura 2000, national parks,
 biotope protection), national interests (riksintressen), flooding, landslides and the ground and geology (soils, bedrock, groundwater). A layer
-is recognised by its name, so fetch them in Inhämta from for example the geodata platform's shore protection, the Swedish National
+is recognised by its name, so fetch them in Import from for example the geodata platform's shore protection, the Swedish National
 Heritage Board's ancient monuments, the nature conservation register, MCF's
 flood and stability mapping (MCF risks and protection) or SGU's soils. For each layer it says whether the building's
 footprint lies in one of its areas (*Within*, with the areas' names or soil), how far away the nearest is when it is at most 100 m
@@ -531,10 +531,10 @@ a check. Nothing is fetched.
   regulate. Otherwise the building committee decides whether the place is suitable (chapters 2 and 8 of PBL).
 - **Plan proposal – not in force:** no plan in force covers the place, but a proposal for a detailed plan out for consultation or
   review does. The proposal is then used as a detailed plan: the card chooses it, the plan is drawn under the storey and in 3D,
-  and *Take from the plan* takes its limits. So you can see how the building would be tried if the plan were adopted as it is.
+  and *Take from the detailed plan* takes its limits. So you can see how the building would be tried if the plan were adopted as it is.
   The proposal has still **not gained legal force** and is not binding: it may be changed or rejected before adoption. It
   therefore carries a warning wherever it is used: in the planning basis, in the card beside the choice of plan and above the
-  result, under the storey and in 3D, in *Ready for a building permit*, in the document reference that *Take from the plan*
+  result, under the storey and in 3D, in *Ready for a building permit*, in the document reference that *Take from the detailed plan*
   writes in the IFC file, and in what the AI is told. A plan in force always goes before a proposal, and the proposal goes before
   a confirmation that the place has no plan.
 - **No plan:** you have confirmed that the municipality says the place has neither a detailed plan nor area regulations. The
@@ -544,8 +544,8 @@ a check. Nothing is fetched.
   it, the app says so and names the plan with its status; the building is not checked against it. That no plan is found does not mean that the place has no plan, since Lantmäteriet's
   geodata platform has only the plans the municipalities have delivered. *Search at Lantmäteriet* searches detailed plans within
   25 m of the place in the national geodata platform (with consent and a free key from Geotorget) and lists them with status and
-  municipality; *Fetch the plan* keeps one of them with all its provisions in the workspace, and the basis is read again. *Fetch
-  plans* opens Inhämta, where the municipalities' own plans are too. *No plan according to the municipality* confirms that the
+  municipality; *Fetch the detailed plan* keeps one of them with all its provisions in the workspace, and the basis is read again. *Fetch
+  plans* opens Import, where the municipalities' own plans are too. *No plan according to the municipality* confirms that the
   municipality has said there is no plan.
 
 The confirmation is kept with today's date in the model's dataset and holds within 100 m of the place where it was given. *Take the
@@ -656,11 +656,11 @@ The colour values are the app's own and can change when Boverket or Lantmäterie
 A comprehensive plan looks the same wherever the app draws it: *Save as map view* saves the plan as one layer in the
 comprehensive plan's symbols (in the layer's settings under *Colour by* the division is called *The comprehensive plan's
 symbols*), and the map is drawn with the same fills, hatches, dashed edges and point shapes and the same legend in the order of
-BFS 2024:2 in Visualisera, in dashboards and presentations, in exports as SVG, PNG and PDF, in the plan's map sheet (Export) and
+BFS 2024:2 in Visualise, in dashboards and presentations, in exports as SVG, PNG and PDF, in the plan's map sheet (Export) and
 in the documents' maps. Land and water use is drawn under the other themes and the plan's boundary on top, as in the plan view.
 
 A published page (Share > Publish) draws the plan the same way: it hatches with the same patterns as the app, and its legend has
-the same swatches. When the plan is shown over another map in Bearbeta, the list of its layers has the same swatches. A detailed
+the same swatches. When the plan is shown over another map in Process, the list of its layers has the same swatches. A detailed
 plan is drawn as before.
 
 ### The plan description beside the map
@@ -693,7 +693,7 @@ with fingers on a tablet. Several areas are marked like this:
 - **Mark several** in the toolbar under the map (the key M): while it is pressed, every tap on an area adds it or takes it away.
   Tap the button again to turn it off.
 - **Shift-click** or Ctrl-click does the same with a mouse and keyboard on a computer.
-- **Select area** in the toolbar: then drag a rectangle on the map, and every shown area the rectangle touches is chosen. The
+- **Choose with a rectangle** in the toolbar: then drag a rectangle on the map, and every shown area the rectangle touches is chosen. The
   plan boundary does not count. Shift and drag does the same without the button and adds the areas to those already chosen.
   Esc cancels.
 
@@ -732,9 +732,9 @@ A GeoPackage with many layers that is not a plan can be one dataset in the same 
   and writes coordinates in; the delivery is always written in SWEREF 99 TM;
 - a description for the AI, which is kept with the plan.
 
-*Create the plan* makes a plan in Boverket's ÖP model with a new objektidentitet, empty tables for the plan description and the
+*Create the comprehensive plan* makes a plan in Boverket's ÖP model with a new objektidentitet, empty tables for the plan description and the
 links and, with a municipality chosen, the plan geometry. Nothing is fetched from the net. The plan opens in the plan view as a
-delivered plan does: it can be edited, built with AI and exported as a delivery. *Build the plan with AI* opens it with the AI
+delivered plan does: it can be edited, built with AI and exported as a delivery. *Build the comprehensive plan with AI* opens it with the AI
 panel in the mode *Build from brief* and the description filled in.
 
 ## A new detailed plan
@@ -748,8 +748,8 @@ same form as the detailed plans the app reads. The form has:
 - the coordinate system: SWEREF 99 TM unless another is chosen, or one of the local SWEREF 99 zones. The plan is exported in it;
 - the plan's purpose.
 
-*Create the plan* makes a plan with a new object identity and today's date as begun, without objects. Nothing is fetched from
-the network. *Draw the plan* opens it in the plan view with *Edit the plan* on.
+*Create the detailed plan* makes a plan with a new object identity and today's date as begun, without objects. Nothing is fetched from
+the network. *Draw the detailed plan* opens it in the plan view with *Edit the plan* on.
 
 In edit mode the bar above the map chooses what is drawn: *Plan boundary*, *Use area* or *Property area*.
 
@@ -887,7 +887,7 @@ in the map has the map's uncertainty.
 
 ### Measure in 3D
 
-In the plan's 3D view *Mät* measures heights. First read the ground with *Ground from the terrain model*: the tools take the heights
+In the plan's 3D view *Measure* measures heights. First read the ground with *Ground from the terrain model*: the tools take the heights
 from Lantmäteriet's terrain model (RH 2000) at the very points measured, not from the view's coarser ground. Choose a mode and click
 in the view, on the ground, on a volume or on a building; a click then measures instead of choosing an area. A click near a corner
 or an edge of a volume or building snaps to it (within ten pixels, corners first), also when the ground is under the click and a
@@ -1036,7 +1036,7 @@ Vertices also snap to the midpoint of every edge while you draw and change shape
 
 ### Links
 
-Areas are chosen as elsewhere in the plan view: a click, Shift-click, *Select area* or Shift and drag. With areas chosen in edit
+Areas are chosen as elsewhere in the plan view: a click, Shift-click, *Choose with a rectangle* or Shift and drag. With areas chosen in edit
 mode the inspector has *Link to a position*, which links them to the position or section chosen in the list. From the section's
 side *Link the selected areas* does the same, and *Unlink the selected areas* removes the chosen areas' links to the section.
 In the inspector's list of the sections that concern the chosen areas, *Remove the link* removes the link.
@@ -1073,7 +1073,7 @@ shown on the map (the eye in the list of datasets), for example a detailed plan 
 The shapes the AI draws itself are drafts: adjust them with *Edit the vertices* and *Move*.
 
 What goes to the AI provider is the plan's facts, texts, names and places and the features of other datasets shown on the map that
-the AI reads, after consent for the provider's host. The AI panel belongs to the tier BIM and GIS.
+the AI reads, after consent for the provider's host. The AI panel belongs to the tier BIM + GIS.
 
 ### Export as a delivery
 
@@ -1098,12 +1098,12 @@ A plan or map layers can be opened in QGIS on your own computer and changed ther
 the [database bridge](kallor.md#the-database-bridge) started with `--allow-edit` (`-AllowEdit` in the PowerShell bridge); without the
 flag, or when the bridge does not find QGIS, no button shows. Android and iOS have neither the bridge nor QGIS.
 
-1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Inhämta → Database through the bridge. The
+1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Import → Database through the bridge. The
    bridge looks for QGIS in the usual places and takes the newest when there are several: on Windows `qgis-bin.exe` (or
    `qgis-ltr-bin.exe` for the long-term release) under `Program Files\QGIS …\bin`, on macOS `QGIS.app` in Applications and on Linux
    `qgis`. A QGIS elsewhere is given with `--qgis <path>`; given the launcher `qgis.bat`, the bridge takes the program `qgis-bin.exe`
    beside it, since a batch file runs in a shell.
-2. Open the plan or map layers in Bearbeta and press **Open in QGIS** in the toolbar. The bridge writes the GeoPackage into its own
+2. Open the plan or map layers in Process and press **Open in QGIS** in the toolbar. The bridge writes the GeoPackage into its own
    work folder and starts QGIS with a small startup script that adds every layer of the file, the tables without geometry too (the
    provisions, for example), in a group named after the file.
 3. Change the layers and save the layer edits in QGIS as usual. The app looks in the bridge every other second and after each save
@@ -1167,7 +1167,7 @@ every object lies at its coordinates. The background can then come from a WMS se
 when the layer lacks the system). OpenStreetMap exists as a web map only. The background is fetched after consent, like
 other background maps, and *Save as map view* saves a web map.
 
-A detailed plan shown the first time in Bearbeta is drawn as on the plan sheet: in the plan's own system with north up,
+A detailed plan shown the first time in Process is drawn as on the plan sheet: in the plan's own system with north up,
 with the plan and 30 % of its surroundings in view. The background map is the one you chose last for the same system, in
 grey and toned down so that the plan's colours show, when it can be drawn without the app asking; otherwise the plan is
 drawn without a background. *Show background map* in the toolbar adds the one you chose last for the system, or
@@ -1210,7 +1210,7 @@ On, all the files become one dataset of the kind plan:
 
 - **The files are recognised by their contents**, not their names: a GeoPackage by its SQLite header and its tables, a
   Word file by its parts in the ZIP file and a manifest or metadata file by its root element. Each file is kept in the plan
-  with its role: *plan map* (the GeoPackage in the ÖP model, else the one that links its objects to the text), *planning data*
+  with its role: *plan map* (the GeoPackage in the ÖP model, else the one that links its objects to the text), *background material*
   (other GeoPackages), *text document* (the Word file the GeoPackage refers to by name or link, else the only one or the one
   with most of the plan's bookmarks), *appendix* (other Word
   files and PDF files), *manifest*, *metadata* and *other*.
@@ -1335,7 +1335,7 @@ Plan tab shows summary, provisions and areas for these.
 
 | Country | Detailed plan / comprehensive plan | How to get them |
 |---|---|---|
-| Denmark | lokalplan (sub-areas, building fields) / kommuneplanrammer | The source *Plandata.dk (WFS)*: **Fetch plan** with a planid or plan number fetches the local plan with its sub-areas and building fields; a layer (such as kommuneplanrammer) is fetched as a map and kept with *Save as plan*. GeoJSON files from Plandata are recognised by their contents. Colour per general use: housing yellow, business purple, centre brown, recreation green, public purposes blue, technical facilities grey, summer houses orange, rural light green. |
+| Denmark | lokalplan (sub-areas, building fields) / kommuneplanrammer | The source *Plandata.dk (WFS)*: **Fetch plan** with a planid or plan number fetches the local plan with its sub-areas and building fields; a layer (such as kommuneplanrammer) is fetched as a map and kept with *Save as comprehensive plan*. GeoJSON files from Plandata are recognised by their contents. Colour per general use: housing yellow, business purple, centre brown, recreation green, public purposes blue, technical facilities grey, summer houses orange, rural light green. |
 | Finland | asemakaava / yleiskaava | A plan in the national plan data model (Ryhti JSON with `planObjects` and `planRegulationGroups`) is imported as a file: the plan objects' use regulations get the map letter (AK, VP …) from the code list RY_Kaavamaarayslaji (embedded copy) and the Finnish plan map colours; other regulations become property provisions. The source *Ryhti kaavatiedot* gives the plan index (valid and pending plans with links to the documents) as table and map; Helsinki's avoindata WFS has the city's plan index and plan units. |
 | Iceland | deiliskipulag / aðalskipulag | The source *Skipulagsstofnun skipulagsgögn (ArcGIS)*: **Fetch plan** with the plan number fetches boundary, lots, building rights, restrictions and transport (five layers); `ask:` before the number fetches a master plan with its land-use classes (ÍB, M, VÞ …). A GeoPackage per Skipulagsstofnun's template is imported whole with *The whole plan as a plan*. |
 | Norway | reguleringsplan / kommuneplan | Vector data needs a Norge digitalt agreement: download the plan as GeoPackage, SOSI or GML from Geonorge or the municipality and import it whole (the tables or feature types RpOmråde, RpArealformålOmråde, RpBestemmelseOmråde, consideration zones and more). The SOSI file is read in its character set (UTF-8, ISO 8859-10, ND7 and more), its coordinate system (KOORDSYS 21–25 = EUREF89 UTM 31–35), with curves turned round, holes and arcs; in plan GML 5.0 the plan's name and id come from the Arealplan object; the original file is kept with the dataset; the arealformål codes get names from the embedded code list and colours per main purpose (buildings yellow, centre brown, business purple, transport light grey, green structure green, LNFR light green, sea blue). DiBK's WMS `https://nap.ft.dibk.no/services/wms/reguleringsplaner/` can be a background in the map view. |

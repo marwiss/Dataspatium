@@ -340,7 +340,7 @@ Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)
 - Directly to a phone or another computer on the same network: the *Devices* tab shows a QR code that the phone
   scans; Dataspatium Mobile receives, shows and forwards (see [mobil.md](mobil.md)). Both devices show the same
   verification code, and after pairing one scan is enough.
-- Through the computer's or phone's share menu: the *Share menu* tab sends a dataset as CSV, Excel, ODS or JSON, or
+- Through the computer's or phone's share menu: the *Share sheet* tab sends a dataset as CSV, Excel, ODS or JSON, or
   all datasets as a bundle, to e-mail, Teams and other apps (Edge and Chrome; Firefox saves the file).
 - Review first: when datasets are bundled or sent, the app looks for identity numbers, e-mail and phone numbers and
   lets you pseudonymise or drop the columns in the copy.
@@ -425,19 +425,19 @@ the server, such as the BCF issues and the IFC graph. The app remembers what the
 ## Country for modelling
 
 Models are checked against one country's standards and rules at a time, and two countries' guidelines are never mixed. The
-country is chosen under **Hantera > Workspace > Country for modelling** and holds for the whole workspace. Without a choice,
+country is chosen under **Manage > Workspace > Country and rules** and holds for the whole workspace. Without a choice,
 Sweden holds.
 
 | | Sweden | Norway |
 |---|---|---|
 | Areas | SS 21054:2020 | NS 3940:2012 through TEK17 chapter 5 |
 | Law and measuring rules | PBL, PBF and Boverket's regulations | Plan- og bygningsloven, byggesaksforskriften (SAK10) and TEK17 chapter 6 |
-| Kontrollera | Try against the detailed plan, Ready for a building permit, Review the permit model and Rules with their section | Check against plan- og bygningsloven (see [cad-bim.md](cad-bim.md#check-against-plan--og-bygningsloven)) |
+| Check | Check against the detailed plan, Ready for a building permit, Review the permit model and Rules with their section | Check against plan- og bygningsloven (see [cad-bim.md](cad-bim.md#check-against-plan--og-bygningsloven)) |
 | IDS templates | The app's SE-Dataspatium files | None yet |
 | Classification | CoClass and BSAB 96 | NS 3451 and TFM |
 | Coordinates and heights | SWEREF 99 with RH 2000 | EUREF89 UTM with NN2000 |
 
-The country decides which cards Kontrollera shows, which IDS templates are offered, which coordinate system *Place on the map*
+The country decides which cards Check shows, which IDS templates are offered, which coordinate system *Place on the map*
 suggests first and which one the AI builds a new building in. In Norway the Swedish cards give way to one line saying which they
 are and where the country is chosen. No dataset changes when the country does, and a check that names its IDS file still reads it.
 

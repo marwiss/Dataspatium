@@ -576,7 +576,7 @@ Kortet **Validera modellen** i Hantera samlar kontrollerna av en IFC-modell, med
   inte kunde köras, och varje fynd med sin regel, sin instans (`#123`) och elementets GlobalId. *Markera i modellen* markerar sedan
   elementen i modellvyn i Bearbeta, och *Spara som tabell* sparar fynden som en tabell med kolumnerna `kind`, `rule`, `severity`, `message`, `step_id`, `global_id` och `attribute`.
   Rapporten hämtas med samma inloggning från en adress som appen själv bygger på samma server; en adress ur metadata följs aldrig.
-- **Projektets IDS-filer**: kontrollerar servern också filen mot projektets IDS-dokument (den senaste versionen av varje dokument vars
+- **IDS-filer som gäller projektet**: kontrollerar servern också filen mot projektets IDS-dokument (den senaste versionen av varje dokument vars
   namn slutar på `.ids`), visar rapporten hur många specifikationer som godkändes, inte godkändes eller inte gällde filen, och vilka som
   inte godkändes, med dokumentets namn och antal fynd. Ett IDS-dokument som inte kunde läsas står bland reglerna som inte kunde köras.
   IDS-filerna i organisationens krav (OIR och AIR) som når projektet prövas med, och deras specifikationer står med kravets nivå, kod
@@ -615,7 +615,7 @@ markera bara de byggdelar som den regeln träffar.
 
 ## Kollisionskontroll
 
-Verktyget **Kollisioner** i Analysera (fliken Mängder) hittar byggdelar som går in i varandra eller kommer för nära varandra. Det
+Verktyget **Krockar** i Analysera (fliken Mängder) hittar byggdelar som går in i varandra eller kommer för nära varandra. Det
 arbetar på samma trianglar som 3D-vyn visar, i en egen tråd, och behöver varken Python eller nät.
 
 - **Mängd A och mängd B** är alla byggdelar eller en typ, till exempel kanaler mot balkar. B kan ligga i samma modell eller i en annan
@@ -1438,7 +1438,7 @@ servern tar emot (`max_upload_bytes`), annars säger appen det innan något skic
 Ett prövat förslag på kortet *Ändringsförslag på servern* har knappen *Visa skillnaden* när servern kan jämföra två sidor (Dataregium
 från fas 5.5): appen läser prövningen, som anger om förslaget är en hel fil eller ett ändringsset och vilken commit den gjordes på,
 och servern jämför basversionen med den commiten. Kortet visar hur många element som är nya, borttagna och ändrade och de första av
-dem. Ett förslag som hel fil, från appen eller från en annan klient, står som *Hel fil* på raden och godkänns som de andra.
+dem. Ett förslag som hel fil, från appen eller från en annan klient, står som *Hel fil mot version …* på raden och godkänns som de andra.
 
 ## Modellera med musen
 
@@ -1449,7 +1449,7 @@ hamnar AI:ns steg i samma ändringsset, så att det kan blandas av steg gjorda m
 verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem. Ordet är
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
-Verktygen ligger i en rad ovanför vyn, i grupperna **Bygg** (Vägg, Bjälklag, Dörr, Fönster, Grundsula), **Ändra** (Flytta, Kopiera,
+Verktygen ligger i en rad ovanför vyn, i grupperna **Lägg till** (Vägg, Bjälklag, Dörr, Fönster, Grundsula), **Ändra** (Flytta, Kopiera,
 Vrid, Spegla, Ändpunkter, Dela, Slå ihop, Vänd, Justera, Förläng, Ta bort) och **Mät**, med *Ångra steg*, *Klar* och *Våning* sist.
 När ett verktyg är valt visar raden under dem vad det gör och hur: typ, tjocklek, höjd och underkant för en vägg, mått för en dörr,
 rutnätet, *Exakt inmatning* och *Fästning*. Under vyn står vad du ska klicka på härnäst och vad punkten fäster mot. I inspektören
@@ -1636,7 +1636,7 @@ lämnar som det är ändras inte.
 - **Klassificering**: elementets klasser står på en rad, och de som kommer från typen är märkta. En ny klass får **System**, **Kod**
   och **Klass** (`set_classification`). Systemet väljs bland modellens eller skrivs som *Nytt system*, ett system per tabell med
   Praxis namn `[system]_[tabell]`, till exempel `CoClass_KO`. **Klassa** lägger klassen på *Typen* när elementet har en, så att alla
-  element av typen får den; *Bara elementet* ger elementet en egen klass, som går före typens i samma system. Appen skriver IFC:s egen
+  element av typen får den; *Elementet* ger elementet en egen klass, som går före typens i samma system. Appen skriver IFC:s egen
   klassificering (IfcClassification, IfcClassificationReference och IfcRelAssociatesClassification), aldrig en kod i en egenskap.
   **Ta bort klass** tar bort en av elementets klasser (`remove_classification`). En klass som kommer från typen tas bort från typen
   och därmed från alla element av typen. En klass som inget annat element har längre försvinner ur modellen, men systemet står kvar.
@@ -1731,7 +1731,7 @@ ingen plan eller okänt, ur planerna i arbetsytan och med källa och datum. Den 
 arbetsytan täcker platsen kan du hämta planer eller bekräfta att kommunen säger att det inte finns någon (se
 [planer.md](planer.md#platsens-prövningsgrund)).
 
-**Hämta ur planen** skriver det som gäller på platsen på IFC:s egna platser, som steg i Ändringar. Planen själv stannar i
+**Hämta ur detaljplanen** skriver det som gäller på platsen på IFC:s egna platser, som steg i Ändringar. Planen själv stannar i
 arbetsytan, och modellen pekar bara på den:
 
 - den plan som binder platsen (detaljplan eller områdesbestämmelser) som en dokumenthänvisning på platsen (IfcSite), med planens
@@ -1769,7 +1769,7 @@ områdesbestämmelser som täcker modellens origo, med plangränsen, användning
 prickmarken, och annars översiktsplanens områden som vägledning. Bara det som ligger inom 500 m från origo ritas. Planen räknas om
 från SWEREF 99 TM till modellens egna koordinater genom kartkonverteringen, så den hamnar rätt också när modellen är vriden. Punkterna
 fäster mot planens hörn och kanter som mot modellens linjer, men ett klick väljer aldrig planen. Raden under planen säger vilken plan
-som visas, och *Dölj planen* tar bort den. Platsens prövningsgrund står i *Pröva mot detaljplanen* (se
+som visas, och *Dölj planen under våningen* tar bort den. Platsens prövningsgrund står i *Pröva mot detaljplanen* (se
 [planer.md](planer.md#platsens-prövningsgrund)).
 
 Byggrättsmätaren står på raden under: byggnadsarean och höjden, med planens gränsvärden när en detaljplan eller
@@ -1779,7 +1779,7 @@ som en låda längs sin axel (0,2 m tjock och 3 m hög när typen bestämmer), e
 Talen räknas som i *Pröva mot detaljplanen*, så de blir desamma där, och ett värde över gränsen visas i rött. Avstånden mäts till
 planens ritade linjer, inte till en inmätt fastighetsgräns. Utan detaljplan står talen utan gränser.
 
-*Kartlager under planen* på samma rad visar fastighetsgränser eller befintliga byggnader ur en datamängd i arbetsytan under
+*Kartlager under våningens plan* på samma rad visar fastighetsgränser eller befintliga byggnader ur en datamängd i arbetsytan under
 våningen, till exempel Lantmäteriets fastighetsindelning och byggnader som du hämtat i Inhämta (Öppna geodata) eller en
 kommuns WFS. Det som ligger inom 500 m från modellens origo förs in i modellens koordinater, och punkterna fäster mot hörnen och
 kanterna. Ett lager vars namn eller kolumner säger byggnad ritas som grå ytor, allt annat som streckade gränser. Har källan en
@@ -1802,6 +1802,13 @@ IfcOpenShell, och ändringssetet godtar bara klasser som finns och inte är abst
 lista. Kortet *IFC-klasser* i Kontrollera (och läsverktyget `get_class_report`) räknar proxyelement (IfcBuildingElementProxy),
 USERDEFINED utan namn, element utan typ, PredefinedType på både typ och element (regeln OJT001) och element utanför den rumsliga
 strukturen (SPS007), med exempel.
+
+Det kortet läser bara vad filen säger. *Misstänkt fel klass* i samma lista läser också byggdelarnas form, läge, samband och namn, i appens
+Python: det som fyller en öppning utan att vara dörr eller fönster, ett bjälklag som står, en vägg som ligger, en kropp stor som ett rum,
+ett utrymme utan rum och ett namn som säger en annan klass. Fynden är misstankar, var och en med sin säkerhet. *Skapa datamängd* sparar
+dem som en tabell med en rad per fynd: klassen, klassen den kan vara, säkerheten och det som mättes. Det du kryssar i läggs i modellens
+ändringar, och inget ändras förrän du godkänner. Steg för steg, med det kontrollen inte ser:
+[Är IFC-klasserna rätt?](ifc-klasser.md#4-leta-efter-misstänkt-fel-klass).
 
 ## buildingSMART:s regler i förhandsvisningen
 
@@ -1851,7 +1858,7 @@ från andra program, och föreslår stegen som skriver det på IFC:s sätt:
 - fastighetsbeteckningen i `IfcSite.LandTitleNumber`, som IFC 4.3 avråder från, blir `Pset_LandRegistration.LandID`;
 - georeferering i egenskaper utan IfcMapConversion visas, men skrivs med *Placera på kartan* i Bearbeta.
 
-Det som redan står på IFC:s plats lämnas. *Lägg steg i ändringssetet* öppnar modellen i Bearbeta med stegen i ändringssetet, där du
+Det som redan står på IFC:s plats lämnas. *Lägg 3 steg i ändringssetet* öppnar modellen i Rita med stegen i ändringssetet, där du
 förhandsvisar och godkänner dem; de egna egenskaperna står kvar tills du tar bort dem.
 
 ## Grunduppgifter

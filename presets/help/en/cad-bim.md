@@ -154,7 +154,7 @@ Elements that IfcOpenShell could not make are counted under the choice. The choi
 (IFCX), is the default; web-ifc stays as a choice while the two are tried in practice. Under *Manage → Workspace → Components →
 More options*, *IFC engine* chooses which one makes the triangles in the 3D view, clash detection, duplicates and plans. Some
 files are still drawn differently: bodies in a context for plans (Plan) are drawn by web-ifc but not by IFClite. The card
-**Compare the engines** in Kontrollera makes the model's geometry with both and shows time, elements, triangles and
+**Compare the engines** in Check makes the model's geometry with both and shows time, elements, triangles and
 memory side by side, and the elements where the engines differ: drawn by one only, in another box (more than 2 mm apart) or with
 another area or volume (more than 1 %). The choice and the card go when web-ifc goes.
 
@@ -493,9 +493,9 @@ In R and Python `dm_read()` gives the elements, `dm_read_properties()` the prope
 Every result can be saved as a dataset.
 
 **The quantity list follows the model.** A table from *Quantities* saved as a dataset knows which model, groups and source it was
-counted from, and the model file's SHA-256. In Hantera it has the card *Quantity list from the model*, which says whether the model
+counted from, and the model file's SHA-256. In Manage it has the card *Quantity list from the model*, which says whether the model
 has changed since the list was counted. *Count again* counts the quantities again from the model as it is now and runs the steps you
-added in Bearbeta again, for example a new column name or a filter; the list keeps its name and log. Quantities copied to a
+added in Process again, for example a new column name or a filter; the list keeps its name and log. Quantities copied to a
 spreadsheet lose their version, but the list does not.
 
 **The IFC graph without a server.** The tab *IFC graph* makes the same graph of the model as IFC-DB makes in a server's database,
@@ -521,7 +521,7 @@ The app reads, checks and changes IFC models with IfcOpenShell, the library Data
 in the browser, is fetched the first time it is used (about 13 MB, after your consent for components) and is then kept in the
 browser. Nothing is sent anywhere; the model does not leave the computer.
 
-The change sets (from the AI panel and the tools under *Modellera*), the model's topology and the guard of the STEP ids are carried
+The change sets (from the AI panel and the tools under *Model*), the model's topology and the guard of the STEP ids are carried
 out by a shared core, [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), which Dataregium builds on as well: the same steps
 give the same model in the app and on the server. Uses ifc-model-ops, <https://github.com/marwiss/IFC-Model-Ops>, licensed under
 AGPL-3.0-or-later (see *Licences*).
@@ -545,7 +545,7 @@ AGPL-3.0-or-later (see *Licences*).
   ifctester, IfcOpenShell's own checker: choose the .ids file and you get a row per requirement and element with passed, failed
   or not applicable and the reason, plus a tally. The file stays in the browser. ifctester travels with the app without its web
   app, so nothing is fetched beyond Python itself.
-  Under *IDS in the app* you choose one of the app's own IDS files instead, for instance *Avfallshantering* (see *Material inventory
+  Under *IDS in the app* you choose one of the app's own IDS files instead, for instance *Waste management* (see *Material inventory
   for the waste management plan*), which is checked the same way; *Save the IDS file* saves the chosen one on the computer. An IDS file imported in Import (the
   kind IDS) is in the same list, and Check opens the tool with it chosen.
   For a model fetched from a project on a server, *The project's IDS* fetches the IDS file that the project's requirements (PIR) set
@@ -594,7 +594,7 @@ The card **Validate the model** in Manage gathers the checks of an IFC model, wi
   and the element's GlobalId. *Mark in the model* then marks the elements in the model view in Process, and *Save as table* saves the
   findings as a table with the columns `kind`, `rule`, `severity`, `message`, `step_id`, `global_id` and `attribute`. The report is fetched with the same sign-in from an address the app
   builds itself on the same server; an address from the metadata is never followed.
-- **The project's IDS files**: when the server also checks the file against the project's IDS documents (the latest version of every
+- **IDS files that apply to the project**: when the server also checks the file against the project's IDS documents (the latest version of every
   document whose name ends in `.ids`), the report shows how many specifications passed, failed or did not apply to the file, and which
   failed, with the document's name and the number of findings. An IDS document that could not be read is among the rules that could not
   run. The IDS files of the organisation's requirements (OIR and AIR) that reach the project are checked too, and their specifications
@@ -695,7 +695,7 @@ stairs, ramps and railings are load-bearing; ceilings, suspended ceilings and in
 Under **To settle** you choose the category for a whole group of elements with the same class, type and rule. The choice is kept per
 element (GlobalId) in the browser until you let the rules decide again.
 
-**Write into the model** puts the decisions that have a place in IFC as steps in *Changes* in Bearbeta, where you preview and approve
+**Write into the model** puts the decisions that have a place in IFC as steps in *Changes* in Process, where you preview and approve
 them: the IsExternal derived from the topology or the wall, and what your choice of category says about IsExternal and LoadBearing in
 the element's own Pset_*Common. A value is written only where the file lacks it, and a choice only when the rules, given the value,
 decide the same category for sure: an interior wall you make load-bearing gets LoadBearing true and IsExternal false, a door in the
@@ -796,10 +796,10 @@ with Bonsai on your own computer and changed there. It goes through the [databas
 `--allow-edit` (`-AllowEdit` in the PowerShell bridge); without the flag no buttons show. Android and iOS have neither the bridge nor
 the programs.
 
-1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Inhämta → Database through the bridge. The
+1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Import → Database through the bridge. The
    bridge looks for FreeCAD 1.x and Blender in the usual places on Windows, macOS and Linux; a program elsewhere is given with
    `--freecad <path>` or `--blender <path>`. Bonsai must be installed in Blender.
-2. Open the model in Bearbeta and press **Open in FreeCAD** or **Open in Bonsai** in the inspector. Only the programs the bridge
+2. Open the model in Process and press **Open in FreeCAD** or **Open in Bonsai** in the inspector. Only the programs the bridge
    found show. The bridge writes the file into its own work folder and starts the program with it: FreeCAD with a small macro that
    opens the file with NativeIFC, Blender with one line of Python that loads it as a Bonsai project.
 3. Change the model and save the IFC file in the same place, in FreeCAD with Save and in Bonsai with Save Project. The app looks in
@@ -824,7 +824,7 @@ instances get ids above every id the model has had. When the program wrote the f
 with the file it was given. When the changes conflict, or cannot be merged, the question says so, and the new version then
 replaces the changes in the app.
 
-You then send a proposal to the CDE or GitHub as usual under Dela: through the review, and when the server has a newer version the
+You then send a proposal to the CDE or GitHub as usual under Share: through the review, and when the server has a newer version the
 app first merges with IFC Three-Way Merge. The bridge starts only the two programs, without a shell, and the app can never name a program, a
 command or a path; the file name is cleaned and the file always lands in the bridge's work folder. The working copy is removed when
 the edit ends and the program is closed, or when the bridge stops.
@@ -863,14 +863,14 @@ The rooms' areas are their floor areas in the model seen from above, not measure
 ### The control plan in the model
 
 The control plan can go between the parties of the control under the Planning and Building Act as a new version of the model,
-with all it holds on IFC's own places. The format **The control plan in the model (IFC)** in Exportera gives a copy of the model's
+with all it holds on IFC's own places. The format **The control plan in the model (IFC)** in Export gives a copy of the model's
 IFC file with the control plan in it, and **Read from the model** on the Control plan card reads a control plan from the model's
 file, for instance from a version another party sent through the CDE. The control points are issues (BCF) too, with the view and
 the conversation.
 
 **Send with the model** on the Control plan card sends the model with the control plan in it as the next version of the model's
 document or container in the CDE, when the model was fetched from there. The same format is there when the model is sent as a new
-version from Hantera or Dela. The model's file goes through the review before sharing as when the model is sent as it is, and the
+version from Manage or Share. The model's file goes through the review before sharing as when the model is sent as it is, and the
 control plan through the control plan's review: the names under Who, personal data in the texts, the pictures and the
 organisation. The control plan's own GlobalIds are the same in every version you send. Whoever receives it fetches the version
 and presses **Read from the model**. No API of our own is needed: the control plan goes as IFC through OpenCDE's Documents API,
@@ -989,7 +989,7 @@ originating system, and its view when the validation service accepts it.
 A model can say which party is responsible for it: the organisation (the company or authority), its role from IFC's list and, if you
 wish, the designation the project gives the party, for example the letter in the file names. The app writes it in the IFC file as an
 actor with an organisation and a role, assigned to the project (IfcActor, IfcOrganization, IfcActorRole and IfcRelAssignsToActor), so
-that other programs can read it. Set it under *Responsible party (optional)* in *New building model* or with *Set responsible party*
+that other programs can read it. Set it under *Responsible party (optional)* in *New building model* or with *Set the responsible party*
 among the model's facts in Process; the change becomes a step that can be undone. The AI can set it with the tool
 `set_responsible_party`. New issues get the party's designation, otherwise the organisation, as the default *Responsible party*. A
 contact role is written as a role, not as a name. A contact person is optional; a name is personal data, and the review before
@@ -1485,7 +1485,7 @@ at most as large as the server takes (`max_upload_bytes`); otherwise the app say
 A tried proposal on the card *Change proposals on the server* has the button *Show the difference* when the server compares two sides
 (Dataregium from phase 5.5): the app reads the trial, which says whether the proposal is a whole file or a change set and which commit
 it was made on, and the server compares the base version with that commit. The card shows how many elements are new, deleted and
-changed, and the first of them. A proposal as a whole file, from the app or from another client, says *Whole file* on its row and is
+changed, and the first of them. A proposal as a whole file, from the app or from another client, says *Whole file against version …* on its row and is
 approved as the others are.
 
 ## Modelling with the mouse
@@ -1497,14 +1497,14 @@ open *Ask AI* as well, the AI's steps go into the same change set, so that it ca
 the AI. Closing the AI or the tools leaves the steps in *Changes* until you approve or reject them. The word is
 *model*, not draw, since a building model is information as much as geometry.
 
-The tools sit in a row above the view, in the groups **Build** (Wall, Slab, Door, Window, Footing), **Modify** (Move, Copy, Rotate,
-Mirror, Endpoints, Split, Merge, Flip, Align, Extend, Delete) and **Measure**, with *Undo step*, *Done* and *Storey* last. With a tool
+The tools sit in a row above the view, in the groups **Add** (Wall, Slab, Door, Window, Footing), **Modify** (Move, Copy, Turn,
+Mirror, Ends, Split, Merge, Flip, Align, Extend, Delete) and **Measure**, with *Undo step*, *Done* and *Storey* last. With a tool
 chosen, the row under them shows what it does and how: type, thickness, height and bottom for a wall, sizes for a door, the grid,
 *Exact input* and *Snapping*. Under the view stands what to click next and what the point snaps to. The inspector shows what the tool
 creates (*New wall*, *New slab* …) with its IFC class, *Properties*, *Classification*, *New type*, *Types* and *Property templates*.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
-  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. *Base* stands the wall above the
+  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. *Base (m)* stands the wall above the
   storey, or below it with a negative number, like a basement wall standing on the slab's underside (`create_wall` with `base`, at
   most 20 m either way).
 - **Slab**: click the corners in turn and last the first one again. The slab then becomes a step with the outline and the thickness
@@ -1690,7 +1690,7 @@ leave as it is does not change.
 - **Classification**: the element's classes stand on a line, those that come from its type marked. A new class gets **System**,
   **Code** and **Class** (`set_classification`). The system is one of the model's or a *New system*, one system per table named as
   Praxi does, `[system]_[table]`, for example `CoClass_KO`. **Classify** puts the class on *The type* when the element has one, so that
-  every element of the type gets it; *The element only* gives the element a class of its own, which goes before the type's in the same
+  every element of the type gets it; *The element* gives the element a class of its own, which goes before the type's in the same
   system. The app writes IFC's own classification (IfcClassification, IfcClassificationReference and
   IfcRelAssociatesClassification), never a code in a property. **Take off a class** takes one of the element's classes off it
   (`remove_classification`). A class that comes from the type is taken off the type, and so off every element of the type. A class
@@ -1790,7 +1790,7 @@ plan or unknown, from the plans in the workspace and with source and date. It fo
 workspace covers the place you can fetch plans or confirm that the municipality says there is none (see
 [planer.md](planer.md#the-planning-basis-of-the-place)).
 
-**Take from the plan** writes what applies at the place on IFC's own places, as steps in Changes. The plan itself stays in the
+**Take from the detailed plan** writes what applies at the place on IFC's own places, as steps in Changes. The plan itself stays in the
 workspace, and the model only points at it:
 
 - the plan that binds the place (a detailed plan or area regulations) as a document reference on the site (IfcSite), with the plan's
@@ -1804,7 +1804,7 @@ workspace, and the model only points at it:
 
 The site's outline is not written: where it belongs in IFC is not decided. The AI reads the same facts with the tool
 `get_site_rules`, as facts and never as a decision. With the tool `check_plan` it tries the model against the plan as the card
-*Pröva mot detaljplanen* does, with the change set's walls and slabs not yet previewed, so that it can see what a change does to
+*Check against the detailed plan* does, with the change set's walls and slabs not yet previewed, so that it can see what a change does to
 the height, the building area and the distances before you approve it. The findings are a support: *Unknown* is never a pass, and
 the building board decides.
 
@@ -1828,7 +1828,7 @@ area regulations that cover the model's origin, with the plan boundary, the uses
 prickmark, and otherwise the comprehensive plan's areas as guidance. Only what lies within 500 m of the origin is drawn. The plan is
 converted from SWEREF 99 TM to the model's own coordinates through the map conversion, so it lands right also when the model is
 turned. Points snap to the plan's corners and edges as to the model's lines, but a click never chooses the plan. The line under the
-plan says which plan is shown, and *Hide the plan* takes it away. The planning basis of the place stands in *Check against the
+plan says which plan is shown, and *Hide the plan under the storey* takes it away. The planning basis of the place stands in *Check against the
 detailed plan* (see [planer.md](planer.md#the-planning-basis-of-the-place)).
 
 The building right meter stands on the line below: the building area and the height, with the plan's limits when a detailed plan
@@ -1839,7 +1839,7 @@ are counted as in *Check against the detailed plan*, so they are the same there,
 distances are measured to the plan's drawn lines, not to a surveyed property boundary. Without a detailed plan the numbers stand
 without limits.
 
-*Map layer under the plan* on the same line shows property boundaries or existing buildings from a dataset in the workspace under
+*Map layer under the storey's plan* on the same line shows property boundaries or existing buildings from a dataset in the workspace under
 the storey, for example Lantmäteriet's property division and buildings that you fetched in Import (open geodata) or a
 municipality's WFS. What lies within 500 m of the model's origin is carried into the model's coordinates, and points snap to the
 corners and edges. A layer whose name or columns say building is drawn as grey areas, everything else as dashed boundaries. When the
@@ -1863,6 +1863,13 @@ comes with IfcOpenShell, and the change set takes only classes that exist and ar
 PredefinedTypes from the class's list. The card *IFC classes* in Check (and the read tool `get_class_report`) counts proxy elements
 (IfcBuildingElementProxy), USERDEFINED without a name, elements without a type, PredefinedType on both type and element (rule OJT001)
 and elements outside the spatial structure (SPS007), with examples.
+
+That card reads only what the file says. *Suspected wrong class* in the same list also reads the shape, place, relationships and names of
+the elements, in the app's Python: what fills an opening without being a door or a window, a slab that stands, a wall that lies, a body as
+large as a room, a place without a room and a name that says another class. The findings are suspicions, each with its certainty.
+*Create dataset* saves them as a table with a row per finding: the class, the class it may be, the certainty and what was measured. What
+you tick is put among the model's changes, and nothing changes until you approve. Step by step, with what the check does not see:
+[Are the IFC classes right?](ifc-klasser.md#4-look-for-suspected-wrong-classes).
 
 ## buildingSMART's rules in the preview
 
@@ -1913,7 +1920,7 @@ from other programs, and proposes the steps that write it IFC's way:
 - the property designation in `IfcSite.LandTitleNumber`, which IFC 4.3 deprecates, becomes `Pset_LandRegistration.LandID`;
 - georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Process.
 
-What stands in IFC's place already is left alone. *Put steps in the change set* opens the model in Process with the steps in the
+What stands in IFC's place already is left alone. *Put 3 steps in the change set* opens the model in Draw with the steps in the
 change set, where you preview and approve them; the properties of the model's own stay until you remove them.
 
 ## Basic requirements
@@ -1939,13 +1946,13 @@ A reference designation after IEC 81346 says which function, product or location
 (the function A1, the product UAA001) or `+B1=A1-QQA1` (the location first). IFC has no place of its own for it, and Praxi puts it in
 the element's or type's Tag. The class goes with the classification as usual.
 
-**Giving designations.** Change with AI in Bearbeta and `dm_changeset` in Analysera have the operation `set_reference_designation`,
+**Giving designations.** Change with AI in Process and `dm_changeset` in Analyse have the operation `set_reference_designation`,
 which writes a designation per element or type in its Tag. Spaces are taken out, an empty designation clears it, and a designation of
 another form is refused. The form is checked (aspects that begin with =, -, +, % or #, followed by letters, digits and points, and a
 terminal after :), not the classes, which follow the project's table (such as CoClass or IEC 81346-2). Spaces, zones, systems and
 storeys have no Tag; give them a property instead.
 
-**Checking the designations.** The card **Designations and systems** in Kontrollera reads the elements' Tag and the systems the file
+**Checking the designations.** The card **Designations and systems** in Check reads the elements' Tag and the systems the file
 gives elements (IfcSystem, IfcDistributionSystem, IfcBuildingSystem and others) when you press its button, and shows:
 
 - Tags that begin as a designation but have another form;
@@ -2093,12 +2100,12 @@ the same class per building, counted as if people stay on every storey and every
 
 ## Review the permit model
 
-The committee receives the application package (ZIP) in Inhämta like any other file. The app knows the package by its table of
+The committee receives the application package (ZIP) in Import like any other file. The app knows the package by its table of
 contents (`Contents.json`, or `Innehåll.json` from a Swedish app), checks each listed file against its size and SHA-256 and reads the
 model as a model dataset. The drawings and the report are kept beside the model as attachments. A file that has changed, is missing
 or is not in the table of contents is told, but the package is not refused.
 
-Such a model has the card **Review the permit model** first in Kontrollera:
+Such a model has the card **Review the permit model** first in Check:
 
 - what the package applies for (a building permit, or an advance notice or a building permit outside a detailed plan), when it was
   compiled and received;
@@ -2109,16 +2116,16 @@ Such a model has the card **Review the permit model** first in Kontrollera:
 - *The committee's decision*: case number, decision (supplement requested, granted or refused), date and a note, which *Save the
   decision* keeps in the dataset.
 
-The same checks as the applicant's, Ready for a building permit, Try against the detailed plan and Rules with their section, are in
-the cards below and run on the same version. Write remarks on elements as issues (BCF) in Bearbeta and send them with Dela. The card
+The same checks as the applicant's, Ready for a building permit, Check against the detailed plan and Rules with their section, are in
+the cards below and run on the same version. Write remarks on elements as issues (BCF) in Process and send them with Share. The card
 marks the steps of the process guide's *Review of a permit application*. The decision is kept only in the dataset; setting it on the
 server's version waits for Dataregium.
 
 ## Check against plan- og bygningsloven
 
 While the country for modelling is Norway (see [anvandarguide.md](anvandarguide.md#country-for-modelling)), an IFC model has the
-card **Check against plan- og bygningsloven** in Kontrollera instead of the Swedish cards. *Check* measures the building from the
-model the way Try against the detailed plan does, and checks it against Norwegian law where no plan says otherwise:
+card **Check against plan- og bygningsloven** in Check instead of the Swedish cards. *Check* measures the building from the
+model the way Check against the detailed plan does, and checks it against Norwegian law where no plan says otherwise:
 
 | Check | Rule | What the card says |
 |---|---|---|
@@ -2136,10 +2143,10 @@ check is a support, not a decision: the municipality decides. The model does not
 
 ## Built as permitted
 
-The card **Built as permitted** in Kontrollera compares the model, what was built, with the version the building permit was granted
+The card **Built as permitted** in Check compares the model, what was built, with the version the building permit was granted
 for, as support before the final notice. Add the granted version as a dataset of its own, for example the model sent with the
 application or the signed version from the server, and choose it under *The granted version*. *Compare* measures both buildings from
-above in the same way as Try against the detailed plan and compares the elements on GlobalId:
+above in the same way as Check against the detailed plan and compares the elements on GlobalId:
 
 | Measure | What is compared | As granted when the difference is at most |
 |---|---|---|

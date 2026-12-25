@@ -418,7 +418,7 @@ omladdning.
 ## Land för modelleringen
 
 Modellerna prövas mot ett lands standarder och regler i taget, och två länders riktlinjer blandas aldrig. Landet väljs under
-**Hantera > Arbetsyta > Land för modelleringen** och gäller hela arbetsytan. Utan eget val gäller Sverige.
+**Hantera > Arbetsyta > Land och regler** och gäller hela arbetsytan. Utan eget val gäller Sverige.
 
 | | Sverige | Norge |
 |---|---|---|
