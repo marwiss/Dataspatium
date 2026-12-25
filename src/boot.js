@@ -310,6 +310,7 @@
     'src/ui/share/bundle-dialog.js',
     'src/ui/datasets/file-drop.js',
     'src/ui/datasets/batch-actions.js',
+    'src/api/place-choice.js',
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
     'src/ui/settings/country-card.js',

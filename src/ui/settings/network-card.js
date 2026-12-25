@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/settings/network', ['ui/base', 'platform/consent', 'platform/components', 'platform/storage/idb'], (base, consent, components, idb) => {
+  D.define('ui/settings/network', ['ui/base', 'platform/consent', 'platform/components', 'platform/storage/idb', 'api/place-choice'], (base, consent, components, idb, places) => {
     const { h, t, i18n, replace } = base;
     const STATES = ['ask', 'granted', 'denied'];
 
@@ -61,6 +61,10 @@
         await bridge.setRelay(!!relay.checked);
         shell.log(t(relay.checked ? 'bridge.relay.on' : 'bridge.relay.off'), 'ok');
       });
+      // Photon for addresses and other countries (B-375, P-2627): off until the person turns it on; the first search asks its own question.
+      const photon = /** @type {any} */ (h('dm-switch', { label: t('mapstart.photon'), title: t('mapstart.photon.tip'), 'data-place-photon': '' }));
+      photon.checked = places.photonOn();
+      photon.addEventListener('change', () => { places.setPhoton(!!photon.checked); photon.checked = places.photonOn(); shell.log(t(photon.checked ? 'mapstart.photon.on' : 'mapstart.photon.off'), 'ok'); });
       // Styrning utifrån (F30 a): programs on the computer run the app's commands through the bridge; off at every start.
       const remote = D.require('api/remote');
       const rs = remote.status();
@@ -91,6 +95,7 @@
         h('h4', { text: t('consent.hosts.title') }),
         h('p', { class: 'dm-help dm-small', text: t('consent.hosts.hint') }),
         hostRows.length ? h('div', { class: 'dm-stack-sm', 'data-consent-hosts': '' }, hostRows) : h('p', { class: 'dm-help', 'data-consent-hosts': '', text: t('consent.hosts.empty') }),
+        h('div', { class: 'dm-stack-sm' }, photon, h('p', { class: 'dm-help dm-small', text: t('mapstart.photon.help') })),
         h('div', { class: 'dm-stack-sm' }, relay, h('p', { class: 'dm-help dm-small', text: t('bridge.relay.help') })),
         h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState, h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
         h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', text: t('consent.log.title') }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', onClick: fillLog })),

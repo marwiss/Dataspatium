@@ -22,7 +22,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('platform/consent', ['platform/storage/idb'], (idb) => {
-    const PURPOSES = ['api', 'url', 'github', 'components', 'python', 'basemaps', 'databases', 'neo4j', 'opencde', 'stun', 'ai'];
+    const PURPOSES = ['api', 'url', 'github', 'components', 'python', 'basemaps', 'databases', 'neo4j', 'opencde', 'stun', 'ai', 'geocode'];
     /** Purposes whose every request is chosen by content, so always asked per host: Python code reaching the internet (F102 a). */
     const PER_HOST = new Set(['python']);
     const key = (purpose) => 'consent.' + purpose;

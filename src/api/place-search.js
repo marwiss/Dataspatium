@@ -10,20 +10,28 @@
  *   Creative Commons CC0 1.0, no fees and no access constraints. Urban areas alone, with at least 200 inhabitants: no addresses.
  *   Of a text with a comma only what stands after the last one, the locality, is sent.
  * - Norway: Kartverket's place names (SSR) and addresses (api.kartverket.no). CC BY 4.0, credited "© Kartverket", and no sign-in.
- * Swedish addresses have no service here: Lantmäteriet's needs an agreement and a key.
+ * Swedish addresses have no authority's service here: Lantmäteriet's needs an agreement and a key.
+ * - Photon (B-375, P-2627), a choice of the person's that is off from the start: addresses in Sweden, and places and addresses in the
+ *   other countries. komoot's server in Germany (photon.komoot.io) searches OpenStreetMap's data (ODbL), credited "© OpenStreetMap". Its
+ *   terms, read on 2026-12-25: it may be used in projects with moderation, for very occasional searches, without any guarantee. It has a
+ *   consent of its own (`geocode`), and one press sends one question with what was written and nothing else.
+ *
+ * A country's services stand in a list and are asked in order until one has an answer; Photon stands last. A new source, such as an
+ * extract of Lantmäteriet's place names that sends nothing (P-2455), is one more entry in OWN, first in its country's list.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/place-search', ['data/country', 'data/boundaries'], (country, boundaries) => {
+  D.define('api/place-search', ['data/country', 'data/boundaries', 'api/place-choice'], (country, boundaries, choice) => {
     /** The most answers shown to choose among. */
     const MOST = 8;
     const LONGEST = 100;
     const SCB = 'https://geodata.scb.se/geoserver/stat/wfs';
     const KARTVERKET = 'https://api.kartverket.no/';
+    const PHOTON = 'https://photon.komoot.io/api/';
     /** The kinds of Norwegian place names a person means first. */
     const SETTLEMENTS = ['By', 'Tettsted', 'Bydel', 'Tettbebyggelse', 'Bygdelag (bygd)', 'Kommune'];
-    /** @typedef {{name: string, detail: string, extent?: number[], code?: string, near: number}} Place `extent` in degrees [west, south, east, north]; `near`: the closest zoom */
+    /** @typedef {{name: string, detail: string, extent?: number[], code?: string, near: number, credit?: string}} Place `credit`: the source, as the map says it; `extent` in degrees [west, south, east, north]; `near`: the closest zoom */
 
     /** What was typed, trimmed, on one line and of a bounded length. @param {any} text */
     const clean = (text) => String(text || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LONGEST);
@@ -31,9 +39,10 @@
     const locality = (text) => clean(clean(text).split(',').filter((p) => p.trim()).pop() || '').replace(/[%_\\]/g, '').trim();
     const query = (/** @type {Record<string, any>} */ o) => new URLSearchParams(o).toString();
 
-    async function read(url) {
+    /** @param {string} url @param {any} [more] of the request */
+    async function read(url, more) {
       const http = D.require('api/http');
-      const res = await http.request({ url, sends: 'place', timeoutMs: 20000, retries: 1, rateLimit: { requests: 5, perSeconds: 5 } });
+      const res = await http.request(Object.assign({ url, sends: 'place', timeoutMs: 20000, retries: 1, rateLimit: { requests: 5, perSeconds: 5 } }, more));
       if (!res.ok) throw http.httpError(res);
       const wrong = http.owsError(res.text);
       if (wrong) throw wrong;
@@ -84,19 +93,57 @@
       return got.length ? got : then(asked);
     }
 
-    /** @type {Record<string, {addresses: boolean, credit: string, find: (text: string) => Promise<Place[]>}>} */
-    const SERVICES = {
-      SE: { addresses: false, credit: 'SCB (CC0)', find: sweden },
-      NO: { addresses: true, credit: '© Kartverket (CC BY 4.0)', find: norway },
+    /** A part of a town or a country, by what Photon calls it, and how close the map goes to a point of it. @type {Record<string, number>} */
+    const NEAR = { house: 18, street: 16, locality: 15, district: 14, city: 13, county: 9, state: 8, country: 6 };
+    /** The places and addresses of OpenStreetMap, those of the country chosen first. Names stand as they do there. @param {string} text @returns {Promise<Place[]>} */
+    async function photon(text) {
+      const asked = clean(text);
+      if (!asked) return [];
+      const got = await read(PHOTON + '?' + query({ q: asked, limit: 15, lang: 'default' }), { purpose: 'geocode', sends: undefined, retries: 0, rateLimit: { requests: 1, perSeconds: 1 } });
+      const word = (/** @type {any} */ v) => (typeof v === 'string' || typeof v === 'number' ? clean(v) : ''); const seen = new Set(); const home = country.current();
+      return (Array.isArray(got && got.features) ? got.features : []).flatMap((/** @type {any} */ f) => {
+        const p = (f && f.properties) || {}; const at = f && f.geometry && f.geometry.type === 'Point' ? f.geometry.coordinates : null;
+        if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1]) || Math.abs(at[0]) > 180 || Math.abs(at[1]) > 90) return [];
+        const address = [word(p.street), word(p.housenumber)].filter(Boolean).join(' '); const name = word(p.name) || address; if (!name) return [];
+        const detail = Array.from(new Set([address, [word(p.postcode), word(p.city)].filter(Boolean).join(' '), word(p.county), word(p.country)])).filter((x) => x && x !== name).join(', ');
+        const key = name + '\n' + detail; if (seen.has(key)) return []; seen.add(key);
+        const e = Array.isArray(p.extent) && p.extent.length === 4 && p.extent.every(Number.isFinite) ? [Math.min(p.extent[0], p.extent[2]), Math.min(p.extent[1], p.extent[3]), Math.max(p.extent[0], p.extent[2]), Math.max(p.extent[1], p.extent[3])] : null;
+        return [{ here: word(p.countrycode).toUpperCase() === home, place: { name, detail, extent: e || point(at[0], at[1]), near: NEAR[word(p.type)] || 15 } }];
+      }).sort((/** @type {any} */ a, /** @type {any} */ b) => Number(b.here) - Number(a.here)).slice(0, MOST).map((/** @type {any} */ x) => x.place);
+    }
+
+    /** @typedef {{name: string, addresses: boolean, credit: string, find: (text: string) => Promise<Place[]>}} Source */
+    /** The authorities' services by country, in the order they are asked. @type {Record<string, Source[]>} */
+    const OWN = {
+      SE: [{ name: 'SCB', addresses: false, credit: 'SCB (CC0)', find: sweden }],
+      NO: [{ name: 'Kartverket', addresses: true, credit: '© Kartverket (CC BY 4.0)', find: norway }],
     };
-    /** The service of the country chosen, or null when it has none. */
-    const service = () => SERVICES[country.current()] || null;
+    /** @type {Source} */
+    const PHOTON_SOURCE = { name: 'Photon', addresses: true, credit: '© OpenStreetMap (ODbL), Photon', find: photon };
+
+    /** @type {Map<string, {sources: Source[], addresses: boolean, credit: string, own: string, photon: boolean}>} */
+    const services = new Map();
+    /** What can be searched in the country chosen, the same object until the country or the choice changes, or null when it has nothing. `own`: the authority's service, '' without one. */
+    function service() {
+      const code = country.current(); const on = choice.photonOn(); const key = code + (on ? '+' : '');
+      if (!services.has(key)) {
+        const own = OWN[code] || []; const sources = on ? own.concat(PHOTON_SOURCE) : own;
+        if (sources.length) services.set(key, { sources, addresses: sources.some((s) => s.addresses), credit: Array.from(new Set(sources.map((s) => s.credit))).join('; '), own: own.map((s) => s.name).join(', '), photon: on });
+      }
+      return services.get(key) || null;
+    }
 
     /**
-     * The places a text names, at most MOST; asks for the consent. The caller runs it, and `extentOf`, in consent.during.
+     * The places a text names, at most MOST, from the first source that has any; asks for the consent. A text with a number or a comma may be
+     * an address, and goes first to a source that has them. The caller runs it, and `extentOf`, in consent.during.
      * @param {string} text @returns {Promise<Place[]>}
      */
-    async function find(text) { const s = service(); return s ? s.find(text) : []; }
+    async function find(text) {
+      const s = service(); if (!s) return [];
+      const order = /[\d,]/.test(text) ? s.sources.filter((x) => x.addresses).concat(s.sources.filter((x) => !x.addresses)) : s.sources;
+      for (const x of order) { const got = await x.find(text); if (got.length) return got.map((p) => Object.assign(p, { credit: x.credit })); }
+      return [];
+    }
     /** Where a place found is, in degrees, or null. @param {Place} place @returns {Promise<number[]|null>} */
     async function extentOf(place) {
       const box = place.extent || (place.code ? await swedenExtent(place.code) : []);
