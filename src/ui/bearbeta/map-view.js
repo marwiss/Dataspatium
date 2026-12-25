@@ -111,7 +111,7 @@
         slots = target;
         const my = ++seq;
         if (!unDrawn && overlays && overlays.onDrawn) unDrawn = overlays.onDrawn(() => { measurer.resnap(); editor.resnap(); });
-        await load(dataset); await editor.read().catch((err) => D.log('map', err)); if (my !== seq || !slots) return;
+        await load(dataset); await editor.read().catch((err) => D.log('map', err)); await editor.settled(); if (my !== seq || !slots) return;
         // Inhämta hands over a new map layer to draw in (Nytt kartlager > Rita i lagret).
         const asked = store.get().openDrawing;
         if (asked && asked.datasetId === dataset.id) store.set({ openDrawing: null });

@@ -146,6 +146,39 @@
     } finally { await datasets.remove(ds.id).catch(() => {}); root.remove(); history.replaceState(null, '', location.pathname + location.search); }
   }, 90000);
 
+  test('layer rows: a line begun at once after another was drawn is kept when the map is drawn again, and the one before it shows', async (assert) => {
+    await tier.set(3); await D.ensure(['bearbeta', 'recipes']);
+    const ds = await importOne('Lager med två streck'); const id = ds.id; const tools = D.require('ui/bearbeta/layer-draw'); const lock = D.require('ui/bearbeta/draw-lock'); const make = tools.create; /** @type {any} */ let api = null; /** @type {any} */ let editor = null;
+    tools.create = (/** @type {any[]} */ ...a) => { const e = make(...a); if (a[1].store) { editor = e; api = a[1]; } return e; };
+    const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); const { waitFor } = D.require('tests/pointer').hands(root, assert); const q = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel)); const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+      const map = () => { const el = q('.dm-center .dm-layers-view'); const m = el && el._dmMap; return m && m.getSize() && m.getView().getCenter() && el.hasAttribute('data-layers-drawn') ? m : null; };
+      await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'the dataset listed');
+      shell.store.set({ selectedId: id }); shell.activate('rita'); await waitFor(() => map() && q('.dm-right [data-layers-into]') && editor, 30000, 'open for drawing');
+      const el = q('.dm-right [data-layers-into]'); el.value = el.options.find((/** @type {any} */ o) => o.label.startsWith('ledningar')).value; el.dispatchEvent(new Event('change', { bubbles: true }));
+      const tool = () => q('dm-view-bar').actions.drawLine; await waitFor(tool, 5000, 'Rita linje'); await wait(500);
+      const c = map().getView().getCenter(); const by = 40 * map().getView().getResolution(); const put = (/** @type {number[]} */ at) => lock.append(map(), editor.drawing.draw, at); const corners = () => (editor.drawing ? lock.fixed(editor.drawing.sketch) : []);
+      const lines = async () => (await now(id)).of('ledningar').length; const count = await lines();
+      /** Whether a line that starts at a point is drawn on the map, the half-drawn one aside. */
+      const drawn = (/** @type {number[]} */ at) => map().getAllLayers().some((/** @type {any} */ l) => l.getSource() && l.getSource().getFeatures && l.getSource().getFeatures().some((/** @type {any} */ f) => { const p = f.getGeometry() && f.getGeometry().getFirstCoordinate(); return p && Math.abs(p[0] - at[0]) < by / 20 && Math.abs(p[1] - at[1]) < by / 20; }));
+      tool()(); await waitFor(() => editor.drawing, 5000, 'drawing'); put(c); put([c[0] + by, c[1]]);
+      const first = editor.drawing; q('[data-layer-draw-finish]').click(); while (editor.drawing === first) await wait(0);
+      // The next at once, before the first is saved and the map drawn with it.
+      const next = [c[0], c[1] + by]; tool()(); await waitFor(() => editor.drawing, 5000, 'drawing the next'); put(next); put([c[0] + by, c[1] + by]); const under = map(); assert.equal(corners().length, 2);
+      await waitFor(async () => (await lines()) === count + 1, 15000, 'the first saved'); void api.changed(); await wait(1500);
+      assert.equal(corners().length, 2, 'the corners given stay'); assert.ok(map() === under, 'on the same map'); assert.ok(drawn(c), 'the first line shows meanwhile');
+      // Another background map is the person's own choice: it comes at once, and the corners with it.
+      const base = q('[data-layers-basemap]'); base.dispatchEvent(new Event('change', { bubbles: true })); await waitFor(() => map() && map() !== under && editor.drawing, 15000, 'drawn again'); assert.equal(corners().length, 2, 'the corners on the new map'); assert.ok(drawn(c), 'and the first line');
+      q('[data-layer-draw-finish]').click(); await waitFor(async () => (await lines()) === count + 2, 15000, 'both saved');
+      await waitFor(() => { const l = map() && map().getAllLayers().find((/** @type {any} */ x) => x.get('dmPick') && x.getSource().getFeatures().some((/** @type {any} */ f) => f.get('row') && f.get('row').lager === 'ledningar')); return l && l.getSource().getFeatures().length === count + 2 && drawn(c) && drawn(next); }, 15000, 'both on the map');
+      // Given up instead: the map that waited is drawn.
+      tool()(); await waitFor(() => editor.drawing, 5000, 'drawing a third'); put(c); const last = map(); void api.changed(); await wait(500); assert.ok(map() === last, 'waits'); editor.escape(); await waitFor(() => map() && map() !== last, 15000, 'drawn when it is given up');
+      return 'ok';
+    } finally { tools.create = make; await datasets.remove(id).catch(() => {}); root.remove(); history.replaceState(null, '', location.pathname + location.search); }
+  }, 120000);
+
   test('layer rows: a feature whose id is no whole number gets the next in the file, and the others keep theirs', async (assert) => {
     const ds = await importOne('Idprov');
     try {
@@ -162,7 +195,7 @@
     const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root);
     const ds = await importOne('Lager att rita'); const id = ds.id;
     // The drawing tools, as the views make them.
-    const tools = D.require('ui/bearbeta/layer-draw'); const make = tools.create; const editors = /** @type {any[]} */ ([]); tools.create = (...a) => { const e = make(...a); editors.push(e); return e; };
+    const tools = D.require('ui/bearbeta/layer-draw'); const make = tools.create; const editors = /** @type {any[]} */ ([]); tools.create = (...a) => { const e = make(...a); editors.push(e); apis.set(e, a[1]); return e; }; const apis = new Map();
     /** The one that holds a shape being changed. */
     const held = () => editors.find((e) => e.copy);
     try {
@@ -210,8 +243,12 @@
       press(await waitFor(() => q(`.dm-right [data-layer-feature="${line._rowid}"] [data-layer-shape-edit="move"]`), 15000, 'Flytta again')); await waitFor(() => q('.dm-center [data-layer-edit-shape="move"]') && held(), 5000, 'moving again');
       // The row read first: the map may be drawn again meanwhile, and what is being moved is then another copy.
       const stored = JSON.stringify(geom((await now(id)).row('ledningar', 6))); map().renderSync();
-      const first = held().copy; const from = first.feature.getGeometry().getFirstCoordinate().slice(); const mid = first.feature.getGeometry().getCoordinateAt(0.5); const by = 30 * map().getView().getResolution();
-      await D.require('tests/ol-helpers').drag({ handle: { map: map(), toMap: (x) => x } }, mid, [mid[0] + by, mid[1] + by]); const to = first.feature.getGeometry().getFirstCoordinate().slice();
+      const at0 = held().copy; const from = at0.feature.getGeometry().getFirstCoordinate().slice(); const mid = at0.feature.getGeometry().getCoordinateAt(0.5); const by = 30 * map().getView().getResolution();
+      const { pointer } = D.require('tests/ol-helpers'); const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)); const view2 = { handle: { get map() { return map(); }, toMap: (/** @type {any} */ x) => x } };
+      pointer(view2, 'pointermove', mid, { buttons: 0 }); await wait(20); pointer(view2, 'pointerdown', mid); const under = map(); const first = held().copy;
+      // The map asked to be drawn again in the middle of the drag, as it is when the change before it is told of late: not until the pointer is let go.
+      const again0 = apis.get(held()).changed(); for (let i = 1; i <= 4; i++) { pointer(view2, 'pointermove', [mid[0] + (by * i) / 4, mid[1] + (by * i) / 4]); await wait(150); assert.ok(map() === under, 'the map stays under the pointer'); }
+      pointer(view2, 'pointerup', [mid[0] + by, mid[1] + by]); await again0; await waitFor(() => map() && map() !== under && held(), 15000, 'drawn again after the drag'); const to = first.feature.getGeometry().getFirstCoordinate().slice();
       assert.ok(first.changed && near(to[0], from[0] + by, by / 5) && near(to[1], from[1] + by, by / 5), 'dragged: ' + JSON.stringify([from, to, by])); assert.equal(held().half().lost, t('viewbar.moveShape'));
       q(`.dm-right [data-layer-feature="${line._rowid}"] [data-layer-value="dim"]`).value = '170'; press(q('.dm-right [data-layer-values-save]')); await waitFor(async () => JSON.parse((await now(id)).row('ledningar', 6).egenskaper).dim === 170, 15000, 'the other value');
       await waitFor(() => map() && held() && held().copy !== first, 15000, 'the map drawn again, the shape still being moved'); const again = held().copy.feature.getGeometry().getFirstCoordinate();
