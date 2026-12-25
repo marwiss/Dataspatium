@@ -40556,6 +40556,8 @@
     'germany.houses': 'Modellen har {n} hus som står för sig. Varje hus mäts för sig, och de är numrerade från väster till öster.',
     'germany.houses.left': '{n} hus till i modellen mättes inte vart för sig.',
     'germany.houses.left.one': 'Ett hus till i modellen mättes inte för sig.',
+    'germany.houses.may.below': 'Marken är inte känd. Husen kan vara fler än appen räknar, om ett garage under dem håller ihop dem.',
+    'germany.houses.may.close': 'Hus som står närmare varandra än ungefär {distance} räknas här som ett.',
     'germany.houses.wide': 'Modellen sträcker sig för långt för att appen ska kunna skilja husen åt.',
     'germany.apart.ok': '{name} och {other}, {distance} emellan: ytorna framför väggarna täcker inte varandra.',
     'germany.apart.fail': '{name} och {other}, {distance} emellan: ytorna som väggarna behöver framför sig täcker varandra.',

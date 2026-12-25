@@ -38649,6 +38649,8 @@
     'germany.houses': 'The model has {n} houses that stand apart. Each is measured by itself, and they are numbered from west to east.',
     'germany.houses.left': '{n} more houses in the model were not measured by themselves.',
     'germany.houses.left.one': 'One more house in the model was not measured by itself.',
+    'germany.houses.may.below': 'The ground is not known. There may be more houses than the app counts, if a garage under them joins them.',
+    'germany.houses.may.close': 'Houses closer to each other than about {distance} are counted as one here.',
     'germany.houses.wide': 'The model reaches too far for the app to tell its houses apart.',
     'germany.apart.ok': '{name} and {other}, {distance} between them: the strips in front of the walls do not cover each other.',
     'germany.apart.fail': '{name} and {other}, {distance} between them: the strips the walls need in front of them cover each other.',
