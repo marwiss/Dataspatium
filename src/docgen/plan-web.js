@@ -272,7 +272,7 @@
         const left = /** @type {string[]} */ ([]);
         if (s.wordFiles) for (const { name, got } of await wordFiles(model)) { if (!got.bytes) { left.push(name); continue; } put(free(`data/${webPackage.slug(name.replace(/\.docx$/i, ''), 'text')}.docx`), got.bytes, w('download.docx', { name })); }
         // A paper in Word goes along as a cleaned copy too; one that cannot be cleaned was refused when it was chosen, and never goes as it is.
-        if (dp && model.papers) model.papers = await Promise.all(model.papers.map(async (p) => { if (p.ending !== 'docx' || !p.bytes) return p; const got = await wordClean.clean(p.bytes); if (!got.bytes) throw new Error(wordClean.stopWords(got.stop, p.name)); return Object.assign({}, p, { bytes: got.bytes }); }));
+        if (dp && model.papers) model.papers = await Promise.all(model.papers.map(async (p) => { if ((p.ending !== 'docx' && p.ending !== 'odt') || !p.bytes) return p; const got = await wordClean.clean(p.bytes); if (!got.bytes) throw new Error(wordClean.stopWords(got.stop, p.name)); return Object.assign({}, p, { bytes: got.bytes }); }));
         await turns.next(); const bytesWords = (size) => (size > 1e6 ? (size / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(size / 1000)) + ' kB');
 
         const extras = dp ? detail.extras(model, a, w, { bytesWords, href: (i) => { const x = parts[i]; return x.names.length ? hashOf('avsnitt', x.names[0]) : '#' + encodeURI(x.id); }, put: (p) => { const path = free(`handlingar/${webPackage.slug(p.name.replace(/\.[a-z0-9]+$/i, ''), p.sort)}.${p.ending}`); entries[path] = p.bytes; p.path = path; return path; } }) : [];

@@ -14,7 +14,8 @@
     const FORMAT = 'dataspatium-web/1'; const LIST = 'paket.json';
     /** The sorts of files a package may hold, by their endings; a page of any other sort is refused. */
     const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', geojson: 'application/geo+json', txt: 'text/plain; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
-      pdf: 'application/pdf', gpkg: 'application/geopackage+sqlite3', ifc: 'application/x-step', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+      pdf: 'application/pdf', gpkg: 'application/geopackage+sqlite3', ifc: 'application/x-step', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      odt: 'application/vnd.oasis.opendocument.text' };
     const MAX_FILES = 5000; const MAX_BYTES = 1024 * 1024 * 1024;
     /** A path within the package: small letters, figures, hyphens, at most three folders, nothing that points out of it. */
     const PATH = /^(?:[a-z0-9][a-z0-9-]{0,63}\/){0,3}[a-z0-9][a-z0-9._-]{0,99}$/;

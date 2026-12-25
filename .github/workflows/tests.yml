@@ -24,6 +24,7 @@
 # it informs and stops nothing. The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
 # One with [icdd] has the app's linked container opened by the reader of IIB.ICDD (MIT; tools/check_icdd.py), built there from its pinned source;
 # nothing of it or of ISO's ontologies is kept.
+# One with [office] has the app's cleaned copies of .docx and .odt files opened by LibreOffice (MPL-2.0; tools/check_office.py), from Ubuntu's packages.
 # One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
 # pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
 # for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
@@ -662,6 +663,33 @@ jobs:
           { echo '```'; grep -E '^  (ok|FAIL|told)|DATASPATIUM-(TESTS|PROGRAMS)|FAIL \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
 
+  office:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[office]')
+    name: the cleaned documents in LibreOffice
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: LibreOffice
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui poppler-utils fonts-liberation > /dev/null
+      # Only the result is kept: no artifacts and no cache.
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+        run: |
+          code=0
+          python3 -I tools/check_office.py --work "$RUNNER_TEMP" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL|told)|DATASPATIUM-(TESTS|OFFICE)|FAIL \|' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
   icdd:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[icdd]')
     name: the linked container in another program

@@ -61,9 +61,9 @@
       const row = (p) => {
         const id = p.id; const own = h('div', { class: 'dm-stack-xs' }); const need = p.ref ? t('planweb.need.' + p.need) + ' ' + t('planweb.papers.ref', { ref: p.ref }) : t('planweb.need.free');
         const pick = async () => {
-          const [file] = await services.files.pick({ accept: '.pdf,.docx,.png,.jpg,.jpeg' }); if (!file) return; const got = await look.look(file);
-          // The planbeskrivning in Word is read for the page and does not go along itself.
-          const stop = got.stop || (id !== 'planbeskrivning' && got.cleaned && got.cleaned.stop) || ''; if (stop) { ui.toast.show(stopWords(stop, file.name), { kind: 'warn' }); return; }
+          const [file] = await services.files.pick({ accept: '.pdf,.docx,.odt,.png,.jpg,.jpeg' }); if (!file) return; const got = await look.look(file, { odt: true });
+          // The planbeskrivning in Word is read for the page and does not go along itself; one in OpenDocument goes along as a paper (P-1743).
+          const stop = got.stop || (!(id === 'planbeskrivning' && got.ending === 'docx') && got.cleaned && got.cleaned.stop) || ''; if (stop) { ui.toast.show(stopWords(stop, file.name), { kind: 'warn' }); return; }
           files.set(id, Object.assign(got, { sure: false })); state[id] = 'file'; draw(); tell();
         };
         const draw = () => {
