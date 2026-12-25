@@ -117,6 +117,8 @@
         replace(body, devicesPanel.el);
       }
 
+      /** The chosen German plan's own file or archive (io/export originalFormat), which goes as it came; null for everything else. */
+      const planFile = () => { const d = selected(); const f = d && d.kind === 'plan' ? services.exporter.originalFormat(d) : null; return f && f.id === 'plan-original' ? f : null; };
       /** The share sheet of the operating system (Web Share API); browsers without it save the file instead. */
       function renderShare(body) {
         const canFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
@@ -125,7 +127,8 @@
         what.options = [{ value: 'dataset', label: selected() ? t('dela.share.what.named', { name: selected().name }) : t('dela.share.what.dataset') }, { value: 'bundle', label: t('dela.share.what.bundle') }];
         what.value = wanted.what;
         const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format') }));
-        format.options = services.exporter.FORMATS.filter((f) => SHARE_FORMATS.includes(f.id)).map((f) => ({ value: f.id, label: t(f.key) }));
+        format.options = services.exporter.FORMATS.filter((f) => SHARE_FORMATS.includes(f.id)).map((f) => ({ value: f.id, label: t(f.key) })).concat(planFile() ? [{ value: 'plan-original', label: t(planFile().key) }] : []);
+        if (wanted.format === 'plan-original' && !planFile()) wanted.format = 'csv';
         format.value = wanted.format;
         format.disabled = wanted.what === 'bundle';
         what.addEventListener('change', () => { wanted.what = what.value; format.disabled = what.value === 'bundle'; });

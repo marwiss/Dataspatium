@@ -311,17 +311,17 @@ ${src}
     }
     /**
      * Runs a tool in the engine.
-     * @param {string} tool @param {any} params @param {any} dataset @param {'r'|'python'} [lang]
+     * @param {string} tool @param {any} params @param {any} dataset @param {'r'|'python'} [lang] @param {{ask?: boolean}} [options] ask: false when nobody is there to be asked for a package
      * @returns {Promise<{code: string, table: {columns: any[], rows: any[][]}, values: any, plots: any[], output: string, datasets: any[], lang: string}>}
      */
-    async function run(tool, params, dataset, lang = 'r') {
+    async function run(tool, params, dataset, lang = 'r', options = {}) {
       const src = code(tool, params, dataset, lang);
       const bridge = lang === 'python' ? pyBridge.bridge : rBridge.bridge;
-      const res = await bridge.run(TAILS[lang](src));
+      const res = await bridge.run(TAILS[lang](src), options);
       const failed = res.entries.find((e) => e.kind === 'error');
       // A package that could not be fetched (a refusal, no network) shows itself as a function R does not know.
       const lacking = failed && lang === 'r' && /could not find function|there is no package/.test(failed.text) ? D.require('engines/r/remote-packages').missing(D.require('engines/r/packages').referenced(src)) : [];
-      if (lacking.length) throw new Error(D.t('stats.err.package', { names: lacking.join(', ') }));
+      if (lacking.length) throw Object.assign(new Error(D.t('stats.err.package', { names: lacking.join(', ') })), { lacking });
       if (failed) throw new Error(/exactly 2 levels|grouping factor/.test(failed.text) ? D.t('stats.err.two.groups') : failed.text);
       const text = res.entries.filter((e) => e.kind === 'stdout').map((e) => e.text).join('');
       const at = text.lastIndexOf(MARK);

@@ -10,7 +10,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/step-words', [], () => {
     /** The argument each command is named by, for its sentence. */
-    const BY = { run_flow: 'flow', run_plan: 'name', create_chart: 'name', create_map: 'name', add_map_layer: 'chart', create_document: 'name', cde_create_topic: 'title', cde_add_comment: 'topic', cde_fetch_file: 'file', describe_operation: 'operation', propose_plan: 'name', run_script: 'script', run_list: 'list', render_chart: 'chart', render_dashboard: 'dashboard', generate_document: 'document' };
+    const BY = { fetch_source: 'source', create_dataset: 'name', update_dataset: 'dataset', copy_dataset: 'dataset', delete_dataset: 'dataset', export_package: 'name', read_section: 'paragraph', search_bsdd: 'text', render_view: 'dataset', render_section: 'dataset', cde_query_graph: 'query', run_flow: 'flow', run_plan: 'name', create_chart: 'name', create_map: 'name', add_map_layer: 'chart', create_document: 'name', cde_create_topic: 'title', cde_add_comment: 'topic', cde_fetch_file: 'file', describe_operation: 'operation', propose_plan: 'name', run_script: 'script', run_list: 'list', render_chart: 'chart', render_dashboard: 'dashboard', generate_document: 'document' };
     const object = (v) => { if (v && typeof v === 'object') return v; try { const x = JSON.parse(String(v || '{}')); return x && typeof x === 'object' ? x : {}; } catch (_e) { return {}; } };
     const known = (key) => { const text = D.t(key); return text === key ? '' : text; };
     const shown = (v) => (Array.isArray(v) ? v.map(shown).join(', ') : v && typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? D.t(v ? 'common.yes' : 'common.no') : String(v));
@@ -28,6 +28,10 @@
         return known('op.' + op) || op;
       }
       if (command === 'change_model') { let n = 0; try { n = (Array.isArray(a.steps) ? a.steps : JSON.parse(String(a.steps))).length || 0; } catch (_e) { n = 0; } if (n) return D.t('commands.do.change_model', { n }); }
+      if (command === 'run_check' || command === 'run_analysis') {
+        // The names of the checks come with the commands (the group flows); before that the address is said.
+        const ref = String(a.check || a.analysis || ''); return D.t('commands.do.' + command, { name: D.has('data/check-register') ? D.require('data/check-register').called(ref, command.slice(4)) : ref });
+      }
       const text = D.t('commands.do.' + command, { name: BY[command] ? String(a[BY[command]] || '') : '' });
       return text === 'commands.do.' + command ? String(command) : text.replace(/\s+/g, ' ').trim();
     }

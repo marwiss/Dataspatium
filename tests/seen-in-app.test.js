@@ -95,6 +95,13 @@
     assert.ok(now.zoom() <= 1.6 + 1e-6, 'after Visa allt: ' + now.zoom()); return String(now.zoom());
   }), 60000);
 
+  // Labels that differ fold into groups, and the folding lays the drawing out once more.
+  test('seen in the app: a graph of three nodes with a label each is not blown up when it opens (J90)', async (assert) => withApp(async () => [await D.require('data/graph').createGraphDataset({ name: 'Tre etiketter', graph: { directed: true, nodes: ['Alfa', 'Beta', 'Gamma'].map((id) => ({ id, label: id, name: id })), edges: [{ id: 'e', source: 'Alfa', target: 'Beta', type: 'R' }] }, source: { kind: 'manual' } })], async ({ shell, q, made }) => {
+    shell.store.set({ selectedId: made[0].id }); shell.activate('bearbeta');
+    const cy = await until(() => ((q('.dm-graph-view') || {})._cyreg || {}).cy, 30000, 'the graph'); await until(() => cy.nodes().length === 3 && !q('.dm-right dm-progress'), 20000, 'folded'); await wait(600);
+    assert.ok(cy.zoom() <= 1.6 + 1e-6, 'when it opens: ' + cy.zoom()); return String(cy.zoom());
+  }), 60000);
+
   test('seen in the app: the most common values have their thousands set apart, a picture collection no empty card, and a name such as 2x3 keeps its x (J91, J92, J93)', async (assert) => withApp(async () => [
     await datasets.create({ name: 'Folkmängd', columns: [{ name: 'antal', type: 'number' }], rows: [[132000], [132000], [7]] }),
     await datasets.create({ name: 'hus2x3', kind: 'images', columns: ['fil', 'typ'].map((name) => ({ name, type: 'text' })), rows: [['tak.jpg', 'image/jpeg']] })], async ({ shell, q, all, made }) => {
@@ -226,4 +233,30 @@
     const i18nReal = i18n.formatNumber(48.11); const text = D.require('ai/core-words').noteOf("slab 'B1' was split: it keeps 48.11 m² and the new slab 'B2' has 31.89 m²");
     assert.ok(text && text.includes(i18nReal) && text.includes(i18n.formatNumber(31.89)), text); if (!i18nReal.includes('.')) assert.ok(!/\d\.\d/.test(text), text); return text;
   });
+
+  test('seen in the app: Enter in the dialog Byt namn saves the name, and a name left empty is said', async (assert) => withApp(async () => [await table('Namnprov ett')], async ({ shell, q, made }) => {
+    shell.store.set({ selectedId: made[0].id }); await shell.activate('hantera');
+    press(await until(() => q('[data-dataset-tool="rename"]'), 8000, 'Byt namn'));
+    const field = await until(() => document.querySelector('dialog[open] dm-input input'), 5000, 'the dialog'); const enter = () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const type = (v) => { field.value = v; field.dispatchEvent(new Event('input', { bubbles: true })); };
+    type(''); enter(); await wait(150); assert.ok(document.querySelector('dialog[open]'), 'still open without a name');
+    type('Namnprov två'); enter(); await until(() => !document.querySelector('dialog[open]'), 5000, 'the dialog closed');
+    return until(async () => ((await datasets.list()).find((d) => d.id === made[0].id) || {}).name === 'Namnprov två', 5000, 'the new name');
+  }), 40000);
+
+  test('seen in the app: a web address refused in Inhämta has the way to allow the internet beside the error, and asks again there', async (assert) => {
+    const consent = D.require('platform/consent'); const before = await D.require('tests/harness').consentKept('url'); let asked = 0;
+    // The test page's own yes to everything (tests/setup.js) lies above the kept answers.
+    const KEY = 'dataspatium.consent'; const all = localStorage.getItem(KEY); localStorage.removeItem(KEY);
+    try {
+      await consent.set('url', 'denied');
+      return await withApp(async () => [], async ({ shell, q }) => {
+        consent.setAsker(async () => { asked += 1; return { allow: false, remember: false }; });
+        await shell.activate('inhamta'); location.hash = '#/inhamta/url';
+        const field = await until(() => q('dm-input[type="url"] input'), 8000, 'the address'); field.value = 'https://prov.invalid/tal.csv'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const way = await until(() => q('[data-consent-way="url"]'), 8000, 'the way on'); assert.equal(asked, 0, 'the kept answer holds'); press(way);
+        await until(() => asked === 1, 5000, 'asked anew'); await until(() => q('[data-consent-way="url"]'), 5000, 'the way on again'); return 'ok';
+      });
+    } finally { consent.setAsker(null); await consent.set('url', before); if (all !== null) localStorage.setItem(KEY, all); }
+  }, 40000);
 })();

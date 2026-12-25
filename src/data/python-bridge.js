@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/IFC-Model-Ops',
-      commit: '8445e45672f35a956dbc094485f28bc5cf7976e0', sha256: 'f9e7c18621e6e680dd6a151b0df9d5ea5936bd6403608ec9da7b5b090c8b9a79', version: '1.145.0',
+      commit: 'f0ccb7b7ff64e8d433bddb28d2de7cc186af7cee', sha256: '5baccb84232b82a974b8529438a3423e5cbccff8759f0010567eb3ed9abf97e2', version: '1.146.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -812,18 +812,19 @@
       }
 
       /**
-       * What seems to have the wrong class in the model kept in a dataset file (P-2723; the core's `suspect_classes`).
-       * @param {Uint8Array} bytes the dataset file @param {number} limit the most findings @returns {Promise<any>}
+       * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
+       * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
        */
-      async runIfcSuspects(bytes, limit) {
+      async runIfcRead(name, models, args) {
         return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
+          const paths = models.map((_m, i) => `/data/step/read-${i}.in`);
           try {
+            for (let i = 0; i < models.length; i++) await this.give(paths[i], models[i]);
             await this.ensurePackages(['ifcopenshell']);
             this.streams = [];
-            return await this.engine.evalJson(`_dataspatium._ifc_suspects_file("/data/step/model.in", "/data/step/suspects.json", ${Math.max(1, Math.floor(Number(limit) || 200))})`);
+            return await this.engine.evalJson(`_dataspatium._ifc_read_files(${JSON.stringify(name)}, ${JSON.stringify(paths)}, __import__("json").loads(${JSON.stringify(JSON.stringify(args || {}))}))`);
           } finally {
-            for (const p of [MODEL, MODEL + '.json', '/data/step/suspects-in.ifc', '/data/step/suspects.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+            for (const p of paths) for (const q of [p, p + '.json', p + '.ifc']) { try { await this.engine.unlink(q); } catch (_err) { /* ignore */ } }
           }
         });
       }

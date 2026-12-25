@@ -5,6 +5,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.textsize');
   const t = D.require('ui/i18n').t;
   const theme = D.require('ui/theme');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

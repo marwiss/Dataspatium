@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-sources'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, sourceCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -50,7 +50,7 @@
         const types = schema.type ? [].concat(schema.type) : null;
         if (types && !types.some((type) => fits(type, value))) return [`${at}: ${t('commands.arg.type', { type: types.join(' | ') })}`];
         if (value === null) return [];
-        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.join(', ') })}`];
+        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.filter((v) => v !== null).join(', ') })}`];
         if (typeof value === 'number' && ((schema.minimum !== undefined && value < schema.minimum) || (schema.maximum !== undefined && value > schema.maximum))) {
           return [`${at}: ${t('commands.arg.range', { min: schema.minimum !== undefined ? schema.minimum : '', max: schema.maximum !== undefined ? schema.maximum : '' })}`];
         }
@@ -206,7 +206,7 @@
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended });
+          const made = asked.form ? await modelOperations(args && args.name) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, trusted: !!options.trusted });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -293,7 +293,8 @@
       define({
         name: 'list_operations',
         async run(a) {
-          const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : []);
+          const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : [], ['check', 'analysis']);
+          if (a.group === 'check' || a.group === 'analysis') return { operations: checkAnswer.listed(a.group).map(({ needs, ...x }) => x), groups };
           if (a.group === 'model') {
             const { ops: made, queries, catalogue } = await modelCatalogue();
             return { form: catalogue.FORM, version: catalogue.VERSION, operations: made.map((x) => modelRow(x, true)).concat(queries.map((x) => modelRow(x, false))), groups };
@@ -305,6 +306,8 @@
       define({
         name: 'describe_operation',
         async run(a) {
+          const own = /^(check|analysis)\./.exec(String(a.operation));
+          if (own) { const e = checkAnswer.find(String(a.operation), /** @type {any} */ (own[1])); const { needs, ...x } = checkAnswer.rowOf(e); return Object.assign(x, { help: [e.description, needs.length ? `Needs ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || null, parameters: e.parameters }); }
           const at = /^(table|model)\.(.+)$/.exec(String(a.operation)); const id = at ? at[2] : String(a.operation);
           if (!at || at[1] === 'table') {
             try {
@@ -327,6 +330,18 @@
         name: 'list_files',
         async run() { return { files: files() }; },
       });
+
+      // ---------------------------------------------------------------------------- checks and analyses (F819 a)
+      /** The arguments of a check or an analysis, checked against its post; what is wrong stands in the words of the commands. */
+      function ownArguments(e, text) {
+        let given; try { given = JSON.parse(text || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
+        const wrong = check(e.parameters, given); if (wrong.length) throw new Error(t('commands.err.args', { name: e.address, detail: wrong.slice(0, 8).join('; ') }));
+        return present(given);
+      }
+      for (const [list, listing, many] of [['check', 'list_checks', 'checks'], ['analysis', 'list_analyses', 'analyses']]) {
+        define({ name: listing, async run(a) { const d = a.dataset ? await dataset(a.dataset) : null; return { [many]: checkAnswer.listed(/** @type {any} */ (list), d ? d.kind || 'table' : undefined) }; } });
+        define({ name: 'run_' + list, async run(a, ctx = {}) { const e = checkAnswer.find(a[list], /** @type {any} */ (list)); const args = ownArguments(e, a.arguments); return checkAnswer[list + 'Of'](await dataset(a.dataset), e.address, args, a.limit, ctx); } });
+      }
 
       // ---------------------------------------------------------------------------- operations
       /** An operation by id; one the tier hides is refused in words that name its tier. */
@@ -483,6 +498,25 @@
           return out;
         },
       });
+      /**
+       * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
+       * the core's. Python starts only on the person's action, and a read from outside is none: without it the read says so.
+       * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
+       */
+      const defineRead = (name, given, preset) => define({
+        name,
+        async run(a) {
+          const ids = []; for (const k of given) ids.push((await modelDataset(a[k])).id);
+          const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
+          if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
+          const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
+          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
+            throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
+          }
+        },
+      });
+      for (const name of ['find_elements', 'read_element', 'list_rooms', 'suspect_classes']) defineRead(name, ['dataset']);
+      defineRead('compare_versions', ['a', 'b'], { entries: MAX_ROWS });
       define({
         name: 'check_model_changes',
         async run(a) {
@@ -751,6 +785,9 @@
         name: 'run_python',
         async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), askOf(ctx)))); },
       });
+
+      // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
 
       return { define, get, list, tools, validate, run, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };

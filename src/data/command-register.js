@@ -132,7 +132,7 @@
       "writes": false,
       "summary": {"sv": "Listar åtgärderna på tabeller, geometri och grafer, eller modelleringens operationer.", "en": "Lists the operations on tables, geometry and graphs, or the modelling operations."},
       "description": "The operations by address: of Bearbeta on tables, geometry, graphs and plans (group table), or the modelling operations and read tools of a building model (group model). An address such as model.create_wall is also a command of its own on the command line and in flows: its arguments are dataset and the operation's.",
-      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"operations": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "writes"], "additionalProperties": false}}, "groups": {"type": "array", "items": {"type": "string"}, "description": "the groups to ask for"}, "form": {"type": "string"}, "version": {"type": "string"}}, "required": ["operations", "groups"], "additionalProperties": false},
       "example": {"group": "model"},
       "replaces": ["model_operations"]
@@ -145,9 +145,59 @@
       "writes": false,
       "summary": {"sv": "Beskriver en åtgärd eller operation med dess argument.", "en": "Describes an operation with its arguments."},
       "description": "One operation, by its address: what it does and its arguments as JSON Schema. For a modelling operation lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.",
-      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "help": {"type": ["string", "null"]}, "parameters": {"type": "object"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "help", "parameters", "writes"], "additionalProperties": false},
-      "example": {"operation": "model.create_wall"}
+      "example": {"operation": "check.rooms"}
+    },
+    {
+      "name": "list_checks",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks of Kontrollera, for a dataset or all of them."},
+      "description": "The checks by address, such as check.health, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives a check's arguments. An address is also a command of its own.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"checks": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["checks"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "run_check",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Kör en kontroll på en datamängd och ger fynden, och det som inte är prövat.", "en": "Runs a check on a dataset and gives the findings, and what was not tried."},
+      "description": "Runs one check of list_checks and answers its rows as the card's table has them. status: findings; none, nothing found and everything tried; partly, nothing found but untried names what was not tried; untried, nothing could be tried. Never read partly or untried as no findings. Changes nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "check": {"type": "string", "description": "a check from list_checks, such as check.health"}, "arguments": {"type": ["string", "null"], "description": "the check's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "check", "arguments", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["findings", "none", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "checks": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "severity": {"type": "string"}, "status": {"type": "string", "enum": ["fail", "warn", "info", "pass", "unread", "off", "elsewhere"]}, "count": {"type": "integer"}}, "required": ["id", "title", "severity", "status", "count"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "checks"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}
+    },
+    {
+      "name": "list_analyses",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses of Analysera, for a dataset or all of them."},
+      "description": "The analyses by address, such as analysis.trend, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"analyses": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["analyses"], "additionalProperties": false},
+      "example": {"dataset": "Huset"}
+    },
+    {
+      "name": "run_analysis",
+      "group": "checks",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Kör en analys på en datamängd och ger tabellen, och det som inte gick att räkna.", "en": "Runs an analysis on a dataset and gives its table, and what could not be reckoned."},
+      "description": "Runs one analysis of list_analyses and answers its rows and facts (single figures). status: done; partly, untried names what is not in the figures; untried, nothing could be reckoned. Changes nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "analysis": {"type": "string", "description": "an analysis from list_analyses, such as analysis.trend"}, "arguments": {"type": ["string", "null"], "description": "the analysis's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "analysis", "arguments", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["done", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "value": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["name", "value"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "facts"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}
     },
     {
       "name": "apply_operation",
@@ -200,6 +250,68 @@
       "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
       "example": {"dataset": "Huset", "tool": "list_storeys", "arguments": {}},
       "covers": ["analysis-model:summary"]
+    },
+    {
+      "name": "find_elements",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Hittar byggdelar efter klass, namn, våning och typ.", "en": "Finds elements by class, name, storey and type."},
+      "description": "Find the elements of a model by class with its subclasses (IfcElement without the openings when null; IfcSpace, IfcWallType or any other class with a GlobalId when asked for), by a part of the name, by storey and by a part of the type's name: all that are given at once, with no regard to capitals. Answers how many there are, how many of each class, and the first of them in the file's order; limit and offset give the next. Nothing is changed. Needs the app's Python running.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "ifc_class": {"type": ["string", "null"], "description": "An IFC class, such as IfcDoor"}, "name": {"type": ["string", "null"], "description": "A part of the name"}, "storey": {"type": ["string", "null"], "description": "The whole name of a storey, with no regard to capitals"}, "type_name": {"type": ["string", "null"], "description": "A part of the type's name"}, "limit": {"type": ["integer", "null"], "minimum": 0, "maximum": 200, "description": "The most listed (50)"}, "offset": {"type": ["integer", "null"], "minimum": 0, "description": "How many to pass over first (0)"}}, "required": ["dataset", "ifc_class", "name", "storey", "type_name", "limit", "offset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"count": {"type": "integer", "description": "How many were found in all."}, "classes": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "How many of each class."}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}, "predefined_type": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "type": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name", "predefined_type", "storey", "type"], "additionalProperties": false}, "maxItems": 200}, "more": {"type": "integer", "description": "How many follow after those listed."}}, "required": ["count", "classes", "elements", "more"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "ifc_class": "IfcDoor", "name": null, "storey": "Plan 1", "type_name": null, "limit": null, "offset": null}
+    },
+    {
+      "name": "read_element",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Läser vad filen säger om ett objekt.", "en": "Reads what the file says of one object."},
+      "description": "Read one element, type, room, storey or other object with a GlobalId: its attributes in the file's units, its storey, type, materials and classifications, its own and its type's property sets and its quantities in metres, and its relationships. Long texts and lists are cut, and at most 40 sets with 40 values each are given; cut says so. Nothing is changed. Needs the app's Python running.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "id": {"type": ["integer", "string"], "description": "Its STEP id or GlobalId"}}, "required": ["dataset", "id"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}, "predefined_type": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "type": {"type": ["string", "null"]}, "attributes": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}, "description": "Those with a plain value, by name."}, "properties": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}}, "description": "Each set by its name, with its values by theirs."}, "quantities": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}}, "description": "Each set by its name, with its values by theirs."}, "type_properties": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}}, "description": "Each set by its name, with its values by theirs."}, "cut": {"type": "boolean", "description": "Whether there are more sets or values than are given."}, "materials": {"type": "array", "items": {"type": "string"}, "maxItems": 20}, "classifications": {"type": "array", "items": {"type": "object", "properties": {"system": {"type": ["string", "null"]}, "code": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}}, "required": ["system", "code", "name"], "additionalProperties": false}, "maxItems": 20}, "relations": {"type": "object", "description": "Those there are: one object, or how many and the first 20 of them.", "properties": {"inside": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "part_of": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "type": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "parts": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "contents": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "openings": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "voids": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "fills": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "filled_by": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "occurrences": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "groups": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "connected": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "bounds": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "bounded_by": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}}, "required": [], "additionalProperties": false}}, "required": ["id", "global_id", "ifc_class", "name", "predefined_type", "storey", "type", "attributes", "properties", "quantities", "type_properties", "cut", "materials", "classifications", "relations"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "id": "2URDdD0Ek1X8xPSrd8IFjh"}
+    },
+    {
+      "name": "list_rooms",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar rummen med area och höjd, och vad som finns i dem.", "en": "Lists the rooms with their area and height, and what lies in them."},
+      "description": "List the rooms (IfcSpace) of a model or of one storey, by storey and name: name, long name, area in square metres (the quantity, else measured on the shape) and height in metres. contents true also reads the shapes, which takes longer, and says by class what lies in each room: what the file places there, and what else has the middle of its shape there; what bounds the rooms is only among it when the file places it in the room. Nothing is changed. Needs the app's Python running.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "storey": {"type": ["string", "null"], "description": "The whole name of a storey, with no regard to capitals"}, "contents": {"type": ["boolean", "null"], "description": "Whether to say what lies in each room (false)"}, "limit": {"type": ["integer", "null"], "minimum": 0, "maximum": 200, "description": "The most listed (50)"}, "offset": {"type": ["integer", "null"], "minimum": 0, "description": "How many to pass over first (0)"}}, "required": ["dataset", "storey", "contents", "limit", "offset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"count": {"type": "integer", "description": "How many rooms there are in all."}, "rooms": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}, "long_name": {"type": ["string", "null"]}, "predefined_type": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "area": {"type": ["number", "null"], "description": "In square metres."}, "height": {"type": ["number", "null"], "description": "In metres."}, "contents": {"type": "object", "additionalProperties": {"type": "object", "properties": {"count": {"type": "integer"}, "elements": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["id", "global_id", "ifc_class", "name"], "additionalProperties": false}, "maxItems": 20}}, "required": ["count", "elements"], "additionalProperties": false}, "description": "By class; only there when contents was asked for."}}, "required": ["id", "global_id", "ifc_class", "name", "long_name", "predefined_type", "storey", "area", "height"], "additionalProperties": false}, "maxItems": 200}, "more": {"type": "integer", "description": "How many follow after those listed."}, "unread": {"type": "integer", "description": "How many shapes could not be read."}}, "required": ["count", "rooms", "more", "unread"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "storey": null, "contents": true, "limit": null, "offset": null}
+    },
+    {
+      "name": "suspect_classes",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Listar det som verkar ha fel klass, och stegen som ändrar det.", "en": "Lists what seems to have the wrong class, and the steps that would change it."},
+      "description": "List the elements and places of a model whose IFC class looks wrong from their shape, place, relationships and names, such as a door leaf drawn as a proxy, a slab that stands or walls that close round no IfcSpace. Each finding is a suspicion for a person to look at, with its reason, its certainty and the class proposed. steps are the change_class steps and room_steps the create_spaces steps that would make the changes, each to take or leave: drop the ids that are right. Nothing is changed. Needs the app's Python running.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "rules": {"type": ["array", "null"], "items": {"type": "string", "enum": ["fills_opening", "leaf_in_wall", "door_or_window", "slab_stands", "wall_lies", "beam_or_column", "solid_room", "room_missing", "space_misplaced", "name_says"]}, "description": "Only these rules (all)"}, "limit": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000, "description": "The most findings given (200)"}}, "required": ["dataset", "rules", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"schema": {"type": "string"}, "rules": {"type": "object", "additionalProperties": {"type": "object", "properties": {"title": {"type": "string"}, "count": {"type": "integer"}, "tried": {"type": ["boolean", "string"], "description": "true, or why the rule could not be tried."}}, "required": ["title", "count", "tried"], "additionalProperties": false}, "description": "Each rule tried, by its name."}, "findings": {"type": "array", "items": {"type": "object", "description": "A finding; what was measured is there when it was, in metres.", "properties": {"rule": {"type": "string", "enum": ["fills_opening", "leaf_in_wall", "door_or_window", "slab_stands", "wall_lies", "beam_or_column", "solid_room", "room_missing", "space_misplaced", "name_says"]}, "id": {"type": ["integer", "null"], "description": "The STEP id; null for a place."}, "global_id": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "reason": {"type": "string"}, "certainty": {"type": "string", "enum": ["high", "likely", "uncertain"]}, "proposed_class": {"type": ["string", "null"], "description": "null when no class is to be changed."}, "proposed_predefined_type": {"type": ["string", "null"]}, "width": {"type": ["number", "null"]}, "height": {"type": ["number", "null"]}, "thickness": {"type": ["number", "null"]}, "length": {"type": ["number", "null"]}, "sill": {"type": ["number", "null"]}, "area": {"type": ["number", "null"], "description": "In square metres."}, "share": {"type": ["number", "null"]}, "at": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "x, y and z in the world's axes, in metres."}, "others": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids it was seen against."}}, "required": ["rule", "id", "global_id", "ifc_class", "name", "storey", "reason", "certainty", "proposed_class", "proposed_predefined_type"], "additionalProperties": false}}, "more": {"type": "integer", "description": "How many follow after those listed."}, "steps": {"type": "array", "items": {"type": "object"}, "description": "Steps of change_class."}, "room_steps": {"type": "array", "items": {"type": "object"}, "description": "Steps of create_spaces."}, "bodies": {"type": "integer", "description": "How many bodies were read."}, "unread": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The GlobalIds of elements whose body could not be read."}}, "required": ["schema", "rules", "findings", "more", "steps", "room_steps", "bodies", "unread"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "rules": null, "limit": null},
+      "covers": []
+    },
+    {
+      "name": "compare_versions",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Jämför två versioner av en modell, del för del.", "en": "Compares two versions of a model, element by element."},
+      "description": "Compare two IFC model datasets, two versions of a model, by GlobalId: the elements only b has (added), only a has (removed) and those that differ (changed), with what differs, how far in metres and degrees an element moved, and the wall that an opening, a door or a window is in. replaced names the elements that were removed and added again under another GlobalId, by class, place and shape, and by Tag where several stand so; they are in added and removed all the same. When every GlobalId both have has the same STEP id (by is step), the rows that say each change are named too. Nothing is changed in either file. Needs the app's Python running.",
+      "parameters": {"type": "object", "properties": {"a": {"type": "string", "description": "The earlier version: dataset id or exact name, from list_datasets"}, "b": {"type": "string", "description": "The later version, in the same way"}, "by_guid": {"type": ["boolean", "null"], "description": "Compare by GlobalId alone, without STEP ids (false)"}, "whole": {"type": ["boolean", "null"], "description": "true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same"}, "entries": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000, "description": "The most elements each list names (200); truncated says when there are more"}}, "required": ["a", "b", "by_guid", "whole", "entries"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"by": {"type": "string", "enum": ["step", "guid"]}, "unit_scale": {"type": "object", "properties": {"a": {"type": ["number", "null"], "description": "How many metres the file's unit of length is; null when it cannot be read."}, "b": {"type": ["number", "null"], "description": "How many metres the file's unit of length is; null when it cannot be read."}}, "required": ["a", "b"], "additionalProperties": false}, "added": {"type": "array", "items": {"type": "object", "properties": {"guid": {"type": ["string", "null"], "description": "Its GlobalId."}, "type": {"type": "string", "description": "Its class."}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "host": {"type": ["string", "null"], "description": "The GlobalId of the element an opening, a door or a window is in; only there when there is one."}, "step_ids": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids in b that say the change, when by is step."}, "step_ids_count": {"type": "integer"}, "step_ids_removed": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids of a that b has not."}, "step_ids_removed_count": {"type": "integer"}}, "required": ["guid", "type", "name", "storey"], "additionalProperties": false}}, "removed": {"type": "array", "items": {"type": "object", "properties": {"guid": {"type": ["string", "null"], "description": "Its GlobalId."}, "type": {"type": "string", "description": "Its class."}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "host": {"type": ["string", "null"], "description": "The GlobalId of the element an opening, a door or a window is in; only there when there is one."}, "step_ids": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids in b that say the change, when by is step."}, "step_ids_count": {"type": "integer"}, "step_ids_removed": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids of a that b has not."}, "step_ids_removed_count": {"type": "integer"}}, "required": ["guid", "type", "name", "storey"], "additionalProperties": false}}, "changed": {"type": "array", "items": {"type": "object", "properties": {"guid": {"type": ["string", "null"], "description": "Its GlobalId."}, "type": {"type": "string", "description": "Its class."}, "name": {"type": ["string", "null"]}, "storey": {"type": ["string", "null"]}, "host": {"type": ["string", "null"], "description": "The GlobalId of the element an opening, a door or a window is in; only there when there is one."}, "attributes": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": ["string", "number", "boolean", "array", "object", "null"]}, "new": {"type": ["string", "number", "boolean", "array", "object", "null"]}}, "required": ["path", "old", "new"], "additionalProperties": false}, "description": "What differs: an attribute by its name, a property as Pset.Property, ObjectPlacement (a 4 by 4 matrix in the file's unit), Representation (a print of the shape), Container and Type."}, "moved": {"type": "object", "description": "How it went; only there when it did.", "properties": {"vector": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "x, y and z in the project's coordinates, in metres."}, "distance": {"type": "number", "description": "In metres."}, "turned": {"type": "number", "description": "In degrees."}}, "required": ["vector", "distance", "turned"], "additionalProperties": false}, "step_ids": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids in b that say the change, when by is step."}, "step_ids_count": {"type": "integer"}, "step_ids_removed": {"type": "array", "items": {"type": "integer"}, "description": "The STEP ids of a that b has not."}, "step_ids_removed_count": {"type": "integer"}}, "required": ["guid", "type", "name", "storey", "attributes"], "additionalProperties": false}}, "replaced": {"type": "array", "items": {"type": "object", "properties": {"old": {"type": "string"}, "new": {"type": "string"}}, "required": ["old", "new"], "additionalProperties": false}, "description": "GlobalIds."}, "replaced_count": {"type": "integer"}, "truncated": {"type": "boolean", "description": "Whether a list was cut."}, "unplaced": {"type": "array", "items": {"type": "object", "properties": {"step_id": {"type": "integer"}, "type": {"type": ["string", "null"]}, "side": {"type": "string", "enum": ["a", "b"]}, "change": {"type": "string", "enum": ["added", "removed", "changed"]}}, "required": ["step_id", "type", "side", "change"], "additionalProperties": false}, "description": "Rows that changed and that no element reaches."}, "unplaced_count": {"type": "integer"}, "shared": {"type": "array", "items": {"type": "object", "properties": {"step_id": {"type": "integer"}, "type": {"type": ["string", "null"]}, "side": {"type": "string", "enum": ["a", "b"]}, "change": {"type": "string", "enum": ["added", "removed", "changed"]}, "objects": {"type": "integer"}}, "required": ["step_id", "type", "side", "change", "objects"], "additionalProperties": false}, "description": "Rows that changed and that very many elements reach."}, "shared_count": {"type": "integer"}, "same": {"type": "integer", "description": "How many elements are the same in both."}, "dangling": {"type": "array", "items": {"type": "object", "properties": {"side": {"type": "string"}, "step_id": {"type": "integer"}, "entity": {"type": "string"}, "guid": {"type": ["string", "null"]}, "attribute": {"type": ["string", "null"]}, "missing": {"type": "integer"}}, "required": ["side", "step_id", "entity", "guid", "attribute", "missing"], "additionalProperties": false}, "description": "References to rows the file has not."}, "dangling_count": {"type": "integer"}, "nameless": {"type": "array", "items": {"type": "object", "properties": {"side": {"type": "string"}, "step_id": {"type": "integer"}, "type": {"type": "string"}}, "required": ["side", "step_id", "type"], "additionalProperties": false}, "description": "Objects without a GlobalId that can be read, which are not compared; only there when there are any."}, "nameless_count": {"type": "integer"}, "read": {"type": "string", "enum": ["part", "whole"]}, "why": {"type": ["string", "null"], "description": "Why the whole files were read."}}, "required": ["by", "unit_scale", "added", "removed", "changed", "replaced", "truncated", "unplaced", "shared", "same", "dangling", "read", "why"], "additionalProperties": false},
+      "example": {"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null},
+      "covers": ["check:compare"]
     },
     {
       "name": "check_model_changes",
@@ -325,7 +437,7 @@
       "writes": true,
       "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
       "description": "Writes a dataset as a file.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite"], "description": "file format"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)"}}, "required": ["dataset", "format"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"dataset": "Befolkning", "format": "xlsx"},
       "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "flow:export"]
@@ -503,6 +615,180 @@
       "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "topic": {"type": "string", "description": "the topic's guid or exact title"}, "comment": {"type": "string", "description": "the comment"}}, "required": ["source", "project", "topic", "comment"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"guid": {"type": "string"}, "topic": {"type": "string"}, "changed_in_review": {"type": "array", "items": {"type": "string"}}}, "required": ["guid", "topic"], "additionalProperties": false},
       "example": {"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}
+    },
+    {
+      "name": "list_sources",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Listar källorna som går att hämta från.", "en": "Lists the sources that can be fetched from."},
+      "description": "Lists the sources of Import that fetch_source fetches from: services on the net (api: statistics, geodata, open data), databases opened through the bridge, the example datasets, the boundaries for maps and the sample models. With source, that source and its endpoints with their parameters. ready is false when the person first has to sign in, give a key or start the bridge, in Import. The servers for models and issues are listed by cde_list_sources.",
+      "parameters": {"type": "object", "properties": {"kind": {"type": ["string", "null"], "enum": ["api", "database", "example", "boundaries", "sample_model", null], "description": "only this kind, or null for all"}, "text": {"type": ["string", "null"], "description": "words that the name or description must have"}, "source": {"type": ["string", "null"], "description": "one source's id or exact name, to get its endpoints"}}, "required": ["kind", "text", "source"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"sources": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "description": {"type": ["string", "null"]}, "ready": {"type": "boolean"}}, "required": ["id", "name", "kind", "description", "ready"], "additionalProperties": false}}, "more": {"type": "integer"}, "endpoints": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "description": {"type": ["string", "null"]}, "parameters": {"type": "array", "items": {"type": "object"}}}, "required": ["id", "name", "description", "parameters"], "additionalProperties": false}}, "endpoints_more": {"type": "integer"}}, "required": ["sources", "more"], "additionalProperties": false},
+      "example": {"kind": null, "text": "befolkning", "source": null}
+    },
+    {
+      "name": "fetch_source",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "attended": true,
+      "json": ["values"],
+      "summary": {"sv": "Hämtar ur en källa till en ny datamängd.", "en": "Fetches from a source into a new dataset."},
+      "description": "Fetches one endpoint of a source (list_sources) into a new dataset, with its licence and where it came from: a service on the net, a table of a database opened through the bridge, an example dataset, a set of boundaries or a sample model. The person consents to the call and gives any key in the app; nothing is sent but the values given. The sources that are browsed table by table (PxWeb and the like) have no endpoint and are fetched in Import. truncated says that there was more than was fetched.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the source's id or exact name, from list_sources"}, "endpoint": {"type": ["string", "null"], "description": "the endpoint's id or exact name, or the database's table; null when there is only one"}, "values": {"type": ["string", "null"], "description": "the endpoint's parameters as a JSON object, e.g. {\"q\": \"detaljplan\"}"}, "name": {"type": ["string", "null"], "description": "the new dataset's name, or null for the source's own"}, "max_pages": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "the most pages to fetch, or null for the source's own limit"}}, "required": ["source", "endpoint", "values", "name", "max_pages"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "truncated": {"type": "boolean"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false},
+      "example": {"source": "geodataportalen", "endpoint": "search", "values": {"q": "detaljplan"}, "name": null, "max_pages": null},
+      "covers": ["source:catalog", "source:geodata", "source:geoportal", "source:boundaries", "source:examples", "source:samplemodels", "source:bridge"]
+    },
+    {
+      "name": "create_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "json": ["values"],
+      "summary": {"sv": "Skapar en ny, tom modell, plan, karta eller tabell.", "en": "Creates a new, empty model, plan, map layer or table."},
+      "description": "Makes a new, empty dataset as New dataset does. values by kind: model: schema (IFC2X3, IFC4, IFC4X3), project, site, building, storey, elevation (m); plan (a comprehensive plan): municipality_code, crs, boundary (true or false), description; detailed_plan: municipality_code, crs, designation, purpose; layer: geometry (point, line, polygon), crs, columns; table: columns. columns is a list of {name, type}, type text, integer, real, date and so on; crs as EPSG:3006.",
+      "parameters": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["model", "plan", "detailed_plan", "layer", "table"], "description": "what to make"}, "name": {"type": ["string", "null"], "description": "the new dataset's name, or null for the kind's own"}, "values": {"type": ["string", "null"], "description": "the kind's fields as a JSON object, or null for the defaults"}}, "required": ["kind", "name", "values"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false},
+      "example": {"kind": "table", "name": "Inventering", "values": {"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]}},
+      "covers": ["new:newmodel", "new:newplan", "new:newdetailplan", "new:newlayer", "new:newtable"]
+    },
+    {
+      "name": "update_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Ändrar en datamängds namn, mapp, taggar eller beskrivning.", "en": "Changes a dataset's name, folder, tags or description."},
+      "description": "Changes what a dataset is called and where it lies; its rows are not touched. What is null stays as it is; an empty text clears the folder or the description, and an empty list the tags.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "name": {"type": ["string", "null"], "description": "the new name, or null to keep it"}, "folder": {"type": ["string", "null"], "description": "the folder, with / between folders, or null to keep it"}, "tags": {"type": ["array", "null"], "items": {"type": "string"}, "description": "all its tags, or null to keep them"}, "description": {"type": ["string", "null"], "description": "the new description, or null to keep it"}}, "required": ["dataset", "name", "folder", "tags", "description"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "folder": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "description": {"type": "string"}}, "required": ["id", "name", "folder", "tags", "description"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "name": null, "folder": "Bygglov/2026", "tags": ["ritningar"], "description": null}
+    },
+    {
+      "name": "copy_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Kopierar en datamängd.", "en": "Copies a dataset."},
+      "description": "Makes a copy of a dataset in the same folder, with its rows, files and recipe.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "name": {"type": ["string", "null"], "description": "the copy's name, or null for a name after the original's"}}, "required": ["dataset", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "name": "Huset, förslag 2"}
+    },
+    {
+      "name": "delete_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Lägger en datamängd i papperskorgen.", "en": "Moves a dataset to the trash."},
+      "description": "Moves a dataset to the trash, from which the person can put it back in Manage. Nothing is removed for good.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "in_trash": {"type": "boolean"}}, "required": ["id", "name", "in_trash"], "additionalProperties": false},
+      "example": {"dataset": "Gammal kopia"}
+    },
+    {
+      "name": "export_package",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Packar datamängder i ett paket att dela.", "en": "Packs datasets into a package to share."},
+      "description": "Makes the package that another person opens in Dataspatium, with the chosen datasets and their charts, dashboards, documents, notebooks, scripts and lists. The person goes through the personal data in it before it is made (the review before sharing). The file stays in the app (list_files) until the person fetches it; nothing is sent.",
+      "parameters": {"type": "object", "properties": {"datasets": {"type": ["array", "null"], "items": {"type": "string"}, "description": "dataset ids or exact names, or null for all"}, "name": {"type": ["string", "null"], "description": "the package's name"}, "message": {"type": ["string", "null"], "description": "a message to the one who opens it"}}, "required": ["datasets", "name", "message"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "datasets": {"type": "integer"}}, "required": ["files", "datasets"], "additionalProperties": false},
+      "example": {"datasets": ["Huset"], "name": "Bygglov", "message": null},
+      "covers": ["share:paket"]
+    },
+    {
+      "name": "list_type_libraries",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Listar typbibliotek och typerna i dem.", "en": "Lists the type libraries and the types in them."},
+      "description": "The type libraries that append_type and update_type take: the other IFC models of the workspace that hold types, and those of the server the model came from when the person is signed in. With library, its types, and whether the model holds each.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "an IFC model: dataset id or exact name, from list_datasets"}, "library": {"type": ["string", "null"], "description": "a library from this command, to get its types"}}, "required": ["dataset", "library"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"libraries": {"type": "array", "items": {"type": "object"}}, "library": {"type": "string"}, "types": {"type": "array", "items": {"type": "object"}}, "truncated": {"type": "boolean"}}, "required": [], "additionalProperties": false},
+      "example": {"dataset": "Huset", "library": null},
+      "covers": ["ai:model-tools.list_type_libraries"]
+    },
+    {
+      "name": "read_section",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Läser en paragraf i byggreglerna.", "en": "Reads a section of the building regulations."},
+      "description": "The text in force of a section of the building regulations, from Boverket's statute book after the person's consent, or in another country than Sweden the words the app holds: by rule (one of the model tool check_rules' rules), or by regulation and paragraph. changed true means that the words the rule rests on no longer stand there. A support, not a decision.",
+      "parameters": {"type": "object", "properties": {"rule": {"type": ["string", "null"], "description": "a rule's id, such as ramp-slope"}, "regulation": {"type": ["string", "null"], "description": "the regulation, such as BFS 2024:12"}, "paragraph": {"type": ["string", "null"], "description": "chapter and section, such as 2-4"}}, "required": ["rule", "regulation", "paragraph"], "additionalProperties": false},
+      "returns": {"type": "object", "description": "reference, heading, text, in_force, updated and link, and for a rule its quote; in another country sections"},
+      "example": {"rule": null, "regulation": "BFS 2024:12", "paragraph": "2-4"},
+      "covers": ["ai:model-tools.read_section"]
+    },
+    {
+      "name": "search_bsdd",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Söker klasser i de fria ordböckerna i bSDD.", "en": "Searches for classes in the free dictionaries of bSDD."},
+      "description": "Searches the free dictionaries of the buildingSMART Data Dictionary (IFC 4.3, Uniclass 2015 and ETIM) for classes, for set_classification. The words go to api.bsdd.buildingsmart.org after the person's consent; words with personal data are not sent.",
+      "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "the words to search for"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 50, "description": "the most classes (10)"}}, "required": ["text", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"classes": {"type": "array", "items": {"type": "object"}}, "truncated": {"type": "boolean"}, "dictionaries": {"type": "array", "items": {"type": "string"}}}, "required": ["classes", "truncated", "dictionaries"], "additionalProperties": false},
+      "example": {"text": "fire door", "limit": null},
+      "covers": ["ai:model-tools.search_bsdd"]
+    },
+    {
+      "name": "render_view",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Ritar en bild av modellen från en vy.", "en": "Draws a picture of the model from a view."},
+      "description": "A picture of the model as the 3D view draws it, 1024 x 768: the whole model, a storey, a class or chosen elements, from a named view or an angle. It stays among the app's files (list_files) until the person fetches it; the answer says what it shows, how many elements and the model's extent.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "an IFC model: dataset id or exact name, from list_datasets"}, "view": {"type": ["string", "null"], "enum": ["iso", "top", "front", "back", "left", "right", "bottom", null], "description": "the named view (iso)"}, "azimuth": {"type": ["number", "null"], "description": "degrees clockwise from the model's north, the side the camera looks from"}, "elevation": {"type": ["number", "null"], "description": "degrees above the horizon (30)"}, "storey": {"type": ["string", "null"], "description": "only this storey"}, "ifc_class": {"type": ["string", "null"], "description": "only this IFC class, such as IfcWall"}, "ids": {"type": ["array", "null"], "items": {"type": ["integer", "string"]}, "description": "STEP ids or GlobalIds to mark, at most 500"}, "isolate": {"type": ["boolean", "null"], "description": "draw only the elements in ids"}, "projection": {"type": ["string", "null"], "enum": ["perspective", "orthographic", null], "description": "how the depth is drawn (perspective)"}}, "required": ["dataset", "view", "azimuth", "elevation", "storey", "ifc_class", "ids", "isolate", "projection"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "shows": {"type": "string"}, "count": {"type": "integer"}}, "required": ["files", "shows", "count"]},
+      "example": {"dataset": "Huset", "view": "front", "azimuth": null, "elevation": null, "storey": null, "ifc_class": null, "ids": null, "isolate": null, "projection": null},
+      "covers": ["ai:view-tools.render_view"]
+    },
+    {
+      "name": "render_section",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Ritar en bild av en våningsplan eller en sektion.", "en": "Draws a picture of a storey's plan or a section."},
+      "description": "An orthographic picture of the model cut by a plane, 1024 x 768: a storey's plan with north up, or a vertical section along axis x (looking north) or y (looking west), or along the line from start to end. It stays among the app's files (list_files) until the person fetches it; the answer says where the cut lies and how many metres the picture spans.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "an IFC model: dataset id or exact name, from list_datasets"}, "kind": {"type": "string", "enum": ["plan", "section"], "description": "a storey's plan or a vertical section"}, "storey": {"type": ["string", "null"], "description": "the storey; a plan needs it"}, "cut_height": {"type": ["number", "null"], "description": "metres above the floor where the plan is cut (1.2)"}, "axis": {"type": ["string", "null"], "enum": ["x", "y", null], "description": "the axis the section runs along (x)"}, "at": {"type": ["number", "null"], "description": "where the section lies on the other axis, in metres (the middle)"}, "start": {"type": ["array", "null"], "items": {"type": "number"}, "description": "where the section's line begins, [x, y] in metres"}, "end": {"type": ["array", "null"], "items": {"type": "number"}, "description": "where the section's line ends, [x, y] in metres"}}, "required": ["dataset", "kind", "storey", "cut_height", "axis", "at", "start", "end"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}, "shows": {"type": "string"}, "count": {"type": "integer"}}, "required": ["files", "shows", "count"]},
+      "example": {"dataset": "Huset", "kind": "plan", "storey": "Plan 1", "cut_height": null, "axis": null, "at": null, "start": null, "end": null},
+      "covers": ["ai:view-tools.plan_or_section"]
+    },
+    {
+      "name": "cde_query_graph",
+      "group": "server",
+      "tier": "experimental",
+      "since": "0.3.0",
+      "writes": false,
+      "attended": true,
+      "summary": {"sv": "Ställer en färdig fråga till modellens graf på servern.", "en": "Asks the server's graph of the model a ready-made query."},
+      "description": "Asks the server a model was fetched from one of its named graph queries: element-classes, elements (class), storeys, spaces, areas, materials, property (pset, property), entity (global_id), changed-since (since). query null lists those the server offers. The person is signed in to the server in Import.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "an IFC model: dataset id or exact name, from list_datasets"}, "query": {"type": ["string", "null"], "description": "the query's name, or null to list them"}, "class": {"type": ["string", "null"], "description": "an IFC class, such as IfcWall"}, "pset": {"type": ["string", "null"], "description": "the property set's name"}, "property": {"type": ["string", "null"], "description": "the property's name"}, "global_id": {"type": ["string", "null"], "description": "an object's GlobalId"}, "since": {"type": ["string", "null"], "description": "a version index"}}, "required": ["dataset", "query", "class", "pset", "property", "global_id", "since"], "additionalProperties": false},
+      "returns": {"type": "object", "description": "queries, or name, columns, rows, count and truncated"},
+      "example": {"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null},
+      "covers": ["ai:model-tools.server_query"]
     }
   ]
 }
@@ -517,17 +803,19 @@
     const entry = (name) => ENTRIES.get(name) || null;
     /**
      * What a caller asked for, as the command that does it: an old name is the new one, and an address (`table.rename_column`,
-     * `model.create_wall`) is apply_operation, query_model or change_model with one step. Nothing is checked here.
+     * `model.create_wall`) is apply_operation, query_model or change_model with one step,
+     * and `check.health` or `analysis.trend` is run_check or run_analysis, with `limit` beside the arguments. Nothing is checked here.
      * @param {string} name @param {any} [args]
      * @returns {{name: string, args: any, old?: string, address?: string, form?: string}} form: the old answer that name gave
      */
     function resolve(name, args) {
       const asked = String(name); const a = args === undefined || args === null ? {} : args;
       const plain = typeof a === 'object' && !Array.isArray(a);
-      const at = plain ? /^(table|model)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
+      const at = plain ? /^(table|model|check|analysis)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
       if (at) {
         const rest = Object.assign({}, a); delete rest.dataset;
         const to = 'dataset' in a ? { dataset: a.dataset } : {};
+        if (at[1] === 'check' || at[1] === 'analysis') { const { limit = null, ...own } = rest; return { name: 'run_' + at[1], args: Object.assign(to, { [at[1]]: at[2], arguments: JSON.stringify(own), limit }), address: asked }; }
         if (at[1] === 'table') return { name: 'apply_operation', args: Object.assign(to, { operation: at[2], params: JSON.stringify(rest) }), address: asked };
         if (MODEL_READS.includes(at[2])) return { name: 'query_model', args: Object.assign(to, { tool: at[2], arguments: JSON.stringify(rest) }), address: asked };
         const note = rest.note === undefined ? null : rest.note; delete rest.note;

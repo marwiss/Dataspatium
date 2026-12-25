@@ -126,6 +126,30 @@
       return list.some((x) => x && x.preview && Array.isArray(x.preview.bounds)) ? f : Object.assign({}, f, { unavailable: 'export.needs.geometry' });
     }
     /**
+     * What a German plan in XPlanGML gives back as it came (B-405): 'gml' its file, 'archive' the archive it came in, 'files' its files
+     * in a new ZIP when the archive itself is not there, 'none' in a copy shared without them; '' for every other plan. @param {any} meta
+     */
+    function xplanKeeps(meta) {
+      const s = (meta && meta.source) || {};
+      if (!/xplan$/.test(String((meta && meta.plan && meta.plan.format) || ''))) return '';
+      return s.original === false ? 'none' : s.format !== 'xplan-archive' ? 'gml' : s.archive ? 'archive' : 'files';
+    }
+    /** The original of a plan in XPlanGML named for what it is, and always whole. */
+    function xplanFormat(f, meta) {
+      const keeps = f.id === 'plan-original' ? xplanKeeps(meta) : '';
+      if (!keeps) return f;
+      if (keeps === 'none') return Object.assign({}, f, { whole: true, unavailable: 'export.needs.original' });
+      if (keeps === 'files') return Object.assign({}, f, { whole: true });
+      return Object.assign({}, f, { whole: true, key: 'export.format.plan-original.' + keeps, ext: keeps === 'gml' ? 'gml' : 'zip', namedKey: 'export.named.plan-original' });
+    }
+    /** A German plan's file or archive byte for byte, marked as the original in its name and in what is told of it. */
+    async function toXplanOriginal(id, meta, fmt, options) {
+      const dsFiles = D.require('data/dataset-files'); const kind = fmt.ext === 'gml' ? 'original' : dsFiles.ARCHIVE;
+      const [first] = await dsFiles.list(id, kind); const got = first ? await dsFiles.read(id, first.name, kind) : null;
+      if (!got) throw new Error(D.t('export.err.nofiles'));
+      return { blob: await turns.blob(got.bytes, fmt.ext === 'gml' ? 'application/gml+xml' : 'application/zip'), filename: options.filename || files.safeName(nameOf(fmt, meta.name), fmt.ext), note: D.t('export.original.note', { name: first.name }) };
+    }
+    /**
      * Whether a format can hold the selection alone (P-643). A model's IFC file, a DXF drawing and a control plan are always the whole;
      * what is made from the model's file (`fromFile`: glTF, OBJ, the drawings) needs an IFC file to take the selection's part from.
      * @param {any} fmt one of `FORMATS` @param {any} meta the dataset @returns {boolean}
@@ -152,6 +176,7 @@
         // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.
         .map((f) => (f.id === 'model-original' && meta.model && meta.model.geometry === 'mesh' ? Object.assign({}, f, { ext: (/\.([^.]+)$/.exec(String(meta.model.file || '')) || ['', 'bin'])[1].toLowerCase() }) : f))
         .map((f) => rasterFormat(f, meta))
+        .map((f) => xplanFormat(f, meta))
         .map((f) => (f.id !== 'ifcx-original' || !meta.ifcx ? f : meta.ifcx.left ? Object.assign({}, f, { unavailable: 'export.needs.original' }) : Math.max(meta.ifcx.layers, meta.ifcx.changes || 0) > 1 ? Object.assign({}, f, { ext: 'zip' }) : f))
         // A format that cannot work stays visible and says what it needs.
         .map((f) => (f.places && facts.geometry === false ? Object.assign({}, f, { unavailable: 'export.needs.geometry' }) : f))
@@ -462,7 +487,8 @@
     const exportDataset = (id, format, options = {}) => datasets.whole(id, () => exportNow(id, format, options));
     async function exportNow(id, format, options = {}) {
       const meta = await datasets.get(id);
-      const fmt = FORMATS.find((f) => f.id === format) || /** @type {any} */ (FORMATS.find((f) => f.id === 'csv'));
+      const fmt = xplanFormat(FORMATS.find((f) => f.id === format) || /** @type {any} */ (FORMATS.find((f) => f.id === 'csv')), meta);
+      if (fmt.namedKey === 'export.named.plan-original') return toXplanOriginal(id, meta, fmt, options);
       const filename = options.filename || files.safeName(nameOf(fmt, meta ? meta.name : 'dataspatium'), fmt.ext);
       let blob;
       // The exports that follow what a dataset is are the group 'export' (src/boot.js), loaded with the first export.
@@ -577,6 +603,7 @@
      * @param {any} meta @param {{geometry?: boolean}} [facts]
      */
     function originalFormat(meta, facts = {}) {
+      if (['gml', 'archive'].includes(xplanKeeps(meta))) return formatsFor(meta, facts).find((f) => f.id === 'plan-original') || null;
       const profile = kinds.of(meta);
       if (!profile.files || !CARRIES.has(profile.wholeFormat)) return null;
       const whole = formatsFor(meta, facts).find((f) => f.id === profile.wholeFormat);
