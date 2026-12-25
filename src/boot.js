@@ -624,7 +624,7 @@
     // with ifc-model-ops's catalogue they take their tools and limits from.
     { name: 'model-new', needs: ['model'], scripts: [
       'src/ai/model-ops.js',
-      'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
+      'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
       'src/ai/write-forms.js',
       'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
@@ -1208,7 +1208,7 @@
       'src/ui/bearbeta/run-tools.js',
       'src/ui/bearbeta/insulate-tool.js',
       'src/ui/bearbeta/layer-parts-tool.js',
-      'src/ui/bearbeta/landxml-form.js', 'src/data/boreholes.js', 'src/analysis/strata.js', 'src/ui/bearbeta/borehole-form.js', 'src/analysis/line-fit-core.js', 'src/analysis/line-fit.js', 'src/ui/bearbeta/line-fit-form.js', 'src/data/road-body.js', 'src/data/road-body-varying.js', 'src/ui/kinds/line-diagram.js', 'src/ui/bearbeta/line-event-diagram.js', 'src/ui/bearbeta/line-form.js', 'src/ui/bearbeta/profile-form.js', 'src/data/road-marking.js', 'src/data/road-symbols.js', 'src/data/road-hatch.js', 'src/ui/bearbeta/road-marking-tool.js', 'src/data/survey.js', 'src/ui/bearbeta/survey-form.js', 'src/ui/bearbeta/survey-tool.js', 'src/ui/bearbeta/sleeper-tool.js', 'src/data/turnout.js', 'src/ui/bearbeta/turnout-tool.js', 'src/data/split-along.js', 'src/ui/bearbeta/split-along-form.js', 'src/data/turnout-redraw.js', 'src/data/road-redraw.js', 'src/data/redraw-rounds.js', 'src/data/marking-past.js', 'src/data/model-past.js', 'src/ui/bearbeta/line-redraw-form.js', 'src/data/road-equipment.js', 'src/data/culvert.js', 'src/ui/bearbeta/sign-form.js', 'src/ui/bearbeta/junction-tool.js', 'src/data/mass-haul.js', 'src/ui/bearbeta/mass-haul-view.js', 'src/ui/bearbeta/line-tools.js',
+      'src/ui/bearbeta/landxml-form.js', 'src/data/boreholes.js', 'src/analysis/strata.js', 'src/ui/bearbeta/borehole-form.js', 'src/analysis/line-fit-core.js', 'src/analysis/line-fit.js', 'src/ui/bearbeta/line-fit-form.js', 'src/data/road-body.js', 'src/data/road-body-varying.js', 'src/ui/kinds/line-diagram.js', 'src/ui/bearbeta/line-event-diagram.js', 'src/ui/bearbeta/line-form.js', 'src/ui/bearbeta/profile-form.js', 'src/ui/bearbeta/type-solids.js', 'src/data/road-marking.js', 'src/data/road-symbols.js', 'src/data/road-hatch.js', 'src/ui/bearbeta/road-marking-tool.js', 'src/data/survey.js', 'src/ui/bearbeta/survey-form.js', 'src/ui/bearbeta/survey-tool.js', 'src/ui/bearbeta/sleeper-tool.js', 'src/data/turnout.js', 'src/ui/bearbeta/turnout-tool.js', 'src/data/split-along.js', 'src/ui/bearbeta/split-along-form.js', 'src/data/turnout-redraw.js', 'src/data/road-redraw.js', 'src/data/redraw-rounds.js', 'src/data/marking-past.js', 'src/data/model-past.js', 'src/ui/bearbeta/line-redraw-form.js', 'src/data/road-equipment.js', 'src/data/culvert.js', 'src/ui/bearbeta/sign-form.js', 'src/ui/bearbeta/junction-tool.js', 'src/data/mass-haul.js', 'src/ui/bearbeta/mass-haul-view.js', 'src/ui/bearbeta/line-tools.js',
       // Analysmodell (P-764): its reader, Bygg's tool, the forms and the inspector's section.
       'src/data/model-analysis.js', 'src/ui/bearbeta/analysis-tool.js', 'src/ui/bearbeta/analysis-forms.js', 'src/ui/bearbeta/analysis-section.js',
       // Varianter (P-999): the steps' values to vary, before the tools that make several steps as one.
@@ -1826,7 +1826,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1910';
+  const BUILD = 'dataspatium-0.2.0-20261225-1933';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -1,0 +1,88 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Rita form (P-2639): the form of a type drawn freely, as outlines extruded from a face. The dialog shows the type's bodies from an angle; a
+ * face is chosen in the picture or in the list, an outline is drawn on it (ui/bearbeta/profile-form), and the depth is written. What the type
+ * has now comes from the core's type_solids, which also says why a type is not drawn so. The answer is what set_type_solids takes.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/type-solids', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-solids', 'ui/bearbeta/profile-form'], (base, basic, overlays, solids, profile) => {
+    const { h, t, i18n, replace } = base; const NS = 'http://www.w3.org/2000/svg'; const SIDE = 400;
+    /** The depth a new body gets, in metres, till another is written. */ const DEPTH = 0.1;
+    /** The least and the most depth the core takes, in metres. */ const LEAST = 0.0005; const MOST = 200;
+    const mm = (/** @type {number} */ v) => i18n.formatNumber(Math.round(v * 1e4) / 10, { maximumFractionDigits: 1, useGrouping: false });
+    const metres = (/** @type {any} */ v) => { const x = String(v === null || v === undefined ? '' : v).replace(/\s/g, '').replace(',', '.'); return x === '' ? NaN : Number(x) / 1000; };
+
+    /**
+     * The form for what the type has. @param {any} got the core's facts @param {{changed: () => void, outline?: (now: any, plane: any) => Promise<any>}} host outline: asks for an outline, profile-form's dialog
+     * @returns {{node: HTMLElement, state: {bodies: any[], face: string, turn: number, below: boolean}, wrong: () => string, result: () => any[], draw: () => Promise<void>, choose: (key: string) => void}}
+     */
+    function create(got, host) {
+      const st = { bodies: /** @type {any[]} */ ((got.solids || []).map((/** @type {any} */ s) => Object.assign({}, s))), face: '', turn: 0, below: false }; const had = st.bodies.length; const ask = host.outline || ((now, plane) => profile.open(now, null, plane));
+      const svg = document.createElementNS(NS, 'svg'); for (const [k, v] of Object.entries({ viewBox: `0 0 ${SIDE} ${SIDE * 0.75}`, class: 'dm-sketch', role: 'img', 'aria-label': t('solids.picture') })) svg.setAttribute(k, v);
+      const list = h('div', { class: 'dm-stack-sm', 'data-solids-list': '' }); const errorEl = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-solids-error': '' });
+      const where = /** @type {any} */ (h('dm-select', { label: t('solids.face'), title: t('solids.face.tip'), 'data-solids-face': '' })); where.addEventListener('change', () => choose(String(where.value || '')));
+      const nameOf = (/** @type {number} */ i) => t('solids.body', { n: i + 1 });
+      const all = () => st.bodies.flatMap((b, i) => solids.faces(b, i).map((/** @type {any} */ f) => ({ f, label: `${nameOf(i)}: ${t('solids.face.' + f.side, { n: f.n })}, ${mm(f.width)} × ${mm(f.height)} mm` }))).concat(solids.PLANES.map((/** @type {any} */ f) => ({ f, label: t('solids.plane.' + f.side) })));
+      /** What keeps the bodies from being the type's form, '' when nothing does. */
+      function wrong() {
+        if (!st.bodies.length) return t('solids.err.none');
+        if (st.bodies.some((b) => b.outline && !(b.depth >= LEAST && b.depth <= MOST))) return t('solids.err.depth', { least: mm(LEAST), most: mm(MOST) });
+        return st.bodies.some((b) => b.keep === null) && st.bodies.some(solids.loose) ? t('solids.err.loose') : '';
+      }
+      function paint() {
+        svg.replaceChildren(); const seen = solids.picture(st.bodies, st.turn, st.below, SIDE); const make = (/** @type {string} */ tag, /** @type {any} */ attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); return el; };
+        for (const x of seen.shapes) {
+          const el = make('path', { d: x.rings.map((/** @type {number[][]} */ r) => 'M' + r.map((p) => p.join(' ')).join('L') + 'Z').join(''), 'fill-rule': 'evenodd', class: x.key && x.key === st.face ? 'dm-sketch-made' : 'dm-sketch-body' }); if (!x.key) continue;
+          const key = x.key; el.setAttribute('data-solids-seen', key); el.addEventListener('click', () => choose(key));
+        }
+        make('circle', { cx: seen.origin[0], cy: seen.origin[1], r: 4, class: 'dm-sketch-node' });
+      }
+      function choose(/** @type {string} */ key) { const faces = all(); st.face = faces.some((x) => x.f.key === key) ? key : faces[0].f.key; where.options = faces.map((x) => ({ value: x.f.key, label: x.label })); where.value = st.face; paint(); }
+      function rows() {
+        replace(list, st.bodies.map((b, i) => {
+          const size = solids.sizeOf(b); const away = basic.button({ label: t('solids.remove', { n: i + 1 }), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('solids.remove.tip'), 'data-solids-remove': String(i), onClick: () => { st.bodies.splice(i, 1); fresh(''); } });
+          if (!size) return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: t('solids.other', { name: nameOf(i), cls: String(b.ifc_class || '') }) }), away);
+          const deep = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', label: t('solids.depth'), value: mm(b.depth), title: t('solids.depth.tip'), 'data-solids-depth': String(i) }));
+          deep.addEventListener('change', () => { b.depth = metres(deep.value); b.deep = true; choose(st.face); say(); });
+          return h('div', { class: 'dm-row-wrap', 'data-solids-body': String(i) }, h('span', { class: 'dm-small', text: `${nameOf(i)}: ${mm(size[0])} × ${mm(size[1])} mm` }), deep,
+            basic.button({ label: t('solids.redraw'), icon: 'square-pen', size: 'sm', variant: 'ghost', title: t('solids.redraw.tip'), 'data-solids-redraw': String(i), onClick: () => { void redraw(b); } }), away);
+        }).concat(st.bodies.length ? [] : [h('p', { class: 'dm-help dm-small', text: t('solids.none') })]));
+      }
+      function say() { errorEl.textContent = st.bodies.length ? wrong() : ''; host.changed(); }
+      function fresh(/** @type {string} */ key) { rows(); choose(key || st.face); say(); }
+      async function redraw(/** @type {any} */ b) { const made = await ask({ outline: b.outline, holes: b.holes || [] }, { title: t('solids.redraw'), guide: [] }); if (!made) return; Object.assign(b, { outline: made.outline, holes: made.holes, drawn: true }); fresh(''); }
+      /** Rita på ytan: an outline on the face chosen, extruded out from it. */
+      async function draw() {
+        const one = all().find((x) => x.f.key === st.face); if (!one) return; const made = await ask({ outline: null, holes: [] }, { title: one.label, guide: one.f.guide }); if (!made) return;
+        st.bodies.push(solids.drawnOn(one.f, made.outline, made.holes, DEPTH)); fresh(`${st.bodies.length - 1}:end`);
+      }
+      const turn = (/** @type {string} */ key, /** @type {string} */ icon, /** @type {() => void} */ run) => basic.button({ label: t('solids.' + key), icon, 'icon-only': true, size: 'sm', variant: 'ghost', title: t('solids.' + key), 'data-solids-turn': key, onClick: () => { run(); paint(); } });
+      const told = [got.occurrences ? t('solids.follow', { n: got.occurrences }) : t('solids.alone'), got.own ? t('solids.own', { n: got.own }) : ''].filter(Boolean).join(' ');
+      const node = h('div', { class: 'dm-stack-sm', 'data-type-solids': '' }, h('p', { class: 'dm-help dm-small', text: t('solids.intro') }), h('p', { class: 'dm-small', 'data-solids-told': '', text: told }),
+        h('div', { class: 'dm-sketch-parts' }, h('div', { class: 'dm-stack-sm' }, svg, h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('solids.view') }, turn('left', 'rotate-cw', () => { st.turn = (st.turn + 3) % 4; }), turn('right', 'rotate-ccw', () => { st.turn = (st.turn + 1) % 4; }), turn('below', 'arrow-up-down', () => { st.below = !st.below; }))),
+          h('div', { class: 'dm-stack-sm' }, list, where, basic.button({ label: t('solids.draw'), icon: 'pencil', size: 'sm', title: t('solids.draw.tip'), 'data-solids-draw': '', onClick: () => { void draw(); } }), errorEl)));
+      fresh('');
+      return { node, state: st, wrong: () => wrong() || (solids.changed(st.bodies, had) ? '' : t('solids.err.same')), result: () => solids.written(st.bodies), draw, choose };
+    }
+
+    /**
+     * Asks for the form. @param {{name: string, pending: boolean, read: () => Promise<any>}} o read: the core's type_solids, the steps that wait counted in
+     * @returns {Promise<any[]|null>} the solids for set_type_solids, null when it is left
+     */
+    async function open(o) {
+      const body = h('div', { class: 'dm-stack-sm', 'data-type-solids-state': 'reading', 'aria-live': 'polite' }, h('p', { class: 'dm-help', text: t('solids.reading') })); let form = /** @type {any} */ (null);
+      const set = () => { const d = body.closest('dialog'); const b = d ? /** @type {any} */ (d.querySelector('[data-solids-go]')) : null; if (b) b.disabled = !form || !!form.wrong(); };
+      const done = overlays.dialog.open({ title: t('solids.title', { name: o.name }), size: 'lg', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('solids.go'), variant: 'primary', value: true, primary: true, attrs: { 'data-solids-go': '', disabled: '' }, check: () => !!form && !form.wrong() }] });
+      const show = (/** @type {string} */ state, /** @type {any[]} */ rows) => { body.setAttribute('data-type-solids-state', state); body.replaceChildren(...rows); set(); };
+      Promise.all([o.read(), D.ensure(['ai'])]).then(([got]) => {
+        if (got.refused) { show('refused', [h('p', { 'data-solids-refused': '', text: D.require('ai/core-words').wordsOf(got.refused) })]); return; }
+        body.removeAttribute('aria-live'); form = create(got, { changed: set }); show('drawn', [form.node].concat(o.pending ? [h('p', { class: 'dm-help dm-small', text: t('object.follow.pending') })] : []));
+      }).catch((err) => { D.log('type-solids', err); show('failed', [h('p', { class: 'dm-error', role: 'alert', text: String((err && err.message) || err) })]); });
+      return (await done) === true && form ? form.result() : null;
+    }
+    return { create, open };
+  });
+})();

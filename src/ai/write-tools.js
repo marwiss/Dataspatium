@@ -1510,6 +1510,28 @@
       return op;
     }
     /**
+     * set_type_solids (catalogue 1.121.0): type a type, and its solids: those it has by keep, as they are or with what is given changed, and new
+     * ones by their outline, plane and depth. The core refuses a type drawn in another way. @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function typeSolidsOp(cs, a) {
+      if (!given(a.type)) throw new Error('type is required: the ref, GlobalId or id of the type to draw');
+      if (!Array.isArray(a.solids) || !a.solids.length || a.solids.length > LIMITS.max_type_solids) throw new Error(`solids must be 1 to ${LIMITS.max_type_solids} solids {keep, outline, holes, point, x_axis, z_axis, depth}; a type keeps at least one`);
+      const KEYS = ['keep', 'outline', 'holes', 'point', 'x_axis', 'z_axis', 'depth']; const kept = new Set();
+      const solids = a.solids.map((/** @type {any} */ s, /** @type {number} */ i) => {
+        const what = `solids[${i}]`; const out = /** @type {any} */ ({}); if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).some((k) => !KEYS.includes(k))) throw new Error(`${what} must be {${KEYS.join(', ')}}`);
+        const ring = (/** @type {any} */ v, /** @type {string} */ key) => { const pts = Array.isArray(v) ? corners(v.map((p) => corner(p, `${what}.${key}`))) : []; if (pts.length < 3 || pts.length > LIMITS.max_outline) throw new Error(`${what}.${key} must be 3 to ${LIMITS.max_outline} [x, y] corners in metres, in the solid's plane`); return pts; };
+        if (given(s.keep)) { if (!Number.isInteger(s.keep) || s.keep < 0) throw new Error(`${what}.keep must be the number of a solid the type has now, from 0`); if (kept.has(s.keep)) throw new Error('solids names the same solid twice in keep; give the second one by its outline'); kept.add(s.keep); out.keep = s.keep; }
+        if (given(s.outline)) out.outline = ring(s.outline, 'outline');
+        if (given(s.holes)) { if (!Array.isArray(s.holes) || s.holes.length > LIMITS.max_section_holes) throw new Error(`${what}.holes must be at most ${LIMITS.max_section_holes} outlines`); out.holes = s.holes.map((/** @type {any} */ v) => ring(v, 'holes')); }
+        for (const key of ['point', 'x_axis', 'z_axis']) if (given(s[key])) out[key] = vector3(s[key], `${what}.${key}`);
+        for (const key of ['x_axis', 'z_axis']) if (out[key] && !out[key].some((/** @type {number} */ v) => v !== 0)) throw new Error(`${what}.${key} must point somewhere`);
+        if (given(s.depth)) { if (!finite(s.depth) || s.depth < 0.0005 || s.depth > LIMITS.max_depth) throw new Error(`${what}.depth must be 0.0005 to ${LIMITS.max_depth} m`); out.depth = s.depth; }
+        if (out.keep === undefined && (!out.outline || out.depth === undefined)) throw new Error(`${what}: a new solid needs outline, its corners in the plane, and depth`);
+        return out;
+      });
+      return { tool: 'set_type_solids', type: idOrRef(cs, a.type, 'type'), solids };
+    }
+    /**
      * define_type_from_element (catalogue 1.29.0): id an element's id, GlobalId or ref, name a text or null (the element's). A ref of
      * a type, a space or a slab's opening names no element, a wall or a slab of create_wall or create_slab keeps its own shape (with
      * a type it has one already, without one it has no layers), and an element made with a type has one: the core refuses all of
@@ -3086,6 +3108,7 @@
         case 'update_type_from_element': return typeFollowOp(cs, a);
         case 'create_type': return createTypeOp(a);
         case 'move_origin': return moveOriginOp(cs, a);
+        case 'set_type_solids': return typeSolidsOp(cs, a);
         case 'create_separation_line': return separationLineOp(a);
         case 'create_terrain': return terrainOp(a);
         case 'cut_terrain': return cutTerrainOp(cs, a);
@@ -4124,6 +4147,7 @@
         }
         case 'update_type_from_element': return op.type ? t('ai.change.update_type_from_element.form', { id: fmt(op.id), type: fmt(op.type) }) : t('ai.change.update_type_from_element', { id: fmt(op.id) });
         case 'create_type': return t('ai.change.create_type', { name: op.name, cls: op.ifc_class ? ifcSaid.cls(String(op.ifc_class).replace(/Type$/, ''), op.predefined_type) : t('ai.change.create_type.unknown') });
+        case 'set_type_solids': return t('ai.change.set_type_solids', { type: fmt(op.type), n: op.solids.length });
         case 'move_origin': return t('ai.change.move_origin', { id: fmt(op.id) }) + (op.point ? t('ai.change.move_origin.point', { x: fmt(op.point[0]), y: fmt(op.point[1]), z: fmt(op.point[2]) }) : '') + (op.x_axis || op.z_axis ? t('ai.change.move_origin.turned') : '');
         case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
         case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),

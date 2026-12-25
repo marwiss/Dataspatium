@@ -6955,9 +6955,11 @@ def _ifc_origin_facts(cs, given):
 
 
 def _ifc_type_facts(cs, given):
-    """What a step on a type would do, as `_ifc_type_follow_file` is asked: the move of an origin, a door or window divided, or a type updated."""
+    """What a step on a type would do, as `_ifc_type_follow_file` is asked: the move of an origin, a type's bodies, a door or window divided, or a type updated."""
     if given.get("ask") == "origin":
         return _ifc_origin_facts(cs, given)
+    if given.get("ask") == "solids":
+        return cs.type_solids(given["id"])
     if given.get("fill"):
         return cs.fill_split_facts(given["id"])
     return cs.type_update_facts(given["id"], given["type"]) if given.get("type") else cs.type_update_facts(given["id"])
@@ -6966,7 +6968,8 @@ def _ifc_type_facts(cs, given):
 def _ifc_type_follow_file(in_file, given_json, out_file):
     """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
     {id: the occurrence, type: a type without a form that is to get its form, or none, steps: the change set's steps before it}, which are
-    carried out on a copy in memory first; with ask "origin" what move_origin would do (_ifc_origin_facts). Gives the facts, or
+    carried out on a copy in memory first; with ask "origin" what move_origin would do (_ifc_origin_facts), with ask "solids" the bodies
+    a type is drawn by (type_solids). Gives the facts, or
     {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. With fill true id is a door or
     window type, and the facts are what dividing it into parts or drawing it as one again would do (fill_split_facts). The original IFC is read
     from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
