@@ -10957,6 +10957,8 @@
     'clash.demolished': '{n} {n|element|elements} to be demolished (Status DEMOLISH) {n|is|are} left out.',
     'clash.joined': '{n} hits between parts connected to each other, such as a bend and its pipe, are left out.',
     'clash.joined.one': '1 hit between two parts connected to each other, such as a bend and its pipe, is left out.',
+    'clash.inwhole': '{n} hits with parts of a wall are left out, as the wall itself already stands for them.',
+    'clash.inwhole.one': '1 hit with a part of a wall is left out, as the wall itself already stands for it.',
     'clash.widened': '{n} pipes or ducts are taken with the insulation in their material.',
     'clash.widened.one': '1 pipe or duct is taken with the insulation in its material.',
     'clash.layered': 'For {n} of them it is a layer, which is taken to lie outside.',

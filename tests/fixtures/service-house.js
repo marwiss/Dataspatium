@@ -13,11 +13,11 @@
   D.define('tests/fixtures/service-house', ['tests/fixtures/drawing-house', 'tests/fixtures/small-ifc'], (house, small) => {
     /** A part: key, class, PredefinedType, its form ([diameter] or [width, height] between its two first ports, or 'box' with a side), ports [x, y, z, way, nominal or 0] and its system. @type {any[][]} */
     const PARTS = [
-      ['T1', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.315], [[0.8, 2, 2.2, 'SINK'], [2.8, 2, 2.2, 'SOURCE']], 'LB01-T'],
-      ['T-ror', 'IFCDUCTFITTING', 'JUNCTION', [0.315], [[2.8, 2, 2.2, 'SINK'], [3.2, 2, 2.2, 'SOURCE'], [3, 2.2, 2.2, 'SOURCE']], 'LB01-T'],
-      ['T2', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.315], [[3.2, 2, 2.2, 'SINK'], [5.6, 2, 2.2, 'SOURCE']], 'LB01-T'],
-      ['T3', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.16], [[3, 2.2, 2.2, 'SINK'], [3, 4.4, 2.2, 'SOURCE']], 'LB01-T'],
-      ['Tilluftsdon', 'IFCAIRTERMINAL', 'DIFFUSER', 0.3, [[3, 4.4, 2.2, 'SINK']], 'LB01-T'],
+      ['T1', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.315], [[0.8, 1.2, 2.2, 'SINK'], [2.2, 1.2, 2.2, 'SOURCE']], 'LB01-T'],
+      ['T-ror', 'IFCDUCTFITTING', 'JUNCTION', [0.315], [[2.2, 1.2, 2.2, 'SINK'], [2.6, 1.2, 2.2, 'SOURCE'], [2.4, 1.4, 2.2, 'SOURCE']], 'LB01-T'],
+      ['T2', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.315], [[2.6, 1.2, 2.2, 'SINK'], [5.6, 1.2, 2.2, 'SOURCE']], 'LB01-T'],
+      ['T3', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.16], [[2.4, 1.4, 2.2, 'SINK'], [2.4, 4.4, 2.2, 'SOURCE']], 'LB01-T'],
+      ['Tilluftsdon', 'IFCAIRTERMINAL', 'DIFFUSER', 0.3, [[2.4, 4.4, 2.2, 'SINK']], 'LB01-T'],
       ['Franluftsdon', 'IFCAIRTERMINAL', 'GRILLE', 0.3, [[6.6, 6, 2.2, 'SOURCE']], 'LB01-F'],
       ['F1', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [0.4, 0.2], [[6.6, 6, 2.2, 'SINK'], [7.8, 6, 2.2, 'SOURCE']], 'LB01-F'],
       ['Brandspjall', 'IFCDAMPER', 'FIREDAMPER', [0.4, 0.2], [[7.8, 6, 2.2, 'SINK'], [8, 6, 2.2, 'SOURCE']], 'LB01-F'],

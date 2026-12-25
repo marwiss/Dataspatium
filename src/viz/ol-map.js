@@ -77,8 +77,8 @@
       let shown = null;
       const onFit = () => (options.onFit ? options.onFit() : shown && !ownExtent() ? handle.fitExtent(shown.extent, shown.o) : fit());
       const ctl = olMod.controls(el, view, { fit: onFit, attr: 'map' });
-      const map = new ol.Map({ ...olMod.touchOptions(), target: el, view, controls: interactive ? ctl.controls : [new ol.control.Attribution({ collapsible: false })],
-        interactions: interactive ? ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) : [] });
+      const map = olMod.trueAim(new ol.Map({ ...olMod.touchOptions(), target: el, view, controls: interactive ? ctl.controls : [new ol.control.Attribution({ collapsible: false })],
+        interactions: interactive ? ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) : [] }));
       /** @type {any} */ (el)._dmMap = map;
       ctl.tipify();
 
