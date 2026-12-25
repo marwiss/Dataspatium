@@ -425,14 +425,11 @@
        * @returns {Promise<{columns: Array<{name: string, type: string}>, rows: any[][], total: number}>}
        */
       async ifcTool(datasetId, tool, params = {}, options = {}) {
-        const signal = options.signal; const go = () => { if (signal && signal.aborted) throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' }); };
-        // Only the job itself is stopped, not another that it stands in line behind.
-        let mine = false; const stop = () => { this.endJob(); };
         const given = await D.require('data/model').forPython((await datasets.ensureOpen(datasetId)).engine);
+        let mine = false;
         try {
-          go();
-          return await this.ifcJob(async () => {
-            go(); mine = true; if (signal) signal.addEventListener('abort', stop); this.telling = options.onProgress || null;
+          return await this.stoppable(options.signal, async () => {
+            mine = true; this.telling = options.onProgress || null;
             await this.give(MODEL, given);
             await this.ensurePackages(['ifcopenshell'].concat(tool === 'ids' ? ['ifctester'] : []).concat(params.express ? ['pytest'] : []));
             this.streams = [];
@@ -440,10 +437,23 @@
             const found = await this.engine.readFile('/data/step/tool.json'); await this.engine.unlink('/data/step/tool.json');
             return Object.assign(res, { rows: await rowsOf(found) });
           });
-        } catch (err) { go(); throw err; } finally {
-          if (signal) signal.removeEventListener('abort', stop);
+        } finally {
           if (mine) { this.telling = null; if (this.engine && this.engine.settle) this.engine.settle(); }
         }
+      }
+
+      /**
+       * A model job (`ifcJob`) that `signal` stops, with an AbortError: only the job itself, not another that it stands in line behind.
+       * @param {AbortSignal|undefined} signal @param {() => Promise<any>} fn
+       */
+      async stoppable(signal, fn) {
+        if (!signal) return this.ifcJob(fn);
+        const go = () => { if (signal.aborted) throw Object.assign(new Error(D.t('python.interrupted')), { name: 'AbortError' }); };
+        const stop = () => { this.endJob(); };
+        try {
+          go();
+          return await this.ifcJob(async () => { go(); signal.addEventListener('abort', stop); return fn(); });
+        } catch (err) { go(); throw err; } finally { signal.removeEventListener('abort', stop); }
       }
 
       /**
@@ -811,16 +821,17 @@
        * An IFC file in a later schema (B-182; the wheel's `_ifc_upgrade`, the core's migrate_schema): the bytes and what became other
        * classes, went or was lost.
        * @param {Uint8Array} bytes the IFC file @param {string} fileName the name its header gives @param {string} [schema] IFC4 or IFC4X3_ADD2
+       * @param {{signal?: AbortSignal}} [options] signal stops it, with an AbortError
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
-      async runIfcUpgrade(bytes, fileName, schema = 'IFC4') {
-        return this.ifcJob(async () => {
+      async runIfcUpgrade(bytes, fileName, schema = 'IFC4', options = {}) {
+        return this.stoppable(options.signal, async () => {
           await this.engine.writeFile('/data/step/upgrade-in.ifc', await turns.copy(bytes));  // a copy: the original is kept
           try {
             await this.ensurePackages(['ifcopenshell']);
             this.streams = [];
-            const info = await this.engine.evalJson(`_dataspatium._ifc_upgrade("/data/step/upgrade-in.ifc", "/data/step/upgrade-out.ifc", ${JSON.stringify(String(fileName || ''))}, ${JSON.stringify(String(schema))})`);
-            return await this.takeIfc('/data/step/upgrade-out.ifc', info, []);
+            const from = performance.now(); const info = await this.engine.evalJson(`_dataspatium._ifc_upgrade("/data/step/upgrade-in.ifc", "/data/step/upgrade-out.ifc", ${JSON.stringify(String(fileName || ''))}, ${JSON.stringify(String(schema))})`);
+            return await this.takeIfc('/data/step/upgrade-out.ifc', Object.assign(info, { ms: Math.round(performance.now() - from) }), []);
           } finally {
             for (const p of ['/data/step/upgrade-in.ifc', '/data/step/upgrade-out.ifc']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }

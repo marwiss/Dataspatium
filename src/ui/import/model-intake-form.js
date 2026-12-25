@@ -8,29 +8,37 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/import/model-intake-form', ['ui/base', 'ui/basic', 'data/model-intake', 'platform/tier', 'ui/consent-way'], (base, basic, intake, tier, consentWay) => {
+  D.define('ui/import/model-intake-form', ['ui/base', 'ui/basic', 'data/model-intake', 'platform/tier', 'ui/consent-way', 'data/upgrade-cost'], (base, basic, intake, tier, consentWay, cost) => {
     const { h, t, i18n, replace } = base;
     /** The repairs are model steps, which a lower tier hides. */
     const canRepair = () => tier.shows('op:ifc_changeset');
 
+    /** What the upgrade costs, before it is begun. @param {number|undefined} instances @param {number} [bytes] @returns {HTMLElement[]} */
+    const costOf = (instances, bytes) => cost.words(instances, bytes).map((w) => h('p', { class: (w.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: w.text }));
+    /** The upgrade under way, with the button that stops it. @param {() => void} [stop] @param {string} [tip] what is left when it is stopped */
+    const upgrading = (stop, tip = 'intake.stop.tip') => h('div', { class: 'dm-stack-sm', 'data-intake-upgrading': '' }, h('dm-progress', { indeterminate: true, label: t('intake.progress.upgrade') }),
+      stop ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t(tip), 'data-intake-stop': '', onClick: (/** @type {any} */ e) => { e.currentTarget.disabled = true; stop(); } })) : null);
     /**
      * The choices. `choice` is changed in place; `redraw` draws the form anew.
-     * @param {{choice: {other: boolean, repair: boolean, upgrade: boolean}, schema?: string|null, redraw: () => void, part?: HTMLElement|null}} o `part`: ui/import/model-part's choice; `schema` null: files of several schemas
+     * @param {{choice: {other: boolean, repair: boolean, upgrade: boolean}, schema?: string|null, redraw: () => void, part?: HTMLElement|null, instances?: number, bytes?: number}} o `part`: ui/import/model-part's choice; `schema` null: files of several schemas;
+     *   `instances`, `bytes`: the file's, for how long the upgrade takes (data/upgrade-cost)
      */
     function create(o) {
       const c = o.choice;
       const toggle = (key) => {
         const sw = /** @type {any} */ (h('dm-switch', { label: t('intake.' + key), 'data-tip': t('intake.' + key + '.tip'), 'data-intake': key }));
         sw.checked = !!c[key];
-        sw.addEventListener('change', () => { c[key] = !!sw.checked; });
+        sw.addEventListener('change', () => { c[key] = !!sw.checked; if (key === 'upgrade') said(); });
         return sw;
       };
       const old = o.schema == null || /^IFC2X3/i.test(o.schema);
+      const before = h('div', { class: 'dm-stack-xs', 'data-intake-cost': '' });
+      const said = () => { replace(before, ...(c.upgrade ? costOf(o.instances, o.bytes) : [])); before.hidden = !before.firstChild; }; said();
       return h('div', { class: 'dm-card dm-stack-sm', 'data-model-intake': c.other ? 'other' : 'own' },
         basic.select(t('intake.owner'), [{ value: 'own', label: t('intake.owner.own') }, { value: 'other', label: t('intake.owner.other') }], c.other ? 'other' : 'own', (v) => { c.other = v === 'other'; o.redraw(); }),
-        c.other ? h('p', { class: 'dm-help dm-small', text: t('intake.other.help') }) : [canRepair() ? toggle('repair') : null, old ? toggle('upgrade') : null], o.part || null);
+        c.other ? h('p', { class: 'dm-help dm-small', text: t('intake.other.help') }) : [canRepair() ? toggle('repair') : null, old ? [toggle('upgrade'), before] : null], o.part || null);
     }
-    /** What the result of an outcome is doing, whichever drawing of it is on the page. @type {WeakMap<object, {busy: string, draw: () => void}>} */
+    /** What the result of an outcome is doing, whichever drawing of it is on the page. @type {WeakMap<object, {busy: string, draw: () => void, stop?: () => void}>} */
     const live = new WeakMap();
     /** The choice as the import takes it. @param {{other: boolean, repair: boolean, upgrade: boolean}} choice */
     const chosen = (choice) => ({ other: !!choice.other, repair: !!choice.repair && canRepair(), upgrade: !!choice.upgrade });
@@ -65,8 +73,9 @@
       live.set(outcome, state); state.draw = draw;
       async function now(step) {
         if (state.busy) return;
-        state.busy = step; state.draw();
-        const made = await intake.now(meta, outcome, step);
+        const stopping = step === 'upgrade' ? new AbortController() : null;
+        state.busy = step; state.stop = stopping ? () => stopping.abort() : undefined; state.draw();
+        const made = await intake.now(meta, outcome, step, stopping ? stopping.signal : undefined);
         state.busy = ''; state.draw();
         if (made && on.made) on.made(made);
         if (step === 'repair' && on.done && !(outcome.failed || []).some((f) => f.step === step)) on.done();
@@ -84,8 +93,10 @@
         const said = on.repairs ? { waiting: (outcome.waiting || []).filter(mine), failed: (outcome.failed || []).filter((f) => mine(f.step)) } : Object.assign({}, outcome, { waiting: (outcome.waiting || []).filter(mine) });
         const kv = /** @type {any} */ (facts.length ? h('dm-kv') : null);
         if (kv) kv.items = facts;
+        const upgrade = later('upgrade'); const file = meta.model || {};
         replace(el, ...lines(said).map((l) => h('p', { class: l.kind === 'warn' ? 'dm-warn dm-small' : 'dm-help dm-small', text: l.text })), kv,
-          h('div', { class: 'dm-row-wrap' }, later('repair'), later('upgrade'), later('guids'), on.repairs ? null : basic.button({ title: t('tip.intake.check'), label: t('intake.check'), icon: 'list-checks', size: 'sm', 'data-intake-check': '', onClick: on.check })));
+          ...(upgrade && !state.busy ? costOf(file.entities, (meta.source || {}).size) : []), state.busy === 'upgrade' ? upgrading(state.stop, 'intake.stop.now.tip') : null,
+          h('div', { class: 'dm-row-wrap' }, later('repair'), upgrade, later('guids'), on.repairs ? null : basic.button({ title: t('tip.intake.check'), label: t('intake.check'), icon: 'list-checks', size: 'sm', 'data-intake-check': '', onClick: on.check })));
       }
       draw();
       return el;
@@ -96,6 +107,6 @@
       if (!outcome || !((outcome.waiting || []).includes('repair') || (outcome.failed || []).some((f) => f.step === 'repair'))) return null;
       return result(Object.assign({}, ds, { intake: outcome }), { check: () => {}, repairs: true, done });
     }
-    return { create, chosen, lines, result, repairsLeft };
+    return { create, chosen, lines, result, repairsLeft, upgrading };
   });
 })();

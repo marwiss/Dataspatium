@@ -1,0 +1,67 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * What it costs to rewrite an IFC file in a later schema (the core's migrate_schema in Python), said before it is begun (P-2684): about
+ * how long it takes, by the file's instances, and that the file probably has no room in Python's memory. The figures are measured with
+ * tests/perf-work.js (`[perf-large=upgrade-<n>]`) on GitHub's machines, on walls of 63 bytes an instance, and stand in COST alone, so
+ * that a faster way in the core (P-2683) changes them there. A larger file rewritten on this computer tells its own speed, which is
+ * kept for this version of the app and goes before the measured one.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/upgrade-cost', ['ui/i18n', 'data/model-size'], (i18n, sizes) => {
+    /**
+     * By browser: milliseconds for an instance, seconds for the start, and the most instances for Python's 4 GB. Measured on 2026-12-25
+     * with the core 1.129.0 at 10, 41 and 104 MB: Edge 0.59, 0.46 and 0.52 ms (0.55 at 163 MB), Firefox 0.49, 0.50 and 0.38 ms; the
+     * memory grew to 0.9 kB an instance in both, and 5.2 million were too many.
+     */
+    const COST = {
+      chromium: { each: 0.55, start: 10, most: 4e6 },
+      firefox: { each: 0.5, start: 10, most: 4e6 },
+    };
+    const KEY = 'dataspatium.upgrade.speed';
+    /** The fewest instances that tell a speed, and how many times larger a file it is taken for. */
+    const TELLS = { from: 50000, times: 10 };
+    /** The speed of the last larger file on this computer, null before one or with another version of the app. @returns {{version: string, instances: number, each: number}|null} */
+    function known() {
+      try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); return x && x.version === D.version && x.instances > 0 && x.each > 0 ? x : null; } catch (_err) { return null; }
+    }
+    /** What a rewriting took, without the start. @param {number} instances @param {number} ms */
+    function learn(instances, ms) {
+      if (!(instances >= TELLS.from && ms > 0)) return;
+      try { localStorage.setItem(KEY, JSON.stringify({ version: D.version, instances, each: ms / instances })); } catch (_err) { /* not kept: private mode */ }
+    }
+    /**
+     * @param {number} instances the file's instances @param {{firefox?: boolean}} [here] the browser, for the tests
+     * @returns {{seconds: number, full: boolean}} full: probably more than Python's memory holds
+     */
+    function expected(instances, here = { firefox: !!(D.capabilities && D.capabilities.isFirefox) }) {
+      const c = here.firefox ? COST.firefox : COST.chromium;
+      const own = known(); const each = own && instances <= own.instances * TELLS.times ? own.each : c.each;
+      return { seconds: c.start + (instances * each) / 1000, full: instances > c.most };
+    }
+    /** A time to wait in words, no more exact than it is known. @param {number} seconds */
+    function time(seconds) {
+      if (seconds < 50) return D.t('upgrade.time.short');
+      const minutes = Math.round(seconds / 60); const near = minutes < 10 ? minutes : Math.round(minutes / 5) * 5;
+      if (near < 90) return D.t('upgrade.time.minutes', { n: near });
+      return D.t('upgrade.time.hours', { n: i18n.formatNumber(Math.round(near / 30) / 2) });
+    }
+    /**
+     * What is said before the rewriting, the warnings after the time; empty when the file's instances are not known.
+     * @param {number|undefined} instances @param {number} [bytes] the IFC file @param {{firefox?: boolean}} [here]
+     * @returns {Array<{kind: 'info'|'warn', text: string}>}
+     */
+    function words(instances, bytes = 0, here) {
+      const max = sizes.LIMITS.python;
+      if (bytes > max) return [{ kind: 'warn', text: D.t('upgrade.large', { size: i18n.formatBytes(bytes), max: i18n.formatBytes(max) }) }];
+      if (!instances) return [];
+      const e = expected(instances, here);
+      const out = [{ kind: /** @type {'info'|'warn'} */ ('info'), text: D.t('upgrade.time', { n: i18n.formatNumber(instances), time: time(e.seconds) }) }];
+      if (e.full) out.push({ kind: 'warn', text: D.t('upgrade.full') });
+      return out;
+    }
+    return { KEY, COST, learn, expected, time, words };
+  });
+})();

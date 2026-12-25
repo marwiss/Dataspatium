@@ -1047,7 +1047,8 @@
       /** Progress of a collection import: file by file, and page by page inside a PDF. */
       function progressNode() {
         const p = wiz.progress;
-        if (p && (p.step === 'upgrade' || p.step === 'repair')) return h('dm-progress', { indeterminate: true, label: t('intake.progress.' + p.step) });
+        if (p && p.step === 'upgrade') return D.require('ui/import/model-intake-form').upgrading(p.stop);
+        if (p && p.step === 'repair') return h('dm-progress', { indeterminate: true, label: t('intake.progress.' + p.step) });
         if (!p || p.total === undefined) return h('dm-progress', { indeterminate: true, label: t('import.running') });
         const pct = Math.round(((p.index || 0) + (p.pages ? Math.min(1, (p.page || 0) / p.pages) : 0)) / Math.max(1, p.total) * 100);
         const label = p.pages ? t('import.progress.pages', { file: p.file, page: p.page, pages: p.pages }) : t('import.progress.files', { done: (p.index || 0) + 1, total: p.total, file: p.file });
@@ -1330,7 +1331,7 @@
           if (m.geometry === 'mesh' && /^(obj|stl)$/.test(m.format || '')) left.appendChild(select(t('meshifc.up'), ['y', 'z'].map((a) => ({ value: a, label: a.toUpperCase() })), wiz.options.up || m.up, (v) => { wiz.options.up = v; }, { title: t('mesh.up.tip'), 'data-import-up': '' }));
           for (const [what, n] of Object.entries(m.left || {})) if (n) left.appendChild(h('p', { class: 'dm-warn dm-small', 'data-import-left': what, text: t('mesh.import.left.' + what, { n: i18n.formatNumber(n) }) }));
           if (p.place) left.appendChild(drawingChoices(p));
-          if (takesIn(p)) how.appendChild(D.require('ui/import/model-intake-form').create({ choice: intakeChoice(), schema: m.schema || '', redraw: render, part: partField() }));
+          if (takesIn(p)) how.appendChild(D.require('ui/import/model-intake-form').create({ choice: intakeChoice(), schema: m.schema || '', instances: m.entities, bytes: m.bytes, redraw: render, part: partField() }));
           if (m.points && m.kept === false) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-import-las-kept': 'false', text: t('las.notKept', { max: i18n.formatBytes(D.require('io/importers/las').KEEP_MAX) }) }));
         }
         // A GeoTIFF: the raster's facts as Hantera will show them (system, resolution, pixels, bands and data type, what becomes
