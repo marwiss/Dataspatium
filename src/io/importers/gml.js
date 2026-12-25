@@ -60,6 +60,9 @@
       const s = String(srs || '').trim();
       if (!s) return { code: null, yx: false, name: '' };
       if (/(^|[:/])CRS:?84h?$/i.test(s)) return { code: 4326, yx: false, name: s };
+      // The German surveying authorities' own names (AdV), easting first; a height system may follow after an asterisk.
+      const adv = /^urn:adv:crs:ETRS89_UTM(3[1-3])(?:\*|$)/i.exec(s);
+      if (adv) return { code: 25800 + Number(adv[1]), yx: false, name: s };
       const uri = /^urn:(?:x-)?ogc:def:crs:EPSG:[\d.]*:(\d+)$/i.exec(s) || /opengis\.net\/def\/crs\/EPSG\/[\d.]+\/(\d+)$/i.exec(s);
       if (uri) { const code = Number(uri[1]); return { code, yx: geographic(code) || northFirstGrid(code), name: s }; }
       const plain = /^EPSG:(\d+)$/i.exec(s) || /epsg\.xml#(\d+)$/i.exec(s);
@@ -317,9 +320,10 @@
 
     /**
      * One feature as {props, geometry, srs}: properties by name (nested ones dotted, repeats joined), the first geometry as
-     * GeoJSON (more geometries as GeoJSON text under their property's name).
+     * GeoJSON (more geometries as GeoJSON text under their property's name). A property named in `objects` holds a list of its
+     * objects instead, each with its own parts by name: joined with "; " one could not tell which value belongs to which.
      */
-    function featureOf(f, r) {
+    function featureOf(f, r, objects = []) {
       const props = {}; let main = null; let mainSrs = '';
       const fid = idOf(f);
       const set = (key, value) => {
@@ -351,6 +355,12 @@
         const name = p.localName;
         if (isGml(p) && GML_SKIP.has(name)) continue;
         if (isGeometry(p)) { geometryAt('geometri', p); continue; }
+        if (objects.includes(name)) {
+          const of = {}; const holder = kids(p).length === 1 && kids(kids(p)[0]).length ? kids(p)[0] : p;
+          for (const c of kids(holder)) { const v = text(c); if (v) of[c.localName] = of[c.localName] ? of[c.localName] + '; ' + v : v; }
+          if (Object.keys(of).length) (props[name] = props[name] || []).push(of);
+          continue;
+        }
         const inner = kids(p);
         if (inner.length === 1 && isGeometry(inner[0])) { geometryAt(name, inner[0]); continue; }
         flatten(p, name);
@@ -360,7 +370,7 @@
 
     /**
      * Read a GML text: the features by feature type, the coordinate system and WFS's numberMatched and numberReturned.
-     * @param {string} xmlText @param {{srsName?: string}} [options] srsName: the system asked for, when the text names none
+     * @param {string} xmlText @param {{srsName?: string, objects?: string[]}} [options] srsName: the system asked for, when the text names none; objects: see featureOf
      * @returns {Promise<{features: Array<{id: string|null, type: string, props: Record<string, any>, geometry: any, srs: string}>, types: string[], crs: string, numberMatched: number|null, numberReturned: number|null}>}
      */
     async function read(xmlText, options = {}) {
@@ -374,7 +384,7 @@
       const features = [];
       let since = performance.now();
       for (const f of elements) {
-        features.push(featureOf(f, r));
+        features.push(featureOf(f, r, options.objects));
         if (performance.now() - since > SLICE_MS) { await breathe(); since = performance.now(); }
       }
       const count = (name) => { const v = Number(root.getAttribute(name)); return root.hasAttribute(name) && Number.isFinite(v) ? v : null; };

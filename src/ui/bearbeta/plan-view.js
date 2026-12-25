@@ -251,7 +251,7 @@
       }
       /** The grid the plan map can be drawn in: the plan's own system when the app reads it, else the country's usual one. */
       function planGrid() {
-        return ownGrid() || s.grid || { DK: 25832, NO: 25833, FI: 3067, IS: 3057 }[(s.info || {}).land] || 3006;
+        return ownGrid() || s.grid || { DK: 25832, NO: 25833, FI: 3067, IS: 3057, DE: 25832 }[(s.info || {}).land] || 3006;
       }
       /** The grid the plan names, when the app reads it; else null, and the grid is assumed (F513 a). */
       function ownGrid() {
@@ -379,7 +379,7 @@
       function head(dataset) {
         const info = s.info || {};
         return viewBar.head({ icon: 'layers', title: dataset.name, tabs: options.tabs ? options.tabs(options.onLoose ? { loose: false } : undefined) : viewSwitch(), attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: options.draw ? [] : toRita() ? [ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-plan-draw-mode': '', onClick: () => options.onDraw() })] : editor.buttons(),
-          badges: [t('plan.slag.' + s.slag), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
+          badges: [t('plan.slag.' + s.slag), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^in kraft|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
       }
       /**
        * The bar's menus Visa and Data (F585 d) as symbols with tips: each lists its real buttons, kept out of sight in the view
@@ -772,8 +772,8 @@
                 volumesBtn.disabled = true;
                 try {
                   const made = await D.ensure(['kontrollera'], () => D.require('data/plan-volumes')).then((m) => m.create(ds.id));
-                  ui.toast.show(t('planvolumes.created', { name: made.meta.name, n: made.zones }) + (made.levelled ? ' ' + t('planvolumes.levelled', { system: made.land === 'NO' ? 'NN2000' : 'RH 2000' }) : '') + (made.ground ? ' ' + t('planvolumes.ground', { name: made.ground }) : '')
-                    + (made.absolute ? ' ' + t(made.land === 'NO' ? 'planvolumes.absolute.no' : 'planvolumes.absolute', { n: made.absolute }) : ''), { kind: 'ok' });
+                  ui.toast.show(t('planvolumes.created', { name: made.meta.name, n: made.zones }) + (made.levelled ? ' ' + t('planvolumes.levelled', { system: made.system || t('planvolumes.system.plan') }) : '') + (made.ground ? ' ' + t('planvolumes.ground', { name: made.ground }) : '')
+                    + (made.absolute ? ' ' + t(made.land === 'NO' || made.land === 'DE' ? 'planvolumes.absolute.no' : 'planvolumes.absolute', { n: made.absolute }) : ''), { kind: 'ok' });
                 } catch (err) {
                   D.log('plan-view', err);
                   ui.toast.show(String((err && err.message) || err), { kind: 'error' });
@@ -1258,6 +1258,7 @@
           info.beteckning ? { label: t('plan.field.beteckning'), value: info.beteckning } : null,
           identity ? { label: t('plan.field.objektid'), value: identity } : null,
           info.kommun || info.kommunkod ? { label: t('plan.field.kommun'), value: [info.kommun, info.kommunkod].filter(Boolean).join(' ') } : null,
+          info.bauNVO ? { label: t('plan.field.baunvo'), value: info.bauNVO } : null,
           info.typ ? { label: t('plan.field.typ'), value: info.typ } : null,
           info.status ? { label: t(isOp ? 'plan.field.planhandelse' : 'plan.field.status'), value: isOp ? `${info.status} ${info.datumPlanhandelse || ''}`.trim() : info.status } : null,
           info.datumLagakraft ? { label: t('plan.field.lagakraft'), value: info.datumLagakraft } : null,

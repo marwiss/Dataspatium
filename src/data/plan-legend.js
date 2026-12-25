@@ -25,6 +25,7 @@
      * and bestemmelseområde. Denmark: planloven § 15 stk. 2 nr. 2; VEJ 9922/2009 2.2.5 and 2.2.6 for afgrænsning, delområde and byggefelt.
      * Finland: alueidenkäyttölaki 55 § for rajat and käyttötarkoitus; decree 311/2024 and its memorandum for kaavamääräys and yleismääräys;
      * marking 84 of the ministry's plan markings for the area's boundary, Helsinki's plan maps for the part's.
+     * Germany: Planzeichenverordnung, annex 15.13 and 15.14 for the boundaries; its headings are the rows' own (data/plan-xplan).
      * Iceland: skipulagslög 123/2010 art. 2 for skipulagsskilmálar, landnotkun and kvaðir; skipulagsreglugerð 90/2013 5.5.3, 7 and 8.4 for the
      * boundaries; the data specification of stafrænt deiliskipulag for lóðir.
      * @type {Record<string, {title: string, use: string, by: string, prop: string, admin: string, other: string, lines: string, line: Record<string, string>}>}
@@ -33,6 +34,7 @@
       NO: { title: 'Reguleringsbestemmelser', use: 'Arealformål', by: 'kategori', prop: 'Bestemmelser', admin: 'Hensynssoner og andre bestemmelser', other: 'Annet', lines: 'Grenser', line: { plan: 'Plangrense', use: 'Formålsgrense', prop: 'Grense for bestemmelseområde' } },
       DK: { title: 'Lokalplanens bestemmelser', use: 'Områdets anvendelse', by: 'anvandningsform', prop: 'Byggefelter', admin: 'Andre bestemmelser', other: 'Andet', lines: 'Afgrænsning', line: { plan: 'Lokalplanens afgrænsning', use: 'Delområdets afgrænsning', prop: 'Byggefelt' } },
       FI: { title: 'Kaavamerkinnät ja -määräykset', use: 'Käyttötarkoitus', by: '', prop: 'Kaavamääräykset', admin: 'Yleismääräykset', other: 'Muut', lines: 'Rajat', line: { plan: 'Kaava-alueen raja', use: 'Korttelin, korttelinosan ja alueen raja', prop: 'Osa-alueen raja' } },
+      DE: { title: 'Festsetzungen', use: 'Art der baulichen Nutzung und Flächen', by: 'kategori', prop: 'Weitere Festsetzungen', admin: 'Textliche Festsetzungen, Übernahmen, Kennzeichnungen und Hinweise', other: 'Sonstiges', lines: 'Grenzen', line: { plan: 'Grenze des räumlichen Geltungsbereichs', use: 'Abgrenzung unterschiedlicher Nutzung', prop: 'Abgrenzung unterschiedlicher Festsetzungen' } },
       IS: { title: 'Skipulagsskilmálar', use: 'Landnotkun', by: 'kategori', prop: 'Lóðir', admin: 'Kvaðir', other: 'Annað', lines: 'Mörk', line: { plan: 'Mörk skipulagssvæðis', use: 'Jaðar landnotkunarreits', prop: 'Lóðamörk' } },
     };
     const str = (v) => (v === null || v === undefined ? '' : String(v));
