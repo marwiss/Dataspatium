@@ -21,6 +21,17 @@
      */
     const PATTERNS = [
       // A type made of parts, and what is set out of it (P-2635, core 1.133.0).
+      // A library's types with their form and their parts (P-2640, core 1.139.0).
+      { re: /^the terms of library (['\"].*?['\"]) are (\d+) characters, over (\d+)/, key: 'core.err.typelib.terms', names: ['library', 'n', 'most'] },
+      { re: /^the library's type (['\"].*?['\"]) is a part of itself$/, key: 'core.err.typelib.itself', names: ['type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has (?:no type|a shape of its own .+?), so it cannot be set out here: give it a type/, key: 'core.err.typelib.part.untyped', names: ['part', 'type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has parts that no type holds, so it cannot be set out here/, key: 'core.err.typelib.part.loose', names: ['part', 'type'] },
+      { re: /^the part (['\"].*?['\"]) of the library's type (['\"].*?['\"]) has no local placement, so it cannot be set out here$/, key: 'core.err.typelib.part.place', names: ['part', 'type'] },
+      { re: /^the library's type (['\"].*?['\"]) is an (\w+), and the model has an (\w+) with its GlobalId$/, key: 'core.err.typelib.class', names: ['type', 'cls', 'own'] },
+      { re: /^the library's type (['\"].*?['\"]) fills (\S+) x (\S+) m and the model's (\S+) x (\S+) m, or lies elsewhere/, key: 'core.err.typelib.size', names: ['type', 'width', 'height', 'x', 'y'] },
+      { re: /^type (['\"].*?['\"]) is made of parts here and has a shape of its own in the library/, key: 'core.err.typelib.parts.here', names: ['type'] },
+      { re: /^type (['\"].*?['\"]) is made of parts in the library and has a shape of its own here/, key: 'core.err.typelib.parts.there', names: ['type'] },
+      { re: /^the library's type is an (\w+) and the model's an (\w+): append_type/, key: 'core.err.typelib.other', names: ['cls', 'own'] },
       // A type of parts made as one of its occurrences is (P-2636, core 1.136.0).
       { re: /^(.+?) is not an occurrence of a type: name the element/, key: 'core.err.typefollow.what', names: ['element'] },
       { re: /^(.+?) has no type: define_type_from_element makes one of it$/, key: 'core.err.typefollow.untyped', names: ['element'] },
@@ -1274,7 +1285,20 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
-      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.typeparts.left', names: ['type', 'n'] },
+      // A library's types with their form and their parts (P-2640, core 1.139.0).
+      { of: 'type %r came with its %d parts and %d new types of them', key: 'core.note.typelib.came', names: ['type', 'n', 'types'] },
+      { of: 'type %r is here already and is used as it is; the library\'s is otherwise in its %s (update_type takes it)', key: 'core.note.typelib.reused', names: ['type', 'differs'] },
+      { of: 'the library counts in other units, so the properties of type %r here and there were not compared', key: 'core.note.typelib.units', names: ['type'] },
+      { of: 'type %r has the library\'s form now, and the %d of its elements that are drawn by it follow', key: 'core.note.typelib.form', names: ['type', 'n'] },
+      { of: '%d elements of type %r have a shape of their own, and keep it: %s', key: 'core.note.typelib.own', names: ['n', 'type', 'elements'] },
+      { of: 'type %r keeps its %s, which the library\'s type has none of', key: 'core.note.typelib.left', names: ['type', 'what'] },
+      { of: 'type %r did not come from this library and stays as it is; the library\'s is otherwise in its %s', key: 'core.note.typelib.elsewhere', names: ['type', 'differs'] },
+      { of: 'type %r, which a part is of, is made as the library\'s too, in its %s; %d elements in the model have it', key: 'core.note.typelib.inner', names: ['type', 'differs', 'n'] },
+      { of: 'type %r keeps its form: the library\'s type has none', key: 'core.note.typelib.kept', names: ['type'] },
+      { of: 'the profile of type %r is also another type\'s, so its elements keep the shape they have', key: 'core.note.typelib.profile', names: ['type'] },
+      { of: 'the part %r has properties or a material of its own in the library\'s type, beside those of its type; they are left out', key: 'core.note.typelib.part.own', names: ['part'] },
+      { of: 'IFC2X3 has no place for the terms of library %r (IfcLibraryInformation.Description), so they are left out: %s', key: 'core.note.typelib.terms', names: ['library', 'text'] },
+      { re: /^the parts of type ['"](.*?)['"] are made as the library's are: .+; (\d+) of its (\d+) occurrences follow$/, key: 'core.note.typelib.parts', names: ['type', 'n', 'of'] },
       { re: /^type (['"].*?['"]) is made as (.+) is: .+; (\d+) of its (\d+) other occurrences follow$/, key: 'core.note.typefollow.made', names: ['type', 'element', 'n', 'of'] },
       { re: /^(\d+) parts are kept as they are in their occurrences: (.+)$/, key: 'core.note.typefollow.kept', names: ['n', 'items'] },
       { re: /^(\d+) occurrences of type (['"].*?['"]) have parts that do not say which of the type's they are, and are left as they are: (.+)$/, key: 'core.note.typefollow.untied', names: ['n', 'type', 'elements'] },
@@ -1318,7 +1342,6 @@
       { re: /^wall (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
       { of: 'wall %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
       { of: 'the layers of wall %s do not say what its studs were of: %s', key: 'core.note.built.studs', names: ['wall', 'material'] },
-      { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.type.parts.away', names: ['type', 'count'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
       { of: 'the arcs of the outline are drawn in straight pieces, since %s', key: 'core.note.arcs', names: [] },
@@ -1590,7 +1613,6 @@
       { of: 'the description of %s was another one and is replaced', key: 'core.note.description.replaced', names: ['what'] },
       { of: 'IFC2X3 has no IfcDistributionSystem or IfcBuildingSystem: the system %r is an IfcSystem whose ObjectType says %s', key: 'core.note.system.old', names: ['name', 'value'] },
       { of: '%s has no LongName in %s, so the long name of %r is left out', key: 'core.note.system.longname', names: ['cls', 'schema', 'name'] },
-      { of: 'update_type: the representation maps of type %r were kept as they were', key: 'core.note.type.maps', names: ['type'] },
       { of: 'type %s has a profile now; its %d elements keep the shapes of their own', key: 'core.note.type.profile', names: ['type', 'n'] },
       { of: 'type %s: %s drawn with a shape of %s own, not the type\'s profile, and kept it', key: 'core.note.type.ownshape', names: ['type', 'elements', '_'] },
       { of: 'type %s: the footings %s keep their lengths, cut where they met at the old width: make them anew for corners that close', key: 'core.note.type.footings', names: ['type', 'elements'] },
@@ -1882,7 +1904,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'extras' ? extrasOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'extras' ? extrasOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.
