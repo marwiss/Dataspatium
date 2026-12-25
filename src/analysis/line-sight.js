@@ -100,7 +100,26 @@
         if (!eye) continue;
         const here = main.at(at.d); const z = eye.z === null ? (here && here.z) : eye.z; if (z === null || z === undefined) continue;
         // Who comes from ahead drives the other way, to the left of the line, and who comes from behind to the right of it.
-        for (const dir of [1, -1]) out.push({ at: [eye.x, eye.y, z + o.eye], d: at.d, dir, off: dir > 0 ? o.left / 2 : -o.right / 2, most, from: eye.off > 0 ? 'left' : 'right' });
+        for (const dir of [1, -1]) out.push({ at: [eye.x, eye.y, z + o.eye], across: here ? [here.x, here.y] : null, d: at.d, dir, off: dir > 0 ? o.left / 2 : -o.right / 2, most, from: eye.off > 0 ? 'left' : 'right' });
+      }
+      return out;
+    }
+
+    /**
+     * The sight lines at a crossing as they are saved in the model (P-2150): on each side one line from where the target is last seen to the
+     * left, by the eye, to where it is last seen to the right, and IFC's own set with the distances, the angles from the way over the road and
+     * the eye's distance from its edge. Left and right are the driver's, who looks at the road. @param {any} r run's answer
+     * @returns {Array<{from: string, line: any, properties: Record<string, number>}>} create_line's fields without texts, and Pset_AnnotationLineOfSight
+     */
+    function viewsOf(r) {
+      const out = /** @type {any[]} */ ([]); const tidy = (/** @type {number} */ v, n = 3) => Number(v.toFixed(n)) + 0;
+      for (const from of ['left', 'right']) {
+        const [left, right] = (from === 'left' ? [1, -1] : [-1, 1]).map((dir) => r.seen.find((/** @type {any} */ x) => x.from === from && x.dir === dir && x.eye && x.at)); const { eye, across } = left || right || {}; if (!eye) continue;
+        const ends = [left, right].map((x) => (x && x.sight > 0.05 ? x : null)); if (!ends[0] && !ends[1]) continue;
+        const angle = (/** @type {any} */ x) => { const [a, b, c, d] = [across[0] - eye[0], across[1] - eye[1], x.at[0] - eye[0], x.at[1] - eye[1]]; return Math.abs(Math.atan2(a * d - b * c, a * c + b * d)) * 180 / Math.PI; };
+        const properties = /** @type {Record<string, number>} */ ({ SetbackDistance: tidy(r.choices.back) });
+        ends.forEach((x, i) => { if (!x) return; const side = i ? 'Right' : 'Left'; const a = across ? angle(x) : 0; if (a > 0.01) properties['VisibleAngle' + side] = tidy(a, 2); properties['RoadVisibleDistance' + side] = tidy(x.sight, 2); });
+        out.push({ from, line: { points: [ends[0] && ends[0].at, eye, ends[1] && ends[1].at].filter(Boolean).map((p) => p.map((/** @type {number} */ v) => tidy(v))), element: r.line.id, object_type: 'LineOfSight' }, properties });
       }
       return out;
     }
@@ -126,7 +145,7 @@
       const noground = !!o.ground && items.length === none; let bodies = 0;
       if (o.parts && types.size) { const ifc = await D.ensure(['draw'], () => D.require('engines/ifc')); try { for (const b of await ifc.bodies(bytes, Array.from(types))) { const r = rows.get(b.id); if (!r || NOT_SEEN.test(r.typ) || b.ix.length < 3) continue; bodies++; items.push({ id: b.id, pos: b.pos, ix: b.ix }); } } finally { ifc.release(); } }
       const raw = await workerParts.compute('line-sight', core.source, 'dataspatiumSightCore', { items, line, looks, left: o.left, right: o.right, eye: o.eye, object: o.object });
-      const seen = looks.map((w, i) => { const slope = o.kind === 'crossing' ? 0 : slopeAt(line, w.d, w.dir, base || 100); return Object.assign({ d: w.d, station: chosen.line.station(w.d), dir: w.dir, from: w.from || '', slope, need: needOf(o, slope) }, raw[i]); });
+      const seen = looks.map((w, i) => { const slope = o.kind === 'crossing' ? 0 : slopeAt(line, w.d, w.dir, base || 100); return Object.assign({ d: w.d, station: chosen.line.station(w.d), dir: w.dir, from: w.from || '', slope, need: needOf(o, slope) }, raw[i], w.at ? { eye: w.at, across: w.across } : null); });
       return resultOf(seen, { datasetId: modelId, name: ds ? ds.name : '', seconds: Math.round((performance.now() - t0) / 100) / 10, rows, choices: Object.assign({}, o, { line: chosen.key, other: other ? other.x.key : '' }), lines: lines.map((x) => ({ key: x.key, name: x.name })),
         line: { key: chosen.key, name: chosen.name, id: chosen.id, guid: chosen.guid, length: chosen.line.length, other: other ? other.x.name : '' }, bodiless: o.parts ? wanted - bodies : 0, looked: items.length, noground });
     }
@@ -171,6 +190,6 @@
       return r.stretches.map((x) => ({ key: `sight/${x.check}/${Math.round(x.d)}/${x.dir}${x.from}`, source: 'sight', code: x.check, severity: (CHECKS.concat(CROSSING).find((c) => c.id === x.check) || CHECKS[0]).severity, count: 1, title: `${D.t('sight.' + x.check)}: ${r.line.name}, ${stationOf(x.station)}`,
         why: D.t(`sight.${x.check}.why`), fix: D.t(`sight.${x.check}.fix`), where: `id = ${Number(x.id)}`, examples: [{ id: x.id, guid: x.guid, typ: x.typ, namn: x.namn, detail: detailOf(x) }], findings: [] }));
     }
-    return { sourceOf, NEEDS, FAR, KINDS, SPEEDS, BACK, BACK_LEAST, CHECKS, DEFAULTS, offered: clearance.offered, heightsOf, needOf, acceptedOf, sampled, slopeAt, meeting, looksAlong, looksAt, run, resultOf, detailOf, endOf, stationOf, tableOf, defectsOf };
+    return { sourceOf, NEEDS, FAR, KINDS, SPEEDS, BACK, BACK_LEAST, CHECKS, DEFAULTS, offered: clearance.offered, heightsOf, needOf, acceptedOf, sampled, slopeAt, meeting, looksAlong, looksAt, viewsOf, run, resultOf, detailOf, endOf, stationOf, tableOf, defectsOf };
   });
 })();
