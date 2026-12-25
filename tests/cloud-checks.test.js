@@ -188,8 +188,13 @@
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
       await waitFor(() => shell.store.get().datasets.filter((d) => made.includes(d.id)).length === 2, 5000, 'the datasets');
-      shell.store.set({ selectedId: ds.id });
-      shell.activate('kontrollera');
+      // From the cloud itself: no checks of a building, but the way to the one of points against a model, with the cloud chosen (G803).
+      shell.store.set({ selectedId: cloud.id }); shell.activate('kontrollera');
+      const way = /** @type {any} */ (await waitFor(() => root.querySelector('[data-card="cloud-from"] [data-cloud-from-open]'), 10000, 'the way to the check'));
+      assert.ok(!root.querySelector('[data-model-checks], [data-check-row]'), 'no list of building checks');
+      const models = /** @type {any} */ (root.querySelector('[data-cloud-from-model]')); assert.ok(models.options.some((/** @type {any} */ o) => o.value === ds.id) && !models.options.some((/** @type {any} */ o) => o.value === cloud.id)); models.value = ds.id;
+      (way.querySelector('button') || way).click();
+      const opened = /** @type {any} */ (await waitFor(() => root.querySelector('[data-cloud-pick]'), 10000, 'the check, open')); assert.deepEqual([shell.store.get().selectedId, opened.value], [ds.id, cloud.id]);
       const card = await D.require('tests/open-check').open(root, 'cloud');
       const pick = /** @type {any} */ (card.querySelector('[data-cloud-pick]')); pick.value = cloud.id; pick.dispatchEvent(new Event('change'));
       const press = (q) => { const b = card.querySelector(q); (b.querySelector('button') || b).click(); };

@@ -1124,7 +1124,7 @@
             apart && s.error && s.errorAt === 'changes' && s.failed > 0 && s.failed <= cs.ops.length ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(s.failed) }), icon: 'x', size: 'sm', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop.tip'), 'data-changes-step-failed': String(s.failed), onClick: () => { dropStep(s.failed - 1).catch((err) => failChange(err)); } })) : null,
             s.error && s.errorAt === 'changes' ? markNetwork(s.inWay || [], 'changes.network.inway') : null,
             wayOn(),
-            cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
+            cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
               names.line(op, cs.ops), ' ', ...changeSteps.marks(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
               ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),

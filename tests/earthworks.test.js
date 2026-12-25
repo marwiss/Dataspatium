@@ -79,7 +79,7 @@
       const table = kept.find((d) => d.kind !== 'raster'); const picture = kept.find((d) => d.kind === 'raster');
       const rows = (await (await datasets.ensureOpen(table.id)).engine.exec('select namn, niva_m, svallfaktor, geometri from data order by rowid'))[0].values;
       assert.deepEqual(rows.map((r) => r.slice(0, 3)), [['Hus A', 51, 1.2], ['Hus B', 50, 1.2]]); assert.equal(JSON.parse(rows[0][3]).type, 'Polygon');
-      assert.ok(picture && picture.raster.files[0].placed && picture.raster.attribution.includes('Mark schakt'), 'the picture on the map');
+      assert.ok(picture && picture.raster.files[0].placed && picture.raster.attribution === D.t('earthworks.picture.ground', { ground: 'Mark schakt' }) && picture.description.startsWith(D.t('earthworks.picture.colours', { depth: '|' }).split('|')[0]) && /\d/.test(picture.description), 'the picture on the map, its source on the map and its colours in the description (P-2609): ' + picture.raster.attribution + ' | ' + picture.description);
       // The picture: red in the east of the first house, where it is dug, and clear between the houses.
       const works = await load(); const pic = await works.picture(got, tool.state.result.ground, { side: 100 }); near(assert, pic.deepest, 4, 0.1, 'the deepest');
       const bitmap = await createImageBitmap(pic.blob); const canvas = Object.assign(document.createElement('canvas'), { width: pic.width, height: pic.height }); const g = canvas.getContext('2d'); g.drawImage(bitmap, 0, 0);

@@ -51,7 +51,7 @@
         replace(el, h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-small', text: said }),
           got.changed ? basic.select(t('schedulemoves.gaps'), ['keep', 'use'].map((v) => ({ value: v, label: t('schedulemoves.gaps.' + v) })), s.gaps, (/** @type {string} */ v) => { s.gaps = v; o.change(); }, { inline: '', title: t('schedulemoves.gaps.tip'), 'data-schedule-moves-gaps': '' }) : null, back),
         n ? h('ul', { class: 'dm-small' }, got.moved.slice(0, MOST).map((x) => h('li', { 'data-schedule-moves-task': String(x.task.id), 'data-earlier': x.start < x.was.start ? '' : null },
-          h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(x.task.id), text: [x.task.identification, x.task.name || '#' + x.task.id].filter(Boolean).join(' ') }),
+          h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(x.task.id), text: schedule.labelOf(x.task) }),
           ` ${span(x.was)} → ${span(x)}, `, h(x.start < x.was.start ? 'strong' : 'span', { text: farWords(x) })))) : null,
         n > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: i18n.formatNumber(n - MOST) }) }) : null);
       }

@@ -327,6 +327,8 @@
       if (m.levels) return t('las.points.levels', { levels: n(m.levels), shown: n(shown), total: n(total) });
       return (m.step || 1) > 1 ? t('las.points.thinned', { step: n(m.step), shown: n(shown), total: n(total), max: n(m.budget || 2000000) }) : t('las.points.all', { n: n(total) });
     }
-    return { PROFILES, DRAWING, RASTER_KEEP, drawingUnit, of, lookOf, isCollection, nameAmong, summary, guarded, badges, facts, idsFacts, ifcxFacts, pointsText, isDxf, isGraph, shown, ownView, ownTab, rasterExtent };
+    /** The files of a raster with heights whose original is not kept: only their picture is left, and nothing can be measured in it. @param {any} ds @returns {string[]} */
+    const heightsLost = (ds) => ((ds && ds.kind === 'raster' && ds.raster && ds.raster.files) || []).filter((/** @type {any} */ f) => f && f.bands === 1 && (f.format === 'float' || f.bits > 8) && f.kept !== 'original' && (f.skipped === 'size' || f.skipped === 'total')).map((/** @type {any} */ f) => String(f.name));
+    return { PROFILES, DRAWING, RASTER_KEEP, heightsLost, drawingUnit, of, lookOf, isCollection, nameAmong, summary, guarded, badges, facts, idsFacts, ifcxFacts, pointsText, isDxf, isGraph, shown, ownView, ownTab, rasterExtent };
   });
 })();

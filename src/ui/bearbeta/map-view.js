@@ -25,7 +25,7 @@
 
     /**
      * @param {any} ctx shell context (ui, services, store, shell)
-     * @param {{onTable: (() => void)|null, draw?: boolean, onDraw?: (() => void)|null, onOwnView?: () => void, onLeft?: () => void, onLoose?: () => void, tabs?: Function, tileFactory?: Function, overlays?: any}} options tileFactory for tests (no tiles
+     * @param {{onTable: (() => void)|null, draw?: boolean, onDraw?: (() => void)|null, onLeft?: () => void, onLoose?: () => void, tabs?: Function, tileFactory?: Function, overlays?: any}} options tileFactory for tests (no tiles
      *   are fetched); overlays the other datasets drawn over the map (ui/viz/map-overlays)
      */
     function create(ctx, options) {
@@ -145,8 +145,7 @@
         mapEl = h('div', { class: 'dm-map-view', 'aria-label': t('map.view') });
         // A click in the map gives it the keys of the view bar.
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
-        const showMenu = viewBar.menuOf({ id: 'view', buttons: [viewBar.looseButton(options),
-          options.onOwnView && !options.tabs ? ui.button({ label: t('bearbeta.view.' + dataset.kind), icon: 'chevron-left', size: 'sm', title: t('bearbeta.view.' + dataset.kind + '.hint'), onClick: options.onOwnView }) : null] });
+        const showMenu = viewBar.menuOf({ id: 'view', buttons: [viewBar.looseButton(options)] });
         const dataMenu = viewBar.menuOf({ id: 'data', buttons: [
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('map.save.chart.hint'), 'data-map-save-chart': '', onClick: saveChart }) : null,
           ui.button({ label: t('selection.use.map'), icon: 'list-checks', size: 'sm', title: t('selection.use.map.hint'), 'data-map-use': '', onClick: () => useWhatShows().catch((err) => D.require('ui/overlays').failed(shell, err)) }),

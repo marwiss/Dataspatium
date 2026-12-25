@@ -9,7 +9,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/element-names', ['data/model'], (model) => {
     const GUID = /^[0-3][0-9A-Za-z_$]{21}$/; const AT_ONCE = 400;
-    /** @typedef {{id: number, guid: string, cls: string, name: string, type: string, storey: string}} Fact */
+    /** @typedef {{id: number, guid: string, cls: string, name: string, type: string, storey: string, kind?: string}} Fact kind: PROVISIONFORVOID for a proposed hole, whose class says something else */
     /**
      * @param {string} datasetId @param {Array<number|string>} keys STEP ids and GlobalIds @returns {Promise<Map<number|string, Fact>>}
      *   those found, by the key asked for
@@ -27,6 +27,11 @@
         for (const r of await model.rowsOf(datasetId, `select id, guid, typ, namn, typnamn, vaning from data where id in (${ids.join(',') || 'null'}) or guid in (${guids.join(',') || 'null'})`)) {
           keep({ id: Number(r.id), guid: text(r.guid), cls: text(r.typ), name: text(r.namn), type: text(r.typnamn), storey: text(r.vaning) });
         }
+      });
+      const holes = Array.from(out.values()).filter((x) => /^Ifc(VirtualElement|BuildingElementProxy)$/i.test(x.cls));
+      await inTurns(holes, async (some) => {
+        const found = new Set((await model.rowsOf(datasetId, `select id from _entities where id in (${some.map((x) => x.id).join(',')}) and attribut like '%.PROVISIONFORVOID.%'`)).map((r) => Number(r.id)));
+        for (const x of some) if (found.has(x.id)) x.kind = 'PROVISIONFORVOID';
       });
       if (left().length) {
         const { argsOf } = D.require('analysis/schedule');
@@ -46,12 +51,24 @@
       }
       return out;
     }
-    /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
-    async function currency(datasetId) {
-      const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return '';
-      const money = (await D.require('data/model-basis').load(own.bytes)).units.find((u) => u.kind === 'MONETARYUNIT');
-      return money ? money.symbol : '';
+    /** The project's unit of a kind, from its file. @param {string} datasetId @param {string} kind @returns {Promise<any>} */
+    async function unitOf(datasetId, kind) {
+      const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return null;
+      return (await D.require('data/model-basis').load(own.bytes)).units.find((/** @type {any} */ u) => u.kind === kind) || null;
     }
-    return { read, currency };
+    /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
+    const currency = async (datasetId) => { const money = await unitOf(datasetId, 'MONETARYUNIT'); return money ? money.symbol : ''; };
+    /**
+     * What one of the unit of speed is in metres a second, null when the file does not say: the project's, and that of each road part, whose
+     * property may have a unit of its own (data/ifc-details roadparts). @param {string} datasetId
+     * @returns {Promise<{unit: number|null, own: Map<number|string, number|null>}>} own: by STEP id and by GlobalId
+     */
+    async function speed(datasetId) {
+      const ds = await D.require('data/datasets').get(datasetId); const step = await D.ensure(['model'], () => D.require('data/ifc-step'));
+      const got = await step.details('roadparts', `${datasetId}:${(ds && ds.updatedAt) || ''}`, async () => { const file = await model.original(datasetId); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; }); const own = new Map();
+      for (const x of got.parts) for (const key of [Number(x.id), x.guid]) own.set(key, x.speedUnit);
+      return { unit: got.speedUnit, own };
+    }
+    return { read, currency, speed };
   });
 })();

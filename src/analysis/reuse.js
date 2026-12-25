@@ -84,7 +84,9 @@
      */
     function takeSteps(read, ops, v, ids) {
       upright(read); const from = stocksOf(read).find((g) => g.guid === v.stock); const inside = new Set(from ? from.members : []); const own = ids.filter((x) => inside.has(x)); if (!from || !own.length) throw new Error(t('logbook.reuse.err.none', { name: from ? from.name : '' }));
-      const steps = clean(v.day) ? logSteps.all(read, ops, [{ name: t('logbook.reuse.taken', { name: from.name }), kind: 'MOVE', day: v.day, about: v.about, elements: own }]) : [];
+      // Where the parts go stands in the event's name, which the steps and the diary's lists say; a long text is its description alone.
+      const to = clean(v.about).length <= 80 ? clean(v.about) : '';
+      const steps = clean(v.day) ? logSteps.all(read, ops, [{ name: to ? t('logbook.reuse.taken.to', { name: from.name, to }) : t('logbook.reuse.taken', { name: from.name }), kind: 'MOVE', day: v.day, about: v.about, elements: own }]) : [];
       return steps.concat(pieces(own).map((some) => ({ tool: 'set_group', args: { ids: some, id: from.guid, kind: null, name: null, remove: true } })));
     }
     /**

@@ -62,11 +62,15 @@
         preview);
       requestAnimationFrame(() => {
         if (!preview.isConnected) return;
-        preview.setData({ columns: table.columns.map((c) => ({ key: c, label: c })), rowCount: table.rows.length, rowProvider: async (start, count) => table.rows.slice(start, start + count) });
+        // The fields as the form names them, and the time as the table will have it, with its clock (P-2604).
+        const names = new Map(m.form.fields.concat(fieldForm.systemColumns(m.form)).map((c) => [c.name, c.label || c.name]));
+        const time = table.columns.indexOf('insamlad'); const { parseValue } = D.require('data/types');
+        const rows = table.rows.map((r) => r.map((v, i) => (i === time ? parseValue(v, 'datetime', { zone: 'UTC' }) : v)));
+        preview.setData({ columns: table.columns.map((c) => ({ key: c, label: names.get(c) || c })), rowCount: rows.length, rowProvider: async (start, count) => rows.slice(start, start + count) });
       });
       const ok = await ui.dialog.open({
         title: t('field.receive.title', { device }), help: 'insamling#på-datorn', body, size: 'lg',
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.rows.length + updates.length + conflicts.length) }), variant: 'primary', value: true, primary: true, 'data-field-receive-add': '' }],
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.touched) }), variant: 'primary', value: true, primary: true, 'data-field-receive-add': '' }],
       });
       if (ok !== true) { if (options.later) options.later(); return null; }
       const res = await collect.apply(result, { name: name.value.trim() });

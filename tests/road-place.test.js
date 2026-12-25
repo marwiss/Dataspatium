@@ -17,7 +17,7 @@
 
   /** Two straight lines side by side, 100 m east from x = 10: Storgatan at y = 20 from the station 1/000 with a profile, Gångvägen at y = 28 from 0/200 without. */
   function road() {
-    const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc' });
+    const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc', units: (/** @type {any} */ add) => [add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)')},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)')},-1)`)}),.LINEARVELOCITYUNIT.,$)`)] });
     const segment = (/** @type {string} */ params) => m.add(`IFCALIGNMENTSEGMENT('${m.G()}',$,$,$,$,$,$,#${m.add(params)})`);
     const nest = (/** @type {number} */ whole, /** @type {number[]} */ parts) => m.add(`IFCRELNESTS('${m.G()}',$,$,$,#${whole},${m.list(parts)})`);
     const positions = (/** @type {number} */ by, /** @type {number} */ what) => m.add(`IFCRELPOSITIONS('${m.G()}',$,$,$,#${by},(#${what}))`);

@@ -47,7 +47,7 @@
         rows.length ? h('table', { class: 'dm-columns-table' },
           h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('schedule4d.col.namn') }), ['total', 'free'].map((k) => h('th', Object.assign({ scope: 'col', title: t('schedulepath.' + k + '.tip'), text: t('schedulepath.' + k) }, num))), h('th', { scope: 'col', text: t('schedulepath.latest') }))),
           h('tbody', null, rows.slice(0, MOST).map(({ task, x }) => h('tr', { 'data-schedule-path-task': String(task.id), 'data-total': String(x.total), 'data-free': String(x.free) },
-            h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(task.id), text: [task.identification, task.name || '#' + task.id].filter(Boolean).join(' ') })),
+            h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(task.id), text: schedule.labelOf(task) })),
             h('td', Object.assign({ text: x.critical ? t('schedule4d.critical') : n(x.total) }, num)), h('td', Object.assign({ text: n(x.free) }, num)), h('td', { text: schedule.textOf(x.finish) }))))) : null,
         rows.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: n(rows.length - MOST) }) }) : null, error);
       }

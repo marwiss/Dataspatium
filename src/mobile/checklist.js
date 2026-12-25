@@ -96,7 +96,7 @@
           none.hidden = hits.length > 0;
           replace(list, hits.slice(0, SHOWN).map((e) => {
             const n = this.questions(e).length; const done = this.answered(e);
-            const item = app.item(icons.icon(n && done === n ? 'circle-check' : 'square-check', 20), e.name, [e.typ, e.storey, n ? t('sitecheck.m.done', { done: i18n.formatNumber(done), n: i18n.formatNumber(n) }) : ''].filter(Boolean).join(' · '), () => this.open(e));
+            const item = app.item(icons.icon(n && done === n ? 'circle-check' : 'square', 20), e.name, [e.typ, e.storey, n ? t('sitecheck.m.done', { done: i18n.formatNumber(done), n: i18n.formatNumber(n) }) : ''].filter(Boolean).join(' · '), () => this.open(e));
             item.setAttribute('data-site-element', e.guid);
             return item;
           }));

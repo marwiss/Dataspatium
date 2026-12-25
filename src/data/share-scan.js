@@ -610,7 +610,7 @@
       const list = await metaValue(engine, 'rules');
       if (Array.isArray(list)) await setMeta(engine, 'rules', list.filter((rule) => ![rule.column, rule.column2].concat(rule.columns || []).some((c) => changed.includes(c))));
       const field = await metaValue(engine, 'field');
-      if (field && field.imports) await setMeta(engine, 'field', Object.assign({}, field, { imports: [] }));
+      if (field && (field.imports || field.changes)) await setMeta(engine, 'field', Object.assign({}, field, { imports: [], changes: Object.fromEntries(Object.entries(field.changes || {}).map(([k, v]) => [k, Object.assign({}, v, { device: '' })])) }));
     }
 
     /** A dataset's name as the review lets it leave: in file names, in lists and on pages. @param {any} ds @param {any} [tr] @returns {Promise<string>} */

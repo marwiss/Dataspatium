@@ -22,7 +22,7 @@
       let turn = 0;
       const n = (v) => i18n.formatNumber(v);
       const tasks = () => (o.model() ? schedule.rowsOf(o.model(), o.schedule()) : []);
-      const label = (k) => [k.identification, k.name].filter(Boolean).join(' ') || '#' + k.id;
+      const label = schedule.labelOf;
       /** What the rules take now. The elements are read once, and again when a rule asks for a property not read. */
       async function count() {
         const my = ++turn;

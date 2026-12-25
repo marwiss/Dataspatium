@@ -561,7 +561,8 @@
     assert.equal(album.meta.name, t('field.images.name', { name: 'Tillbaka på datorn' }));
     const shot = (await rowsOf(res.imagesId, 'fil, lon, lat, datum, kamera, bredd, hojd'))[0];
     assert.equal(shot[0], 'rad_a-1.jpg'); assert.equal(shot[1], 20.263); assert.equal(shot[2], 63.8258); assert.equal(shot[4], 'Fältmobil'); assert.equal(shot[5], 1000); assert.equal(shot[6], 800);
-    assert.ok(String(shot[3]).startsWith('2026-06-01'), 'the time of the row');
+    assert.ok(/^2026-06-01 \d{2}:\d{2}(:\d{2})?$/.test(String(shot[3])), 'the time of the row, as the table has it: ' + shot[3]);
+    assert.equal((await datasets.columns(res.imagesId)).find((/** @type {any} */ c) => c.name === 'datum').label, t('field.photo.utc'), 'and which clock it stands in');
     assert.ok(leaflet.mapDefault(await datasets.columns(res.imagesId)), 'the collection has positions too');
     const files = D.require('data/dataset-files');
     assert.ok(await files.read(res.imagesId, 'rad_a-1.jpg', 'thumb'), 'with a thumbnail');
@@ -637,6 +638,7 @@
       // The counts follow the saved row a moment later.
       await waitFor(() => app.field.rows[0].revision === 1 && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'kept as a revision');
       assert.deepEqual([app.field.rows[0].id, app.field.counts.get(form.id).unsent], [form.prefilled[0].id, 1]);
+      const was = () => app.field.rows[0].was.map((/** @type {any} */ w) => w.values.antal); assert.deepEqual(was(), [3], 'what the computer had goes along (P-2595)');
       // Sent, then changed again: no longer locked, a new revision that waits.
       await app.field.markSent(form.id, [app.field.rows[0].id]);
       app.go('field'); assert.equal(clear(), t('field.clear', { n: 1 }), 'the sent row can be cleared');
@@ -646,7 +648,7 @@
       press(root, t('common.save'));
       // The counts follow a moment later here too (LD-128, LD-135).
       await waitFor(() => app.field.rows[0].revision === 2 && !app.field.rows[0].sentAt && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'changed after it was sent');
-      assert.equal(app.field.counts.get(form.id).unsent, 1);
+      assert.equal(app.field.counts.get(form.id).unsent, 1); assert.deepEqual(was(), [3, 7], 'and what it has been told since');
       // The same form again does not bring the row back twice.
       await app.field.open(bundle);
       assert.equal(app.field.rows.length, 1);
@@ -719,6 +721,105 @@
     return 'ok';
   }, 45000);
 
+  test('field: a value changed on the computer after the form was sent is not written over: it waits for a choice, and what only one of them changed is kept (P-2595)', async (assert) => {
+    const meta = await inventory('Ändrad på datorn');
+    try {
+      const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true })); const pre = pack.form.prefilled[0];
+      let was = [fieldForm.saidBy(pre)]; let minute = 0;
+      /** The phone's row as mobile/field keeps and sends it. */
+      const say = (/** @type {number} */ revision, /** @type {any} */ values, /** @type {any} */ more = {}) => Object.assign({ id: pre.id, createdAt: '2026-06-02T10:00:00.000Z', updatedAt: `2026-06-02T11:${10 + minute++}:00.000Z`, values: Object.assign({}, pre.values, values), position: pre.position, photos: [], warnings: [], prefilled: true, revision, was }, more);
+      const planOf = async (/** @type {any} */ r) => collect.plan(await fieldForm.readPackage((await fieldForm.packRows(pack.form, [r], async () => null, { device: 'Mobil A' })).blob));
+      const sent = (/** @type {any} */ r) => { was = fieldForm.remember(was, fieldForm.saidBy(r, fieldForm.stampOf(r))); };
+      const onComputer = async (/** @type {string} */ set) => { const h = await datasets.ensureOpen(meta.id); await h.engine.run('update data set ' + set); };
+      const now = async () => (await rowsOf(meta.id, 'antal, plats, anteckning'))[0]; const waiting = async () => ((await datasets.ensureOpen(meta.id)).meta.field.conflicts || []).map((/** @type {any} */ c) => c.values);
+      // The computer changes the count and the place, the phone the count and the note.
+      await onComputer("antal = 11, plats = 'Ny plats'"); let r = say(1, { antal: 7, anteckning: 'Besiktad' });
+      let plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.touched, plan.duplicates], [1, 1, 1, 0], 'one row, partly taken in and partly waiting');
+      const res = await collect.apply(plan); sent(r); assert.equal(res.conflicts, 1);
+      assert.deepEqual(await now(), [11, 'Ny plats', 'Besiktad'], 'the newer count and the place stay, the note comes'); assert.deepEqual(await waiting(), [{ antal: 7 }]);
+      const [shown] = await collect.conflictsOf(meta.id); assert.deepEqual(shown.values.map((/** @type {any} */ v) => [v.label, v.phone, v.table]), [['antal', 7, 11]]);
+      plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.duplicates], [0, 0, 1], 'the same sending again is a copy');
+      // Another value changed on the phone leaves the count waiting; the count changed again is the one that waits.
+      r = say(2, { antal: 7, anteckning: 'Klar' }); await collect.apply(await planOf(r)); sent(r); assert.deepEqual([await now(), await waiting()], [[11, 'Ny plats', 'Klar'], [{ antal: 7 }]]);
+      r = say(3, { antal: 8, anteckning: 'Klar' }); await collect.apply(await planOf(r)); sent(r); assert.deepEqual([(await now())[0], await waiting()], [11, [{ antal: 8 }]]);
+      assert.ok(await collect.settle(meta.id, { id: pre.id, device: 'Mobil A' }, true)); assert.deepEqual([await now(), await waiting()], [[8, 'Ny plats', 'Klar'], []], 'the choice writes the count alone');
+      // The computer has what the phone last said: its next change is written without a question, and clears nothing else.
+      r = say(4, { antal: 9, anteckning: 'Klar' }); plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length], [1, 0]); await collect.apply(plan); assert.deepEqual(await now(), [9, 'Ny plats', 'Klar']);
+      // One that came without the phone hearing of it (the connection was lost after it) is known by the computer: the next change is no conflict.
+      const own = fieldForm.remember(was, fieldForm.saidBy(r, fieldForm.stampOf(r))); plan = await planOf(say(5, { antal: 10, anteckning: 'Klar' }, { was: own })); assert.deepEqual([plan.updates.length, plan.conflicts.length], [1, 0], 'nobody else has touched the count');
+      // The same new value on both sides is no conflict either, whatever the phone remembers.
+      await onComputer('antal = 10'); plan = await planOf(say(5, { antal: 10, anteckning: 'Klar' })); assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.duplicates], [0, 0, 1], 'the same count already');
+      // A sending that never came is not taken for one the computer has: its value is still the phone's change. Revision 4 was not noted as sent here.
+      sent(say(5, { antal: 12, anteckning: 'Klar' })); await onComputer('antal = 13'); r = say(6, { antal: 12, anteckning: 'Klar' });
+      plan = await planOf(r); assert.deepEqual([plan.updates.length, plan.conflicts.length], [0, 1]); await collect.apply(plan); assert.deepEqual([(await now())[0], await waiting()], [13, [{ antal: 12 }]]);
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
+  }, 60000);
+
+  test('field: what is sent from a phone holds no earlier value, no row the form brought and no key, by every way out of the phone (P-2595)', async (assert) => {
+    const meta = await inventory('Vägar ut ur telefonen'); const root = mount(); let app = null; let form = /** @type {any} */ (null); const secret = 'Hemlig plats Ö'; const share = Object.getOwnPropertyDescriptor(navigator, 'share'); const can = Object.getOwnPropertyDescriptor(navigator, 'canShare'); const handoff = D.require('platform/storage/handoff'); const put = handoff.put;
+    try {
+      const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true, position: 'off', photo: 'off' })); form = pack.form; assert.ok(form.key.length === 64 && JSON.stringify(form).includes(secret), 'the form has the rows and the key');
+      app = await phone(root); await app.field.open(await deliver(app, form));
+      app.field.openRow(app.field.rows[0]); await waitFor(() => input(root, 'plats'), 2000, 'the row form'); type(root, 'plats', 'Borttagen'); press(root, t('common.save')); await waitFor(() => app.field.rows[0].revision === 1, 5000, 'the place taken away');
+      assert.ok(JSON.stringify(app.field.rows[0].was).includes(secret), 'the phone alone remembers it');
+      const clean = async (/** @type {string} */ way, /** @type {any} */ blob) => {
+        const bytes = new Uint8Array(await blob.arrayBuffer()); const read = await fieldForm.readPackage(bytes); const text = Object.entries(await D.require('platform/storage/zip').readZip(bytes)).map(([name, x]) => name + new TextDecoder().decode(x)).join('\n');
+        assert.ok(read.manifest.rows.length === 1 && read.manifest.rows[0].was.length && text.includes('Borttagen'), way + ': the row and its seals'); assert.ok(!text.includes(secret) && !text.includes(form.key) && !read.manifest.form.prefilled, way + ': nothing of before'); return read;
+      };
+      // To the computer and through the queue.
+      const built = await app.field.queued(form, false).build(); const read = await clean('Enheter', built.items[0].data); assert.ok(!JSON.stringify(built.items[0].rows).includes(secret), 'nor in what is said beside it');
+      assert.equal(app.field.rows[0].was.length, 2, 'what is on its way is remembered at once'); const plan = await collect.plan(read); assert.deepEqual([plan.updates.length, plan.conflicts.length], [1, 0], 'and the computer can still tell');
+      // To the app on the same device.
+      const kept = /** @type {any[]} */ ([]); handoff.put = async (/** @type {any} */ _box, /** @type {any} */ data) => { kept.push(data); }; await app.field.toLocalApp(); await clean('till appen här', kept[0]);
+      // As a file through the system's share sheet.
+      const files = /** @type {any[]} */ ([]); Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true }); Object.defineProperty(navigator, 'share', { configurable: true, value: async (/** @type {any} */ x) => { files.push(...x.files); } });
+      await app.field.shareFile(); await clean('dela', files[0]);
+    } finally {
+      handoff.put = put; for (const [k, was] of /** @type {any[]} */ ([['share', share], ['canShare', can]])) { if (was) Object.defineProperty(navigator, k, was); else delete (/** @type {any} */ (navigator))[k]; }
+      if (app) await cleanPhone(app, form); root.remove(); await datasets.remove(meta.id).catch(() => {});
+    }
+  }, 60000);
+
+  test('review: a table filled in on phones leaves with none of the values that wait for a choice, whichever way it goes (P-2595)', async (assert) => {
+    const meta = await inventory('Vägar ut ur datorn');
+    try {
+      await D.ensure(['share', 'dela', 'export', 'import']); const scan = D.require('data/share-scan'); const secret = 'Anna Hemlig'; const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true })); const pre = pack.form.prefilled[0];
+      const h = await datasets.ensureOpen(meta.id); await h.engine.run("update data set anteckning = 'Anna Andersson'");
+      const row = { id: pre.id, updatedAt: '2026-06-02T11:00:00.000Z', values: Object.assign({}, pre.values, { anteckning: secret }), position: pre.position, photos: [], warnings: [], prefilled: true, revision: 1, was: [fieldForm.saidBy(pre)] };
+      await collect.apply(await collect.plan(await fieldForm.readPackage((await fieldForm.packRows(pack.form, [row], async () => null, { device: 'Provmobil 7' })).blob)));
+      // The form's choices of a column can be names too.
+      const field = h.meta.field; field.form.fields.find((/** @type {any} */ f) => f.name === 'anteckning').options = [{ value: secret, label: secret }]; await collect.save(meta.id, field.form);
+      const raw = new TextDecoder().decode(await datasets.exportBytes(meta.id)); assert.ok(raw.includes(secret) && raw.includes(field.key), 'at home they are there');
+      const drop = { drop: ['anteckning'] }; const ds = await datasets.get(meta.id); const zip = D.require('platform/storage/zip'); const workspace = D.require('data/workspace');
+      const holds = (/** @type {any} */ bytes) => { const text = new TextDecoder().decode(bytes); assert.ok(text.startsWith('SQLite format 3'), 'a file to look in'); return [secret, 'Anna Andersson', field.key, '2026-06-02T11:00'].filter((x) => text.includes(x)); };
+      const inBundle = async (/** @type {any} */ tr) => { const made = await workspace.bundle(Object.assign({ datasetIds: [meta.id], name: 'Prov' }, tr ? { transform: { [meta.id]: tr } } : {})); const entries = await zip.readZip(made.blob || made); const path = Object.keys(entries).find((p) => /\.sqlite$/.test(p)); return entries[/** @type {string} */ (path)]; };
+      const file = async (/** @type {any} */ out) => new Uint8Array(await out.blob.arrayBuffer());
+      const ways = /** @type {Record<string, () => Promise<any>>} */ ({
+        'the reviewed copy (a place, a page)': () => scan.copy(meta.id, drop), 'a package, and Enheter': () => inBundle(drop), 'a container and the share sheet': async () => file(await scan.exportCopy(ds, 'sqlite', drop)),
+        'a server, by its own review': async () => { const asked = /** @type {string[]} */ ([]); const ctx = { ui: { dialog: { open: async (/** @type {any} */ o) => { document.body.append(o.body); for (const sel of o.body.querySelectorAll('[data-review-column="anteckning"]')) { sel.value = 'drop'; sel.dispatchEvent(new Event('change')); asked.push(sel.value); } o.body.remove(); return true; } }, toast: { show() {} } }, shell: { log() {} }, services: { exporter: D.require('io/export') }, store: { get: () => ({ datasets: [ds] }) } }; const out = await D.require('ui/share/cde-send').fileOf(ctx, ds, { what: 'dataset', format: 'sqlite' }); assert.deepEqual(asked, ['drop'], 'the review asked about the notes'); return new Uint8Array(await out.arrayBuffer()); },
+      });
+      for (const [way, make] of Object.entries(ways)) assert.deepEqual(holds(await make()), [], way);
+      // Without a choice in the review the form keeps its own choices, but nothing that waits goes along.
+      const untouched = /** @type {Record<string, () => Promise<any>>} */ ({ 'copy': () => scan.copy(meta.id), 'package': () => inBundle(null), 'Exportera': async () => file(await D.require('io/export').exportDataset(meta.id, 'sqlite')) });
+      for (const [way, make] of Object.entries(untouched)) { const temp = await datasets.importBytes(new Uint8Array(await make()), { name: 'Kopia' }, { quiet: true }); try { const f = temp.field; assert.ok(f.form && !f.conflicts && !f.received && !f.key, `${way}: ${Object.keys(f)}`); } finally { await datasets.remove(temp.id, { quiet: true }); } }
+      assert.equal((await collect.conflictsOf(meta.id)).length, 1, 'the table itself keeps what waits');
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
+  }, 60000);
+
+  test('field: a photo and a place the table got elsewhere stay when the phone\'s row comes back (P-2595)', async (assert) => {
+    const meta = await inventory('Foto och plats');
+    try {
+      const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true, photo: 'optional', position: 'optional' })); const pre = pack.form.prefilled[0]; const p = fieldForm.positionNames(pack.form);
+      const h = await datasets.ensureOpen(meta.id); await h.engine.run(`update data set foto = 'annan.jpg', "${p.lat}" = 59.5, "${p.lon}" = 18.5`);
+      const send = async (/** @type {number} */ revision, /** @type {any} */ more) => { const r = Object.assign({ id: pre.id, updatedAt: `2026-06-02T11:0${revision}:00.000Z`, values: Object.assign({}, pre.values, { antal: 7 + revision }), position: pre.position, photos: [], warnings: [], prefilled: true, revision, was: [fieldForm.saidBy(pre)] }, more);
+        const plan = await collect.plan(await fieldForm.readPackage((await fieldForm.packRows(pack.form, [r], async () => new Uint8Array([1]), { device: 'Mobil A' })).blob)); return plan; };
+      const of = (/** @type {any} */ plan) => plan.updates[0].write;
+      assert.deepEqual(of(await send(1, {})), { antal: 8 }, 'neither photo nor place is touched');
+      assert.deepEqual(of(await send(2, { photos: [{ name: 'min.jpg', size: 1 }] })), { antal: 9, foto: 'annan.jpg; min.jpg' }, 'the phone\'s photo beside the other');
+      const moved = await send(3, { position: { lat: 60, lon: 17, accuracy: 4 } }); assert.deepEqual([moved.conflicts.length, moved.conflicts[0].values], [1, { [p.lat]: 60, [p.lon]: 17 }], 'a place both moved waits for a choice');
+    } finally { await datasets.remove(meta.id).catch(() => {}); }
+  }, 45000);
+
   test('ui: conflicts between phones are listed in Insamling i fält with a choice per row (IB-17)', async (assert) => {
     const meta = await inventory('Krockar i vyn');
     const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
@@ -733,11 +834,35 @@
       /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-left [data-source="mobile"]'), 3000, 'the source Mobilen')).click();
       /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('field.source')), 3000, 'the tab')).click();
       const item = await waitFor(() => root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict');
-      assert.ok(item.textContent.includes('Mobil B') && item.textContent.includes('antal = 5'), item.textContent);
+      const said = item.textContent; const each = t('field.conflicts.value', { label: 'antal', phone: '5', table: '7' });
+      assert.ok(said.includes('Mobil B') && said.includes('Hemlig plats Ö') && said.includes(each) && !said.includes(pre.id) && !said.includes('datum'), 'the row and the values that differ, in plain words (P-2608): ' + said);
+      const [first] = await collect.conflictsOf(meta.id); assert.deepEqual([first.row, first.name, first.values.length], [1, 'Hemlig plats Ö', 1]);
+      // The deliveries say what they brought: a changed row is no new one, and a conflict is said.
+      const shown = root.querySelector('.dm-right').textContent;
+      assert.ok(shown.includes(t('field.imports.updated', { n: '1' })) && shown.includes(t('field.imports.conflicts', { n: '1' })) && !shown.includes(t('field.imports.rows', { n: '0' })), shown);
       /** @type {HTMLElement} */ (item.querySelector('[data-field-conflict-take] button')).click();
       await waitFor(() => !root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict settled');
     });
     assert.equal((await rowsOf(meta.id, 'antal'))[0][0], 5, 'the phone\'s value taken');
+    return 'ok';
+  }, 45000);
+
+  test('field: the time a row was collected says that it stands in UTC, and comes back to the phone as the same instant (P-2604)', async (assert) => {
+    const meta = await inventory('Tid i fält'); const label = t('field.collected.utc');
+    const form = await collect.compile(meta.id, await collect.formFor(meta.id));
+    const pack = await fieldForm.readPackage((await packageOf(form, [{ id: 'rad_tid', values: { plats: 'Umeå', antal: 2 } }])).blob);
+    pack.manifest.rows[0].createdAt = '2026-06-01T22:30:00.000Z';
+    await collect.apply(await collect.plan(pack));
+    const col = async () => (await datasets.columns(meta.id)).find((/** @type {any} */ c) => c.name === 'insamlad');
+    assert.equal((await col()).label, label);
+    assert.deepEqual(await rowsOf(meta.id, 'insamlad, falt_id').then((rows) => rows.find((/** @type {any[]} */ r) => r[1] === 'rad_tid')), ['2026-06-01 22:30:00', 'rad_tid'], 'kept in UTC');
+    const again = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    assert.equal(again.form.prefilled.find((/** @type {any} */ r) => r.id === 'rad_tid').createdAt, '2026-06-01T22:30:00Z', 'the instant, not the UTC clock as the phone\'s own');
+    // A table from before gets the label with its next delivery; one the person wrote stays.
+    const handle = await datasets.ensureOpen(meta.id); const setLabel = (/** @type {string} */ x) => datasets.writeColumns(handle, handle.columns.map((/** @type {any} */ c) => (c.name === 'insamlad' ? Object.assign({}, c, { label: x }) : c)));
+    const next = async (/** @type {string} */ id) => collect.apply(await collect.plan(await fieldForm.readPackage((await packageOf(form, [{ id, values: { plats: 'Umeå', antal: 2 } }])).blob)));
+    await setLabel('insamlad'); await next('rad_b'); assert.equal((await col()).label, label);
+    await setLabel('När'); await next('rad_c'); assert.equal((await col()).label, 'När');
     return 'ok';
   }, 45000);
 

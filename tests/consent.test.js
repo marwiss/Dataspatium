@@ -307,6 +307,7 @@
       const row = /** @type {any} */ (Array.from(card.querySelectorAll('dm-select')).find((s) => s.getAttribute('label') === D.t('consent.purpose.python')));
       assert.ok(row, 'a row for the new purpose');
       assert.deepEqual(row.options.map((o) => o.value), ['ask', 'denied'], 'it asks per host or is denied, never allowed for every host');
+      assert.ok(card.textContent.includes(D.t('consent.hosts.hint')) && D.t('consent.hosts.hint').includes('Geodataportalen'), 'and says that services out of a catalogue are kept there too (G821)');
       assert.equal(row.options[0].label, D.t('consent.state.perhost'));
       const listed = Array.from(card.querySelectorAll('[data-consent-host]')).map((el) => el.getAttribute('data-consent-host'));
       assert.ok(listed.includes('python data.example.invalid') && listed.includes('url pic.example.invalid'), 'the kept hosts are listed: ' + listed.join(', '));

@@ -401,7 +401,7 @@
           let body;
           if (!s.plan) body = s.error ? h('p', { class: 'dm-error dm-small', 'data-photo-error': '', text: s.error }) : h('dm-progress', { indeterminate: true, label: t('photo.plan.drawing') });
           else {
-            const fig = h('div', { class: 'dm-photo-plan', tabindex: '0', role: 'application', 'aria-label': t('photo.plan.aria'), title: t('photo.plan.hint'), 'data-photo-plan': '', style: { aspectRatio: `${s.plan.width} / ${s.plan.height}` } }, refs.planImg = h('img', { src: s.plan.url, alt: '' }), refs.planSharp = h('img', { alt: '', hidden: true, 'data-photo-sharp': '' }));
+            const fig = h('div', { class: 'dm-photo-plan', tabindex: '0', role: 'application', 'aria-label': t('photo.plan.aria'), title: t('photo.plan.hint'), 'data-photo-plan': '', style: { aspectRatio: `${s.plan.width} / ${s.plan.height}` } }, refs.planImg = h('img', { src: s.plan.url, alt: '' }), refs.planSharp = h('img', { alt: '', hidden: true, 'data-photo-sharp': '' })); refs.fig = fig;
             const layer = svg('svg', { viewBox: `0 0 ${s.plan.width} ${s.plan.height}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
             const px = (x, y) => { const uv = camera.toPlan(s.plan, x, y); return [uv[0] * s.plan.width, uv[1] * s.plan.height]; };
             for (const r of s.rooms) {
@@ -482,6 +482,7 @@
         const zoom = (by, at) => { if (s.plan) setWindow(photoWindow.zoomed(s.plan, s.win, by, at)); };
         function drawTools() {
           if (!refs.tools) return;
+          if (refs.fig) refs.fig.title = t(s.tool === 'place' ? 'photo.plan.hint' : 'photo.tool.' + s.tool + '.hint');
           const tool = (id, icon) => ui.button({ label: t('photo.tool.' + id), icon, size: 'sm', pressed: String(s.tool === id), title: t('photo.tool.' + id + '.hint'), 'data-photo-tool': id, onClick: () => { s.tool = id; drawTools(); } });
           const look = (id, icon, go) => ui.button({ label: t('photo.plan.' + id), icon, size: 'sm', variant: 'ghost', 'icon-only': true, title: t('photo.plan.' + id + '.hint'), 'data-photo-zoom': id, onClick: go });
           replace(refs.tools, tool('place', 'map-pin'), tool('aim', 'rotate-cw'), tool('pan', 'move'), look('out', 'minus', () => zoom(1 / photoWindow.ZOOM)), look('in', 'plus', () => zoom(photoWindow.ZOOM)), look('whole', 'scan-line', () => setWindow(null)));

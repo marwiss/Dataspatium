@@ -35,7 +35,7 @@
       const el = h('div', { class: 'dm-stack-xs', 'data-resload': '' });
       let turn = 0; let drawing = 0; let drawn = /** @type {any} */ (null);
       const finalize = () => { if (drawn) drawn.finalize(); drawn = null; };
-      const nameOf = (k) => [k.identification, k.name].filter(Boolean).join(' ') || '#' + k.id;
+      const nameOf = schedule.labelOf;
       const namesOf = (list) => list.slice(0, NAMES).map(nameOf).join(', ') + (list.length > NAMES ? ' …' : '');
       async function load() {
         const my = ++turn; s.loading = true; s.error = ''; render();

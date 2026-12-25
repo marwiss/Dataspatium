@@ -280,15 +280,8 @@
             onLeft: () => renderList(),
             // The view has another set of parts (the window is wider or narrower).
             onParts: () => redrawTabs(),
-            // A collection with places can also be seen on a map, and go back to its own view from there, where the tier holds the map.
+            // A collection with places can also be seen on a map, where the tier holds the map; its own view is a tab beside it.
             onMap: tier.shows('view:map') ? () => { viewId = 'map'; const d = current(); if (d) renderMain(d); } : null,
-            // Asked when the map draws, so that it follows the dataset shown (the view is kept from one dataset to the next); a kind
-            // whose own view is the map (a raster) has nothing to go back to.
-            get onOwnView() {
-              const d = current();
-              const own = d ? kinds.ownView(d) : null;
-              return viewId === 'map' && own && own !== 'map' ? () => { viewId = own; const now = current(); if (now) renderMain(now); } : null;
-            },
           });
           kindViewFor = viewId;
           // A view without a section of its own in the object panel takes away the last view's; the others draw theirs (onLeft).

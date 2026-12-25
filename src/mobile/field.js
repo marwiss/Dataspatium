@@ -258,7 +258,7 @@
         async seed() {
           const stamp = String(this.form.compiledAt || '');
           if (!(this.form.prefilled || []).length || (await idb.getSetting(seedKey(this.form.id), '')) === stamp) return;
-          for (const p of await this.unseeded(this.form, this.rows)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0, base: Number(p.base) || 0 });
+          for (const p of await this.unseeded(this.form, this.rows)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0, base: Number(p.base) || 0, was: [fieldForm.saidBy(p)] });
           await saveRows(this.form.id, this.rows);
           await idb.setSetting(seedKey(this.form.id), stamp);
           await this.refresh();
@@ -316,7 +316,7 @@
             h('div', { class: 'dm-m-list' }, list.map((p) => {
               const n = done.get(p.guid) || 0;
               const sub = [p.kindLabel, p.who, p.due, n ? t('controlplan.m.rows', { n: i18n.formatNumber(n) }) : ''].filter(Boolean).join(' · ');
-              const item = this.app.item(icon(n ? 'circle-check' : 'square-check', 20), p.title, sub, () => this.begin(null, () => this.newRowFor(p.guid)));
+              const item = this.app.item(icon(n ? 'circle-check' : 'square', 20), p.title, sub, () => this.begin(null, () => this.newRowFor(p.guid)));
               item.setAttribute('data-kp-point', p.guid);
               return item;
             }))));
@@ -564,6 +564,8 @@
             if (e.timeFrom) { row.timeFrom = e.timeFrom; row.timeBefore = e.timeBefore || null; }
             // How many changes the computer had made to the row when it came: another phone's later change makes this one a conflict (IB-17).
             if (e.base) row.base = e.base;
+            // What the computer had, and has been told since: its own later change is then told from this phone's (P-2595).
+            if (was && was.was) row.was = was.was;
             if ((this.photo.active() || this.remark.active()) && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {
@@ -596,14 +598,23 @@
             // By chance and not by the clock: two forms packed in the same millisecond go in one sending, which tells them apart by id.
             out.push({ id: fieldForm.newId('fb'), name: pack.name, type: 'application/zip', data: pack.blob, kind: 'field', rows: parts[i].map((r) => ({ id: r.id, updatedAt: r.updatedAt, revision: Number(r.revision) || 0 })) });
           }
+          await this.noted(form.id, rows);
           return out;
+        }
+        /** Rows on their way remember what they said, before anybody knows whether they came: the computer tells which of them it has (P-2595). @param {string} formId @param {any[]} sent */
+        async noted(formId, sent) {
+          const went = new Map(sent.filter((r) => fieldForm.stampOf(r)).map((r) => [r.id, fieldForm.saidBy(r, fieldForm.stampOf(r))])); if (!went.size) return;
+          const rows = await loadRows(formId); keeperOf(formId).seen(rows, true);
+          for (const r of rows) if (went.has(r.id)) r.was = fieldForm.remember(r.was, went.get(r.id));
+          await saveRows(formId, rows);
+          if (this.form && this.form.id === formId) this.rows = rows;
         }
         /** @param {string} formId @param {Array<string|{id: string, updatedAt?: string, revision: number}>} packed the rows as they went, or their ids: one changed since is still to be sent, as a change of what went */
         async markSent(formId, packed) {
           const went = new Map(packed.map((r) => (typeof r === 'string' ? [r, null] : [r.id, r])));
           const now = new Date().toISOString();
           const rows = await loadRows(formId); keeperOf(formId).seen(rows, true);
-          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
+          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; if (!p && fieldForm.stampOf(r)) r.was = fieldForm.remember(r.was, fieldForm.saidBy(r, fieldForm.stampOf(r))); if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
           await saveRows(formId, rows);
           if (this.form && this.form.id === formId) this.rows = rows;
           await this.refresh();

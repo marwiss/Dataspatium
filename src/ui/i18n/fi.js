@@ -4573,7 +4573,6 @@
     'field.rules.none': 'Aineistossa ei ole sääntöjä, jotka puhelin voi tarkistaa.',
     'field.rules.left': 'Nämä tarkistetaan täällä tietokoneella, kun rivit saapuvat:',
     'field.imports': 'Toimitukset',
-    'field.imports.row': '{when}, {device}: {n} riviä, {photos} kuvaa',
     'field.open.table': 'Näytä aineisto',
     'field.open.table.hint': 'Avaa sen Muokkaa-tilassa, karttana jos riveillä on sijainti',
     'field.open.images': 'Näytä kuvat',

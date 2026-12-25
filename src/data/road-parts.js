@@ -22,22 +22,27 @@
     const tidy = (/** @type {number} */ v, digits = 12) => Number(v.toPrecision(digits));
     /** Whether the set is for a class and kind. @param {string} cls @param {string} [kind] */
     const takes = (cls, kind) => cls === 'IfcRoad' || (cls === 'IfcRoadPart' && KINDS.includes(String(kind || '').toUpperCase()));
-    /** A part's own facts as they are shown. @param {any} part @returns {Record<string, string>} */
-    const shownOf = (part) => Object.fromEntries(FIELDS.map((f) => { const v = part && part.design ? part.design[f.name] : null; return [f.name, v === null || v === undefined ? '' : f.by && !f.whole ? String(tidy(Number(v) / f.by, 6)) : String(v)]; }));
     /**
-     * What is typed as the values of a step. @param {Record<string, any>} typed @param {Record<string, string>} [before] shownOf's of the part: only what differs is written @param {number} [speedUnit] the metres a second of the file's unit of speed, in which the core takes it
+     * The facts as they are shown where one of the file's unit of speed is `speedUnit` metres a second: with null the file names no unit, and
+     * the speed is the number as it stands. @param {number|null} [speedUnit]
+     */
+    const fieldsFor = (speedUnit) => (speedUnit === null ? FIELDS.map((f) => (f.name === 'DesignSpeed' ? Object.assign({}, f, { by: 1, unit: '' }) : f)) : FIELDS);
+    /** A part's own facts as they are shown. @param {any} part @returns {Record<string, string>} */
+    const shownOf = (part) => Object.fromEntries(fieldsFor(part ? part.speedUnit : undefined).map((f) => { const v = part && part.design ? part.design[f.name] : null; return [f.name, v === null || v === undefined ? '' : f.by && !f.whole ? String(tidy(Number(v) / f.by, 6)) : String(v)]; }));
+    /**
+     * What is typed as the values of a step. @param {Record<string, any>} typed @param {Record<string, string>} [before] shownOf's of the part: only what differs is written @param {number|null} [speedUnit] the metres a second of the unit the part's speed is in, in which the core takes it; null when the file names none
      * @returns {{properties: Array<{name: string, value: number|string}>, gone: string[], bad: {name: string, why: 'number'|'over'|'whole'}|null}} `gone`: those that are to be taken away
      */
     function stepOf(typed, before = {}, speedUnit = 1) {
       const properties = []; const gone = [];
-      for (const f of FIELDS) {
+      for (const f of fieldsFor(speedUnit)) {
         const raw = String(typed[f.name] === undefined || typed[f.name] === null ? '' : typed[f.name]).trim(); const was = before[f.name] || ''; if (raw === was) continue;
         if (!raw) { gone.push(f.name); continue; }
         if (!f.by) { properties.push({ name: f.name, value: raw }); continue; }
         const v = Number(raw.replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(v)) return { properties: [], gone: [], bad: { name: f.name, why: 'number' } };
         if (!f.signed && !(v > 0)) return { properties: [], gone: [], bad: { name: f.name, why: 'over' } }; if (f.whole && !Number.isInteger(v)) return { properties: [], gone: [], bad: { name: f.name, why: 'whole' } };
         if (was && v === Number(was)) continue;
-        properties.push({ name: f.name, value: f.whole ? v : tidy(v * f.by / (f.name === 'DesignSpeed' ? speedUnit : 1)) });
+        properties.push({ name: f.name, value: f.whole ? v : tidy(v * f.by / (f.name === 'DesignSpeed' && speedUnit ? speedUnit : 1)) });
       }
       return { properties, gone, bad: null };
     }
@@ -61,6 +66,6 @@
       const asked = carrying.concat(all.filter((x) => x.cls === 'IfcRoad' && !under.has(x.id)));
       return { asked, parts: all, checks: Object.fromEntries([['V01', all.filter((x) => x.cls === 'IfcRoadPart' && (!x.kind || x.kind === 'NOTDEFINED')).map(named)]].concat(/** @type {any} */ (FIELDS.map((f) => [f.check, asked.filter((x) => !x.facts[f.name]).map(named)])))) };
     }
-    return { PSET, KINDS, CARRIES, FIELDS, CHECKS, takes, shownOf, stepOf, filledOf, missingOf };
+    return { PSET, KINDS, CARRIES, FIELDS, fieldsFor, CHECKS, takes, shownOf, stepOf, filledOf, missingOf };
   });
 })();

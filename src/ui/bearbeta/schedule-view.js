@@ -229,8 +229,7 @@
       /** The tasks to choose among: the schedule's, then those waiting in Ändringar, which are named by their ref also when a preview shows them. @param {number} [but] */
       const choice = (but) => {
         const waiting = new Map(pending('create_task').map((op) => [keyOf(op), op]));
-        const label = (x, id) => [x.identification, x.name || id].filter(Boolean).join(' ');
-        return tasks().filter((k) => k.id !== but && !waiting.has(keyOf(k))).slice(0, CHOICES).map((k) => ({ value: String(k.id), label: label(k, '#' + k.id) })).concat([...waiting.values()].map((op) => ({ value: op.ref, label: label(op, op.ref) })));
+        return tasks().filter((k) => k.id !== but && !waiting.has(keyOf(k))).slice(0, CHOICES).map((k) => ({ value: String(k.id), label: schedule.labelOf(k) })).concat([...waiting.values()].map((op) => ({ value: op.ref, label: [schedule.codeOf(op), op.name || op.ref].filter(Boolean).join(' ') })));
       };
       const refOf = (v) => (/^\d+$/.test(String(v)) ? Number(v) : v);
       /** The schedule a new task goes in: the one shown, the one waiting in Ändringar, or a new one. @param {string} name @returns {Promise<{to?: any, error?: any}>} */
@@ -477,7 +476,7 @@
       function rowOf(k, depth) {
         const from = k.start !== null ? k.start : k.finish; const to = k.finish !== null ? k.finish : k.start;
         const days = from === null ? t('schedule4d.nodays') : from === to ? schedule.textOf(from) : `${schedule.textOf(from)} – ${schedule.textOf(to)}`;
-        const name = k.name || k.identification || '#' + k.id;
+        const name = k.name || schedule.labelOf(k);
         const type = k.type ? t('model.phase.type.' + k.type) : '';
         const next = s.coming.get(k.id);
         const slack = s.path ? s.path.get(k.id) : null; const base = s.base ? s.base.get(k.id) : null; const was = base && base.start !== null && base.finish !== null ? base : null;

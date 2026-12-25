@@ -111,12 +111,13 @@
 
     /**
      * The model's roads and railways and their parts (IfcRoad, IfcRailway, IfcRoadPart, IfcRailwayPart …), each with its kind, the whole
-     * it is part of, the objects in it and its design speed in km/h, its own or the nearest whole's that has one (`speedFrom`, its id).
+     * it is part of, the objects in it and its design speed in km/h, its own or the nearest whole's that has one (`speedFrom`, its id);
+     * null too where the file does not say which unit the speed is in.
      * @param {Source} src @returns {Promise<Array<{id: number, guid: string, name: string, cls: string, kind: string, whole: number|null, elements: number[], speed: number|null, speedFrom: number|null}>>}
      */
     async function partsOf(src) {
       const { parts } = await ifcStep.details('roadparts', src.key, src.bytes); const byId = new Map(parts.map((/** @type {any} */ x) => [x.id, x]));
-      return parts.map((/** @type {any} */ x) => { let at = x; for (let n = 0; at && at.speed === null && n < 32; n++) at = byId.get(at.whole); return Object.assign({}, x, { speed: at ? at.speed * 3.6 : null, speedFrom: at ? at.id : null }); });
+      return parts.map((/** @type {any} */ x) => { let at = x; for (let n = 0; at && at.design.DesignSpeed === null && n < 32; n++) at = byId.get(at.whole); return Object.assign({}, x, { speed: at && at.speed !== null ? at.speed * 3.6 : null, speedFrom: at ? at.id : null }); });
     }
     /** The height of the model's ground at a place (IfcGeographicElement TERRAIN), null for a model without any. @param {Source} src @returns {Promise<((x: number, y: number) => number|null)|null>} */
     async function groundOf(src) { const bytes = await src.bytes(); const { terrains } = bytes ? await ifcStep.terrains(bytes) : { terrains: [] }; return terrains.length ? masses.groundOf(terrains) : null; }

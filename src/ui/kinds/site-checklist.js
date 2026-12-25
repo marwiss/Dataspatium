@@ -112,6 +112,8 @@
         const blob = await checklists.issuesFile(ds, rows);
         const importer = await D.ensure(['cde'], () => D.require('io/importers/bcf'));
         const meta = await importer.importFile(new File([blob], D.require('platform/files').safeName(name, 'bcfzip'), { type: 'application/zip' }), {}, name);
+        // Every new dataset is chosen by the app: the checklist, whose card this is, stays the one that is open.
+        ctx.store.set({ selectedId: ds.id });
         await checklists.markIssued(rows); await read();
         s.said = t('sitecheck.issues.done', { n: rows.length, name: meta.name });
         ctx.shell.log(s.said, 'ok');

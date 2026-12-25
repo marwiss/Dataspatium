@@ -194,12 +194,30 @@
         if (profile === kinds.PROFILES.table || profile.checks === 'table') { renderTable(ds); return; }
         // The model's cards belong to the tier BIM och GIS (platform/tier); below it the page says so and how to raise the tier.
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds) && !kinds.shown(ds)) { replace(slots.center, head(ds), tierUi.notice(ctx, 'kind:model', { empty: true })); hintRight(t('kontrollera.tier.right'), t('tier.hint')); return; }
+        if (profile === kinds.PROFILES.model && isCloud(ds)) { renderCloud(ds); return; }
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds)) { renderModel(ds); return; }
         if (kinds.isDxf(ds)) { replace(slots.center, head(ds), h('div', { class: 'dm-stack', 'data-kontrollera-drawing': '' }, drawingCard.create(ctx, ds).el, baseMapOf(ctx, ds))); hintRight(t('drawdiff.inspector')); return; }
         if (profile.checks === 'ids') { renderIds(ds); return; }
         if (profile.checks === 'kind') { renderKind(ds, profile); return; }
         replace(slots.center, head(ds), h('dm-empty-state', { icon: ICON, heading: t('kontrollera.none'), text: t('kontrollera.none.hint'), 'data-kontrollera-none': '' }));
         hintRight(t('kontrollera.none.hint'));
+      }
+
+      // ---- point clouds ---------------------------------------------------------------------------------------
+      /** Points alone: the checks of a building have nothing to try in them. @param {any} ds */
+      const isCloud = (ds) => !!(ds.model && ds.model.geometry === 'mesh' && !ds.model.splats && !(Number(ds.model.triangles) > 0) && (ds.model.points || ds.model.format === 'las' || ds.model.format === 'laz'));
+      /** A point cloud is tried against a model: the way to that check, where the model is chosen (G803). */
+      function renderCloud(ds) {
+        const models = store.get().datasets.filter((/** @type {any} */ d) => d.kind === 'model' && !d.trashed && d.model && d.model.geometry !== 'mesh' && !kinds.isDxf(d));
+        const parts = [h('h3', { text: t('cloudcheck.title') }), h('p', { class: 'dm-help dm-small', text: t('cloudcheck.from', { name: ds.name }) })];
+        if (!models.length) parts.push(h('p', { class: 'dm-warn dm-small', 'data-cloud-from-none': '', text: t('cloudcheck.from.none') }));
+        else {
+          const sel = /** @type {any} */ (h('dm-select', { label: t('cloudcheck.from.model'), 'data-cloud-from-model': '' }));
+          sel.options = models.map((/** @type {any} */ m) => ({ value: m.id, label: m.name })); sel.value = models[0].id;
+          const go = () => { const id = sel.value || models[0].id; store.set({ openCheck: { datasetId: id, check: 'cloud', cloudId: ds.id } }); store.set({ selectedId: id }); };
+          parts.push(h('div', { class: 'dm-row-wrap' }, sel, ui.button({ label: t('cloudcheck.from.open'), icon: 'scan-line', variant: 'primary', title: t('cloudcheck.from.open.tip'), 'data-cloud-from-open': '', onClick: go })));
+        }
+        replace(slots.center, head(ds), h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'cloud-from' }, ...parts)); hintRight(t('cloudcheck.help'));
       }
 
       // ---- tables ---------------------------------------------------------------------------------------------

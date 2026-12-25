@@ -160,6 +160,8 @@
       assert.ok(!q('[data-costs5d] [data-op-field="currency"]'), 'asked for once');
       q('[data-costs5d-assign]').click();
       assert.ok(q('[data-op-form="assign"]') && !q('[data-op-form="item"]'), 'one form at a time');
+      assert.equal(q('[data-op-form="assign"] [data-op-field="quantity"]').getAttribute('label'), t('costs5d.assign.quantity'), 'a name is asked for (G816)'); const pane = q('[data-costs5d]'); const inner = Array.from(pane.children).reduce((sum, x) => sum + x.getBoundingClientRect().height, 0);
+      assert.ok(pane.getBoundingClientRect().height <= inner + 4 && q('[data-costs5d] .dm-model-strip-body').getBoundingClientRect().height <= q('[data-costs5d] .dm-model-strip-body').scrollHeight + 1, `no empty area under the form (G816): ${pane.getBoundingClientRect().height} for ${inner}`);
       // The item chosen has its elements lit in the view, but is no element itself (G337).
       q('[data-op-go]').click(); await waitFor(() => q('[data-op-form="assign"] [data-op-error]').textContent === t('costs5d.assign.none'), 5000, 'mark elements first'); assert.equal(root.querySelectorAll('[data-ai-changes] li').length, 4);
       q('[data-uncosted-open]').click(); (await waitFor(() => q('[data-uncosted-mark] button') || q('[data-uncosted-mark]'), 20000, 'the elements without a cost')).click();

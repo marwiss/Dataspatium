@@ -210,7 +210,9 @@
       const first = elements[0]; const code = D.require('data/deep-link').linkOf(ds, { element: first.guid });
       assert.ok(elementOfCode(code) === first.guid && elementOfCode(first.guid) === first.guid && elementOfCode('https://x/?element=kort') === null && elementOfCode('dataspatium-kp:x') === null, 'the QR label\'s element, by link or GlobalId');
       const site = app.field.site; assert.ok(site.find('v-17').guid === elements[1].guid && site.find(code).guid === first.guid && site.find('V-1') === null && site.find('https://exempel.se/V-17') === null, 'or by its own mark');
-      /** @type {any} */ (await waitFor(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 8000, 'the elements')).click();
+      await waitFor(() => phone.querySelector(`[data-site-element="${first.guid}"]`), 8000, 'the elements');
+      assert.equal(phone.querySelector(`[data-site-element="${first.guid}"] dm-icon`).getAttribute('name'), 'square', 'nothing answered is not ticked (G810)');
+      /** @type {any} */ (phone.querySelector(`[data-site-element="${first.guid}"]`)).click();
       const question = (name) => waitFor(() => Array.from(phone.querySelectorAll('[data-site-question]')).find((x) => x.getAttribute('data-site-question') === name), 5000, name);
       const press = async (name, result) => /** @type {any} */ ((await question(name)).querySelector(`[data-site-result="${result}"] button`)).click();
       await press('I lod?', 'ok');
@@ -240,11 +242,13 @@
       const again = await lists.results(ds.id);
       assert.ok(again.length === 3 && again.some((r) => r.resultat === 'ej_aktuellt') && !again.some((r) => r.resultat === 'ok'), JSON.stringify(again.map((r) => r.resultat)));
 
-      const card = cardMod.create(ctxOf(), ds); await card.refresh();
+      const chosen = []; const ctx = ctxOf(); ctx.store.set = (/** @type {any} */ x) => { if ('selectedId' in x) chosen.push(x.selectedId); };
+      const card = cardMod.create(ctx, ds); await card.refresh();
       assert.ok(card.el.querySelector('[data-site-issues]') && card.el.querySelector('[data-site-status-send]'), 'the card offers both');
+      assert.equal(card.el.querySelector('[data-site-issues]').getAttribute('label') || card.el.querySelector('[data-site-issues]').textContent.trim(), t('sitecheck.issues', { n: 1 })); if (['sv', 'en'].includes(D.require('ui/i18n').language())) assert.ok(/1 (avvikelse|deviation)\b/.test(t('sitecheck.summary', { n: 3, ok: 2, bad: 1, none: 0 })) && /2 (avvikelser|deviations)\b/.test(t('sitecheck.summary', { n: 3, ok: 1, bad: 2, none: 0 })), 'one is one (G810)');
       const had = new Set((await datasets.list()).map((d) => d.id));
       await card.issues();
-      assert.equal(card.state.error, '');
+      assert.equal(card.state.error, ''); assert.deepEqual(chosen, [ds.id], 'the checklist stays the one that is open (P-2609)');
       const fresh = (await datasets.list()).filter((d) => !had.has(d.id)); made.push(...fresh.map((d) => d.id));
       assert.ok(fresh.some((d) => d.rowCount === 1) && !card.el.querySelector('[data-site-issues]'), 'one issue, offered once');
       const read = await D.require('data/bcf-xml').read(new Uint8Array(await (await lists.issuesFile(ds, again.filter((r) => r.resultat === 'avvikelse'))).arrayBuffer()));

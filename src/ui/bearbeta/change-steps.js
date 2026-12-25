@@ -96,7 +96,7 @@
      * drawn before it has come is filled in then.
      * What a step takes from another model (its `library`) is named from there. Two things the steps name alike are told apart by their storeys, or by
      * where they lie on the one they share (`placeOf`, P-1855).
-     * @param {{datasetId: string, placeOf?: (id: number) => string|null, readPlaces?: () => Promise<any>, typeOf?: (guid: string) => any, along?: (op: any) => number|null, read?: (datasetId: string, keys: Array<number|string>) => Promise<Map<any, any>>, currency?: (datasetId: string) => Promise<string>}} o
+     * @param {{datasetId: string, placeOf?: (id: number) => string|null, readPlaces?: () => Promise<any>, typeOf?: (guid: string) => any, along?: (op: any) => number|null, read?: (datasetId: string, keys: Array<number|string>) => Promise<Map<any, any>>, currency?: (datasetId: string) => Promise<string>, speed?: (datasetId: string) => Promise<{unit: number|null, own: Map<number|string, number|null>}>}} o
      */
     function namer(o) {
       /** @type {Map<number|string, any>} */ const known = new Map(); const waiting = new Set(); /** The lines drawn, which are said anew when another thing of the same words comes. */ const drawn = new Set(); /** @type {Promise<void>|null} */ let asking = null;
@@ -124,7 +124,7 @@
         }
         const x = known.get(key); const place = x ? apart(ops).get(x.id) : ''; const text = x ? wordsOf(x) + (place ? ` (${place})` : '') : '';
         // A type of a library stands after the word type in its step.
-        const word = !x || !x.cls ? '' : x.library && /(Type|Style)$/i.test(x.cls) ? t('model.types.type').toLowerCase() : classWord(x.cls);
+        const word = !x || !x.cls ? '' : x.library && /(Type|Style)$/i.test(x.cls) ? t('model.types.type').toLowerCase() : thingWords.kindOf(x.cls, x.kind);
         return text ? { text, name: (x.name || x.type) && (x.name || x.type) + (place ? ` (${place})` : ''), word, tip: [x.cls, '#' + x.id, x.guid ? 'GlobalId ' + x.guid : '', x.storey].filter(Boolean).join(' · ') } : null;
       };
       // A door or window that slides in its wall says how far, not by x and y (P-1489).
@@ -137,6 +137,15 @@
         if (!priced(op) || op.currency) return op;
         const at = ops.indexOf(op); const given = (at < 0 ? ops : ops.slice(0, at)).filter((x) => x.currency).pop(); const currency = given ? given.currency : money;
         return currency ? Object.assign({}, op, { currency }) : op;
+      };
+      // A road's speed is said in km/h too where the file says which unit it is in, read when the first one is.
+      let speed = /** @type {any} */ (null);
+      const speeds = (op) => op.tool === 'set_properties' && !!op.properties && typeof op.properties.DesignSpeed === 'number';
+      const inSpeed = (op) => {
+        if (!speed || !speeds(op)) return op;
+        // Things in different units have none in common to say.
+        const units = new Set((op.ids || []).map((/** @type {any} */ id) => (speed.own.has(id) ? speed.own.get(id) : speed.unit))); const [one] = units;
+        return units.size === 1 && one ? Object.assign({}, op, { speedUnit: one }) : op;
       };
       /** What a load is on, for its unit: of the step that made the part, else by the part's class in the model (G421). @param {any} key @param {any[]} ops @returns {''|'point'|'line'|'area'} */
       const liesOn = (key, ops) => {
@@ -155,11 +164,12 @@
         }
         return out;
       };
-      const partsOf = (op, ops) => folded(writeTools.describeParts(onWhat(said(inMoney(op, ops)), ops), o.typeOf, nameOf(ops)));
+      const partsOf = (op, ops) => folded(writeTools.describeParts(onWhat(said(inSpeed(inMoney(op, ops))), ops), o.typeOf, nameOf(ops)));
       /** Asks for the names not read yet; those not found are not asked for again until the change set is another. @param {any[]} ops */
       async function ready(ops) {
         while (asking) await asking;
         if (ops.some(asks)) money = await Promise.resolve().then(() => (o.currency || elementNames.currency)(o.datasetId)).catch(() => '');
+        if (speed === null && ops.some(speeds)) speed = await Promise.resolve().then(() => (o.speed || elementNames.speed)(o.datasetId)).catch(() => ({ unit: null, own: new Map() }));
         const keys = Array.from(new Set(ops.flatMap((op) => stepNames.keysOf(op)))).filter((k) => !stepNames.REF.test(String(k)) && !known.has(k));
         if (!keys.length) { await placed(ops); return; }
         asking = Promise.resolve().then(() => read(o.datasetId, keys)).catch(() => new Map()).then((found) => beyond(ops, keys, found)).then((found) => { for (const k of keys) known.set(k, found.get(k) || null); asking = null; });

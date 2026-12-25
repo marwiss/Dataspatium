@@ -71,6 +71,7 @@
       { id: 'shapefile', nameKey: 'import.formats.shapefile', ext: ['shp', 'zip'], parts: ['dbf', 'prj', 'cpg', 'shx'], group: 'geo', kind: 'table', importer: 'shapefile' },
       { id: 'gpkg', name: 'GeoPackage', ext: ['gpkg'], group: 'geo', kind: 'table', importer: 'sqlite' },
       { id: 'geotiff', name: 'GeoTIFF', ext: ['tif', 'tiff', 'gtiff'], group: 'geo', kind: 'raster', importer: 'raster' },
+      { id: 'asciigrid', nameKey: 'import.formats.asciigrid', ext: ['asc', 'agr'], parts: ['prj'], group: 'geo', kind: 'raster', importer: 'raster', content: true },
       { id: 'qgs', nameKey: 'import.formats.qgis', ext: ['qgs', 'qgz'], group: 'geo', kind: '', importer: 'qgis', text: true },
       { id: 'csv', nameKey: 'import.formats.csv', ext: ['csv', 'txt', 'tab', 'dat'], group: 'tables', kind: 'table', importer: 'csv', text: true },
       { id: 'tsv', name: 'TSV', ext: ['tsv'], group: 'tables', kind: 'table', importer: 'csv', text: true },

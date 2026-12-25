@@ -837,7 +837,7 @@
         // A file whose name has no extension the app knows is recognised by its contents first (io/import recognise, F83 a), after
         // a shapefile's parts have gone with its .shp (io/importers/shapefile bundle: a .prj is no text document); the files of an
         // archive package keep their paths, which its checksums name (io/import sortFiles reads the rest).
-        if (!D.require('io/importers/plan-archive').isPackage(list)) list = await Promise.all(D.require('io/importers/mif').bundle(D.require('io/importers/shapefile').bundle(Array.from(list))).map((f) => (dwg.isDwg(f) ? f : services.importer.recognise(f))));
+        if (!D.require('io/importers/plan-archive').isPackage(list)) list = await Promise.all(D.require('io/ascii-grid').bundle(D.require('io/importers/mif').bundle(D.require('io/importers/shapefile').bundle(Array.from(list)))).map((f) => (dwg.isDwg(f) ? f : services.importer.recognise(f))));
         // A form or rows from the field are not a table to read: they go where bundles go.
         if (list.length === 1 && /\.(insamling|formular)\.zip$/i.test(list[0].name)) { await D.require('ui/share/bundle').receiveFile(ctx, list[0]); return; }
         // A QGIS project (with or without its data files) becomes a map view, not a dataset; the map view belongs to BIM och GIS.
@@ -1113,6 +1113,8 @@
           if (!newest()) return;
           wiz.preview = shown;
           wiz.options.format = wiz.preview.importer;
+          // A LandXML file with only terrain is offered as a model from the start (P-2606).
+          if (wiz.options.model === undefined && shown.modelAble && shown.modelAble.only) wiz.options.model = true;
           if (wiz.preview.encoding && !wiz.options.encoding) wiz.options.encoding = wiz.preview.encoding;
           if (wiz.preview.sheet !== undefined) wiz.options.sheet = wiz.preview.sheet;
           if (wiz.options.header === undefined) wiz.options.header = wiz.preview.header;
@@ -1159,7 +1161,7 @@
         // A pasted text says what it was recognised as (usePasted), and that the format can be chosen.
         if (wiz.pasted) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-paste-recognised': '', text: wiz.pasted.document ? t('import.paste.recognised.text') : t('import.paste.recognised', { format: wiz.pasted.format }) }));
         // A file recognised by its contents, since its name has no extension the app knows (F83 a).
-        if (wiz.file && !wiz.pasted && p && p.recognised) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-import-recognised': '', text: p.recognisedText ? t('import.recognised.text') : t('import.recognised', { format: p.recognised }) }));
+        if (wiz.file && !wiz.pasted && p && p.recognised) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-import-recognised': '', text: p.recognisedGrid ? t('import.recognised.grid') : p.recognisedText ? t('import.recognised.text') : t('import.recognised', { format: p.recognised }) }));
         const sense = p ? senseCard(p) : null;
         if (sense) left.appendChild(sense);
         // A coordinate system the app cannot convert: said before the import (the places would otherwise land in the wrong place).
@@ -1339,6 +1341,7 @@
           const kv = /** @type {any} */ (h('dm-kv'));
           kv.items = kinds.facts({ kind: 'raster', raster: p.raster, rowCount: p.totalRows });
           left.appendChild(h('div', { class: 'dm-card', 'data-import-raster': '' }, kv));
+          const lost = heightsLostText(p); if (lost) left.appendChild(h('p', { class: 'dm-warn dm-small', 'data-import-heights-lost': '', text: lost }));
         }
         if (wiz.options.format === 'access' && p && p.tables && p.tables.length) {
           left.appendChild(select(t('import.table'), p.tables.map((s) => ({ value: s, label: s })), wiz.options.table || p.table, (v) => { wiz.options.table = v; schedulePreview(); }));
@@ -1567,7 +1570,9 @@
         return lines.length ? h('div', { class: 'dm-stack-xs', 'data-import-skipped': '' }, h('p', { class: 'dm-help dm-small', text: t('raster.skipped.done') }), lines.map((line) => h('p', { class: 'dm-warn dm-small', text: line }))) : null;
       }
       /** What an import says of its values (io/import notesOf): the zone of the times, and what the chosen types could not hold. */
-      const notesOf = (m) => (m && m.importNotes) || [];
+      const notesOf = (m) => { const lost = heightsLostText(m); return ((m && m.importNotes) || []).concat(lost ? [{ kind: 'warn', text: lost }] : []); };
+      /** That the heights of a file too large to be kept cannot be measured afterwards, '' when none is. @param {any} m */
+      function heightsLostText(m) { const names = kinds.heightsLost(m); return names.length ? t('raster.heights.lost', { names: i18n.listOf(names, 5), max: i18n.formatBytes(kinds.RASTER_KEEP.file), total: i18n.formatBytes(kinds.RASTER_KEEP.total) }) : ''; }
       function logNotes(m) { for (const n of notesOf(m)) shell.log(n.text, n.kind); }
       const notesNode = (m) => (notesOf(m).length ? h('div', { class: 'dm-stack-xs', 'data-import-notes': '' }, notesOf(m).map((n) => h('p', { class: (n.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: n.text }))) : null);
       /** That the pictures on a model's surfaces went with it, and are no images of their own. @param {string[]} names */

@@ -43,7 +43,7 @@
         return !s.error;
       }
       const days = (v) => (v === null ? '' : v === 0 ? '0' : (v > 0 ? '+' : '−') + n(Math.abs(v)));
-      const names = (list) => list.slice(0, NAMES).map((k) => [k.identification, k.name].filter(Boolean).join(' ') || '#' + k.id).join(', ') + (list.length > NAMES ? ' …' : '');
+      const names = (list) => list.slice(0, NAMES).map(schedule.labelOf).join(', ') + (list.length > NAMES ? ' …' : '');
       function told() {
         const got = s.got; if (!got) return null;
         const moved = got.rows.filter((r) => r.start || r.finish); const later = moved.filter((r) => (r.finish || r.start) > 0).length; const same = got.rows.length - moved.length;
@@ -56,7 +56,7 @@
           got.gone.length ? h('p', { class: 'dm-help dm-small', text: t('baseline.gone', { n: got.gone.length, names: names(got.gone) }) }) : null,
           moved.length ? h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { scope: 'col', text: t('schedule4d.col.namn') }), ['was', 'now'].map((k) => h('th', { scope: 'col', text: t('baseline.' + k) })), ['start', 'finish'].map((k) => h('th', Object.assign({ scope: 'col', title: t('baseline.days.tip'), text: t('baseline.' + k) }, num))))),
             h('tbody', null, moved.slice(0, MOST).map((r) => h('tr', { 'data-baseline-task': String(r.task.id), 'data-days': `${r.start},${r.finish}` },
-              h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(r.task.id), text: [r.task.identification, r.task.name || '#' + r.task.id].filter(Boolean).join(' ') })),
+              h('td', null, h('button', { type: 'button', class: 'dm-gantt-label', 'data-tip': t('schedulepath.pick.tip'), onClick: () => o.pick(r.task.id), text: schedule.labelOf(r.task) })),
               [r.was, r.task].map((k) => h('td', { text: k.start === null || k.finish === null ? '' : `${schedule.textOf(k.start)} – ${schedule.textOf(k.finish)}` })), h('td', Object.assign({ text: days(r.start) }, num)), h('td', Object.assign({ text: days(r.finish) }, num)))))) : null,
           moved.length > MOST ? h('p', { class: 'dm-help dm-small', text: t('kontrollera.classes.more', { n: n(moved.length - MOST) }) }) : null];
       }

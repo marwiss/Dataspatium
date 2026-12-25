@@ -228,6 +228,11 @@
       const ds = await datasets.get(meta.id);
       assert.ok(ds.raster.files[0].kept === 'none' && ds.raster.files[0].skipped === 'size', JSON.stringify(ds.raster.files[0]));
       assert.deepEqual((await dsFiles.list(meta.id)).map((f) => f.kind).sort(), ['preview', 'thumb']);
+      // An aerial photo has no heights to lose; a grid of heights has, and the import says so before and after (P-2605).
+      assert.deepEqual(kinds.heightsLost(ds), []);
+      const grid = new File([`ncols 20\nnrows 20\nxllcorner ${E0}\nyllcorner ${N0 - 100}\ncellsize 5\n${Array.from({ length: 20 }, () => Array(20).fill('1.5').join(' ')).join('\n')}\n`], 'stort.asc');
+      const before = await importer.preview(grid, {}); assert.deepEqual(kinds.heightsLost(before), ['stort.tif']);
+      const heights = await datasets.get(track(await importer.run(grid, {}, null, 'Stort rutnät')).id); assert.deepEqual(kinds.heightsLost(heights), ['stort.tif']);
       const fact = kinds.facts(ds).find((x) => x.label === t('raster.field.original'));
       assert.equal(fact.value, t('raster.kept.size', { max: D.require('ui/i18n').formatBytes(kinds.RASTER_KEEP.file) }));
     });
@@ -640,6 +645,40 @@
     } finally { URL.revokeObjectURL(result.url); }
     return 'ok';
   }, 60000);
+
+  test('raster: a height grid written as text (.asc) is read as a height raster with its heights, its system from the .prj beside it, and a broken one is said to be so (P-2605)', async (assert) => {
+    const grids = D.require('io/ascii-grid');
+    const row = (j) => Array.from({ length: 20 }, (_x, i) => (i === 19 && j === 0 ? '-9999' : (10 + i * 0.5 + j).toFixed(2))).join(' ');
+    const asc = (rows = 20, more = '') => `ncols 20\r\nnrows 20\r\nxllcorner ${E0}\r\nyllcorner ${N0 - 100}\r\ncellsize 5\r\nNODATA_value -9999\r\n${Array.from({ length: rows }, (_x, j) => row(j)).join('\r\n')}${more}\r\n`;
+    const file = new File([asc()], 'mark.asc');
+    const p = await importer.preview(file, {});
+    assert.ok(p.importer === 'raster' && p.kind === 'raster' && p.recognisedGrid, JSON.stringify([p.importer, p.kind]));
+    assert.deepEqual([p.raster.files[0].bands, p.raster.files[0].bits, p.raster.files[0].format, p.raster.files[0].bbox], [1, 32, 'float', [E0, N0 - 100, E0 + 100, N0]]);
+    assert.equal(D.require('io/file-sense').describe(p, { files: [file] }).key, 'import.sense.raster.assumed', 'no system named: it says which is used');
+    const ds = await datasets.get(track(await importer.run(file, {}, null, 'Marken')).id);
+    assert.ok(ds.kind === 'raster' && (await D.ensure(['bearbeta', 'plan'], () => D.require('data/plan-ground'))).isTerrain(ds), 'terrain for the checks');
+    const ll = (e, n) => geo.swerefToWgs84(e, n, 3006); const a = ll(E0 + 10, N0 - 90); const b = ll(E0 + 90, N0 - 10);
+    const ground = await (await D.ensure(['bearbeta'], () => D.require('data/ground-measure'))).groundOf(ds, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+    // Column 9 and row 5 from the north: 10 + 4.5 + 5.
+    assert.ok(Math.abs(ground.heightAt(ll(E0 + 47.5, N0 - 27.5)) - 19.5) < 0.02, 'the height of the cell: ' + ground.heightAt(ll(E0 + 47.5, N0 - 27.5)));
+    // The middles of the corner cells, a decimal comma, and a grid called .txt; the .prj goes with its grid.
+    const small = new File([`ncols 2 nrows 2 xllcenter 150005 yllcenter 6580005 cellsize 10 1,5 2 3 4`], 'zon.asc');
+    const list = grids.bundle([small, new File(['PROJCS["SWEREF99_18_00",GEOGCS["GCS_SWEREF99"]]'], 'zon.prj')]);
+    assert.equal(list.length, 1);
+    const zone = (await importer.preview(small, {})).raster.files[0];
+    assert.deepEqual([zone.crs, zone.crsSource, zone.bbox], ['EPSG:3011', 'epsg', [150000, 6580000, 150020, 6580020]]);
+    assert.equal((await importer.preview(new File([asc()], 'mark.txt'), {})).importer, 'raster');
+    const table = new File(['a\tb\n1\t2\n'], 'tabell.txt'); assert.equal((await importer.preview(table, {})).importer, 'csv', 'another .txt is a table as before');
+    const prose = new File(['En text om mark.\n\nOch mer.'], 'text.asc'); assert.equal((await importer.preview(prose, {})).importer, 'documents', 'another .asc is a text as before');
+    const refused = async (/** @type {string} */ text) => { try { await importer.preview(new File([text], 'fel.asc'), {}); return ''; } catch (err) { return err.message; } };
+    assert.equal(await refused(asc(12)), t('asciigrid.err.count', { name: 'fel.asc', n: '240', total: '400' }));
+    assert.equal(await refused(asc(19, '\nx 1')), t('asciigrid.err.value', { name: 'fel.asc', row: '20', value: 'x' }));
+    assert.equal(await refused(asc().replace('cellsize 5', 'cellsize 0')), t('asciigrid.err.head', { name: 'fel.asc' }));
+    // In a mixed choice the whole one is a raster and the broken one is left out.
+    const sorted = await importer.sortFiles([new File([asc()], 'hel.asc'), new File([asc(3)], 'bruten.asc')]);
+    assert.deepEqual([sorted.groups.map((g) => [g.importer, g.files.map((f) => f.name)]), sorted.skipped.map((f) => f.name)], [[['raster', ['hel.tif']]], ['bruten.asc']]);
+    return 'ok';
+  }, 90000);
 
   test('raster: cleanup', async (assert) => {
     await datasets.flushSaves();

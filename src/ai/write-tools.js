@@ -3671,8 +3671,15 @@
       kind: (kind) => { const word = people && D.require('ui/thing-words').kindWord(kind); return people && word ? people(word, kind) : kind; },
       /** A property or a quantity of a set. @param {string} set @param {string} name */
       property: (set, name) => { const word = people && /^(Pset_|Qto_)/.test(set || '') ? D.require('ui/thing-words').propertyWord(name) : ''; return people && word ? people(word, `${set}.${name}`) : name; },
-      /** A property's value. @param {string} name @param {any} v */
-      value: (name, v) => { const word = people && (typeof v === 'boolean' || typeof v === 'string') ? D.require('ui/thing-words').valueWord(name, v) : ''; return people && word ? people(word, String(v)) : propertyText(v); },
+      /** A property's value. @param {string} name @param {any} v @param {number} [speed] what one of the file's unit of speed is in metres a second, where the file says it */
+      value: (name, v, speed) => {
+        // The form asks for a road's speed in km/h (G810), and the step has it in the file's own unit: without one, the value alone.
+        if (people && name === 'DesignSpeed' && typeof v === 'number' && speed) {
+          const kmh = Math.round(v * speed * 36) / 10;
+          return Math.abs(speed * 3.6 - 1) < 1e-6 ? `${propertyText(v)} km/h` : `${propertyText(v)}${speed === 1 ? ' m/s' : ''} (${fmt(kmh)} km/h)`;
+        }
+        const word = people && (typeof v === 'boolean' || typeof v === 'string') ? D.require('ui/thing-words').valueWord(name, v) : ''; return people && word ? people(word, String(v)) : propertyText(v);
+      },
       /** An attribute. @param {string} name */
       attribute: (name) => { const word = people ? D.require('ui/thing-words').attributeWord(name) : name; return people && word !== name ? people(word, name) : name; },
       /** What fits a material's category. @param {string} category */
@@ -3938,7 +3945,7 @@
           const refs = op.refs || [];
           return t('ai.change.create_spaces', { ref: refs.length > 1 ? `${refs[0]}–${refs[refs.length - 1]}` : refs[0] || '', storey: op.storey || t('ai.change.spaces.every'), rooms, height: op.height ? t('ai.change.spaces.height', { height: fmt(op.height) }) : '' });
         }
-        case 'set_properties': return t('ai.change.set_properties', { pset: ifcSaid.set(op.pset), ids: op.ids ? idsText(op.ids) : '–', props: Object.entries(op.properties || {}).map(([k, v]) => ifcSaid.pair(ifcSaid.property(op.pset, k), ifcSaid.value(k, v))).join(', ') })
+        case 'set_properties': return t('ai.change.set_properties', { pset: ifcSaid.set(op.pset), ids: op.ids ? idsText(op.ids) : '–', props: Object.entries(op.properties || {}).map(([k, v]) => ifcSaid.pair(ifcSaid.property(op.pset, k), ifcSaid.value(k, v, op.speedUnit))).join(', ') })
           + resourcesText(op);
         case 'add_classification': return t('ai.change.add_classification', { system: [op.system, op.edition].filter(Boolean).join(' ') });
         case 'set_classification': {
@@ -3976,7 +3983,7 @@
         case 'set_responsible_party': return t('ai.change.set_responsible_party', { organization: op.organization, role: op.role ? ` (${partyRole(op)})` : '' })
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
-        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: op.identification || op.name || op.location })
+        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: /^sha256:/.test(op.identification || '') ? op.name || op.location || op.identification : op.identification || op.name || op.location })
           + ['revision', 'created', 'revised', 'valid_from', 'valid_until', 'purpose'].filter((k) => op[k]).map((k) => t('ai.change.set_document.' + k, { value: op[k] })).join('');
         case 'set_group': if (given(op.id)) return t(op.remove ? 'ai.change.set_group.id.remove' : 'ai.change.set_group.id', { ids: idsText(op.ids), id: typeof op.id === 'number' ? '#' + op.id : op.id }) + (op.long_name ? `, ${op.long_name}` : '');
           return op.remove ? t(`ai.change.set_group.${op.kind}.remove`, { ids: idsText(op.ids), name: op.name })

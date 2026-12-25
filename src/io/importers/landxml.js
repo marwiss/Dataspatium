@@ -267,11 +267,17 @@
     }
     const schemaOf = (got) => 'LandXML' + (got.version ? ' ' + got.version : '');
 
-    /** @param {File} file @param {{previewRows?: number, model?: boolean}} [options] */
+    /** Whether a file has terrain surfaces and nothing else: it is then read as a model unless its map layer is asked for (P-2606). */
+    const surfacesOnly = (got) => got.surfaces.length > 0 && got.rows.length <= got.surfaces.length;
+    /** @param {File} file @returns {Promise<boolean>} */
+    async function onlySurfaces(file) { return surfacesOnly(await readFile(file)); }
+
+    /** `model` undefined: as a model when the file has only surfaces. @param {File} file @param {{previewRows?: number, model?: boolean}} [options] */
     async function preview(file, options = {}) {
       const got = await readFile(file);
-      const modelAble = got.surfaces.length ? { count: got.surfaces.length } : null;
-      if (options.model && modelAble) {
+      const only = surfacesOnly(got);
+      const modelAble = got.surfaces.length ? Object.assign({ count: got.surfaces.length }, only ? { only } : {}) : null;
+      if (modelAble && (options.model || (options.model === undefined && only))) {
         const m = modelOf(got);
         const triangles = got.surfaces.reduce((n, s) => n + s.faces.length, 0);
         return { kind: 'model', format: 'landxml', modelAble, model: { schema: schemaOf(got), format: 'landxml', geometry: 'mesh', elements: m.rows.length, triangles, crs: got.crs, unit: got.unit },
@@ -298,6 +304,6 @@
       });
     }
 
-    return { id: 'landxml', detect, sniff, preview, parse, importFile, read, outline, arc };
+    return { id: 'landxml', detect, sniff, onlySurfaces, preview, parse, importFile, read, outline, arc };
   });
 })();

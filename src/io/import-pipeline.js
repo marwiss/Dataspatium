@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/las', 'io/importers/cloud', 'io/importers/plan-delivery', 'io/importers/planbeskrivning', 'io/sniff', 'io/archive', 'io/formats', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, lasImp, cloudImp, deliveryImp, planDescImp, sniffer, archive, formats, delivery, plan, types, datasets, tier) => {
+  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/las', 'io/importers/cloud', 'io/importers/plan-delivery', 'io/importers/planbeskrivning', 'io/sniff', 'io/ascii-grid', 'io/archive', 'io/formats', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, lasImp, cloudImp, deliveryImp, planDescImp, sniffer, grids, archive, formats, delivery, plan, types, datasets, tier) => {
     // Documents go before the table-in-document importer: a Word or Markdown file is a document unless "tables" is chosen.
     // A TIFF is a raster before it is a picture (the browsers cannot draw TIFF files).
     // The plan importer never detects by extension (resolveImporter sniffs JSON heads for it); it is listed for forced formats.
@@ -38,9 +38,15 @@
         if (!pending.has(file)) pending.set(file, archive.gunzip(file).then((inner) => recognise(inner)));
         return pending.get(file);
       }
-      if (!file || typeof file.slice !== 'function' || recognised.has(file) || knownName(file.name)) return Promise.resolve(file);
+      // A height grid written as text is read as the GeoTIFF it says (io/ascii-grid); .txt is also a table's name, so its start decides.
+      const known = !!file && knownName(file.name);
+      if (!file || typeof file.slice !== 'function' || recognised.has(file) || (known && !/\.txt$/i.test(file.name))) return Promise.resolve(file);
       if (!pending.has(file)) {
         pending.set(file, (async () => {
+          if (await grids.sniff(file).catch(() => false)) {
+            try { const out = await grids.convert(file); recognised.set(out, { ext: 'tif', format: D.t('import.formats.asciigrid'), type: 'image/tiff', grid: true }); return out; } catch (err) { recognised.set(file, { unknown: true, error: err }); return file; }
+          }
+          if (known) return file;
           let found = null;
           try { found = await sniffer.sniff(file); } catch (err) { D.log('import', err); }
           // No sure signature: a text is read as a text document, paragraph by paragraph, rather than guessed as a table (decision
@@ -101,7 +107,7 @@
       const wanted = (path) => {
         const name = path.split('/').pop() || '';
         const ext = (/\.([^./]+)$/.exec(name) || ['', ''])[1].toLowerCase();
-        return !ext || knownName(name) || PARTS.has(ext) || ext === 'ipynb' || ext === 'gz' || ext === 'tgz';
+        return !ext || knownName(name) || grids.EXT.test(name) || PARTS.has(ext) || ext === 'ipynb' || ext === 'gz' || ext === 'tgz';
       };
       const { take, left } = archive.choose(list, wanted);
       const files = [];
@@ -120,6 +126,7 @@
       // A file without a known extension that no signature knows (recognise): a text is a document, anything else is not read.
       const guess = recognised.get(file);
       if (guess && guess.document) return documents;
+      if (guess && guess.error) throw guess.error;
       if (guess && guess.unknown) throw new Error(D.t('import.err.unrecognised', { name: file.name || D.t('datasets.default.name') }));
       // The name goes before the media type, which another program may have given: an .ifcx file sent as application/json is a model (P-855).
       const named = { name: String(file.name || ''), type: '' };
@@ -246,6 +253,7 @@
       const found = recognisedAs(file);
       if (found) p.recognised = found.format;
       if (found && found.document) p.recognisedText = true;
+      if (found && found.grid) p.recognisedGrid = true;
       return Object.assign(p, { importer: importer.id, columns, inferred: inferred.map((c, i) => Object.assign({ include: true, label: columns[i], sourceName: p.columns[i] }, c)) });
     }
 
@@ -289,7 +297,7 @@
       for (const f of ownFiles) singles.push({ importer: 'own', collection: false, files: [f] });
       // A shapefile's parts go with its .shp (io/importers/shapefile bundle), an IFCX model's layers with its base (ifcx-layers). The other files by their contents where their names
       // say nothing; a package keeps its paths for its checksums.
-      files = await D.require('io/importers/ifcx-layers').bundle(await Promise.all(mif.bundle(shapefile.bundle(files)).map(recognise)));
+      files = await D.require('io/importers/ifcx-layers').bundle(await Promise.all(grids.bundle(mif.bundle(shapefile.bundle(files))).map(recognise)));
       // An IFC file's pictures lie in its own folder or below it: those it names go with the model and are no images of their own.
       const pathOf = (f) => String(f.webkitRelativePath || f.dmPath || f.name); const beside = files.filter((f) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
       if (beside.length) for (const f of files.filter((x) => /\.ifc$/i.test(x.name))) { const dir = pathOf(f).replace(/[^/]*$/, ''); const near = beside.filter((p) => pathOf(p).startsWith(dir));
@@ -298,6 +306,8 @@
       for (const file of files) {
         if (JUNK.test(file.name) || withModel.has(file)) continue;
         if (/\.zip$/i.test(file.name) && await D.require('io/importers/permit-package').sniff(file)) { singles.push({ importer: 'permitpackage', collection: false, files: [file] }); continue; }
+        // A height grid that is broken is left out with the others the app cannot read, a .txt too.
+        if ((recognised.get(file) || {}).error) { D.log('import', recognised.get(file).error); skipped.push(file); continue; }
         if (!importers.some((i) => i.detect(file)) && !(await D.require('io/datapackage').sniff(file))) { skipped.push(file); continue; }
         let importer;
         try { importer = await resolveImporter(file); } catch (err) { D.log('import', err); skipped.push(file); continue; }
@@ -381,6 +391,8 @@
       if (importer.collection) return importer.importFiles([file], options, name, progress);
       // A digital plan becomes a plan dataset (rows per provision, the original kept); so does an ÖP-model GeoPackage when asked.
       // A mesh (OBJ, STL) is a model dataset; so are CityJSON, CityGML and LandXML when Inhämta's switch asks for them in 3D.
+      // A LandXML file with nothing but terrain is its terrain, unless the map layer was asked for (P-2606).
+      if (importer.id === 'landxml' && options.model === undefined && await landxml.onlySurfaces(file)) options = Object.assign({}, options, { model: true });
       if (importer.id === 'mesh' || importer.id === 'las' || importer.id === 'cloud' || (options.model && (importer.id === 'cityjson' || importer.id === 'citygml' || importer.id === 'landxml'))) return importer.importFile(file, options, name, progress);
       if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'ifcx' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'epd' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
       // A plan GeoPackage whole: an ÖP-model one through data/plan-delivery (a delivery of one file, with its sections and
