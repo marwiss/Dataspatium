@@ -64,6 +64,11 @@
         this.scroller.addEventListener('scroll', () => { if (!frame) frame = (this.ownerDocument.defaultView || window).requestAnimationFrame(() => { frame = 0; this.render(); }); });
         this.scroller.addEventListener('keydown', (e) => this.onKey(e));
         this.scroller.addEventListener('contextmenu', (e) => this.onRowMenu(e));
+        // The browser leaves a heading that is partly in view where it is: the keyboard's stop shall be whole in sight.
+        this.head.addEventListener('focusin', (e) => {
+          const th = /** @type {any} */ (e.target).closest('.dm-th:not(.dm-rownum)');
+          if (th && th.matches(':focus-visible')) this.showHead(th);
+        });
         this.observer = new ResizeObserver(() => this.render());
         this.observer.observe(this.scroller);
         this.renderHead();
@@ -96,7 +101,10 @@
       showColumn(key) {
         const i = this.columns.findIndex((c) => c.key === key);
         const th = i >= 0 && this.scroller ? this.scroller.querySelectorAll('.dm-th:not(.dm-rownum)')[i] : null;
-        if (!th) return;
+        if (th) this.showHead(th);
+      }
+      /** Scroll sideways until a heading is whole in view. @param {Element} th */
+      showHead(th) {
         const box = this.scroller.getBoundingClientRect(); const r = th.getBoundingClientRect();
         if (r.right > box.left + this.scroller.clientWidth) this.scroller.scrollLeft += Math.ceil(r.right - box.left - this.scroller.clientWidth);
         else if (r.left < box.left) this.scroller.scrollLeft -= Math.ceil(box.left - r.left);
