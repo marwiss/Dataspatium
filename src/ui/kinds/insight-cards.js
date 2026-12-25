@@ -407,7 +407,7 @@
       const onServer = !!(cde && cde.documentId && cde.versionIndex);
       const SHOWN = 5;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'validation' });
-      const state = { results: /** @type {any} */ ({}), busy: '', error: '', report: null, rule: '', nesting: /** @type {any} */ (null), twice: /** @type {any} */ (null), large: false, run: /** @type {any} */ (null) };
+      const state = { results: /** @type {any} */ ({}), busy: '', error: '', report: null, rule: '', nesting: /** @type {any} */ (null), twice: /** @type {any} */ (null), large: false, following: false, run: /** @type {any} */ (null) };
       const when = (iso) => (iso ? i18n.formatDateTime(iso) : '');
       async function signedIn() {
         return signIn.ensure(cde.connectorId, { host: cde.host, opencde: await openCde() });
@@ -420,12 +420,28 @@
       const fetchServer = () => step('fetch', async () => {
         state.report = null;
         const opencde = await openCde(); const connector = await signedIn();
-        const said = validation.fromMetadata(await opencde.versionMetadata(connector, cde.documentId, cde.versionIndex)) || { status: null };
-        // The status says nothing of the project's IDS files when the server has not tried them: only the report tells (P-2364).
-        const report = ['passed', 'warnings', 'issues'].includes(String(said.status)) ? await opencde.validationReport(connector, cde.documentId, cde.versionIndex).catch((err) => { D.log('validation', 'the report was not read', err); return null; }) : null;
-        state.results = await validation.record(ds.id, 'server', Object.assign(said, { idsUntried: validation.idsUntried(report) }));
+        state.results = await validation.record(ds.id, 'server', await validation.askServer(opencde, connector, cde));
+        followCheck().catch((err) => D.log('validation', err));
         await askRuns();
       });
+      /**
+       * A check that goes on at the server is followed while the card shows (P-2679, ui/datasets/check-follow): nothing is asked of the
+       * person, so without the consent kept or a sign-in the card says to fetch it again.
+       */
+      async function followCheck() {
+        const server = validation.serverOf(state.results, cde);
+        if (!onServer || !server || server.status !== 'pending' || state.following) return;
+        const connector = await D.require('api/connectors').get(cde.connectorId);
+        if (!connector || (await D.require('platform/consent').state('opencde')) !== 'granted') return;
+        const opencde = await openCde(); if (!opencde.signedIn(connector)) return;
+        state.following = true; draw();
+        const off = validation.subscribe((id, check) => { if (id === ds.id && check === 'server') validation.results(id).then((r) => { state.results = r; draw(); }).catch((err) => D.log('validation', err)); });
+        try {
+          const size = await D.require('data/datasets').ensureOpen(ds.id).then((handle) => D.require('data/model').fileOf(handle.engine)).then((f) => f.size, () => 0);
+          await D.require('ui/datasets/check-follow').follow(ctx, opencde, connector, { cde: { documentId: cde.documentId, versionIndex: cde.versionIndex }, name: ds.name, datasetId: ds.id, size, since: server.at, alive: () => el.isConnected });
+          state.results = await validation.results(ds.id);
+        } finally { off(); state.following = false; draw(); }
+      }
       /** Whether the server checks this version again at the person's press (P-2108): asked with the check's result, and offered on its yes alone. */
       async function askRuns() {
         const connector = await signedIn();
@@ -491,7 +507,7 @@
       }
 
       function serverPart() {
-        const server = state.results.server;
+        const server = validation.serverOf(state.results, cde);
         const status = server ? server.status : undefined;
         const said = !server ? t('validation.server.never') : !status ? t('validation.status.none')
           : status === 'issues' || status === 'warnings' ? t('validation.status.' + status, { n: i18n.formatNumber(server.issues || 0) }) : t('validation.status.' + status);
@@ -520,7 +536,7 @@
           server && server.checkedAt ? h('p', { class: 'dm-help dm-small', text: t('validation.checked', { date: when(server.checkedAt), ruleset: server.ruleset || '' }) }) : null,
           left ? h('p', { class: 'dm-warn dm-small', 'data-validation-ids-untried': String(left), text: t('validation.ids.untried', { n: left }) }) : null,
           rest ? h('p', { class: 'dm-warn dm-small', 'data-validation-untried': '', text: t('validation.untried', { names: rest }) }) : null,
-          status === 'pending' ? h('p', { class: 'dm-help dm-small', text: t('validation.pending.hint') }) : null,
+          status === 'pending' ? h('p', { class: 'dm-help dm-small', text: t(state.following ? 'validation.pending.following' : 'validation.pending.hint') }) : null,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('validation.fetch'), icon: 'refresh-cw', size: 'sm', loading: state.busy === 'fetch', title: t('validation.fetch.hint'), 'data-validation-fetch': '', onClick: signIn.onPress(cde.connectorId, fetchServer) }),
             status === 'issues' ? ui.button({ label: t('validation.report'), icon: 'file-text', size: 'sm', loading: state.busy === 'report', title: t('validation.report.hint'), 'data-validation-report': '', onClick: signIn.onPress(cde.connectorId, fetchReport) }) : null),
@@ -592,7 +608,7 @@
           state.error ? h('p', { class: 'dm-error dm-small', text: state.error }) : null);
       }
       draw();
-      validation.results(ds.id).then((r) => { state.results = r; draw(); }).catch((err) => D.log('validation', err));
+      validation.results(ds.id).then((r) => { state.results = r; draw(); return followCheck(); }).catch((err) => D.log('validation', err));
       if (onServer) D.require('data/datasets').ensureOpen(ds.id).then((handle) => D.require('data/model').fileOf(handle.engine)).then(({ size }) => { if (size > D.require('data/model-size').LIMITS.change) { state.large = true; draw(); } }).catch((err) => D.log('validation', err));
       return el;
     }

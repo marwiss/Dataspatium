@@ -55,6 +55,23 @@
       };
     }
 
+    /**
+     * What the server says now of its check of a version, ready to be kept as the result `server`: a check that is not over keeps its
+     * `pending`, and one that is brings how many IDS files it has not tried. `of` says which version it is about, so that it never stands
+     * for a later one (P-2679).
+     * @param {any} opencde api/families/opencde @param {any} connector @param {{documentId: string, versionIndex: number}} cde
+     */
+    async function askServer(opencde, connector, cde) {
+      const said = fromMetadata(await opencde.versionMetadata(connector, cde.documentId, cde.versionIndex)) || { status: null };
+      // The status says nothing of the project's IDS files when the server has not tried them: only the report tells (P-2364).
+      const report = ['passed', 'warnings', 'issues'].includes(String(said.status)) ? await opencde.validationReport(connector, cde.documentId, cde.versionIndex).catch((err) => { D.log('validation', 'the report was not read', err); return null; }) : null;
+      return Object.assign(said, { idsUntried: idsUntried(report), of: versionOf(cde) });
+    }
+    /** A version's name among the results. @param {any} cde */
+    const versionOf = (cde) => `${cde.documentId}|${Number(cde.versionIndex)}`;
+    /** The server's result when it is about the version the dataset stands on now, else null; one kept before it said which counts. @param {any} all results' @param {any} cde the dataset's */
+    const serverOf = (all, cde) => (all && all.server && (!all.server.of || !cde || all.server.of === versionOf(cde)) ? all.server : null);
+
     /** @param {any} report @returns {any[]} */
     const issuesOf = (report) => (report && Array.isArray(report.issues) ? report.issues : []);
 
@@ -426,6 +443,6 @@
       await idb.deleteSetting(PREFIX + datasetId);
     }
     if (D.has('data/datasets')) D.require('data/datasets').subscribe((type, payload) => { if (type === 'deleted' && payload && payload.id) forget(payload.id).catch((err) => D.log('validation', err)); });
-    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, tableOf, counts, idsUntried, untriedWords, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
+    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, askServer, versionOf, serverOf, tableOf, counts, idsUntried, untriedWords, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
   });
 })();
