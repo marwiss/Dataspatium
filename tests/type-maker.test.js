@@ -193,6 +193,11 @@
     // Read from the enumerations of IFC2X3 TC1 by hand.
     assert.deepEqual([lacking('covering'), lacking('column'), lacking('beam'), lacking('pipe_segment'), lacking('slab'), lacking('member')], [['MOLDING', 'SKIRTINGBOARD'], ['PILASTER'], ['HOLLOWCORE', 'SPANDREL'], ['CULVERT'], [], []]);
     for (const schema of ['IFC4', 'IFC4X3_ADD2']) for (const kind of Object.keys(maker.PREDEFINED).filter((k) => k !== 'wall')) assert.deepEqual(maker.offeredFor(kind, schema), maker.PREDEFINED[kind], kind);
+    // A type that IFC2X3 has no class for (IfcFootingType, IfcCableFittingType) is not offered there, and the tool that makes such a part says why.
+    for (const [schema, there] of /** @type {any[]} */ ([['IFC2X3', false], ['IFC4', true]])) {
+      const form = maker.create({ kind: () => 'footing', add: () => ({}), schema: () => schema }); document.body.append(form.el); const all = Array.from(form.el.querySelector('[data-type-maker-kind]').options).map((/** @type {any} */ o) => o.value);
+      assert.deepEqual([all.includes('footing'), all.includes('cable_fitting'), all.includes('column'), !form.el.querySelector('[data-type-maker-lacking]')], [there, there, true, there], schema); form.el.remove();
+    }
     for (const [kind, schema, n] of /** @type {any[]} */ ([['covering', 'IFC2X3', 9], ['covering', 'IFC4', 11], ['door', 'IFC2X3', 0], ['door', 'IFC4', 4]])) {
       const form = maker.create({ kind: () => kind, add: () => ({}), schema: () => schema }); document.body.append(form.el); const field = form.el.querySelector('[data-type-maker-predefined]'); const list = field && (field.matches('select') ? field : field.querySelector('select'));
       assert.equal(list ? list.options.length : 0, n, `${kind} in ${schema}`); form.el.remove();

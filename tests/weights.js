@@ -208,5 +208,6 @@
     'gang-model.test.js': 24.6,
     'gang-homes.test.js': 39.4,
     'gang-containers.test.js': 8.1,
+    'gang-last.test.js': 35.0,
   }));
 })();

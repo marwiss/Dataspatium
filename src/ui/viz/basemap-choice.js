@@ -134,14 +134,14 @@
     // ---- Sweden: one image for the view ---------------------------------------------------------------------
     /** True when a background map id is drawn as one image over the view (Sweden's files), not as tiles. @param {string} id */
     function isView(id) { return orthophotos.isView(orthophotos.cached().find((b) => b.id === id)); }
-    /** Images read in this session by grid and box, so that a map drawn again over the same view reads nothing anew. */
+    /** Images read in this session by background map, grid and box, so that a map drawn again over the same view reads nothing anew. */
     const images = new Map();
     const KEEP = 4;
     function remember(key, result) {
       images.set(key, result);
       while (images.size > KEEP) { const first = images.keys().next().value; cog.release(images.get(first)); images.delete(first); }
     }
-    const boxKey = (grid, box) => grid + ':' + box.map((v) => v.toFixed(5)).join(',');
+    const boxKey = (id, grid, box) => id + ':' + grid + ':' + box.map((v) => v.toFixed(5)).join(',');
 
     /**
      * Sweden's orthophoto under the features of a map whose background map is it (`handle.info.basemapView`). An image read
@@ -163,7 +163,7 @@
       // The map says its view (widened to `minSide` metres a side) and lays the image itself.
       const grid = handle.code === 3006 ? 3006 : 3857;
       const box = handle.viewBox(opts.minSide || 0);
-      const key = boxKey(grid, box);
+      const key = boxKey(id, grid, box);
       let result = images.get(key) || null;
       let status = result ? 'kept' : 'drawn';
       const tell = (text, kind, action) => { if (!opts.quiet) overlays.toast.show(text, Object.assign({ kind, timeout: 9000 }, action ? { action } : {})); };
