@@ -319,9 +319,9 @@
       "address": "check.plan",
       "for": ["plan"],
       "needs": [],
-      "covers": ["kind-check:plan-catalog", "kind-check:plan-structure"],
+      "covers": ["kind-check:plan-catalog", "kind-check:plan-structure", "kind-check:plan-xplan"],
       "summary": {"sv": "Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).", "en": "Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check)."},
-      "description": "",
+      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at.",
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "arguments_sv": {},
       "example": {}

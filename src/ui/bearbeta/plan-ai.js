@@ -217,7 +217,7 @@
           return h('div', { class: 'dm-stack-sm', 'data-plan-ai-changeset': String(cs.steps.length) },
             h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('ai.change.title') }), h('span', { class: 'dm-help dm-xs', text: t('ai.change.steps', { n: i18n.formatNumber(cs.steps.length) }) })),
             cs.steps.length ? h('ol', { class: 'dm-list dm-xs', 'data-plan-ai-steps': '' }, cs.steps.map((step, i) => h('li', { class: errorAt(i) || /_delete$|^delete_/.test(step.op) ? 'dm-small dm-error' : 'dm-small', 'data-plan-ai-step': step.op },
-              h('span', { text: use.tools.describe(step) }), errorAt(i) ? h('span', { class: 'dm-block dm-xs', 'data-plan-ai-step-error': '', text: errorAt(i) }) : null, textOf(step))))
+              h('span', { text: use.tools.describe(step) }), errorAt(i) ? h('span', { class: 'dm-block dm-xs', 'data-plan-ai-step-error': '', text: errorAt(i) }) : null, textOf(step), D.require('ui/whole').folded(step.params))))
               : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             pv ? h('p', { class: pv.errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-plan-ai-findings': String(pv.errors), text: pv.errors ? say('preview.errors', { n: pv.errors }) : say('preview.ok', { n: pv.shapes.length }) }) : null,
             h('div', { class: 'dm-row-wrap' },

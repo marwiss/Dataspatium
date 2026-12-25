@@ -169,7 +169,7 @@
         const lines = parts ? parts.lines(d.steps, d.own) : null;
         const makers = d.madeBy && parts ? parts.makers(d.madeBy) : null;
         if (d.none) { const line = h('p', { class: 'dm-help dm-xs', 'data-proposal-diff': guid, text: t('proposals.diff.none') }); return makers || lines ? h('div', { class: 'dm-stack-xs' }, line, lines, makers) : line; }
-        const group = (key, list) => (list.length ? h('li', { class: 'dm-xs', text: t('proposals.diff.' + key, { names: list.slice(0, 5).map(elementLine).join(', ') + (list.length > 5 ? ' …' : '') }) }) : null);
+        const group = (key, list) => (list.length ? h('li', { class: 'dm-xs', text: t('proposals.diff.' + key, { names: list.map(elementLine).join(', ') }) }) : null);
         return h('div', { class: 'dm-stack-xs', 'data-proposal-diff': guid, 'data-proposal-kind': d.kind },
           h('p', { class: 'dm-small', text: t('proposals.diff.counts', { added: i18n.formatNumber(d.added.length), removed: i18n.formatNumber(d.removed.length), changed: i18n.formatNumber(d.changed.length), base: String(d.base) }) }),
           h('ul', { class: 'dm-list dm-xs' }, group('added', d.added), group('removed', d.removed), group('changed', d.changed)),
@@ -197,7 +197,7 @@
             h('strong', { class: 'dm-grow dm-small', text: String(row.title || '') }),
             h('dm-badge', { text: badgeOf(row, clash), kind: clash ? 'warn' : null, 'data-proposal-badge': clash ? 'clash' : state })),
           clash && clash.lines.length ? h('div', { class: 'dm-stack-xs', 'data-proposal-clash': String(clash.count) }, h('p', { class: 'dm-small', text: t('proposals.clash.title', { version: clash.latest || '?' }) }), h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere' }, clash.lines.map((x) => h('li', { text: x })))) : null,
-          row.description ? h('p', { class: 'dm-help dm-xs', text: String(row.description).slice(0, 200) }) : null,
+          row.description ? h('p', { class: 'dm-help dm-xs', text: String(row.description) }) : null,
           // change_count is null until the server has tried the proposal (and for a whole file), and description null when the topic has none.
           h('p', { class: 'dm-help dm-xs', text: whole ? t('proposals.row.file', { base: String(row.base_version_index || ''), author: String(row.author || ''), when })
             : t('proposals.row', { n: row.change_count === null || row.change_count === undefined ? '' : String(Number(row.change_count) || 0), changes: row.change_count === null || row.change_count === undefined ? '–' : i18n.formatNumber(Number(row.change_count) || 0), base: String(row.base_version_index || ''), author: String(row.author || ''), when }) }),

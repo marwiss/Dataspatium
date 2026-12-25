@@ -14,8 +14,9 @@
     const TOOLS = ['summary', 'provisions', 'areas', 'catalog', 'search'];
     const MAX_ROWS = 20000;
     const slagOf = (/** @type {any} */ ds) => (ds && ds.plan && ds.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan');
-    // Boverket's catalogue applies to Swedish plans only; plans from the other Nordic countries get the other tools.
-    const toolsFor = (/** @type {any} */ ds) => (ds && ds.plan && ds.plan.land && ds.plan.land !== 'SE' ? TOOLS.filter((id) => id !== 'catalog' && id !== 'search') : TOOLS);
+    // Boverket's catalogue applies to Swedish plans only; plans from other countries get the other tools.
+    const inCatalog = (/** @type {any} */ ds) => !(ds && ds.plan && ds.plan.land && ds.plan.land !== 'SE');
+    const toolsFor = (/** @type {any} */ ds) => (inCatalog(ds) ? TOOLS : TOOLS.filter((id) => id !== 'catalog' && id !== 'search'));
     const col = (name, type = 'text', label) => ({ name, type, label: label || t('plan.col.' + name) });
     const typeLabel = (typ) => (D.require('ui/i18n').has('plan.type.' + typ) ? t('plan.type.' + typ) : typ);
     const themeLabel = (key) => (D.require('ui/i18n').has('plan.theme.' + key) ? t('plan.theme.' + key) : key);
@@ -61,15 +62,17 @@
           const list = [
             [t('plan.field.slag'), D.require('data/kinds').planName(ds)], [t('common.name'), info.namn || ds.name], info.beteckning && [t('plan.field.beteckning'), info.beteckning],
             (info.kommun || info.kommunkod) && [t('plan.field.kommun'), [info.kommun, info.kommunkod].filter(Boolean).join(' ')], info.typ && [t('plan.field.typ'), info.typ], info.status && [t('plan.field.status'), info.status],
-            info.datumPaborjat && [t('plan.field.paborjat'), info.datumPaborjat], info.datumAntagande && [t('plan.field.antagande'), info.datumAntagande], info.datumLagakraft && [t('plan.field.lagakraft'), info.datumLagakraft],
+            info.datumPaborjat && [t('plan.field.paborjat'), info.datumPaborjat], info.datumAntagande && [t('plan.field.antagande'), info.datumAntagande], info.datumLagakraft && [t(inCatalog(ds) ? 'plan.field.lagakraft' : 'plan.field.force'), info.datumLagakraft],
             info.genomforandetid && [t('plan.field.genomforandetid'), info.genomforandetid], info.anvandbarhet && [t('plan.field.anvandbarhet'), info.anvandbarhet], info.syfte && [t('plan.field.syfte'), info.syfte],
             [t('plan.field.objects'), i18n.formatNumber(rows.length)],
           ].filter(Boolean);
           for (const [k, n] of Object.entries(counts)) list.push([op ? themeLabel(k) : typeLabel(k), i18n.formatNumber(n)]);
           if (!op) {
-            const check = await checkOf(ds);
-            const c = check.counts;
-            list.push([t('plan.catalog.release'), check.release], [t('plan.state.ok'), i18n.formatNumber(c.ok || 0)], [t('plan.state.ersatt'), i18n.formatNumber(c.ersatt || 0)], [t('plan.state.upphord'), i18n.formatNumber(c.upphord || 0)], [t('plan.state.okand'), i18n.formatNumber(c.okand || 0)], [t('plan.state.saknas'), i18n.formatNumber(c.saknas || 0)]);
+            if (inCatalog(ds)) {
+              const check = await checkOf(ds);
+              const c = check.counts;
+              list.push([t('plan.catalog.release'), check.release], [t('plan.state.ok'), i18n.formatNumber(c.ok || 0)], [t('plan.state.ersatt'), i18n.formatNumber(c.ersatt || 0)], [t('plan.state.upphord'), i18n.formatNumber(c.upphord || 0)], [t('plan.state.okand'), i18n.formatNumber(c.okand || 0)], [t('plan.state.saknas'), i18n.formatNumber(c.saknas || 0)]);
+            }
             const areaTotal = plan.areasByUse(rows, 'detaljplan', info.crs).total;
             if (areaTotal) list.push([t('plan.col.area_ha'), i18n.formatNumber(Math.round(areaTotal / 100) / 100)]);
           }
@@ -80,12 +83,13 @@
             return { columns: [col('tema'), col('innehallstyp'), col('namn'), col('precisering'), col('kompletterande'), col('anvandningsstatus'), col('planhandelse'), col('planhandelse_datum'), col('geometrityp')],
               rows: rows.map((r) => [themeLabel(r.tema), r.innehallstyp, r.namn, r.precisering, r.kompletterande, r.anvandningsstatus, r.planhandelse, r.planhandelse_datum, r.geometrityp]), note: t('plan.provisions.note.op', { n: i18n.formatNumber(rows.length) }), name: t('plan.provisions.dataset', { name: ds.name }) };
           }
-          const check = await checkOf(ds);
+          // Another country's provisions have no place in Boverket's catalogue: its columns are left out.
+          const own = inCatalog(ds); const check = own ? await checkOf(ds) : { items: [] };
           const stateOf = new Map(check.items.map((i) => [i.row, i]));
           const list = rows.filter((r) => r.objekttyp !== 'planomrade');
           return {
-            columns: [col('objekttyp'), col('beteckning'), col('formulering'), col('kategori'), col('underkategori'), col('anvandningsform'), col('varde'), col('kod'), col('katalogstatus'), col('katalogreferens')],
-            rows: list.map((r) => { const c = stateOf.get(r); return [typeLabel(r.objekttyp), r.beteckning, r.formulering, r.kategori, r.underkategori, r.anvandningsform, [r.vardetyp, r.varde, r.enhet].filter(Boolean).join(' '), r.kod || (c && c.entry ? c.entry.kod : ''), c ? t('plan.state.' + c.state) : '', r.katalogreferens]; }),
+            columns: [col('objekttyp'), col('beteckning'), col('formulering'), col('kategori'), col('underkategori'), col('anvandningsform'), col('varde')].concat(own ? [col('kod'), col('katalogstatus'), col('katalogreferens')] : []),
+            rows: list.map((r) => { const c = stateOf.get(r); return [typeLabel(r.objekttyp), r.beteckning, r.formulering, r.kategori, r.underkategori, r.anvandningsform, [r.vardetyp, r.varde, r.enhet].filter(Boolean).join(' ')].concat(own ? [r.kod || (c && c.entry ? c.entry.kod : ''), c ? t('plan.state.' + c.state) : '', r.katalogreferens] : []); }),
             note: t('plan.provisions.note', { n: i18n.formatNumber(list.length) }), name: t('plan.provisions.dataset', { name: ds.name }), markdown: true,
           };
         }
@@ -110,6 +114,6 @@
       }
       return { compute, rowsOf, checkOf };
     }
-    return { TOOLS, create, toolsFor, slagOf };
+    return { TOOLS, create, toolsFor, slagOf, inCatalog };
   });
 })();

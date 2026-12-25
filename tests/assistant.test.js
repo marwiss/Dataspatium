@@ -129,7 +129,7 @@
       handle.state.task = 'Byt namn på b';
       const sent = handle.send();
       const approval = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="apply_operation"]'), 5000, 'the approval dialog');
-      assert.ok(/rename_column/.test(approval.textContent), 'the real arguments are shown');
+      assert.ok(/rename_column/.test(approval.textContent), 'the real arguments are shown: ' + approval.textContent);
       const dlg = approval.closest('dialog');
       /** @type {HTMLElement} */ (dlg.querySelectorAll('.dm-dialog-actions dm-button button')[1]).click();
       const q = await waitFor(() => handle.panel.el.querySelector('[data-ask]'), 5000, 'the question in the panel');

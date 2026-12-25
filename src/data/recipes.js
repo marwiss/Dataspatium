@@ -8,8 +8,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
-  /* loaded only: data/dxf-ops, data/map-changeset, data/table-merge */
-  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+  /* loaded only: data/dxf-ops, data/xplan-ops, data/map-changeset, data/table-merge */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/xplan-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
     const UNDO_LIMIT = 10;
     const UNDO_MAX_BYTES = 80 * 1024 * 1024;
     /**
@@ -161,7 +161,7 @@
         case 'split_column': return D.t('recipe.split_column', { column: params.column, delimiter: params.delimiter });
         case 'pivot_longer': return D.t('recipe.pivot_longer', { cols });
         case 'pivot_wider': return D.t('recipe.pivot_wider', { names: params.names, values: params.values });
-        case 'sql': return `SQL: ${String(params.statement).slice(0, 80)}`;
+        case 'sql': { const sql = String(params.statement); return `SQL: ${sql.length > 80 ? sql.slice(0, 79) + '…' : sql}`; }
         case 'python_step': return D.t('recipe.python_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
         case 'r_step': return D.t('recipe.r_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
         case 'geo_centroid': return D.t('recipe.geo_centroid', { column: params.column, lon: params.lonName || 'lon', lat: params.latName || 'lat', n });

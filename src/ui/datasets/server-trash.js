@@ -36,7 +36,7 @@
         try {
           const { etag } = await c.opencde.container(c.connector, at.project, at.doc);
           const done = await ask({
-            title: t('cde.trash.put.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.trash.put.title', { name: node.label }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'trash' }, h('p', { text: t('cde.trash.put.what') }), node.data && node.data.datasetId ? h('p', { class: 'dm-help', text: t('cde.trash.put.copy') }) : null, reason, note),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.trash.put.go'), variant: 'primary', value: true, primary: true }],
           }, { reason }, async () => {
@@ -70,7 +70,7 @@
         }
         try { await read(); } catch (err) { const said = why(err); if (said) toast(said, 'error'); else fail(err); return; }
         draw();
-        await ui.dialog.open({ title: t('cde.trash.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera', body, actions: [{ label: t('common.close'), value: false, primary: true }] });
+        await ui.dialog.open({ title: t('cde.trash.title', { name: node.label || at.project }), help: 'server', body, actions: [{ label: t('common.close'), value: false, primary: true }] });
         if (back) reload(at.projectRow);
       }
       return { put, list };

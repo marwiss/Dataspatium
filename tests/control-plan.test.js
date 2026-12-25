@@ -991,6 +991,7 @@
       // What the card has just said stays in sight while its end is below the view (J141).
       const said = card.querySelector('[data-control-done]').closest('.dm-card-said'); assert.ok(said && getComputedStyle(said).position === 'sticky', 'in sight');
       const head = Array.from(card.querySelectorAll('.dm-control-table th')).find((x) => x.textContent === t('controlplan.mark.faults')); assert.ok(head && getComputedStyle(head).whiteSpace === 'normal', 'the heading wraps');
+      const scroll = card.querySelector('.dm-control-scroll'); assert.ok(innerWidth < 1380 || scroll.scrollWidth <= scroll.clientWidth + 1, `the table fits its card: ${scroll.scrollWidth}/${scroll.clientWidth}`);
     });
     let points = await plan.list(id);
     assert.deepEqual(points.map((x) => x.title), names, 'a point per specification');

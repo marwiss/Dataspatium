@@ -169,7 +169,7 @@
         if (pictures) parts.push({ id: 'pictures', kind: 'pictures', count: pictures, choices: ['keep', 'remove'], start: 'keep' });
       } else if (tables.includes(FILES) && !ifc) {
         // The originals in every role a plan delivery gives them (data/dataset-files ORIGINAL_KINDS), not only 'original'.
-        const kindsIn = D.require('data/dataset-files').ORIGINAL_KINDS.map((k) => `'${k}'`).join(', ');
+        const kindsIn = D.require('data/dataset-files').ORIGINAL_KINDS.concat(D.require('data/dataset-files').CHANGED).map((k) => `'${k}'`).join(', ');
         const r = await engine.exec(`select distinct name from ${FILES} where kind in (${kindsIn}, '${D.require('data/dataset-files').ARCHIVE}')`);
         const names = r[0] ? r[0].values.map((row) => String(row[0])) : [];
         // A raster's TIFF files can carry tags that name a person (data/raster keeps only which tags they are): those files are
@@ -836,7 +836,7 @@
     async function exportCopy(ds, format, tr, options = {}) {
       const exporter = D.require('io/export');
       // The file as it came is named by what the copy still has of it (io/export).
-      const fmt = exporter.FORMATS.find((f) => f.id === format) || {}; if (format === 'plan-original') options = Object.assign({ filename: null }, options);
+      const fmt = exporter.FORMATS.find((f) => f.id === format) || {}; if (format === 'plan-original' || format === 'plan-xplan') options = Object.assign({ filename: null }, options);
       const { model, ...rest } = options;
       // The name goes in the file's name and inside many formats: masked with the file name.
       const name = await nameOf(ds, tr);

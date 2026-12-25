@@ -61,6 +61,26 @@
       const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, n, true); end.setUint16(10, n, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
       return new Blob(/** @type {any[]} */ ([...parts, ...central, end]), { type: 'application/zip' });
     }
+    /** An archive's central directory: each entry with its place and its own piece of the directory. @param {Blob} zip */
+    async function directory(zip) {
+      const from = Math.max(0, zip.size - 65557); const tail = new DataView(await zip.slice(from).arrayBuffer()); let at = tail.byteLength - 22; while (at >= 0 && tail.getUint32(at, true) !== 0x06054b50) at--; if (at < 0) throw new Error('ZIP: no directory');
+      const count = tail.getUint16(at + 10, true); const size = tail.getUint32(at + 12, true); const start = tail.getUint32(at + 16, true); if (count === 0xffff || start === 0xffffffff || size === 0xffffffff) throw new Error('ZIP: too large');
+      const dir = new Uint8Array(await zip.slice(start, start + size).arrayBuffer()); const view = new DataView(dir.buffer); const list = []; let p = 0;
+      for (let i = 0; i < count; i++) { if (view.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP: broken directory'); const n = view.getUint16(p + 28, true); const length = 46 + n + view.getUint16(p + 30, true) + view.getUint16(p + 32, true); list.push({ name: dir.slice(p + 46, p + 46 + n), offset: view.getUint32(p + 42, true), head: dir.slice(p, p + length) }); p += length; }
+      return { list, start, comment: zip.slice(from + at + 22) };
+    }
+    /**
+     * An archive with one of its files written anew (P-2792): every other entry, also one the app cannot unpack, is copied as it is
+     * packed, and nothing is left of the file that was there. @param {Blob} zip @param {string} path as it stands in the archive @param {Uint8Array} bytes @returns {Promise<Blob>}
+     */
+    async function replaceFile(zip, path, bytes) {
+      const was = await directory(zip); const same = (/** @type {Uint8Array} */ raw) => { const s = new TextDecoder().decode(raw); return s === path || s.replace(/\\/g, '/').replace(/^(\.\/)+/, '') === path; }; const target = was.list.find((e) => same(e.name)); if (!target) throw new Error('ZIP: no such file');
+      const one = await packed({ [path]: bytes }, 6); const now = await directory(one); const order = was.list.slice().sort((a, b) => a.offset - b.offset); const parts = []; const places = new Map(); let at = 0;
+      order.forEach((e, i) => { const piece = e === target ? one.slice(0, now.start) : zip.slice(e.offset, i + 1 < order.length ? order[i + 1].offset : was.start); places.set(e, at); parts.push(piece); at += piece.size; });
+      const heads = was.list.map((e) => { const head = (e === target ? now.list[0].head : e.head).slice(); new DataView(head.buffer).setUint32(42, places.get(e), true); return head; }); const size = heads.reduce((s, x) => s + x.length, 0); if (at + size > 0xfffffffe) throw new Error('ZIP: too large');
+      const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, heads.length, true); end.setUint16(10, heads.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true); end.setUint16(20, was.comment.size, true);
+      return new Blob(/** @type {any[]} */ ([...parts, ...heads, end, was.comment]), { type: 'application/zip' });
+    }
     /**
      * @param {Record<string, Uint8Array|ArrayBuffer|Blob|string>} files path -> content
      * @param {{level?: number, stored?: string[]}} [options] stored: the files that are to stand unpacked, such as OpenDocument's mimetype
@@ -102,6 +122,6 @@
       return out;
     }
     function text(bytes) { return new TextDecoder().decode(bytes); }
-    return { createZip, readZip, listZip, text };
+    return { createZip, replaceFile, readZip, listZip, text };
   });
 })();

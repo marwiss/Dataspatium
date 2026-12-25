@@ -94,7 +94,7 @@
         if (!s.bridge) return h('p', { class: 'dm-error dm-small', 'data-bsdd-error': '', text: s.error });
         return h('div', { class: 'dm-row-wrap', 'data-bsdd-bridge': '' }, h('span', { class: 'dm-error dm-small', text: t('bsddclass.bridge') }),
           basic.button({ label: t('bsddclass.bridge.help'), icon: 'circle-help', size: 'sm', variant: 'ghost', title: s.error, 'data-bsdd-bridge-help': '',
-            onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef('kallor#hämta-via-bryggan')); }).catch((err) => D.require('ui/overlays').failed(null, err)) }));
+            onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef('kallor')); }).catch((err) => D.require('ui/overlays').failed(null, err)) }));
       }
       const factsOf = async (uri) => { const d = (await bsdd.dictionaries({ uri }))[0]; if (!d) throw new Error(t('bsddclass.err.dictionary')); return d; };
 
@@ -226,7 +226,7 @@
         body.append(h('p', { class: 'dm-help dm-small', text: options.several && options.several.length > 1 ? t('bsddclass.dictionaries.help.files', { n: options.several.length }) : t('bsddclass.dictionaries.help') }), word, all, wrong, count, rows);
         drawRows();
         bsdd.dictionaries().then((got) => { st.list = got; }, (err) => { st.error = String((err && err.message) || err); wrong.textContent = st.error; wrong.hidden = false; }).finally(() => { st.busy = false; drawRows(); });
-        const ok = await overlays.dialog.open({ title: t('bsddclass.dictionaries.title'), help: 'kallor#hämta-via-bryggan', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bsddclass.dictionaries.use'), variant: 'primary', value: true, primary: true }] });
+        const ok = await overlays.dialog.open({ title: t('bsddclass.dictionaries.title'), help: 'kallor', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bsddclass.dictionaries.use'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true || st.error) return;
         for (const id of options.several || [options.datasetId]) await rules.choose(id, Array.from(st.chosen.values()).filter((d) => !d.own));
         s.dictionaries = await rules.chosen({ id: options.datasetId, tree: s.tree }); s.systems = st.systems;

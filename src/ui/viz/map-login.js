@@ -40,7 +40,7 @@
       const actions = [{ label: t('common.cancel'), value: null }];
       if (had || saved) actions.push({ label: t('map.login.forget'), value: 'forget', variant: 'ghost' });
       actions.push({ label: t('api.key.save'), value: 'save' }, { label: t('api.key.use'), value: 'use', variant: 'primary', primary: true });
-      const chosen = await overlays.dialog.open({ title: t('map.login.title', { host }), body, actions, help: 'kartor#inloggning-till-karttjänster' });
+      const chosen = await overlays.dialog.open({ title: t('map.login.title', { host }), body, actions, help: 'kartor#ortofoton-och-andra-bilder' });
       if (!chosen) return null;
       const values = { scheme: state.scheme, username: String(user.value || ''), password: String(password.value || ''), token: String(token.value || '') };
       try {

@@ -138,6 +138,6 @@
       return { plan, rows, plans: plans.length, sheets: xplan.sheetsOf(plans[0], features, /^(FP_Bereich|\w+_Raster\w+)$/) };
     }
 
-    return { read, placeOf, isUse, THEMES, OUTLINE };
+    return { read, placeOf, isUse, THEMES, OUTLINE, TYPES };
   });
 })();

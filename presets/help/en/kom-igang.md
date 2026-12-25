@@ -8,7 +8,7 @@ From download to your first result in about ten minutes. All you need is Edge, C
 
 **On your computer:**
 
-1. Get the ZIP file `dataspatium-<version>.zip` under *Assets* in the
+1. Get the ZIP file `dataspatium-<version>.zip` under "Assets" in the
    [latest release](https://github.com/marwiss/Dataspatium/releases/latest).
 2. Unpack the whole file into a folder of your choice. The folder can be moved, but leave the files in it as they are.
 3. Double-click `index.html`. If nothing happens, drag the file into an open browser window.

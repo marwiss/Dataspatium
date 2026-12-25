@@ -608,7 +608,7 @@
             pick('list', t('selection.menu.list'), t('selection.menu.list.hint')),
             pick('dataset', t('selection.menu.dataset'), t('selection.menu.dataset.hint')),
             pick('clear', t('selection.menu.clear'), t('selection.menu.clear.hint')));
-          await overlays.dialog.open({ title: t('selection.status', { n: i18n.formatNumber(sel.rowids.length) }), help: 'hantera', body, actions: [{ label: t('common.close'), value: false }] });
+          await overlays.dialog.open({ title: t('selection.status', { n: i18n.formatNumber(sel.rowids.length) }), help: 'lagen#hantera', body, actions: [{ label: t('common.close'), value: false }] });
           try {
             if (action === 'clear') selectionMod.clear();
             if (action === 'list') {

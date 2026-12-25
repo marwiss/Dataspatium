@@ -597,7 +597,7 @@
         body.className = 'dm-stack-sm';
         body.setAttribute('data-plotly-link', url.href);
         body.append(text, kv);
-        const ok = await D.require('ui/overlays').dialog.open({ title: D.t('plotly.link.title'), body, help: 'python#seaborn-och-plotly', actions: [{ label: D.t('common.cancel'), value: false }, { label: D.t('plotly.link.open'), variant: 'primary', value: true, primary: true }] });
+        const ok = await D.require('ui/overlays').dialog.open({ title: D.t('plotly.link.title'), body, help: 'analysera', actions: [{ label: D.t('common.cancel'), value: false }, { label: D.t('plotly.link.open'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return false;
         window.open(url.href, '_blank', 'noopener,noreferrer');
         return true;

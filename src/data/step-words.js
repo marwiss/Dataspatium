@@ -44,7 +44,7 @@
       const now = today(command, args); command = now.name; const a = object(now.args);
       if (command === 'create_flow' || command === 'run_plan') return stepList(a, command === 'create_flow');
       if (command !== 'apply_operation' || !a.operation) return null;
-      return Object.entries(object(a.params)).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([name, v]) => [known(`op.${a.operation}.${name}`) || known('op.param.' + name) || name, shown(v)]);
+      return Object.entries(object(a.params)).filter(([, v]) => v !== null && v !== undefined).map(([name, v]) => [known(`op.${a.operation}.${name}`) || known('op.param.' + name) || name, v === '' ? '""' : shown(v)]);
     }
     /** Every step of a flow with its place as the log writes it (2, 2.1), those under Annars after those under Då. @param {any[]} steps @param {(step: any, at: string, branch: string) => void} fn */
     function walk(steps, fn, path = '', branch = '') {

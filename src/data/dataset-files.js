@@ -23,6 +23,8 @@
     const ORIGINAL_KINDS = ['original'].concat(ROLES);
     /** The archive a plan came in, whole, beside the files unpacked from it (io/importers/xplan-archive): only for giving it back as it came. */
     const ARCHIVE = 'arkiv';
+    /** A German plan's own file as it is after changes in the app, beside the one that was read in (data/xplan-ops). */
+    const CHANGED = 'xplan-ny';
     /** @type {Map<string, Map<string, string>>} dataset id -> (kind/name -> object URL) */
     const urls = new Map();
 
@@ -168,6 +170,6 @@
       }
     }
 
-    return { TABLE, ROLES, ORIGINAL_KINDS, ARCHIVE, ensureTable, put, list, read, listed, url, tabType, clearUrls, hasTable, writeTable, createDataset };
+    return { TABLE, ROLES, ORIGINAL_KINDS, ARCHIVE, CHANGED, ensureTable, put, list, read, listed, url, tabType, clearUrls, hasTable, writeTable, createDataset };
   });
 })();

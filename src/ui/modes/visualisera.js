@@ -194,7 +194,7 @@
           const body = (finish) => { closeDialog = finish; return h('div', { class: 'dm-stack' }, suggestHead, suggestions, h('h4', { text: t('viz.suggest.own') }), kindTiles); };
           const kindTiles = h('div', { class: 'dm-stack-sm' }, order.map((k) => h('button', { type: 'button', class: 'dm-op-tile', 'data-kind': k, disabled: stands(k) ? '' : null, onclick: () => { kind = k; if (closeDialog) closeDialog(false); } },
             h('strong', { text: t('viz.kind.' + k) }), h('span', { class: 'dm-help', text: stands(k) ? t('viz.kind.need.' + k) : t('viz.kind.' + k + '.help') }))));
-          await ui.dialog.open({ title: t('viz.new.title'), help: 'visualisera#skapa-ett-diagram', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
+          await ui.dialog.open({ title: t('viz.new.title'), help: 'visualisera', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }] });
           if (suggested) { await openChart(suggested, true); return; }
           if (!kind) return;
           if (kind === 'profile') { const made = await D.require('ui/viz/profile-dialog').open({ shell }, ds); if (made) await openChart(made.chart); return; }

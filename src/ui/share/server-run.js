@@ -105,7 +105,7 @@
           const why = hindered(); if (why) { r.error = why; return; }
           const given = await host.words(); const steps = host.sum();
           const says = { server: connector.name, project: projectOf(), version: String(own.versionIndex) };
-          const words = propose ? await changeProposal.askWords(Object.assign({ help: 'cad-bim#ändra-med-ai' }, given)) : null;
+          const words = propose ? await changeProposal.askWords(Object.assign({ help: 'ai' }, given)) : null;
           if (propose ? !words : !(await overlays.dialog.confirm(t('serverrun.confirm', says), { title: t('serverrun.run'), okLabel: t('serverrun.run') }))) return;
           const made = await host.steps();
           const review = await D.ensure(['share'], () => D.require('ui/share/review'));

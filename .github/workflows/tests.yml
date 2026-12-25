@@ -79,6 +79,7 @@ jobs:
         if: steps.passed.outputs.green != 'true'
         run: |
           python -I tools/check_controls.py
+          python -I tools/check_help.py
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_spdx.py .
           if ($LASTEXITCODE) { exit 1 }

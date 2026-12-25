@@ -1,8 +1,7 @@
 # Är IFC-klasserna rätt?
 
 I en IFC-modell säger klassen vad en byggdel är: IfcWall är en vägg och IfcDoor en dörr. En fel klass gör att mängder, kontroller och
-sökningar blir fel. Här kontrollerar du klasserna i ett exempelhus och rättar en av dem. Bakgrunden står i
-[Rätt IFC-klass](cad-bim.md#rätt-ifc-klass).
+sökningar blir fel. Här kontrollerar du klasserna i ett exempelhus och rättar en av dem.
 
 ## 1. Öppna exemplet
 
@@ -56,8 +55,8 @@ Den här kontrollen ser fyra sorters fel:
 4. Tryck på *Lägg i Ändringar*. Inget är ändrat än.
 5. Tryck på *Förhandsvisa*. Appen gör ändringen på en kopia och säger vad som hände. Tryck sedan på *Godkänn*.
 
-Kör *IFC-klasser* igen: nu är proxyelementen två. Vad som följer med vid ett byte står i
-[Ändra ett element](cad-bim.md#ändra-ett-element).
+Kör *IFC-klasser* igen: nu är proxyelementen två. Byggdelen behåller sitt namn, sin form och sin plats.
+Hur man ändrar i en modell står i [Modellera](modellera.md#ändra-det-som-finns).
 
 ## Vad appen inte kan
 
@@ -69,6 +68,6 @@ Kör *IFC-klasser* igen: nu är proxyelementen två. Vad som följer med vid ett
 - Utan väggar i modellen kan rummens läge inte prövas. Kortet säger det, och hur många former som inte gick att läsa.
 - Appen byter aldrig klass av sig själv. Du kan också [fråga en AI](fraga-modellen.md), men den kan ha fel.
 - Korten visar högst fem exempel per fynd.
-- Kontrollerna säger inget om egenskaper och krav. Pröva dem mot en [IDS-fil](cad-bim.md#appens-ids-filer).
+- Kontrollerna säger inget om egenskaper och krav. Pröva dem mot en [IDS-fil](kontrollera.md#ids).
 
 Stämmer fyndet inte med din egen bedömning? Berätta det med [Lämna förslag](testa.md#lämna-förslag).

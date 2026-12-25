@@ -302,7 +302,7 @@
         const reviewed = reviewedFile(cdeSend, connector, at, d);
         let body = /** @type {any} */ ({}); let made = /** @type {any} */ (null); let files = /** @type {any} */ (null); let sent = '';
         const ok = await ask({
-          title: t('cde.container.new.title', { name: d.name }), help: 'anvandarguide#servern-i-hantera',
+          title: t('cde.container.new.title', { name: d.name }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'create' }, h('p', { class: 'dm-help', text: t('cde.container.new.hint', { server: connector.name }) }), team.el, title, path, fields.els, fields.preview, details.els, choice.els, message),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.container.new.send'), variant: 'primary', value: true, primary: true }],
         }, Object.assign({ title, path, fields: fields.els[0], message }, details.map), async () => {
@@ -357,7 +357,7 @@
         const choice = await choiceFields(d);
         const chosen = (await opencde.projects(connector).catch(() => [])).find((/** @type {any} */ p) => p.project_id === at.project) || null; const opensOn = await opencde.opensOnProject(connector);
         const ok = await ui.dialog.open({
-          title: t('cde.container.new.title', { name: d.name }), help: 'anvandarguide#servern-i-hantera',
+          title: t('cde.container.new.title', { name: d.name }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'document' }, h('p', { class: 'dm-help', text: t('cde.container.document.hint', { server: connector.name }) }), chosen ? h('p', { class: 'dm-help', 'data-cde-page-project': '', text: cdeSend.pageProject(opensOn, chosen.name) }) : null, choice.els),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.container.new.send'), variant: 'primary', value: true, primary: true }],
         });
@@ -477,14 +477,14 @@
             const facts = [t('cde.decision.facts', { outcome: t('cde.decision.outcome.' + had.outcome), case: String(had.case_number || ''), date: String(had.decided_on || ''), authority: String(had.authority || '') }),
               had.decided_by || had.recorded_at ? t('cde.decision.recorded', { who: String(had.decided_by || '?'), when: had.recorded_at ? base.i18n.formatDateTime(had.recorded_at) : '' }) : '',
               had.note ? String(had.note) : '', t(had.signature ? 'cde.decision.signed' : 'cde.decision.unsigned')].filter(Boolean);
-            await ui.dialog.open({ title: t('cde.decision.title', { name: node.label, revision: which }), help: 'anvandarguide#servern-i-hantera',
+            await ui.dialog.open({ title: t('cde.decision.title', { name: node.label, revision: which }), help: 'server',
               body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'decision', 'data-server-decision': String(had.outcome || '') }, ...facts.map((x) => h('p', { text: x }))),
               actions: [{ label: t('common.close'), value: false, primary: true }] });
             return;
           }
           // One who may not write it is told so before the form, not by the server after it is filled in (P-2378).
           if (!(await c.opencde.manages(c.connector, at.project).catch(() => true))) {
-            await ui.dialog.open({ title: t('cde.decision.title', { name: node.label, revision: which }), help: 'anvandarguide#servern-i-hantera',
+            await ui.dialog.open({ title: t('cde.decision.title', { name: node.label, revision: which }), help: 'server',
               body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'decision', 'data-server-decision-who': '' }, h('p', { text: t('cde.decision.notyet') }), h('p', { text: t('permitreview.server.who') })),
               actions: [{ label: t('common.close'), value: false, primary: true }] });
             return;
@@ -495,7 +495,7 @@
           const authority = input(t('cde.decision.authority'), '', { 'data-server-decision-authority': '', maxlength: '200' });
           const note = input(t('cde.decision.note'), '', { rows: '3', 'data-server-decision-note': '' });
           const ok = await ask({
-            title: t('cde.decision.title', { name: node.label, revision: which }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.decision.title', { name: node.label, revision: which }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'decision' }, h('p', { class: 'dm-help', text: t('cde.decision.hint') }), caseNumber, outcome, date, authority, note),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.decision.go'), variant: 'primary', value: true, primary: true }],
           }, { case_number: caseNumber, outcome, decided_on: date, authority, note }, () => c.opencde.recordDecision(c.connector, at.project, at.doc, revId, { case_number: caseNumber.value, outcome: outcome.value, decided_on: date.value, authority: authority.value, note: note.value }, got.etag));
@@ -607,7 +607,7 @@
           if (s.state && s.state !== 'open') {
             const facts = [t('cde.handover.state.' + s.state), s.closed_at ? t('cde.handover.closedat', { when: when(s.closed_at), who: s.closed_by || '' }) : '', s.retain_until ? t('cde.handover.retain', { date: s.retain_until }) : '', s.reason || ''].filter(Boolean);
             await ui.dialog.open({
-              title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+              title: t('cde.handover.title', { name: node.label || at.project }), help: 'server',
               body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': s.state }, ...facts.map((x) => h('p', { text: x })), listOf('handed_over', s.handed_over), listOf('not_handed_over', s.not_handed_over)),
               actions: [{ label: t('common.close'), value: false }],
             });
@@ -615,7 +615,7 @@
           }
           const may = Array.isArray(s.actions) && s.actions.includes('close');
           if (!may) {
-            await ui.dialog.open({ title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera', body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': 'open' }, h('p', { text: t('cde.handover.open') })), actions: [{ label: t('common.close'), value: false }] });
+            await ui.dialog.open({ title: t('cde.handover.title', { name: node.label || at.project }), help: 'server', body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': 'open' }, h('p', { text: t('cde.handover.open') })), actions: [{ label: t('common.close'), value: false }] });
             return;
           }
           const later = new Date(); later.setFullYear(later.getFullYear() + 10);
@@ -626,7 +626,7 @@
           const model = models.length ? select(t('cde.handover.model'), [{ value: '', label: t('cde.handover.model.all') }].concat(models.map((m) => ({ value: m.model_id, label: m.name || m.model_id }))), '', { 'data-server-handover-model': '' }) : null;
           let done = /** @type {any} */ (null);
           const ok = await ask({
-            title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.handover.title', { name: node.label || at.project }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': 'open' }, h('p', { class: 'dm-help', text: t('cde.handover.hint') }), retain, reason, model),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.handover.close'), variant: 'primary', value: true, primary: true }],
           }, { retain_until: retain, reason, model_id: model }, async () => {
@@ -758,7 +758,7 @@
           const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
           let body = /** @type {any} */ ({});
           const ok = await ask({
-            title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.req.new'), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.hint') }), level, team, code, title, description, ...picker.fields, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           }, { level, team_id: team, code, title, description, check: picker.kind, container_types: types, classifications: classes }, async () => {
@@ -844,7 +844,7 @@
           const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
           let body = /** @type {any} */ ({}); let made = /** @type {any} */ (null);
           const ok = await ask({
-            title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.req.new'), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t(withIds ? 'cde.req.org.hint.ids' : 'cde.req.org.hint') }), level, asset, code, title, description, ...picker.fields, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           }, { level, asset_id: asset, code, title, description, check: picker.kind, container_types: types, classifications: classes }, async () => {
@@ -879,7 +879,7 @@
           const classes = input(t('cde.req.classes'), (r.classifications || []).join(', '), { 'data-server-req-classes': '' });
           let changes = /** @type {any} */ ({});
           const ok = await ask({
-            title: t('cde.req.edit.title', { code: r.code || at.requirement }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.req.edit.title', { code: r.code || at.requirement }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-edit' }, title, description, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           }, { title, description, container_types: types, classifications: classes }, async () => {
@@ -975,7 +975,7 @@
         };
         try {
           await draw();
-          await ui.dialog.open({ title: t('cde.req.container.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera', body, actions: [{ label: t('common.close'), value: true, primary: true }] });
+          await ui.dialog.open({ title: t('cde.req.container.title', { name: node.label }), help: 'server', body, actions: [{ label: t('common.close'), value: true, primary: true }] });
         } catch (err) { fail(err); }
         reload(at.projectRow);
       }
@@ -1012,7 +1012,7 @@
         const name = input(t('cde.model.name'), values.name || '', { 'data-server-model-name': '' });
         const description = input(t('cde.container.description'), values.description || '', { 'data-server-description': '', rows: '3' });
         return ask({
-          title, help: 'anvandarguide#servern-i-hantera',
+          title, help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': kind }, h('p', { class: 'dm-help', text: t('cde.model.hint') }), team ? team.el : null, name, description),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
         }, { name, description, team_id: team && team.el }, async () => {
@@ -1117,7 +1117,7 @@
           models = models.filter((m) => !Array.isArray(m.actions) || m.actions.includes('add'));
           if (!models.length) { toast(t('cde.model.add.role'), 'error'); return; }
           const model = select(t('cde.model.choose'), models.map((m) => ({ value: String(m.model_id), label: String(m.name || m.model_id) })), String(models[0].model_id), { 'data-server-into-model': '' });
-          const ok = await ui.dialog.open({ title: t('cde.model.add.title', { name: node.label }), size: 'sm', help: 'anvandarguide#servern-i-hantera',
+          const ok = await ui.dialog.open({ title: t('cde.model.add.title', { name: node.label }), size: 'sm', help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'into-model' }, h('p', { class: 'dm-help', text: t('cde.model.hint') }), model),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.model.add.ok'), variant: 'primary', value: true, primary: true }] });
           if (ok === true) await member({ id: at.projectRow + '|m|' + model.value }, true, at.doc);
@@ -1196,7 +1196,7 @@
           const line = (j) => [when(j.at), j.username || '', (base.i18n.has('cde.journal.' + j.action) ? t('cde.journal.' + j.action) : String(j.action || '')), j.outcome && base.i18n.has('cde.journal.outcome.' + j.outcome) ? t('cde.journal.outcome.' + j.outcome) : '', j.from_state && j.to_state ? (j.action === 'rejected' ? t('places.server.state.' + j.from_state) : `${t('places.server.state.' + j.from_state)} → ${t('places.server.state.' + j.to_state)}`) : '', j.status ? t('cde.journal.status', { status: j.status }) : '', j.version_index ? t('opencde.file.version', { n: j.version_index }) : '', j.document_id && forModel ? names.get(String(j.document_id)) || t('cde.journal.container.gone') : '', j.reason || ''].filter(Boolean).join(' · ');
           const list = Array.isArray(rows) && rows.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-journal': String(rows.length) }, rows.map((j) => h('li', { class: 'dm-small', text: line(j) }))) : h('p', { class: 'dm-help', text: t('cde.journal.none') });
           await ui.dialog.open({
-            title: t(forModel ? 'cde.model.journal.title' : 'cde.container.journal.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            title: t(forModel ? 'cde.model.journal.title' : 'cde.container.journal.title', { name: node.label }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'journal' }, revList ? h('h4', { text: t('cde.container.revisions') }) : null, revList, h('h4', { text: t('cde.container.journal') }), list),
             actions: [{ label: t('common.close'), value: true, primary: true }],
           });
@@ -1222,7 +1222,7 @@
           const details = D.require('ui/datasets/server-fields').details(tpl && tpl.data, c);
           let done = '';
           await ask({
-            title: t('cde.container.edit.title', { name: c.information_id || c.title || at.doc }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.container.edit.title', { name: c.information_id || c.title || at.doc }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'edit' }, title, path, description, details.els, team ? team.el : null, fields.els, fields.preview),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           }, Object.assign({ title, path, description, team_id: team && team.el, fields: fields.els[0] }, details.map), async () => {
@@ -1269,7 +1269,7 @@
           const revision = input(t('cde.search.revision'), was.revision || '', { 'data-server-search-revision': '', placeholder: 'P01' });
           const fields = fieldInputs(tpl && tpl.data, was.fields || {});
           const ok = await ui.dialog.open({
-            title: t('cde.search.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.search.title', { name: node.label }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'search' }, h('p', { class: 'dm-help', text: t('cde.search.hint') }), q, state, status, revision, fields.els.length ? h('h4', { text: t('cde.search.fields') }) : null, ...fields.els),
             actions: [{ label: t('common.cancel'), value: false }, was && Object.keys(was).length ? { label: t('places.server.search.clear'), value: 'clear' } : null, { label: t('cde.search.go'), variant: 'primary', value: true, primary: true }].filter(Boolean),
           });
@@ -1289,7 +1289,7 @@
         const minutes = select(t('cde.lock.minutes'), [30, 60, 120, 240, 480, 1440].map((m) => ({ value: String(m), label: t('cde.lock.minutes.' + m) })), '240', { 'data-server-lock-minutes': '' });
         const note = input(t('cde.lock.note'), held && held.note ? held.note : '', { 'data-server-lock-note': '', maxlength: '200' });
         const dialog = {
-          title: t(held && held.mine ? 'cde.lock.renew.title' : 'cde.lock.take.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+          title: t(held && held.mine ? 'cde.lock.renew.title' : 'cde.lock.take.title', { name: node.label }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'lock' }, h('p', { class: 'dm-help', text: t('cde.lock.hint') }), minutes, note),
           actions: [{ label: t('common.cancel'), value: false }, { label: t(held && held.mine ? 'cde.lock.renew.go' : 'cde.lock.take.go'), variant: 'primary', value: true, primary: true }],
         };
@@ -1310,7 +1310,7 @@
         const held = (node.data && node.data.lock) || null;
         if (held && !held.mine) {
           const ok = await ui.dialog.open({
-            title: t('cde.lock.override.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.lock.override.title', { name: node.label }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'unlock' }, h('p', { text: t('cde.lock.override.hint', { who: held.heldBy || '?' }) })),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.lock.release'), variant: 'primary', value: true, primary: true }],
           });
@@ -1384,7 +1384,7 @@
           if (!c || !c.parts.includes('create')) { await sendDocument(opencde, cdeSend, connector, where(), ds); return true; }
           const reviewed = reviewedFile(cdeSend, connector, where(), ds); const own = services.exporter.ownChoice(ds, { geometry: false });
           let file = /** @type {any} */ (null); let made = /** @type {any} */ (null); let files = /** @type {any} */ (null);
-          const ok = await ask({ title: t('ownsave.first.title', { name: ds.name }), help: 'anvandarguide#servern-i-hantera',
+          const ok = await ask({ title: t('ownsave.first.title', { name: ds.name }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'own' }, h('p', { class: 'dm-help', text: t('ownsave.first.hint', { server: connector.name }) }), project, message),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] }, { message }, async () => {
             file = await reviewed(own); if (!file) return;
@@ -1424,7 +1424,7 @@
         if (info.brief) choice.els = choice.els.slice(2);
         const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
         const dialog = {
-          title: t('cde.container.version.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+          title: t('cde.container.version.title', { name: node.label }), help: 'server',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'version' }, h('p', { class: 'dm-help', text: t(info.copyOn ? 'samefile.send.hint' : info.brief ? 'ownsave.version.hint' : 'cde.container.version.hint', { name: d.name, server: connector.name, n: String(info.copyOn || (d.source && d.source.cde && d.source.cde.versionIndex) || '?') }) }), choice.els, message),
           actions: [{ label: t('common.cancel'), value: false }, { label: t(info.brief ? 'common.save' : 'cde.container.new.send'), variant: 'primary', value: true, primary: true }],
         };
