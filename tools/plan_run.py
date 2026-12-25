@@ -37,6 +37,8 @@ def plan(message: str, ref: str = "prov/x", tag: bool = False, by_hand: bool = F
     model = [("perf-model", "edge", "")] if has("perf-model") else []
     if has("perf-services"):
         model += [("perf-services", "edge", "")]
+    if has("perf-road"):
+        model += [("perf-road", "edge", f"km={km}") for km in (10, 30)]
     if has("perf-compare"):
         model += [("perf-compare", "edge", "")]
     # [perf-large] measures every size, [perf-large=change-300,mb-400] only these; +trace after a size ([perf-large=linked-150+trace])
@@ -129,6 +131,7 @@ def examples() -> list[str]:
         ("Mend [files=a] [python]", {}, "files-python/edge", 0),
         ("Mend [files=a] [python] [firefox]", {}, "files-python/edge files-python/firefox", 0),
         ("Measure [perf-compare] [files=a]", {}, "files/edge perf-compare/edge", 0),
+        ("Measure [perf-road] [files=a]", {}, "files/edge" + " perf-road/edge" * 2, 0),
         ("Measure [perf-large] [files=a]", {}, "files/edge" + " perf-large/edge" * 9, 0),
         ("Measure [perf-large=change-300,mb-400] [files=a]", {}, "files/edge" + " perf-large/edge" * 2, 0),
         ("Measure [perf-large=change-300+jobs,change-400+checks+dense] [files=a]", {}, "files/edge perf-large/edge perf-large/edge", 0),
