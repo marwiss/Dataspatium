@@ -629,6 +629,50 @@
     return 'ok';
   }, 60000);
 
+  test('plan 3d: a building tried against the plan is in the plan again when the app is opened anew, unless its model has another file (P-2607)', async (assert) => {
+    const ds = await detailed('Plan efter omladdning'); const checked = await D.ensure(['bearbeta', 'kontrollera'], () => D.require('ui/kinds/checked-buildings'));
+    const model = await datasets.create({ name: 'Huset', columns: [{ name: 'a', type: 'text' }], rows: [['x']] }); made.push(model.id);
+    const newStore = async () => { let state = /** @type {any} */ ({ datasets: [await datasets.get(ds.id), await datasets.get(model.id)] }); return { get: () => state, set: (/** @type {any} */ o) => { state = Object.assign({}, state, o); } }; };
+    const ring = [[15.205, 59.275], [15.2052, 59.275], [15.2052, 59.2751], [15.205, 59.275]];
+    const before = await newStore();
+    await checked.keep(before, { ringLonLat: ring, height: 6, base: 0, area: 80 }, { planId: ds.id, modelId: model.id, name: 'Huset', failed: true, fails: ['Höjden'] });
+    const after = await newStore(); await checked.restore(after, ds.id);
+    assert.deepEqual(after.get().planBuildings, [{ planId: ds.id, modelId: model.id, name: 'Huset', failed: true, fails: ['Höjden'], ring, height: 6, base: 0, area: 80 }]);
+    await checked.restore(after, ds.id); assert.equal(after.get().planBuildings.length, 1, 'once');
+    const other = await newStore(); await checked.restore(other, 'another'); assert.equal(other.get().planBuildings, undefined, 'only for its own plan');
+    const idb = D.require('platform/storage/idb'); await idb.changeSetting(checked.SETTING, [], (was) => was.map((/** @type {any} */ b) => (b.modelId === model.id ? Object.assign({}, b, { sum: 'another file' }) : b)));
+    const changed = await newStore(); await checked.restore(changed, ds.id); assert.equal(changed.get().planBuildings, undefined, 'a model changed since is tried again first');
+    await idb.changeSetting(checked.SETTING, [], (was) => was.filter((/** @type {any} */ b) => b.modelId !== model.id));
+    return 'ok';
+  }, 30000);
+
+  test('plan 3d: a Swedish plan can stand on a terrain of the workspace too, beside Lantmäteriet\'s, and nothing is fetched (P-2607)', async (assert) => {
+    const ds = await detailed('Plan på egen mark'); const importer = D.require('io/import');
+    const row = Array.from({ length: 60 }, (_x, i) => 30 + i).join(' ');
+    const asc = `ncols 60\nnrows 60\nxllcorner 509000\nyllcorner 6568500\ncellsize 100\nNODATA_value -9999\n${Array.from({ length: 60 }, () => row).join('\n')}\n`;
+    const ground = await importer.run(new File([asc], 'egen-mark.asc'), {}, null, 'Egen mark'); made.push(ground.id);
+    const heights = D.require('api/heights'); const realAt = heights.at; let asked = 0; heights.at = async (/** @type {any[]} */ pts) => { asked++; return { heights: pts.map(() => null), tiles: 0 }; };
+    try {
+      await withShell(async (shell) => {
+        await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ground.id), 5000, 'the terrain in the workspace');
+        const pv = await planView(shell, ds);
+        try {
+          const { view, where } = pv;
+          /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view-switch] [data-plan-view="3d"] button')).click();
+          const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+          const own = /** @type {HTMLElement} */ (await waitFor(() => where.center.querySelector('[data-plan-3d-terrain-own] button'), 5000, 'Mark ur arbetsytans terräng'));
+          assert.ok(where.center.querySelector('[data-plan-3d-terrain-button]'), 'Lantmäteriet\'s is still there');
+          own.click();
+          await waitFor(() => h3.info.terrain, 15000, 'the ground');
+          assert.equal(asked, 0, 'nothing fetched'); assert.ok(h3.info.terrain.relief > 5 && h3.info.terrain.base > 30, JSON.stringify(h3.info.terrain));
+          await waitFor(() => /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-3d-note]')).textContent.includes('Egen mark'), 3000, 'it says where the ground comes from');
+          assert.ok(!where.center.querySelector('[data-plan-3d-terrain-own]') && !where.center.querySelector('[data-plan-3d-terrain-button]'), 'both buttons are gone');
+        } finally { pv.close(); }
+      });
+    } finally { heights.at = realAt; }
+    return 'ok';
+  }, 90000);
+
   test('plan 3d: cleanup', async () => {
     for (const id of made.splice(0)) await datasets.remove(id, { quiet: true }).catch(() => {});
     return 'ok';

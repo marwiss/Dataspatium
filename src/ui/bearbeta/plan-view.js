@@ -147,7 +147,7 @@
       const measurer = planMeasure.create(ctx, { handle: () => handle, pixel: () => (handle && handle.info.basemapImage ? handle.info.basemapImage.resolution : null), grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } }, changed: () => onTool(), hintLine: true, name: () => (ds ? ds.name : '') });
       /** The workspace's terrain the 3D ground was read from, for a plan of another country. */
       let groundName = '';
-      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : ''), source: () => ({ own: !swedish(), name: groundName }), changed: () => onTool(), hintLine: true });
+      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : ''), source: () => ({ own: !swedish() || !!groundName, name: groundName }), changed: () => onTool(), hintLine: true });
       const editor = planEdit.create(ctx, { draw: !!options.draw, beforeTool: () => { if (measurer.mode) measurer.stop(); if (scanner) scanner.escape(); if (digitise) digitise.finder.escape(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []).concat(digitise ? digitise.finder.snapSources() : []), pick: (rows) => pick(rows), redrawing, drawn, idle: () => { const d = held; held = null; if (d && slots && ds && d.id === ds.id) render(d, slots); }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); onTool(); } });
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
@@ -312,6 +312,8 @@
         if (!unDrawn && options.overlays && options.overlays.onDrawn) unDrawn = options.overlays.onDrawn(() => { editor.resnap(); measurer.resnap(); });
         if (!unTheme) unTheme = D.require('ui/theme').onChange(() => { if (!slots || !ds) return; if (s.rows.length) s.layers = planLayers.of(s.rows, { slag: s.slag, name: ds.name, shown: true }); render(ds, slots); });
         try { await load(dataset, () => mine === renders); } catch (err) { replace(target.center, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); return; }
+        // The buildings tried against the plan before the app was opened (P-2607).
+        await D.require('ui/kinds/checked-buildings').restore(ctx.store, dataset.id);
         if (mine !== renders || !slots) return;
         // The map alone drawn again meanwhile (a background map) has the rows from before: this one draws the plan over it.
         if (my !== seq) my = ++seq;
@@ -403,7 +405,7 @@
         replace(menuItems.view,
           showBasemapButton(),
           s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', size: 'sm', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', 'data-menu-id': 'provisions', onClick: showProvisions }) : null,
-          n3 ? n3.terrain : null,
+          n3 ? n3.own : null, n3 ? n3.terrain : null,
           options.onLoose && options.tabs ? ui.button({ label: t('bearbeta.loose'), icon: 'external-link', size: 'sm', title: t('bearbeta.loose.hint'), 'data-table-loose': '', 'data-menu-id': 'loose', onClick: () => options.onLoose() }) : null);
         replace(menuItems.data,
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('plan.save.chart.hint'), 'data-plan-save-chart': '', 'data-menu-id': 'chart', onClick: saveChart }) : null,
@@ -731,27 +733,28 @@
           // a card over the view: the volumes and their heights, the flat ground, and later the terrain read.
           const lead = h('span', { class: 'dm-view-hint-step', text: t('plan.3d.note', { n: hd.info.volumes }) });
           const absNote = hd.info.absolute ? h('span', { text: t('plan.3d.absolute', { n: hd.info.absolute }) }) : null;
-          note3d = { parts: [lead, absNote].filter(Boolean), terrain: null, volumes: null, hearing: null };
+          note3d = { parts: [lead, absNote].filter(Boolean), own: null, terrain: null, volumes: null, hearing: null };
           const n3 = note3d;
-          // The ground from Lantmäteriet's terrain model, on the person's press only (its consent and key, api/heights); a plan of
-          // another country, which that does not cover, takes a terrain of the workspace (data/plan-ground, P-748, G648).
+          // The ground from Lantmäteriet's terrain model, on the person's press only (its consent and key, api/heights), or from a
+          // terrain of the workspace (data/plan-ground): the only way for a plan of another country, which that model does not cover
+          // (P-748, G648), and beside it for a Swedish plan when the workspace has a terrain (P-2607).
           const abroad = !swedish(); let own = ''; groundName = '';
           const ownHeights = async (pts) => {
             const got = await D.require('data/plan-ground').ofWorkspace(ctx.store.get().datasets || [], pts);
             own = got ? got.name : '';
             return { heights: pts.map((p) => (got ? got.at(p[0], p[1]) : null)) };
           };
-          const relief = ui.button({ label: t(abroad ? 'plan.3d.terrain.own' : 'plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t(abroad ? 'plan.3d.terrain.own.hint' : 'plan.3d.terrain.hint'), 'data-plan-3d-terrain-button': '', 'data-menu-id': 'terrain',
+          const reliefButton = (/** @type {boolean} */ here, /** @type {any} */ attrs) => { const relief = ui.button({ label: t(here ? 'plan.3d.terrain.own' : 'plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t(here ? 'plan.3d.terrain.own.hint' : 'plan.3d.terrain.hint'), ...attrs,
             onClick: async () => {
               relief.disabled = true;
               try {
                 await D.ensure(['api']);
-                const r = await hd.setTerrain(abroad ? ownHeights : (pts) => basemapChoice.withHeightKey(() => D.require('api/heights').at(pts)));
+                const r = await hd.setTerrain(here ? ownHeights : (pts) => basemapChoice.withHeightKey(() => D.require('api/heights').at(pts)));
                 if (h3 !== hd) return;
-                if (!r.ok) { ui.toast.show(t(abroad ? 'plan.3d.terrain.own.none' : 'plan.3d.terrain.none'), { kind: 'warn' }); relief.disabled = false; return; }
-                lead.textContent = t(abroad ? 'plan.3d.terrain.own.done' : 'plan.3d.terrain.done', { name: own, relief: i18n.formatNumber(Math.round(r.relief * 10) / 10), base: i18n.formatNumber(Math.round(r.base * 10) / 10) }) + (r.absolute ? ' ' + t('plan.3d.terrain.absolute', { n: r.absolute }) : '') + (r.below ? ' ' + t('plan.3d.terrain.below', { n: r.below }) : '');
+                if (!r.ok) { ui.toast.show(t(here ? 'plan.3d.terrain.own.none' : 'plan.3d.terrain.none'), { kind: 'warn' }); relief.disabled = false; return; }
+                lead.textContent = t(here ? 'plan.3d.terrain.own.done' : 'plan.3d.terrain.done', { name: own, relief: i18n.formatNumber(Math.round(r.relief * 10) / 10), base: i18n.formatNumber(Math.round(r.base * 10) / 10) }) + (r.absolute ? ' ' + t('plan.3d.terrain.absolute', { n: r.absolute }) : '') + (r.below ? ' ' + t('plan.3d.terrain.below', { n: r.below }) : '');
                 n3.parts = n3.parts.filter((p) => p !== absNote);
-                n3.terrain = null; groundName = own;
+                n3.own = null; n3.terrain = null; groundName = here ? own : '';
                 fillMenus();
                 syncHint();
                 measurer3d.viewDrawn();
@@ -759,8 +762,9 @@
                 relief.disabled = false;
                 if (!err || err.code !== 'nokey') ui.toast.show(String((err && err.message) || err), { kind: 'error' });
               }
-            } });
-          n3.terrain = relief;
+            } }); return relief; };
+          n3.terrain = reliefButton(abroad, { 'data-plan-3d-terrain-button': '', 'data-menu-id': 'terrain' });
+          if (!abroad && (ctx.store.get().datasets || []).some(D.require('data/plan-ground').isTerrain)) n3.own = reliefButton(true, { 'data-plan-3d-terrain-own': '', 'data-menu-id': 'terrain-own' });
           // The plan's building rights as a volume model in IFC, a model dataset of its own (P4).
           if (s.slag === 'detaljplan' && (hd.info.volumes > 0 || hd.info.absolute > 0)) {
             const volumesBtn = ui.button({ label: t('planvolumes.save'), icon: 'box', size: 'sm', title: t('planvolumes.save.hint'), 'data-plan-3d-volumes': '', 'data-menu-id': 'volumes',

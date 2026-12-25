@@ -1063,6 +1063,7 @@
       'src/ui/bearbeta/plan-change-view.js',
       'src/ui/bearbeta/plan-op-facts.js',
       'src/ui/bearbeta/plan-facts.js',
+      'src/ui/kinds/checked-buildings.js',
       'src/ui/bearbeta/plan-view.js',
       'src/ui/bearbeta/layers-view.js',
       'src/ui/bearbeta/ids-lint-view.js',
@@ -1397,7 +1398,6 @@
     ] },
     { name: 'kontrollera', needs: ['bearbeta', 'road'], scripts: [
       'src/ui/kinds/check-memory.js',
-      'src/ui/kinds/checked-buildings.js',
       'src/ui/kinds/federated-card.js',
       'src/ui/kinds/check-list.js',
       'src/ui/kinds/health-card.js',
