@@ -45,7 +45,8 @@
       "description": "One dataset: its kind and facts, the columns with their types and labels, the number of rows, and the recipe steps done so far.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "label": {"type": ["string", "null"]}}, "required": ["name", "type", "label"], "additionalProperties": false}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}, "required": ["label", "value"], "additionalProperties": false}}, "recipe": {"type": "array", "items": {"type": "object", "properties": {"operation": {"type": "string"}, "description": {"type": "string"}}, "required": ["operation", "description"], "additionalProperties": false}}}, "required": ["id", "name", "kind", "rows", "columns", "facts", "recipe"], "additionalProperties": false},
-      "example": {"dataset": "Befolkning"}
+      "example": {"dataset": "Befolkning"},
+      "covers": ["analysis-drawing:summary"]
     },
     {
       "name": "read_rows",
@@ -157,7 +158,7 @@
       "tier": "documents",
       "since": "0.3.0",
       "writes": false,
-      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks in Check, for a dataset or all of them."},
+      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks there are, for a dataset or all of them."},
       "description": "The checks by address, such as check.health, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives a check's arguments. An address is also a command of its own.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"checks": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["checks"], "additionalProperties": false},
@@ -182,7 +183,7 @@
       "tier": "documents",
       "since": "0.3.0",
       "writes": false,
-      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses in Analyse, for a dataset or all of them."},
+      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses there are, for a dataset or all of them."},
       "description": "The analyses by address, such as analysis.trend, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"analyses": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["analyses"], "additionalProperties": false},
@@ -252,6 +253,45 @@
       "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
       "example": {"dataset": "Huset", "tool": "list_storeys", "arguments": {}},
       "covers": ["analysis-model:summary"]
+    },
+    {
+      "name": "check_ids",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Prövar en modell mot en IDS.", "en": "Tries a model against an IDS."},
+      "description": "Tries an IFC model against the requirements of an IDS file (buildingSMART) and answers first one row per specification with its status, then one row per element and requirement that fails, with the reason. A specification that is optional and matches nothing, or is for another IFC version than the model's, is not_applicable; one that is required and matches nothing fails; one that is prohibited and matches nothing passes. The whole fails when any specification fails, passes when at least one was tried and none failed, and is otherwise not_applicable. What cannot be read or tried at all is an error, never a pass. It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "ids": {"type": "string", "description": "the IDS: in the app a dataset id or name, on the server a document id"}, "limit": {"type": ["integer", "null"], "description": "at most this many rows in the answer, the specifications counted in, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["dataset", "ids", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"title": {"type": ["string", "null"]}, "status": {"type": "string", "enum": ["pass", "fail", "not_applicable"], "description": "fail when any specification fails, else pass when at least one was tried, else not_applicable"}, "specifications": {"type": "integer"}, "failed": {"type": "integer", "description": "specifications that fail"}, "not_applicable": {"type": "integer", "description": "specifications that tried nothing"}, "results": {"type": "array", "items": {"type": "object", "properties": {"specification": {"type": "string"}, "requirement": {"type": ["string", "null"]}, "status": {"type": "string", "enum": ["pass", "fail", "not_applicable"]}, "guid": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"], "description": "why it fails or does not apply, such as the IFC version the specification is for"}}, "required": ["specification", "requirement", "status", "guid", "ifc_class", "reason"], "additionalProperties": false}, "description": "first one row per specification, whatever its status (requirement, guid and ifc_class null), then one row per element and requirement that fails"}, "truncated": {"type": "boolean", "description": "true when rows were left out"}}, "required": ["title", "status", "specifications", "failed", "not_applicable", "results", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "ids": "Leveranskrav", "limit": 100},
+      "covers": ["analysis-model:ids"]
+    },
+    {
+      "name": "check_schema",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Prövar en modell mot IFC-schemat.", "en": "Tries a model against the IFC schema."},
+      "description": "Tries an IFC model against its schema: the attributes' types, what must be given and the relationships, and with express_rules also the schema's own rules (slower). It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "express_rules": {"type": ["boolean", "null"], "description": "also the schema's EXPRESS rules, null for no"}, "limit": {"type": ["integer", "null"], "description": "at most this many findings in the answer, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["dataset", "express_rules", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"errors": {"type": "integer"}, "warnings": {"type": "integer"}, "findings": {"type": "array", "items": {"type": "object", "properties": {"level": {"type": "string", "enum": ["error", "warning"]}, "category": {"type": ["string", "null"]}, "rule": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "id": {"type": ["integer", "null"]}, "guid": {"type": ["string", "null"]}, "attribute": {"type": ["string", "null"]}, "message": {"type": "string"}}, "required": ["level", "category", "rule", "ifc_class", "id", "guid", "attribute", "message"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["errors", "warnings", "findings", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "express_rules": false},
+      "covers": ["check:validation", "analysis-model:validate"]
+    },
+    {
+      "name": "find_clashes",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Söker krockar mellan element i en eller två modeller.", "en": "Finds clashes between elements in one or two models."},
+      "description": "Finds where elements of set a meet elements of set b, within a model or between two: mode intersection for elements that go into each other, clearance for elements closer than the clearance. Lengths are metres. No clashes says nothing of the objects in untried. It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"a": {"type": "object", "description": "the first set", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "types": {"type": ["array", "null"], "description": "IFC classes, null for every element", "items": {"type": "string"}}}, "required": ["dataset", "types"], "additionalProperties": false}, "b": {"type": "object", "description": "the second set", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "types": {"type": ["array", "null"], "description": "IFC classes, null for every element", "items": {"type": "string"}}}, "required": ["dataset", "types"], "additionalProperties": false}, "mode": {"type": "string", "description": "what counts as a clash", "enum": ["intersection", "clearance"]}, "tolerance": {"type": ["number", "null"], "description": "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share", "minimum": 0}, "clearance": {"type": ["number", "null"], "description": "the distance asked for in mode clearance, null for 0.05", "minimum": 0}, "limit": {"type": ["integer", "null"], "description": "at most this many findings in the answer, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["a", "b", "mode", "tolerance", "clearance", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"count": {"type": "integer"}, "set_a": {"type": "integer"}, "set_b": {"type": "integer"}, "untried": {"type": "integer", "description": "objects without a drawn shape, not tried"}, "clashes": {"type": "array", "items": {"type": "object", "properties": {"a": {"type": "object", "properties": {"guid": {"type": "string"}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["guid", "ifc_class", "name"], "additionalProperties": false}, "b": {"type": "object", "properties": {"guid": {"type": "string"}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["guid", "ifc_class", "name"], "additionalProperties": false}, "kind": {"type": "string"}, "depth": {"type": ["number", "null"]}, "distance": {"type": ["number", "null"]}, "point": {"type": ["array", "null"], "items": {"type": "number"}}}, "required": ["a", "b", "kind", "depth", "distance", "point"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["count", "set_a", "set_b", "untried", "clashes", "truncated"], "additionalProperties": false},
+      "example": {"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"},
+      "covers": ["check:clash", "analysis-model:clash"]
     },
     {
       "name": "find_elements",
@@ -501,6 +541,18 @@
       "covers": ["flow:chart"]
     },
     {
+      "name": "create_dashboard",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar en dashboard av sparade diagram.", "en": "Makes and saves a dashboard of saved charts."},
+      "description": "Makes and saves a dashboard of saved charts (create_chart, list_items charts) in the order given; filters are columns that every chart's dataset has. The name must be free. Answers the dashboard's id; render_dashboard writes it as a file.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the dashboard's name"}, "charts": {"type": "array", "items": {"type": "string"}, "description": "the charts by id or exact name, in order"}, "columns": {"type": ["integer", "null"], "minimum": 1, "maximum": 3, "description": "how many charts beside each other, 1 to 3; null is 2"}, "filters": {"type": ["array", "null"], "items": {"type": "string"}, "description": "columns to filter all the charts by, or null"}, "description": {"type": ["string", "null"], "description": "what it shows, or null"}}, "required": ["name", "charts", "columns", "filters", "description"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "charts": {"type": "integer"}}, "required": ["id", "name", "charts"], "additionalProperties": false},
+      "example": {"name": "Månaden", "charts": ["Per kommun"], "columns": 2}
+    },
+    {
       "name": "render_dashboard",
       "group": "charts",
       "tier": "documents",
@@ -566,13 +618,26 @@
       "example": {}
     },
     {
+      "name": "create_flow",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Skapar och sparar ett flöde av kommandon.", "en": "Makes and saves a flow of commands."},
+      "description": "Makes and saves a flow: steps (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text, as run_plan takes them. The person sees every step before the flow is saved, and each step that changes something, sends or runs code asks again when it runs. The name must be free, and the flow never starts by itself. Answers the flow's id and the places of the steps that ask; run_flow runs it.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the flow's name"}, "steps": {"type": "string", "description": "the steps as a JSON array"}, "description": {"type": ["string", "null"], "description": "what the flow does, or null"}, "continue_on_error": {"type": ["boolean", "null"], "description": "go on after a step that fails; null is no. A step the person says no to always ends the flow"}}, "required": ["name", "steps", "description", "continue_on_error"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "steps": {"type": "integer"}, "asks": {"type": "array", "items": {"type": "string"}, "description": "the places of the steps that ask when they run, as 2 or 2.1"}}, "required": ["id", "name", "steps", "asks"], "additionalProperties": false},
+      "example": {"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}
+    },
+    {
       "name": "run_flow",
       "group": "flows",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
-      "description": "Runs a saved flow from start to end; answers how each step went and the files it made.",
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. Each step that changes something, sends or runs code asks the person when it runs.",
       "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
       "example": {"flow": "Månadsrapport"}

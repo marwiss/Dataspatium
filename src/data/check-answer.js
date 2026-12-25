@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * How a check or an analysis is run by a command (F819 a), and the one answer they all give. `checkOf` and `analysisOf` take a post
- * of data/check-register, a dataset and its arguments, and hand them to data/check-runs or data/analysis-runs, which use the same
+ * of data/check-register, a dataset and its arguments, and hand them to data/check-law-runs or data/model-analysis-runs, which use the same
  * modules as the cards and panels. A runner gives its table (columns, rows), what was tried and what was not.
  *
  * What was not tried is never "no findings": a check's `status` is `none` only when nothing in it was left untried. A thing it
@@ -52,7 +52,7 @@
       const [list, id] = e.address.split('.');
       try {
         if (e.needs.includes('python')) { const no = await pythonFor(ctx); if (no) return nothing(no); }
-        const runs = list === 'check' ? await D.ensure(['kontrollera'], () => D.require('data/check-runs')) : await D.ensure(['analysera'], () => D.require('data/analysis-runs'));
+        const runs = list === 'check' ? await D.ensure(['kontrollera'], () => D.require('data/check-law-runs')) : await D.ensure(['analysera'], () => D.require('data/model-analysis-runs'));
         const got = await runs.RUNS[id](ds, args, ctx || {});
         return got.absent ? nothing(left('absent', got.absent)) : got;
       } catch (err) {
