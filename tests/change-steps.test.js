@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.lastProvider');
   const { test } = D.require('tests/harness');
   const load = () => new Promise((resolve, reject) => { D.ensure(['ai'], resolve).catch(reject); });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

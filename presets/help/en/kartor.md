@@ -103,7 +103,7 @@ layers. A map with several layers to keep, for dashboards and publishing, is mad
 The layer is a table with the columns and a geometry column, `geometri`. It opens as a map in Process. *Draw in the layer* in
 the toolbar shows the drawing bar, and *Done* closes it:
 
-- *Draw point*, *Draw line* or *Draw area* (the layer's kind): click on the map for a point, or click the points and finish with
+- *Draw a point*, *Draw a line* or *Draw an area* (the layer's kind): click on the map for a point, or click the points and finish with
   a click on the last one (a line), on the first one (an area) or with *Finish the shape*; the points snap to the layer's corners
   and edges when they are close;
 - click a feature to change its values (*Save*), *Edit the shape* (drag the corners; Alt and a click removes a corner), *Move*
@@ -112,7 +112,7 @@ the toolbar shows the drawing bar, and *Done* closes it:
   undone with *Undo* in the drawing bar, one at a time.
 
 The values can also be filled in in the table. The drawing tools apply to layers made with *New map layer*. The layer needs
-the tier BIM and GIS, as the map view does.
+the tier BIM + GIS, as the map view does.
 
 ## Map views in Visualise
 

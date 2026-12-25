@@ -65,7 +65,7 @@
       [/^Ifc(Door|Window)/, ['reseat', 'turn', 'copy', 'delete'], ['move', 'symbols', 'totype']],
       [/^IfcOpening/, ['reseat', 'copy', 'delete'], ['move']],
       [/^IfcRoof/, ['dormer', 'slabhole', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'clip', 'totype']],
-      [/^IfcSlab/, ['slabhole', 'split', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'covering', 'refit', 'clip', 'totype']],
+      [/^IfcSlab/, ['slabhole', 'split', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'covering', 'refit', 'clip', 'layerparts', 'totype']],
       [/^IfcStair/, ['slabhole', 'railing', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'totype']],
       [/^IfcRamp/, ['railing', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'totype']],
       [/^IfcSpace$/, ['covering', 'refit', 'separator', 'delete'], ['flat', 'trim', 'fitout', 'move', 'copy', 'rotate', 'mirror', 'array']],
@@ -86,6 +86,7 @@
     /** Several marked: what they share, and for walls, openings and rooms alone their own first. */
     const MANY = [
       [/^IfcWall/, ['join', 'extend'], ['align', 'clip', 'covering', 'layerparts', 'footing']],
+      [/^IfcSlab/, [], ['covering', 'layerparts']],
       [/^Ifc(Door|Window)/, ['turn'], ['symbols'], ['rotate', 'mirror', 'array', 'assembly']],
       [/^IfcSpace$/, ['covering', 'refit'], [], ['assembly']],
       [/^Ifc(Pipe|Duct|Flow)(Segment|Fitting)$/, [], ['insulate']],

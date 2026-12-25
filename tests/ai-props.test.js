@@ -121,7 +121,7 @@
     'print(json.dumps(out, ensure_ascii=False))',
   ];
 
-  test('ai props: create_wall, create_slab and create_roof take load_bearing and status only when given, and the descriptions say them in all seven languages', async (assert) => {
+  test('ai props: create_wall, create_slab and create_roof take load_bearing and status only when given, and the descriptions say them in every language', async (assert) => {
     for (const [name, keys] of [['create_wall', ['load_bearing', 'status']], ['create_slab', ['load_bearing', 'status']], ['create_roof', ['status']]]) {
       const tool = writeTools.TOOLS.find((x) => x.name === name);
       for (const key of keys) assert.ok(key in tool.parameters.properties, name + ' takes ' + key);

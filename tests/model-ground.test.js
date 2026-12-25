@@ -59,6 +59,18 @@
     assert.equal(g.roofOf(ramp, [{ id: 1, cls: 'IfcWall' }, { id: 2, cls: 'IfcSlab' }], '-y', same), null);
   });
 
+  test('model ground: a ground of one element with many triangles rests at every five hundred, and gives the same as at once', (assert) => {
+    const g = D.require('viz/model-ground'); const points = []; const faces = []; const n = 4000;
+    for (let i = 0; i <= n; i++) points.push([i, -5, i / 100], [i, 5, i / 100]);
+    for (let i = 0; i < n; i++) faces.push([2 * i, 2 * i + 2, 2 * i + 1], [2 * i + 1, 2 * i + 2, 2 * i + 3]);
+    const meshes = meshesOf([mesh(points, faces)]); let read = 0; const counted = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z) => { read++; return [x, y, z]; };
+    const most = (/** @type {Generator<any, any, any>} */ work) => { let top = 0; for (;;) { read = 0; const x = work.next(); top = Math.max(top, read / 3); if (x.done) return { top, value: x.value }; } };
+    const front = most(g.frontIn(meshes, [1], '-y', counted)); const lines = most(g.linesIn(meshes, [{ id: 1, status: 'NEW' }], '-y', 0, counted)); const roof = most(g.roofIn(meshes, [{ id: 1, cls: 'IfcSlab' }], '-y', counted));
+    for (const x of [front, lines, roof]) assert.ok(x.top > 0 && x.top <= 500, 'triangles between the rests: ' + x.top);
+    assert.deepEqual([front.value, lines.value, roof.value], [g.frontOf(meshes, [1], '-y', same), g.linesOf(meshes, [{ id: 1, status: 'NEW' }], '-y', 0, same), g.roofOf(meshes, [{ id: 1, cls: 'IfcSlab' }], '-y', same)]);
+    assert.ok(lines.value[0].profile.length > 1000);
+  });
+
   test('model ground: an elevation and a section draw the ground\'s line with its levels, and say the ridge, the eaves and the pitch', async (assert) => {
     const g = D.require('viz/model-ground'); const sheets = D.require('viz/model-sheets'); const planSheet = D.require('viz/plan-sheet'); const meshes = house();
     const facts = { model: 'Provhuset', file: 'provhuset.ifc', sha256: 'ab'.repeat(32), date: '2026-12-23' };

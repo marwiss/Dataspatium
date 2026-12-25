@@ -11,6 +11,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const commands = D.require('data/commands');
+  commands.setStrict(true); // every answer is compared with the register
   const datasets = D.require('data/datasets');
   const recipes = D.require('data/recipes');
   const created = [];
@@ -43,7 +44,7 @@
       assert.deepEqual(strict(c.parameters, c.name, []), [], 'strict schema');
     }
     const reads = commands.list({ writes: false }).map((c) => c.name);
-    for (const n of ['list_datasets', 'describe_dataset', 'read_rows', 'column_stats', 'run_sql', 'list_operations', 'describe_operation', 'list_items', 'list_files']) assert.ok(reads.includes(n), n + ' reads');
+    for (const n of ['list_datasets', 'describe_dataset', 'read_rows', 'summarize_column', 'run_sql', 'list_operations', 'describe_operation', 'list_items', 'list_files']) assert.ok(reads.includes(n), n + ' reads');
     const writes = commands.list({ writes: true }).map((c) => c.name);
     for (const n of ['apply_operation', 'undo', 'refresh_dataset', 'export_dataset', 'run_flow', 'run_r', 'run_python']) assert.ok(writes.includes(n), n + ' writes');
     const tool = commands.tools().find((x) => x.name === 'apply_operation');
@@ -83,7 +84,7 @@
     assert.deepEqual(contains.result.rows, [['Bollebygd'], ['Borås']], 'starts_with');
     const injected = await commands.run('read_rows', { dataset: meta.id, columns: null, filters: [{ column: 'kommun" = kommun; --', op: '=', value: 'x' }], order_by: null, descending: null, limit: null, offset: null });
     assert.equal(injected.ok, false, 'a column that does not exist never reaches the statement');
-    const stats = await commands.run('column_stats', { dataset: meta.id, column: 'antal' });
+    const stats = await commands.run('summarize_column', { dataset: meta.id, column: 'antal' });
     assert.ok(stats.ok, stats.error);
     assert.equal(stats.result.sum, 35); assert.equal(stats.result.missing, 1);
     return 'ok';

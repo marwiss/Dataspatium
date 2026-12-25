@@ -237,11 +237,11 @@
     return 'ok';
   });
 
-  test('ai types: the descriptions name the type, its layers and the typed elements in all seven languages', async (assert) => {
+  test('ai types: the descriptions name the type, its layers and the typed elements in every language', async (assert) => {
     const cs = writeTools.create('types-languages');
     assert.ok(writeTools.call(cs, 'define_type', YV1).ok && wall(cs, 'Syd', [0, 0], [12, 0], 'new-1').ok && wall(cs, 'Mitt', [6, 0], [6, 8], 77).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {

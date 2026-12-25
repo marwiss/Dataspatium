@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/defect-mends', ['analysis/import-checks', 'analysis/health-mends', 'ui/i18n'], (imported, healthMends, i18n) => {
+  D.define('analysis/defect-mends', ['analysis/import-checks', 'analysis/health-mends', 'analysis/class-suspects', 'ui/i18n'], (imported, healthMends, suspects, i18n) => {
     const { t } = i18n;
     /** The most elements of a step and the most steps of a change set (ai/model-ops LIMITS). */
     const MOST_IDS = 500; const MOST_STEPS = 200;
@@ -36,6 +36,10 @@
       const key = `${source}/${check.id}`;
       if (source === 'import' && (check.proposals || []).length) {
         return { steps: imported.stepsOf({ checks: [check] }, new Set(check.proposals)), rows: check.proposals.map(imported.rowText), apart: false, order: 10 + imported.ORDER.indexOf(check.id) };
+      }
+      // A class that only seems wrong is looked at by itself, so it is never part of all of it (P-2723).
+      if (source === 'suspects' && (check.proposals || []).length) {
+        return { steps: suspects.stepsOf({ checks: [check] }, new Set(check.proposals)), rows: check.proposals.map(suspects.rowText), apart: true, order: 80 };
       }
       // The storeys after the classes and holes of Efter import, the types last of them: both name elements that are there still.
       if ((key === 'health/H04' || key === 'health/H07') && (check.proposals || []).length) {

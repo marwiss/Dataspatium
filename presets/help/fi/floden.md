@@ -32,12 +32,12 @@ komento* suorittaa yhden niistä komennoista, joita myös sovelluksen tekoäly k
 on `maara` ja se suorittaa komennon `run_sql` argumentein `{"dataset": "Väestö", "sql": "select count(*) from data"}`, määrä
 on `maara.rows[0][0]`.
 
-Vain lukevat komennot ovat `list_datasets`, `describe_dataset`, `read_rows`, `column_stats`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. Muuttavat tai tiedostoja tekevät komennot ovat `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `list_to_dataset`, `render_chart`, `dashboard_html`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` suorittaa vain
+Vain lukevat komennot ovat `list_datasets`, `describe_dataset`, `read_rows`, `summarize_column`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. Muuttavat tai tiedostoja tekevät komennot ovat `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `run_list`, `render_chart`, `render_dashboard`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` suorittaa vain
 yhden lukevan lauseen.
 
-Lisää komentoja (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` ja `make_document` tekevät kaavioita, karttoja ja
-asiakirjoja alusta (asiakirjasta tulee tiedosto, joka noudetaan kuten muutkin); `list_cde_sources`, `cde_projects`, `cde_topics` ja
-`cde_files` lukevat OpenCDE-lähteestä, johon on kirjauduttu kohdassa Nouda, ja `cde_create_topic`, `cde_comment` ja `cde_fetch_file`
+Lisää komentoja (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` ja `generate_document` tekevät kaavioita, karttoja ja
+asiakirjoja alusta (asiakirjasta tulee tiedosto, joka noudetaan kuten muutkin); `cde_list_sources`, `cde_list_projects`, `cde_list_topics` ja
+`cde_list_files` lukevat OpenCDE-lähteestä, johon on kirjauduttu kohdassa Nouda, ja `cde_create_topic`, `cde_add_comment` ja `cde_fetch_file`
 kirjoittavat asioita ja kommentteja ja noutavat tiedostoja hyväksynnän jälkeen. Graafeja muokataan komennolla `apply_operation` ja toiminnoilla
 `graph_add_node`, `graph_set_node`, `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` ja `graph_merge_nodes`.
 

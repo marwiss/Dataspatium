@@ -122,7 +122,7 @@ sensitive dataset on every way out and an internal one too when it is published 
 folder button at *Browser* (or *Add a place: a folder on the computer* in its context menu). In Edge and Chrome you choose the
 folder yourself; the browser remembers it but asks after a reload whether the app may use it again: then press the key at the
 place (*Give access*). Where folder access is missing (Firefox) the bridge's folder is used: start the bridge with `--folder` and
-the folder, connect it under Inhämta › *Database via the bridge* and add the place; the page can never name a path, only file
+the folder, connect it under Import › *Database via the bridge* and add the place; the page can never name a path, only file
 names in that folder. The place stands in the tree beside *Browser* with a *Workspace* and a *Trash* of its own.
 
 - Each dataset is a SQLite file in the folder, `<name>__<id>.dataspatium.sqlite`, the same file the app otherwise keeps in the
@@ -312,7 +312,7 @@ file's need per specification in ISO 7817-1's three parts against what a model h
 the alphanumeric is the specification's requirements, counted in elements that meet them and do not, and the geometry (detail,
 dimensionality, location, appearance and parametric behaviour) and the documentation you write under *Information need (LOIN)* on
 each specification in the IDS file's view in Process and judge yourself, since IDS 1.0 has no place for them. The purpose and
-milestone come from the file's facts. *Save as a table* makes a dataset of the need and what was achieved. The other kinds have their own checks, as cards with findings: a detailed plan against Planbestämmelsekatalogen and against how the plan is to be built up, a comprehensive plan against the themes of Boverket's regulations, map layers for valid geometries, a graph for edges and ids, documents for text and pictures for place and time. Choose a finding and the inspector shows its objects, and an object opens in its view in Bearbeta (see [planer.md](planer.md#check-the-plan), [kartor.md](kartor.md#check-map-layers), [grafer.md](grafer.md#check-the-graph) and [dokument.md](dokument.md#check-documents-and-pictures)). The AI panel's fourth mode, *Check*, tries the model against photos of
+milestone come from the file's facts. *Save as a table* makes a dataset of the need and what was achieved. The other kinds have their own checks, as cards with findings: a detailed plan against Planbestämmelsekatalogen and against how the plan is to be built up, a comprehensive plan against the themes of Boverket's regulations, map layers for valid geometries, a graph for edges and ids, documents for text and pictures for place and time. Choose a finding and the inspector shows its objects, and an object opens in its view in Process (see [planer.md](planer.md#check-the-plan), [kartor.md](kartor.md#check-map-layers), [grafer.md](grafer.md#check-the-graph) and [dokument.md](dokument.md#check-documents-and-pictures)). The AI panel's fourth mode, *Check*, tries the model against photos of
 damage and saves the findings as a table (see [cad-bim.md](cad-bim.md)). Such a table of findings gets the card *Report and
 maintenance plan*, whose buttons *Make a report* and *Make a maintenance plan* open the inspection report and the maintenance plan
 under Export › Documents (see [dokumentmallar.md](dokumentmallar.md)).
@@ -326,7 +326,7 @@ direction, the model is drawn from the same camera beside or over the photo, and
 photo (see [cad-bim.md](cad-bim.md)).
 The card *Check against the detailed plan* checks the building against a detailed plan in the workspace: that it stands on kvartersmark
 and not on prickmark or a public place, that its heights, roof pitch, building area, gross area and distance to the property boundary keep within the plan's limits. Each finding shows
-the provision and the numbers, *Show in the plan* opens the plan map at the area and *Show in 3D* shows the building on the plan in
+the provision and the numbers, *Show in the detailed plan* opens the plan map at the area and *Show in 3D* shows the building on the plan in
 3D (see [planer.md](planer.md#check-a-building-against-the-plan)). At the top stands the place's planning basis: detailed plan, area
 regulations, no plan or unknown, with source and date. No plan in the workspace covering the place is unknown, not no plan, until you
 have confirmed the municipality's word (see [planer.md](planer.md#the-planning-basis-of-the-place)).
@@ -405,7 +405,7 @@ A dataset that is more than a table divides the formats into **The whole dataset
 Give data to others. **Bundle**: a ZIP with chosen datasets, charts, dashboards, templates, notebooks and scripts, a
 message and a change log, which the recipient opens under *Receive* and can replace their own versions with.
 **GitHub**: the workspace as a folder in a repository, push and fetch, with an access token stored encrypted.
-**Share menu**: the computer's or phone's own share menu for a file or a bundle (e-mail, Teams, messaging apps).
+**Share sheet**: the computer's or phone's own share menu for a file or a bundle (e-mail, Teams, messaging apps).
 **Publish**: dashboards and documents as standalone HTML files. **Devices**: direct transfer to phones and other computers on the same network with a QR code, a
 verification code and pairing, and Dataspatium Mobile on the phone (see [mobil.md](mobil.md)). **Receive**:
 bundles from a file or a web address, with sender and changes visible before anything is taken in. Datasets that

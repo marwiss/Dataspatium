@@ -700,7 +700,7 @@
     };
     const saved = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
-    const originalState = await consent.state('stun');
+    const originalState = await D.require('tests/harness').consentKept('stun');
     const first = make();
     let second = null;
     try {

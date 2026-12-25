@@ -11,6 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('github.sync', 'ai.section', 'finding-marks.off');
   const { test } = D.require('tests/harness');
   const { waitFor, wait } = D.require('tests/person');
   const { V, begin, calm, walk, end } = D.require('tests/walk');

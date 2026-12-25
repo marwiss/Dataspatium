@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.section');
   const { test } = D.require('tests/harness');
   const sections = D.require('ui/bearbeta/inspector-sections');
   const tree = D.require('ui/tree');

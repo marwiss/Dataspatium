@@ -23,6 +23,17 @@
   <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <b>Íslenska</b> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
 </p>
 
+<p align="center">
+  Fleiri kóðasöfn um IFC:<br>
+  <a href="https://github.com/marwiss/Dataregium"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/dataregium-dark.svg"><img src="../images/repos/dataregium-light.svg" height="36" alt="Dataregium"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/dataspatium-dark.svg"><img src="../images/repos/dataspatium-light.svg" height="36" alt="Dataspatium"></picture>
+  <a href="https://github.com/marwiss/IFC-3Way-Merge"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-3way-merge-dark.svg"><img src="../images/repos/ifc-3way-merge-light.svg" height="36" alt="IFC-3Way-Merge"></picture></a>
+  <a href="https://github.com/marwiss/IFC-DB"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-db-dark.svg"><img src="../images/repos/ifc-db-light.svg" height="36" alt="IFC-DB"></picture></a><br>
+  <a href="https://github.com/marwiss/IFC-Examples"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-examples-dark.svg"><img src="../images/repos/ifc-examples-light.svg" height="36" alt="IFC-Examples"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Model-Ops"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-model-ops-dark.svg"><img src="../images/repos/ifc-model-ops-light.svg" height="36" alt="IFC-Model-Ops"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Schema-Viewer"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-schema-viewer-dark.svg"><img src="../images/repos/ifc-schema-viewer-light.svg" height="36" alt="IFC-Schema-Viewer"></picture></a>
+</p>
+
 **Opnaðu töflu, skipulagsáætlun eða IFC-líkan í venjulegum vafra. Teiknaðu, athugaðu, greindu og deildu.** Allt gerist í þinni
 eigin tölvu og forritið spyr áður en það notar netið.
 
@@ -32,7 +43,7 @@ eigin tölvu og forritið spyr áður en það notar netið.
 
 | | |
 |---|---|
-| **Byggingarlíkön** | Skoðaðu, teiknaðu og breyttu IFC, í þrívídd og á grunnmynd. Athugaðu líkanið miðað við IFC-staðalinn og IDS, finndu árekstra og berðu saman útgáfur. |
+| **Byggingarlíkön** | Skoðaðu, teiknaðu og breyttu IFC, í þrívídd og á grunnmynd. Athugaðu líkanið miðað við IFC-staðlana og IDS, finndu árekstra og berðu saman útgáfur. |
 | **Skipulag og kort** | Teiknaðu og farðu yfir sænskt deiliskipulag og aðalskipulag, og settu opin landupplýsingagögn á kortið. |
 | **Gögn og greining** | Sæktu skrár og opnar hagtölur, hreinsaðu og tengdu með hnöppum, eða skrifaðu R, Python og SQL. |
 | **Niðurstöður** | Gerðu myndrit, kort, teikningar og skýrslur á opnum sniðum og deildu þeim þegar farið hefur verið yfir persónuupplýsingar. |

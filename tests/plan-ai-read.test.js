@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.lastProvider');
   const { test } = D.require('tests/harness'); const { journey, waitFor } = D.require('tests/person');
   const load = () => D.ensure(['recipes', 'plan', 'bearbeta', 'ai'], () => D.require('data/plan-ai-read')); const DAY = '1966-05-02';
   /** A made-up page: each row its words, one line of the engine's each. */

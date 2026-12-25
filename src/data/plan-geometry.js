@@ -14,7 +14,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-geometry', ['data/geo'], (geo) => {
+  D.define('data/plan-geometry', ['data/geo', 'data/plan-xplan'], (geo, xplan) => {
+    const GERMAN = new Set(Object.values(xplan.HEADINGS));
+    /** A Bebauungsplan's row, whose designation is written as it is: no index of the app's own (o, WA), and its words together (GRZ 0,4). @param {any} row */
+    const asWritten = (row) => !!row && GERMAN.has(row.kategori);
     const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉' };
     /** A designation with its index written below the line, as BFS 2020:6 2.3 shows it ('e1' → 'e₁', 'GATA1' → 'GATA₁'); a number after anything but a letter is
      * no index (the plan's own number 2024-05, G650). @param {any} code */
@@ -59,6 +62,7 @@
         if (r.objekttyp === 'planomrade') { out.set(r, raw); continue; }
         const m = /^([a-zåäöA-ZÅÄÖ]+)(\d+)$/.exec(raw);
         if (m) { if (!used.has(m[1])) used.set(m[1], new Set()); used.get(m[1]).add(Number(m[2])); }
+        if (asWritten(r)) { out.set(r, subscript(raw)); continue; }
         if ((r.objekttyp === 'egenskap' || r.objekttyp === 'administrativ') && bare.test(raw)) want(wanting, raw, r);
         else if (r.objekttyp === 'anvandning' && bareUse.test(raw)) want(uses, raw, r);
         else out.set(r, subscript(raw));
@@ -480,7 +484,10 @@
       // A Norwegian plan says it by the group of its purpose (arealformål), not by capitals: BBB1 is housing and o_SV1 a road (G812).
       const group = String(row.kategori || '').toLowerCase();
       if (/^(samferdsel|offentlige trafikkområder|grønnstruktur|friområder)/.test(group)) return 'allman';
-      if (/^bruk og vern av sjø/.test(group)) return 'vatten';
+      if (/^bruk og vern av sjø|^wasserflächen/.test(group)) return 'vatten';
+      // A German plan's headings are the Planzeichenverordnung's (data/plan-xplan).
+      if (/^(verkehrsflächen|grünflächen)/.test(group)) return 'allman';
+      if (/^(art|maß) der baulichen nutzung|^bauweise, baulinien|^flächen für /.test(group)) return 'kvarter';
       if (/^(bebyggelse og anlegg|byggeområder|landbruks|forsvaret|fareområder|spesialområder|fellesområder|fornyelsesområder)/.test(group)) return 'kvarter';
       const code = String(row.beteckning || '').replace(/[#\d\s]/g, '');
       if (/^W/.test(code) && row.objekttyp === 'anvandning') return 'vatten';
@@ -569,11 +576,11 @@
         const anchor = f.labelAt || pole(f.rings, precision);
         const block = { big: f.block.big, rows: [] };
         const ids = [f.id];
-        const row = [];
+        const row = []; const whole = /** @type {string[]} */ ([]);
         for (const p of grid.get(Math.floor(anchor[0] / CELL) + ':' + Math.floor(anchor[1] / CELL)) || []) {
           if (merged.has(p) || p.kind !== 'prop' || !p.block) continue;
           if (!inPolygon(anchor[0], anchor[1], p.rings) || !inPolygon(anchor[0], anchor[1], f.rings)) continue;
-          if (p.block.rows) row.push(...p.block.rows);
+          if (p.block.rows) (asWritten(p.row) ? whole : row).push(...p.block.rows);
           if (p.block.height) block.height = p.block.height;
           merged.add(p); ids.push(p.id);
         }
@@ -581,6 +588,8 @@
         // indices, each once, at most five to a line.
         const tokens = Array.from(new Set(row.flatMap((r) => String(r).split(/\s+/)).filter(Boolean))).sort(byDesignation);
         for (let i = 0; i < tokens.length; i += BLOCK_ROW) block.rows.push(tokens.slice(i, i + BLOCK_ROW).join(' '));
+        // A German plan's in the plan's own order, two to a line.
+        const said = Array.from(new Set(whole)); for (let i = 0; i < said.length; i += 2) block.rows.push(said.slice(i, i + 2).join('  '));
         out.push({ id: f.id, ids, block, rings: f.rings, anchor, area: Math.abs(ringArea(f.rings[0])), box: boxOf(f.rings) });
       }
       for (const p of props) if (!merged.has(p)) out.push({ id: p.id, ids: [p.id], block: p.block, rings: p.rings, anchor: p.labelAt || pole(p.rings, precision), area: Math.abs(ringArea(p.rings[0])), box: boxOf(p.rings) });

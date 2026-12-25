@@ -57,7 +57,7 @@
     const missing = t('doc.err.chart.gone', { name: 'Saknas i flödet' });
     const flow = await saved({ name: 'Rapport med lucka', steps: [
       { type: 'document', params: { documentId: doc.id, datasetId: meta.id, format: 'html' } },
-      { type: 'command', params: { command: 'make_document', args: { document: doc.id, dataset: meta.id, format: 'html' } } },
+      { type: 'command', params: { command: 'generate_document', args: { document: doc.id, dataset: meta.id, format: 'html' } } },
     ] });
     for (const unattended of [false, true]) {
       const res = await flows.run(flow, { unattended });
@@ -216,7 +216,7 @@
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
     const consent = D.require('platform/consent');
-    const previous = await consent.state('api');
+    const previous = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     try {
       assert.deepEqual(await flows.blockers(flow), [t('flows.block.consent', { purpose: t('consent.purpose.api') })]);
@@ -421,7 +421,7 @@
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
     const consent = D.require('platform/consent');
-    const previous = await consent.state('api');
+    const previous = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     try { assert.deepEqual(await watches.checkOnStart({ force: true }), [], 'no consent: nothing is read and nothing is asked'); }
     finally { await consent.set('api', previous); localStorage.setItem('dataspatium.consent', before || 'granted'); }
@@ -585,7 +585,7 @@
     const asked = [];
     const saved = {};
     try {
-      for (const p of ['basemaps', 'url', 'components']) { saved[p] = await consent.state(p); await consent.set(p, null); }
+      for (const p of ['basemaps', 'url', 'components']) { saved[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
       consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return { allow: false, remember: false }; });
       return await fn(asked);
     } finally {
@@ -709,10 +709,10 @@
       cmd('run_python', { code: PY }), cmd('run_r', { code: R }), cmd('run_script', { script: py.id }),
       cmd('render_chart', { chart: savedR.id, format: 'png', group_column: null }),
       cmd('generate_document', { document: doc.id, dataset: meta.id, format: 'html', group_column: null }),
-      cmd('make_document', { document: doc.id, dataset: meta.id, format: 'html' }),
+      cmd('generate_document', { document: doc.id, dataset: meta.id, format: 'html' }),
       cmd('replay_recipe', { from: api.meta.id, to: copy.id }), cmd('refresh_dataset', { dataset: api.meta.id }),
       cmd('apply_operation', { dataset: copy.id, operation: 'python_step', params: JSON.stringify({ code: 'def step(df):\n    return df' }) }),
-      cmd('cde_projects', { source: 'ingen' }),
+      cmd('cde_list_projects', { source: 'ingen' }),
     ];
     const flow = await saved({ name: 'Allt vid start', onStart: true, continueOnError: true, steps });
     const unattended = (purpose) => t('consent.unattended', { purpose: t('consent.purpose.' + purpose) });
@@ -725,17 +725,17 @@
     consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host, info.label]); return { allow: false, remember: false }; });
     const checks = {};
     try {
-      for (const p of PURPOSES) { kept[p] = await consent.state(p); await consent.set(p, null); }
+      for (const p of PURPOSES) { kept[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
       // 1. As the checks see it: skipped with its reasons, kept for Flöden, nothing asked.
       const reasons = await flows.blockers(flow);
-      assert.ok(reasons.includes(t('flows.block.attended', { name: 'cde_projects' })), 'a CDE command runs only by hand: ' + reasons.join('; '));
+      assert.ok(reasons.includes(t('flows.block.attended', { name: 'cde_list_projects' })), 'a CDE command runs only by hand: ' + reasons.join('; '));
       if (!(await D.require('engines/python/catalog').cachedPackages([]))) assert.ok(reasons.includes(t('flows.block.python')), 'Python not fetched');
       if (!(await components.verified(D.require('viz/plotly').SPEC))) assert.ok(reasons.includes(t('flows.block.packages', { names: 'plotly.js' })), 'plotly.js not fetched');
       const skipped = [];
       const none = await flows.runOnStart({ force: true, onSkip: (f, why) => skipped.push([f.id, why]) });
       assert.ok(skipped.some(([id]) => id === flow.id) && !none.some((r) => r.flowId === flow.id), 'skipped at start');
       const stored = await flows.get(flow.id);
-      assert.ok(stored.lastSkip && stored.lastSkip.reasons.includes(t('flows.block.attended', { name: 'cde_projects' })), 'the reasons are kept for Flöden: ' + JSON.stringify(stored.lastSkip));
+      assert.ok(stored.lastSkip && stored.lastSkip.reasons.includes(t('flows.block.attended', { name: 'cde_list_projects' })), 'the reasons are kept for Flöden: ' + JSON.stringify(stored.lastSkip));
       assert.deepEqual(asked, [], 'the checks ask nothing');
       // 2. What the checks cannot foresee (an import they miss, a cache that changes after them): every step runs with no check,
       //    through runOnStart itself, and still nothing is asked; what a step lacks fails it with the reason and the remedy.
@@ -744,7 +744,7 @@
       assert.ok(ran, 'the flow ran at start');
       assert.deepEqual(asked, [], 'nothing asked at start: ' + JSON.stringify(asked));
       assert.equal(ran.steps.filter((s) => !s.warn).length, steps.length, 'every step ran: ' + JSON.stringify(ran.steps.map((s) => s.message)));
-      const allowed = PURPOSES.map(unattended).concat([t('commands.err.attended', { name: 'cde_projects' }), D.require('platform/tier').hiddenText('cmd:cde_projects')]);
+      const allowed = PURPOSES.map(unattended).concat([t('commands.err.attended', { name: 'cde_list_projects' }), D.require('platform/tier').hiddenText('cmd:cde_list_projects')]);
       // An index of webR's repository already in this profile's cache leaves R to say the package is missing.
       const rIndex = !!(await components.meta('webr-repo:PACKAGES'));
       for (const s of ran.steps) {
@@ -761,7 +761,7 @@
       try { await consent.require('components', { host: 'person.example', label: 'person' }); } catch (e) { refused = e; }
       assert.deepEqual(asked.map((a) => a[1]), ['person.example'], 'the person is asked');
       assert.ok(refused && refused.name === 'ConsentError' && refused.reason === 'denied', 'and their no is a refusal of their own');
-      assert.ok(commands.get('cde_projects').attended, 'the CDE commands are marked as needing someone at the keyboard');
+      assert.ok(commands.get('cde_list_projects').attended, 'the CDE commands are marked as needing someone at the keyboard');
       return 'ok';
     } finally {
       for (const [type, fn] of Object.entries(checks)) flows.STEPS[type].blockers = fn;
@@ -778,7 +778,7 @@
     const opencde = D.require('api/families/opencde');
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
-    const kept = await consent.state('opencde');
+    const kept = await D.require('tests/harness').consentKept('opencde');
     const asked = [];
     consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return { allow: true, remember: false }; });
     try {

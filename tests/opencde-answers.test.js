@@ -177,7 +177,7 @@
     servers.hosts = { paths: { '/foundation/versions': json([{ api_id: 'bcf', version_id: '3.0' }]), '/foundation/1.0/auth': auth('http://login.example.test') } };
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
-    const before = await consent.state('opencde');
+    const before = await D.require('tests/harness').consentKept('opencde');
     const questions = [];
     let yes = false;
     try {

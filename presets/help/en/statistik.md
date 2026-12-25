@@ -2,7 +2,7 @@
 
 The **Statistics** tab in Analyse does common analyses with forms. The form writes the code while you fill it in, so you see
 what runs and can take the code along. The **time series operations** in Process prepare series from SDMX and PxWeb. A **model**
-from a regression can be saved and used as the recipe step *Prediction* on new data.
+from a regression can be saved and used as the recipe step *Prediction from a model* on new data.
 
 ## The Statistics tab
 

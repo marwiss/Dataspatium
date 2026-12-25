@@ -66,7 +66,7 @@
   test('free height: the card finds a file\'s faults, makes the table and the issues, and saves the space (P-1942)', async (assert) => {
     const { clearance } = await load(); const datasets = D.require('data/datasets'); const { t } = D.require('ui/i18n'); const made = []; const { ids, text } = file();
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
-    const recipes = await D.ensure(['recipes', 'ai-tools', 'share'], () => D.require('data/recipes')); const real = recipes.apply; const sender = D.require('ui/share/defect-send'); const sent = sender.open; let asked; let shell;
+    const recipes = await D.ensure(['recipes', 'ai-tools', 'share'], () => D.require('data/recipes')); const real = recipes.apply; const sender = D.require('ui/share/defect-send'); const sent = sender.open; let shell;
     try {
       const ds = await D.require('io/import').run(new File([text], 'vagen.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Väg'); made.push(ds.id); const before = (await datasets.get(ds.id)).updatedAt;
       history.replaceState(null, '', location.pathname + location.search);
@@ -83,8 +83,7 @@
       // By the part's class there is no one height to save; for a bridge there is.
       const saveButton = () => { const b = card.querySelector('[data-clearance-save]'); return b.disabled || b.hasAttribute('disabled') || !!(b.querySelector('button') || {}).disabled; };
       assert.ok(saveButton(), 'nothing to save yet');
-      const dialog = shell.ctx.ui.dialog; asked = dialog.prompt; dialog.prompt = async () => 'Delarna'; press('[data-clearance-table]');
-      const table = await waitFor(async () => (await datasets.list()).find((x) => x.name === 'Delarna'), 8000, 'the table'); made.push(table.id); assert.equal(table.rowCount, 4);
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-clearance-table]'), ds, { name: 'Delarna', title: D.t('clearance.title'), rows: 4, columns: 15 }); made.push(kept.id); }
       let got = /** @type {any} */ (null); sender.open = async (_ctx, _ds, o) => { got = o; }; press('[data-clearance-send]'); await waitFor(() => got, 8000, 'the issues'); assert.deepEqual(got.defects.map((d) => [d.code, d.examples[0].id]).sort(), [['F01', ids.post], ['F02', ids.low]]);
       // Only what is marked: how that is chosen is said at once (G753).
       const only = card.querySelector('[data-clearance-only]'); const how = card.querySelector('[data-clearance-only-how]'); const turn = (on) => { only.checked = on; only.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -98,6 +97,6 @@
       const again = D.require('ui/kinds/clearance-card').create(shell.ctx, await datasets.get(ds.id)); assert.deepEqual([again.choices.snow, again.choices.kind].map(String), ['0.05', 'bridge']);
       recipes.apply = real; assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the check changes nothing'); assert.ok(clearance.SOURCE);
       return 'ok';
-    } finally { recipes.apply = real; sender.open = sent; if (asked) shell.ctx.ui.dialog.prompt = asked; root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
+    } finally { recipes.apply = real; sender.open = sent; root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
   }, 120000);
 })();

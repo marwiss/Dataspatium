@@ -43,6 +43,8 @@
         parameters: { type: 'object', properties: { query: { type: 'string' }, limit: int() } } },
       { name: 'get_class_report', description: 'The model\'s IFC class check, counts with examples (id, guid, ifc_class, name): IfcBuildingElementProxy elements, USERDEFINED without ObjectType (or ElementType on a type), elements without a type although their class has a type class, occurrences with a PredefinedType of their own while their type has one (rule OJT001), and elements outside the spatial structure (rule SPS007). Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: {} } },
+      { name: 'get_class_suspects', description: 'What in the model seems to have the wrong IFC class, from its shape, place, relationships and name: each finding has the check (K01 fills an opening, K02 a leaf in a hole of a wall, K03 door or window, K04 a slab that stands, K05 a wall that lies, K06 beam or column, K07 a body the size of a room, K08 a place the walls enclose without a space, K09 a space over another or outside the walls, K10 the name says another class), the element (id, guid, ifc_class, name, storey), what was measured in metres, certainty (high, likely or uncertain) and proposed, the class it seems to be. They are suspicions: the one who drew the model decides, so say suspected and never wrong. check gives one check\'s findings alone; limit at most 200 (default 50). Reads the kept answer of the card in Kontrollera, and otherwise works only when the app\'s Python is already running.',
+        parameters: { type: 'object', properties: { check: str(), limit: int() } } },
       { name: 'list_type_libraries', description: 'The type libraries append_type and update_type take: the other IFC models of the workspace that hold types (a library of an organisation or a project with IfcProjectLibrary, or another model), each with library (the key to give), name and count. With library given, its types: guid (give it as the type of append_type), name, ifc_class, predefined_type, description and kind (the define_type kind it is, or null), and in_model true when the model holds a type with that GlobalId already (update_type then takes the version of the library). Read from the files. A model fetched from a Dataregium server where the user is signed in also gets the libraries its file reaches there, each with server true and its level (file, team, project …): give its library to append_type as for the others; the server takes the type when the change set is proposed.',
         parameters: { type: 'object', properties: { library: str() } } },
       { name: 'server_query', description: 'Ask the server (Dataregium) the model came from one of its named graph queries, when the model was fetched from a server the user is signed in to. name: element-classes (counts per class), elements (class required; each element with the spatial structure that holds it), storeys (elevation, elements and spaces per storey), spaces (storey, net and gross floor area), areas (net floor area per storey), materials (class optional; the materials of each element), property (pset, property, class optional; the value of one property on every object that has it), entity (global_id required; one rooted entity with all its literal attributes, references and referenced_by per IFC attribute, STEP id and class), changed-since (since required, a version index; what the versions after it changed: version_index, change_set_id, author, approved_by, whole_file, guid, step_id, path, attribute, op; a row with whole_file true for a version uploaded as a whole file). name null lists the queries the server offers. Answers columns and rows (each row a list in the order of the columns) and truncated.',
@@ -166,6 +168,18 @@
       if (!pythonRuns()) return { error: 'the class report needs the app\'s Python, which is not running; ask the person to press Preview once' };
       return await D.require('data/ifc-ops').classReportOf(datasetId);
     }
+    /** What seems to have the wrong class (P-2723): the answer the card kept of this very file, or a new one when Python runs. */
+    async function classSuspects(datasetId, args) {
+      const suspects = await D.ensure(['draw'], () => D.require('analysis/class-suspects')); const kept = await suspects.kept(datasetId);
+      if (!kept && !pythonRuns()) return { error: 'the check has not been made of this model and needs the app\'s Python, which is not running; ask the person to press the button of the card Misstänkt fel klass in Kontrollera' };
+      const only = String(args.check || '').trim().toUpperCase();
+      if (only && !suspects.CHECKS.some((c) => c.id === only)) return { error: `check is one of ${suspects.CHECKS.map((c) => c.id).join(', ')}` };
+      const r = kept ? kept.result : await suspects.run(datasetId);
+      const checks = r.checks.filter((c) => !only || c.id === only);
+      const all = checks.flatMap((c) => (c.found || []).map(({ typ, namn, box, to, ...x }) => Object.assign({ check: c.id }, x, { ifc_class: typ, name: namn, proposed: to || null }, box ? { at: box.slice(0, 3) } : {})));
+      const findings = all.slice(0, Math.max(1, Math.min(LIMIT, Number(args.limit) || 50)));
+      return { schema: r.schema, counts: Object.fromEntries(checks.map((c) => [c.id, c.status === 'unread' ? 'not tried' : c.count])), findings, more: Math.max(0, checks.reduce((n, c) => n + c.count, 0) - findings.length) };
+    }
     /** The rule library (data/rule-library, the group 'kontrollera' in src/boot.js), loaded with the first rule tool. */
     const ruleLibrary = () => D.ensure(['kontrollera'], () => D.require('data/rule-library'));
     /** The elements a rule tool names at most. */
@@ -246,6 +260,8 @@
     async function bsddSearch(args) {
       const bsdd = D.require('api/bsdd');
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 10));
+      // The words go to a service on the net: no personal data among them, whatever the model holds.
+      if ((await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text: String(args.text || '') }))).length) return { error: 'the text holds personal data (an e-mail address, a phone or identity number) and was not sent; search with the class\'s own words' };
       const found = await bsdd.search(String(args.text || ''), { limit, dictionaries: bsdd.OPEN_DICTIONARIES.map((d) => d.uri) });
       const classes = [];
       for (const c of found) {
@@ -355,6 +371,7 @@
           case 'get_parameters': return await parameters(datasetId, a);
           case 'search_ifc_class': return await classSearch(datasetId, a);
           case 'get_class_report': return await classReport(datasetId);
+          case 'get_class_suspects': return await classSuspects(datasetId, args);
           case 'server_query': return await serverQuery(datasetId, a);
           case 'search_bsdd': return await bsddSearch(a);
           case 'list_type_libraries': return await typeLibraries(datasetId, a);

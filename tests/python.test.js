@@ -35,7 +35,7 @@
   async function withAsker(asker, fn) {
     const consent = D.require('platform/consent');
     return withoutOverride(async () => {
-      const before = { components: await consent.state('components'), python: await consent.state('python') };
+      const before = { components: await D.require('tests/harness').consentKept('components'), python: await D.require('tests/harness').consentKept('python') };
       const hosts = await consent.hosts('python');
       try {
         for (const p of Object.keys(before)) await consent.set(p, null);
@@ -115,7 +115,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
-    assert.equal(CORE.commit, '0399ab08c09c233ec07adeb748dde3bd315be7c8');
+    assert.equal(CORE.commit, '8445e45672f35a956dbc094485f28bc5cf7976e0');
     for (const lang of ['sv', 'en']) {
       const doc = await D.assets.loadText(`docs/${lang}/licenser.md`);
       assert.ok(doc.includes(CORE.commit) && doc.includes(CORE.sha256), `the licences (${lang}) give the commit and the SHA-256 of the copy`);

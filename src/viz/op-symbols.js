@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/op-symbols', ['data/plan', 'data/plan-catalog', 'ui/i18n', 'viz/theme', 'viz/plan-symbols', 'viz/pattern-tiles'], (plan, catalog, i18n, theme, planSymbols, patternTiles) => {
+  D.define('viz/op-symbols', ['data/plan', 'data/plan-catalog', 'ui/i18n', 'viz/theme', 'viz/plan-symbols', 'viz/pattern-tiles', 'data/plan-xplan-fp'], (plan, catalog, i18n, theme, planSymbols, patternTiles, fp) => {
     const { t } = i18n;
     /**
      * The legend's groups in the order of BFS 2024:2 3 kap. (tables 1–14 as amended by BFS 2025:15), then the plan's own areas,
@@ -122,6 +122,8 @@
      */
     function groupOf(row) {
       if (!row) return 'annan';
+      // A German Flächennutzungsplan has the headings of its own law, and no words of it are read as Swedish ones.
+      if (fp.placeOf(row) >= 0) return str(row.tema);
       const tema = str(row.tema).toLowerCase();
       if (GROUP.has(tema) && tema !== 'annan') return tema;
       const words = fold([row.tema, row.lager, row.innehallstyp, extraCategory(row)].join(' '));
@@ -225,6 +227,13 @@
         if (m === 'polygon') return Object.assign(base, { fill: color, stroke: USE_EDGE, width: 0.6, dash: null, hatch: planned ? 'back' : null, hatchColor: planned ? hatchOn(color) : null });
         return Object.assign(base, { fill: m === 'point' ? color : null, stroke: darken(color, 0.4), width: m === 'line' ? 3 : 1, dash: planned ? [8, 4] : null, hatch: null, hatchColor: null });
       }
+      if (fp.placeOf(row) >= 0) {
+        const label = str(row.innehallstyp) || group; const outline = group === fp.OUTLINE; const color = own || (outline ? THEME.plangeometri.color : THEME.annan.color) || '#5f6b73';
+        const base = { key: ['de', group, label, m, color].join('|'), group, label, category: label, planned: false, mark: m, shape: 'circle', hatch: null, hatchColor: null, edgeOnly: outline };
+        if (own && m === 'polygon') return Object.assign(base, { fill: own, own: true, stroke: USE_EDGE, width: 0.6, dash: null });
+        const def = outline ? THEME.plangeometri : THEME.annan;
+        return Object.assign(base, { fill: m === 'point' ? color : null, stroke: color, width: m === 'line' ? 3 : def.width, dash: def.dash });
+      }
       const def = THEME[group] || THEME.annan;
       const words = fold([row && row.innehallstyp, row && row.namn, extraCategory(row)].join(' '));
       let color = def.color; let hatch = def.hatch;
@@ -245,7 +254,7 @@
       return cap(own);
     }
     /** A group's name in the language shown. @param {string} id */
-    const groupLabel = (id) => (i18n.has('plan.theme.' + id) ? t('plan.theme.' + id) : id === 'underlag' ? t('op.legend.underlag') : t('plan.theme.annan'));
+    const groupLabel = (id) => (fp.placeOf({ tema: id }) >= 0 ? id : i18n.has('plan.theme.' + id) ? t('plan.theme.' + id) : id === 'underlag' ? t('op.legend.underlag') : t('plan.theme.annan'));
     /** A row's mark from its geometry type or its geometry. */
     function markOf(row) {
       const g = str(row && row.geometrityp) || (() => { try { return JSON.parse(str(row && row.geometri)).type || ''; } catch (_e) { return ''; } })();
@@ -396,16 +405,17 @@
       }
       const MARKS = { polygon: 0, line: 1, point: 2 };
       const useRank = (e) => { const i = USE_ORDER.indexOf(e.sym.category); return i < 0 ? USE_ORDER.length : i; };
-      return GROUPS.filter((g) => byGroup.has(g.id)).map((g) => {
+      const german = fp.THEMES.filter((id) => byGroup.has(id)).map((id) => ({ id, law: '' }));
+      return GROUPS.filter((g) => byGroup.has(g.id)).concat(/** @type {any[]} */ (german)).map((g) => {
         const entries = Array.from(byGroup.get(g.id).values());
         entries.sort((a, b) => (g.id === 'markochvattenanvandning' ? useRank(a) - useRank(b) || (a.sym.planned ? 1 : 0) - (b.sym.planned ? 1 : 0) : a.label.localeCompare(b.label, 'sv')) || MARKS[a.sym.mark] - MARKS[b.sym.mark]);
         return { id: g.id, label: groupLabel(g.id), law: g.law, entries };
       });
     }
     /** The drawing order of a row's group (land use lowest, the plan's boundary on top). @param {any} row */
-    const rankOf = (row) => (GROUP.get(groupOf(row)) || GROUP.get('annan')).rank;
+    const rankOf = (row) => (fp.placeOf(row) >= 0 ? (row.tema === fp.OUTLINE ? 9 : fp.isUse(row) ? 0 : 2) : (GROUP.get(groupOf(row)) || GROUP.get('annan')).rank);
     /** A group's place in the legend's order. @param {string} id */
-    const orderOf = (id) => (GROUP.has(id) ? GROUP.get(id).order : GROUPS.length);
+    const orderOf = (id) => (GROUP.has(id) ? GROUP.get(id).order : GROUPS.length + fp.placeOf({ tema: id }) + 1);
 
     /**
      * @typedef {{key: string, group: string, label: string, category: string, planned: boolean, own?: boolean, code?: string, mark: string, fill: string|null,

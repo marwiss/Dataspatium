@@ -219,9 +219,14 @@ SV = {
     "assign_objective": "Ger ett krav till fler objekt, eller tar det från dem.",
     "remove_objective": "Tar bort ett krav ur modellen.",
     "create_wall_framing": "Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel.",
-    "update_type_from_element": "Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa.",
-    "layers_to_parts": "Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.",
-    "parts_to_layers": "Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.",
+    "update_type_from_element": "Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa, eller ger en typ utan form ett objekts form.",
+    "create_type": "Skapar en typ som bara har namn och klass och får sin form senare.",
+    "move_origin": "Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen.",
+    "fill_to_parts": "Delar upp en dörrtyps eller fönstertyps form i karm, blad eller bågar, glas, handtag, tröskel och foder.",
+    "set_type_solids": "Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan.",
+    "parts_to_fill": "Ritar en dörrtyp eller fönstertyp av delar som en enda form igen.",
+    "layers_to_parts": "Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är.",
+    "parts_to_layers": "Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen.",
     "create_reinforcing_bar": "Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd.",
     "create_stirrups": "Gör byglar runt en rak balk, pelare, påle eller annat element med rektangulärt tvärsnitt.",
 }
@@ -231,7 +236,7 @@ WORDS = {
         "intro": [
             "Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett",
             "ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i",
-            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
+            "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
         ],
         "rules": [
             "Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.",
@@ -249,7 +254,7 @@ WORDS = {
         "intro": [
             "These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change",
             "set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of",
-            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
+            "[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
         ],
         "rules": [
             "Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.",

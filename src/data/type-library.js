@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/type-library', ['data/datasets', 'data/model', 'data/ifc-step'], (datasets, model, step) => {
+  D.define('data/type-library', ['data/datasets', 'data/model', 'data/ifc-step', 'data/credit'], (datasets, model, step, credit) => {
     /** A library's types per dataset, kept while its content is the same (datasets.version). */
     const cache = new Map();
     /** The names of the models seen as libraries, for the description of a step (nameOf). */
@@ -229,13 +229,15 @@
       } catch (_e) { return null; }
     }
 
+    /** Whom to credit for a library and its licence, as the core writes them in the origin of a type taken from it; null when its source says nothing. @param {any} meta */
+    function termsOf(meta) { const c = credit.of(meta); return c ? [c.attribution, c.license, c.url].filter(Boolean).join(', ') : null; }
     /**
      * The libraries a change set's steps name, as the wheel takes them (data/python-bridge runIfcChangeset's libraries): each with
      * its file and the origin the core writes: the model's name, the address it was read from (addressOf), its version (when it
-     * last changed) and that day. A library that
+     * last changed), that day and its terms (data/credit: whom to credit and the licence). A library that
      * is not a dataset of the workspace any more is left out, and the core then says so for its step.
      * @param {any[]} changes @param {(bytes: number) => void} [check] told the size of them all before a file here is read, and as each comes from a server; throws when it is too much
-     * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: string|null, version: string|null, date: string|null}>>}
+     * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: string|null, version: string|null, date: string|null, terms?: string|null}>>}
      */
     async function forChanges(changes, check = () => {}) {
       const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type', 'append_element'].includes(op.tool) && op.library).map((op) => String(op.library))));
@@ -255,7 +257,7 @@
         const when = versionOf(meta);
         names.set(key, String(meta.name || key));
         const file = await model.original(key); if (!file) continue;
-        out.push({ key, bytes: file.bytes, name: String(meta.name || key), uri: addressOf(meta), version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null });
+        out.push({ key, bytes: file.bytes, name: String(meta.name || key), uri: addressOf(meta), version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null, terms: termsOf(meta) });
       }
       return out;
     }

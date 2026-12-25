@@ -232,7 +232,7 @@
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     try {
       serve('tests/geo/wfs2', (u) => (u.searchParams.get('request') === 'GetCapabilities' ? CAPS : { type: 'FeatureCollection', numberMatched: ALL.length, features: ALL }));
       const r = await geodata.createConnector('wfs', { baseUrl: BASE + '/wfs2' }, { discover: false });

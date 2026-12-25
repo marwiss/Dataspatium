@@ -42,6 +42,23 @@
     assert.equal(bad.length, 3, 'an unknown file, a part that does not exist and a wrong serial are errors: ' + bad.join('; '));
   });
 
+  D.require('tests/harness').restores('test.harness.new', 'test.harness.had');
+  test('harness: the settings a file names are as they were when it is done, and no others are touched', async (assert) => {
+    const { putBack, consentKept } = D.require('tests/harness'); const idb = D.require('platform/storage/idb'); const file = 'harness.test.js';
+    try {
+      await idb.setSetting('test.harness.new', 'b'); await idb.setSetting('test.harness.had', 'b'); await idb.setSetting('test.harness.other', 'b');
+      await putBack(file, new Map([['app test.harness.had', JSON.stringify({ key: 'test.harness.had', value: 'a' })]]));
+      assert.deepEqual([await idb.getSetting('test.harness.new', null), await idb.getSetting('test.harness.had', null), await idb.getSetting('test.harness.other', null)], [null, 'a', 'b']);
+      assert.equal(await D.require('platform/consent').state('stun'), 'granted', 'all are granted on this page'); assert.ok(['granted', 'denied', null].includes(await consentKept('stun')));
+    } finally { for (const k of ['new', 'had', 'other']) await idb.deleteSetting('test.harness.' + k); }
+  });
+
+  test('harness: datasets and settings that a file leaves are told by name, never by what a setting holds', (assert) => {
+    const { differs } = D.require('tests/harness'); const of = (/** @type {any} */ d, /** @type {any} */ s) => ({ datasets: new Map(Object.entries(d)), settings: new Map(Object.entries(s)) });
+    const said = differs(of({ a: 'Var här', b: 'Borta' }, { same: '1', other: 'x', away: 'y', 'app backup.lastAt': '1' }), of({ a: 'Var här', c: 'Ny' }, { same: '1', other: 'hemligt', fresh: 'hemligt', 'app backup.lastAt': '2', 'app validation:ds_ab12': 'x', 'app component:pyodide': 'x', 'app api:connectors': '{"key":"api:connectors","value":[]}' }));
+    assert.deepEqual(said, { datasets: ['"Ny"', '"Borta" is GONE, which was there before'], settings: ['other (changed)', 'fresh', 'away (gone)'] });
+  });
+
   test('harness: a modal dialog that a test leaves open is named by its words, one that lets the page be used is not (P-2147)', (assert) => {
     const make = (words) => { const d = document.createElement('dialog'); d.textContent = words; document.body.appendChild(d); return d; };
     const own = (list) => list.filter((x) => mine.includes(x.el)).map((x) => x.words); const mine = [make('Granska  innan\nfilen sparas'), make('Bredvid')];

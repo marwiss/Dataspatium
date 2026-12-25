@@ -25,7 +25,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/kind-checks', ['data/datasets', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/op-symbols', 'data/op-catalog', 'data/plan-slivers', 'data/plan-statement', 'data/op-sections-check', 'data/plan-legend', 'data/plan-exchange', 'data/op-check', 'data/plan-work', 'data/plan-gaps'], (datasets, geo, plan, pg, opSymbols, opCatalog, slivers, planStatement, opSections, legend, exchange, opCheck, work, planGaps) => {
+  D.define('data/kind-checks', ['data/datasets', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/op-symbols', 'data/op-catalog', 'data/plan-slivers', 'data/plan-statement', 'data/op-sections-check', 'data/plan-legend', 'data/plan-exchange', 'data/op-check', 'data/plan-work', 'data/plan-gaps', 'data/plan-xplan-fp'], (datasets, geo, plan, pg, opSymbols, opCatalog, slivers, planStatement, opSections, legend, exchange, opCheck, work, planGaps, fp) => {
     const SAMPLES = 4000;
     /** Metres within which a vertex counts as on a border. */
     const TOLERANCE = 0.05;
@@ -308,7 +308,9 @@
       const op = opSymbols;
       const sections = [];
       const groupOf = (r) => (op ? op.groupOf(r) : str(r.tema));
-      if (op) {
+      const abroad = !!(meta && meta.plan && meta.plan.land && meta.plan.land !== 'SE');
+      const isBoundary = (r) => groupOf(r) === 'plangeometri' || str(r.tema) === fp.OUTLINE;
+      if (op && !abroad) {
         // The themes of BFS 2024:2, tables 1–14, in their order: present with their count, or missing.
         const counts = new Map();
         for (const r of rows) { const g = groupOf(r); counts.set(g, (counts.get(g) || 0) + 1); }
@@ -318,15 +320,15 @@
         sections.push({ id: 'themes', title: 'kindcheck.op.themes', findings: list });
       }
       const list = [];
-      const uncategorised = rows.filter((r) => { const g = groupOf(r); return g !== 'plangeometri' && g !== 'underlag' && (!str(r.innehallstyp).trim() || g === 'annan'); }).map(planObject);
+      const uncategorised = rows.filter((r) => { const g = groupOf(r); return !isBoundary(r) && g !== 'underlag' && (!str(r.innehallstyp).trim() || g === 'annan'); }).map(planObject);
       list.push(uncategorised.length ? finding('warn', 'kindcheck.op.nocategory', { n: uncategorised.length }, uncategorised) : finding('ok', 'kindcheck.op.category.ok'));
       list.push(await validity(rows));
-      const boundary = rows.filter((r) => groupOf(r) === 'plangeometri').map(polygonsOf).filter(Boolean);
+      const boundary = rows.filter(isBoundary).map(polygonsOf).filter(Boolean);
       if (!boundary.length) list.push(finding('warn', 'kindcheck.op.noboundary'));
       else {
         const out = [];
         for (const r of rows) {
-          if (groupOf(r) === 'plangeometri' || str(r.tema) === 'underlag') continue;
+          if (isBoundary(r) || str(r.tema) === 'underlag') continue;
           const g = geo.parseGeometry(r.geometri);
           if (!g) continue;
           const pts = [];

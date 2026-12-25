@@ -143,7 +143,7 @@
     const base = post('bim4lca-ele-housing-timber');
     const good = Object.assign({}, base, { id: 'test-sample-good', remote: Object.assign({}, base.remote, { sha256: sha }) });
     const bad = Object.assign({}, base, { id: 'test-sample-bad', remote: Object.assign({}, base.remote, { sha256: '0'.repeat(64) }) });
-    const saved = await consent.state('components');
+    const saved = await D.require('tests/harness').consentKept('components');
     const asked = [];
     try {
       return await withoutOverride(async () => {

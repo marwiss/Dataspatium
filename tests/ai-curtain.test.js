@@ -3,7 +3,7 @@
 /**
  * Tests for glass façades (recommendation 4 of the native IFC study): create_element's IfcCurtainWall goes along its axis as a wall
  * does, on an even grid of bays and rows given as counts or spacings, and define_type's curtain_wall type gives its parts' materials
- * and sizes; the op carries curtain and part_names only for a curtain wall, and the step list says it in all seven languages. With
+ * and sizes; the op carries curtain and part_names only for a curtain wall, and the step list says it in every language. With
  * the real Pyodide (`?python=1` or cached components) the wheel makes, in an IFC4.3 model, a typed façade that closes a storey and an
  * untyped glass partition across it: the curtain walls contained in the storey with an Axis and no body, their mullions and transoms
  * (IfcMember MULLION) and panels (IfcPlate CURTAIN_PANEL) aggregated in them and placed relative to them on the grid, the parts'
@@ -187,11 +187,11 @@
     return 'ok';
   });
 
-  test('ai curtain: the step list describes the curtain wall with its grid and the curtain wall type with its sizes in all seven languages', async (assert) => {
+  test('ai curtain: the step list describes the curtain wall with its grid and the curtain wall type with its sizes in every language', async (assert) => {
     const cs = writeTools.create('curtain-languages');
     for (const [name, args] of STEPS) assert.ok(writeTools.call(cs, name, args).ok, name);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [new Set(), new Set()];
     try {

@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel) => {
+  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model', 'data/plan-xplan', 'data/plan-xplan-fp'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel, xplan, xplanFp) => {
     // Swedish markers, then the Nordic ones: Plandata.dk (planid + komnr), Ryhti's kaavatietomalli (planObjects),
     // Skipulagsstofnun (skipnr with audkenni/skipStig/byggTeg/flokkur).
     const MARKERS = /"feature:typ"|"feature:mediatyp"|"planbestammelsekatalogreferens"|"stac_version"|"innehallOP"|"innehallstyp"|"planid"|"planObjects"|"skipnr"/;
@@ -49,6 +49,25 @@
     const NO_GML = /skjema\.geonorge\.no\/SOSI\/produktspesifikasjon\/(Reguleringsplan|Kommuneplan|Reguleringsplanforslag|Arealplan)|<([\w.-]+:)?(Rp|Kp)(Område|ArealformålOmråde)[\s>]/;
     /** True when the head of a file is a Norwegian plan as SOSI text or as plan GML. @param {string} head */
     function sniffNorwegian(head) { return sosi.sniff(head) ? /\.\.OBJTYPE\s+(Rp|Kp|Rb)|NASJONALAREALPLANID/i.test(head) : NO_GML.test(String(head || '')); }
+    /** True when the head of a file is a German Bebauungsplan or Flächennutzungsplan in XPlanGML (data/plan-xplan, data/plan-xplan-fp). @param {string} head */
+    const sniffXplan = (head) => xplan.sniff(head);
+    /** @param {File} file @returns {Promise<any>} {format, plan, rows}, or null when the file is no XPlanGML with such a plan */
+    async function readXplan(file, options = {}) {
+      const head = await file.slice(0, 65536).text();
+      if (!xplan.sniff(head)) return null;
+      await D.ensure(['import']);
+      const { text } = await encoding.readText(file, { encoding: options.encoding });
+      // The standard has no document type declaration; one could make the file grow without end.
+      if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error(D.t('plan.delivery.err.doctype'));
+      const got = await D.require('io/importers/gml').read(text, { objects: xplan.OBJECTS });
+      // A file with both is its Bebauungsplan; what is left of the other plan is told with what was not read.
+      const parsed = (!got.features.some((f) => f.type === 'BP_Plan') && got.features.some((f) => f.type === 'FP_Plan') ? xplanFp : xplan).read(got, xplan.versionOf(head));
+      if (!parsed.plans) throw new Error(D.t('plan.err.noplan.de'));
+      if (parsed.plans > 1) throw new Error(D.t(parsed.plan.slag === 'oversiktsplan' ? 'plan.err.many.fp' : 'plan.err.many', { n: parsed.plans }));
+      // Many older plans are only their outline and a scanned map: said on the plan, so that an empty map is not read as a plan without rules.
+      if (!parsed.rows.some((r) => r.objekttyp !== 'planomrade' && r.tema !== xplanFp.OUTLINE && r.geometri)) parsed.plan.anteckning = D.t('plan.xplan.outline');
+      return { format: parsed.plan.format, plan: parsed.plan, rows: parsed.rows, sheets: parsed.sheets };
+    }
     const plainName = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');
     /** SOSI's and GML's names for what the GeoPackage reader (data/plan-nordic) looks for. */
     const NO_ALIAS = { komm: 'kommunenummer', planid: 'planidentifikasjon', rparealformal: 'arealformal', kparealformal: 'arealformal', rbformal: 'arealformal',
@@ -125,7 +144,7 @@
     }
     /** Parse a plan file: {format, plan, rows} with catalogue facts filled in for detailed plans. */
     async function read(file, options = {}) {
-      if (typeof file !== 'string') { const no = await readNorwegian(file, options); if (no) return no; }
+      if (typeof file !== 'string') { const other = await readXplan(file, options) || await readNorwegian(file, options); if (other) return other; }
       const text = typeof file === 'string' ? file : (await encoding.readText(file, { encoding: options.encoding })).text;
       let data;
       try { data = JSON.parse(text); } catch (_err) { throw new Error(D.t('plan.err.json')); }
@@ -190,7 +209,7 @@
       const r = await read(file, options);
       // An översiktsplan's rows name the file they came in (OP_COLUMNS `fil`); a GeoJSON file has no layers.
       if (r.plan.slag === 'oversiktsplan') for (const row of r.rows) row.fil = file.name;
-      const original = { name: file.name, kind: 'original', type: file.type || (/-sosi$/.test(r.format) ? 'text/vnd.sosi' : /-gml$/.test(r.format) ? 'application/gml+xml' : 'application/geo+json'), bytes: new Uint8Array(await file.arrayBuffer()) };
+      const original = { name: file.name, kind: 'original', type: file.type || (/-sosi$/.test(r.format) ? 'text/vnd.sosi' : /-(gml|xplan)$/.test(r.format) ? 'application/gml+xml' : 'application/geo+json'), bytes: new Uint8Array(await file.arrayBuffer()) };
       const source = Object.assign({ kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'detaljplan', planFormat: r.format }, options.source || {});
       return createPlanDataset(r.plan, r.rows, name || defaultName(r.plan, file), source, [original], r.links);
     }
@@ -281,6 +300,6 @@
     /** Kept for callers of the 2.9.0 name. */
     const importOpGeoPackage = importGeoPackage;
 
-    return { id: 'detaljplan', kind: 'plan', detect, sniff, sniffNorwegian, readNorwegian, tablesOf, plansIn, plansCounted, read, preview, parse, importFile, importTable, tableName, importParsed, importGeoPackage, importOpGeoPackage, readGeoPackage, gpkgKind, columnsFor, createPlanDataset, defaultName };
+    return { id: 'detaljplan', kind: 'plan', detect, sniff, sniffNorwegian, sniffXplan, readNorwegian, readXplan, tablesOf, plansIn, plansCounted, read, preview, parse, importFile, importTable, tableName, importParsed, importGeoPackage, importOpGeoPackage, readGeoPackage, gpkgKind, columnsFor, createPlanDataset, defaultName };
   });
 })();

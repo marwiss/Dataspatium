@@ -35,7 +35,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/bearbeta/plan-measure', 'ui/bearbeta/plan-measure-3d', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols', 'ui/viz/map-login', 'ui/bearbeta/inspector-sections'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, planMeasure, planMeasure3d, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols, mapLogin, inspector) => {
-    const opModel = D.require('data/op-model');
+    const opModel = D.require('data/op-model'); const xplanFp = D.require('data/plan-xplan-fp');
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -251,14 +251,14 @@
       }
       /** The grid the plan map can be drawn in: the plan's own system when the app reads it, else the country's usual one. */
       function planGrid() {
-        return ownGrid() || s.grid || { DK: 25832, NO: 25833, FI: 3067, IS: 3057 }[(s.info || {}).land] || 3006;
+        return ownGrid() || s.grid || { DK: 25832, NO: 25833, FI: 3067, IS: 3057, DE: 25832 }[(s.info || {}).land] || 3006;
       }
       /** The grid the plan names, when the app reads it; else null, and the grid is assumed (F513 a). */
       function ownGrid() {
         const own = geo.crsCode((s.info || {}).crs);
         return own && geo.proj4Def(own) ? own : null;
       }
-      const labelText = (row) => (s.slag === 'oversiktsplan' ? (row.tema === 'markochvattenanvandning' ? row.innehallstyp : row.namn) : row.beteckning);
+      const labelText = (row) => (s.slag === 'oversiktsplan' ? (row.tema === 'markochvattenanvandning' ? row.innehallstyp : row.tema === xplanFp.OUTLINE ? '' : row.namn) : row.beteckning);
 
       /** How many times the plan has been shown or shown again, so that the latest one's rows are those kept. */
       let renders = 0;
@@ -379,7 +379,7 @@
       function head(dataset) {
         const info = s.info || {};
         return viewBar.head({ icon: 'layers', title: dataset.name, tabs: options.tabs ? options.tabs(options.onLoose ? { loose: false } : undefined) : viewSwitch(), attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: options.draw ? [] : toRita() ? [ui.button({ label: t('rita.open'), icon: 'pen-tool', size: 'sm', variant: 'primary', title: t('rita.open.tip'), 'data-plan-draw-mode': '', onClick: () => options.onDraw() })] : editor.buttons(),
-          badges: [t('plan.slag.' + s.slag), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
+          badges: [D.require('data/kinds').planName({ plan: info }), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^in kraft|^wirksam|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
       }
       /**
        * The bar's menus Visa and Data (F585 d) as symbols with tips: each lists its real buttons, kept out of sight in the view
@@ -772,8 +772,8 @@
                 volumesBtn.disabled = true;
                 try {
                   const made = await D.ensure(['kontrollera'], () => D.require('data/plan-volumes')).then((m) => m.create(ds.id));
-                  ui.toast.show(t('planvolumes.created', { name: made.meta.name, n: made.zones }) + (made.levelled ? ' ' + t('planvolumes.levelled', { system: made.land === 'NO' ? 'NN2000' : 'RH 2000' }) : '') + (made.ground ? ' ' + t('planvolumes.ground', { name: made.ground }) : '')
-                    + (made.absolute ? ' ' + t(made.land === 'NO' ? 'planvolumes.absolute.no' : 'planvolumes.absolute', { n: made.absolute }) : ''), { kind: 'ok' });
+                  ui.toast.show(t('planvolumes.created', { name: made.meta.name, n: made.zones }) + (made.levelled ? ' ' + t('planvolumes.levelled', { system: made.system || t('planvolumes.system.plan') }) : '') + (made.ground ? ' ' + t('planvolumes.ground', { name: made.ground }) : '')
+                    + (made.absolute ? ' ' + t(made.land === 'NO' || made.land === 'DE' ? 'planvolumes.absolute.no' : 'planvolumes.absolute', { n: made.absolute }) : ''), { kind: 'ok' });
                 } catch (err) {
                   D.log('plan-view', err);
                   ui.toast.show(String((err && err.message) || err), { kind: 'error' });
@@ -897,7 +897,7 @@
        * water use by its category; null for the rest. @param {any} r @returns {string|null}
        */
       function useOf(r) {
-        if (s.slag === 'oversiktsplan') { const sy = opSymbols.symbolOf(r); return sy.group === 'markochvattenanvandning' && sy.mark === 'polygon' ? sy.label : null; }
+        if (s.slag === 'oversiktsplan') { const sy = opSymbols.symbolOf(r); return (sy.group === 'markochvattenanvandning' || xplanFp.isUse(r)) && sy.mark === 'polygon' ? sy.label : null; }
         return r.objekttyp === 'anvandning' ? String(r.beteckning || plan.shownTemplate(r.formulering) || '–') : null;
       }
       /**
@@ -1260,8 +1260,11 @@
           info.beteckning ? { label: t('plan.field.beteckning'), value: info.beteckning } : null,
           identity ? { label: t('plan.field.objektid'), value: identity } : null,
           info.kommun || info.kommunkod ? { label: t('plan.field.kommun'), value: [info.kommun, info.kommunkod].filter(Boolean).join(' ') } : null,
+          info.bauNVO ? { label: t('plan.field.baunvo'), value: info.bauNVO } : null,
           info.typ ? { label: t('plan.field.typ'), value: info.typ } : null,
-          info.status ? { label: t(isOp ? 'plan.field.planhandelse' : 'plan.field.status'), value: isOp ? `${info.status} ${info.datumPlanhandelse || ''}`.trim() : info.status } : null,
+          info.status ? { label: t(isOp && info.land !== 'DE' ? 'plan.field.planhandelse' : 'plan.field.status'), value: isOp ? `${info.status} ${info.datumPlanhandelse || ''}`.trim() : info.status } : null,
+          // A foreign plan's own dates and facts, under their own names.
+          ...(Array.isArray(info.uppgifter) ? info.uppgifter : []).map((x) => ({ label: String(x.label), value: String(x.value) })),
           info.datumLagakraft ? { label: t('plan.field.lagakraft'), value: info.datumLagakraft } : null,
           info.datumAntagande ? { label: t('plan.field.antagande'), value: info.datumAntagande } : null,
           info.datumOverklagat ? { label: t('plan.field.overklagat'), value: info.datumOverklagat } : null,
@@ -1279,6 +1282,7 @@
           exchange.quality(info.kvalitet) ? { label: t('plan.prop.kvalitetsbeskrivning'), value: qualityText(exchange.quality(info.kvalitet)) } : null,
           exchange.position(info.lagesbestamning) ? { label: t('plan.prop.geometrimetadata'), value: t('plan.facts.position.' + info.lagesbestamning.metod) } : null,
           info.anteckning ? { label: t('plan.field.note'), value: info.anteckning } : null,
+          D.require('data/kinds').unreadOf(info) ? { label: t('plan.field.unread'), value: D.require('data/kinds').unreadOf(info) } : null,
           { label: t('plan.field.objects'), value: i18n.formatNumber(s.rows.length) },
           info.format ? { label: t('plan.field.format'), value: t('plan.format.' + (info.format || 'detaljplan')) } : null,
           info.crs ? { label: t('plan.field.crs'), value: geo.crsText(info.crs) } : null,

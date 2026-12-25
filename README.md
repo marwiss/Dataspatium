@@ -23,6 +23,17 @@
   <a href="docs/da/README.md">Dansk</a> · <a href="docs/de/README.md">Deutsch</a> · <a href="docs/en/README.md">English</a> · <a href="docs/fo/README.md">Føroyskt</a> · <a href="docs/is/README.md">Íslenska</a> · <a href="docs/kl/README.md">Kalaallisut</a> · <a href="docs/nb/README.md">Norsk bokmål</a> · <a href="docs/nn/README.md">Norsk nynorsk</a> · <a href="docs/fi/README.md">Suomi</a> · <b>Svenska</b>
 </p>
 
+<p align="center">
+  Fler repon om IFC:<br>
+  <a href="https://github.com/marwiss/Dataregium"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/dataregium-dark.svg"><img src="docs/images/repos/dataregium-light.svg" height="36" alt="Dataregium"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/dataspatium-dark.svg"><img src="docs/images/repos/dataspatium-light.svg" height="36" alt="Dataspatium"></picture>
+  <a href="https://github.com/marwiss/IFC-3Way-Merge"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/ifc-3way-merge-dark.svg"><img src="docs/images/repos/ifc-3way-merge-light.svg" height="36" alt="IFC-3Way-Merge"></picture></a>
+  <a href="https://github.com/marwiss/IFC-DB"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/ifc-db-dark.svg"><img src="docs/images/repos/ifc-db-light.svg" height="36" alt="IFC-DB"></picture></a><br>
+  <a href="https://github.com/marwiss/IFC-Examples"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/ifc-examples-dark.svg"><img src="docs/images/repos/ifc-examples-light.svg" height="36" alt="IFC-Examples"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Model-Ops"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/ifc-model-ops-dark.svg"><img src="docs/images/repos/ifc-model-ops-light.svg" height="36" alt="IFC-Model-Ops"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Schema-Viewer"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/repos/ifc-schema-viewer-dark.svg"><img src="docs/images/repos/ifc-schema-viewer-light.svg" height="36" alt="IFC-Schema-Viewer"></picture></a>
+</p>
+
 **Öppna en tabell, en detaljplan eller en IFC-modell i din vanliga webbläsare. Rita, kontrollera, analysera och dela.** Allt händer på
 din egen dator, och appen frågar innan den använder internet.
 
@@ -32,7 +43,7 @@ din egen dator, och appen frågar innan den använder internet.
 
 | | |
 |---|---|
-| **Byggnadsmodeller** | Se, rita och ändra i IFC, i 3D och i plan. Kontrollera mot IFC-standarden och IDS, hitta krockar och jämför versioner. |
+| **Byggnadsmodeller** | Se, rita och ändra i IFC, i 3D och i plan. Kontrollera mot IFC-standarderna och IDS, hitta krockar och jämför versioner. |
 | **Planer och kartor** | Rita och granska detaljplaner och översiktsplaner, och lägg öppna geodata på kartan. |
 | **Data och analys** | Hämta filer och öppen statistik, rensa och koppla med knappar, eller skriv R, Python och SQL. |
 | **Resultat** | Gör diagram, kartor, ritningar och rapporter i öppna format, och dela dem när personuppgifterna är granskade. |

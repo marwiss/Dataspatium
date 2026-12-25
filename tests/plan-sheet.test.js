@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('maps.overlays');
   const { test } = D.require('tests/harness');
   const svgContext = D.require('viz/svg-context');
   const geo = D.require('data/geo');

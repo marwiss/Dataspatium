@@ -23,6 +23,17 @@
   <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <b>Suomi</b> · <a href="../../README.md">Svenska</a>
 </p>
 
+<p align="center">
+  Lisää IFC-repositorioita:<br>
+  <a href="https://github.com/marwiss/Dataregium"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/dataregium-dark.svg"><img src="../images/repos/dataregium-light.svg" height="36" alt="Dataregium"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/dataspatium-dark.svg"><img src="../images/repos/dataspatium-light.svg" height="36" alt="Dataspatium"></picture>
+  <a href="https://github.com/marwiss/IFC-3Way-Merge"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-3way-merge-dark.svg"><img src="../images/repos/ifc-3way-merge-light.svg" height="36" alt="IFC-3Way-Merge"></picture></a>
+  <a href="https://github.com/marwiss/IFC-DB"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-db-dark.svg"><img src="../images/repos/ifc-db-light.svg" height="36" alt="IFC-DB"></picture></a><br>
+  <a href="https://github.com/marwiss/IFC-Examples"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-examples-dark.svg"><img src="../images/repos/ifc-examples-light.svg" height="36" alt="IFC-Examples"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Model-Ops"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-model-ops-dark.svg"><img src="../images/repos/ifc-model-ops-light.svg" height="36" alt="IFC-Model-Ops"></picture></a>
+  <a href="https://github.com/marwiss/IFC-Schema-Viewer"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/repos/ifc-schema-viewer-dark.svg"><img src="../images/repos/ifc-schema-viewer-light.svg" height="36" alt="IFC-Schema-Viewer"></picture></a>
+</p>
+
 **Avaa taulukko, kaava tai IFC-malli tavallisessa selaimessasi. Piirrä, tarkista, analysoi ja jaa.** Kaikki tapahtuu omalla
 tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
@@ -32,7 +43,7 @@ tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
 | | |
 |---|---|
-| **Rakennusmallit** | Katsele, piirrä ja muokkaa IFC-malleja 3D:nä ja pohjapiirroksena. Tarkista ne IFC-standardia ja IDS:ää vasten, etsi törmäykset ja vertaa versioita. |
+| **Rakennusmallit** | Katsele, piirrä ja muokkaa IFC-malleja 3D:nä ja pohjapiirroksena. Tarkista ne IFC-standardeja ja IDS:ää vasten, etsi törmäykset ja vertaa versioita. |
 | **Kaavat ja kartat** | Piirrä ja tarkasta ruotsalaisia asemakaavoja ja yleiskaavoja, ja lisää avointa paikkatietoa kartalle. |
 | **Aineistot ja analyysi** | Tuo tiedostoja ja avoimia tilastoja, siivoa ja yhdistä painikkeilla, tai kirjoita R:ää, Pythonia ja SQL:ää. |
 | **Tulokset** | Tee kaavioita, karttoja, piirustuksia ja raportteja avoimissa muodoissa, ja jaa ne, kun henkilötiedot on tarkastettu. |

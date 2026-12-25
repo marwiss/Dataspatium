@@ -383,14 +383,14 @@ def check_tests(found, head):
 
 
 def check_generated(found):
-    for tool in ("shared_glossary.py", "model_ops.py", "wrap_local.py", "take_core.py"):
+    for tool in ("shared_glossary.py", "model_ops.py", "check_ways.py", "wrap_local.py", "take_core.py"):
         if not (ROOT / "tools" / tool).is_file():
             continue
         run = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / tool), "--check"], cwd=ROOT, capture_output=True,
                              env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         if run.returncode:
             out = (run.stdout + run.stderr).decode("utf-8", "replace").strip().split("\n")
-            for line in [l for l in out if "current" not in l and " hold" not in l] or ["--check failed"]:
+            for line in [l for l in out if "current" not in l and " hold" not in l and not re.search(r"^ways: \d+ commands", l)] or ["--check failed"]:
                 found.add("generated", f"tools/{tool}", line.strip())
 
 

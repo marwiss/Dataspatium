@@ -16,7 +16,8 @@
  *
  * When a height over the zero plane needs a ground and none is read, a terrain of the workspace is used where it covers the plan's
  * areas (data/plan-ground), and named. A Norwegian plan's use areas stand to the regulated heights drawn in them
- * (data/no-plan-heights, P-748), and its file is in the plan's own UTM zone and NN2000.
+ * (data/no-plan-heights, P-748), and its file is in the plan's own UTM zone and NN2000. A German plan's file is in its own UTM zone too,
+ * with the height system the plan names, or none when it only says NHN (data/plan-xplan).
  *
  * The model is its own file and dataset, never part of a building's model: the plan stays the plan (B8). Asks nothing,
  * fetches nothing.
@@ -31,16 +32,19 @@
     /** A STEP real: always with its decimal point, never in exponent form. @param {number} v */
     const real = (v) => { const t = (Math.round(v * 1e4) / 1e4).toFixed(4).replace(/0+$/, ''); return t === '-0.' ? '0.' : t; };
 
-    /** The UTM zones of Norway's municipalities, by EPSG code. */
-    const NO_ZONES = { 25832: 25832, 25833: 25833, 25835: 25835 };
+    /** The UTM zones of Norway's municipalities and of Germany's states, by EPSG code; the first is the usual one. */
+    const ZONES = { NO: [25833, 25832, 25835], DE: [25832, 25833] };
+    const zoneOf = (land, crs) => (ZONES[land] ? (ZONES[land].includes(Number(geo.crsCode(crs))) ? Number(geo.crsCode(crs)) : ZONES[land][0]) : 3006);
+    /** The height system of a plan's levels: the country's one, or what a German plan says; '' when it does not say which. */
+    const systemOf = (land, facts) => (land === 'NO' ? 'NN2000' : land === 'DE' ? (facts.hojdsystem ? geo.heightLabel(facts.hojdsystem) : '') : 'RH 2000');
 
     /**
      * The plan's volumes: per area with a highest height, its polygons in SWEREF 99 TM, its underside and its height; `levelled`
      * whether the undersides are heights in RH 2000 (else they are over the ground), and `absolute` the areas left out because their
      * height is over the zero plane and the ground there is not read.
      * @param {string} planId @param {{groundAt?: ((lon: number, lat: number) => number|null)|null}} [o] the ground, else what is read for the plan
-     * @returns {Promise<{name: string, volumes: Array<{name: string, text: string, polys: number[][][][], bottom: number, height: number, row: any}>, absolute: number, left: any[], groundAt: ((lon: number, lat: number) => number|null)|null, levelled: boolean, ground: string, land: string, zone: number}>}
-     *   `left` the rows of the areas left out, `groundAt` the ground that was used, `ground` the workspace's terrain that was used, `zone` the UTM zone's EPSG code the file is to have (3006 but in Norway)
+     * @returns {Promise<{name: string, volumes: Array<{name: string, text: string, polys: number[][][][], bottom: number, height: number, row: any}>, absolute: number, left: any[], groundAt: ((lon: number, lat: number) => number|null)|null, levelled: boolean, ground: string, land: string, zone: number, system: string}>}
+     *   `left` the rows of the areas left out, `groundAt` the ground that was used, `ground` the workspace's terrain that was used, `zone` the UTM zone's EPSG code the file is to have (3006 but in Norway and Germany), `system` the height system's name, '' when the plan does not say it
      */
     async function volumesOf(planId, o = {}) {
       const { rows, facts } = await planMeter.planOf(planId);
@@ -81,18 +85,18 @@
         if (depth > 0.05) volumes.push({ name: String(row.beteckning || ''), text, polys: a.polys, bottom, height: depth, row });
         else { absolute++; left.push(row); }
       }
-      return { name: (ds && ds.name) || '', volumes, absolute, left, groundAt: groundAt || null, levelled, ground, land, zone: land === 'NO' ? NO_ZONES[geo.crsCode(facts.crs)] || 25833 : 3006 };
+      return { name: (ds && ds.name) || '', volumes, absolute, left, groundAt: groundAt || null, levelled, ground, land, zone: zoneOf(land, facts.crs), system: systemOf(land, facts) };
     }
 
     /**
-     * The volumes as an IFC 4.3 file. @param {{name: string, volumes: any[], levelled?: boolean, land?: string, zone?: number}} plan @param {{date?: Date}} [o] @returns {string}
+     * The volumes as an IFC 4.3 file. @param {{name: string, volumes: any[], levelled?: boolean, land?: string, zone?: number, system?: string}} plan @param {{date?: Date}} [o] @returns {string}
      */
     function ifcText(plan, o = {}) {
       const lines = []; let next = 1;
       const add = (t) => { const id = next++; lines.push(`#${id}=${t};`); return id; };
-      const norway = plan.land === 'NO'; const zone = norway ? Number(plan.zone) : 3006;
+      const utm = !!ZONES[plan.land]; const zone = utm ? Number(plan.zone) : 3006;
       const placed = zone === 3006 ? plan.volumes : plan.volumes.map((v) => Object.assign({}, v, { polys: v.polys.map((rings) => rings.map((ring) => ring.map((p) => { const ll = geo.swerefToWgs84(p[0], p[1]); return geo.fromWgs84(ll[0], ll[1], zone); }))) }));
-      const heights = norway ? 'NN2000' : 'RH2000';
+      const system = plan.system === undefined ? systemOf(plan.land, {}) : plan.system; const heights = system.replace(/\s/g, '');
       const pts = placed.flatMap((v) => v.polys.flatMap((rings) => rings[0]));
       const box = pts.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
       const mid = pts.length ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : [0, 0];
@@ -111,8 +115,8 @@
       const metre = add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'); const second = add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)');
       const speed = add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${metre},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${second},-1)`)}),.LINEARVELOCITYUNIT.,$,$)`);
       const units = add(`IFCUNITASSIGNMENT((#${metre},#${second},#${speed},#${add('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)')},#${add('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)')},#${add('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')}))`);
-      const project = add(`IFCPROJECT('${newGlobalId()}',$,${str(plan.name)},${str(plan.levelled ? D.t('planvolumes.description.levelled', { system: norway ? 'NN2000' : 'RH 2000' }) : D.t('planvolumes.description'))},$,$,$,(#${context}),#${units})`);
-      const crs = add(`IFCPROJECTEDCRS('EPSG:${zone}',${str(norway ? 'ETRS89 / UTM ' + String(zone).slice(3) + 'N' : 'SWEREF 99 TM')},$,${plan.levelled ? `'${heights}'` : '$'},$,$,$)`);
+      const project = add(`IFCPROJECT('${newGlobalId()}',$,${str(plan.name)},${str(plan.levelled ? D.t('planvolumes.description.levelled', { system: system || D.t('planvolumes.system.plan') }) : D.t('planvolumes.description'))},$,$,$,(#${context}),#${units})`);
+      const crs = add(`IFCPROJECTEDCRS('EPSG:${zone}',${str(utm ? 'ETRS89 / UTM ' + String(zone).slice(3) + 'N' : 'SWEREF 99 TM')},$,${plan.levelled && heights ? `'${heights}'` : '$'},$,$,$)`);
       add(`IFCMAPCONVERSION(#${context},#${crs},${real(e0)},${real(n0)},${real(h0)},1.,0.,$)`);
       const sitePlace = add(`IFCLOCALPLACEMENT($,#${axes})`);
       const site = add(`IFCSITE('${newGlobalId()}',$,${str(plan.name)},$,$,#${sitePlace},$,$,.ELEMENT.,$,$,$,$,$)`);
@@ -148,15 +152,15 @@
 
     /**
      * Make a plan's volume model a model dataset of its own. Throws with words a person can act on when the plan has no area with a
-     * highest height that can be raised. @param {string} planId @returns {Promise<{meta: any, zones: number, absolute: number, levelled: boolean, ground: string, land: string}>}
+     * highest height that can be raised. @param {string} planId @returns {Promise<{meta: any, zones: number, absolute: number, levelled: boolean, ground: string, land: string, system: string}>}
      */
     async function create(planId) {
       const plan = await volumesOf(planId);
-      if (!plan.volumes.length) throw new Error(D.t(!plan.absolute ? 'planvolumes.err.none' : plan.land === 'NO' ? 'planvolumes.err.ground.no' : 'planvolumes.err.ground'));
+      if (!plan.volumes.length) throw new Error(D.t(!plan.absolute ? 'planvolumes.err.none' : ZONES[plan.land] ? 'planvolumes.err.ground.no' : 'planvolumes.err.ground'));
       const name = D.t('planvolumes.name', { plan: plan.name });
       const bytes = new TextEncoder().encode(ifcText(plan));
       const meta = await model.createIfcDataset({ name, fileName: name + '.ifc', bytes, source: { kind: 'derived', connectorName: plan.name, planId } });
-      return { meta, zones: plan.volumes.length, absolute: plan.absolute, levelled: plan.levelled, ground: plan.ground, land: plan.land };
+      return { meta, zones: plan.volumes.length, absolute: plan.absolute, levelled: plan.levelled, ground: plan.ground, land: plan.land, system: plan.system };
     }
 
     return { newGlobalId, str, volumesOf, ifcText, create };

@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('maps.overlays', 'github.sync', 'plan.textScale');
   const { test } = D.require('tests/harness');
   const { walk, end } = D.require('tests/walk');
   const MODES = ['rita', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];

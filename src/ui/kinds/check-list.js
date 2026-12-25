@@ -1,15 +1,15 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A card in Kontrollera with a list of checks of a model, on the button and without Python: Modellhälsa (UL-124, analysis/model-health)
- * and Designkontroller (P-404, analysis/design-checks), and Efter import (P-300, analysis/import-checks). The checks that fail come first by severity, each folded with its count, why
+ * A card in Kontrollera with a list of checks of a model, on the button: Modellhälsa (UL-124, analysis/model-health)
+ * and Designkontroller (P-404, analysis/design-checks), Efter import (P-300, analysis/import-checks), and, with Python, Misstänkt fel klass (P-2723). The checks that fail come first by severity, each folded with its count, why
  * it matters, how it is put right, the first examples and a button that marks its elements in Bearbeta's model view; then the checks
  * that only inform and the passed in one line.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/check-list', ['ui/base', 'ui/collapsible', 'data/selection', 'analysis/model-health', 'ui/kinds/check-memory', 'data/ifc-validation'], (base, _collapsible, selection, health, memory, validation) => {
+  D.define('ui/kinds/check-list', ['ui/base', 'ui/collapsible', 'data/selection', 'analysis/model-health', 'ui/kinds/check-memory', 'data/ifc-validation', 'ui/consent-way'], (base, _collapsible, selection, health, memory, validation, consentWay) => {
     const { h, t, i18n, replace } = base;
     const SHOWN = 5;
     const BADGE = { critical: 'error', major: 'warn', minor: 'accent', info: null };
@@ -17,11 +17,26 @@
     const { triedOf } = validation;
 
     /**
+     * A card's result as a dataset of its own, under a name the person gives: `made` its `title` in the name offered, the table and,
+     * when it is not derived from the model alone, its `source`. Every card's button for a table comes here.
+     * @param {any} ctx shell context @param {any} ds the model @param {{title: string, columns: any[], rows: any[][], description: string, source?: any}} made @returns {Promise<any>} the dataset, null when left
+     */
+    async function saveTable({ ui, store, shell }, ds, made) {
+      const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${made.title}` }); if (!name) return null;
+      try {
+        const meta = await D.require('data/datasets').create({ name, columns: made.columns, rows: made.rows, source: made.source || { kind: 'derived', from: ds.id }, description: made.description });
+        const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok');
+        ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
+        return meta;
+      } catch (err) { D.require('ui/overlays').failed(shell, err); return null; }
+    }
+
+    /**
      * @param {any} ctx shell context @param {any} ds the chosen model dataset
      * @param {{name: string, key: string, icon: string, run: (id: string) => Promise<any>, summary: (r: any) => string,
-     *   detail?: (check: any, example: any) => string, options?: () => any, note?: (r: any) => any, fix?: (check: any) => string, rows?: (check: any) => any, restored?: (r: any) => void, parts?: Array<{id: string, title: string, has: (check: any) => boolean}>}} o `parts`: headings the found checks stand under; `name`: the card's name, also in
+     *   detail?: (check: any, example: any) => string, options?: () => any, note?: (r: any) => any, fix?: (check: any) => string, rows?: (check: any) => any, restored?: (r: any) => void, table?: (r: any) => {columns: any[], rows: any[][], description: string}, parts?: Array<{id: string, title: string, has: (check: any) => boolean}>}} o `parts`: headings the found checks stand under; `name`: the card's name, also in
      *   its data attributes; `key`: the prefix of its texts; `detail`: what the check found in words; `options`: the person's choices,
-     *   `note`: what follows the list; `fix`: a check's advice when not the text's own, `rows`: what stands under its examples (P-300); `restored`: told of a kept answer before it is shown (ui/kinds/check-memory); the counts are kept with the model's latest results under `name`
+     *   `note`: what follows the list; `fix`: a check's advice when not the text's own, `rows`: what stands under its examples (P-300); `restored`: told of a kept answer before it is shown (ui/kinds/check-memory); `table`: its findings as a table, which a button saves as a dataset; the counts are kept with the model's latest results under `name`
      * @returns {{el: HTMLElement, state: any, run: () => Promise<void>}}
      */
     function create(ctx, ds, o) {
@@ -80,13 +95,14 @@
           h('p', { class: 'dm-help', text: t(o.key + '.help') }),
           o.options ? o.options() : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(o.key + '.run'), icon: o.icon, size: 'sm', loading: s.busy, title: t(o.key + '.run.hint'), ...at('run'), onClick: run })),
-          s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null,
+          s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null, consentWay.button(s.error, run),
           r ? h('p', { class: 'dm-help dm-small', ...at('summary'), text: o.summary(r) }) : null,
           r ? h('div', { class: 'dm-row-wrap', ...at('counts', health.SEVERITIES.map((x) => r.counts[x]).join(',')) },
             health.SEVERITIES.filter((x) => r.counts[x]).map((x) => h('dm-badge', { kind: BADGE[x], text: t('checklist.checks', { severity: t('modelhealth.severity.' + x), n: r.counts[x] }) })),
             shown.length || r.checks.some((c) => c.status === 'unread') ? null : !triedOf(r).tried ? h('dm-badge', { text: t('modelquality.state.empty') }) : h('dm-badge', { kind: 'ok', text: t('modelhealth.none') })) : null,
           o.parts ? o.parts.flatMap((p) => { const own = shown.filter(p.has); return own.length ? [h('h4', { ...at('part', p.id), text: p.title }), ...own.map(found)] : []; }) : shown.map(found),
           passed.length ? h('p', { class: 'dm-help dm-xs', ...at('passed', passed.map((c) => c.id).join(',')), text: t('modelhealth.passed', { list: passed.map((c) => `${word(c.id)} (${c.id})`).join(' · ') }) }) : null,
+          r && o.table && shown.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', title: t('checklist.table.hint'), ...at('table'), onClick: () => saveTable(ctx, ds, { title: t(o.key + '.title'), ...o.table(r) }) })) : null,
           r && o.note ? o.note(r) : null);
       }
       draw();
@@ -96,6 +112,6 @@
       return { el, state: s, run };
     }
 
-    return { create };
+    return { create, saveTable };
   });
 })();

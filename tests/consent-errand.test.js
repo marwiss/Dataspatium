@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('bridge.url');
   const { test } = D.require('tests/harness');
   const consent = D.require('platform/consent');
   const connectors = D.require('api/connectors');
@@ -27,7 +28,7 @@
   async function asking(fn) {
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const purposes = ['api', 'opencde', 'databases'];
     const prior = {}; localStorage.removeItem(key);
-    for (const p of purposes) { prior[p] = await consent.state(p); await consent.set(p, null); }
+    for (const p of purposes) { prior[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
     const realFetch = globalThis.fetch;
     const world = { allow: true, asked: /** @type {string[]} */ ([]), fetched: /** @type {string[]} */ ([]), answer: async (/** @type {URL} */ _u) => /** @type {any} */ ({}) };
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {

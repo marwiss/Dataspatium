@@ -346,6 +346,7 @@
     // The handbook (F138 a): the panel with its search and the update check in its footer, on the first ? button, F1 or palette.
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
+      'src/ui/help/feedback.js',
       'src/ui/help/help-panel.js',
     ] },
     // The app's own PDF files as PDF/A (P-435, P-437), on the first one made: what makes a PDF awaits it.
@@ -418,6 +419,7 @@
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes,
     // the merge of IFC versions in a worker of its own (IfcMerge, for Dela's Till CDE), and a version as a STEP patch on the one before.
     { name: 'model', needs: ['places'], scripts: [
+      'src/data/log-files.js',
       'src/viz/contrast.js',
       'src/data/ifc-structures.js',
       'src/data/import-scan.js', 'src/data/names-worker.js', 'src/data/derived-graph.js', 'src/data/shape-marks.js', 'src/data/changed-parts.js',
@@ -473,6 +475,8 @@
       'src/data/plan-themes.js',
       'src/data/no-height.js',
       'src/data/plan-nordic.js',
+      'src/data/plan-xplan.js',
+      'src/data/plan-xplan-fp.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -620,7 +624,7 @@
     // with ifc-model-ops's catalogue they take their tools and limits from.
     { name: 'model-new', needs: ['model'], scripts: [
       'src/ai/model-ops.js',
-      'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
+      'src/ai/many-steps.js', 'src/data/type-pieces.js', 'src/data/object-origin.js', 'src/data/type-solids.js', 'src/data/draft-moves.js', 'src/data/port-uses.js', 'src/data/run-net.js', 'src/data/cable-joint.js',
       'src/ai/ref-paths.js',
       'src/ai/write-forms.js',
       'src/ai/write-repairs.js', 'src/ai/write-planning.js', 'src/ai/write-many.js', 'src/ai/write-parts.js', 'src/ai/write-turns.js', 'src/ai/write-runs.js', 'src/ai/write-lines.js', 'src/ai/write-analysis.js',
@@ -676,6 +680,7 @@
       'src/analysis/areas.js',
       'src/analysis/area-core.js',
       'src/analysis/area-measure.js',
+      'src/analysis/living-area.js',
       'src/analysis/energy.js',
       'src/analysis/energy-number.js',
       'src/analysis/energy-frame.js',
@@ -736,6 +741,7 @@
       'src/analysis/cooling.js',
       'src/analysis/building-analysis.js',
       'src/analysis/import-checks.js',
+      'src/analysis/class-suspects.js',
       'src/analysis/wall-forms.js',
       'src/analysis/cloud-core.js',
       'src/analysis/cloud-checks.js',
@@ -796,6 +802,7 @@
     { name: 'flows', needs: ['draw', 'docgen'], scripts: [
       'src/data/conditions.js',
       'src/data/flows.js',
+      'src/data/command-register.js',
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
@@ -860,6 +867,8 @@
       'src/data/model-intake.js',
       'src/io/importers/ifcx-layers.js',
       'src/io/archive.js',
+      'src/data/plan-sheets.js',
+      'src/io/importers/xplan-archive.js',
       'src/io/importers/model.js',
       'src/io/importers/permit-package.js',
       'src/io/importers/icdd.js',
@@ -945,8 +954,8 @@
       'src/ui/datasets/server-views.js',
       'src/ui/datasets/server-fields.js',
       'src/data/container-template.js',
-      'src/ui/datasets/server-template.js',
-      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js',
+      'src/ui/datasets/server-template.js', 'src/ui/datasets/server-trash.js',
+      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js', 'src/data/logbook-server.js',
       'src/ui/datasets/server-revisions.js',
       'src/ui/datasets/server-actions.js',
       'src/api/families/opencde-admin.js',
@@ -1174,7 +1183,7 @@
       'src/ui/approval-person.js',
       'src/analysis/void-provision-core.js', 'src/analysis/void-provisions.js', 'src/ui/analysis/void-proposal.js',
       'src/data/model-sheet.js',
-      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/data/log-files.js', 'src/ui/bearbeta/log-section.js',
+      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/ui/bearbeta/log-section.js',
       // The modelling tools' module stands with the model view, which reads its storey keys and commands before Modellera is
       // opened; their AI-side modules come with the group ai when the tools open (D.ensure).
       'src/data/terrain-source.js',
@@ -1196,12 +1205,12 @@
       'src/analysis/route.js',
       'src/ui/bearbeta/pipe-tool.js',
       // Armeringsjärn, Byglar, Element från annan fil, Rördelar and Regelstomme (P-753).
-      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js', 'src/ui/bearbeta/type-follow.js', 'src/ui/bearbeta/object-origin.js',
+      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js', 'src/ui/bearbeta/type-follow.js', 'src/ui/bearbeta/type-update.js', 'src/ui/bearbeta/object-origin.js', 'src/ui/bearbeta/type-new.js', 'src/ui/bearbeta/fill-parts.js',
       'src/data/insulation.js', 'src/data/demolition-materials.js', 'src/data/layer-parts.js', 'src/ui/bearbeta/port-tool.js',
       'src/ui/bearbeta/run-tools.js',
       'src/ui/bearbeta/insulate-tool.js',
       'src/ui/bearbeta/layer-parts-tool.js',
-      'src/ui/bearbeta/landxml-form.js', 'src/data/boreholes.js', 'src/analysis/strata.js', 'src/ui/bearbeta/borehole-form.js', 'src/analysis/line-fit-core.js', 'src/analysis/line-fit.js', 'src/ui/bearbeta/line-fit-form.js', 'src/data/road-body.js', 'src/data/road-body-varying.js', 'src/ui/kinds/line-diagram.js', 'src/ui/bearbeta/line-event-diagram.js', 'src/ui/bearbeta/line-form.js', 'src/ui/bearbeta/profile-form.js', 'src/data/road-marking.js', 'src/data/road-symbols.js', 'src/data/road-hatch.js', 'src/ui/bearbeta/road-marking-tool.js', 'src/data/survey.js', 'src/ui/bearbeta/survey-form.js', 'src/ui/bearbeta/survey-tool.js', 'src/ui/bearbeta/sleeper-tool.js', 'src/data/turnout.js', 'src/ui/bearbeta/turnout-tool.js', 'src/data/split-along.js', 'src/ui/bearbeta/split-along-form.js', 'src/data/turnout-redraw.js', 'src/data/road-redraw.js', 'src/data/redraw-rounds.js', 'src/data/marking-past.js', 'src/data/model-past.js', 'src/ui/bearbeta/line-redraw-form.js', 'src/data/road-equipment.js', 'src/data/culvert.js', 'src/ui/bearbeta/sign-form.js', 'src/ui/bearbeta/junction-tool.js', 'src/data/mass-haul.js', 'src/ui/bearbeta/mass-haul-view.js', 'src/ui/bearbeta/line-tools.js',
+      'src/ui/bearbeta/landxml-form.js', 'src/data/boreholes.js', 'src/analysis/strata.js', 'src/ui/bearbeta/borehole-form.js', 'src/analysis/line-fit-core.js', 'src/analysis/line-fit.js', 'src/ui/bearbeta/line-fit-form.js', 'src/data/road-body.js', 'src/data/road-body-varying.js', 'src/ui/kinds/line-diagram.js', 'src/ui/bearbeta/line-event-diagram.js', 'src/ui/bearbeta/line-form.js', 'src/ui/bearbeta/profile-form.js', 'src/ui/bearbeta/type-solids.js', 'src/data/road-marking.js', 'src/data/road-symbols.js', 'src/data/road-hatch.js', 'src/ui/bearbeta/road-marking-tool.js', 'src/data/survey.js', 'src/ui/bearbeta/survey-form.js', 'src/ui/bearbeta/survey-tool.js', 'src/ui/bearbeta/sleeper-tool.js', 'src/data/turnout.js', 'src/ui/bearbeta/turnout-tool.js', 'src/data/split-along.js', 'src/ui/bearbeta/split-along-form.js', 'src/data/turnout-redraw.js', 'src/data/road-redraw.js', 'src/data/redraw-rounds.js', 'src/data/marking-past.js', 'src/data/model-past.js', 'src/ui/bearbeta/line-redraw-form.js', 'src/data/road-equipment.js', 'src/data/culvert.js', 'src/ui/bearbeta/sign-form.js', 'src/ui/bearbeta/junction-tool.js', 'src/data/mass-haul.js', 'src/ui/bearbeta/mass-haul-view.js', 'src/ui/bearbeta/line-tools.js',
       // Analysmodell (P-764): its reader, Bygg's tool, the forms and the inspector's section.
       'src/data/model-analysis.js', 'src/ui/bearbeta/analysis-tool.js', 'src/ui/bearbeta/analysis-forms.js', 'src/ui/bearbeta/analysis-section.js',
       // Varianter (P-999): the steps' values to vary, before the tools that make several steps as one.
@@ -1425,13 +1434,15 @@
     ] },
     { name: 'kontrollera', needs: ['bearbeta', 'road'], scripts: [
       'src/ui/kinds/check-memory.js',
-      'src/ui/kinds/federated-card.js',
       'src/ui/kinds/check-list.js',
+      'src/ui/kinds/federated-card.js',
       'src/ui/kinds/health-card.js',
       'src/ui/kinds/design-card.js',
       'src/ui/kinds/furniture-rules.js',
       'src/ui/kinds/furniture-card.js',
+      'src/ui/kinds/proposal-rows.js',
       'src/ui/kinds/import-card.js',
+      'src/ui/kinds/suspects-card.js',
       'src/ui/kinds/rooms-card.js',
       'src/analysis/network-mends.js',
       'src/ui/kinds/network-mends.js',
@@ -1528,6 +1539,10 @@
       'src/data/norway-check.js',
       'src/api/no-parcels.js',
       'src/ui/kinds/norway-check-card.js',
+      'src/data/germany-boundary.js',
+      'src/data/germany-check.js',
+      'src/api/de-parcels.js',
+      'src/ui/kinds/germany-check-card.js',
       'src/data/crs-check.js',
       'src/data/floor-area-check.js',
       'src/ui/kinds/floor-area-card.js',
@@ -1813,7 +1828,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2022';
+  const BUILD = 'dataspatium-0.2.0-20261225-2043';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

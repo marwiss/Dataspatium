@@ -169,7 +169,8 @@ Programs on the computer can run the app's commands through the bridge: the same
 (reading datasets, actions in Process, export, R, Python, flows). It is off at every start and takes two steps: start the bridge with
 `--allow-commands` (`-AllowCommands`) and turn on **Let programs on this computer control the app through the bridge** under
 *Internet access* in Manage, where you confirm once for the session. Commands that only read run at once; everything that changes
-something is shown in a dialog with the command and its arguments and runs only if you approve it. The status bar shows a terminal
+something is shown in a dialog with the command and its arguments and runs only if you approve it. An issue or a comment for a server
+then goes through the review before sharing, if its text holds personal data. The status bar shows a terminal
 icon while the control is on.
 
 The command line `tools/dataspatium.py` (Python 3, standard library) uses the bridge's address and token (`--bridge` and `--token`, or
@@ -193,8 +194,8 @@ you have approved it or five minutes have passed.
 browser.
 
 An AI program on the computer can model in a building model (IFC) the same way, with the same operations as the AI panel and Python
-in the app ([Model operations](modelloperationer.md)): `model_operations` lists the operations and read tools and gives each one's
-parameters, `query_model` reads the model (the overview, the storeys, the elements, the site's rules, the check against the detailed
+in the app ([Model operations](modelloperationer.md)): `list_operations` with `group` `model` lists the operations and read tools, `describe_operation` gives each
+one's parameters, `query_model` reads the model (the overview, the storeys, the elements, the site's rules, the check against the detailed
 plan and the rules), `check_model_changes` tries steps without changing anything, and `change_model` applies them as one change set.
 You see the steps in the dialog and approve them; the app tries them on a copy first and applies them only when the schema check
 finds no errors, as a recipe step you can undo, with the same GlobalIds as in the trial. None of it reaches the network: the read
@@ -203,7 +204,7 @@ you have approved a change.
 
 ### Opening files in FreeCAD, Bonsai and QGIS
 
-Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Bearbeta in FreeCAD or in Blender with Bonsai, and a
+Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Process in FreeCAD or in Blender with Bonsai, and a
 plan or map layers as a GeoPackage in QGIS, on the computer and hand the file back every time it is saved, which the app takes in as a
 new version when you say yes (see [Open in FreeCAD and Bonsai](cad-bim.md#open-in-freecad-and-bonsai) and
 [Open in QGIS](planer.md#open-in-qgis)). The bridge looks for the programs in the usual places on Windows, macOS and Linux and takes
@@ -447,7 +448,7 @@ the dialog for a new source with the address filled in. A server the workspace a
 (`&project=…&document=…&version=…`): the project is chosen and the document fetched as a dataset once you are signed in. Pages that
 Dataregium opens in a popup (sign-in, upload, document selection) appear in the app's language.
 
-**Administration.** If you are an administrator on a Dataregium server, the source's view shows the card *Administration* (when the server's capabilities document says the administration API is on). The button *Sign in as administrator* asks for the scope `admin`; then the tabs Overview, Users (create, change, disable, reset password, delete), Projects (create, rename, members and roles, delete), Clients (register, change, rotate secret, revoke tokens, delete), Sessions (end one or all of a user), Audit, Settings and Health follow, plus Graph query when the server allows reading Cypher against the IFC graph. Dangerous operations need a fresh sign-in: the server answers `reauthentication_required`, the app opens the sign-in again and repeats the call. One-time values (an initial password, a client secret) are shown once with a Copy button and never written to the log. Every list can be saved as a dataset and fetched again from Hantera.
+**Administration.** If you are an administrator on a Dataregium server, the source's view shows the card *Administration* (when the server's capabilities document says the administration API is on). The button *Sign in as administrator* asks for the scope `admin`; then the tabs Overview, Users (create, change, disable, reset password, delete), Projects (create, rename, members and roles, delete), Clients (register, change, rotate secret, revoke tokens, delete), Sessions (end one or all of a user), Audit, Settings and Health follow, plus Graph query when the server allows reading Cypher against the IFC graph. Dangerous operations need a fresh sign-in: the server answers `reauthentication_required`, the app opens the sign-in again and repeats the call. One-time values (an initial password, a client secret) are shown once with a Copy button and never written to the log. Every list can be saved as a dataset and fetched again from Manage.
 
 **The project's geodata.** If the server has Dataregium's geodata module (`extensions.geo` in the capabilities), the source's view shows the card *The project's geodata* while you are signed in. The server reads the project's GeoPackage and GeoJSON files into map layers and serves them as OGC API Features. *Open as a geodata source* makes the chosen project's layers a geodata source of its own, with an endpoint per layer, which opens in Import like the other geodata sources (see Open geodata below). It signs in through the OpenCDE source: the sign-in's token goes only to the server's own address, in the Authorization header and never in the address, and the requests come under the consent for OpenCDE servers. The form follows the server: the filter field is there only when the server's conformance has Basic CQL2, and the datetime field only for a layer whose extent has a time. A layer with several versions has the field *Version*, where empty is the latest and the older ones can be chosen (`?version=`, which goes along to every page). The line under the layer's name says how many versions it has and whether its fid is kept between versions or is a row number. Under the form, *Compare versions* compares two versions of the layer, by default the latest and the one before it: the result is a table of the features added, removed and changed, with the columns that changed and the geometry, so that it can be saved and opened as a map. The features are paired by fid when both versions keep it, otherwise by their attributes (equal attributes are the same feature, and one of them with another geometry is changed). A server with the geodata module alone, without the OpenCDE module, has neither the Foundation API nor BCF: the app then finds the sign-in in the server's metadata (RFC 8414), and the card lists the projects you are a member of, with the number of layers, your role and the last reading. An older server without the list gives a field for the project's id instead. There the server takes the files itself. The card lists them with how their reading went (waiting, being read, read, or failed in the server's words), and *Upload to the CDE's geodata* sends a table or plan as a reviewed copy in GeoPackage or GeoJSON (through the review before sharing), or its original GeoPackage or GeoJSON file as it is after a warning. The file goes with its SHA-256 (`Content-Digest`) and a one-time key (`Idempotency-Key`), so that a new attempt after a lost answer gives no second file, and the app follows the reading until the server is done. *New version* sends the dataset as the file's next version in the same format, and *Delete* removes the file with all its versions and layers after a question, only if it has not changed since the list was shown (`If-Match`). Only editors and managers may send and remove. On a server with the OpenCDE module the geodata comes in as ordinary documents (the tab *To the CDE* in Share), and the server reads them into layers after a few minutes. The layers can also be shown as vector tiles (MVT) without fetching them: give the project's address (`…/geo/1.0/projects/<id>`) under *Map tiles (OGC API – Tiles)* in a map view in Visualise, and the tiles are read and fetched with the sign-in to the source (see [Maps](kartor.md)).
 
@@ -583,7 +584,7 @@ agreement* with the conditions. When a service shuts browsers out (CORS, as many
 says so and how the bridge on your own computer can fetch it, with a button to the bridge. The hit list can also be
 fetched as a table under the *Endpoints* tab of the source *Geodataportalen (sök geodata)*.
 
-Geodata services often answer with many features: limit by an area or a filter, and raise *Maximum pages* under *More
+Geodata services often answer with many features: limit by an area or a filter, and raise *Maximum number of pages* under *More
 options* only when needed. Your own service must allow requests from the browser (CORS) just like the database sources;
 most agencies' GeoServer and ArcGIS Server do.
 

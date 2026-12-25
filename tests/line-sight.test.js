@@ -90,7 +90,7 @@
   test('sight: the card finds a file\'s wall both ways, draws the sight, makes the table and the issues, and colours the road in 3D (P-1945)', async (assert) => {
     const { sight, strip } = await load(); const datasets = D.require('data/datasets'); const made = [];
     const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
-    const sender = await D.ensure(['share'], () => D.require('ui/share/defect-send')); const sent = sender.open; let asked; let shell; let ds;
+    const sender = await D.ensure(['share'], () => D.require('ui/share/defect-send')); const sent = sender.open; let shell; let ds;
     try {
       ds = await D.require('io/import').run(new File([file()], 'vagen.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Väg'); made.push(ds.id); const before = (await datasets.get(ds.id)).updatedAt;
       const both = await sight.run(ds.id, { kind: 'own', need: 20, ground: true }); assert.deepEqual([both.looked, both.noground], [2, false], 'the ground and the wall');
@@ -108,7 +108,8 @@
       press('[data-sight-run]'); await waitFor(() => card.querySelector('[data-sight-counts], [data-sight-error]'), 30000, 'the result'); assert.ok(!card.querySelector('[data-sight-error]'), card.textContent);
       assert.deepEqual(Array.from(card.querySelectorAll('[data-sight-check]')).map((x) => [x.getAttribute('data-sight-check'), x.getAttribute('data-sight-count')]), [['S01', '1'], ['S02', '1']], card.textContent); assert.ok(card.querySelector('[data-sight-check="S01"] [data-sight-example="900"]'), 'the wall hides it');
       assert.equal(card.querySelectorAll('[data-sight-diagram]').length, 2); assert.ok(card.querySelector('[data-sight-diagram] .dm-sketch-short'), 'the short stretch is filled'); assert.ok(card.querySelector('[data-sight-untold]'), 'the ends of the line'); assert.ok(!/sight\.|undefined|NaN/.test(card.textContent), card.textContent);
-      const dialog = shell.ctx.ui.dialog; asked = dialog.prompt; dialog.prompt = async () => 'Sikten'; press('[data-sight-table]'); const table = await waitFor(async () => (await datasets.list()).find((x) => x.name === 'Sikten'), 8000, 'the table'); made.push(table.id); assert.equal(table.rowCount, 18, 'every ten metres of 85, both ways');
+      // Every ten metres of 85, both ways.
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-sight-table]'), ds, { name: 'Sikten', title: D.t('sight.title'), rows: 18, columns: 10 }); made.push(kept.id); }
       let got = /** @type {any} */ (null); sender.open = async (_ctx, _ds, o) => { got = o; }; press('[data-sight-send]'); await waitFor(() => got, 8000, 'the issues'); assert.deepEqual(got.defects.map((d) => [d.code, d.examples[0].id]).sort(), [['S01', 900], ['S02', 900]]);
       press('[data-sight-show="1"]'); await waitFor(() => root.querySelector('canvas[data-model-line-strip]'), 30000, 'the strip in 3D'); const legend = await waitFor(() => root.querySelector('[data-line-strip]'), 10000, 'what the colours mean'); assert.ok(!/sight\./.test(legend.textContent), legend.textContent);
       const part = /** @type {any} */ (legend.closest('[data-model-inspector-section="line-strip"]')); assert.ok(part && !part.hasAttribute('closed') && part.textContent.includes(D.t('sight.strip', { way: D.t('sight.way.ahead') })), 'the colours are explained in an open section of their own');
@@ -118,7 +119,7 @@
       const lone = cards.create(shell.ctx, await datasets.get(bare.id)); root.append(lone.el); Object.assign(lone.choices, { kind: 'own', need: 20 }); await lone.run(); const warned = await waitFor(() => lone.el.querySelector('[data-sight-noground]'), 30000, 'the warning'); assert.equal(warned.textContent, D.t('sight.noground')); assert.ok(warned.classList.contains('dm-warn'));
       assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the model is as it was');
       return 'ok';
-    } finally { sender.open = sent; if (asked) shell.ctx.ui.dialog.prompt = asked; if (ds) strip.keep(ds.id, null); root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
+    } finally { sender.open = sent; if (ds) strip.keep(ds.id, null); root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
   }, 120000);
 
   test('sight: with Python the sight lines of a crossing are saved in the model as IfcAnnotation with IFC\'s own properties (P-2150)', async (assert) => {

@@ -128,7 +128,7 @@
     const consent = D.require('platform/consent'); const key = 'dataspatium.consent';
     await withHouse('Karthuset', async (house, sheets, ds) => {
       const maps = D.require('viz/overview-map'); const store = D.require('data/model-drawings');
-      const before = localStorage.getItem(key); localStorage.removeItem(key); const prior = await consent.state('basemaps'); await consent.set('basemaps', null);
+      const before = localStorage.getItem(key); localStorage.removeItem(key); const prior = await D.require('tests/harness').consentKept('basemaps'); await consent.set('basemaps', null);
       const asked = []; const told = []; let answer = { allow: false };
       consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return answer; });
       // The map's own layer is only told of; in its place the west half of the picture is black.

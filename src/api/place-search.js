@@ -10,8 +10,12 @@
  *   Creative Commons CC0 1.0, no fees and no access constraints. Urban areas alone, with at least 200 inhabitants: no addresses.
  *   Of a text with a comma only what stands after the last one, the locality, is sent.
  * - Norway: Kartverket's place names (SSR) and addresses (api.kartverket.no). CC BY 4.0, credited "© Kartverket", and no sign-in.
+ * - Germany (P-2773): the towns and municipalities of the federal mapping agency BKG (sgx.geodatenzentrum.de, WFS VG250, layer
+ *   vg250_pk). The service's own capabilities say Datenlizenz Deutschland Namensnennung 2.0, credited "© BKG (year)", and no access
+ *   constraints; it answers pages of any origin. No addresses: the agency's address search needs a contract. Of a text with a comma only
+ *   what stands after the last one, without a postal code, is sent.
  * Swedish addresses have no authority's service here: Lantmäteriet's needs an agreement and a key.
- * - Photon (B-375, P-2627), a choice of the person's that is off from the start: addresses in Sweden, and places and addresses in the
+ * - Photon (B-375, P-2627), a choice of the person's that is off from the start: addresses in Sweden and Germany, and places and addresses in the
  *   other countries. komoot's server in Germany (photon.komoot.io) searches OpenStreetMap's data (ODbL), credited "© OpenStreetMap". Its
  *   terms, read on 2026-12-25: it may be used in projects with moderation, for very occasional searches, without any guarantee. It has a
  *   consent of its own (`geocode`), and one press sends one question with what was written and nothing else.
@@ -71,6 +75,29 @@
       return box;
     }
 
+    const BKG = 'https://sgx.geodatenzentrum.de/wfs_vg250';
+    const bkgUrl = (/** @type {string} */ layer, /** @type {string} */ filter, /** @type {Record<string, any>} */ more) => BKG + '?' + query(Object.assign({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'vg250:' + layer, outputFormat: 'application/json', cql_filter: filter }, more));
+    /** What is asked of the German service: the town after the last comma, without its postal code. @param {string} text */
+    const town = (text) => locality(text).replace(/^(D-)?\d{5}\b\s*/i, '');
+    /** @param {string} text @returns {Promise<Place[]>} */
+    async function germany(text) {
+      const name = town(text);
+      if (!name) return [];
+      const got = await read(bkgUrl('vg250_pk', `gen ILIKE '${name.replace(/'/g, "''")}%'`, { propertyName: 'gen,bez,lkz,ars,lon_dez,lat_dez', sortBy: 'gen', count: 100 }));
+      const seen = new Set();
+      const all = (got.features || []).map((/** @type {any} */ f) => f.properties || {}).filter((/** @type {any} */ p) => p.gen && /^\d{5,12}$/.test(String(p.ars)) && Number.isFinite(p.lon_dez) && Number.isFinite(p.lat_dez) && !seen.has(p.ars) && seen.add(p.ars));
+      // The very name first, then the towns, then the other municipalities, in the order of the alphabet as they came.
+      const rank = (/** @type {any} */ p) => (String(p.gen).toLocaleLowerCase('de') === name.toLocaleLowerCase('de') ? 0 : /stadt/i.test(String(p.bez)) ? 1 : 2);
+      const list = all.sort((/** @type {any} */ a, /** @type {any} */ b) => rank(a) - rank(b)).slice(0, MOST);
+      // Several towns have the same name: the district tells them apart.
+      const codes = Array.from(new Set(list.map((/** @type {any} */ p) => String(p.ars).slice(0, 5))));
+      const districts = list.length > 1 ? await read(bkgUrl('vg250_krs', `ars IN (${codes.map((c) => `'${c}'`).join(',')})`, { propertyName: 'gen,bez,ars' })).then((g) => (g.features || []).map((/** @type {any} */ f) => f.properties || {})).catch(() => []) : [];
+      return list.map((/** @type {any} */ p) => {
+        const d = districts.find((/** @type {any} */ k) => String(k.ars) === String(p.ars).slice(0, 5));
+        return { name: String(p.gen), detail: [p.bez, d && d.gen !== p.gen ? `${d.bez} ${d.gen}` : '', p.lkz].filter(Boolean).join(', '), extent: point(p.lon_dez, p.lat_dez), near: 13 };
+      });
+    }
+
     const point = (/** @type {any} */ lon, /** @type {any} */ lat) => [Number(lon), Number(lat), Number(lon), Number(lat)];
     /** @param {string} text @returns {Promise<Place[]>} */
     async function norwayAddresses(text) {
@@ -112,23 +139,24 @@
       }).sort((/** @type {any} */ a, /** @type {any} */ b) => Number(b.here) - Number(a.here)).slice(0, MOST).map((/** @type {any} */ x) => x.place);
     }
 
-    /** @typedef {{name: string, addresses: boolean, credit: string, find: (text: string) => Promise<Place[]>}} Source */
+    /** @typedef {{name: string, addresses: boolean, credit: string, words?: string, find: (text: string) => Promise<Place[]>}} Source `words`: the country whose own words the field has, where they are not Sweden's */
     /** The authorities' services by country, in the order they are asked. @type {Record<string, Source[]>} */
     const OWN = {
       SE: [{ name: 'SCB', addresses: false, credit: 'SCB (CC0)', find: sweden }],
       NO: [{ name: 'Kartverket', addresses: true, credit: '© Kartverket (CC BY 4.0)', find: norway }],
+      DE: [{ name: 'BKG', addresses: false, words: 'de', credit: `© BKG (${new Date().getFullYear()}) dl-de/by-2-0`, find: germany }],
     };
     /** @type {Source} */
     const PHOTON_SOURCE = { name: 'Photon', addresses: true, credit: '© OpenStreetMap (ODbL), Photon', find: photon };
 
-    /** @type {Map<string, {sources: Source[], addresses: boolean, credit: string, own: string, photon: boolean}>} */
+    /** @type {Map<string, {sources: Source[], addresses: boolean, credit: string, own: string, words: string, photon: boolean}>} */
     const services = new Map();
     /** What can be searched in the country chosen, the same object until the country or the choice changes, or null when it has nothing. `own`: the authority's service, '' without one. */
     function service() {
       const code = country.current(); const on = choice.photonOn(); const key = code + (on ? '+' : '');
       if (!services.has(key)) {
         const own = OWN[code] || []; const sources = on ? own.concat(PHOTON_SOURCE) : own;
-        if (sources.length) services.set(key, { sources, addresses: sources.some((s) => s.addresses), credit: Array.from(new Set(sources.map((s) => s.credit))).join('; '), own: own.map((s) => s.name).join(', '), photon: on });
+        if (sources.length) services.set(key, { sources, addresses: sources.some((s) => s.addresses), credit: Array.from(new Set(sources.map((s) => s.credit))).join('; '), own: own.map((s) => s.name).join(', '), words: (own[0] && own[0].words) || '', photon: on });
       }
       return services.get(key) || null;
     }

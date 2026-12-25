@@ -244,7 +244,7 @@
           }
         } else if (s.tool === 'areas') {
           parts.push(h('div', { class: 'dm-row-wrap' },
-            select(t('areas.by'), ['storeys', 'rooms', 'measured', 'measuredRooms'].map((v) => ({ value: v, label: t('areas.by.' + v) })), s.areasBy, (v) => { s.areasBy = v; renderFields(); run(); }, { 'data-areas-by': '' }),
+            select(t('areas.by'), ['storeys', 'rooms', 'measured', 'measuredRooms'].concat(choice.ruledBy('area', 'DE') ? ['living'] : []).map((v) => ({ value: v, label: t('areas.by.' + v) })), s.areasBy, (v) => { s.areasBy = v; renderFields(); run(); }, { 'data-areas-by': '' }),
             s.areasBy.startsWith('measured') ? select(t('areas.warm'), ['warm', 'none'].map((v) => ({ value: v, label: t('areas.warm.assume.' + v) })), s.areasWarm, (v) => { s.areasWarm = v; run(); }, { 'data-areas-warm': '', title: t('areas.warm.hint') }) : null));
         } else if (s.tool === 'energy') {
           // Without Swedish rules there is no edition, no kind of building to ask about and no primary energy: Um is measured alone (B-289).
@@ -406,7 +406,12 @@
             out.saveLabel = t('schedule.save');
           } else if (s.tool === 'areas') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
-            if (s.areasBy.startsWith('measured')) {
+            if (s.areasBy === 'living' && !choice.ruledBy('area', 'DE')) { s.areasBy = 'measured'; renderFields(); }
+            if (s.areasBy === 'living') {
+              const living = D.require('analysis/living-area');
+              const got = living.reckon((await areaMeasure.measure(ds.id, { living: true })).rooms);
+              out = living.tableOf(got, t); out.note = living.noteOf(got, t, (n) => i18n.formatNumber(n));
+            } else if (s.areasBy.startsWith('measured')) {
               const got = await areaMeasure.measure(ds.id, { assume: s.areasWarm });
               out = areaMeasure.tableOf(got, s.areasBy, t);
               out.note = areaMeasure.noteOf(got, t, (n) => i18n.formatNumber(n)); if (choice.ruledBy('area', 'SE')) out.rules = choice.stamp(['area']);
