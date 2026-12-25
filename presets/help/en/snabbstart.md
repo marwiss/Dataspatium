@@ -113,7 +113,7 @@ does not read the file.
 2. Under *Address*, write `http://127.0.0.1:8000`. **Leave *Client id* and the
    secret empty**: the app registers itself, even though the text in the form
    speaks of a client id from the administrator. Press *Add source*.
-3. The app asks *Allow internet access?* up to three times, once per purpose. Here
+3. The app asks *Allow a connection to your own computer?* up to three times, once per purpose. Here
    it concerns only your own server: press *Allow* each time.
 4. The source opens and is listed under *Added sources*. The line "Server: Dataregium
    OpenCDE server <version>. Extensions: …" comes from the server's capabilities
@@ -189,11 +189,11 @@ Each row quotes the screen as it reads with the English names.
 | A list of files instead of the app | The web server runs in the outer folder | Stop it with Ctrl+C and start it in the folder that holds `index.html` |
 | An old version of the app, or something else entirely | Something else answers on port 8080; on Windows a second web server can start on the same port without an error | Use another port, `python -m http.server 8090 --bind 127.0.0.1`, and open `http://127.0.0.1:8090/` |
 | *The app can register itself with the server only when it runs from a web server …* | The app was opened from the folder | Open `http://127.0.0.1:8080/` |
-| *Could not reach 127.0.0.1:8000 …* | Dataregium is not running, or the address is mistyped | <http://127.0.0.1:8000/readyz> must answer. The address is `http://127.0.0.1:8000` with nothing after it |
+| *Could not reach …* | Dataregium is not running, or the address is mistyped | <http://127.0.0.1:8000/readyz> must answer. The address is `http://127.0.0.1:8000` with nothing after it |
 | *The server does not let the app register itself …* | `OPENCDE_DYNAMIC_CLIENT_REGISTRATION` is not `true` | Change `.env`, run the `up` command again, and press *Add source* again |
 | *The registration failed:* … `Redirect URIs to http://localhost are not allowed here` | The app was opened on `localhost`, which the server does not accept as the way back | Open `http://127.0.0.1:8080/` and add the source there |
 | *The registration failed:* … `rate_limited` | More than 60 registrations within an hour; every *Add source* with an empty *Client id* is one | `docker compose restart api` empties the counter |
-| *Internet access for … is not allowed.* | *Deny* was pressed | Allow it under *Manage*, *Workspace*, *Internet access*, and try again |
+| *The app has not been allowed to reach the internet. …* | *Deny* was pressed | Allow it under *Manage*, *Workspace*, *Internet access*, and try again |
 | *The browser stopped the sign-in window …* | The browser's pop-up blocker, in Firefox for example | Press *Open the sign-in again* and sign in in the tab that opens: the app goes on by itself once you are signed in. To skip the step, allow pop-ups for the app's address |
 | In the pop-up: *Cannot continue* and *Unknown client.* | The server has forgotten the app's registration, usually after `down -v` | Close the pop-up and reload the app, since *Sign in* otherwise keeps spinning for five minutes. Delete the source with the cross beside it under *Added sources* and add it again |
 | In the pop-up: *Cannot continue* and *The redirect URI is not registered for this client.* | *Client id* was filled in, for instance from the output of `opencde seed` | Close the pop-up and reload the app. Delete the source with the cross beside it under *Added sources* and add it again with *Client id* empty |

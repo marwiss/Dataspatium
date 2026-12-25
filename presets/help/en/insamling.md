@@ -102,7 +102,7 @@ form, two phones can change the same row:
 
 - A change from a phone that got the row after the latest change on the computer overwrites the row as usual.
 - A change from a phone that had not seen another phone's later change becomes a **conflict**. The table keeps its values, and the
-  phone's wait under *Conflicts between phones* on the right in Field collection. If the phone says the same as the table there is no
+  phone's wait under *Conflicts with the table* on the right in Field collection. If the phone says the same as the table there is no
   conflict.
 - For each conflict you choose *Take the phone's*, which saves a version and writes the phone's values into the row, or *Keep the
   table's*, which drops the phone's change.

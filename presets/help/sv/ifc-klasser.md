@@ -38,6 +38,7 @@ Ett fynd är en fråga, inte alltid ett fel. Exemplet har tre proxyelement:
 2. Öppna ett fynd. Det säger varför klassen kan vara fel och hur säker misstanken är: *troligt*, *rimligt* eller *osäkert*.
 3. Tryck på *Markera i modellen* och se efter själv. Fyndet kan vara fel, och en del fynd gäller en plats och inte en byggdel.
 4. Håller du med: kryssa i förslaget och tryck på *Lägg i modellens ändringar*. Inget ändras förrän du godkänner.
+5. Vill du spara fynden: tryck på *Skapa datamängd*, så får du en tabell med en rad per fynd.
 
 Den här kontrollen ser fyra sorters fel:
 

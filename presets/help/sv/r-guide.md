@@ -72,8 +72,8 @@ kontrollsumma för, eller en annan förteckning än den appen känner, används 
 
 I Bearbeta finns åtgärden **R-steg** (gruppen Kod): en funktion `function(df) { ... }` körs på hela tabellen och det
 den returnerar blir den nya tabellen, med typer från resultatet. Steget loggas i receptet med sin kod, kan ångras,
-spelas upp på en annan datamängd och exporteras som R-kod (`df <- (function(df) {...})(df)`). *Förhandsgranska* kör
-funktionen på de första 200 raderna. Paket som koden använder hämtas som i konsolen. R-diagram i Visualisera
+spelas upp på en annan datamängd och exporteras som R-kod (`df <- (function(df) {...})(df)`). *Förhandsvisa på de första 200 raderna*
+kör funktionen. Paket som koden använder hämtas som i konsolen. R-diagram i Visualisera
 exporteras numera även från Exportera, i batch och i dokumentmallar utan att R-fliken är öppen: appen kör skriptet
 i R-sessionen när det behövs.
 

@@ -235,7 +235,7 @@ dataset before you share it. See [bearbeta.md](bearbeta.md).
 ## How do I share data with a colleague?
 
 Easiest in the *Share* mode: under *Bundle* you choose datasets and whether charts, dashboards, templates, notebooks
-and scripts should come along, write a message and send the ZIP file, for example through the *Share menu* tab
+and scripts should come along, write a message and send the ZIP file, for example through the *Share sheet* tab
 (e-mail, Teams and other apps). The colleague opens it under *Receive*, sees your message and what has changed and can
 replace their own versions. Comments, folders and tags come along. On the same network the bundle goes directly between the computers or through the
 phone (the *Devices* tab, see [mobil.md](mobil.md)). If you work on the same workspace, you can also use a shared

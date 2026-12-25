@@ -137,7 +137,7 @@ the one you give.
 
 ## Configuration format
 
-A source is described by a JSON file with the extension `.api.json`. Your own configurations are added with **Add API
+A source is described by a JSON file with the extension `.api.json`. Your own configurations are added with **API
 from file** and can be exported with **Export configuration** to be shared. The presets are in `presets/api/` in the
 app folder and are good starting points.
 

@@ -64,7 +64,7 @@ saved from the Query tab are shown with their SQL under Lists and run in Query.
 
 ## The command palette
 
-Ctrl+K finds objects and commands as before. The command *Search in data* opens Search with the search field in
+Ctrl+K finds objects and commands as before. The command *Search the data* opens Search with the search field in
 focus.
 
 ## Keyboard

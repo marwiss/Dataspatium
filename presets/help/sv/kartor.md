@@ -102,7 +102,7 @@ En karta med flera lager som ska sparas, för dashboards och publicering, gör d
 Lagret är en tabell med kolumnerna och en geometrikolumn, `geometri`. Det öppnas som karta i Bearbeta. *Rita i lagret* i
 verktygsraden visar ritraden, och *Klar* stänger den:
 
-- *Rita punkt*, *Rita linje* eller *Rita yta* (lagrets sort): klicka i kartan för en punkt, eller klicka ut punkterna och avsluta
+- *Rita punkt*, *Rita linje* eller *Rita område* (lagrets sort): klicka i kartan för en punkt, eller klicka ut punkterna och avsluta
   med ett klick på den sista (en linje), på den första (en yta) eller med *Avsluta formen*; punkterna fäster på lagrets hörn och
   kanter när de är nära;
 - klicka på ett objekt för att ändra dess värden (*Spara*), *Redigera formen* (dra i hörnen; Alt och ett klick tar bort ett hörn),
