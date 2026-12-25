@@ -5,7 +5,8 @@
  * IfcRelNests), what each costs per unit (CostValues, with their components), its quantities (CostQuantities) and the elements it
  * covers (IfcRelAssignsToControl), read from the file's records (data/step-pick), and the sums. As IFC has it: an item's cost is its
  * value times its quantities added up, once when it has none (but a price per a unit, with no quantity, is not counted at all: `left`
- * tells how many items a sum lacks, G477); a value for a number of units (UnitBasis) is divided by it; and an item
+ * tells how many items a sum lacks, G477); a value for a number of units (UnitBasis) is divided by it, and the quantities are
+ * counted in its unit: a price per metre on a length in millimetres is not a thousand times too much; and an item
  * whose only value has the category * (or SUM), or that has no value, costs what the items nested in it cost, a value with another
  * category and no amount what their values of that category cost. IFC2X3 gives an item its values by an IfcRelAssociatesAppliedValue
  * and has no quantities. Pure but for `load`: no DOM.
@@ -20,9 +21,9 @@
       IFCQUANTITYTIME: ['TimeValue', 'TIMEUNIT'], IFCQUANTITYCOUNT: ['CountValue', ''], IFCQUANTITYNUMBER: ['NumberValue', ''] };
     const WHAT = { classes: ['IFCCOSTSCHEDULE', 'IFCCOSTITEM', 'IFCRELNESTS', 'IFCPROJECT', 'IFCUNITASSIGNMENT', 'IFCRELASSOCIATESAPPLIEDVALUE'], follow: ['IFCCOSTVALUE', 'IFCAPPLIEDVALUE'].concat(Object.keys(QUANTITY), basis.UNITS), names: ['IFCRELASSIGNSTOCONTROL'] };
     /**
-     * @typedef {{id: number, amount: number|null, parts: number, category: string, basis: {value: number, unit: string}|null, error: boolean}} Value
-     * @typedef {{id: number, cls: string, name: string, value: number, unit: string, factor: number, attribute: string, shared: boolean}} Quantity factor: one of its unit in SI; shared: also another item's
-     * @typedef {{id: number, guid: string, name: string, identification: string, description: string, parent: number|null, children: number[], schedule: number, values: Value[], quantities: Quantity[], elements: number[], quantity: number|null, unit: string, rate: number|null, total: number|null, left?: number, unmeasured?: string, apart?: boolean}} Item left: items its sum should hold but which cannot be counted, itself among them
+     * @typedef {{id: number, amount: number|null, parts: number, category: string, basis: {value: number, unit: string, kind: string, factor: number|null}|null, error: boolean}} Value
+     * @typedef {{id: number, cls: string, name: string, value: number, unit: string, kind: string, factor: number, attribute: string, shared: boolean}} Quantity factor: one of its unit in SI; shared: also another item's
+     * @typedef {{id: number, guid: string, name: string, identification: string, description: string, parent: number|null, children: number[], schedule: number, values: Value[], quantities: Quantity[], elements: number[], quantity: number|null, unit: string, factor?: number, rate: number|null, total: number|null, left?: number, unmeasured?: string, apart?: boolean}} Item unit: what the quantity and the price are told in, one of it in SI in `factor`; left: items its sum should hold but which cannot be counted, itself among them
      */
     /** The cost schedules from picked records. @param {any} got @returns {{schema: string, currency: string, schedules: Array<{id: number, guid: string, name: string, type: string, status: string, roots: number[], total: number, left: number}>, items: Map<number, Item>, names: Record<number, any>}} */
     function read(got) {
@@ -44,7 +45,9 @@
           if (n.some((x) => x === null)) error = true;
           else { const op = enumOf(a[8]) || 'ADD'; amount = /** @type {number[]} */ (n).reduce((x, y) => (op === 'SUBTRACT' ? x - y : op === 'MULTIPLY' ? x * y : op === 'DIVIDE' ? x / y : x + y)); if (!Number.isFinite(amount)) { amount = null; error = true; } }
         }
-        return { id, amount, parts: parts.length, category: text(a[6]), basis: typeof per === 'number' && per ? { value: per, unit: u ? u.symbol : '' } : null, error };
+        // Components per one unit put together are a price per that unit.
+        const under = amount !== null && !b && parts.length && parts.every((x) => x && x.basis && x.basis.unit === parts[0].basis?.unit) ? /** @type {any} */ (parts[0]).basis : null;
+        return { id, amount, parts: parts.length, category: text(a[6]), basis: typeof per === 'number' && per ? { value: per, unit: u ? u.symbol : '', kind: u ? u.kind : '', factor: u ? u.factor : null } : under && Object.assign({}, under, { value: 1 }), error };
       };
       const used = new Map();
       const quantityOf = (id) => {
@@ -52,7 +55,7 @@
         if (!spec || typeof value !== 'number') return null;
         const u = refsOf(r[2][2])[0] ? unit(refsOf(r[2][2])[0]) : byKind(spec[1]);
         used.set(id, (used.get(id) || 0) + 1);
-        return { id, cls: r[1], name: text(r[2][0]), value, unit: u ? u.symbol : '', factor: u && u.factor ? u.factor : 1, attribute: spec[0], shared: false };
+        return { id, cls: r[1], name: text(r[2][0]), value, unit: u ? u.symbol : '', kind: (u && u.kind) || spec[1], factor: u && u.factor ? u.factor : 1, attribute: spec[0], shared: false };
       };
       /** @type {Map<number, Item>} */ const items = new Map();
       for (const [id, , a] of of('IFCCOSTITEM')) items.set(id, { id, guid: text(a[0]), name: text(a[2]), identification: old ? '' : text(a[5]), description: text(a[3]), parent: null, children: [], schedule: 0, elements: [], quantity: null, unit: '', rate: null, total: null,
@@ -68,23 +71,32 @@
       }
       const loose = [...items.values()].filter((k) => !k.schedule && k.parent === null);
       if (loose.length) schedules.push({ id: 0, guid: '', name: '', type: '', status: '', roots: loose.map((k) => k.id), total: 0, left: 0 });
+      /** What a value is for one of the unit its item counts in: a second price per another unit of the kind is told in the first's. @param {Item} k @param {Value} v */
+      const each = (k, v) => /** @type {number} */ (v.amount) / (v.basis ? v.basis.value : 1) * (v.basis && v.basis.factor && k.factor && k.unit !== v.basis.unit && k.quantities.length && k.quantities[0].kind === v.basis.kind ? k.factor / v.basis.factor : 1);
       const all = new Set();
       const count = (id) => {
         const k = /** @type {Item} */ (items.get(id));
         if (all.has(id)) return; all.add(id);
         for (const x of k.children) count(x);
-        const same = new Set(k.quantities.map((x) => x.unit));
-        // Quantities of one unit add up; of several they say nothing together.
-        k.quantity = !k.quantities.length ? null : same.size > 1 ? null : k.quantities.reduce((n, x) => n + x.value, 0);
-        k.unit = same.size === 1 ? k.quantities[0].unit : '';
-        const under = () => (k.children.length ? k.children.reduce((n, x) => n + (/** @type {Item} */ (items.get(x)).total || 0), 0) : null);
-        const category = (c) => { const walk = (x) => { const it = /** @type {Item} */ (items.get(x)); return it.values.filter((v) => v.category === c && v.amount !== null).reduce((n, v) => n + /** @type {number} */ (v.amount) / (v.basis ? v.basis.value : 1) * (it.unmeasured ? 0 : it.quantity === null ? 1 : it.quantity), 0) + it.children.reduce((n, y) => n + walk(y), 0); }; return k.children.reduce((n, x) => n + walk(x), 0); };
         const own = k.values.filter((v) => v.amount !== null);
+        const same = new Set(k.quantities.map((x) => x.unit)); const kinds = new Set(k.quantities.map((x) => x.kind));
+        const per = own.map((v) => v.basis).find((x) => x && x.kind && x.factor) || null;
+        // Quantities of one unit add up, and those of the price's kind in the price's unit; of several units they say nothing together.
+        if (per && kinds.size === 1 && kinds.has(per.kind) && (same.size > 1 || !same.has(per.unit))) {
+          k.quantity = Number((k.quantities.reduce((n, x) => n + x.value * x.factor, 0) / /** @type {number} */ (per.factor)).toPrecision(12)); k.unit = per.unit; k.factor = /** @type {number} */ (per.factor);
+        } else {
+          k.quantity = !k.quantities.length || same.size > 1 ? null : k.quantities.reduce((n, x) => n + x.value, 0);
+          k.unit = same.size === 1 ? k.quantities[0].unit : ''; k.factor = same.size === 1 ? k.quantities[0].factor : 1;
+        }
+        const under = () => (k.children.length ? k.children.reduce((n, x) => n + (/** @type {Item} */ (items.get(x)).total || 0), 0) : null);
+        const category = (c) => { const walk = (x) => { const it = /** @type {Item} */ (items.get(x)); return it.values.filter((v) => v.category === c && v.amount !== null).reduce((n, v) => n + each(it, v) * (it.unmeasured ? 0 : it.quantity === null ? 1 : it.quantity), 0) + it.children.reduce((n, y) => n + walk(y), 0); }; return k.children.reduce((n, x) => n + walk(x), 0); };
         const sums = k.values.filter((v) => v.amount === null && !v.error);
-        if (own.length) k.rate = own.reduce((n, v) => n + /** @type {number} */ (v.amount) / (v.basis ? v.basis.value : 1), 0);
+        if (own.length) k.rate = own.reduce((n, v) => n + each(k, v), 0);
         // A price per a unit with no quantity to multiply says nothing of what the item costs.
         k.unmeasured = own.length && !k.quantities.length ? own.map((v) => (v.basis ? v.basis.unit : '')).find(Boolean) || '' : '';
-        if (k.values.some((v) => v.error) || k.unmeasured || (own.length && k.quantities.length && k.quantity === null)) k.total = null;
+        // Nor does a price per square metre of a length.
+        const other = !!per && kinds.size === 1 && !kinds.has('') && !kinds.has(per.kind);
+        if (k.values.some((v) => v.error) || k.unmeasured || other || (own.length && k.quantities.length && k.quantity === null)) k.total = null;
         else if (own.length) k.total = /** @type {number} */ (k.rate) * (k.quantity === null ? 1 : k.quantity) + sums.reduce((n, v) => n + (/^(\*|SUM|)$/i.test(v.category) ? under() || 0 : category(v.category)), 0);
         else if (sums.length && !sums.some((v) => /^(\*|SUM|)$/i.test(v.category))) k.total = sums.reduce((n, v) => n + category(v.category), 0);
         else k.total = under();

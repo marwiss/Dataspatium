@@ -493,7 +493,7 @@
           const raw = String(s.values[key] === undefined ? '' : s.values[key]).trim();
           if (!raw) continue;
           const v = numberOf(raw);
-          if (!Number.isFinite(v) || v < 0 || (v === 0 && !ZERO.has(key))) return { steps: [], error: t('element.edit.err.number', { field: t('element.edit.' + key) }) };
+          if (!Number.isFinite(v) || v < 0 || (v === 0 && !ZERO.has(key))) return { steps: [], error: t(!Number.isFinite(v) ? 'element.edit.err.number' : ZERO.has(key) ? 'element.edit.err.least' : 'element.edit.err.over', { field: t('element.edit.' + key) }) };
           // What a roof's cut leaves the wall (core 1.118.0).
           if (key === 'height' && kind() === 'wall' && s.parameters.cut && v > Math.max(s.parameters.cut, Number(s.parameters.height)) + 0.0005) return { steps: [], error: t('model.shape.most', { value: String(Math.floor(s.parameters.cut * 1000) / 1000) }) };
           if (!near(v, s.parameters[key])) { if (key === 'thickness' && s.layered && !s.type) {
@@ -549,7 +549,7 @@
             // What the type has, also a measure it lacks (0, as a door made from a wall has), stands as it is: only a change is checked.
             if (!raw || (Number.isFinite(Number(f[m])) && raw === String(f[m]))) continue;
             const v = numberOf(raw);
-            if (!Number.isFinite(v) || v <= 0) return { steps: [], error: t('element.edit.err.number', { field: t('element.edit.fill.' + m) }) };
+            if (!Number.isFinite(v) || v <= 0) return { steps: [], error: t(Number.isFinite(v) ? 'element.edit.err.over' : 'element.edit.err.number', { field: t('element.edit.fill.' + m) }) };
             if (!near(v, f[m])) fill[m] = v;
           }
           const extra = f.kind === 'door' ? typeFills.extraChange(s.fillValues, f, numberOf) : { args: {}, bad: '' };
