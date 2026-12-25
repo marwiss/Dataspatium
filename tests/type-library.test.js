@@ -314,7 +314,8 @@
     may = true; press(); await until(() => steps.length); assert.deepEqual(steps, [['update_type', { id: WALL, library: made[1] }]]);
     // The dialog names the type and the library, and nothing can be updated until it is known.
     let give = /** @type {any} */ (null); const answer = update.ask({ name: 'Skylt', library: 'Vägtyper', pending: false, read: () => new Promise((r) => { give = r; }) }); const go = () => /** @type {any} */ (document.querySelector('dialog [data-type-follow-go]')); await until(go);
-    assert.ok(go().disabled !== false && String(go().closest('dialog').textContent).includes(t('model.types.ask.title', { name: 'Skylt', library: 'Vägtyper' })), 'not yet'); give(facts); await until(() => go().disabled === false); go().click(); assert.equal(await answer, true);
+    assert.ok(go().disabled !== false && String(go().closest('dialog').textContent).includes(t('model.types.ask.title', { name: 'Skylt', library: 'Vägtyper' })), 'not yet'); give(facts); await until(() => go().disabled === false);
+    go().click(); assert.equal(await answer, true);
     // What the core is to write of a library's terms comes from whom the dataset credits.
     await datasets.updateMeta(made[1], { source: { attribution: 'Provbolaget', license: 'CC BY 4.0' } }); const [given] = await D.require('data/type-library').forChanges([{ tool: 'append_type', library: made[1], type: WALL }]);
     assert.equal(given.terms, 'Provbolaget, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/');
