@@ -252,9 +252,13 @@
       const line = parseFloat(getComputedStyle(text(error)).fontSize) * 2; assert.ok(box().hasAttribute('data-folded') && text(error).getBoundingClientRect().height < line && text(error).scrollWidth > text(error).clientWidth, 'the error is one line');
       for (const b of [...error.querySelectorAll('button'), ...back.querySelectorAll('button')]) { const r = b.getBoundingClientRect(); const x = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); assert.ok(!!x && (b.contains(x) || x.contains(b)), 'its buttons take a press'); }
       /** @type {HTMLElement} */ (error.querySelector('button')).focus(); assert.ok(text(error).getBoundingClientRect().height > line, 'whole under the focus'); /** @type {HTMLElement} */ (document.activeElement).blur();
+      // Folded there is room for a reminder, so it stays; it goes only when another message needs the place (P-2346).
+      for (const x of said.splice(0)) x.remove(); told.length = 0; rows(72); const kept = say(long, { kind: 'warn', reminder: true }); assert.ok(kept.isConnected && box().hasAttribute('data-folded') && !told.length, 'the reminder is folded, not taken away');
+      const other = say('Två rader saknas.', { kind: 'warn' }); assert.ok(!kept.isConnected && other.isConnected, 'then it goes, and the other stays'); assert.equal(told.length, 1); other.remove();
+      const again = say(long, { kind: 'error' });
       // A gap that holds the folded line but not the whole message: it lies there, off the buttons, and is whole again when there is room.
-      back.remove(); warn.remove(); rows(72); await new Promise((r) => setTimeout(r, 300)); const at = box().getBoundingClientRect(); assert.ok(box().hasAttribute('data-folded') && Array.from(center.querySelectorAll('button')).every((b) => { const r = b.getBoundingClientRect(); return at.bottom <= r.top || r.bottom <= at.top; }), 'in the gap, folded');
-      replace(center, h('p', { text: 'Klart' })); await new Promise((r) => setTimeout(r, 300)); assert.ok(!box().hasAttribute('data-folded') && text(error).getBoundingClientRect().height > line, 'whole again'); return 'ok';
+      rows(72); await new Promise((r) => setTimeout(r, 300)); const at = box().getBoundingClientRect(); assert.ok(box().hasAttribute('data-folded') && Array.from(center.querySelectorAll('button')).every((b) => { const r = b.getBoundingClientRect(); return at.bottom <= r.top || r.bottom <= at.top; }), 'in the gap, folded');
+      replace(center, h('p', { text: 'Klart' })); await new Promise((r) => setTimeout(r, 300)); assert.ok(!box().hasAttribute('data-folded') && text(again).getBoundingClientRect().height > line, 'whole again'); return 'ok';
     } finally { overlays.toast.keptBy(before); for (const x of said) x.remove(); shell.remove(); }
   });
 

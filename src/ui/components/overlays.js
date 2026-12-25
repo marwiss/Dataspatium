@@ -222,8 +222,8 @@
      * The messages lie over no button or field of the work area (P-2516: a page's button at its right edge took no press while one lay there):
      * where they do they move to its left edge, else up along either edge to the first free place.
      * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
-     * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): the reminders go, then every
-     * message is folded to its first line, then the plain receipts go. What goes stands in the log. A warning, an error and a message with a
+     * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): every message is folded to its
+     * first line, and where that is not enough the reminders go, then the plain receipts. What goes stands in the log. A warning, an error and a message with a
      * button of its own (Undo) are never taken away unread: they stay, folded, and open under the pointer and the focus.
      */
     function offButtons() {
@@ -240,9 +240,8 @@
         for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y, home)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return true; }
         return false;
       };
-      if (settle() || (giveWay('[data-reminder]') && settle())) return;
-      container.setAttribute('data-folded', '');
-      if (!settle() && giveWay('[data-passing]:is([data-kind="ok"], [data-kind="info"])')) settle();
+      const fits = () => { container.removeAttribute('data-folded'); if (settle()) return true; container.setAttribute('data-folded', ''); return settle(); };
+      if (!fits() && !(giveWay('[data-reminder]') && fits()) && giveWay('[data-passing]:is([data-kind="ok"], [data-kind="info"])')) fits();
     }
     /** Takes away the messages of a kind that find no free place; the log is told of each. @param {string} which @returns {boolean} whether any went */
     function giveWay(which) {
