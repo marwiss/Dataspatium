@@ -37,10 +37,11 @@
       return `${Math.round(to - from)} ms efter ${Math.round(from - start)} ms, ${n} prov: i ${top(own)} | genom ${top(all)}`;
     });
   }
-  /** With &trace=1 only the opening of the linked models is measured, and tools/trace_layout.mjs follows it and says what held the page. */
+  /** With &trace=1 tools/trace_layout.mjs follows these steps and says what held the page; of the linked models only the opening is measured then. */
+  const TRACED = /: (öppna i|läs ur webbläsarens lagring$|geometrin$|modellens hälsa$)/;
   const TRACE = params.has('trace');
   async function traced(/** @type {string} */ word, /** @type {string} */ label) {
-    if (!TRACE || !/: öppna i/.test(label)) return;
+    if (!TRACE || !TRACED.test(label)) return;
     const count = () => Number(/** @type {any} */ (globalThis).dmTraced) || 0; const was = count(); const until = Date.now() + 240000;
     console.log(`DATASPATIUM-TRACE: ${word} ${label}`); while (count() === was && Date.now() < until) await wait(50);
   }
