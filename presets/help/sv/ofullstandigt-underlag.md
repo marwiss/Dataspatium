@@ -19,14 +19,15 @@ ritning med måttsatta linjer är värd mest. Ett foto visar material, antal vå
 
 1. Fyll i det du vet under *Byggnadens uppgifter*. Lämna resten tomt eller på *Vet inte*, så frågar AI:n.
 2. Välj *Syfte* och *Skede*, här *Befintlig byggnad*. Börja med *Skiss* under *Noggrannhet* när underlaget är tunt.
-3. Välj under *Bifoga som* vad bilden är, till exempel ritning eller en fasad, och tryck på *Bifoga bilder eller ritningar*. JPEG, PNG
-   och PDF går bra, högst sexton bilder. De skickas till AI-leverantören.
+3. Välj under *Bifoga som* vad bilden är, till exempel *Ritning* eller *Fasad mot norr*, och tryck på *Bifoga bilder
+   eller ritningar*. JPEG, PNG och PDF går bra, högst sexton bilder. De skickas till AI-leverantören.
 4. Tryck på *Planera och bygg*.
 
 ## 4. Svara och granska
 
 - AI:n frågar när något viktigt saknas. Svara det du vet, och skriv "vet inte" hellre än att gissa.
-- Läs AI:ns svar till slut: där står också vad som är osäkert. Skriv av det i din lista, för modellen själv skiljer inte på mätt och antaget.
+- Läs AI:ns svar till slut: där står också vad som är osäkert. Skriv av det i din lista, för
+  modellen själv skiljer inte på uppmätt och antaget.
 - Tryck på *Förhandsvisa* och jämför med foton och ritning. Ta bort steg som är fel, eller be om en rättning.
 - Tryck på *Godkänn* när du är nöjd. Först då ändras modellen.
 

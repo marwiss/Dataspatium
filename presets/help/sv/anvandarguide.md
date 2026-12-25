@@ -374,7 +374,7 @@ Hela handboken finns i appen: knappen **?** uppe till höger, tangenten **F1** e
 kommandopaletten öppnar den vid kapitlet för det läge du står i. Till vänster finns innehållet, ovanför ett sökfält
 som söker i alla avsnitt, och länkar mellan dokumenten följs inne i handboken. Dialoger med en **?**-knapp öppnar
 rätt avsnitt direkt. Handboken följer appens språk och behöver inget nätverk; längst ned finns versionen,
-*Sök efter uppdatering* och länken till dokumentationen på GitHub.
+*Sök efter uppdatering*, *Lämna förslag* (se [testa.md](testa.md#lämna-förslag)) och länken till dokumentationen på GitHub.
 
 ## Tangentbord
 

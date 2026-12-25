@@ -43,7 +43,7 @@ Run the check again: now the proxy elements are two. What goes along in a change
 ## What the app cannot do
 
 - The check sees only what the file says about the classes. A floor slab that has the class IfcWall is not counted as a fault, even if its
-  shape, place and name say something else. So look at the model in *3D* and read the list of classes in *Structure*.
+  shape, place and name say something else. So look at the model in *3D* and compare class and name in *Table*.
 - The app never changes a class by itself and does not say which class is right. You can [ask an AI](fraga-modellen.md), but it can be
   wrong.
 - The card shows at most five examples of each finding.

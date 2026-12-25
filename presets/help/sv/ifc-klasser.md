@@ -43,7 +43,7 @@ Kör kontrollen igen: nu är proxyelementen två. Vad som följer med vid ett by
 ## Vad appen inte kan
 
 - Kontrollen ser bara vad filen säger om klasserna. Ett bjälklag som har klassen IfcWall räknas inte som fel, även om form, läge och
-  namn säger något annat. Titta därför på modellen i *3D* och läs listan över klasser i *Struktur*.
+  namn säger något annat. Titta därför på modellen i *3D* och jämför klass och namn i *Tabell*.
 - Appen byter aldrig klass av sig själv och säger inte vilken klass som är rätt. Du kan [fråga en AI](fraga-modellen.md), men den kan ha
   fel.
 - Kortet visar högst fem exempel per fynd.

@@ -381,7 +381,7 @@ The whole handbook is in the app: the **?** button at the top right, the **F1** 
 command palette opens it at the chapter of the mode you are in. The contents are on the left, above them a search
 field that searches every section, and links between the documents are followed inside the handbook. Dialogs with a
 **?** button open the right section directly. The handbook follows the app's language and needs no network; at the
-bottom are the version, *Check for updates* and the link to the documentation on GitHub.
+bottom are the version, *Check for updates*, *Give feedback* (see [testa.md](testa.md#give-feedback)) and the link to the documentation on GitHub.
 
 ## Keyboard
 

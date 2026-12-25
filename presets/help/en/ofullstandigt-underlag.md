@@ -19,7 +19,7 @@ drawing with dimensions is worth the most. A photo shows materials, the number o
 
 1. Fill in what you know under *The building's facts*. Leave the rest empty or on *Don't know*, and the AI asks.
 2. Choose *Purpose* and *Stage*, here *Existing building*. Begin with *Sketch* under *Level of detail* when the material is thin.
-3. Choose under *Attach as* what the picture is, a drawing or a façade for example, and press *Attach pictures or drawings*. JPEG, PNG and
+3. Choose under *Attach as* what the picture is, *Drawing* or *North façade* for example, and press *Attach pictures or drawings*. JPEG, PNG and
    PDF will do, at most sixteen pictures. They are sent to the AI provider.
 4. Press *Plan and build*.
 
