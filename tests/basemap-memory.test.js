@@ -43,7 +43,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     await consent.set('basemaps', null);
     const kept = await idb.getSetting(memory.SETTING, null);
     const asked = [];

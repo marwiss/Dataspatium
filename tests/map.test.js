@@ -139,7 +139,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     await consent.set('basemaps', null);
     consent.setAsker(async (purpose, info) => { asked.push({ purpose, host: info.host }); return { allow: false, remember: false }; });
     const el = host();
@@ -183,7 +183,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     const kept = await consent.hostState('basemaps', 'wms.example.invalid');
     const asked = [];
     const el = host();
@@ -269,7 +269,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     await consent.set('basemaps', null);
     consent.setAsker(async () => ({ allow: true, remember: false }));
     const el = host(600, 400);

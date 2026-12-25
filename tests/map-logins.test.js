@@ -116,7 +116,7 @@
     const leaflet = D.require('viz/leaflet');
     const tiles = D.require('api/ogc-tiles');
     const consent = D.require('platform/consent');
-    const prior = await consent.state('basemaps');
+    const prior = await D.require('tests/harness').consentKept('basemaps');
     consent.setAsker(async () => ({ allow: true, remember: false }));
     const caps = '<?xml version="1.0"?><WMS_Capabilities xmlns="http://www.opengis.net/wms" version="1.3.0"><Capability><Layer><Title>Rot</Title><Layer><Name>topo</Name><Title>Topografisk</Title></Layer></Layer></Capability></WMS_Capabilities>';
     try {

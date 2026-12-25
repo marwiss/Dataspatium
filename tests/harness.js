@@ -35,6 +35,15 @@
       tests.push({ name, fn, timeoutMs, file: loadingFile, serial: !!(options && options.serial) });
     }
 
+    /** @type {Map<string, string[]>} */ const own = new Map();
+    /** Settings of the app that the tests of the file being loaded change: when its last test has run each is as it was before the first. @param {...string} keys */
+    function restores(...keys) { own.set(loadingFile, (own.get(loadingFile) || []).concat(keys)); }
+    /** @param {string} file @param {Map<string, string>} was what `around` told of the settings before the file */
+    async function putBack(file, was) {
+      const table = (await D.require('platform/storage/idb').open()).settings;
+      for (const key of own.get(file) || []) { const before = was.get('app ' + key); const now = await table.get(key); if (before === undefined) { if (now) await table.delete(key); } else if (JSON.stringify(now) !== before) await table.put(JSON.parse(before)); }
+    }
+
     /** @param {string} file the file tests/start.js loads next; the tests it registers belong to it. */
     function loading(file) { loadingFile = file; }
 
@@ -255,11 +264,18 @@
     }
     /** Settings that change nothing for the files after: fetched components, the version and the time of the last copy, and what is kept about one dataset. */
     const OWN = /^app (component:|app\.lastVersion$|backup\.lastAt$|.*ds_[a-z0-9]+)/;
+    /** Whether a setting says nothing: an empty list or text left where there was none changes nothing. @param {string|undefined} v */
+    const empty = (v) => { if (v === undefined || v === '') return true; try { const x = JSON.parse(v); const y = x && typeof x === 'object' && 'value' in x ? x.value : x; return y === null || y === false || y === '' || (typeof y === 'object' && !Object.keys(y).length); } catch { return false; } };
+    /**
+     * A consent as it is kept, for a test that puts it back: consent.state answers 'granted' for all of them on the test page (tests/setup.js), and
+     * one put back from that would stand granted for good, also in the browser of a person who has opened the page. @param {string} purpose
+     */
+    async function consentKept(purpose) { const v = await D.require('platform/storage/idb').getSetting('consent.' + purpose, null); return v === 'granted' || v === 'denied' ? v : null; }
     /** What differs between two of them, in words. @param {Awaited<ReturnType<typeof around>>} was @param {Awaited<ReturnType<typeof around>>} now */
     function differs(was, now) {
       const { datasets: a, settings: b } = was; const { datasets, settings } = now;
       return { datasets: [...datasets].filter(([id]) => !a.has(id)).map(([, name]) => `"${name}"`).concat([...a].filter(([id]) => !datasets.has(id)).map(([, name]) => `"${name}" is GONE, which was there before`)),
-        settings: [...settings].filter(([k, v]) => !OWN.test(k) && b.get(k) !== v).map(([k]) => k + (b.has(k) ? ' (changed)' : '')).concat([...b.keys()].filter((k) => !OWN.test(k) && !settings.has(k)).map((k) => k + ' (gone)')) };
+        settings: [...settings].filter(([k, v]) => !OWN.test(k) && b.get(k) !== v && !(empty(v) && empty(b.get(k)))).map(([k]) => k + (b.has(k) ? ' (changed)' : '')).concat([...b.keys()].filter((k) => !OWN.test(k) && !settings.has(k) && !empty(b.get(k))).map((k) => k + ' (gone)')) };
     }
 
     /** Takes away what has come since `before` was read with `kept`, for a walk that cannot know all it makes; what was there stays. @param {Awaited<ReturnType<typeof kept>>} before */
@@ -334,6 +350,7 @@
         if (canvases) canvases.look(t.file + ': ' + t.name);
         // It would show in the lists of the tests after it, in this language and with its name.
         if (!next || next.file !== t.file) { const now = await there(); const stays = now.filter((x) => !known.has(x.k + x.id)); known = new Set(now.map((x) => x.k + x.id)); if (stays.length) report(`LEFT BEHIND | ${t.file} :: ${stays.map((x) => `${x.k} "${x.name}"`).join(', ')}`);
+          if (state && own.has(t.file)) await putBack(t.file, state.settings).catch((err) => report(`SETTINGS not put back | ${t.file} :: ${err}`));
           const then = state; state = await around().catch(() => null); const other = then && state ? differs(then, state) : { datasets: [], settings: [] };
           if (other.datasets.length) report(`LEFT DATASETS | ${t.file} :: ${other.datasets.join(', ')}`); if (other.settings.length) report(`LEFT SETTINGS | ${t.file} :: ${other.settings.join(', ')}`); }
       }
@@ -367,6 +384,6 @@
       }
     }
 
-    return { test, leftOpen, differs, kept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
+    return { test, restores, putBack, leftOpen, differs, kept, consentKept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
   });
 })();

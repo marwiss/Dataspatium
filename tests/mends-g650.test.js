@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('planBuildings');
   const { test } = D.require('tests/harness');
   const { t } = D.require('ui/i18n');
   const box = (x, y, d) => ({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });

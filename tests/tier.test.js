@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('tier.servers');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const tier = D.require('platform/tier');
@@ -358,7 +359,7 @@
     const b = Object.assign({}, a, { id: 'tier-cde-b', name: 'Nivå B' });
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
-    const prior = { opencde: await consent.state('opencde'), api: await consent.state('api') };
+    const prior = { opencde: await D.require('tests/harness').consentKept('opencde'), api: await D.require('tests/harness').consentKept('api') };
     const remembered = async (id) => { for (let i = 0; i < 50; i++) { const saved = await idb.getSetting('tier.servers', null); if (saved && saved[id] === 1) return true; await wait(20); } return false; };
     const realRequest = http.request;
     try {

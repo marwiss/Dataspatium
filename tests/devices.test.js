@@ -248,7 +248,7 @@
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('stun');
+    const prior = await D.require('tests/harness').consentKept('stun');
     await consent.set('stun', null);
     const asked = [];
     const before = await p2p.stunServer();

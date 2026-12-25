@@ -11,6 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('bridge.url');
   const { test } = D.require('tests/harness');
   const t = D.require('ui/i18n').t;
   const bridge = D.require('api/bridge');
@@ -256,7 +257,7 @@
     const srv = fakeBridge();
     const ctx = context([], []);
     const override = localStorage.getItem('dataspatium.consent');
-    const kept = await consent.state('databases');
+    const kept = await D.require('tests/harness').consentKept('databases');
     const questions = [];
     editApps.setPace({ open: 25, closed: 25 });
     try {

@@ -495,7 +495,7 @@
     // The real host: a refusal stops the call before anything leaves the browser.
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
-    const prior = await consent.state('api');
+    const prior = await D.require('tests/harness').consentKept('api');
     const before = D.net.log().length;
     localStorage.removeItem(key);
     try {
