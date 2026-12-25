@@ -10,8 +10,8 @@ auch: Legen Sie die IFC-Datei unter *Dateien* ab.
 
 ## 2. Prüfung ausführen
 
-Gehen Sie zu *Prüfen*, wählen Sie in der Liste der Prüfungen *IFC-Klassen* und klicken Sie auf *IFC-Klassen prüfen*. Beim ersten Mal fragt die
-App, ob sie Python abrufen darf, das das Modell liest. Die Karte zählt fünf Dinge und zeigt zu jedem Beispiele:
+Gehen Sie zu *Prüfen*, öffnen Sie *Alle Prüfungen*, wählen Sie *IFC-Klassen* und klicken Sie auf *IFC-Klassen prüfen*.
+Beim ersten Mal fragt die App, ob sie Python abrufen darf, das das Modell liest. Die Karte zählt fünf Dinge und zeigt zu jedem Beispiele:
 
 | Befund | Was er bedeutet |
 |---|---|

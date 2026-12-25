@@ -5,8 +5,9 @@ dem Katalog des Landes. Sie erhalten eine Liste von Befunden, und jeder Befund l
 
 ## So fangen Sie an
 
-1. Wählen Sie einen Datensatz und gehen Sie zu *Prüfen*. Die Liste zeigt die Prüfungen, die dazu passen.
-2. Beginnen Sie bei einem Gebäudemodell mit *Zustand des Modells*. Dort steht, was in der Datei fehlt oder falsch ist.
+1. Wählen Sie einen Datensatz und gehen Sie zu *Prüfen*. Bei einem Gebäudemodell stehen oben drei Fragen. Klicken Sie zuerst auf
+   *Ist die Datei in Ordnung?*.
+2. Öffnen Sie *Alle Prüfungen* und wählen Sie selbst, zum Beispiel *Zustand des Modells*. Dort steht, was in der Datei fehlt oder falsch ist.
 3. Wählen Sie einen Befund und zeigen Sie ihn im Modell oder in der Tabelle.
 4. Beheben Sie ihn in *Zeichnen* oder *Bearbeiten* und führen Sie die Prüfung erneut aus.
 
