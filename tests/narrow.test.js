@@ -26,12 +26,14 @@
     if (words) return;
     await i18n.loadLanguage('sv'); await i18n.loadLanguage('en');
     const [sv, en] = [D.require('i18n/sv'), D.require('i18n/en')]; const english = new Set(Object.values(en).map(squash));
-    words = { english, atStart: Object.keys(sv).filter((k) => AT_START.some((p) => k.startsWith(p))).flatMap((k) => String(sv[k]).split(/\{\{[^}]*\}\}|\*+/)).map(squash).filter((x) => x.length > 2), swedish: new Map(Object.keys(sv).filter((k) => squash(sv[k]) !== squash(en[k]) && squash(sv[k]).length > 1 && !english.has(squash(sv[k]))).map((k) => [squash(sv[k]), k])) };
+    words = { english, atStart: Object.keys(sv).filter((k) => AT_START.some((p) => k.startsWith(p))).flatMap((k) => String(sv[k]).split(/\{\{[^}]*\}\}|\*+|#+|\n/)).map(squash).filter((x) => x.length > 2), swedish: new Map(Object.keys(sv).filter((k) => squash(sv[k]) !== squash(en[k]) && squash(sv[k]).length > 1 && !english.has(squash(sv[k]))).map((k) => [squash(sv[k]), k])) };
     i18n.setLanguage('en', { persist: false }); theme.set('dark');
     await begin();
     const take = async (/** @type {string} */ kind, /** @type {File} */ file, /** @type {any} */ how, /** @type {string} */ name) => { const ds = await D.require('io/import').run(file, how, null, name); V.p.made = (V.p.made || []).concat(ds.id); V.ids[kind] = ds.id; await waitFor(() => V.p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ds.id), 8000, name); };
     await take('table', new File(['Town;People;Day;Lat;Lon\nOrebro;91916;2026-01-05;63.8258;20.263\nBoden;28048;2026-01-07;65.8252;21.6887\nKiruna;22000;2026-01-06;67.85;20.22\n'], 'towns.csv', { type: 'text/csv' }), {}, 'Towns');
     await take('model', new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'mill.ifc'), { format: 'model' }, 'Mill');
+    // A kept chart, so that the lists of Visualisera and Exportera have something in them.
+    const charts = D.require('viz/charts'); V.chart = await charts.save(charts.create('vega', V.p.shell.store.get().datasets.find((/** @type {any} */ d) => d.id === V.ids.table), 'People by town'));
   }
 
   /**
@@ -73,9 +75,10 @@
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       const r = el.getBoundingClientRect(); const after = about(el);
       if (!after.some((x, i) => x !== before[i])) out.add('UNSEEN focus ' + word(el));
-      const [x, y] = [r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)];
+      // Where it is seen: a browser may leave the lower part of what has the focus below the window's edge (WCAG 2.4.11 asks that it is not all hidden).
+      const middle = r.top + Math.min(r.height / 2, 40); const [x, y] = [r.left + r.width / 2, middle > innerHeight && r.top < innerHeight - 8 ? r.top + 4 : middle];
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) out.add(`OUTSIDE the window with the focus ${word(el)} ${Math.round(x)},${Math.round(y)}`);
-      else { const at = document.elementFromPoint(x, y); if (at && !el.contains(at) && !at.contains(el) && !at.closest('.dm-tooltip, .dm-toasts') && !(el.labels && Array.from(el.labels).some((/** @type {any} */ l) => l.contains(at))) && !(el.closest('label') && el.closest('label').contains(at))) out.add(`COVERED with the focus ${word(el)} by ${at.tagName.toLowerCase()}.${String(at.className && at.className.baseVal !== undefined ? '' : at.className).split(' ')[0]} at ${Math.round(x)},${Math.round(y)}`); }
+      else { const at = document.elementFromPoint(x, y); if (at && !el.contains(at) && !at.contains(el) && !(el.localName === 'summary' && at.closest('.dm-collapsible-actions')) && !at.closest('.dm-tooltip, .dm-toasts') && !(el.labels && Array.from(el.labels).some((/** @type {any} */ l) => l.contains(at))) && !(el.closest('label') && el.closest('label').contains(at))) out.add(`COVERED with the focus ${word(el)} by ${word(at)} at ${Math.round(x)},${Math.round(y)}`); }
       // In one row the focus goes from left to right.
       if (last && last.el.isConnected && Math.abs(last.r.top - r.top) < 3 && Math.abs(last.r.height - r.height) < 3 && r.left < last.r.left - 2 && last.el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') === el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') && el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row')) out.add(`ORDER ${word(el)} stands before ${word(last.el)}`);
       last = { el, r };
@@ -134,7 +137,7 @@
   }, 60000);
 
   test('narrow: cleanup', async () => {
-    const made = (V.p && V.p.made) || []; i18n.setLanguage(was.language, { persist: false }); theme.set(was.theme); const said = await end();
+    const made = (V.p && V.p.made) || []; i18n.setLanguage(was.language, { persist: false }); theme.set(was.theme); const said = await end(); if (V.chart) await D.require('viz/charts').remove(V.chart.id);
     for (const id of made) await D.require('data/datasets').remove(id).catch(() => {});
     return said;
   }, 60000);

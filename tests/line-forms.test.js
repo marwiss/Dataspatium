@@ -461,7 +461,7 @@
       const opens = await until(() => Array.from(document.querySelectorAll('.dm-toast button')).find((b) => b.textContent.trim() === D.t('map.open.visualisera')), 'the way to Visualisera'); opens.click();
       await until(() => shell.store.get().mode === 'visualisera' && shell.store.get().selectedId === kept.id, 'Visualisera with it'); await until(() => q('.dm-chart-preview svg, .dm-chart-preview canvas'), 'the chart drawn', 60000);
       return sum.textContent;
-    } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => null); }
+    } finally { root.remove(); for (const id of made) { for (const c of await D.require('viz/charts').list(id)) await D.require('viz/charts').remove(c.id); await datasets.remove(id).catch(() => null); } }
   }, 180000);
 
   test('line forms with Python: Forma terrängen digs and fills what the sections across the line say, and leaves the ground beside it', async (assert) => {
