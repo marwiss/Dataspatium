@@ -37,7 +37,8 @@
     }
 
     /** The worker: the text of `file` as a GeoTIFF, or the code of what is wrong with it. */
-    function dataspatiumAsciiGrid(/** @type {any} */ scope) {
+    function dataspatiumAsciiGrid() {
+      const scope = /** @type {any} */ (self);
       const NONE = -9999; const ROWS = 64;
       const fail = (code, more) => Object.assign(new Error(code), { code }, more || {});
       async function read(file, most, system) {
@@ -119,7 +120,7 @@
      */
     async function convert(file) {
       const system = await systemOf(file);
-      const worker = D.workers.create({ namespace: 'ascii-grid', source: `(${D.workers.functionSource(dataspatiumAsciiGrid)})(self);`, name: 'ascii-grid', net: 'none' });
+      const worker = D.workers.create({ namespace: 'ascii-grid', source: D.workers.functionSource(dataspatiumAsciiGrid), name: 'ascii-grid', net: 'none' });
       const got = await new Promise((resolve, reject) => {
         worker.onmessage = (ev) => { if (ev.data && ev.data.ok !== undefined) resolve(ev.data); };
         worker.onerror = (ev) => reject(new Error(String((ev && ev.message) || 'worker')));
