@@ -534,6 +534,12 @@ function Invoke-StoreRoute($ctx, $method, $path, $body, [string]$fileBytes) {
 # ---- the command queue (-AllowCommands): programs on this computer -> the app that has Styrning utifrån on ----
 $Commands = @{ Catalog = $null; Seen = [DateTime]::MinValue; Queue = New-Object System.Collections.ArrayList; Items = @{}; Seq = 0 }
 function Test-CommandsConnected() { return (($null -ne $Commands.Catalog) -and (((Get-Date) - $Commands.Seen).TotalSeconds -lt 90)) }
+# {name, version} of a program, by what it says itself: without control characters, and short.
+function Get-Client($info) {
+  $clean = { param($x) $x = ([string]$x -replace '[\p{C}]', '').Trim(); if ($x.Length -gt 60) { $x.Substring(0, 60) } else { $x } }
+  $name = & $clean $info.title; if ($name -eq "") { $name = & $clean $info.name }
+  return @{ name = $name; version = (& $clean $info.version) }
+}
 function Add-Command($name, $commandArgs, $client) {
   if (-not (Test-CommandsConnected)) { return @{ status = 409; error = "Ingen app är ansluten: öppna Dataspatium, anslut bryggan och slå på Styrning utifrån under Hantera -> Internetåtkomst" } }
   if ($Commands.Queue.Count -ge 100) { return @{ status = 429; error = "Kön är full" } }
@@ -563,7 +569,7 @@ function Invoke-CommandRoute($ctx, $method, $path, $body) {
   }
   if ($method -eq "POST" -and $path -eq "/commands/catalog") { $Commands.Catalog = @($body.commands); $Commands.Seen = Get-Date; Send-Json $ctx 200 @{ registered = $Commands.Catalog.Count }; return }
   if ($method -eq "POST" -and $path -eq "/commands") {
-    $added = Add-Command $body.name $body.args ""
+    $added = Add-Command $body.name $body.args (Get-Client $body.client)
     if ($added.error) { Send-Json $ctx $added.status @{ error = $added.error } } else { Send-Json $ctx 202 @{ id = $added.id; state = "queued" } }
     return
   }
@@ -651,9 +657,9 @@ function Invoke-Idle() {
     }
   }
 }
-function Get-McpClients() { return @($Mcp.Sessions.Values | Sort-Object -Unique) }
+function Get-McpClients() { return @($Mcp.Sessions.Values | ForEach-Object { $_.name } | Sort-Object -Unique) }
 function Send-Mcp($ctx, $id, $result) { Send-Json $ctx 200 @{ jsonrpc = "2.0"; id = $id; result = $result } 40 }
-function Send-McpError($ctx, $status, $id, $code, $message) { Send-Json $ctx $status @{ jsonrpc = "2.0"; id = $id; error = @{ code = $code; message = $message } } }
+function Send-McpError($ctx, $status, $id, [int]$code, $message) { Send-Json $ctx $status @{ jsonrpc = "2.0"; id = $id; error = @{ code = $code; message = $message } } }
 # The answer to a tool call that has waited: this bridge has one thread, so the call is kept open and answered when the app has.
 function Complete-Mcp($it) {
   if ($null -eq $it.waiting) { return }
@@ -665,7 +671,7 @@ function Complete-Mcp($it) {
 function Invoke-Mcp($ctx) {
   $req = $ctx.Request
   if (-not $AllowCommands) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -Chat eller -AllowCommands" }; return }
-  if (-not (Test-Same ([string]$req.Headers["Authorization"]) ("Bearer " + $Mcp.Key))) { $ctx.Response.Headers.Add("WWW-Authenticate", "Bearer"); Send-Json $ctx 401 @{ error = "Fel eller saknad nyckel" }; return }
+  if (-not (Test-Same ([string]$req.Headers["Authorization"]) ("Bearer " + $Mcp.Key))) { $ctx.Response.AddHeader("WWW-Authenticate", "Bearer"); Send-Json $ctx 401 @{ error = "Fel eller saknad nyckel" }; return }
   $sid = [string]$req.Headers["Mcp-Session-Id"]
   $known = ($sid -ne "" -and $Mcp.Sessions.Contains($sid))
   if ($req.HttpMethod -eq "DELETE") { if ($known) { $Mcp.Sessions.Remove($sid) }; Send-Json $ctx $(if ($known) { 200 } else { 404 }) @{}; return }
@@ -677,8 +683,7 @@ function Invoke-Mcp($ctx) {
   $id = $msg.id; $method = [string]$msg.method
   if ($method -eq "initialize" -and $null -ne $id) {
     $wanted = [string]$msg.params.protocolVersion
-    $who = [string]$msg.params.clientInfo.title; if ($who -eq "") { $who = [string]$msg.params.clientInfo.name }
-    $who = ($who -replace '[\p{C}]', '').Trim(); if ($who.Length -gt 60) { $who = $who.Substring(0, 60) }; if ($who -eq "") { $who = "MCP" }
+    $who = Get-Client $msg.params.clientInfo; if ($who.name -eq "") { $who.name = "MCP" }
     while ($Mcp.Sessions.Count -ge 50) { $Mcp.Sessions.RemoveAt(0) }
     $sid = New-Secret 18; $Mcp.Sessions[$sid] = $who
     $ctx.Response.Headers.Add("Mcp-Session-Id", $sid)

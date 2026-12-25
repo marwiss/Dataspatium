@@ -16,7 +16,8 @@
  * FreeCAD or Blender with Bonsai, or a plan or map layers as a GeoPackage in QGIS, on the computer (POST /edit), tells how the edit
  * stands (GET /edit/<id>) and hands back the saved file (GET /edit/<id>/file); `editPrograms` reads from the description it gave
  * which of the three it found. Started with --dwg-converter (-DwgConverter) it runs the command the user wrote there on a DWG
- * drawing (POST /convert) and answers the DXF: the app sends the drawing's bytes and nothing else.
+ * drawing (POST /convert) and answers the DXF: the app sends the drawing's bytes and nothing else. Started for an AI chat (--chat, the
+ * start files) it opens the app with a link whose code `pair` gives for the token, once; `chat` is what an AI program connects with.
  */
 (function () {
   'use strict';
@@ -106,6 +107,21 @@
       notify();
       return infoCache;
     }
+    /**
+     * Connect with the one-time code of the link that the bridge opened the app with: the code is given for the token, which has never
+     * stood in an address. Only a bridge on this computer. @param {number} port @param {string} code
+     */
+    async function pair(port, code) {
+      const url = 'http://127.0.0.1:' + Math.trunc(Number(port));
+      await consent.require('databases', { host: hostOf(url) });
+      let res; let data = null;
+      try { res = await (transport || fetch)(url + '/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: String(code) }), cache: 'no-store' }); } catch (err) { throw new BridgeError(D.t('bridge.err.unreachable', { url }), 0, { cause: String((err && err.message) || err) }); }
+      try { data = await res.json(); } catch (_e) { data = null; }
+      if (!res.ok || !data || !data.token) throw new BridgeError(res.status === 403 ? D.t('chat.err.used') : messageFor(res.status, data), res.status);
+      return connect(url, data.token);
+    }
+    /** The address and the key an AI program connects with, and the programs that have. @returns {Promise<{url: string, key: string, clients: string[]}>} */
+    function chat() { return call('/chat'); }
     /** Forget the connection and every database password, in the session and saved. */
     async function disconnect() {
       await secrets.forget(ID);
@@ -362,6 +378,6 @@
     /** Tests replace the network with a function (url, init) => Response-like {ok, status, json()}. */
     function setTransport(fn) { transport = fn || null; infoCache = null; }
 
-    return { ID, TYPES, BridgeError, call, relayEnabled, setRelay, canRelay, relay, connect, disconnect, persist, unsaved, rememberedUrl, remembered, remember, forget, isConnected, connection, info, sources, tables, unguarded, columns, rows, query, importTable, refetch, toTable, sanitize, secretId, scrub, sourceLabel, setCurrent, getCurrent, subscribe, setTransport, editPrograms, editStart, editState, editFile, editClose, canConvert, convertDwg };
+    return { ID, TYPES, BridgeError, call, relayEnabled, setRelay, canRelay, relay, connect, pair, chat, disconnect, persist, unsaved, rememberedUrl, remembered, remember, forget, isConnected, connection, info, sources, tables, unguarded, columns, rows, query, importTable, refetch, toTable, sanitize, secretId, scrub, sourceLabel, setCurrent, getCurrent, subscribe, setTransport, editPrograms, editStart, editState, editFile, editClose, canConvert, convertDwg };
   });
 })();

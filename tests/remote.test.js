@@ -4,7 +4,7 @@
  * Tests for Styrning utifrån (api/remote, F30 a): the page tells a fake bridge its commands and polls for queued ones, a reading
  * command runs at once, a writing command waits for the person's approval and a refusal goes back, a plan runs once as a flow with
  * its files kept in the app, a plan with a step the app lacks is refused, a cancel from the program removes a queued command and
- * stops a running plan (F37 b), a bridge without --allow-commands is told, and the switch off stops the polling. Nothing touches the
+ * stops a running plan (F37 b), the bridge's one-time link connects an AI chat after a yes and never keeps its code (P-2834), a bridge without --allow-commands is told, and the switch off stops the polling. Nothing touches the
  * net: the bridge is a transport function.
  */
 (function () {
@@ -25,18 +25,20 @@
   }
   /** A bridge with the command queue of tools/db_bridge.py 2.6.0, answering a poll at once (as the PowerShell bridge does). */
   function fakeBridge(options = {}) {
-    const srv = { token: 'hemlig-token', commands: options.commands !== false, catalog: null, queue: [], items: new Map(), calls: [], seq: 0 };
+    const srv = { token: 'hemlig-token', commands: options.commands !== false, catalog: null, queue: [], items: new Map(), calls: [], seq: 0, code: '', clients: [], client: null };
     const json = (status, obj) => ({ ok: status >= 200 && status < 300, status, json: async () => obj });
     srv.enqueue = (name, args) => { const id = 'c' + (++srv.seq); srv.items.set(id, { id, name, args, state: 'queued' }); srv.queue.push(id); return id; };
     srv.transport = async (url, init) => {
       const u = new URL(url);
       const body = init.body ? JSON.parse(init.body) : {};
       srv.calls.push({ path: u.pathname, body });
+      if (u.pathname === '/pair') { const ok = !!srv.code && body.code === srv.code; if (ok) srv.code = ''; srv.pairedWith = (init.headers || {}).Authorization || ''; return ok ? json(200, { token: srv.token }) : json(403, { error: 'Länken har redan använts' }); }
       if ((init.headers || {}).Authorization !== 'Bearer ' + srv.token) return json(401, { error: 'Fel eller saknad token' });
       if (u.pathname === '/') return json(200, { name: 'Dataspatium-databasbrygga', version: '2.6.0', platform: 'linux', allowWrite: false, kinds: ['sqlite'], maxRows: 100000, fetch: true, commands: srv.commands });
       if (u.pathname.startsWith('/commands') && !srv.commands) return json(403, { error: 'Bryggan startades utan --allow-commands' });
       if (u.pathname === '/commands/catalog') { if (init.method === 'POST') { srv.catalog = body.commands; return json(200, { registered: srv.catalog.length }); } return json(200, { connected: !!srv.catalog, commands: srv.catalog || [], queued: srv.queue.length }); }
-      if (u.pathname === '/commands/next') { const id = srv.queue.shift(); if (!id) return json(200, {}); const it = srv.items.get(id); it.state = 'running'; return json(200, { id, name: it.name, args: it.args }); }
+      if (u.pathname === '/commands/next') { const id = srv.queue.shift(); if (!id) return json(200, { clients: srv.clients }); const it = srv.items.get(id); it.state = 'running'; return json(200, { id, name: it.name, args: it.args, client: srv.client, clients: srv.clients }); }
+      if (u.pathname === '/chat') return json(200, { url: u.origin + '/mcp', key: 'nyckel-for-mcp', clients: srv.clients });
       const result = /^\/commands\/([^/]+)\/result$/.exec(u.pathname);
       if (result && init.method === 'POST') { const it = srv.items.get(decodeURIComponent(result[1])); if (!it) return json(404, { error: 'Okänt kommando' }); Object.assign(it, { cancelled: it.state === 'cancelling', state: 'done', ok: body.ok, result: body.result, error: body.error }); return json(200, { id: it.id, state: 'done' }); }
       const one = /^\/commands\/([^/]+)$/.exec(u.pathname);
@@ -160,6 +162,72 @@
     }
     return 'ok';
   }, 30000);
+
+  test('remote: the link of the bridge connects an AI chat after a yes, its code is used once and leaves the address, and who connects and asks is said', async (assert) => {
+    await D.ensure(['chat']);
+    const chat = D.require('ui/settings/chat'); const { h } = D.require('ui/base');
+    const srv = fakeBridge(); srv.code = 'engangskod-1234567890-abc';
+    const link = 'bryggan?port=8765&kod=' + srv.code;
+    assert.deepEqual(chat.parse('file:///C:/app/index.html#/hantera/' + link), { port: 8765, code: 'engangskod-1234567890-abc' });
+    for (const bad of ['', 'bryggan?port=0&kod=engangskod-1234567890', 'bryggan?port=99999&kod=engangskod-1234567890', 'bryggan?port=8765@evil.example&kod=engangskod-1234567890', 'bryggan?port=8765&kod=kort']) assert.equal(chat.parse(bad), null, bad);
+    const lines = []; const joined = []; const asked = []; let confirms = 0;
+    const ctx = { shell: { log: (x) => lines.push(x) } };
+    const dialogs = () => Array.from(document.querySelectorAll('dialog.dm-dialog'));
+    const press = async (label) => { const b = await waitFor(() => dialogs().flatMap((d) => Array.from(d.querySelectorAll('dm-button, button'))).find((x) => (x.getAttribute('label') || x.textContent || '').trim() === label), 5000, 'the button ' + label); /** @type {any} */ (b).click(); };
+    bridge.setTransport(srv.transport);
+    remote.setAsker({ confirm: async () => { confirms++; return true; }, approve: async (cmd, args, o) => { asked.push([o.source, o.client]); return false; }, joined: (n) => joined.push(n), log: (x) => lines.push(x) });
+    try {
+      // A no: nothing has been called, and the code still holds.
+      const no = chat.connect(ctx, link);
+      await press(t('common.cancel'));
+      assert.equal(await no, false); assert.equal(srv.calls.length, 0, 'nothing called before the yes'); assert.equal(remote.status().on, false);
+      // A yes: the code is given for the token without any key, the steering is on without a second question, and the text is shown.
+      const shown = chat.fromLink(ctx, link);
+      await press(t('chat.offer.yes'));
+      const text = await waitFor(() => document.querySelector('[data-chat-text]'), 8000, 'the text for the AI program');
+      assert.deepEqual(srv.calls[0], { path: '/pair', body: { code: 'engangskod-1234567890-abc' } }); assert.equal(srv.pairedWith, '', 'no key sent with the code');
+      assert.equal(confirms, 0, 'asked once, not twice'); assert.equal(remote.status().on, true);
+      assert.equal(bridge.connection().url, 'http://127.0.0.1:8765', 'only a bridge on this computer');
+      assert.ok(text.textContent.includes('claude mcp add --transport http dataspatium http://127.0.0.1:8765/mcp'), text.textContent);
+      assert.ok(!document.querySelector('[data-chat]').textContent.includes('nyckel-for-mcp'), 'the key is not shown');
+      assert.ok(chat.textFor('claude', 'u', 'k').includes('"Authorization: Bearer k"') && JSON.parse(chat.textFor('vscode', 'u', 'k')).servers.dataspatium.type === 'http' && JSON.parse(chat.textFor('cursor', 'u', 'k')).mcpServers.dataspatium.headers.Authorization === 'Bearer k');
+      // Who connects is said, and stands in the dialog; the approval names it.
+      srv.clients = ['Claude Code'];
+      await waitFor(() => joined.length, 5000, 'the program is told of');
+      assert.deepEqual(joined, ['Claude Code']); assert.ok(lines.includes(t('remote.joined', { name: 'Claude Code' })));
+      assert.equal(document.querySelector('[data-chat-clients]').textContent, t('chat.clients', { names: 'Claude Code' }));
+      const meta = await table('Kopplingsprov'); srv.client = { name: 'Claude Code', version: '2.1' };
+      const id = srv.enqueue('apply_operation', { dataset: meta.id, operation: 'rename_column', params: JSON.stringify({ column: 'antal', name: 'n' }) });
+      await waitFor(() => srv.done(id), 8000, 'the command answered');
+      assert.deepEqual(asked, [['bridge', { name: 'Claude Code', version: '2.1' }]]);
+      const approve = D.require('ui/approve').approve({ name: 'apply_operation' }, { operation: 'rename_column' }, { source: 'bridge', client: { name: '<b>X</b>', version: '' } });
+      const box = await waitFor(() => document.querySelector('[data-assistant-approve]'), 5000, 'the approval');
+      assert.ok(box.textContent.includes(t('remote.approve.client', { name: '<b>X</b>' })) && !box.querySelector('b'), 'the name a program gives itself is text');
+      await press(t('common.cancel')); assert.equal(await approve, false);
+      await press(t('common.close')); await shown;
+      // The code is in no log, and a second use says how to get a new one.
+      assert.ok(!lines.join('\n').includes('engangskod') && !JSON.stringify(D.net && D.net.log ? D.net.log() : []).includes('engangskod'), 'the code is in no log');
+      const again = chat.fromLink(ctx, link);
+      await press(t('chat.offer.yes'));
+      const why = await waitFor(() => document.querySelector('[data-chat-error]'), 5000, 'the reason');
+      assert.equal(why.textContent, t('chat.err.used')); assert.equal(remote.status().on, false, 'off after a link that does not hold');
+      await press(t('common.close')); await again;
+      // The address: the shell takes the code out of it before anything is asked.
+      const seen = []; const Shell = D.require('ui/shell/shell').Shell; void h;
+      if (Shell) {
+        const was = chat.fromLink; chat.fromLink = async (_c, x) => { seen.push(x); };
+        try { await Shell.prototype.openRoute.call({ loadMode: async () => ({}), store: { get: () => ({ datasets: [] }), set() {} }, setAddress: (x) => seen.push(x), ctx }, { mode: 'hantera', object: link }); } finally { chat.fromLink = was; }
+        assert.deepEqual(seen, ['#/hantera', link]);
+      }
+    } finally {
+      await remote.setOn(false);
+      remote.setAsker(null);
+      for (const d of dialogs()) d.remove();
+      await bridge.disconnect().catch(() => {});
+      bridge.setTransport(null);
+    }
+    return 'ok';
+  }, 60000);
 
   test('remote: a bridge started without --allow-commands is told, and the switch shows the state in Internetåtkomst', async (assert) => {
     const srv = fakeBridge({ commands: false });

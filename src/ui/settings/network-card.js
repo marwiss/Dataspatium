@@ -77,7 +77,7 @@
         if (on !== before) shell.log(t(on ? 'remote.on' : 'remote.off'), 'ok');
         rerender();
       });
-      const remoteText = (s) => (!s.on ? t(s.reason === 'denied' ? 'remote.state.denied' : 'remote.state.off') : s.connected ? t('remote.state.connected', { n: i18n.formatNumber(s.count) }) : s.reason === 'bridge' ? t('remote.state.bridge') : s.reason === 'flag' ? t('remote.state.flag') : s.reason === 'error' ? t('remote.state.error', { error: s.error }) : t('remote.state.waiting'));
+      const remoteText = (s) => (!s.on ? t(s.reason === 'denied' ? 'remote.state.denied' : 'remote.state.off') : s.connected ? t('remote.state.connected', { n: i18n.formatNumber(s.count) }) + (s.clients.length ? ' ' + t('chat.clients', { names: s.clients.join(', ') }) : '') : s.reason === 'bridge' ? t('remote.state.bridge') : s.reason === 'flag' ? t('remote.state.flag') : s.reason === 'error' ? t('remote.state.error', { error: s.error }) : t('remote.state.waiting'));
       const remoteState = h('p', { class: 'dm-help dm-small' });
       // The switch and its line follow the steering while the card stands: a no to the internet question turns it off (J174).
       const showRemote = (/** @type {any} */ s) => {
@@ -97,7 +97,9 @@
         hostRows.length ? h('div', { class: 'dm-stack-sm', 'data-consent-hosts': '' }, hostRows) : h('p', { class: 'dm-help', 'data-consent-hosts': '', text: t('consent.hosts.empty') }),
         h('div', { class: 'dm-stack-sm' }, photon, h('p', { class: 'dm-help dm-small', text: t('mapstart.photon.help') })),
         h('div', { class: 'dm-stack-sm' }, relay, h('p', { class: 'dm-help dm-small', text: t('bridge.relay.help') })),
-        h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState, h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
+        h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState,
+          h('div', null, ui.button({ label: t('chat.title'), title: t('chat.tip'), icon: 'terminal', size: 'sm', 'data-chat-open': '', onClick: () => D.ensure(['chat'], () => D.require('ui/settings/chat').open(ctx)).catch((err) => shell.partFailed(err)) })),
+          h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
         h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', text: t('consent.log.title') }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', onClick: fillLog })),
         logEl);
     }

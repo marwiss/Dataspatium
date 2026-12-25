@@ -982,6 +982,13 @@ def kinds():
     return ["sqlite"] + (["dsn", "odbc", "access", "excel"] if pyodbc else []) + [k for d in DRIVERS + [MONGO] if d.load() is not None for k in d.kinds]
 
 
+def client_of(info):
+    """{name, version} of a program, by what it says itself: without control characters, and short."""
+    info = info if isinstance(info, dict) else {}
+    clean = lambda x: "".join(c for c in str(x or "") if c.isprintable()).strip()[:60]
+    return {"name": clean(info.get("title") or info.get("name")), "version": clean(info.get("version"))}
+
+
 class Commands:
     """POST /commands from a program on this computer (the CLI tools/dataspatium.py, an MCP client), picked up by the app that has
     Styrning utifrån on (GET /commands/next), run there under the app's own rules (a writing command is approved by the person)
@@ -1019,7 +1026,9 @@ class Commands:
             self._expire()
             return {"connected": self.connected(), "commands": list(self.catalog or []), "queued": len(self.queue)}
 
-    def submit(self, body, client=""):
+    def submit(self, body, client=None):
+        """Queue a command; `client` is the program that asks, {name, version}, as it says itself."""
+        client = client or client_of(body.get("client"))
         with self.lock:
             self._expire()
             if not self.connected():
@@ -1056,7 +1065,7 @@ class Commands:
                 self.lock.wait(min(left, 5.0))
 
     def clients(self):
-        """The AI programs that have connected over /mcp, by the name each gives itself."""
+        """The names of the AI programs that have connected over /mcp."""
         return self.mcp.clients() if self.mcp else []
 
     def finish(self, cid, body):
@@ -1716,13 +1725,14 @@ class Mcp:
             return sorted({s["name"] for s in self.sessions.values()})
 
     def open(self, info):
-        """A session of a program, by the name it says it has: without control characters, and short."""
-        name = "".join(c for c in str(info.get("title") or info.get("name") or "") if c.isprintable()).strip()[:60]
+        """A session of a program, by the name it says it has."""
+        client = client_of(info)
+        client["name"] = client["name"] or "MCP"
         sid = secrets.token_urlsafe(18)
         with self.lock:
             while len(self.sessions) >= self.MAX_SESSIONS:
                 self.sessions.pop(next(iter(self.sessions)))
-            self.sessions[sid] = {"name": name or "MCP"}
+            self.sessions[sid] = client
         return sid
 
     def close(self, sid):
@@ -1742,7 +1752,7 @@ class Mcp:
 
     def call(self, params, sid, mid):
         with self.lock:
-            client = (self.sessions.get(sid) or {}).get("name") or "MCP"
+            client = self.sessions.get(sid) or {"name": "MCP", "version": ""}
         status, out = self.commands.submit({"name": params.get("name"), "args": params.get("arguments")}, client)
         if status == 202:
             cid, slot = out["id"], (sid, json.dumps(mid))

@@ -811,6 +811,8 @@
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
+    // An AI program on the computer beside the app (P-2834): the bridge's one-time link and the text to paste.
+    { name: 'chat', needs: [], scripts: ['src/ui/settings/chat-dialog.js'] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
     { name: 'library', needs: ['recipes', 'flows'], scripts: [
       'src/data/library.js',
