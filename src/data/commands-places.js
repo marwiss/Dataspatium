@@ -146,7 +146,7 @@
           const tool = DRAWING.find((x) => x.name === s.tool); const args = stepArgs(s);
           const bad = tool ? check(tool.parameters, args) : [unknown('drawing', s.tool).message];
           if (bad.length) wrong++; else ops.push(/** @type {any} */ (tool).op(args));
-          steps.push(bad.length ? { step: i + 1, tool: s.tool, error: bad.slice(0, 8).join('; ') } : { step: i + 1, tool: s.tool, description: /** @type {any} */ (tool).description });
+          steps.push(bad.length ? { step: i + 1, tool: s.tool, error: bad.slice(0, 8).join('; ') } : { step: i + 1, tool: s.tool, description: t('approve.drawing.' + s.tool, { n: Array.isArray(args.ids) ? args.ids.length : 1 }) });
         });
         if (wrong) return { d, ops, steps, wrong };
         const file = await model.original(d.id);
@@ -201,7 +201,9 @@
       }
       /** Whether an address is one of these. @param {string} address */
       const of = (address) => /^(plan|layer|drawing)\.[a-z_]+$/.test(address);
-      return { groups, rows, describe, guard, of };
+      /** The steps in words, for the one who approves them. @param {string} group @param {string} ref @param {string} text */
+      const said = async (group, ref, text) => (await (group === 'drawing' ? drawn(ref, text) : changeSet(group, ref, text))).steps;
+      return { groups, rows, describe, guard, of, said };
     }
     return { GROUPS, DRAWING, add };
   });

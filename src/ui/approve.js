@@ -1,41 +1,85 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The approval of a writing command in the app's own dialog, with the command and its arguments as text: the AI assistant's and
- * the bridge's (styrning utifrån, DS-26), and that of code in Python and R (data/code-commands). It is in the start list, so that the bridge's approval, which belongs to Dokument, needs
- * neither the assistant's group (Experimentell) nor a network; an installed app under a lower ceiling never loads that group.
+ * The approval of a writing command in the app's own dialog: the AI assistant's, the bridge's (styrning utifrån, DS-26) and the
+ * person's own Python and R. It is in the start list, so that the bridge's approval, which belongs to Dokument, needs neither the
+ * assistant's group (Experimentell) nor a network; an installed app under a lower ceiling never loads that group.
+ *
+ * Nothing that is approved is cut or hidden (P-2795): how many steps there are stands first, each step has a line in words with all it
+ * holds under it, and code stands in its lines with their number. What is too much to lay out at once comes as the person scrolls
+ * (ui/whole); Approve is not taken before all of it has been laid out, and says so.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/approve', ['ui/base', 'ui/overlays'], (base, overlays) => {
-    const { h, t } = base;
+  D.define('ui/approve', ['ui/base', 'ui/overlays', 'ui/whole'], (base, overlays, whole) => {
+    const { h, t, i18n } = base;
+    const CODE = ['code', 'sql'];
+
+    /** The steps of a command as they were sent, for when nobody can say them in words. @param {any} args */
+    function sent(args) {
+      let list = args && args.steps; if (typeof list === 'string') { try { list = JSON.parse(list); } catch (_e) { return null; } }
+      return Array.isArray(list) ? { steps: list.map((s, i) => { const { tool = null, ...rest } = s && typeof s === 'object' && !Array.isArray(s) ? s : { value: s }; return { n: String(i + 1), title: String(tool || (s && s.type) || ''), args: rest }; }) } : null;
+    }
+    /** What a command holds: its steps, or its code (data/commands `explain`). @param {{name: string}} cmd @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string, error?: string}>} `error`: why it cannot be said in words, or done */
+    async function holds(cmd, args) {
+      let said = null; let error = '';
+      if (D.has('data/commands')) { try { said = await D.require('data/commands').explain(cmd.name, args); } catch (err) { D.log('approve', err); error = String((err && err.message) || err); } }
+      return said || Object.assign({ error }, sent(args));
+    }
 
     /**
-     * Ask the person to approve a writing command; `source` names who asks ('bridge' for a program on the computer, 'code' for the person's Python or R, `language`).
+     * Ask the person to approve a writing command; `source` names who asks ('bridge' for a program on the computer, 'flow' for a step of a flow that runs, 'code' for Python or R, named in `language`).
      * @param {{name: string}} cmd @param {any} args @param {{source?: string, language?: string}} [options] @returns {Promise<boolean>}
      */
     async function approve(cmd, args, options = {}) {
-      let shown = '';
-      // The steps of a change travel as JSON text (change_model, change_plan …): shown as JSON, so that each step reads on its own lines.
-      let readable = args;
-      if (/^change_(model|plan|layer|drawing)$/.test(cmd.name) && args && typeof args.steps === 'string') { try { readable = Object.assign({}, args, { steps: JSON.parse(args.steps) }); } catch (_e) { readable = args; } }
-      try { shown = JSON.stringify(readable, null, 2); } catch (_e) { shown = String(args); }
-      // What the step does in words, with every parameter; the command and its arguments as they are lie under Fler alternativ, open
-      // where the words do not say it all (code, a model's steps), so that nothing is approved unseen (G642).
-      const words = D.require('data/step-words'); const said = words.title(cmd.name, args); const list = words.details(cmd.name, args);
-      const ref = args && args.dataset ? String(args.dataset) : ''; let where = ref;
+      const given = args && typeof args === 'object' ? args : {};
+      const words = D.require('data/step-words'); const said = words.title(cmd.name, args); const has = await holds(cmd, given); const steps = has.steps || null;
+      const ref = given.dataset ? String(given.dataset) : ''; let where = ref;
       if (ref) { try { const ds = await D.require('data/datasets').get(ref); if (ds) where = ds.name; } catch (_e) { where = ref; } }
+      const note = h('p', { class: 'dm-row-stuck dm-small', role: 'status', 'data-approve-left': '' }); note.hidden = true;
+      const flow = whole.flow((left) => { if (left) note.hidden = false; else if (note.dataset.approveLeft !== 'unread') note.hidden = true; if (!left) { if (note.textContent && note.dataset.approveLeft !== 'unread') note.textContent = ''; } else note.textContent = t('approve.left'); });
+      const body = h('div', { class: 'dm-stack-sm', 'data-assistant-approve': cmd.name },
+        h('p', { text: t(options.source === 'bridge' ? 'remote.approve.text' : options.source === 'flow' ? 'approve.flow' : options.source === 'code' ? 'approve.from.code' : 'assistant.approve.text', { language: options.language || '' }) }),
+        h('p', { class: 'dm-wrap-anywhere', 'data-approve-words': '' }, h('strong', { text: whole.seen(said) }), where ? h('span', { text: ' · ' + whole.seen(t('commands.do.in', { name: where })) }) : null));
+
+      if (has.error) body.append(h('p', { class: 'dm-error dm-small dm-wrap-anywhere', 'data-approve-error': '', text: whole.seen(has.error) }));
+      // Every argument with its value: an operation's by its own labels, the others by their names. Steps and code have their own places.
+      const own = steps ? null : words.details(cmd.name, args);
+      const rows = own && own.length ? own : Object.entries(given).filter(([k, v]) => k !== 'dataset' && !(steps && k === 'steps') && !(CODE.includes(k) && typeof v === 'string') && v !== undefined && v !== null);
+      if (rows.length) {
+        const list = h('ul', { class: 'dm-stack-xs' }); body.append(list);
+        for (const [label, value] of rows) { const text = whole.valueText(value); const li = h('li', { class: 'dm-small dm-wrap-anywhere' }); flow.add(0, () => { li.append(whole.seen(label) + ': '); list.append(li); }); flow.text(li, text); }
+      }
+      if (steps) {
+        body.append(h('p', { 'data-approve-count': String(steps.length) }, h('strong', { text: t('approve.steps', { n: steps.length }) })));
+        const list = h('ul', { class: 'dm-stack-sm', 'data-approve-steps': '' }); body.append(list);
+        for (const s of steps) {
+          const text = whole.linesOf(s.args); const pre = text ? h('pre', { class: 'dm-help-code dm-wrap-anywhere' }) : null;
+          flow.add(200, () => { list.append(h('li', { class: 'dm-small dm-wrap-anywhere', 'data-approve-step': s.n }, h('strong', { text: `${s.n}. ${whole.seen(s.title)}` }), s.error ? h('p', { class: 'dm-error dm-small', text: whole.seen(s.error) }) : null, pre)); });
+          if (pre) flow.text(pre, text);
+        }
+      }
+      const codes = CODE.filter((k) => typeof given[k] === 'string').map((k) => given[k]).concat(has.code ? [has.code] : []);
+      for (const code of codes) {
+        const text = whole.seen(code); const pre = h('pre', { class: 'dm-help-code dm-wrap-anywhere', tabindex: '0', 'data-approve-code': '' });
+        body.append(h('p', { class: 'dm-help dm-small', text: t('approve.code', { n: text.split('\n').length }) }), pre); flow.text(pre, text);
+      }
+      // The command and its arguments as they were sent, laid out when it is unfolded; all it holds stands above.
+      const raw = h('pre', { class: 'dm-help-code dm-wrap-anywhere' }); let shown = ''; try { shown = whole.seen(JSON.stringify(args, null, 2) || ''); } catch (_e) { shown = whole.seen(args); }
+      const more = h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('p', { class: 'dm-help dm-small', text: t('commands.do.command', { name: cmd.name }) }), raw);
+      if (shown.length <= 4000) raw.append(shown); else more.addEventListener('toggle', () => { if (/** @type {any} */ (more).open && !raw.firstChild) raw.append(shown); });
+      body.append(flow.end, more, h('p', { class: 'dm-help dm-small', text: t('assistant.approve.hint') }), note);
+
       const yes = await overlays.dialog.open({
-        title: t('assistant.approve.title'),
-        body: h('div', { class: 'dm-stack-sm', 'data-assistant-approve': cmd.name },
-          h('p', { text: t(options.source === 'bridge' ? 'remote.approve.text' : options.source === 'code' ? 'code.approve.text' : 'assistant.approve.text', { language: options.language || 'Python' }) }),
-          h('p', { 'data-approve-words': '' }, h('strong', { text: said }), where ? h('span', { text: ' · ' + t('commands.do.in', { name: where }) }) : null),
-          list && list.length ? h('ul', { class: 'dm-stack-xs' }, list.map(([label, value]) => h('li', { class: 'dm-small', text: `${label}: ${value.length > 600 ? value.slice(0, 600) + '…' : value}` }))) : null,
-          h('details', { class: 'dm-more', open: !list && cmd.name !== 'undo' }, h('summary', { text: t('common.more') }), h('p', { class: 'dm-help dm-small', text: t('commands.do.command', { name: cmd.name }) }),
-            h('pre', { class: 'dm-help-code', text: shown.length > 4000 ? shown.slice(0, 4000) + '…' : shown })),
-          h('p', { class: 'dm-help dm-small', text: t('assistant.approve.hint') })),
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true }],
+        title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); return body; },
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
+          // Not everything has been laid out: the rest is, where the person was, and the press after that approves.
+          check: async () => {
+            if (!flow.left()) return true;
+            const next = flow.end.previousElementSibling; const last = next && (next.lastElementChild || next); await flow.all();
+            note.dataset.approveLeft = 'unread'; note.hidden = false; note.textContent = t('approve.unread'); if (last) last.scrollIntoView({ block: 'center' }); return false;
+          } }],
       });
       return yes === true;
     }

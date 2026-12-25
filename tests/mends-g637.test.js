@@ -62,7 +62,7 @@
     const approving = D.require('ui/approve').approve({ name: 'apply_operation' }, args); const box2 = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve]'), 5000, 'the approval');
     const more = /** @type {any} */ (box2.querySelector('details')); assert.ok(/Kategori.*Slag/.test(box2.querySelector('[data-approve-words]').textContent) && !more.open && /"operation": "rename_column"/.test(more.textContent), box2.textContent);
     box2.closest('dialog').querySelector('.dm-dialog-actions dm-button button').click(); assert.equal(await approving, false);
-    const code = D.require('ui/approve').approve({ name: 'run_python' }, { code: 'print(1)' }); const box3 = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="run_python"]'), 5000, 'the approval of code'); assert.ok(/** @type {any} */ (box3.querySelector('details')).open, 'code is seen before it is approved');
+    const code = D.require('ui/approve').approve({ name: 'run_python' }, { code: 'print(1)' }); const box3 = await waitFor(() => document.querySelector('dialog[open] [data-assistant-approve="run_python"]'), 5000, 'the approval of code'); assert.equal(box3.querySelector('[data-approve-code]').textContent, 'print(1)', 'code is seen before it is approved');
     box3.closest('dialog').querySelector('.dm-dialog-actions dm-button button').click(); assert.equal(await code, false);
     return 'ok';
   });
