@@ -52,20 +52,20 @@
         const [left, right] = [c.left0 - b.left1, c.right0 - b.right1]; const step = Math.abs(left) > Math.abs(right) ? left : right; joint('cant', i + 1, c.from, { step }); if (Math.abs(step) > limits.gap) find('L06', c.from, { size: step });
       });
       follow('profile', line.profile); follow('cant', line.cants);
-      // The drawn curve ends with a segment without length, where the last element ends.
-      const real = (/** @type {any[]|null} */ list) => (list || []).filter((s) => Math.abs(s.length) > 1e-9);
-      const against = (/** @type {string} */ part, /** @type {any[]} */ mine, /** @type {any[]|null} */ list, /** @type {(g: any) => number[]} */ place) => {
-        if (!list || !mine.length) return false;
+      // The drawn curve ends with a segment without length, where the last element ends; some programs end the elements so too, with a micron.
+      const real = (/** @type {any[]|null} */ list) => (list || []).filter((s) => s.length === null || Math.abs(s.length) > 1e-5);
+      const against = (/** @type {string} */ part, /** @type {any[]} */ all, /** @type {any[]|null} */ list, /** @type {(g: any) => number[]} */ place) => {
+        const mine = real(all); if (!list || !mine.length) return false;
         const theirs = real(list); if (theirs.length !== mine.length) { find('L07', 0, { part, count: theirs.length, of: mine.length }); return true; }
         mine.forEach((g, i) => { const [x, y, d] = place(g); const s = theirs[i]; const size = Math.hypot(s.x - x, s.y - y); const turn = turned(s.direction - d); if (size > limits.gap || Math.abs(turn) > angle) find('L07', g.from, { part, size, turn }); });
-        if (part === 'plan') mine.forEach((g, i) => { const more = Math.abs(theirs[i].length) - g.length; if (Math.abs(more) > limits.gap) find('L07', g.from, { part, longer: more }); });
+        if (part === 'plan') mine.forEach((g, i) => { if (theirs[i].length === null) return; const more = Math.abs(theirs[i].length) - g.length; if (Math.abs(more) > limits.gap) find('L07', g.from, { part, longer: more }); });
         return true;
       };
       const tried = { plan: !!a.shared || against('plan', line.plan, drawn && drawn.plan, (g) => [g.x, g.y, g.direction]), profile: !line.profile.length || against('profile', line.profile, drawn && drawn.profile, (v) => [v.from, v.height, Math.atan(v.g0)]) };
       const canted = (drawn && drawn.cant && real(drawn.cant)) || null;
       if (canted && line.cants.length) {
-        if (canted.length !== line.cants.length) find('L07', 0, { part: 'cant', count: canted.length, of: line.cants.length });
-        else line.cants.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
+        const mine = real(line.cants); if (canted.length !== mine.length) find('L07', 0, { part: 'cant', count: canted.length, of: mine.length });
+        else mine.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
           const s = canted[i]; const lean = a.gauge ? Math.asin(Math.max(-1, Math.min(1, (c.right0 - c.left0) / a.gauge))) : null;
           // A segment whose up lies along the sleeper is no cant of that size: it is said by itself.
           if (Math.abs(s.lean) > Math.PI / 4) { find('L07', c.from, { part: 'cant', aside: s.lean }); return; }

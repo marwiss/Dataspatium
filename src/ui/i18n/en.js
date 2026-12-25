@@ -35323,7 +35323,7 @@
     'linefit.role.name': 'The point\'s name',
     'linefit.role.name.tip': 'The name or number the point goes by in the answer. Can be left out.',
     'linefit.accuracy': 'Accuracy of the points (mm)',
-    'linefit.accuracy.tip': 'How far to the side of the line a point normally lies. Empty, it is reckoned from the points. A larger value gives fewer elements, a smaller one more.',
+    'linefit.accuracy.tip': 'How far to the side of the line a point normally lies. Empty, it is reckoned from the points. A larger value gives fewer elements, a smaller one more. Give the accuracy of the instrument when the line is surveyed: neighbouring points often share the same error, and the accuracy is then estimated too good and the line gets too many elements.',
     'linefit.transitions': 'Look for clothoids',
     'linefit.transitions.tip': 'Tries a clothoid between straight lines and arcs. Without it the line is straight lines and arcs alone.',
     'linefit.run': 'Work out the line',

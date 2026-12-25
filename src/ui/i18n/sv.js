@@ -35345,7 +35345,7 @@
     'linefit.role.name': 'Punktens namn',
     'linefit.role.name.tip': 'Namnet eller numret som punkten kallas i svaret. Kan utelämnas.',
     'linefit.accuracy': 'Punkternas noggrannhet (mm)',
-    'linefit.accuracy.tip': 'Så långt från linjen en punkt normalt ligger åt sidan. Tomt räknas den ur punkterna. Ett större värde ger färre element, ett mindre ger fler.',
+    'linefit.accuracy.tip': 'Så långt från linjen en punkt normalt ligger åt sidan. Tomt räknas den ur punkterna. Ett större värde ger färre element, ett mindre ger fler. Ange instrumentets noggrannhet när linjen är inmätt: grannpunkter har ofta samma fel, och då uppskattas noggrannheten för bra och linjen får för många element.',
     'linefit.transitions': 'Sök klotoider',
     'linefit.transitions.tip': 'Prövar en klotoid mellan raka linjer och bågar. Utan den består linjen bara av raka linjer och bågar.',
     'linefit.run': 'Räkna fram linjen',
