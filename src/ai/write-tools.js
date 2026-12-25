@@ -119,7 +119,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'fill_wall_opening', 'create_spaces', 'split_space', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'split_slab', 'create_footings', 'create_assembly', 'array_elements', 'array_along', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building', 'create_drawing', 'create_phase', 'create_site', 'create_grid', 'create_dimension', 'create_line', 'create_annotation', 'create_surface_feature', 'create_pavement', 'create_surface_layer', 'split_along', 'create_spatial', 'create_group', 'create_port', 'create_geographic_element', 'create_elements', ...writePlanning.CREATES, ...writeRuns.CREATES, ...writeLines.CREATES, ...writeAnalysis.CREATES, 'add_classification'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'fill_wall_opening', 'create_spaces', 'split_space', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type', 'split_wall', 'split_slab', 'create_footings', 'create_assembly', 'array_elements', 'array_along', 'create_coverings', 'create_slab_opening', 'define_type_from_element', 'create_type', 'create_separation_line', 'create_terrain', 'create_building', 'create_existing_building', 'create_property_line', 'copy_building', 'create_drawing', 'create_phase', 'create_site', 'create_grid', 'create_dimension', 'create_line', 'create_annotation', 'create_surface_feature', 'create_pavement', 'create_surface_layer', 'split_along', 'create_spatial', 'create_group', 'create_port', 'create_geographic_element', 'create_elements', ...writePlanning.CREATES, ...writeRuns.CREATES, ...writeLines.CREATES, ...writeAnalysis.CREATES, 'add_classification'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     /**
      * create_coverings' predefined types: FLOORING and CEILING cover spaces, CLADDING covers walls (catalogue 1.28.0), and INSULATION
@@ -130,7 +130,7 @@
     /** The steps whose refs name walls (create_coverings' and define_type_from_element's checks of a ref). */
     const WALL_STEPS = ['create_wall', 'split_wall'];
     /** The steps whose refs name types, from which define_type_from_element makes none. */
-    const TYPE_STEPS = ['define_type', 'append_type', 'lift_type', 'define_type_from_element'];
+    const TYPE_STEPS = ['define_type', 'append_type', 'lift_type', 'define_type_from_element', 'create_type'];
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
@@ -1153,7 +1153,8 @@
       const cls = given(a.ifc_class) ? String(a.ifc_class).trim() : '';
       if (!cls) throw new Error('ifc_class is required: the class the elements become, such as IfcDoor');
       if (cls.length > TEXT || !IFC_CLASS.test(cls)) throw new Error('ifc_class is an IFC class as IFC spells it, such as IfcDoor or IfcMember');
-      if (NOT_ELEMENTS.test(cls)) throw new Error('ifc_class must be a building element\'s class (IfcElement), never a type, an opening or another feature, nor a site, building, storey or space; a type changes its class with the elements it types');
+      // Since catalogue 1.119.0 a type may be given a class too, named as the element's or its own.
+      if (NOT_ELEMENTS.test(cls.replace(/Type$/, ''))) throw new Error('ifc_class must be a building element\'s class (IfcElement) or its type\'s, never an opening or another feature, nor a site, building, storey or space; a type changes its class with the elements it types');
       const op = { tool: 'change_class', ids: idList(cs, a.ids), ifc_class: cls, predefined_type: null };
       if (given(a.predefined_type)) {
         const predefined = String(a.predefined_type).trim().toUpperCase();
@@ -1479,7 +1480,34 @@
       if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the occurrence that its type becomes like');
       const id = idOrRef(cs, a.id, 'id'); const tool = madeBy(cs, id);
       if (tool && TYPE_STEPS.includes(tool)) throw new Error(`${id} is a type: name one of its occurrences`);
-      return { tool: 'update_type_from_element', id };
+      const op = { tool: 'update_type_from_element', id }; if (given(a.type)) op.type = idOrRef(cs, a.type, 'type');
+      return op;
+    }
+    /**
+     * create_type (catalogue 1.119.0): a type with a name and a class alone, before it has a form; ifc_class an element's or a type's class, null
+     * when it is not known, predefined_type and object_type as change_class has them. The core checks the class and that the name is free.
+     * @param {any} a
+     */
+    function createTypeOp(a) {
+      const op = { tool: 'create_type', name: text(a, 'name', { required: true }) }; const cls = given(a.ifc_class) ? String(a.ifc_class).trim() : '';
+      if (cls && (cls.length > TEXT || !IFC_CLASS.test(cls))) throw new Error('ifc_class is an IFC class as IFC spells it, such as IfcDoor or IfcSignType, or null');
+      if (cls) op.ifc_class = cls;
+      if (given(a.predefined_type)) op.predefined_type = text(a, 'predefined_type').trim().toUpperCase();
+      for (const key of ['object_type', 'description']) if (given(a[key])) op[key] = text(a, key);
+      if (op.object_type && op.predefined_type && op.predefined_type !== 'USERDEFINED') throw new Error('object_type names a user-defined type: it goes with predefined_type USERDEFINED or null');
+      return op;
+    }
+    /**
+     * move_origin (catalogue 1.119.0): id a type, or an element whose shape or parts are its own; point the new origin and x_axis and z_axis the
+     * new axes, in the coordinates it has now, at least one of them. The core refuses what must keep its origin. @param {{ops: any[], refs: number}} cs @param {any} a
+     */
+    function moveOriginOp(cs, a) {
+      if (!given(a.id)) throw new Error('id is required: the ref, GlobalId or id of the type or the element whose origin is moved');
+      const op = { tool: 'move_origin', id: idOrRef(cs, a.id, 'id') };
+      for (const key of ['point', 'x_axis', 'z_axis']) if (given(a[key])) op[key] = vector3(a[key], key);
+      for (const key of ['x_axis', 'z_axis']) if (op[key] && !op[key].some((/** @type {number} */ v) => v !== 0)) throw new Error(`${key} must point somewhere`);
+      if (!op.point && !op.x_axis && !op.z_axis) throw new Error('give point, x_axis or z_axis');
+      return op;
     }
     /**
      * define_type_from_element (catalogue 1.29.0): id an element's id, GlobalId or ref, name a text or null (the element's). A ref of
@@ -3052,6 +3080,8 @@
         case 'create_slab_opening': return slabOpeningOp(cs, a);
         case 'define_type_from_element': return typeFromElementOp(cs, a);
         case 'update_type_from_element': return typeFollowOp(cs, a);
+        case 'create_type': return createTypeOp(a);
+        case 'move_origin': return moveOriginOp(cs, a);
         case 'create_separation_line': return separationLineOp(a);
         case 'create_terrain': return terrainOp(a);
         case 'cut_terrain': return cutTerrainOp(cs, a);
@@ -4087,7 +4117,9 @@
             ? t('ai.change.create_slab_opening.recess.' + (op.side === 'bottom' ? 'bottom' : 'top'), Object.assign(args, { depth: fmt(op.depth) }))
             : t('ai.change.create_slab_opening', args);
         }
-        case 'update_type_from_element': return t('ai.change.update_type_from_element', { id: fmt(op.id) });
+        case 'update_type_from_element': return op.type ? t('ai.change.update_type_from_element.form', { id: fmt(op.id), type: fmt(op.type) }) : t('ai.change.update_type_from_element', { id: fmt(op.id) });
+        case 'create_type': return t('ai.change.create_type', { ref: op.ref || '', name: op.name, cls: op.ifc_class ? ifcSaid.cls(String(op.ifc_class).replace(/Type$/, ''), op.predefined_type) : t('ai.change.create_type.unknown') });
+        case 'move_origin': return t('ai.change.move_origin', { id: fmt(op.id) }) + (op.point ? t('ai.change.move_origin.point', { x: fmt(op.point[0]), y: fmt(op.point[1]), z: fmt(op.point[2]) }) : '') + (op.x_axis || op.z_axis ? t('ai.change.move_origin.turned') : '');
         case 'define_type_from_element': return t('ai.change.define_type_from_element', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', id: fmt(op.id) });
         case 'create_separation_line': return t('ai.change.create_separation_line', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.lowest'),
           x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });

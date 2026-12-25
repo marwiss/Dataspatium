@@ -597,7 +597,8 @@
 
       /**
        * What making a type of parts like one of its occurrences would do (P-2636; the wheel's `_ifc_type_follow_file`): the core's facts, or
-       * {refused, step?}. Read-only. @param {any} bytes the model as `give` takes it @param {{id: number|string, steps: any[]}} given @returns {Promise<any>}
+       * {refused, step?}; with ask 'origin' what moving its origin would do (P-2707). Read-only. @param {any} bytes the model as `give` takes it
+       * @param {{id: number|string, steps: any[], type?: number|string|null, ask?: string, share?: number[], x_axis?: number[]|null}} given @returns {Promise<any>}
        */
       async runIfcTypeFollow(bytes, given) {
         return this.ifcJob(async () => {

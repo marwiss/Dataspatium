@@ -6865,9 +6865,23 @@ def _ifc_rule_measures_file(in_file, out_file):
     return text
 
 
+def _ifc_origin_facts(cs, given):
+    """What move_origin would do (the core's origin_facts, catalogue 1.119.0) with the origin put at a place in the box of what is drawn: given
+    `share` is how far along each side of the box it lies, 0 to 1, and x_axis the new X, or None. The facts with the `point` in metres."""
+    facts = cs.origin_facts(given["id"])
+    if facts.get("refused"):
+        return facts
+    if not facts.get("box"):
+        return dict(facts, refused="the size of what is drawn cannot be read, so no place in it can be given")
+    low, high = facts["box"]
+    point = [round(a + (b - a) * float(k), 6) + 0.0 for a, b, k in zip(low, high, given["share"])]
+    return dict(cs.origin_facts(given["id"], point, given.get("x_axis")), point=point)
+
+
 def _ifc_type_follow_file(in_file, given_json, out_file):
     """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
-    {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
+    {id: the occurrence, type: a type without a form that is to get its form, or none, steps: the change set's steps before it}, which are
+    carried out on a copy in memory first; with ask "origin" what move_origin would do (_ifc_origin_facts). Gives the facts, or
     {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
     from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
     given = json.loads(given_json)
@@ -6881,7 +6895,10 @@ def _ifc_type_follow_file(in_file, given_json, out_file):
             out = {"refused": str(exc), "step": True}
     if out is None:
         try:
-            out = cs.type_update_facts(given["id"])
+            if given.get("ask") == "origin":
+                out = _ifc_origin_facts(cs, given)
+            else:
+                out = cs.type_update_facts(given["id"], given["type"]) if given.get("type") else cs.type_update_facts(given["id"])
         except ModelOpsError as exc:
             out = {"refused": str(exc)}
     text = json.dumps(out, ensure_ascii=False, default=str)
