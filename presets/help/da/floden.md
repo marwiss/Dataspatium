@@ -30,12 +30,12 @@ Et flow kan vælge vej efter det, tidligere trin gav. Giv et trin et *Navn på s
 kommandoer, som AI'en i appen også bruger, med argumenterne som JSON. Hedder trinnet `antal` og kører `run_sql` med
 `{"dataset": "Befolkning", "sql": "select count(*) from data"}`, er antallet `antal.rows[0][0]`.
 
-Kommandoerne, der kun læser, er `list_datasets`, `describe_dataset`, `read_rows`, `column_stats`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. Dem, der ændrer noget eller laver filer, er `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `list_to_dataset`, `render_chart`, `dashboard_html`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` kører kun én
+Kommandoerne, der kun læser, er `list_datasets`, `describe_dataset`, `read_rows`, `summarize_column`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. Dem, der ændrer noget eller laver filer, er `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `run_list`, `render_chart`, `render_dashboard`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` kører kun én
 sætning, der læser.
 
-Flere kommandoer (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` og `make_document` laver diagrammer, kort og
-dokumenter fra bunden (dokumentet bliver en fil, der hentes som de andre); `list_cde_sources`, `cde_projects`, `cde_topics` og `cde_files`
-læser fra en OpenCDE-kilde, der er logget ind under Hent, og `cde_create_topic`, `cde_comment` og `cde_fetch_file` skriver sager og
+Flere kommandoer (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` og `generate_document` laver diagrammer, kort og
+dokumenter fra bunden (dokumentet bliver en fil, der hentes som de andre); `cde_list_sources`, `cde_list_projects`, `cde_list_topics` og `cde_list_files`
+læser fra en OpenCDE-kilde, der er logget ind under Hent, og `cde_create_topic`, `cde_add_comment` og `cde_fetch_file` skriver sager og
 kommentarer og henter filer efter godkendelse. Grafer redigeres med `apply_operation` og handlingerne `graph_add_node`, `graph_set_node`,
 `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` og `graph_merge_nodes`.
 

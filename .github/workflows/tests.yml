@@ -106,6 +106,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/model_ops.py --check
           if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_ways.py --check
+          if ($LASTEXITCODE) { exit 1 }
           python -I tools/take_pictures.py --check
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/check_webkit.py --check

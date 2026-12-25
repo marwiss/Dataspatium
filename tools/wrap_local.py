@@ -64,7 +64,7 @@ LOCAL_GZIP_GLOBS = [
 # A guide lies in presets/help/<lang>/; the licences and the security, which the repository shows too, in docs/<lang>/.
 HELP_DOCS = [
     "kom-igang", "testa", "ifc-klasser", "fraga-modellen", "ofullstandigt-underlag", "anvandarguide", "lagen", "soka", "bearbeta", "visualisera", "anteckningsbok", "regex",
-    "format", "api-konfiguration", "kallor", "snabbstart", "r-guide", "python", "dokument", "kartor", "raster", "planer", "grafer", "cad-bim", "modelloperationer", "floden", "statistik", "insamling", "dokumentmallar", "dela", "mobil", "faq", "licenser", "sakerhet",
+    "format", "api-konfiguration", "kallor", "snabbstart", "r-guide", "python", "dokument", "kartor", "raster", "planer", "grafer", "cad-bim", "modelloperationer", "kommandon", "floden", "statistik", "insamling", "dokumentmallar", "dela", "mobil", "faq", "licenser", "sakerhet",
 ]
 HELP_LANGS = ["sv", "da", "de", "nb", "nn", "fi", "is", "en"]
 # The languages that must have every document; the others fall back to English, then Swedish (ui/help).

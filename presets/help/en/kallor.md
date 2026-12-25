@@ -194,8 +194,8 @@ you have approved it or five minutes have passed.
 browser.
 
 An AI program on the computer can model in a building model (IFC) the same way, with the same operations as the AI panel and Python
-in the app ([Model operations](modelloperationer.md)): `model_operations` lists the operations and read tools and gives each one's
-parameters, `query_model` reads the model (the overview, the storeys, the elements, the site's rules, the check against the detailed
+in the app ([Model operations](modelloperationer.md)): `list_operations` with `group` `model` lists the operations and read tools, `describe_operation` gives each
+one's parameters, `query_model` reads the model (the overview, the storeys, the elements, the site's rules, the check against the detailed
 plan and the rules), `check_model_changes` tries steps without changing anything, and `change_model` applies them as one change set.
 You see the steps in the dialog and approve them; the app tries them on a copy first and applies them only when the schema check
 finds no errors, as a recipe step you can undo, with the same GlobalIds as in the trial. None of it reaches the network: the read

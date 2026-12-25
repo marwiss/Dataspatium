@@ -1,0 +1,687 @@
+{
+ "form": "dataspatium-shared-commands/1",
+ "version": "1.0.0",
+ "about": "The commands that the app (Dataspatium) and the server (Dataregium) both have, with the same name, arguments and answer (B-402, F824 a). `parameters` are common to both; `where` says how each names the model and is added to them, or stands in place of an argument with `where_of`. The server may answer with a job instead of the answer; the job's result then has the form in `returns`. Dataspatium's repository owns the file; Dataregium copies it unchanged and tries itself against it.",
+ "job": {
+  "type": "object",
+  "properties": {
+   "job": {
+    "type": "string"
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "queued",
+     "running",
+     "done",
+     "failed"
+    ]
+   }
+  },
+  "required": [
+   "job",
+   "state"
+  ],
+  "additionalProperties": false
+ },
+ "commands": [
+  {
+   "name": "check_ids",
+   "writes": false,
+   "summary": {
+    "sv": "Prövar en modell mot en IDS.",
+    "en": "Tries a model against an IDS."
+   },
+   "description": "Tries an IFC model against the requirements of an IDS file (buildingSMART) and answers, per specification and requirement, which elements fail and why. It changes nothing and approves nothing.",
+   "where": {
+    "app": {
+     "type": "object",
+     "properties": {
+      "dataset": {
+       "type": "string",
+       "description": "the model: dataset id or exact name"
+      }
+     },
+     "required": [
+      "dataset"
+     ],
+     "additionalProperties": false
+    },
+    "server": {
+     "type": "object",
+     "properties": {
+      "project_id": {
+       "type": "string",
+       "description": "the project"
+      },
+      "document_id": {
+       "type": "string",
+       "description": "the model file"
+      },
+      "version_index": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "its version, null for the latest"
+      }
+     },
+     "required": [
+      "project_id",
+      "document_id",
+      "version_index"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ids": {
+      "type": "string",
+      "description": "the IDS: in the app a dataset id or name, on the server a document id"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "at most this many findings in the answer, null for 200",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "ids",
+     "limit"
+    ],
+    "additionalProperties": false
+   },
+   "returns": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail"
+      ]
+     },
+     "specifications": {
+      "type": "integer"
+     },
+     "failed": {
+      "type": "integer",
+      "description": "specifications that fail"
+     },
+     "results": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "specification": {
+         "type": "string"
+        },
+        "requirement": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "pass",
+          "fail"
+         ]
+        },
+        "guid": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "ifc_class": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "reason": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "specification",
+        "requirement",
+        "status",
+        "guid",
+        "ifc_class",
+        "reason"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "title",
+     "status",
+     "specifications",
+     "failed",
+     "results",
+     "truncated"
+    ],
+    "additionalProperties": false
+   },
+   "example": {
+    "ids": "Leveranskrav",
+    "limit": 100
+   }
+  },
+  {
+   "name": "check_schema",
+   "writes": false,
+   "summary": {
+    "sv": "Prövar en modell mot IFC-schemat.",
+    "en": "Tries a model against the IFC schema."
+   },
+   "description": "Tries an IFC model against its schema: the attributes' types, what must be given and the relationships, and with express_rules also the schema's own rules (slower). It changes nothing and approves nothing.",
+   "where": {
+    "app": {
+     "type": "object",
+     "properties": {
+      "dataset": {
+       "type": "string",
+       "description": "the model: dataset id or exact name"
+      }
+     },
+     "required": [
+      "dataset"
+     ],
+     "additionalProperties": false
+    },
+    "server": {
+     "type": "object",
+     "properties": {
+      "project_id": {
+       "type": "string",
+       "description": "the project"
+      },
+      "document_id": {
+       "type": "string",
+       "description": "the model file"
+      },
+      "version_index": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "its version, null for the latest"
+      }
+     },
+     "required": [
+      "project_id",
+      "document_id",
+      "version_index"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "express_rules": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "also the schema's EXPRESS rules, null for no"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "at most this many findings in the answer, null for 200",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "express_rules",
+     "limit"
+    ],
+    "additionalProperties": false
+   },
+   "returns": {
+    "type": "object",
+    "properties": {
+     "errors": {
+      "type": "integer"
+     },
+     "warnings": {
+      "type": "integer"
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "level": {
+         "type": "string",
+         "enum": [
+          "error",
+          "warning"
+         ]
+        },
+        "category": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "rule": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "ifc_class": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "id": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "guid": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "attribute": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "message": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "level",
+        "category",
+        "rule",
+        "ifc_class",
+        "id",
+        "guid",
+        "attribute",
+        "message"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "errors",
+     "warnings",
+     "findings",
+     "truncated"
+    ],
+    "additionalProperties": false
+   },
+   "example": {
+    "express_rules": false
+   }
+  },
+  {
+   "name": "find_clashes",
+   "writes": false,
+   "summary": {
+    "sv": "Söker krockar mellan element i en eller två modeller.",
+    "en": "Finds clashes between elements in one or two models."
+   },
+   "description": "Finds where elements of set a meet elements of set b, within a model or between two: mode intersection for elements that go into each other, clearance for elements closer than the clearance. Lengths are metres. It changes nothing and approves nothing.",
+   "where": {
+    "app": {
+     "type": "object",
+     "properties": {},
+     "required": [],
+     "additionalProperties": false
+    },
+    "server": {
+     "type": "object",
+     "properties": {
+      "project_id": {
+       "type": "string",
+       "description": "the project"
+      }
+     },
+     "required": [
+      "project_id"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "where_of": {
+    "a": {
+     "app": {
+      "type": "object",
+      "properties": {
+       "dataset": {
+        "type": "string",
+        "description": "the model: dataset id or exact name"
+       },
+       "types": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "IFC classes, null for every element",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "dataset",
+       "types"
+      ],
+      "additionalProperties": false
+     },
+     "server": {
+      "type": "object",
+      "properties": {
+       "document_id": {
+        "type": "string",
+        "description": "the model file"
+       },
+       "version_index": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "its version, null for the latest"
+       },
+       "types": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "IFC classes, null for every element",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "document_id",
+       "version_index",
+       "types"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "b": {
+     "app": {
+      "type": "object",
+      "properties": {
+       "dataset": {
+        "type": "string",
+        "description": "the model: dataset id or exact name"
+       },
+       "types": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "IFC classes, null for every element",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "dataset",
+       "types"
+      ],
+      "additionalProperties": false
+     },
+     "server": {
+      "type": "object",
+      "properties": {
+       "document_id": {
+        "type": "string",
+        "description": "the model file"
+       },
+       "version_index": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "its version, null for the latest"
+       },
+       "types": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "IFC classes, null for every element",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "document_id",
+       "version_index",
+       "types"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "object",
+      "description": "the first set"
+     },
+     "b": {
+      "type": "object",
+      "description": "the second set"
+     },
+     "mode": {
+      "type": "string",
+      "description": "what counts as a clash",
+      "enum": [
+       "intersection",
+       "clearance"
+      ]
+     },
+     "tolerance": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "how deep elements may go into each other, null for the program's own (app 0.002, server 0.001)",
+      "minimum": 0
+     },
+     "clearance": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the distance asked for in mode clearance, null for 0.05",
+      "minimum": 0
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "at most this many findings in the answer, null for 200",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "mode",
+     "tolerance",
+     "clearance",
+     "limit"
+    ],
+    "additionalProperties": false
+   },
+   "returns": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "set_a": {
+      "type": "integer"
+     },
+     "set_b": {
+      "type": "integer"
+     },
+     "clashes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "a": {
+         "type": "object",
+         "properties": {
+          "guid": {
+           "type": "string"
+          },
+          "ifc_class": {
+           "type": "string"
+          },
+          "name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "guid",
+          "ifc_class",
+          "name"
+         ],
+         "additionalProperties": false
+        },
+        "b": {
+         "type": "object",
+         "properties": {
+          "guid": {
+           "type": "string"
+          },
+          "ifc_class": {
+           "type": "string"
+          },
+          "name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "guid",
+          "ifc_class",
+          "name"
+         ],
+         "additionalProperties": false
+        },
+        "kind": {
+         "type": "string"
+        },
+        "depth": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "distance": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "point": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "number"
+         }
+        }
+       },
+       "required": [
+        "a",
+        "b",
+        "kind",
+        "depth",
+        "distance",
+        "point"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "count",
+     "set_a",
+     "set_b",
+     "clashes",
+     "truncated"
+    ],
+    "additionalProperties": false
+   },
+   "example": {
+    "a": {
+     "types": [
+      "IfcWall"
+     ]
+    },
+    "b": {
+     "types": [
+      "IfcDuctSegment"
+     ]
+    },
+    "mode": "intersection"
+   }
+  }
+ ]
+}

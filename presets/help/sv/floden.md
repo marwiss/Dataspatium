@@ -30,16 +30,12 @@ Ett flöde kan välja väg efter vad tidigare steg gav. Ge ett steg ett *Namn p�
 som AI:n i appen också använder, med argumenten som JSON. Heter steget `antal` och kör `run_sql` med
 `{"dataset": "Befolkning", "sql": "select count(*) from data"}`, så är antalet `antal.rows[0][0]`.
 
-Kommandona som bara läser är `list_datasets`, `describe_dataset`, `read_rows`, `column_stats`, `run_sql`, `list_operations`, `describe_operation`, `list_items`, `list_files`. De som ändrar eller gör filer är `apply_operation`, `undo`, `refresh_dataset`, `replay_recipe`, `run_script`, `list_to_dataset`, `render_chart`, `dashboard_html`, `generate_document`, `export_dataset`, `run_flow`, `run_r`, `run_python`. `run_sql` kör bara en sats som läser.
-
-Fler kommandon (F42 b): `create_chart`, `create_map`, `add_map_layer`, `create_document` och `make_document` gör diagram, kartor och
-dokument från grunden (dokumentet blir en fil som hämtas som andra); `list_cde_sources`, `cde_projects`, `cde_topics` och `cde_files` läser
-från en OpenCDE-källa som är inloggad under Inhämta, och `cde_create_topic`, `cde_comment` och `cde_fetch_file` skriver ärenden,
-kommentarer och hämtar filer. Det som `cde_create_topic` och `cde_comment` skriver går först genom
+Alla kommandon, med argument, svar och exempel, står i [Kommandon](kommandon.md), som skrivs ur appens register. `run_sql` kör bara en sats som läser. Det som ett kommando gör till en fil hämtas som andra filer, och kommandona som börjar med `cde_` går mot en OpenCDE-källa som är inloggad under Inhämta.
+Det som `cde_create_topic` och `cde_add_comment` skriver går först genom
 [granskningen före delning](dela.md#granskning-före-delning): finns där e-postadresser, telefonnummer eller identitetsnummer frågar appen om
 de ska maskeras, också i ett flöde som du kör för hand, och Avbryt skickar inget. Grafer redigeras med `apply_operation` och åtgärderna `graph_add_node`,
 `graph_set_node`, `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` och `graph_merge_nodes`.
-Byggnadsmodeller läses med `model_operations`, `query_model` och `check_model_changes` och ändras med `change_model`, med
+Byggnadsmodeller läses med `list_operations`, `query_model` och `check_model_changes` och ändras med `change_model`, med
 modelleringens operationer (se [Styra appen utifrån](kallor.md#styra-appen-utifrån)); ett flöde vid start ändrar aldrig en modell.
 
 | Steg | Så fungerar det |

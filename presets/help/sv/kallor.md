@@ -191,8 +191,8 @@ godkänt eller det gått fem minuter.
 `python tools/check_bridge.py` prövar kön, kommandoraden och MCP utan webbläsare.
 
 Ett AI-program på datorn kan på samma sätt modellera i en byggnadsmodell (IFC) med samma operationer som AI-panelen och Python i
-appen ([Modelloperationer](modelloperationer.md)): `model_operations` listar operationerna och läsverktygen och ger var och ens
-parametrar, `query_model` läser modellen (översikten, våningarna, elementen, platsens regler, prövningen mot detaljplanen och
+appen ([Modelloperationer](modelloperationer.md)): `list_operations` med `group` `model` listar operationerna och läsverktygen, `describe_operation` ger var
+och ens parametrar, `query_model` läser modellen (översikten, våningarna, elementen, platsens regler, prövningen mot detaljplanen och
 reglerna), `check_model_changes` prövar steg utan att ändra något och `change_model` lägger in dem som ett ändringsset. Du ser stegen
 i dialogen och godkänner dem; appen prövar dem först på en kopia och lägger bara in dem när schemakontrollen inte hittar några fel,
 som ett steg i receptet som du kan ångra, med samma GlobalId som i prövningen. Inget av det når nätet: läsverktygen som frågar en
