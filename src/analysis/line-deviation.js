@@ -67,8 +67,8 @@
     const detailOf = (s) => (s.n ? D.t('linedev.found', { mean: signed(s.mean), worst: signed(s.worst), share: said(s.ok / s.n * 100), n: said(s.n) }) : D.t('linedev.found.none'));
     /** Every section as a row, deviations in millimetres. @param {any} r @returns {{columns: any[], rows: any[][]}} */
     function tableOf(r) {
-      const col = (/** @type {string} */ key, type = 'REAL') => ({ name: D.t('linedev.col.' + key), type }); const mm = (/** @type {any} */ v) => (v === null ? null : Math.round(v * 10000) / 10); const m = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
-      return { columns: [col('from'), col('to'), col('d'), col('state', 'TEXT'), col('n', 'INTEGER'), col('mean'), col('worst'), col('share')], rows: r.sections.map((s) => [m(s.first), m(s.last), m(s.from), D.t('linedev.state.' + s.state), s.n, mm(s.mean), mm(s.worst), s.n ? Math.round(s.ok / s.n * 1000) / 10 : null]) };
+      const col = (/** @type {string} */ key, type = 'number') => ({ name: D.t('linedev.col.' + key), type }); const mm = (/** @type {any} */ v) => (v === null ? null : Math.round(v * 10000) / 10); const m = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
+      return { columns: [col('from'), col('to'), col('d'), col('state', 'text'), col('n', 'integer'), col('mean'), col('worst'), col('share')], rows: r.sections.map((s) => [m(s.first), m(s.last), m(s.from), D.t('linedev.state.' + s.state), s.n, mm(s.mean), mm(s.worst), s.n ? Math.round(s.ok / s.n * 1000) / 10 : null]) };
     }
     return { CHECKS, DEFAULTS, OF, FEW, SHARE, offered, sourcesOf, isTable, sampled, matrixOf, run, resultOf, placeText, detailOf, signed, tableOf };
   });

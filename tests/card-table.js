@@ -23,7 +23,7 @@
       const full = await datasets.get(made.id); const values = await datasets.query(made.id);
       assert.deepEqual([offered, full.source, values.length, full.columns.length], [`${ds.name}: ${o.title}`, o.beside ? { kind: 'derived', beside: true } : { kind: 'derived', from: ds.id }, o.rows, o.columns], o.name);
       assert.ok(full.description && !/undefined|NaN|\{|[a-z]+\.[a-z]+\.[a-z]+/.test(full.description) && (!o.about || full.description.includes(o.about)), full.description);
-      for (const [i, c] of full.columns.entries()) for (const x of values) assert.ok(x[i] === null || typeof x[i] === (/^text$/i.test(c.type) ? 'string' : 'number'), `${o.name}: ${c.name} is ${c.type}, not ${typeof x[i]}`);
+      for (const [i, c] of full.columns.entries()) for (const x of values) assert.ok(x[i] === null || typeof x[i] === (c.type === 'text' ? 'string' : 'number'), `${o.name}: ${c.name} is ${c.type}, not ${typeof x[i]}`);
       return Object.assign({}, full, { values });
     }
     return { save };
