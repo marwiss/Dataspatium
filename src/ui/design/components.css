@@ -148,6 +148,9 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; 
 .dm-toast[data-kind="error"] { border-left-color: var(--dm-error); }
 .dm-toast .dm-toast-text { flex: 1 1 auto; }
 /* No place was free: each message is one line, whole under the pointer and the focus. */
+/* A receipt that stands over buttons while it is read: a press goes to the button. */
+.dm-toasts[data-over], .dm-toasts[data-over] [data-passing] { pointer-events: none; }
+.dm-toasts[data-over] .dm-toast:not([data-passing]) { pointer-events: auto; }
 .dm-toasts[data-folded]:not(:hover, :focus-within) .dm-toast { align-items: center; padding-block: var(--dm-s-1); }
 .dm-toasts[data-folded]:not(:hover, :focus-within) .dm-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

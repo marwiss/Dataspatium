@@ -237,6 +237,31 @@
       return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id, name: String(x.name || x.title || x.id) }))))).flat();
     }
 
+    /**
+     * What a file may change for those after it beside `kept`: the datasets, with those in the trash, and the settings, in the browser's storage, in the app's own and on the page
+     * (language and look). Told by their names, never by what they hold: a setting can be a secret.
+     * @returns {Promise<{datasets: Map<string, string>, settings: Map<string, string>}>}
+     */
+    async function around() {
+      const datasets = new Map(); const settings = new Map(); const html = document.documentElement;
+      for (const [k, v] of Object.entries(localStorage)) settings.set(k, v);
+      for (const a of ['lang', 'data-theme']) settings.set('page ' + a, String(html.getAttribute(a)));
+      if (D.has && D.has('platform/storage/idb')) {
+        const d = await D.require('platform/storage/idb').open();
+        for (const x of await d.datasets.toArray()) datasets.set(x.id, x.name + (x.trashed ? ' (in the trash)' : ''));
+        for (const x of await d.settings.toArray()) settings.set('app ' + x.key, JSON.stringify(x));
+      }
+      return { datasets, settings };
+    }
+    /** Settings that change nothing for the files after: fetched components, the version and the time of the last copy, and what is kept about one dataset. */
+    const OWN = /^app (component:|app\.lastVersion$|backup\.lastAt$|.*ds_[a-z0-9]+)/;
+    /** What differs between two of them, in words. @param {Awaited<ReturnType<typeof around>>} was @param {Awaited<ReturnType<typeof around>>} now */
+    function differs(was, now) {
+      const { datasets: a, settings: b } = was; const { datasets, settings } = now;
+      return { datasets: [...datasets].filter(([id]) => !a.has(id)).map(([, name]) => `"${name}"`).concat([...a].filter(([id]) => !datasets.has(id)).map(([, name]) => `"${name}" is GONE, which was there before`)),
+        settings: [...settings].filter(([k, v]) => !OWN.test(k) && b.get(k) !== v).map(([k]) => k + (b.has(k) ? ' (changed)' : '')).concat([...b.keys()].filter((k) => !OWN.test(k) && !settings.has(k)).map((k) => k + ' (gone)')) };
+    }
+
     /** Takes away what has come since `before` was read with `kept`, for a walk that cannot know all it makes; what was there stays. @param {Awaited<ReturnType<typeof kept>>} before */
     async function takeAway(before) {
       const had = new Set(before.map((x) => x.k + x.id));
@@ -272,7 +297,7 @@
       const canvases = params.get('lines') ? watchCanvases(report) : null; if (canvases) canvases.look('(start)');
       const refusals = params.get('canvas') ? countRefusals() : null; if (refusals) report(params.get('canvas') === 'software' ? 'canvas | THE SOFTWARE CANVAS is used in this run: the graphics card gives none on this machine, also to a page without the app; a test that is refused one all the same is not run' : 'canvas | is unavailable on this machine, also to a page without the app: the tests that need one are not run');
       // Told after each file, never taken away here: the page can be opened in a person's own browser, whose charts and notebooks are there too.
-      const there = async () => kept().catch(() => /** @type {Awaited<ReturnType<typeof kept>>} */ ([])); let known = new Set((await there()).map((x) => x.k + x.id));
+      const there = async () => kept().catch(() => /** @type {Awaited<ReturnType<typeof kept>>} */ ([])); let known = new Set((await there()).map((x) => x.k + x.id)); let state = await around().catch(() => null);
       for (const t of chosen.tests) {
         current = t.name;
         if (!at || at.file !== t.file) at = { test: '', file: t.file, left: order.slice(order.indexOf(t.file) + 1) };
@@ -308,7 +333,9 @@
         if (!next || next.file !== t.file) for (const x of document.querySelectorAll('.dm-toasts > .dm-toast')) x.remove();
         if (canvases) canvases.look(t.file + ': ' + t.name);
         // It would show in the lists of the tests after it, in this language and with its name.
-        if (!next || next.file !== t.file) { const now = await there(); const stays = now.filter((x) => !known.has(x.k + x.id)); known = new Set(now.map((x) => x.k + x.id)); if (stays.length) report(`LEFT BEHIND | ${t.file} :: ${stays.map((x) => `${x.k} "${x.name}"`).join(', ')}`); }
+        if (!next || next.file !== t.file) { const now = await there(); const stays = now.filter((x) => !known.has(x.k + x.id)); known = new Set(now.map((x) => x.k + x.id)); if (stays.length) report(`LEFT BEHIND | ${t.file} :: ${stays.map((x) => `${x.k} "${x.name}"`).join(', ')}`);
+          const then = state; state = await around().catch(() => null); const other = then && state ? differs(then, state) : { datasets: [], settings: [] };
+          if (other.datasets.length) report(`LEFT DATASETS | ${t.file} :: ${other.datasets.join(', ')}`); if (other.settings.length) report(`LEFT SETTINGS | ${t.file} :: ${other.settings.join(', ')}`); }
       }
       // Late errors from the last tests (a timer, a frame) still count.
       current = '(after the last test)';
@@ -340,6 +367,6 @@
       }
     }
 
-    return { test, leftOpen, kept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
+    return { test, leftOpen, differs, kept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
   });
 })();

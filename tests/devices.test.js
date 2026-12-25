@@ -157,10 +157,8 @@
   }, 60000);
 
   test('dela: a name, a server and an address typed and not saved are there after another tab', async (assert) => {
-    const named = (await p2p.identity()).name; const { toast } = D.require('ui/overlays'); const { forgetText } = D.require('ui/base'); /** @type {string[]} */ const logged = [];
+    const named = (await p2p.identity()).name;
     try { await inDela(async ({ root, open }) => {
-      // A receipt that finds no free place goes to the log, which the shell keeps from its start: said there counts as said.
-      const keeper = toast.keptBy((/** @type {string} */ text, /** @type {string} */ kind) => { logged.push(text); if (keeper) keeper(text, kind); });
       const field = (key) => waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-input')).find((x) => x.getAttribute('label') === t(key)), 5000, key);
       const type = async (key, value) => { const f = /** @type {any} */ (await field(key)); f.value = value; f.dispatchEvent(new Event('input', { bubbles: true })); };
       await open('devices'); await type('devices.name', 'Kontoret'); await type('devices.stun', 'stun:x.invalid:1');
@@ -171,10 +169,10 @@
       for (const [tab, key] of [['devices', 'devices.name'], ['receive', 'dela.receive.url']]) { await open(tab); const f = await field(key); const at = (el) => el.getBoundingClientRect().bottom; const b = f.parentElement.querySelector('dm-button button'); if (Math.abs(b.getBoundingClientRect().left - f.getBoundingClientRect().right) < 40) assert.ok(Math.abs(at(b) - at(f.querySelector('input'))) <= 2, `${key}: the button stands at the field (${at(b)}, ${at(f.querySelector('input'))})`); }
       // Saved: what is saved is shown from then on.
       await open('devices'); const f = await field('devices.name'); /** @type {HTMLElement} */ (f.parentElement.querySelector('dm-button button')).click();
-      await waitFor(async () => (await p2p.identity()).name === 'Kontoret', 5000, 'the name saved'); await waitFor(() => Array.from(document.querySelectorAll('.dm-toast'), (x) => x.textContent).concat(logged).some((x) => x.includes(t('devices.name.saved', { name: 'Kontoret' }))), 5000, 'the app says so, in a message or in the log'); await wait(60);
+      await waitFor(async () => (await p2p.identity()).name === 'Kontoret', 5000, 'the name saved'); await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).some((x) => x.textContent.includes(t('devices.name.saved', { name: 'Kontoret' }))), 5000, 'the app says so'); await wait(60);
       await p2p.setDeviceName('Lagret'); await open('receive'); await open('devices'); await waitFor(async () => (await field('devices.name')).value === 'Lagret', 5000, 'the saved name');
       await type('devices.stun', ''); await open('receive'); await type('dela.receive.url', '');
-    }); } finally { for (const key of ['devices.name', 'devices.stun', 'dela.receive.url']) forgetText(key); await p2p.setDeviceName(named); }
+    }); } finally { for (const key of ['devices.name', 'devices.stun', 'dela.receive.url']) D.require('ui/base').forgetText(key); await p2p.setDeviceName(named); }
     return 'ok';
   }, 60000);
 
