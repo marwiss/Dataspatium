@@ -149,11 +149,15 @@
         if (slope < FLAT || slope > STEEP) return;
         const off = up[0] * a[0] + up[1] * a[1] + up[2] * a[2];
         const key = [...up.map((v) => Math.round(v * 50)), Math.round(off * 20)].join(',');
-        const p = planes.get(key) || planes.set(key, { up, off, slope, area: 0, z: [Infinity, -Infinity], points: [] }).get(key);
+        // A roof built up in parts has a face under each sheet, close below the uppermost: of parallel ones only that counts (P-2643).
+        const sheets = planes.get(key) || planes.set(key, new Map()).get(key); const way = up.map((v) => Math.round(v * 1e4)).join(',');
+        const over = sheets.get(way); if (over && off < over.off - 5e-4) return;
+        const p = over && off <= over.off + 5e-4 ? over : { up, off, slope, area: 0, z: [Infinity, -Infinity], points: [] }; sheets.set(way, p);
         p.area += len / 2;
         for (const q of tri) { p.z[0] = Math.min(p.z[0], q[2]); p.z[1] = Math.max(p.z[1], q[2]); p.points.push(view(q)); }
       });
-      const all = Array.from(planes.values()).filter((p) => p.area >= 1).sort((a, b) => b.area - a.area);
+      const joined = (/** @type {any[]} */ list) => Object.assign({}, list[0], { area: list.reduce((n, p) => n + p.area, 0), z: [Math.min(...list.map((p) => p.z[0])), Math.max(...list.map((p) => p.z[1]))], points: list.flatMap((p) => p.points) });
+      const all = Array.from(planes.values(), (sheets) => joined(Array.from(sheets.values()))).filter((p) => p.area >= 1).sort((a, b) => b.area - a.area);
       const upper = all.filter((p) => !all.some((q) => q !== p && q.up.every((v, i) => Math.abs(v - p.up[i]) < 0.03) && q.off > p.off + 0.01));
       if (!upper.length) return null;
       const ridge = Math.max(...upper.map((p) => p.z[1]));
