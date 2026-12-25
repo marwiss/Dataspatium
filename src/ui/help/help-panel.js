@@ -18,6 +18,8 @@
     const DOCS = ['kom-igang', 'anvandarguide', 'lagen', 'soka', 'bearbeta', 'visualisera', 'anteckningsbok', 'regex', 'format', 'api-konfiguration', 'kallor', 'snabbstart', 'r-guide', 'python', 'dokument', 'kartor', 'raster', 'planer', 'grafer', 'cad-bim', 'modelloperationer', 'floden', 'statistik', 'insamling', 'dokumentmallar', 'dela', 'mobil', 'faq', 'licenser', 'sakerhet'];
     /** Modes with a document of their own; the others open the chapter of docs/lagen.md that carries the mode's name. */
     const MODE_DOCS = { soka: 'soka', bearbeta: 'bearbeta', rita: 'bearbeta', visualisera: 'visualisera', dela: 'dela' };
+    /** What is drawn and changed has a document by its kind, in the modes where that is done (G767). */
+    const KIND_DOCS = /** @type {Record<string, string>} */ ({ model: 'cad-bim', plan: 'planer' });
     const REPO = 'https://github.com/marwiss/Dataspatium/blob/main/';
     /** @type {Map<string, Promise<any>>} language code -> loaded handbook */
     const cache = new Map();
@@ -353,8 +355,9 @@
       return panel;
     }
 
-    /** The chapter for a mode: the mode's own document, or the chapter of docs/lagen.md with the mode's (Swedish) name. */
-    async function openForMode(mode) {
+    /** The chapter for a mode: in Rita and Bearbeta that of the kind of dataset chosen, else the mode's own document, or the chapter of docs/lagen.md with the mode's (Swedish) name. */
+    async function openForMode(mode, kind = '') {
+      if (['rita', 'bearbeta'].includes(mode) && KIND_DOCS[kind]) return open({ doc: KIND_DOCS[kind] });
       if (MODE_DOCS[mode]) return open({ doc: MODE_DOCS[mode] });
       // Only the active language's dictionary is loaded at the start; the Swedish mode name comes on demand.
       await i18n.loadLanguage('sv');

@@ -1167,7 +1167,7 @@
       }
       /** @param {string} name @param {any} given @param {any} [was] where an opening that is moved was @returns {boolean} */
       function add(name, given, was) {
-        // In a curved wall a door or a window goes along the arc, which the core's straight move does not do (P-2562, data/arc-slide).
+        // In a curved wall a door or a window goes along the arc, as move_opening says how far, so that it is drawn there before the core has laid it (P-2562, data/arc-slide).
         const bent = queued || !/^(transform|copy|array)_elements$/.test(name) ? null : arcSlide.stepsFor(name, given, wallMover.reading);
         if (bent) { if ('error' in bent) { s.error = t('model.edit.arc.' + bent.error); render(); return false; } return addAll(bent.steps); }
         const more = rebuilding || queued ? null : rebuild.stepsFor(name, given, was); if (more) return addRebuilt(more);
@@ -4147,10 +4147,11 @@
       }
       /**
        * Status in the view bar beside the storey (P-2545): what is drawn is new, existing, to be demolished or temporary, or nothing is said of it.
-       * The button says which as long as one is chosen. An IFC2X3 file has no such property, and there it is not offered.
+       * The button says which as long as one is chosen. An IFC2X3 file has no such property, and there it is not offered; nor where the view
+       * only looks, as nothing is drawn there (G770).
        */
       function statusMenu() {
-        if (options.schema && !drawStatus.offered(options.schema() || '')) return null;
+        if ((options.looks && options.looks()) || (options.schema && !drawStatus.offered(options.schema() || ''))) return null;
         const now = drawnAs().status; const label = now ? t('model.edit.drawstatus.now', { status: t('model.edit.props.status.' + now) }) : t('model.edit.drawstatus');
         const btn = /** @type {any} */ (h('dm-menu-button', { label, icon: 'draw-status', 'icon-only': true, size: 'sm', variant: 'ghost', title: D.has('ui/bearbeta/model-keys') ? D.require('ui/bearbeta/model-keys').withKeys('drawstatus', t(now ? 'model.edit.drawstatus.now.tip' : 'model.edit.drawstatus.tip', now ? { status: t('model.edit.props.status.' + now) } : {})) : label,
           short: now ? t('model.edit.props.status.' + now) : null, pressed: now ? 'true' : null, 'data-model-tools-drawstatus': now, 'data-bar-overflow': '' }));

@@ -451,6 +451,10 @@
       view.holdStill(() => high(372)); view.map.renderSync(); assert.deepEqual(at(), stood);
       view.holdStill(() => high(400)); view.map.renderSync(); assert.deepEqual(at(), stood);
       const middle = String(view.map.getView().getCenter()); high(360); view.map.updateSize(); view.map.renderSync(); assert.equal(String(view.map.getView().getCenter()), middle);
+      // A road past the house is drawn under it, but the empty storey is fitted to the storey below (P-2612).
+      const road = { rings: [[[-900, 20], [900, 20], [900, 28], [-900, 20]]], far: true }; const reach = () => { const e = view.map.getView().calculateExtent(view.map.getSize()); return e[2] - e[0]; };
+      view.setPale({ outlines: [{ rings: [[[0, 0], [8, 0], [8, 6], [0, 0]]] }, road] }); assert.equal(view.belowShown(), 2); view.fit(); assert.ok(reach() < 200, String(reach()));
+      view.setPale({ outlines: [road] }); view.fit(); assert.ok(reach() >= 1800, String(reach())); view.setPale(null);
     } finally { view.destroy(); el.remove(); }
     return 'ok';
   }, 30000);
@@ -1648,6 +1652,7 @@
       const shown = (key) => until(() => { const el = q('[data-model-plan] .dm-model-plan-map'); return el && el._dmStorey && el._dmStorey.name === key ? el._dmStorey : null; }, 30000, 'the plan ' + key);
       const house = await shown('Plan 1');
       assert.deepEqual([inHouse, inRoad, inPart].map((x) => house.drawn().has(x)), [true, false, false]);
+      assert.ok(house.belowShown() >= 2, 'the road and its part faintly under the storey (P-2612): ' + house.belowShown());
       const menu = () => q('[data-model-tools-storey]').items();
       assert.deepEqual(menu().filter((x) => !x.separator && x.id !== 'new').map((x) => x.label), ['Plan 1', 'E4', 'Körbana']);
       menu().find((x) => x.id === roadGuid).onSelect();

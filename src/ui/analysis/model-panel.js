@@ -119,10 +119,10 @@
           options.back ? h('div', { class: 'dm-toolbar' }, ui.button({ label: t('kontrollera.checks.back'), icon: 'chevron-left', variant: 'ghost', title: t('kontrollera.checks.back.hint'), 'data-model-checks-back': '', onClick: options.back })) : null);
         const tabs = /** @type {any} */ (h('dm-tabs', { 'data-model-analysis-tools': '' }));
         const list = toolsFor(selected());
-        const asked = store.get().openModelTool;
+        const asked = store.get().openModelTool; let answer = false;
         if (asked) {
           store.set({ openModelTool: null });
-          if (selected() && asked.datasetId === selected().id && list.includes(asked.tool)) { s.tool = asked.tool; if (asked.tool === 'energy' && asked.by) s.energyBy = asked.by; }
+          if (selected() && asked.datasetId === selected().id && list.includes(asked.tool)) { s.tool = asked.tool; if (asked.tool === 'energy' && asked.by) s.energyBy = asked.by; answer = !!asked.run && asked.tool === 'clash'; }
           else if (CHECK_TOOLS.includes(asked.tool) && !offered.includes(asked.tool)) { queueMicrotask(() => elsewhere(asked)); }
           // An IDS dataset (Kontrollera) is checked as a picked file once its file is read, and one of the app's IDS files by its name.
           if (s.tool === 'ids' && (asked.ids || asked.preset || asked.file)) { s.ids = null; s.idsPreset = asked.ids ? DS + asked.ids : asked.preset || ''; (asked.file ? idsNamed(asked.file) : Promise.resolve(s.idsPreset)).then(choosePreset).then(() => { renderFields(); run(); }); }
@@ -150,6 +150,8 @@
         fieldsEl = h('div', { class: 'dm-stack-sm' });
         resultEl = h('div', { class: 'dm-tool-result dm-center-fill' });
         renderFields(); run();
+        // Asked as a question it is answered at once; the choices stand over the answer, for another try.
+        if (answer) { const ds = selected(); queueMicrotask(() => { if (ds && s.tool === 'clash') datasets.unlessRemoved(clashPanel().ask(ds)); }); }
         return { head, body: [groups, tabs, fieldsEl, resultEl].filter(Boolean) };
       }
 

@@ -2609,7 +2609,7 @@
       /** Chooses the pale storey, for the storey in plan and those shown after it. @param {''|'below'|'above'} way */
       function setPale(way) {
         paleWay = way; const own = plan ? planStorey(s.planRead, s.plan) : null; if (!own || own.guid) return;
-        const got = way ? paleStorey(own, way) : (own.axes || []).length || (own.outlines || []).length ? null : belowOf(s.planRead, own); plan.setPale(got && got.shapes); if (modelTools) modelTools.replanned();
+        const got = way ? paleStorey(own, way) : (own.axes || []).length || (own.outlines || []).length ? null : belowOf(s.planRead, own); plan.setPale(withFacilities(s.planRead, own, got && got.shapes)); if (modelTools) modelTools.replanned();
       }
       /** The other facilities' shapes in a facility's plane, drawn faintly under it: a road's parts each hold their own. @param {any} read @param {any} own */
       function besideOf(read, own) {
@@ -2620,6 +2620,11 @@
           axes.push(...(x.axes || []).map((a) => ({ pts: a.pts.map(move) }))); outlines.push(...(x.outlines || []).map((o) => ({ rings: o.rings.map((r) => r.map(move)) })));
         }
         return axes.length || outlines.length ? { axes, outlines } : null;
+      }
+      /** What is drawn faintly under a storey, with the roads and the other facilities beside it: a junction approved lies in a part of its own (P-2612). @param {any} read @param {any} own @param {any} shapes */
+      function withFacilities(read, own, shapes) {
+        const beside = besideOf(read, own); if (!beside) return shapes || null; const far = (/** @type {any[]} */ list) => list.map((x) => Object.assign({ far: true }, x));
+        return { axes: ((shapes && shapes.axes) || []).concat(far(beside.axes)), outlines: ((shapes && shapes.outlines) || []).concat(far(beside.outlines)) };
       }
       /** The model's roads, railways, bridges and harbours and their parts, each with a plan of its own (P-763), by GlobalId. */
       const facilityKeys = () => (facts().facilities || []).filter((x) => x && x.guid && x.frame).map((x) => ({ key: String(x.guid), id: Number(x.id), name: String(x.name || x.type) }));
@@ -2901,7 +2906,7 @@
           // with something) faintly under it to draw after.
           const empty = !((storey.axes || []).length || (storey.outlines || []).length);
           const below = facility ? null : (paleWay && paleStorey(found, paleWay)) || (empty ? belowOf(read, found) : null);
-          const beside = facility ? besideOf(read, found) : null;
+          const pale = facility ? besideOf(read, found) : withFacilities(read, found, below && below.shapes);
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t(facility ? 'model.plan.canvas.facility' : 'model.plan.canvas', { name: label }) });
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
           meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
@@ -2921,7 +2926,7 @@
           // A part of a whole says that a second click chooses the whole, and the whole chosen says so (#4, as Bonsai and Revit).
           // Several under the click say that Tab chooses the next of them (#7): the first time, and at each Tab.
           const view = await olStorey.create(mapEl, storey, { stop: () => stale() || s.plan !== key, onSelect: (id, how) => { pickLayerItem(plan, id, how && how.at); void selectElement(id, 'plan', how && how.toggle ? { stack: [], toggle: true } : {}); if (how && (how.whole || how.part)) ui.toast.show(t(how.whole ? 'model.plan.whole' : 'model.plan.part'), { kind: 'info' }); else if (how && how.of && (how.of.i > 1 || !cycleTold)) { cycleTold = true; ui.toast.show(t('model.plan.cycle', how.of), { kind: 'info' }); } },
-            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: below ? below.shapes : beside || undefined, paper,
+            onHandle: options.onDraw ? undefined : (id, end) => withTools((tools) => { if (plan) tools.grab(id, plan.axisOf(id), end); }), onEdit: editInPlan, over: (id) => (wholeMode ? wholeMode.over(id) : []), menuTook: () => !!viewMenus && viewMenus.plan.took(), below: pale || undefined, paper: paper && !pale,
             north: northOfPlan(storey), northUp: !!s.north && s.planNorth === 'map', onNorth: () => { setNorth(s.planNorth === 'map' ? 'project' : 'map').catch((err) => D.require('ui/overlays').failed(shell, err)); } });
           if (!view) return;
           if (stale() || s.plan !== key) { view.destroy(); return; }

@@ -1,9 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Doors, windows and openings in a curved wall (P-2562): one that is moved or copied goes along the wall's arc and turns with it. The core moves
- * what transform_elements and copy_elements name straight, which would leave the wall, so such a move is made as move_opening, which lays the opening
- * on the arc. Here is where along the arc a move goes, the steps, and how the plan shows what move_opening and edit_element have done in such a
+ * Doors, windows and openings in a curved wall (P-2562): one that is moved or copied goes along the wall's arc and turns with it. The core
+ * lays such a move on the arc since 1.130.0 and refuses one whose middle leaves the wall; a hand points less exactly, so here the move is made as
+ * move_opening, as far along the arc as the point lies. Here is where along the arc a move goes, the steps, and how the plan shows what move_opening and edit_element have done in such a
  * wall. Points lie in the storey's plane, in metres. Pure.
  */
 (function () {

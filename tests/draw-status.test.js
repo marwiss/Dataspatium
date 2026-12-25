@@ -50,6 +50,10 @@
       schema = 'IFC2X3'; bar.use('wall'); assert.equal(menu(), null, 'an older file has no such property'); const n = cs.ops.length;
       bar.tool.click(0, 40, {}); bar.tool.click(40, 40, {}); assert.deepEqual([cs.ops.length, 'status' in cs.ops[n]], [n + 1, false]);
     } finally { bar.destroy(); bar.el.remove(); }
+    // Where the view only looks nothing is drawn, so there is no status to choose for it (G770).
+    const looking = tools.create({ handle: () => view, storeys: () => [{ name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } }], add: () => ({ error: 'no' }), schema: () => 'IFC4X3_ADD2', looks: () => true, drawnAs: { now: () => '', set() {} } });
+    document.body.appendChild(looking.el);
+    try { assert.ok(looking.el.querySelector('[data-model-tools-storey]') && !looking.el.querySelector('[data-model-tools-drawstatus]'), 'the storey, and no status'); assert.equal(looking.menuItem('drawstatus').disabled, true); } finally { looking.destroy(); looking.el.remove(); }
   }, 60000);
 
   test('Drawn status: kept with the model\'s dataset, out of the file (P-2545)', async (assert) => {

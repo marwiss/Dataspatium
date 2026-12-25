@@ -112,7 +112,8 @@
     await ready(); const { t } = D.require('ui/i18n'); const x = await toolOf(D.require('tests/fixtures/flat-house').start);
     try {
       x.click(12, 3); assert.equal(x.error(), t('flat.err.noroom')); x.click(2, 3); x.click(6, 1); x.click(6, 1); assert.equal(x.error(), ''); assert.equal(x.field('wrong').textContent, t('flat.err.noparts'), 'a second click takes a room away: one room alone has nothing of its own');
-      x.click(6, 1); x.click(6, 5); assert.ok(/S, |Korr/.test(x.line('building')), x.line('building')); x.press('picking');
+      x.click(2, 3); x.click(6, 5); const alone = x.line('takes'); assert.ok(alone.includes(t('flat.takes.things', { n: 2 })) && !alone.includes(t('flat.takes.walls', { n: 0 })), 'only what there is is said (G769): ' + alone); x.click(2, 3); x.click(6, 1);
+      assert.ok(x.line('takes').includes(t('flat.takes.walls', { n: 2 })), x.line('takes')); assert.ok(/S, |Korr/.test(x.line('building')), x.line('building')); x.press('picking');
       x.set('corner', 'se'); x.set('mirror', true); x.click(6, 0); assert.ok(x.error().includes('Skilje'), x.error()); assert.equal(x.cs.ops.length, 0, 'nothing laid when something stands in the way');
       x.click(8, 0); assert.equal(x.error(), '');
       const tools = x.cs.ops.map((o) => o.tool); assert.deepEqual(tools, ['create_assembly', 'copy_elements', 'mirror_elements', 'set_attributes', 'set_group', 'set_group', 'create_opening', 'create_opening', 'flip_fill']);
@@ -123,7 +124,7 @@
       x.click(8, 0); assert.equal(x.error(), t('flat.err.over'), 'not twice in one place'); assert.equal(x.cs.ops.length, tools.length);
       // The next copy before the first is saved is of the same assembly, not of a second one with the same parts (P-2496).
       x.click(30, 0); assert.equal(x.error(), ''); assert.deepEqual([x.of('create_assembly').length, x.of('copy_elements').length], [1, 2]); const ref = (made.refs || [])[0] || made.ref; assert.ok(ref && x.of('copy_elements').every((c) => c.ids[0] === ref), JSON.stringify(x.of('copy_elements').map((c) => c.ids))); x.bar.undo(); assert.equal(x.cs.ops.length, tools.length);
-      x.bar.undo(); assert.equal(x.cs.ops.length, 0, 'Ångra takes the whole copy');
+      x.bar.undo(); assert.equal(x.cs.ops.length, 0, 'Ångra takes the whole copy'); assert.equal(x.line('said.0'), '', 'and what was said of it (G769)');
     } finally { x.done(); }
     return 'ok';
   }, 60000);
