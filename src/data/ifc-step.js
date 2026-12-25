@@ -622,6 +622,23 @@
     /** Names that can only be geometry or resources: never products, so the summary's list stays clean. */
     var ROOTED_NAME = /^IFC(?!CARTESIAN|DIRECTION|AXIS|POLY|FACE|CLOSED|CONNECTED|SHAPE|PRODUCTDEFINITION|LOCALPLACEMENT|STYLED|PRESENTATION|SURFACE|COLOUR|CURVE|TRIMMED|CIRCLE|ELLIPSE|LINE|VECTOR|PLANE|EXTRUDED|REVOLVED|BOOLEAN|HALFSPACE|POLYGONAL|MAPPED|REPRESENTATION|CARTESIANTRANSFORMATION|ARBITRARY|RECTANGLE|PERSON|ORGANIZATION|APPLICATION|OWNERHISTORY|GEOMETRIC|UNIT|SIUNIT|DERIVEDUNIT|DIMENSIONAL|MEASURE|CONVERSION|MONETARY|PROPERTY|QUANTITY|MATERIAL|CLASSIFICATION|REL|BSPLINE|COMPOSITE|INDEXED|TESSELLATED|TRIANGULATED|ADVANCED|ORIENTED|EDGE|VERTEX|TEXT|FILL|DRAUGHTING|EXTERNALLY|LIBRARY|DOCUMENT|TELECOM|POSTAL|ACTOR|CALENDAR|LOCALTIME|COORDINATED|TIME|TABLE|APPROVAL|SECTION|ISHAPE|LSHAPE|TSHAPE|USHAPE|CSHAPE|ZSHAPE|DERIVED|CENTERLINE|PIXEL|BLOB|IMAGE|COMPLEX|PHYSICAL|VOIDING|PROJECTED)/;
 
+    /**
+     * The parts of types, in every level: what each occurrence of the type is to have, placeholders that stand nowhere in the building
+     * (P-2634, P-2637). @param {any} f @param {any} rooted @returns {Map<number, number>} the record's index → the type's
+     */
+    function typePartsOf(f, rooted) {
+      var under = new Map(); var out = new Map();
+      var at = function (v) { var k = v && v.r !== undefined ? f.indexOf[v.r] : -1; return k === undefined ? -1 : k; };
+      ['IFCRELAGGREGATES', 'IFCRELNESTS'].forEach(function (n) { rooted.of(n).forEach(function (k) {
+        var a = argsOf(f, k); var p = at(a[4]); if (p < 0) return;
+        under.set(p, (under.get(p) || []).concat((Array.isArray(a[5]) ? a[5] : []).map(at).filter(function (x) { return x >= 0; })));
+      }); });
+      under.forEach(function (list, p) {
+        if (!/(TYPE|STYLE|TYPEOBJECT|TYPEPRODUCT)$/.test(f.typeNames[f.types[p]])) return;
+        for (var open = list.slice(); open.length;) { var x = open.pop(); if (out.has(x)) continue; out.set(x, p); open = open.concat(under.get(x) || []); }
+      });
+      return out;
+    }
     /** Classes without a GlobalId that begin with a text: a name of 22 characters there, as Archicad's AC_Pset_MaterialCustom, is not one (tried
      * against the schemas IFC2X3, IFC4 and IFC4X3_ADD2). */
     var NAMED_FIRST = /^IFC(?!REL)(MATERIAL|QUANTITY(?!SET$)|PHYSICAL|COMPLEXPROPERTY$|PROPERTY(SINGLE|ENUMERAT|LIST|TABLE|BOUNDED|REFERENCE|DEPENDENCY)|EXTENDEDPROP|\w*PROFILEPROPERTIES$|CLASSIFICATION|DOCUMENT|LIBRARY|EXTERNAL(REFERENCE|LY)|PERSON|ORGANIZATION|ACTORROLE|APPROVAL|\w*CONSTRAINT|OBJECTIVE$|METRIC$|TABLE|SURFACE(STYLE|REINF)|CURVESTYLE|FILLAREA|TEXT|SYMBOLSTYLE|PRESENTATION|PRESTYLED|STYLED|\w*REPRESENTATION|PRODUCTDEFINITION|\w*CRS$|\w+TIME(RECURRING)?$|\w*TIMESERIES(?!SCHEDULE$)|BOUNDARY(EDGE|FACE|NODE)|(FAILURE|SLIPPAGE)CONN|STRUCTURALLOAD(?!GROUP|CASE)|APPLIEDVALUE|COSTVALUE|ENVIRONMENTAL|SHAPE|CONTEXTDEP|CONVERSION|MONETARY|CURRENCY|REFERENCE$|RESOURCE(APP|CONS)|LIGHTSOURCE|\w+TEXTURE$|REINFORCEMENTBAR|SECTION|COLOUR|DRAUGHTING|PREDEFINED(?!PROPERTYSET$)|DIMENSION|GRIDAXIS|ALIGNMENT\w+SEGMENT$|WELLKNOWN)/;
@@ -848,7 +865,7 @@
       summary.records = entities.length;
       summary.elementTypes = Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (x, y) { return y.count - x.count || x.name.localeCompare(y.name); });
       summary.storeys.forEach(function (s) { s.count = storeyCounts.get(s.id) || 0; });
-      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped };
+      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, typeParts: Array.from(typePartsOf(f, rooted)).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
     }
 
     /**
@@ -3594,8 +3611,15 @@
       }
       // What the kept objects bring, until nothing more comes: a type's material, a group's group, a surface's style.
       var open = rels.concat(pointing); var taken = [];
+      // A type brings what it is made of, in every level, or it would be another type (P-2637).
+      var made = Array.from(down.keys()).filter(function (x) { return /(TYPE|STYLE)$/.test(nameOf(x)); });
       for (var before = -1; before !== taken.length;) {
         before = taken.length;
+        made = made.filter(function (x) {
+          if (!kept(x)) return true;
+          for (var within = down.get(x).slice(), met = new Set(); within.length;) { var y = within.pop(); if (y < 0 || met.has(y)) continue; met.add(y); add(y); within = within.concat(down.get(y) || []); }
+          return false;
+        });
         open = open.filter(function (x) {
           var v = cutsOf(x);
           if (!v) return true;
@@ -4711,11 +4735,12 @@
       // The parts, and the relationships that place them.
       var NOT_PART = /^IFC(STRUCTURAL|TASK|COST|WORK|PROCEDURE|EVENT|PROCESS|CONTROL|ACTION|PERMIT|PROJECTORDER|SCHEDULE|TIMESERIES|INVENTORY|PERFORMANCE|ORDER|GROUP|SYSTEM|ZONE|ASSET|BUILDINGSYSTEM|DISTRIBUTIONSYSTEM|DISTRIBUTIONCIRCUIT|OCCUPANT|RESOURCE|LABOR|CREW|CONSTRUCTION|SUBCONTRACT|CONDITION)/;
       var PLACEMENT = /^IFC(LOCAL|GRID|LINEAR)PLACEMENT$/;
-      var parts = []; var storeys = rooted.of('IFCBUILDINGSTOREY');
+      var parts = []; var storeys = rooted.of('IFCBUILDINGSTOREY'); var typeParts = typePartsOf(f, rooted);
       rooted.byType.forEach(function (list, t) {
         var name = f.typeNames[t];
         if (!isProductName(name) || STRUCTURE.test(name) || ROOMS.test(name) || NOT_PART.test(name)) return;
         list.forEach(function (k2) {
+          if (typeParts.has(k2)) return;
           var a = argsAt(k2);
           if (a.length < 7) return;
           var place = a[5] === null ? -2 : at(a[5]); var shape = a[6] === null ? -2 : at(a[6]);
@@ -5222,6 +5247,7 @@
         return frame ? { m: frame.origin[2] * toMetres, from: 'placement' } : null;
       };
       var nodeId = function (x) { return modelId + ':' + x; };
+      var typeParts = typePartsOf(f, rootedIndex(f));
       var done = 0;
       for (var i = 0; i < f.count; i++) {
         if (!kept[i]) continue;
@@ -5252,6 +5278,8 @@
           if (lit.type) props[attr + '__type'] = lit.type;
           if (lit.tagged) props[attr + '__type'] = '$json';
         }
+        // A part of a type is a record like the others but no building element: the type's name tells it apart (P-2637).
+        if (typeParts.has(i)) { var its = typeParts.get(i); var called = argsOf(f, its)[2]; props.part_of_type = typeof called === 'string' && called ? called : '#' + f.ids[its]; }
         var height = cls.name === 'IfcBuildingStorey' ? heightOf(args) : null;
         if (height) { props.elevation_m = height.m; props.elevation_source = height.from; }
         nodes.push({ id: nodeId(sid), labels: ['Entity', cls.name].concat(cls.up), props: props });
@@ -5980,7 +6008,7 @@
         } else if (msg.type === 'tables') {
           var t = tablesOf(scan(new Uint8Array(msg.bytes), report), report);
           parts = { queue: [['elements', t.elements], ['properties', t.properties], ['quantities', t.quantities], ['entities', t.entities]], at: 0, summary: t.summary };
-          self.postMessage({ id: msg.id, summary: t.summary, grouped: t.grouped, tables: true });
+          self.postMessage({ id: msg.id, summary: t.summary, grouped: t.grouped, typeParts: t.typeParts, tables: true });
         } else if (msg.type === 'next') {
           // One chunk per request: the page writes it to SQLite before it asks for the next.
           while (parts && parts.queue.length && parts.at >= parts.queue[0][1].length) { parts.queue.shift(); parts.at = 0; }
@@ -5994,7 +6022,7 @@
     };
     // What data/ifc-structures' worker part builds on, in the worker that has both.
     self.IfcStepGraph = { scan: scan, argsOf: argsOf, refs: graphRefs, indexOfId: graphIndexOfId, index: graphIndexOf, node: graphNodeOf, builder: graphBuilder, GROUP: GRAPH_GROUP,
-      projectUnits: projectUnits, unitInfo: unitInfo, rootedIndex: rootedIndex, placementMatrix: placementMatrix, className: prettyType };
+      projectUnits: projectUnits, unitInfo: unitInfo, rootedIndex: rootedIndex, typePartsOf: typePartsOf, placementMatrix: placementMatrix, className: prettyType };
     self.postMessage({ ready: true });
   }
 

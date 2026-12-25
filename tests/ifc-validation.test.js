@@ -265,8 +265,10 @@
   test('validation: SPS005 and SPS007 on an element nested in another are said to contradict each other, on the card too (P-1541)', async (assert) => {
     const nesting = { nested: new Set([7, 8]), parts: new Set([8]) }; const is = (rule, step_id) => validation.contradicted({ rule, step_id }, nesting);
     assert.deepEqual([is('SPS007', 7), is('SPS005', 7), is('SPS005', 8), is('SPS007', 9), is('SPS002', 7), validation.contradicted({ rule: 'SPS007', step_id: 7 }, null)], [true, true, false, false, false, false], 'an element that is also a part of another can be put right');
-    const [a, b] = world.walls; const { engine } = await datasets.ensureOpen(model.id);
+    const [a, b] = world.walls; const { engine, meta } = await datasets.ensureOpen(model.id);
     await engine.run('insert into _entities (id, typ, attribut) values (?, ?, ?)', [990001, 'IFCRELNESTS', `'0Nest00000000000000001',$,$,$,#${a.id},(#${b.id})`]);
+    // The record is counted as the file's own while it is here, or the app says that the model did not come in whole, and the words stay over what later tests press.
+    meta.model.records++;
     try {
       assert.deepEqual([...(await validation.nestingOf(model.id)).nested], [b.id]); world.nest = true;
       await withApp(async (shell, root) => {
@@ -274,8 +276,9 @@
         const card = await waitFor(() => root.querySelector('[data-card="validation"]'), 5000, 'the card'); const press = async (sel) => /** @type {any} */ (await waitFor(() => card.querySelector(sel), 8000, sel)).click();
         world.asked = []; await wait(300); assert.deepEqual(world.asked, [], 'the server is asked nothing before the press'); await press('[data-validation-fetch]'); await press('[data-validation-report]'); const said = await waitFor(() => card.querySelector('[data-validation-nested]'), 8000, 'the explanation');
         assert.equal(said.textContent, t('validation.nested', { n: 1 })); assert.equal(card.querySelectorAll('[data-validation-nested-issue]').length, 1); assert.equal(card.querySelectorAll('[data-validation-issue]').length, 4, 'and none is hidden');
+        assert.deepEqual(Array.from(document.querySelectorAll('.dm-toast'), (x) => x.textContent.trim()).filter((x) => x.includes(t('modelwhole.lacks', { name: 'hus', what: '|' }).split('|')[0])), [], 'and the model is not said to be broken');
       });
-    } finally { world.nest = false; await engine.run('delete from _entities where id = 990001'); await validation.forget(model.id); }
+    } finally { world.nest = false; meta.model.records--; await engine.run('delete from _entities where id = 990001'); await validation.forget(model.id); }
     return 'ok';
   }, 60000);
 

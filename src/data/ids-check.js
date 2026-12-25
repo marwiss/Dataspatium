@@ -465,12 +465,14 @@
       if (f.facet === 'property' && !old) { add(model.population('IfcMaterialDefinition')); add(model.population('IfcProfileDef')); }
       return Array.from(out);
     }
+    /** A part of a type only says what each occurrence of the type is to have and stands nowhere in the building: nothing is asked of it (P-2637). */
+    function placeholder(x) { if (!isA(x, 'IfcObject')) return false; for (var n = 0; x && n < 1000 && isA(x, 'IfcObject'); n++) x = aggregateOf(x) || nestOf(x); return !!x && isA(x, 'IfcTypeObject'); }
     function check(spec, schema) {
       var version = spec.versions.indexOf(schema) >= 0;
       var out = { version: version, applicable: 0, status: null, results: spec.requirements.map(function () { return []; }) };
       if (!version) return out;
       var list = [];
-      if (spec.applicability.length) list = broad(spec.applicability[0]).filter(function (x) { return spec.applicability.every(function (f) { return f.facet === 'entity' || !trial(f, x); }); });
+      if (spec.applicability.length) list = broad(spec.applicability[0]).filter(function (x) { return spec.applicability.every(function (f) { return f.facet === 'entity' || !trial(f, x); }) && !placeholder(x); });
       out.applicable = list.length;
       var failed = false;
       if (spec.max !== 0) {

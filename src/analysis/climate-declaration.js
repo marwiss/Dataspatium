@@ -36,7 +36,7 @@
     /**
      * @typedef {{number: string, name?: string, perUnit: number|null, unitId: string, indicator: string, reviewed: boolean, waste: boolean, phase?: string, from: 'model'|'person'}} Entry
      *   an EPD: its number, kg CO₂e per declared unit (kg, m3, m2 or st), what the value is, whether the person has said it is
-     *   reviewed, and whether it is used for the waste too
+     *   reviewed, and whether it is used for the waste too; `generic` a value for the kind of product out of another database (ÖKOBAUDAT), with `margin` per cent added there
      */
     /** The key an EPD of the model is kept under: the same declaration in any model. @param {any} epd element-impact's epdOf */
     const modelKey = (epd) => 'e:' + [epd.source, epd.unitId || epd.unit, finite(epd.perUnit) ? Number(epd.perUnit.toPrecision(12)) : epd.perUnit].join('|');
@@ -67,8 +67,12 @@
     /** An EPD of the model with what the person has said of it. @param {any} epd @param {Record<string, any>} kept @returns {Entry} */
     function entryOf(epd, kept) {
       const said = kept[modelKey(epd)] || {};
-      return { number: epd.source, perUnit: epd.perUnit, unitId: epd.unitId, phase: epd.phase, indicator: said.indicator || '', reviewed: !!said.reviewed, waste: !!said.waste, from: 'model' };
+      return { number: epd.source, perUnit: epd.perUnit, unitId: epd.unitId, phase: epd.phase, indicator: said.indicator || '', reviewed: !!said.reviewed, waste: !!said.waste, from: 'model', generic: !!said.generic, margin: said.margin || 0 };
     }
+    /** Whether a generic value out of another country's database counts: the guidance to TEK17 § 17-1 allows it, and the Swedish, Danish and Finnish declarations have databases of their own. */
+    const othersCount = () => D.require('data/ruleset-choice').ruledBy('climate', 'NO');
+    /** What a generic value is raised by, so that it has the 25 per cent TEK17's guidance asks for with what its source has added (P-1767). @param {any} e an Entry */
+    const raiseOf = (e) => (e.generic && e.perUnit > 0 ? Math.max(1, D.require('analysis/climate-source').MARGIN / (1 + (Number(e.margin) || 0) / 100)) : 1);
     /** An EPD's name to show: its number, which often begins with EPD itself. @param {string} number */
     const epdName = (number) => (!number ? t('climate.epd.unnamed') : /^epd/i.test(number) ? number : t('climate.epd.of', { number }));
     /** What of the declared unit a row holds, null when it has no such quantity. @param {any} post @param {any} amount climate.amountOf */
@@ -98,12 +102,12 @@
      * Why an EPD does not count for a row, or '' when it does. @param {Entry} e @param {any} post @param {any} amount
      * @param {number|null} [held] what the row holds of the declared unit, when it is a share of the element's
      * @param {string} [basis] 'br18' where the rows are counted in GWP-total, which no other indicator is added to
-     * @returns {''|'value'|'phase'|'review'|'indicator'|'basis'|'uptake'|'unit'}
+     * @returns {''|'value'|'phase'|'generic'|'review'|'indicator'|'basis'|'uptake'|'unit'}
      */
     function hinder(e, post, amount, held = amountIn(post, amount, e.unitId), basis = '') {
       if (!finite(e.perUnit)) return 'value';
       if (e.phase && e.phase !== 'PRODUCTION') return 'phase';
-      if (!e.reviewed) return 'review';
+      if (e.generic) { if (!othersCount()) return 'generic'; } else if (!e.reviewed) return 'review';
       if (!INDICATORS.includes(e.indicator)) return 'indicator';
       if (basis) { if (e.indicator !== 'GWP-total') return 'basis'; } else if (e.indicator === 'GWP-total' || /** @type {number} */ (e.perUnit) < 0) return 'uptake';
       return held === null ? 'unit' : '';
@@ -124,7 +128,7 @@
         for (const e of /** @type {Entry[]} */ (list)) {
           const held = e.from === 'model' ? shareOf(post, all, e.unitId, amountFor) : amountIn(post, amount, e.unitId); const reason = hinder(e, post, amount, held, basis);
           if (reason) { why = why || { epd: e, reason }; continue; }
-          const n = /** @type {number} */ (held); const per = /** @type {number} */ (e.perUnit);
+          const n = /** @type {number} */ (held); const per = /** @type {number} */ (e.perUnit) * raiseOf(e);
           const share = e.waste && resource && resource.waste >= 1 ? resource.waste - 1 : null;
           return { epd: e, reason: '', whole: several && e.from === 'model', a1a3: n * per, a5: share === null ? null : share * (n * per + (finite(resource.a4) && amount ? amount.amount * resource.a4 : 0)) };
         }
@@ -375,6 +379,6 @@
       return { columns: [col('avsnitt', 'text', 160), col('uppgift', 'text', 200), col('tal', 'number', 80), col('enhet', 'text', 100), col('text', 'text', 300)], rows };
     }
 
-    return { INDICATORS, amountIn, shareOf, modelKey, epds, setEpd, epdRows, modelEpds, entryOf, hinder, specificOf, specificFor, modelList, STATES, site, setSite, transportOf, transportFor, transportText, modelArea, areaOf, epdName, BUILDER, keptBuilder, keepBuilder, energyUnits, energyOf, facts, versionOf, sumTable, against, build, table, words, sourceOf, stateOf, versionText };
+    return { othersCount, raiseOf, INDICATORS, amountIn, shareOf, modelKey, epds, setEpd, epdRows, modelEpds, entryOf, hinder, specificOf, specificFor, modelList, STATES, site, setSite, transportOf, transportFor, transportText, modelArea, areaOf, epdName, BUILDER, keptBuilder, keepBuilder, energyUnits, energyOf, facts, versionOf, sumTable, against, build, table, words, sourceOf, stateOf, versionText };
   });
 })();

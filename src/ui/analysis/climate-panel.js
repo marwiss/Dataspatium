@@ -407,7 +407,7 @@
         const f = { number: own ? null : field('number', now.number), value: own ? null : field('value', now.perUnit, { inputmode: 'decimal' }), unit: own ? null : pick('unit', EPD_UNITS.map((u) => ({ value: u, label: t('impact.unit.' + u) })), now.unitId || 'kg'),
           indicator: pick('indicator', [{ value: '', label: t('climate.epd.indicator.choose') }].concat(declaration.INDICATORS.map((x) => ({ value: x, label: x }))), now.indicator || ''), reviewed: box('reviewed', now.reviewed), waste: box('waste', now.waste) };
         const wrong = h('p', { class: 'dm-error dm-small', role: 'alert', hidden: true, 'data-epd-error': '' });
-        const values = () => Object.assign({ indicator: String(f.indicator.value || ''), reviewed: f.reviewed.el.checked, waste: f.waste.el.checked },
+        const values = () => Object.assign({ indicator: String(f.indicator.value || ''), reviewed: f.reviewed.el.checked, waste: f.waste.el.checked }, now.generic ? { generic: true, margin: now.margin || 0 } : {},
           own ? {} : { number: String(f.number.value || '').trim(), perUnit: String(f.value.value || '').trim() ? Number(String(f.value.value).trim().replace(',', '.')) : NaN, unitId: String(f.unit.value) });
         const actions = /** @type {any[]} */ ([{ label: t('common.cancel'), value: false }]);
         if (had) actions.push({ label: t('climate.epd.remove'), value: 'remove' });

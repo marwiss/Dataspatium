@@ -21,6 +21,8 @@
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const props = (o) => { const out = {}; for (const [k, v] of Object.entries(o || {})) if (v !== null && v !== undefined && v !== '') out[k] = v; return out; };
     const propsText = (o) => { const p = props(o); return Object.keys(p).length ? JSON.stringify(p) : null; };
+    /** What a node's property is called on the page: one of the app's own by its words, the others as they are. @param {string} key */
+    const propLabel = (key) => (key === 'part_of_type' ? D.t('graph.field.typepart') : key);
     const parseProps = (text) => { if (!text) return {}; if (typeof text === 'object') return text; try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch (_e) { return {}; } };
     const NAME_KEYS = ['name', 'namn', 'label', 'title', 'titel', 'rubrik', 'id'];
     /** A display name for a node from its properties. */
@@ -446,6 +448,6 @@
       return toNodeLink(graph);
     }
 
-    return { NODE_COLUMNS, EDGE_COLUMNS, MAX_VIEW, normalise, summarise, displayName, parseProps, parseGraphML, parseGEXF, parseNodeLink, parseCypherScript, parseMap, toGraphML, toGEXF, toNodeLink, toCypher, detectText, parse, write, ensureTables, createGraphDataset, isGraph, nodes, edges, neighborhood, subgraph, whole, layoutGet, layoutSet, summary, fromTables, toTable, typedColumns };
+    return { NODE_COLUMNS, EDGE_COLUMNS, MAX_VIEW, normalise, summarise, displayName, parseProps, propLabel, parseGraphML, parseGEXF, parseNodeLink, parseCypherScript, parseMap, toGraphML, toGEXF, toNodeLink, toCypher, detectText, parse, write, ensureTables, createGraphDataset, isGraph, nodes, edges, neighborhood, subgraph, whole, layoutGet, layoutSet, summary, fromTables, toTable, typedColumns };
   });
 })();

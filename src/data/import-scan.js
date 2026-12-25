@@ -98,7 +98,9 @@
         else if (name === 'IFCRELCONTAINEDINSPATIALSTRUCTURE') list.forEach(function (k) { var a = args(k); var s = at(a[5]); if (s < 0) return; if (tn(s) === 'IFCSPACE') refs(a[4]).forEach(function (e) { room.set(e, s); }); });
         else if (name === 'IFCRELASSOCIATESMATERIAL') list.forEach(function (k) { var a = args(k); var m = at(a[5]); if (m >= 0) refs(a[4]).forEach(function (e) { material.set(e, m); }); });
       });
-      var each = function (re, fn) { rooted.byType.forEach(function (list, t) { if (re.test(f.typeNames[t])) list.forEach(fn); }); };
+      // The parts of types stand nowhere in the building (P-2637): nothing is asked of them.
+      var placeholders = S.typePartsOf(f, rooted);
+      var each = function (re, fn) { rooted.byType.forEach(function (list, t) { if (re.test(f.typeNames[t])) list.forEach(function (k) { if (!placeholders.has(k)) fn(k); }); }); };
 
       // ---- the shapes: what kinds of items an element's body has, through mapped items, and whether a face lacks its outer edge
       var badShell = new Map();
