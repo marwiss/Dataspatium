@@ -2269,9 +2269,10 @@ def _ids_validate(ids, model):
 
 
 def _ifc_placeholders(model):
-    """The ids of the parts of types (IfcRelAggregates under an IfcTypeObject, IFC 4.3): such an occurrence only says what each
+    """The ids of the parts of types (IfcRelAggregates or IfcRelNests under an IfcTypeObject): such an occurrence only says what each
     occurrence of the type is to have and stands nowhere in the building (P-2634, P-2637)."""
-    gone, queue = set(), [x for r in model.by_type("IfcRelAggregates") if r.RelatingObject.is_a("IfcTypeObject") for x in r.RelatedObjects]
+    gone, queue = set(), [x for name in ("IfcRelAggregates", "IfcRelNests") for r in model.by_type(name)
+                         if r.RelatingObject.is_a("IfcTypeObject") for x in r.RelatedObjects]
     while queue:
         x = queue.pop()
         if x.id() in gone or not x.is_a("IfcObject"):

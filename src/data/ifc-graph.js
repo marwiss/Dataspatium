@@ -152,7 +152,7 @@
     }
 
     /** The parts of types are no elements in the building (P-2637): what is asked of the elements is asked without them. @param {string} kept the names that go on */
-    const inBuilding = (kept) => `OPTIONAL MATCH (e)<-[:IS_DECOMPOSED_BY|RELATED_OBJECTS*2..12]-(q:IfcTypeObject)\nWITH ${kept}, q\nWHERE q IS NULL\n`;
+    const inBuilding = (kept) => `OPTIONAL MATCH (e)<-[:IS_DECOMPOSED_BY|IS_NESTED_BY|RELATED_OBJECTS*2..12]-(q:IfcTypeObject)\nWITH ${kept}, q\nWHERE q IS NULL\n`;
     /**
      * Ready-made views of one model. `graph: false` answers with a table only. Every view has a limit, since a large architectural model
      * has millions of entities; the app says when an answer reached it.

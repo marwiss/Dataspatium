@@ -69,8 +69,33 @@
     return 'ok';
   }, 120000);
 
+  /** The sign's type with its parts nested (IfcRelNests) in place of aggregated. */
+  const nested = () => { const s = text().replace(/^#162=IFCRELAGGREGATES\(/m, '#162=IFCRELNESTS('); if (s === text()) throw new Error('nothing nested'); return s; };
+  /** An IDS that asks every member for a description, which no element of the fixture has. */
+  const ASKS = '<ids xmlns="http://standards.buildingsmart.org/IDS"><info><title>Prov</title></info><specifications><specification name="Stolpar" ifcVersion="IFC4X3_ADD2"><applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>IFCMEMBER</simpleValue></name></entity></applicability><requirements><attribute cardinality="required"><name><simpleValue>Description</simpleValue></name></attribute></requirements></specification></specifications></ids>';
+
+  test('type placeholders: nested or aggregated, no element, no amount, nothing asked in an IDS and none in the graph\'s views (P-2726)', async (assert) => {
+    await D.ensure(['analysera', 'kontrollera']); const own = guids(); const seen = []; const climate = D.require('analysis/climate');
+    for (const ifc of [text(), nested()]) {
+      const ds = await importOf(ifc); const id = ds.id; let made = '';
+      try {
+        const rows = (await (await datasets.ensureOpen(id)).engine.exec("select guid, typ from data where kategori = 'byggdel' order by guid"))[0].values; assert.deepEqual(rows.filter((/** @type {any[]} */ r) => own.includes(r[0])), [], 'the elements');
+        const gathered = await climate.gather(id); assert.ok(gathered.posts.length, 'there are amounts'); assert.deepEqual(own.filter((g) => JSON.stringify(gathered.posts).includes(g)), [], 'the amounts');
+        const members = rows.filter((/** @type {any[]} */ r) => r[1] === 'IfcMember').map((/** @type {any[]} */ r) => r[0]);
+        const ids = await D.require('data/ids-check').run(new TextEncoder().encode(ifc), ASKS); assert.deepEqual(ids.rows.map((/** @type {any[]} */ r) => r[3]).sort(), members, 'the IDS asks the members that stand in the building'); assert.ok(members.length > 0);
+        made = (await D.require('data/ifc-local-graph').build(id)).meta.id; const views = D.require('data/ifc-graph'); const graph = {};
+        for (const v of ['types', 'materials', 'properties']) {
+          const answer = await D.require('analysis/cypher').run(made, views.viewOf(v, id).cypher.replace(/RETURN [^]*$/, 'RETURN DISTINCT e.GlobalId')); const got = answer.rows.map((/** @type {any[]} */ r) => r[0]);
+          assert.deepEqual(got.filter((/** @type {string} */ g) => own.includes(g)), [], v); graph[v] = got.sort();
+        }
+        assert.ok(graph.types.length > 0, 'the view of types has the elements'); seen.push([rows, gathered.posts.length, graph]);
+      } finally { if (made) await datasets.remove(made, { quiet: true }); await datasets.remove(id, { quiet: true }); }
+    }
+    assert.deepEqual(seen[1], seen[0], 'the same whichever way the type holds them'); return 'ok';
+  }, 120000);
+
   if (/[?&]python=1/.test(location.search)) test('type placeholders: the tools of the app\'s Python', async (assert) => {
-    const bridge = D.require('data/python-bridge').bridge; const ds = await importOf(text()); const own = guids();
+    const bridge = D.require('data/python-bridge').bridge; const ds = await importOf(nested()); const own = guids();
     try {
       await bridge.start(); const all = Number((await (await datasets.ensureOpen(ds.id)).engine.exec("select count(*) from data where kategori = 'byggdel'"))[0].values[0][0]);
       for (const [tool, params] of /** @type {Array<[string, any]>} */ ([['elements', {}], ['select', { query: 'IfcElement' }], ['geometry', {}], ['psets', { qtos: true }]])) {
