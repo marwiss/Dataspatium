@@ -3442,12 +3442,12 @@
         const ref = id === null ? null : stepName(id); const name = id === null ? null : typeof ref === 'string' ? ref : String((structureNodes[id] || {}).g || '');
         withTools((tools) => { shell.showInspector(); Promise.resolve(renderInspector()).then(() => tools.openType(name)); });
       }
-      /** Objektets nollpunkt (P-2707) for what Objekt shows, the object or a type by itself. */ let originPart = /** @type {any} */ (null);
+      /** Objektets nollpunkt (P-2707) for what Objekt shows, the object or a type by itself. */ let originPart = /** @type {any} */ (null); let shapeKnown = /** @type {any} */ (null);
       /** Draws it anew. @returns {number[]|null} where the origin is proposed to lie, for the 3D view to mark */
       function drawOrigin() {
         if (!originPart) return null; const type = objectView ? objectView.lone() : null; const id = type === null ? s.object.id : type; const cls = String((structureNodes[id] || {}).c || '');
         const box = type !== null ? (typeView ? typeView.box() : null) : ownPlaced && handle ? handle.boundsAlong(alone() || [], ownPlaced) : null;
-        const better = originPart.draw(cls, box, type !== null || !!ownPlaced); if (type !== null && typeView && box) typeView.mark(better);
+        const better = originPart.draw(cls, box, type !== null ? {} : ownPlaced ? shapeKnown || {} : null); if (type !== null && typeView && box) typeView.mark(better);
         return better;
       }
       function originSection() {
@@ -3460,7 +3460,7 @@
         const id = s.object.open ? s.object.id : null; const src = shownFile(); const laid = (/** @type {any} */ own) => { ownPlaced = own; if (handle) handle.setOwnPlacement(own, alone(), drawOrigin()); if (plan) plan.setOwnTurn(own); };
         if (id === null || !src || fed.isLinked(id)) { if (ownPlaced) laid(null); return; }
         let got = null; try { got = await ifcStep.shape(src.key, src.bytes, id); } catch (err) { D.log('model-view', 'own placement', err); }
-        if (s.object.open && s.object.id === id) laid((got && got.placement) || null);
+        if (s.object.open && s.object.id === id) { shapeKnown = got && got.placement ? { overall: got.overall ? [got.overall.width, got.overall.height] : null, axis: got.axis && got.axis.pts.length ? got.axis.pts[0] : null, up: got.placement.z } : null; laid((got && got.placement) || null); }
       }
       /** Objekt in plan: the storey where it, or a part of it, is drawn. @param {number[]} ids */
       async function objectInPlan(ids) {

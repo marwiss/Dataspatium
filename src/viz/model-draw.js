@@ -906,7 +906,7 @@
           });
           const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), new THREE.PointsMaterial({ color: new THREE.Color(tk.text), size: 7, sizeAttenuation: false, depthTest: false, transparent: true })); dot.position.fromArray(at); dot.renderOrder = 13; ownAxes.add(dot);
           if (better) {
-            const [bx, by, bz] = better; const there = fromIfc(meshes.coordination, [0, 1, 2].map((k) => own.o[k] + bx * own.x[k] + by * own.y[k] + bz * own.z[k])); const arm = radius / 16;
+            const [bx, by, bz] = better; const there = fromIfc(meshes.coordination, [0, 1, 2].map((k) => own.o[k] + bx * own.x[k] + by * own.y[k] + bz * own.z[k])); const arm = radius / 8;
             const ends = [own.x, own.y, own.z].flatMap((d) => { const to = fromIfcDir(meshes.coordination, d).map((v) => v * arm); return [to.map((v) => -v), to].map((v) => new THREE.Vector3().fromArray(v)); });
             const cross = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: new THREE.Color(tk.text), depthTest: false, transparent: true })); cross.position.fromArray(there); cross.renderOrder = 13; ownAxes.add(cross);
             canvas.setAttribute('data-model-own-better', better.map((v) => Math.round(v * 1000) / 1000 + 0).join(' '));

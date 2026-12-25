@@ -9,9 +9,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/object-origin', [], () => {
-    /** How far from the shape the origin may lie before it is told: a share of the object's greatest measure, and metres at least. */
-    const FAR = { share: 0.5, least: 0.3 };
-    /** An origin this near the proposed place lies on it (m). */ const ON = 0.01;
+    /** An origin this near the proposed place lies on it (m): the shape's points are read with less than a millimetre's error. */ const ON = 0.002;
+    /** A direction turned less than this from the vertical is upright (its cosine). */ const UPRIGHT = 0.99999;
     /** Over this height a sign is taken to have its own post (m). */ const POST = 1.2;
     /** The kinds: what is fastened by its back, what stands with its back to a wall and what hangs in a ceiling. @type {Array<[RegExp, string]>} */
     const KINDS = [
@@ -28,25 +27,41 @@
       if (name === 'IfcSign') return box && box.max[2] - box.min[2] > POST ? 'floor' : 'mount';
       const hit = KINDS.find(([re]) => re.test(name)); return hit ? hit[1] : 'floor';
     }
-    /** The proposed origin in the object's own coordinates; null for a kind that IFC states the axes of. The front is towards -Y. @param {string} kind @param {Box} box @returns {number[]|null} */
-    function placeOf(kind, box) {
-      if (STATED.has(kind)) return null;
-      const mid = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
-      if (kind === 'mount') return [mid[0], box.max[1], mid[2]];
-      if (kind === 'back') return [mid[0], box.max[1], box.min[2]];
-      return [mid[0], mid[1], kind === 'ceiling' ? box.max[2] : box.min[2]];
+    /** The kinds the app knows without a rule of their own; another class than these gets a proposal that is said to be uncertain. */
+    const KNOWN = /^Ifc(Furniture|SystemFurnitureElement|FurnishingElement|ElementAssembly|Sign|TransportElement|Stair|StairFlight|Railing|Footing|Signal)$/;
+    /** What the file says of an object that its box does not. @typedef {{overall?: number[]|null, axis?: number[]|null, hung?: boolean}} Known overall: a door's or window's width and height; axis: where a wall's axis begins; hung: a window, whose casing goes round it too */
+
+    /**
+     * The place the app gives the origin of its kind, in the object's own coordinates, and whether the origin (0, 0, 0) lies there. What a
+     * door's casing, a mitred wall or a cut beam does to the box is allowed for. at is null when it cannot be told.
+     * @param {string} kind @param {Box} box @param {Known} known @returns {{at: number[]|null, on: boolean}}
+     */
+    function placeOf(kind, box, known) {
+      const mid = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2); const near = (/** @type {number[]} */ at) => ({ at, on: Math.hypot(...at) <= ON });
+      if (kind === 'fill') { const [w, height] = known.overall || []; return w > 0 && height > 0 ? near([mid[0] - w / 2, 0, known.hung ? mid[2] - height / 2 : box.min[2]]) : { at: null, on: false }; }
+      if (kind === 'wall') return known.axis ? near([known.axis[0], known.axis[1], box.min[2]]) : { at: null, on: false };
+      if (kind === 'axis') {
+        const at = [mid[0], mid[1], box.min[2]]; const wide = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]);
+        return { at, on: [0, 1].every((k) => box.min[k] <= ON && box.max[k] >= -ON) && box.min[2] <= ON + wide && box.min[2] >= -ON - wide };
+      }
+      if (kind === 'flat') { const z = box.min[2] > ON ? box.min[2] : box.max[2] < -ON ? box.max[2] : 0; return { at: [0, 0, z], on: z === 0 }; }
+      if (kind === 'mount') return near([mid[0], box.max[1], mid[2]]);
+      if (kind === 'back') return near([mid[0], box.max[1], box.min[2]]);
+      return near([mid[0], mid[1], kind === 'ceiling' ? box.max[2] : box.min[2]]);
     }
     /**
-     * What is said of an object's origin. at: the proposed place, null for none; on: whether the origin lies there; away: how far the origin lies
-     * from the shape; far: whether that is so far that it is told. @param {string} cls @param {Box|null} box null when the shape is not drawn
-     * @returns {{kind: string, stated: boolean, at: number[]|null, on: boolean, away: number, far: boolean}}
+     * What is said of an object's origin. at: the place the app gives it, null when that cannot be told; on: whether it lies there; away: how far
+     * from it; stated: IFC states the kind's axes, and its origin is not moved; sure: whether the class is one the app has a place for;
+     * leans: degrees that its Z leans from the vertical, for a kind that stands upright.
+     * @param {string} cls @param {Box|null} box null when the shape is not drawn @param {Known} [known] @param {number[]|null} [up] its Z axis in the model
+     * @returns {{kind: string, stated: boolean, sure: boolean, at: number[]|null, on: boolean, away: number, leans: number}}
      */
-    function told(cls, box) {
-      const kind = kindOf(cls, box); const stated = STATED.has(kind); if (!box) return { kind, stated, at: null, on: false, away: 0, far: false };
-      const at = placeOf(kind, box); const away = Math.hypot(...[0, 1, 2].map((k) => Math.max(box.min[k], -box.max[k], 0)));
-      const size = Math.max(...[0, 1, 2].map((k) => box.max[k] - box.min[k]));
-      return { kind, stated, at, on: !!at && Math.hypot(...at) <= ON, away, far: away > Math.max(FAR.least, FAR.share * size) };
+    function told(cls, box, known = {}, up = null) {
+      const kind = kindOf(cls, box); const stated = STATED.has(kind); const got = box ? placeOf(kind, box, /^IfcWindow/.test(String(cls)) ? { ...known, hung: true } : known) : { at: null, on: false };
+      const name = String(cls || '').replace(/(Type|Style)$/, '');
+      const leans = up && kind !== 'axis' && kind !== 'flat' && up[2] < UPRIGHT ? Math.acos(Math.max(-1, up[2])) * 180 / Math.PI : 0;
+      return { kind, stated, sure: kind !== 'floor' || KNOWN.test(name), at: got.at, on: got.on, away: got.at && !got.on ? Math.hypot(...got.at) : 0, leans };
     }
-    return { kindOf, placeOf, told, FAR };
+    return { kindOf, placeOf, told };
   });
 })();
