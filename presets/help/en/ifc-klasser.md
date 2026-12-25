@@ -10,7 +10,8 @@ Go to *Import*, choose *Example data* and press *Import* at House in Björreds v
 
 ## 2. Run the check
 
-Go to *Check*, choose *IFC classes* in the list of checks and press *Check the IFC classes*. The first time, the app asks whether it may fetch Python, which reads the model. The card
+Go to *Check*, open *All checks*, choose *IFC classes* and press *Check the IFC classes*.
+The first time, the app asks whether it may fetch Python, which reads the model. The card
 counts five things and shows examples of each:
 
 | Finding | What it means |

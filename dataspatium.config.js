@@ -18,7 +18,7 @@
  * - tier: the highest tier the users may choose: 'documents' (1 Dokument, Documents), 'bim-gis' (2 BIM och GIS, BIM + GIS)
  *   or 'experimental' (3 Experimentell, Experimental). Users still choose their own tier under Hantera > Arbetsyta
  *   (Manage > Workspace in English), at most this one.
- * - language: the language before the user chooses one: 'sv', 'en', 'da', 'nb', 'nn', 'fi' or 'is'. The first-start
+ * - language: the language before the user chooses one: 'sv', 'en' or 'de'. The first-start
  *   language question is then skipped; the language button still changes it.
  * - server: a Dataregium server added as a source at the first start. It is never contacted until the user opens it
  *   and agrees to the network access, and it never replaces a source the user has on the same host.

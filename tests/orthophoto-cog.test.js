@@ -576,7 +576,7 @@
       const plain = panels.create({ id: 'prov-utan', name: 'Prov', auth: { type: 'apiKey', in: 'header', name: 'X-Key' } });
       assert.ok(!plain.el.querySelector('[data-file-login]'), 'no login fields without files.basic');
       plain.destroy();
-      // The words in all seven languages.
+      // The words in all languages.
       const before = i18n.language();
       try {
         for (const code of i18n.LANGUAGES.map((l) => l.code)) {

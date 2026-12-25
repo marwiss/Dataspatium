@@ -78,7 +78,7 @@
         const parts = [];
         if (documents.length > 1) parts.push(select(t('text.document'), [{ value: '', label: t('text.document.all') }].concat(documents.map((d) => ({ value: String(d), label: String(d) }))), s.document, (v) => { s.document = v; schedule(0); }));
         if (s.tool === 'words' || s.tool === 'pairs') {
-          parts.push(select(t('text.lang'), textAnalysis.LANGS.map((l) => { const lang = i18n.LANGUAGES.find((x) => x.code === l); return { value: l, label: lang ? lang.label : l }; }), s.lang, (v) => { s.lang = v; schedule(0); }));
+          parts.push(select(t('text.lang'), textAnalysis.LANGS.map((l) => { const lang = i18n.NAMES.find((x) => x.code === l); return { value: l, label: lang ? lang.label : l }; }), s.lang, (v) => { s.lang = v; schedule(0); }));
           parts.push(toggle(t('text.stopwords'), s.useStop, (v) => { s.useStop = v; schedule(0); }));
           parts.push(input(t('text.stopwords.extra'), s.extra, (v) => { s.extra = v; schedule(); }, { placeholder: t('text.stopwords.extra.placeholder') }));
           parts.push(input(t('text.minlength'), String(s.minLength), (v) => { s.minLength = Math.max(1, Number(v) || 1); schedule(); }, { type: 'number', min: '1', max: '30' }));

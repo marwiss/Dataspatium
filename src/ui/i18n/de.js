@@ -33451,7 +33451,6 @@
     'op.xplan_edit': 'Plan geändert',
     'op.xplan_edit.changes': 'Die Änderungen als JSON-Liste: [{"do":"set","id":"gml:id des Plans oder der Fläche","name":"GRZ","value":"0.4"}, …]. do ist set, purpose, height, shape, corners, add, text, link oder remove',
     'op.xplan_edit.note': 'Der Plan wurde in seiner eigenen Datei (XPlanGML) in der App geändert',
-    'commands.do.check_xplan': 'Deutschen Plan prüfen',
     'export.format.plan-xplan': 'Plan mit den Änderungen (XPlanGML)',
     'export.format.plan-xplan.archive': 'Archiv mit dem geänderten Plan (XPlanArchiv)',
     'export.personal.asis.changed': 'Die Datei ist die eigene des Plans mit Ihren Änderungen. Die App hat darin nicht nach personenbezogenen Daten gesucht.',

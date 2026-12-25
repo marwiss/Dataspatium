@@ -128,7 +128,7 @@
     const cs = writeTools.create('roof-languages');
     assert.ok(roof(cs, { outline: BOX }).ok && roof(cs, { shape: 'hip', storey: null }).ok && roof(cs, { shape: 'flat' }).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {

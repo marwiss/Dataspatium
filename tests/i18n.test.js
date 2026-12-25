@@ -7,8 +7,8 @@
   const { test } = D.require('tests/harness');
   const i18n = D.require('ui/i18n');
   const vizLocale = D.require('viz/locale');
-  /** In the alphabetical order of the languages' own names: Dansk, Deutsch, English, Íslenska, Norsk, Suomi, Svenska. */
-  const CODES = ['da', 'de', 'en', 'is', 'nb', 'nn', 'fi', 'sv'];
+  /** In the alphabetical order of the languages' own names: Deutsch, English, Svenska. */
+  const CODES = ['de', 'en', 'sv'];
   /** The languages that have every key; the others show English (then Swedish) where they lack one (F49 a). */
   const COMPLETE = ['sv', 'en'];
   const placeholders = (s) => (String(s).match(/\{[a-zA-Z_]+\}/g) || []).sort().join(' ');
@@ -36,32 +36,32 @@
   });
 
   test('i18n: a key a translation lacks shows English, then Swedish; the singular comes from the same dictionary', async (assert) => {
-    for (const code of ['sv', 'en', 'da']) assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
-    assert.deepEqual(i18n.chain('da'), ['da', 'en', 'sv']);
+    for (const code of ['sv', 'en', 'de']) assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+    assert.deepEqual(i18n.chain('de'), ['de', 'en', 'sv']);
     assert.deepEqual(i18n.chain('sv'), ['sv', 'en']);
     assert.deepEqual(i18n.chain('en'), ['en', 'sv']);
     // Test keys put into the loaded dictionaries (the registry hands out the same objects) and taken out again.
-    const dicts = { sv: D.require('i18n/sv'), en: D.require('i18n/en'), da: D.require('i18n/da') };
+    const dicts = { sv: D.require('i18n/sv'), en: D.require('i18n/en'), de: D.require('i18n/de') };
     const added = {
       sv: { 'test.fallback.both': 'Svenska {x}', 'test.fallback.sv': 'Bara svenska', 'test.fallback.pages': '{n} sidor', 'test.fallback.pages.one': '{n} sida', 'test.fallback.own': '{n} filer', 'test.fallback.own.one': '{n} fil' },
       en: { 'test.fallback.both': 'English {x}', 'test.fallback.pages': '{n} pages', 'test.fallback.pages.one': '{n} page', 'test.fallback.own': '{n} files', 'test.fallback.own.one': '{n} file' },
-      da: { 'test.fallback.own': '{n} filer' },
+      de: { 'test.fallback.own': '{n} Dateien' },
     };
     const before = i18n.language();
     try {
       for (const [code, entries] of Object.entries(added)) Object.assign(dicts[code], entries);
-      assert.ok(i18n.setLanguage('da', { persist: false }));
-      assert.equal(i18n.t('test.fallback.both', { x: 1 }), 'English 1', 'a key only in Swedish and English shows English in Danish');
+      assert.ok(i18n.setLanguage('de', { persist: false }));
+      assert.equal(i18n.t('test.fallback.both', { x: 1 }), 'English 1', 'a key only in Swedish and English shows English in German');
       assert.equal(i18n.t('test.fallback.sv'), 'Bara svenska', 'a key only in Swedish shows Swedish');
       assert.equal(i18n.t('test.fallback.none'), 'test.fallback.none', 'a key nowhere stays visible');
       assert.equal(i18n.t('test.fallback.pages', { n: 1 }), '1 page', 'the English singular with the English text');
       assert.equal(i18n.t('test.fallback.pages', { n: 3 }), '3 pages');
-      assert.equal(i18n.t('test.fallback.own', { n: 1 }), '1 filer', 'Danish without its own singular keeps its own text, not English');
-      assert.equal(i18n.t('common.save'), 'Gem', 'a key Danish has stays Danish');
+      assert.equal(i18n.t('test.fallback.own', { n: 1 }), '1 Dateien', 'German without its own singular keeps its own text, not English');
+      assert.equal(i18n.t('common.save'), 'Speichern', 'a key German has stays German');
       assert.equal(i18n.has('test.fallback.both'), true);
-      assert.equal(i18n.tIn('da', 'test.fallback.both', { x: 2 }), 'English 2', 'tIn falls back the same way');
-      assert.equal(i18n.tIn('da', 'test.fallback.sv'), 'Bara svenska');
-      assert.equal(i18n.tIn('da', 'test.fallback.pages', { n: 1 }), '1 page', 'tIn takes the singular too');
+      assert.equal(i18n.tIn('de', 'test.fallback.both', { x: 2 }), 'English 2', 'tIn falls back the same way');
+      assert.equal(i18n.tIn('de', 'test.fallback.sv'), 'Bara svenska');
+      assert.equal(i18n.tIn('de', 'test.fallback.pages', { n: 1 }), '1 page', 'tIn takes the singular too');
       assert.ok(i18n.setLanguage('en', { persist: false }));
       assert.equal(i18n.t('test.fallback.sv'), 'Bara svenska', 'English falls back to Swedish');
       assert.ok(i18n.setLanguage('sv', { persist: false }));
@@ -83,7 +83,7 @@
       assert.equal(i18n.t('no.such.key'), 'no.such.key');
       assert.equal(i18n.has('common.save'), true);
       assert.equal(i18n.has('no.such.key'), false);
-      assert.equal(i18n.tIn('fi', 'common.save'), 'Tallenna');
+      assert.equal(i18n.tIn('de', 'common.save'), 'Speichern');
       assert.equal(i18n.tIn('xx', 'common.save'), 'Save', 'an unknown language falls back to English (loaded here)');
       assert.equal(D.t, i18n.t, 'Dataspatium.t is the shared translator');
       assert.equal(document.documentElement.lang, 'en');
@@ -102,9 +102,9 @@
     const saved = localStorage.getItem(i18n.KEY);
     try {
       assert.equal(i18n.hasChoice(), true, 'the test page pins a language');
-      i18n.setLanguage('is');
-      assert.equal(localStorage.getItem(i18n.KEY), 'is');
-      assert.equal(i18n.detect(), 'is');
+      i18n.setLanguage('de');
+      assert.equal(localStorage.getItem(i18n.KEY), 'de');
+      assert.equal(i18n.detect(), 'de');
       localStorage.removeItem(i18n.KEY);
       assert.equal(i18n.hasChoice(), false, 'no saved choice means the first-start chooser is shown');
       assert.ok(CODES.includes(i18n.detect()), 'without a choice the browser language picks one of them');
@@ -116,8 +116,7 @@
 
   test('i18n: numbers follow the language locale', (assert) => {
     const before = i18n.language();
-    // Grouping characters differ between browsers' locale data (Icelandic is "1.234,5" in Firefox and
-    // "1 234,5" in Edge), so the test checks the decimal separator and that some grouping is applied.
+    // Grouping characters can differ between browsers' locale data, so the test checks the decimal separator and that some grouping is applied.
     try {
       for (const code of CODES) {
         i18n.setLanguage(code, { persist: false });

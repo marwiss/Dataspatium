@@ -237,8 +237,8 @@
     console.log('DATASPATIUM-LOG: the names under the icons: ' + out.join('; ')); return out.join('; ');
   }, 60000);
 
-  test('top bar: the modes\' names are whole in all eight languages and at every text size, on a tablet and a phone (P-2401)', async (assert) => {
-    const i18n = D.require('ui/i18n'); const theme = D.require('ui/theme'); const had = new Set(i18n.loaded()); /** @type {string[]} */ const out = []; const codes = i18n.LANGUAGES.map((/** @type {any} */ l) => l.code); assert.equal(codes.length, 8);
+  test('top bar: the modes\' names are whole in all languages and at every text size, on a tablet and a phone (P-2401)', async (assert) => {
+    const i18n = D.require('ui/i18n'); const theme = D.require('ui/theme'); const had = new Set(i18n.loaded()); /** @type {string[]} */ const out = []; const codes = i18n.LANGUAGES.map((/** @type {any} */ l) => l.code); assert.equal(codes.length, 3);
     try {
       for (const code of codes) await i18n.loadLanguage(code);
       await withApp(async (shell) => {

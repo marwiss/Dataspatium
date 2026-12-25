@@ -62,7 +62,10 @@
         checks.push({ id, title: said, severity: f.status === 'fail' ? 'major' : f.status === 'warn' ? 'minor' : 'info', status: no ? 'unread' : f.status === 'ok' ? 'pass' : f.status, count: bad ? f.count || 1 : 0,
           rows: !bad ? [] : f.objects.length ? f.objects.map((/** @type {any} */ o) => [null, o.label, null, o.objektid || o.id || null, law]) : [[null, null, null, null, law]] });
       }
-      return { sections, answer: plainly(checks, { notes, untried, summary: ds.name }) };
+      // A German plan's own file (data/xplan-check): each finding with its object, property and value, and what was changed since it was read in.
+      const file = (sections.find((/** @type {any} */ s) => s.file) || {}).file; const answer = plainly(checks, { notes, untried, summary: ds.name });
+      if (file) answer.details = { version: file.version, findings: file.findings, more: file.more, cover: file.cover, unknown: file.unknown, changes: await D.require('data/xplan-ops').changes(ds.id) };
+      return { sections, answer };
     }
     /** The counts of a report the wheel makes ({count, examples}) as checks. @param {any} r @param {string[]} keys @param {string} prefix @param {(x: any) => string} said @param {boolean} [bare] nothing to try */
     const counted = (r, keys, prefix, said, bare = false) => keys.map((k) => { const c = r[k] || { count: 0, examples: [] }; const n = Number(c.count) || 0; return { id: k, title: t(prefix + k), severity: 'minor', status: n ? 'warn' : bare || !r[k] ? 'unread' : 'pass', count: n, rows: (c.examples || []).map((/** @type {any} */ x) => [x.ifc_class, x.name, x.guid, x.id, said(x)]) }; });
