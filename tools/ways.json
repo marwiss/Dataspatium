@@ -7,6 +7,23 @@
       "functions": [
         "check:model-description"
       ]
+    },
+    {
+      "task": "P-2762",
+      "reason": "modules that write and that no command comes to: the coordination model, a new table out of others, design alternatives, a drawing as geodata, cut and fill, an IFC5 graph of a model, files in the building's diary, text read in pictures, tasks given their elements by rules and setting-out points",
+      "most": 10,
+      "functions": [
+        "module:coordination",
+        "module:derive",
+        "module:design-options",
+        "module:dxf-geo",
+        "module:earthworks",
+        "module:ifcx-from-model",
+        "module:log-files",
+        "module:ocr",
+        "module:schedule-rules",
+        "module:set-out"
+      ]
     }
   ],
   "by_hand": [
@@ -179,6 +196,36 @@
       "reason": "Kept by the app itself: the GlobalId of the drawing the model has (model.create_drawing), so that it is updated and not made twice.",
       "functions": [
         "sheet:ifc"
+      ]
+    },
+    {
+      "reason": "Two copies are joined and the person settles what both have changed, or a file comes back from another program or from the document's other home.",
+      "functions": [
+        "module:collab",
+        "module:plan-merge",
+        "module:ifc-merge",
+        "module:ifc-edit",
+        "module:home-link",
+        "module:same-file",
+        "module:work-copies"
+      ]
+    },
+    {
+      "reason": "A setting or a memory of the app's own: the status that what is drawn gets, issue templates, which table a requirement is read in, what is watched and what the top bar reminds of.",
+      "functions": [
+        "module:draw-status",
+        "module:issue-templates",
+        "module:loin-standards",
+        "module:log-due",
+        "module:redraw-rounds",
+        "module:server-watch",
+        "module:watches"
+      ]
+    },
+    {
+      "reason": "The questions of a checklist are the person's own, answered on the building site's phone.",
+      "functions": [
+        "module:site-checklists"
       ]
     }
   ],

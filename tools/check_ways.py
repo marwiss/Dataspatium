@@ -9,7 +9,8 @@ and the server's tools. It fails when
   d  an example does not fit the command's arguments;
   e  a name breaks the rule: English snake_case, a verb first, `cde_` before the verb for the server;
   f  a modelling operation cannot be reached as `model.<operation>`, or the app's copy of the catalogue is another;
-  g  a shared command (presets/shared-commands.json) differs from the register, or is not there and not in the exceptions.
+  g  a shared command (presets/shared-commands.json) differs from the register, or is not there and not in the exceptions;
+  h  a module of src/data writes, no command comes to it, and tools/ways.json does not say why (as `module:<name>`, see writers).
 
 tools/ways.json holds what has no command: `gaps`, each with its task and at most `most` functions, a number that only goes down (a
 gap that has got its command is taken away and `most` lowered in the same change), and `by_hand`, what stays a matter for the
@@ -103,9 +104,32 @@ def functions(register):
         "flow": re.findall(r"^        ([a-z]+): \{", between("src/data/flows.js", "const STEPS = {", "\n      };"), re.M),
         "draw": words(between("src/ui/bearbeta/model-tools.js", "const TOOLS = [", "...")),
         "sheet": sheet_settings(),
+        "module": writers(),
         "internal": internal_operations(),
         "ai": ai_tools(register),
     }
+
+
+def writers():
+    """The modules of src/data that write to a dataset or to the app's own store and that no command comes to. What a command comes to is
+    every module that its own names, or that one of those names, the interface (src/ui) left out; a module that defines operations of
+    Bearbeta is come to through apply_operation. A module that is come to may still do more than its command: this finds only what is
+    wholly without."""
+    modules = {}
+    for path in (ROOT / "src").rglob("*.js"):
+        code = re.sub(r"(?m)^\s*//.*$", "", re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S))
+        name = re.search(r"\bD\.define\('([^']+)'", code)
+        if name:
+            modules[name.group(1)] = code
+    reached = {n for n in modules if n.startswith("data/commands")}
+    todo = list(reached)
+    while todo:
+        for name in re.findall(r"'([a-z][\w-]*(?:/[\w-]+)+)'", modules[todo.pop()]):
+            if name in modules and name not in reached and not name.startswith("ui/"):
+                reached.add(name)
+                todo.append(name)
+    writes = re.compile(r"\bdatasets\.(create|createEmpty|save|updateMeta|appendRows|replaceBytes|rebuild|snapshot|restoreVersion|remove|importBytes)\(|\bengine\.(run|execMany|insertRows)\(|\bidb\.(put|save|delete)\w*\(")
+    return sorted(n[5:] for n, code in modules.items() if n.startswith("data/") and n not in reached and writes.search(code) and "ops.define(" not in code)
 
 
 def sheet_settings():
