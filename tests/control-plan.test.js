@@ -717,6 +717,8 @@
       const sent = await plan.send(connector, PROJECT, ds.id); assert.equal(sent.created, 2); const [topic, both] = ['Brandtätning', 'Båda slagen'].map((x) => by(world.topics, x));
       assert.deepEqual(named(topic).sort(), guids.slice().sort(), 'on the server'); assert.equal((world.viewpoints.get(topic.guid) || []).length, 0, 'without a view'); const seen = world.viewpoints.get(both.guid) || []; assert.ok(seen.length === 1 && seen[0].perspective_camera && seen[0].components.selection.length === 2, JSON.stringify(seen));
       const again = await plan.send(connector, PROJECT, ds.id); assert.deepEqual([again.created, again.same + again.updated, (world.viewpoints.get(topic.guid) || []).length], [0, 2, 0], 'nothing twice');
+      // More than the description names: how many there are is said (P-2572).
+      const many = plan.topicOf(Object.assign({}, rows[0], { elements: Array.from({ length: 130 }, () => f.G()) })); assert.equal(named(many).length, 100); assert.ok(many.description.includes(t('controlplan.bcf.elements.cut', { n: 130, most: 100 })), many.description);
     } finally { http.request = realRequest; world.topics = []; await datasets.remove(ds.id).catch(() => {}); }
     return 'ok';
   }, 60000);

@@ -24429,6 +24429,7 @@
     'controlplan.bcf.method': 'Method: {text}',
     'controlplan.bcf.documentation': 'Documentation: {text}',
     'controlplan.bcf.verif': 'Verification: {result}',
+    'controlplan.bcf.elements.cut': 'The point is about {n} elements. The GlobalIds of the first {most} are given here.',
     'controlplan.bcf.value': 'Measured value: {value} {unit}',
     'controlplan.bcf.verifiedby': 'Checked by {who}, {date}',
     'controlplan.bcf.date': 'Date: {date}',

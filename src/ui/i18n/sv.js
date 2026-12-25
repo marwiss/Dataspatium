@@ -31347,6 +31347,7 @@
     'controlplan.bcf.method': 'Metod: {text}',
     'controlplan.bcf.documentation': 'Dokumentation: {text}',
     'controlplan.bcf.verif': 'Verifikat: {result}',
+    'controlplan.bcf.elements.cut': 'Punkten gäller {n} element. GlobalId för de första {most} står här.',
     'controlplan.bcf.value': 'Mätvärde: {value} {unit}',
     'controlplan.bcf.verifiedby': 'Kontrollerat av {who}, {date}',
     'controlplan.bcf.date': 'Datum: {date}',
