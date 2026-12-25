@@ -480,7 +480,10 @@
       // A Norwegian plan says it by the group of its purpose (arealformål), not by capitals: BBB1 is housing and o_SV1 a road (G812).
       const group = String(row.kategori || '').toLowerCase();
       if (/^(samferdsel|offentlige trafikkområder|grønnstruktur|friområder)/.test(group)) return 'allman';
-      if (/^bruk og vern av sjø/.test(group)) return 'vatten';
+      if (/^bruk og vern av sjø|^wasserflächen/.test(group)) return 'vatten';
+      // A German plan's headings are the Planzeichenverordnung's (data/plan-xplan).
+      if (/^(verkehrsflächen|grünflächen)/.test(group)) return 'allman';
+      if (/^(art|maß) der baulichen nutzung|^bauweise, baulinien|^flächen für /.test(group)) return 'kvarter';
       if (/^(bebyggelse og anlegg|byggeområder|landbruks|forsvaret|fareområder|spesialområder|fellesområder|fornyelsesområder)/.test(group)) return 'kvarter';
       const code = String(row.beteckning || '').replace(/[#\d\s]/g, '');
       if (/^W/.test(code) && row.objekttyp === 'anvandning') return 'vatten';

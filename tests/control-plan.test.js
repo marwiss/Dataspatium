@@ -264,7 +264,7 @@
         await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, 'the 3D view');
         const btn = await waitFor(() => root.querySelector('[data-model-control-point] button'), 5000, 'Kontrollpunkt');
         /** @type {any} */ (btn).click();
-        const dlg = await waitFor(openDialog, 3000, 'the dialog');
+        const dlg = await waitFor(openDialog, 30000, 'the dialog'); // the canvas stands there before the model is drawn, and the dialog waits for the drawing
         assert.ok(dlg.textContent.includes(t('controlplan.new.marked', { n: '1' })), 'one marked element');
         const field = (key) => /** @type {any} */ (dlg.querySelector(`[data-control-field="${key}"]`));
         buttonIn(dlg, t('controlplan.new.create')).click();

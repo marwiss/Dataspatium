@@ -33,7 +33,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/plan-3d', ['viz/model-draw', 'viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'data/no-plan-heights'], (modelDraw, olMod, theme, geo, plan, pg, noHeights) => {
+  D.define('viz/plan-3d', ['viz/model-draw', 'viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'data/no-plan-heights', 'data/plan-xplan'], (modelDraw, olMod, theme, geo, plan, pg, noHeights, xplan) => {
     const R = 6378137;
     /** The ground's picture: at most this many pixels a side, and never finer than this many metres a pixel. */
     const GROUND_PX = 2048;
@@ -63,6 +63,7 @@
       const none = { height: null, absolute: null };
       if (!row) return none;
       if (noHeights.isHeight(row)) { const n = noHeights.ofRow(row); return n ? noHeights.top([n]) : none; }
+      if (xplan.isHeight(row)) return xplan.heightOf(row);
       const text = [row.formulering, row.kategori, row.underkategori].filter(Boolean).join(' ').toLowerCase();
       if (!/höjd/.test(text) || NOT_UPPER.test(text) || /min/i.test(String(row.vardetyp || ''))) return none;
       const values = String(known(row.varde) ? row.varde : '').split(';').map(num).filter((v) => v !== null);
