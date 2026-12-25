@@ -130,7 +130,7 @@
       get valueAsNumber() { const n = Number(this.value); return Number.isFinite(n) ? n : NaN; }
       get error() { return this.getAttribute('error') || ''; }
       set error(msg) { if (msg) this.setAttribute('error', msg); else this.removeAttribute('error'); }
-      focus() { this.control?.focus(); }
+      /** @param {FocusOptions} [o] */ focus(o) { this.control?.focus(o); }
       select() { this.control?.select?.(); }
     }
     define('dm-input', DmInput);
@@ -180,7 +180,7 @@
         return this.pendingValue ?? String((list.find((o) => !o.group) || list[0] || { value: '' }).value);
       }
       set value(v) { if (this.control) this.control.value = String(v); else this.pendingValue = String(v); }
-      focus() { this.control?.focus(); }
+      /** @param {FocusOptions} [o] */ focus(o) { this.control?.focus(o); }
     }
     define('dm-select', DmSelect);
 
