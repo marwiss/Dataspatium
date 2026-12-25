@@ -10767,6 +10767,7 @@
     'climate.from.none': 'inget värde',
     'climate.from.n': '{name} ({n} {n|byggdel|byggdelar})',
     'climate.earlier': 'Du har tidigare angett värden eller valt resurser för alla modeller, för {n} material här: {list}. De räknas inte förrän du använder dem, eftersom samma namn kan vara en annan produkt i en annan modell.',
+    'climate.earlier.passport': 'Gäller materialpasset för {name}',
     'climate.earlier.settled': 'Du har tidigare valt kategori för {n} {n|byggdel|byggdelar} här. Valen sparades i webbläsaren och räknas inte förrän du använder dem.',
     'climate.earlier.elements': 'kategorin för {n} {n|byggdel|byggdelar}',
     'climate.earlier.adopt': 'Använd här',

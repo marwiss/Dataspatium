@@ -510,7 +510,7 @@
       // Core 1.81.0 (P-1356, P-1433, P-1354, P-1353): working days from the start, a file that moves the tasks, a line round two areas, an easement drawn anew and a sloping beam.
       { name: 'k181-tidplan', async run() {
         const week = ["#9601=IFCWORKCALENDAR('0Scen18100000000000001',$,'Vardagar',$,$,$,(#9602),$,.FIRSTSHIFT.);", "#9602=IFCWORKTIME('Vecka',$,$,#9603,$,$);", '#9603=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,$);', "#9604=IFCRELASSIGNSTOCONTROL('0Scen18100000000000002',$,$,$,(#9001),$,#9601);"];
-        await s.open(await s.model(adding(planned(), week), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000);
+        await s.draw(await s.model(adding(planned(), week), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000);
         press('[data-schedule4d-add]'); await until(() => { const x = q('[data-op-form="task"] [data-op-field="worktime"]'); return x && x.checked; }, 'Arbetsdagar on'); await wait(300); await shot('ny-uppgift', { show: '[data-op-form="task"]' });
         D.require('tests/open-check').schedule(document, 'schedule4d.read'); await until(() => q('[data-schedule-file-pick]'), 'Läs in tidplan'); const files = D.require('platform/files'); const keep = files.pick;
         const rows = ['Nivå;Beteckning;Namn;Start;Slut;Dagar;Efter', '1;1;Etablering av arbetsplatsen;2026-11-02;2026-11-13;;', '1;2;Schaktning och grundläggning med platta på mark;2026-11-09;2026-11-27;;1', '1;7;Stomme;;;;', '2;3;Bärande ytterväggar;2026-11-30;2026-12-18;;2', '2;4;Innerväggar;2026-12-14;2027-01-01;;3', '2;5;Dörrar och fönster;2026-12-28;2027-01-15;;4', '1;6;Slutbesiktning;2027-01-21;;0;5'];
@@ -577,7 +577,7 @@
       { name: 'm11-andra', take: ['system-names', 'system names: Ändra'], at: [['namn', "form.destroy()", "document.body.appendChild(form.el); Object.assign(form.el.style, { position: 'fixed', inset: '0 auto 0 0', width: '360px', padding: '16px', background: 'var(--dm-bg)', zIndex: '9000' });", '[data-structure-change="named"]']] },
       // P-1459, P-1460, P-1462: what moves in the schedule before it is approved, a rounded corner with what goes with it, and a handrail with two kinds of ends.
       { name: 'f660-tidplan', async run() {
-        await s.open(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); const finish = '[data-schedule4d-task-day="finish"]';
+        await s.draw(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); const finish = '[data-schedule4d-task-day="finish"]';
         press('[data-gantt-pick="9230"]'); await set(finish, '2027-01-08'); await until(() => q('[data-schedule-moves-task]'), 'what moves'); await wait(400); await shot('senare', { show: '[data-schedule-moves]' });
         press('[data-gantt-pick="9240"]'); await set(finish, '2027-01-11'); await until(() => q('[data-schedule-moves-earlier]'), 'what could be earlier'); await wait(400); await shot('kan-tidigare', { show: '[data-schedule-moves]' });
         const sw = q('[data-schedule-moves-earlier]'); sw.checked = true; sw.dispatchEvent(new Event('change')); await until(() => q('[data-schedule-moves-task][data-earlier]'), 'what moves earlier'); await wait(400); await shot('tidigare', { show: '[data-schedule-moves]' });
@@ -620,22 +620,22 @@
       // P-710: time, cost, film, broken references, a new project
       { name: 'p710-tidplan', take: ['model-schedule', 'schedule in Bearbeta'], at: [['uppgift', "q('[data-schedule4d-change]').click();"], ['spela-in', "choice('by', '7')"], ['ny-uppgift', "q('[data-op-form=\"task\"] [data-op-go]').click();"]] },
       { name: 'p710-kostnad-over-tid', async run() {
-        const ds = await s.model(planned(), 'Kvarnen med tidplan'); await s.open(ds); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); await wait(600); await shot('tidplan');
+        const ds = await s.model(planned(), 'Kvarnen med tidplan'); await s.draw(ds); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); await wait(600); await shot('tidplan');
         press('[data-schedule4d-follow]'); await wait(600); await shot('planerat-mot-verkligt'); D.require('tests/open-check').schedule(document, 'cashflow'); await until(() => q('[data-cashflow-chart][data-drawn] canvas'), 'the charts'); await wait(600); await shot('kostnad-over-tid');
       } },
       { name: 'tidkostnad-kostnader', async run() {
-        await s.open(await s.model(planned(), 'Kvarnen med kalkyl')); press('[data-model-costs5d-toggle]'); await until(() => q('[data-costs5d-rows]'), 'the items', 60000); press('[data-uncosted-open]'); await until(() => q('[data-uncosted]'), 'the elements without a cost', 60000); await wait(400); await shot('saknar-kostnad');
+        await s.draw(await s.model(planned(), 'Kvarnen med kalkyl')); press('[data-model-costs5d-toggle]'); await until(() => q('[data-costs5d-rows]'), 'the items', 60000); press('[data-uncosted-open]'); await until(() => q('[data-uncosted]'), 'the elements without a cost', 60000); await wait(400); await shot('saknar-kostnad');
         press('[data-uncosted-mark]'); await until(() => q('.dm-right [data-sum-volym]'), 'the sum', 60000); await wait(600); await shot('summa', { show: '.dm-right [data-model-marked-sum]' }); press('[data-cost-file-open]'); await until(() => q('[data-cost-file-pick]'), 'Läs in kalkyl');
         const files = D.require('platform/files'); const keep = files.pick; files.pick = async () => [new File(['Nr;Benämning;Mängd;Enhet;À-pris\n1;Etablering av arbetsplatsen;;;92000\n2;Schaktning och grundläggning med platta på mark;;;412500\n3;Bärande ytterväggar;;;655000\n6;Målning av fasad;186;m2;245\n6.1;Ställning;4;st;3800\n'], 'Kalkyl.csv')];
         try { press('[data-cost-file-pick]'); await until(() => q('[data-cost-file-diff]'), 'the difference'); } finally { files.pick = keep; } await wait(400); await shot('las-in-kalkyl'); await shot('skillnaderna', { show: '[data-cost-file]' });
       } },
       { name: 'tidkostnad-tidplan', async run() {
-        await s.open(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'schedulepath'); await until(() => q('[data-schedule-path-critical]'), 'the path', 60000); await wait(400); await shot('kritiska-vagen'); await shot('kritiska-vagen-diagram', { show: '[data-gantt]' });
+        await s.draw(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'schedulepath'); await until(() => q('[data-schedule-path-critical]'), 'the path', 60000); await wait(400); await shot('kritiska-vagen'); await shot('kritiska-vagen-diagram', { show: '[data-gantt]' });
         D.require('tests/open-check').schedule(document, 'schedulepath'); press('[data-gantt-pick="9230"]'); await until(() => q('[data-schedule4d-along]'), 'the task'); await set('[data-schedule4d-task-day="finish"]', '2026-12-31'); press('[data-schedule4d-change]'); await wait(1200); await shot('flyttas-efter', { show: '.dm-right [data-ai-changes]' });
       } },
       { name: 'tidkostnad-grundplan', async run() {
         const f = D.require('tests/strip-fixture'); const base = D.require('tests/fixtures/drawing-house').ifcText({});
-        await s.open(await s.model(adding(base, f.PLAN.concat(f.KEPT)), 'Huset med grundplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'baseline'); await until(() => q('[data-baseline-diff]'), 'the difference', 60000); await wait(400); await shot('jamfors'); await shot('jamfors-diagram', { show: '[data-gantt]' });
+        await s.draw(await s.model(adding(base, f.PLAN.concat(f.KEPT)), 'Huset med grundplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'baseline'); await until(() => q('[data-baseline-diff]'), 'the difference', 60000); await wait(400); await shot('jamfors'); await shot('jamfors-diagram', { show: '[data-gantt]' });
         D.require('tests/open-check').schedule(document, 'ganttsheet'); await until(() => q('[data-gantt-sheet-preview]'), 'the sheet', 60000); await wait(600); await shot('skriv-ut', { show: '[data-gantt-sheet]' });
       } },
       { name: 'p990-nyckeltal', async run() {
@@ -662,7 +662,7 @@
         const text = adding(planned(), [`#9700=IFCLABORRESOURCE(${g(1)},$,'Snickare',$,$,$,$,#9701,$,$,.CARPENTRY.);`, "#9701=IFCRESOURCETIME($,$,$,'PT900H',2.,$,$,$,$,$,$,$,$,$,$,$,$,$);", ...used(9700, [9220, 9230, 9240], 9710),
           `#9702=IFCLABORRESOURCE(${g(2)},$,'Betongarbetare',$,$,$,$,#9703,$,$,.CONCRETE.);`, '#9703=IFCRESOURCETIME($,$,$,$,3.,$,$,$,$,$,$,$,$,$,$,$,$,$);', ...used(9702, [9210], 9720),
           `#9704=IFCCONSTRUCTIONEQUIPMENTRESOURCE(${g(3)},$,'Tornkran med 45 m utligg',$,$,$,$,$,$,$,.LIFTING.);`, ...used(9704, [9210, 9220], 9730)]);
-        await s.open(await s.model(text, 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'resload');
+        await s.draw(await s.model(text, 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); D.require('tests/open-check').schedule(document, 'resload');
         await until(() => q('[data-resload-chart][data-drawn] canvas'), 'the load', 60000); await wait(600); await shot('snickare'); await shot('diagrammet', { show: '[data-resload-chart]' });
         press(all('[data-resload-row] button').find((x) => x.textContent.includes('Tornkran'))); await until(() => q('[data-resload-chart][data-drawn] canvas'), 'the crane', 60000); await wait(600); await shot('kran-utan-antal', { show: '[data-resload-chart]' });
       } },
@@ -1856,7 +1856,7 @@
         await shot('stod-och-last', { show: part }); await shot('i-planen');
       } },
       { name: 'natt4-resurser-och-mal', async run() {
-        const form = (list) => `[data-resource-form="${list}"]`; const field = (list, key) => `${form(list)} [data-resource-field="${key}"]`; const ds = await s.model(planned(), 'Kvarnen med tidplan'); await s.open(ds);
+        const form = (list) => `[data-resource-form="${list}"]`; const field = (list, key) => `${form(list)} [data-resource-field="${key}"]`; const ds = await s.model(planned(), 'Kvarnen med tidplan'); await s.draw(ds);
         press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); press('[data-gantt-pick="9220"]'); await wait(600);
         D.require('tests/open-check').schedule(document, 'resource'); await until(() => q(field('resources', 'name')), 'Resurser', 60000); await shot('resurser', { show: form('resources') });
         await set(field('resources', 'name'), 'Montörer'); await set(field('resources', 'work'), '40'); await set(field('resources', 'usage'), '3'); await shot('resurs-ifylld', { show: form('resources') }); press(form('resources') + ' [data-resource-go]'); await wait(1000); await shot('resurs-lagd', { show: '.dm-right [data-ai-changes]' });
@@ -2233,7 +2233,7 @@
         try { press('[data-course="export"]'); await until(() => { const el = q('[data-export-said]'); return el && !el.hidden; }, 'what was told'); await wait(600); await shot('besked'); } finally { bridge.runIfcView = own; }
       } },
       { name: 'ritning5-tidplanens-menyer', async run() {
-        await s.open(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); await wait(400); await shot('huvudet');
+        await s.draw(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); await wait(400); await shot('huvudet');
         for (const m of ['plan', 'review', 'file']) { press(`[data-schedule4d-menu="${m}"]`); await until(() => q('.dm-menu'), 'the menu'); await shot('meny-' + m); const m4 = D.require('ui/menu').current(); if (m4) m4.close(false); await wait(300); }
       } },
       // P-1109, P-1096, P-1052: Trafikverkets brolista, the standard's sets in an IDS file, and the base map before a detailed plan
@@ -2311,7 +2311,7 @@
         s.button(/^Ny typ/, '.dm-right'); await until(() => q('[data-type-maker]'), 'Ny typ'); await set('[data-type-maker-kind]', 'wall'); await set('[data-type-maker-name]', 'yttervägg 350'); await until(() => q('[data-type-maker-name]').getAttribute('error'), 'the name told'); await shot('namnet-finns', { show: '.dm-right [data-type-maker]' });
       } },
       { name: 'syn-kalkyl', async run() {
-        const f = D.require('tests/strip-fixture'); const base = D.require('tests/fixtures/drawing-house').ifcText({}); await s.open(await s.model(adding(base, f.COSTS(s.ids(base, 'IFCWALL')[0])), 'Kvarnen med kalkyl')); press('[data-model-costs5d-toggle]'); await until(() => q('[data-costs5d-pick]'), 'the items', 60000);
+        const f = D.require('tests/strip-fixture'); const base = D.require('tests/fixtures/drawing-house').ifcText({}); await s.draw(await s.model(adding(base, f.COSTS(s.ids(base, 'IFCWALL')[0])), 'Kvarnen med kalkyl')); press('[data-model-costs5d-toggle]'); await until(() => q('[data-costs5d-pick]'), 'the items', 60000);
         press('[data-costs5d-pick="9512"]'); await until(() => q('[data-costs5d-edit]'), 'the item'); press('[data-costs5d-edit]'); await until(() => q('[data-op-field="parent"]'), 'Ligger under'); await wait(300); await shot('ligger-under', { show: '[data-op-field="parent"]' }); press('[data-cost-file-open]'); await until(() => q('[data-cost-file-pick]'), 'Läs in kalkyl');
         const files = D.require('platform/files'); const keep = files.pick; files.pick = async () => [new File(['Nivå;Kod;Benämning;Mängd;Enhet;À-pris\n1;1.1;Yttervägg;10;m2;1100\n2;1.2;Städ;3;st;500\n1;1.3;Målning;20;m2;180\n'], 'Kalkyl.csv')];
         try { press('[data-cost-file-pick]'); await until(() => q('[data-cost-file-diff]'), 'the difference'); } finally { files.pick = keep; } await wait(400); await shot('flyttad', { show: '[data-cost-file]' });
@@ -2350,7 +2350,7 @@
       } },
       { name: 'syn-internet', take: ['ifc-native', 'the card Native IFC in Kontrollera reads'], at: [['nekat', 'let asked = 0; bridge.runIfcNativeReport', '', '[data-card="native"]']] },
       { name: 'syn-arbetsdagar', async run() {
-        await s.open(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); press('[data-gantt-pick="9230"]'); await until(() => q('[data-schedule4d-work]'), 'the task'); await wait(500); await shot('uppgiften', { show: '[data-schedule4d-work]' });
+        await s.draw(await s.model(planned(), 'Kvarnen med tidplan')); press('[data-model-schedule4d-toggle]'); await until(() => q('[data-gantt]'), 'the chart', 60000); press('[data-gantt-pick="9230"]'); await until(() => q('[data-schedule4d-work]'), 'the task'); await wait(500); await shot('uppgiften', { show: '[data-schedule4d-work]' });
         press('[data-schedule4d-link]'); await until(() => q('[data-op-form="link"]'), 'the order'); await wait(300); await shot('ordningen', { show: '[data-op-form="link"]' });
       } },
       { name: 'syn-sula', async run() {
@@ -2514,12 +2514,12 @@
       // The mass diagram under the masses, kept as a chart from the model's own view (P-2171).
       { name: 'rest4-massdiagram', async run() {
         await s.draw(await s.model(D.require('tests/fixtures/road-fixture').text(0), 'Infarten till Kvarnen')); await storey(); await s.menu('build', 'sweep'); await set('[data-model-tools-build="sweep.kind"]', 'road'); press(await until(() => q('[data-model-tools-build="sweep.masses"]'), 'Räkna schakt och fyll')); await until(() => q('[data-model-tools-build="sweep.haul.save"]'), 'the diagram', 60000); await shot('diagrammet', { show: '[data-model-tools-build="sweep.haul"]' });
-        press('[data-model-tools-build="sweep.haul.save"]'); await until(() => all('.dm-toast button').length, 'that it is kept'); await shot('sparat'); all('.dm-toast button').find((/** @type {any} */ b) => b.textContent.trim() === D.require('ui/i18n').t('map.open.visualisera')).click(); await until(() => D.shell.store.get().mode === 'visualisera', 'Visualisera'); await wait(3000); await shot('i-visualisera');
+        press('[data-model-tools-build="sweep.haul.save"]'); await until(() => all('.dm-toast button').length, 'that it is kept'); const there = all('.dm-toast button').find((/** @type {any} */ b) => b.textContent.trim() === D.require('ui/i18n').t('map.open.visualisera')); await shot('sparat'); there.click(); await until(() => D.shell.store.get().mode === 'visualisera', 'Visualisera'); await wait(3000); await shot('i-visualisera');
       } },
       // The top bar at work (P-1410): what runs, what waits, the languages, the assistant with a provider, and every step of the course.
       { name: 'toppraden-arbete', async run() {
         await s.app(); const shell = D.shell; const notes = { ...shell.notices }; shell.setEngine('r', 'busy'); shell.setEngine('python', 'starting'); shell.showLoading([{ name: 'webr/R.wasm', size: 16 * 1024 * 1024 }]); await shot('arbetar'); shell.activityBtn.click(); await wait(300); await shot('aktiviteten'); shell.activityBtn.click(); shell.showLoading([]);
-        for (const [k, n] of [['comments', 3], ['watches', 12], ['remote', 1]]) shell.setNotice(k, n); await wait(200); shell.noticeBtn.click(); await wait(300); await shot('aviseringarna'); shell.noticeBtn.click(); for (const [k, n] of Object.entries(notes)) shell.setNotice(k, n);
+        const say = D.require('ui/i18n').t; for (const [k, el, n, words] of [['comments', shell.commentsEl, 3, say('shell.comments.new', { n: 3 })], ['watches', shell.watchEl, 12, say('shell.watch.new', { n: 12 })], ['remote', shell.remoteEl, 1, '']]) { shell.setNotice(k, n); el.hidden = false; if (words) el.lastChild.textContent = words; } await wait(200); shell.noticeBtn.click(); await wait(300); await shot('aviseringarna'); shell.noticeBtn.click(); for (const el of [shell.commentsEl, shell.watchEl, shell.remoteEl]) el.hidden = true; for (const [k, n] of Object.entries(notes)) shell.setNotice(k, n);
         void shell.chooseLanguage(); await until(() => q('dialog[open]'), 'the languages'); await shot('spraken'); q('dialog[open]').close();
       } },
       { name: 'toppraden-assistenten', take: ['assistant', 'the floating panel sends a task'], first: ['assistant: reads, runs an approved command'], at: [['godkann', "assert.ok(/rename_column/.test(approval.textContent)"], ['fragan', "assert.equal(q.querySelector('b'), null"], ['svaret', "const before = (await flows.list()).length;"]] },

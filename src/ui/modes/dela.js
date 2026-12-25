@@ -243,7 +243,7 @@
         }));
         // The material passport counts with the climate's categories: the earlier choices of the browser are offered here too (P-2570).
         const told = h('div', { hidden: '' });
-        if (ds && ds.kind === 'model' && docs.some((d) => d.context === 'material-passport')) D.ensure(['analysera'], () => { replace(told, D.require('ui/analysis/climate-sources').told(ui, ds.id, {}, () => {})); told.hidden = false; }).catch((err) => D.log('dela', err));
+        if (ds && ds.kind === 'model' && docs.some((d) => d.context === 'material-passport')) D.ensure(['analysera'], () => { replace(told, D.require('ui/analysis/climate-sources').told(ui, ds.id, { about: t('climate.earlier.passport', { name: ds.name }) }, () => {})); told.hidden = false; }).catch((err) => D.log('dela', err));
         replace(body, h('div', { class: 'dm-card dm-stack' },
           h('h3', { text: t('dela.publish.title') }),
           h('p', { class: 'dm-help', text: t('dela.publish.hint') }),

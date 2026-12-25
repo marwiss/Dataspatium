@@ -31,14 +31,14 @@
     }
     /**
      * What is left in the browser. @param {any} ctx @param {any} ds the model @param {any} earlier climate-kept `earlier` @param {{materials: any[], db: any, basis: string, guids: string[]}} now the materials, {key, label}, the database counted with and the elements
-     * @param {() => void} refresh
+     * @param {() => void} refresh @param {string} [about] what the figures are for, where the card stands among other things
      */
-    function earlierCard(ctx, ds, earlier, now, refresh) {
+    function earlierCard(ctx, ds, earlier, now, refresh, about) {
       const { ui } = ctx; const label = new Map(now.materials.map((m) => [m.key, m.label]));
       const resource = (/** @type {string|undefined} */ id) => { const r = id && now.db ? now.db.resources.find((/** @type {any} */ x) => x.id === id) : null; return id === '' ? t('climate.resource.none') : r ? r.name : ''; };
       const names = earlier.keys.map((/** @type {string} */ k) => { const from = Array.from(new Set([earlier.epd[k] && earlier.epd[k].number, earlier.life[k] && earlier.life[k].source, resource(earlier.res[k])].filter(Boolean))).join(', '); return label.get(k) + (from ? ` (${from})` : ''); }).join('; ');
       const what = [names, earlier.elements ? t('climate.earlier.elements', { n: earlier.elements }) : ''].filter(Boolean).join('; ');
-      return h('div', { class: 'dm-card dm-stack-sm', 'data-climate-earlier': String(earlier.keys.length), 'data-climate-earlier-settled': String(earlier.elements) }, earlier.keys.length ? h('p', { class: 'dm-small', text: t('climate.earlier', { n: earlier.keys.length, list: names }) }) : null,
+      return h('div', { class: 'dm-card dm-stack-sm', 'data-climate-earlier': String(earlier.keys.length), 'data-climate-earlier-settled': String(earlier.elements) }, about ? h('p', { class: 'dm-small', 'data-climate-earlier-about': '' }, h('strong', { text: about })) : null, earlier.keys.length ? h('p', { class: 'dm-small', text: t('climate.earlier', { n: earlier.keys.length, list: names }) }) : null,
         earlier.elements ? h('p', { class: 'dm-small', text: t('climate.earlier.settled', { n: earlier.elements }) }) : null,
         h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.earlier.adopt'), icon: 'check', size: 'sm', title: t('climate.earlier.adopt.tip'), 'data-climate-earlier-adopt': '', onClick: async () => { await kept.adopt(ds.id, earlier.keys, now.basis, now.guids); refresh(); } }),
           ui.button({ label: t('climate.earlier.forget'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('climate.earlier.forget.tip'), 'data-climate-earlier-forget': '', onClick: async () => { if (!(await ui.dialog.confirm(t('climate.earlier.forget.confirm', { list: what }), { okLabel: t('climate.earlier.forget'), danger: true }))) return; await kept.forget(earlier.keys, now.basis, now.guids); refresh(); } })));
@@ -46,7 +46,7 @@
     /**
      * The same card where the figures are used without the climate tools: the material passport, the logbook and the reuse (P-2533). It fills
      * itself once it is known that something is left, and is hidden else; what goes wrong is no hinder for what it stands beside.
-     * @param {any} ui `button` and `dialog` @param {string} id the model @param {{materials?: boolean}} what `materials` where the values and the resources count too, not only the categories
+     * @param {any} ui `button` and `dialog` @param {string} id the model @param {{materials?: boolean, about?: string}} what `materials` where the values and the resources count too, not only the categories; `about` as in earlierCard
      * @param {() => void} done they are taken over or thrown away
      */
     function told(ui, id, what, done) {
@@ -57,7 +57,7 @@
         const { basis, db } = of ? await D.require('analysis/climate-br18').current(id) : { basis: '', db: null };
         const materials = of ? Array.from(new Map((await D.require('analysis/climate').gather(id)).posts.map((/** @type {any} */ p) => [p.key, p])).values()) : [];
         const earlier = await kept.earlier(id, materials.map((/** @type {any} */ m) => m.key), basis, guids);
-        return earlier.keys.length || earlier.elements ? earlierCard({ ui }, { id }, earlier, { materials, db, basis, guids }, () => { replace(el); el.hidden = true; done(); }) : null;
+        return earlier.keys.length || earlier.elements ? earlierCard({ ui }, { id }, earlier, { materials, db, basis, guids }, () => { replace(el); el.hidden = true; done(); }, what.about) : null;
       };
       look().then((card) => { if (card) { replace(el, card); el.hidden = false; } }).catch((err) => D.log('climate-sources', 'earlier choices', err));
       return el;

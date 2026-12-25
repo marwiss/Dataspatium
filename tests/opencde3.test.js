@@ -132,6 +132,14 @@
     if (path === '/documents/1.0/upload-sessions/s1/files/0/complete') return Promise.resolve(json({ document_id: world.lastDocumentId || 'doc-new', version_index: world.lastDocumentId ? 2 : 1, version_number: world.lastDocumentId ? '2' : '1', title: 'Skickad', links: { document_version_download: { url: BASE + '/documents/1.0/documents/doc-new/versions/1/download' } } }));
     return Promise.resolve({ kind: 'text', data: JSON.stringify({ message: 'Not Found' }), status: 404 });
   });
+  // A second server, that lets no app register itself.
+  const CLOSED = 'dataspatium-asset://tests/opencde3-closed';
+  D.net.virtual('tests/opencde3-closed/', (url) => {
+    const path = url.slice(CLOSED.length).split('?')[0];
+    if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+    if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: CLOSED + '/foundation/oauth2/auth', oauth2_token_url: CLOSED + '/foundation/oauth2/token' }));
+    return Promise.resolve({ kind: 'text', data: JSON.stringify({ message: 'Not Found' }), status: 404 });
+  });
   let connector = null; let model = null; let wallGuids = [];
 
   test('opencde III: the app registers itself when the server allows it, and otherwise says so', async (assert) => {
@@ -144,7 +152,7 @@
     connector = (await families.createConnector('opencde', { baseUrl: BASE, clientId: reg.clientId, clientSecret: '' })).connector;
     await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
     assert.ok(opencde.signedIn(connector));
-    const without = await opencde.register('dataspatium-asset://tests/opencde2', { redirectUri: REDIRECT }).catch((e) => e);
+    const without = await opencde.register(CLOSED, { redirectUri: REDIRECT }).catch((e) => e);
     assert.ok(without instanceof Error && without.message === t('opencde.err.noregistration'), String(without && without.message));
     // A refusal is told in the app's language when it has a code, with the server's message otherwise, never as raw JSON.
     world.refuse = { message: 'A redirect to localhost is not allowed here', code: 'localhost_redirect' };
