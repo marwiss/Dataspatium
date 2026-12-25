@@ -60,9 +60,9 @@
     const rulesFor = (kind, use) => { const subject = subjectOf(kind, use); return subject ? choice.figures(subject) : null; };
     const { STAY, BED, LIVING, UNIT } = shared.ROOMS;
     /** Places outdoors, by their name. */
-    const PATIO = /uteplats|balkong|altan|terrass|loggia|(^|[^a-zåäö])(patio|balcony|terrace|veranda)/i;
+    const PATIO = /uteplats|balkon|altan|terrass|loggia|freisitz|dachgarten|(^|[^a-zåäö])(patio|balcony|terrace|veranda)/i;
     /** The rooms whose name says that they are a stairwell or a corridor. */
-    const STAIRWELL = /trapphus|trapprum|stair ?(well|case)/i; const CORRIDOR = /korridor|corridor/i;
+    const STAIRWELL = /trapphus|trapprum|stair ?(well|case)|treppen(haus|raum)/i; const CORRIDOR = /korridor|corridor|flur(?![a-zäöüß])|laubengang/i;
     const TRUE = /^(true|t|1|sant|ja|\.t\.)$/i;
     const num = number.num;
     const sum = (list, f) => list.reduce((a, x) => a + (f(x) || 0), 0);
@@ -374,6 +374,6 @@
     const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort();
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts };
+    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, facadeOf, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts, NAMES: { PATIO, STAIRWELL, CORRIDOR } };
   });
 })();

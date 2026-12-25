@@ -61,6 +61,14 @@
     await country.setState(null); assert.equal(own().length, 12, 'the federation\'s, so without a state'); await country.set('SE'); assert.ok(!own().length && !('work' in choice.stamp(choice.USES.rules).by) && !line().includes('ASR'), 'nothing of it in Sweden');
     await country.set('DE'); assert.deepEqual(rulesets.UNTRIED.DE.lifecycle.length, 1); const el = D.require('ui/settings/rulesets').rulesetsCard({}); assert.ok(el.querySelector('[data-rulesets-choice="work"]'), 'one set, and still a choice');
     assert.ok(['Schlafzimmer', 'Küche', 'Wohnzimmer 1'].every((x) => ROOMS.STAY.test(x)) && ROOMS.WORK.test('Büro 2') && ROOMS.UNIT.test('Wohnung 3') && ROOMS.STORE.test('Abstellraum') && !ROOMS.STAY.test('Flur') && !ROOMS.WORK.test('Flur'), 'German names of rooms');
+    for (const x of ['Wohnen/Essen', '2.04 Schlafen', 'Kind 1', 'Wohnküche', 'Kochen']) assert.ok(ROOMS.STAY.test(x), x + ': a room one stays in');
+    for (const x of ['Waschküche', 'WC Gast', 'Gast-WC', 'Bad Kind', 'Abstellraum', 'Keller', 'Diele', 'Balkon']) assert.ok(!ROOMS.STAY.test(x), x + ': not a room one stays in');
+    assert.deepEqual([ROOMS.BED.test('Schlafen'), ROOMS.BED.test('Wohnen'), ROOMS.LIVING.test('Wohnen/Essen'), ROOMS.STORE.test('Speisekammer'), ROOMS.STORE.test('Abstellplatz')], [true, false, true, true, false]);
+    const outside = D.require('analysis/building-analysis').NAMES; const area = D.require('analysis/area-measure').NAMES; const which = (/** @type {RegExp} */ re, /** @type {string[]} */ names) => names.filter((x) => re.test(x));
+    assert.deepEqual(which(outside.PATIO, ['Balkon', 'Dachterrasse', 'Loggia', 'Freisitz', 'Küche']), ['Balkon', 'Dachterrasse', 'Loggia', 'Freisitz']);
+    assert.deepEqual([which(outside.STAIRWELL, ['Treppenhaus', 'Treppe', 'Flur']), which(outside.CORRIDOR, ['Flur EG', 'Laubengang', 'Flurstück'])], [['Treppenhaus'], ['Flur EG', 'Laubengang']]);
+    assert.deepEqual([which(area.BEDROOM, ['Schlafzimmer', 'Küche']), which(area.DWELLING, ['Küche', 'Waschküche', 'Flur', 'Bad']), which(area.SIDE, ['Heizungsraum', 'Fahrradkeller', 'Bad']), which(area.COLD, ['Kaltdach', 'Tiefgarage', 'Keller']), which(area.UNIT, ['Wohnung 2', 'Treppenhaus'])],
+      [['Schlafzimmer'], ['Küche', 'Flur', 'Bad'], ['Heizungsraum', 'Fahrradkeller'], ['Kaltdach', 'Tiefgarage'], ['Wohnung 2']]);
     return 'ok';
   }));
 

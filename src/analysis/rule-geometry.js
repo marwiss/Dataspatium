@@ -395,16 +395,16 @@
     }, Object.fromEntries(OVER.map((c) => [c, 'over'])));
     /** The words in a name or an ObjectType that say what IFC has no class of its own for. */
     const NAMES = [
-      ['charge', /ladd(nings)?(punkt|stolpe|station|box|uttag)|elbilsladd|charging (point|station|post)|ev charger|wallbox/i],
-      ['rescue', /räddningsfordon|räddningsuppställning|brandbil|brandredningsareal|redningsareal|oppstillingsplass|pelastuspaikka|nostopaikka|fire (engine|truck|appliance|vehicle)/i],
-      ['road', /räddningsväg|brandväg|brandvej|tilkørselsvej|atkomstvei|pelastustie|fire (access )?(road|lane)/i],
-      ['setdown', /angöring|set-?down|drop-?off/i],
-      ['walk', /gångväg|gångbana|gångstig|entrégång|footpath|footway|walkway|sidewalk/i],
-      ['terrace', /altan|terrass|veranda|(^|[^a-z])(terrace|platting)/i],
-      ['screen', /levegg|insynsskydd|vindskydd|skjermvegg|(privacy|wind) ?screen/i],
+      ['charge', /ladd(nings)?(punkt|stolpe|station|box|uttag)|elbilsladd|charging (point|station|post)|ev charger|wallbox|lade(punkt|säule|station|box)/i],
+      ['rescue', /räddningsfordon|räddningsuppställning|brandbil|brandredningsareal|redningsareal|oppstillingsplass|pelastuspaikka|nostopaikka|feuerwehr(aufstell|bewegungs|fahrzeug)|(aufstell|bewegungs)?flächen? für die feuerwehr|fire (engine|truck|appliance|vehicle)/i],
+      ['road', /räddningsväg|brandväg|brandvej|tilkørselsvej|atkomstvei|pelastustie|feuerwehr(zufahrt|umfahrt|durchfahrt)|(zu|um|durch)fahrt für die feuerwehr|fire (access )?(road|lane)/i],
+      ['setdown', /angöring|set-?down|drop-?off|(hol|bring)zone/i],
+      ['walk', /gångväg|gångbana|gångstig|entrégång|footpath|footway|walkway|sidewalk|gehweg|gehsteig|bürgersteig|fu(ß|ss)weg/i],
+      ['terrace', /altan|terrass|veranda|freisitz|(^|[^a-z])(terrace|platting)/i],
+      ['screen', /levegg|insynsskydd|vindskydd|skjermvegg|sichtschutz|windschutz|(privacy|wind) ?screen/i],
     ];
     /** The names of rooms one passes through. */
-    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b|trapperom|trapperum|käytävä|porrashuone|flur\b|treppen(haus|raum)|\bdiele\b/i;
+    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b|trapperom|trapperum|käytävä|porrashuone|flur\b|treppen(haus|raum)|\bdiele\b|laubengang|windfang|\beingang(s(bereich|halle|flur))?\b/i;
     const tagOf = (text) => { const hit = NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(text)); return hit ? String(hit[0]) : ''; };
     const yes = (v) => /^(true|t|1|sant|ja|\.t\.)$/i.test(String(v));
     const refOf = (v) => (v && v.r !== undefined ? Number(v.r) : null);

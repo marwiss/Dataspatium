@@ -120,6 +120,8 @@
     assert.deepEqual(said(by(r, 'glass-passage')), [['11', 'warn', 1], ['13', 'ok', 1]], 'beside the corridor and not over its ceiling, and tempered glass meets it');
     assert.deepEqual(said(by(r, 'walk-width')), [['20', 'warn', 0.8]], 'a bent strip');
     assert.deepEqual(['Korridor', 'Trapphus 1', 'Entré', 'Hall', 'Flur EG', 'Treppenhaus', 'Sporthall', 'Kök', 'Flurstück'].map((x) => g.PASSAGE.test(x)), [true, true, true, true, true, true, false, false, false]);
+    assert.deepEqual(['Ladepunkt 3', 'Ladesäule', 'Feuerwehraufstellfläche', 'Feuerwehrzufahrt', 'Kiss-and-ride, Bringzone', 'Gehweg Nord', 'Dachterrasse', 'Sichtschutz', 'Balkon', 'Fassade', 'Ladezone', 'Radweg'].map((x) => g.tagOf(x)), ['charge', 'charge', 'rescue', 'road', 'setdown', 'walk', 'terrace', 'screen', '', '', '', ''], 'German names');
+    assert.deepEqual(['Laubengang 2', 'Windfang', 'Eingangshalle', 'Haupteingang außen', 'Durchgangsbad'].map((x) => g.PASSAGE.test(x)), [true, true, true, false, false]);
     return 'ok';
   });
 

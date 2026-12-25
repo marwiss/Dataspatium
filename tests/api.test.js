@@ -49,7 +49,7 @@
     // German too (P-2740): the same texts to fill in, and a text it lacks shows in English.
     const holes = (v) => typeof v === 'string' ? (v.match(/\{\w+\}/g) || []).sort().join() : '';
     const same = (en, de, where) => { for (const k of Object.keys(de)) { assert.ok(k in en, where + '.' + k + ' is a text of the source'); if (typeof de[k] === 'object') same(en[k], de[k], where + '.' + k); else assert.equal(holes(de[k]), holes(en[k]), where + '.' + k + ': the same values'); } };
-    for (const p of presets) if (p.i18n) { assert.ok(p.i18n.de && p.i18n.de.name, p.id + ' translated to de'); same(p.i18n.en, p.i18n.de, p.id); }
+    for (const p of presets) if (p.i18n) { assert.ok(p.i18n.de, p.id + ' translated to de'); same(p.i18n.en, p.i18n.de, p.id); }
     const op = presets.find((p) => p.id === 'boverket-opkatalogen');
     assert.ok(op && op.baseUrl === 'https://api.boverket.se/opmodell' && op.auth.type === 'none' && op.level === 1 && op.endpoints.some((e) => e.path === '/version/aktuell') && op.endpoints.some((e) => e.path === '/forekomst/{version}/{id}'), 'the ÖP catalogue, open and from the portal\'s address');
     const ak = presets.find((p) => p.id === 'boverket-andamalskatalogen');

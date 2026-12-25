@@ -19,11 +19,11 @@
      * briefly (company, cooking, meals, sleep and rest), and of them the living rooms and the bedrooms; `STORE` rooms for storage; `UNIT` a zone that is a dwelling.
      */
     const ROOMS = {
-      STAY: /sovrum|vardagsrum|allrum|storstuga|kök|matplats|matrum|kokvrå|gästrum|soverom|oppholdsrom|opholdsrum|alrum|makuuhuone|olohuone|keittiö|ruokailu|svefnherbergi|eldhús|küche|(wohn|schlaf|kinder|ess|gäste|arbeits)zimmer|wohnraum|schlafraum|aufenthaltsraum|(^|[^a-zåäöæø])(bed ?room|living|kitchen|dining|lounge|family room|studio|(dag|daglig|hage|kjeller|tv-?)?stue|kj?økken|(sove|gæste|børne)?værelse|stofa)/i,
-      LIVING: /vardagsrum|allrum|storstuga|alrum|olohuone|wohnzimmer|wohnraum|wohnküche|(^|[^a-zåäöæø])(living|lounge|family room|studio|(dag|daglig)?stue|stofa)/i,
-      BED: /sovrum|gästrum|soverom|makuuhuone|svefnherbergi|(schlaf|kinder|gäste)zimmer|schlafraum|(^|[^a-zåäöæø])(bed ?room|(sove|gæste|børne)?værelse)/i,
-      STORE: /(^|[^a-zåäöæø])[a-zåäöæø]*bod(?![a-zåäöæø])|förråd|oppbevaring|opbevaring|varasto|geymsla|storage|abstell(raum|kammer)/i,
-      WORK: /büro|arbeitsraum|arbeitsplatz|werkstatt|besprechung|sekretariat|kontor|arbetsrum|(^|[^a-zåäöæø])(office|workshop|meeting room)/i,
+      STAY: /sovrum|vardagsrum|allrum|storstuga|kök|matplats|matrum|kokvrå|gästrum|soverom|oppholdsrom|opholdsrum|alrum|makuuhuone|olohuone|keittiö|ruokailu|svefnherbergi|eldhús|(?<!wasch)küche|(wohn|schlaf|kinder|ess|gäste|arbeits)zimmer|(wohn|schlaf|ess|aufenthalts)raum|(wohn|ess|koch|schlaf)bereich|(^|[^a-zåäöæø])((?<!(?:bad|wc|dusche|flur)[ -]*)(wohnen|schlafen|kochen|essen|kind|gast)(?![a-zäöüß]|[ -]*(?:wc|bad|dusche))|bed ?room|living|kitchen|dining|lounge|family room|studio|(dag|daglig|hage|kjeller|tv-?)?stue|kj?økken|(sove|gæste|børne)?værelse|stofa)/i,
+      LIVING: /vardagsrum|allrum|storstuga|alrum|olohuone|wohnzimmer|wohnraum|wohnküche|wohnbereich|(^|[^a-zåäöæø])(wohnen(?![a-zäöüß])|living|lounge|family room|studio|(dag|daglig)?stue|stofa)/i,
+      BED: /sovrum|gästrum|soverom|makuuhuone|svefnherbergi|(schlaf|kinder|gäste)zimmer|schlafraum|schlafbereich|(^|[^a-zåäöæø])((?<!(?:bad|wc|dusche|flur)[ -]*)(schlafen|kind|gast)(?![a-zäöüß]|[ -]*(?:wc|bad|dusche))|bed ?room|(sove|gæste|børne)?værelse)/i,
+      STORE: /(^|[^a-zåäöæø])[a-zåäöæø]*bod(?![a-zåäöæø])|förråd|oppbevaring|opbevaring|varasto|geymsla|storage|(abstell|vorrats)(raum|kammer)|speisekammer|kellerabteil/i,
+      WORK: /büro|konferenzraum|arbeitsraum|arbeitsplatz|werkstatt|besprechung|sekretariat|kontor|arbetsrum|(^|[^a-zåäöæø])(office|workshop|meeting room)/i,
       UNIT: /lägenhet|lgh|bostad|bruksenhet|boenhet|leilighet|bolig|lejlighed|asunto|huoneisto|íbúð|wohnung|wohneinheit|apartment|dwelling|flat/i,
     };
     /** The heat a litre of air per second takes up per degree, in watts. */
