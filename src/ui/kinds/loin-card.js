@@ -11,7 +11,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /* loaded only: ui/collapsible */
-  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel) => {
+  D.define('ui/kinds/loin-card', ['ui/base', 'ui/basic', 'ui/overlays', 'data/loin-matrix', 'data/loin-standards', 'data/loin-model', 'data/loin-review', 'data/open-in', 'ui/collapsible'], (base, basic, overlays, matrix, standards, inModel, review, openIn) => {
     const { h, t, i18n, replace } = base;
     /** Requirements shown at once. */
     const SHOWN = 30;
@@ -28,7 +28,7 @@
     function create(ctx, ds) {
       const { store, shell } = ctx; const datasets = D.require('data/datasets'); const model = ds.kind === 'model' ? ds : null;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin-need' });
-      const s = states.get(ds.id) || { list: model ? '' : ds.id, lists: /** @type {any[]} */ ([]), rows: /** @type {any[]} */ ([]), counts: /** @type {Map<string, number[]>} */ (new Map()), stated: /** @type {any[]|null} */ (null), own: /** @type {any[]} */ ([]), designations: /** @type {any[]} */ ([]), texts: /** @type {Map<string, string>} */ (new Map()),
+      const s = states.get(ds.id) || { list: model ? '' : ds.id, lists: /** @type {any[]} */ ([]), rows: /** @type {any[]} */ ([]), counts: /** @type {Map<string, number[]>} */ (new Map()), far: /** @type {any[]} */ ([]), stated: /** @type {any[]|null} */ (null), own: /** @type {any[]} */ ([]), designations: /** @type {any[]} */ ([]), texts: /** @type {Map<string, string>} */ (new Map()),
         values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', unread: '', busy: false, all: false, at: '', live: null };
       states.set(ds.id, s); s.live = draw; if (s.at !== str(ds.updatedAt)) { s.at = str(ds.updatedAt); s.stated = null; }
       const workspace = () => store.get().datasets.filter((/** @type {any} */ d) => !d.trashed);
@@ -45,7 +45,7 @@
           s.own = standards.own(await datasets.list());
           if (model) { s.lists = await findLists(); if (!s.lists.some((d) => d.id === s.list)) s.list = s.lists.length ? s.lists[0].id : ''; if (!s.stated) s.stated = await inModel.stated(model.id).catch((err) => { D.log('loin-card', err); return []; }); }
           s.rows = s.list ? await matrix.rowsOf(s.list) : [];
-          const counts = new Map(); if (model) for (const r of s.rows) { const key = whatOf(r); if (!counts.has(key)) counts.set(key, await inModel.elementsFor(model.id, r.element, r.predefinedtype)); } s.counts = counts;
+          const counts = new Map(); if (model) for (const r of s.rows) { const key = whatOf(r); if (!counts.has(key)) counts.set(key, await inModel.elementsFor(model.id, r.element, r.predefinedtype)); } s.counts = counts; s.far = model ? await review.progress(model.id, s.rows) : [];
           await readTexts(); await readDesignations(); s.unread = '';
         } catch (err) { s.unread = words(err); }
         draw();
@@ -74,7 +74,7 @@
       const put = (/** @type {any} */ r) => {
         const ids = s.counts.get(whatOf(r)) || []; if (!ids.length) return; const stated = s.stated || []; const old = schema() === 'IFC2X3';
         if (inModel.holds(stated, inModel.stepsOf(r, ids, old))) { overlays.toast.show(t('loin.need.put.already'), { kind: 'info' }); return; }
-        D.require('data/open-in').open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, old, stated.map((/** @type {any} */ o) => o.name)) } });
+        openIn.open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, old, stated.map((/** @type {any} */ o) => o.name)) } });
       };
 
       const fold = (/** @type {string} */ key, /** @type {any} */ heading, /** @type {any} */ count, /** @type {any[]} */ ...parts) => {
@@ -85,13 +85,14 @@
       /** One requirement: what it is of and against which source, why and between whom, and its aspects. */
       function requirement(/** @type {any} */ r) {
         const text = s.texts.get(JSON.stringify([r.standard, r.element, r.beteckning])); const ids = model ? s.counts.get(whatOf(r)) || [] : [];
-        const source = [r.standard, r.beteckning || r.lod].filter(Boolean).join(', ');
+        const source = [r.standard, r.beteckning || r.lod].filter(Boolean).join(', '); const far = model ? s.far[s.rows.indexOf(r)] : null; const at = far && far.of ? far.next === null ? ids[0] : far.next : null;
         return h('li', { class: 'dm-stack-xs', 'data-loin-need-row': whatOf(r) },
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: whatOf(r) || t('loin.need.noelement') }), model ? h('dm-badge', { text: t('loin.need.count', { n: ids.length }), 'data-loin-need-count': String(ids.length) }) : null),
           source ? h('p', { class: 'dm-small', 'data-loin-need-source': '', text: source }) : null, text ? h('p', { class: 'dm-help dm-small', 'data-loin-need-text': '', text }) : null,
           h('p', { class: 'dm-help dm-xs', text: ['syfte', 'skede', 'leverantor', 'mottagare'].filter((k) => r[k]).map((k) => `${t('loin.matrix.col.' + k)}: ${r[k]}`).join(' · ') }),
           inModel.ASPECTS.filter(([k]) => r[k]).map(([k]) => h('p', { class: 'dm-xs', 'data-loin-need-aspect': k, text: `${t('loin.matrix.col.' + k)}: ${r[k]}` })),
-          model && ids.length ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('loin.need.put'), icon: 'box', size: 'sm', variant: 'ghost', title: t('loin.need.put.tip'), 'data-loin-need-put': '', onClick: () => put(r) })) : null);
+          far && far.of ? h('p', { class: 'dm-small', 'data-loin-need-far': `${far.done}/${far.of}/${far.no}`, text: [t('loin.review.far', { done: i18n.formatNumber(far.done), of: i18n.formatNumber(far.of) }), far.no ? t('loin.review.far.no', { n: i18n.formatNumber(far.no) }) : ''].filter(Boolean).join(' ') }) : null,
+          model && ids.length ? h('div', { class: 'dm-row-wrap' }, at && openIn.hasRita() ? basic.button({ label: t('loin.review.look'), icon: 'shapes', size: 'sm', variant: 'ghost', title: t('loin.review.look.tip'), 'data-loin-need-look': '', onClick: () => { openIn.open(ctx, ds.id, { openModelObject: { datasetId: ds.id, id: at, needs: true } }); } }) : null, basic.button({ label: t('loin.need.put'), icon: 'box', size: 'sm', variant: 'ghost', title: t('loin.need.put.tip'), 'data-loin-need-put': '', onClick: () => put(r) })) : null);
       }
 
       function form() {
@@ -160,7 +161,7 @@
           s.error || s.unread ? h('p', { class: 'dm-error dm-small', role: 'alert', 'data-loin-need-error': '', text: s.error || s.unread }) : null,
           model ? h('div', { class: 'dm-row-wrap' }, s.lists.length ? basic.select(t('loin.need.list'), s.lists.map((d) => ({ value: d.id, label: d.name })), s.list, (/** @type {string} */ v) => { s.list = v; void load(); }, { title: t('loin.need.list.tip'), 'data-loin-need-list': '' }) : null,
             basic.button({ label: t('loin.need.list.new'), icon: 'plus', size: 'sm', title: t('loin.need.list.new.tip'), 'data-loin-need-new': '', onClick: newList }),
-            s.list ? basic.button({ label: t('import.open.bearbeta'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.need.open.tip'), 'data-loin-need-open': '', onClick: () => { D.require('data/open-in').open(ctx, s.list); } }) : null) : null,
+            s.list ? basic.button({ label: t('import.open.bearbeta'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.need.open.tip'), 'data-loin-need-open': '', onClick: () => { openIn.open(ctx, s.list); } }) : null) : null,
           rows.length ? h('ul', { class: 'dm-stack-sm', 'data-loin-need-rows': String(s.rows.length) }, rows.map(requirement)) : h('p', { class: 'dm-help dm-small', 'data-loin-need-none': '', text: t('loin.need.none') }),
           s.rows.length > rows.length ? basic.button({ label: t('loin.need.more', { n: i18n.formatNumber(s.rows.length - rows.length) }), size: 'sm', variant: 'ghost', title: t('tip.more'), onClick: () => { s.all = true; draw(); } }) : null,
           fold('new', t('loin.need.new'), null, form()),

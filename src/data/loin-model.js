@@ -17,6 +17,13 @@
     /** IfcLabel holds 255 characters. */
     const label = (/** @type {string} */ v) => (v.length > 255 ? v.slice(0, 254) + '…' : v);
 
+    /** The type of each element that has one. @param {string} id @returns {Promise<Map<number, number>>} */
+    async function typesOf(id) {
+      const out = new Map(); const r = await (await datasets.ensureOpen(id)).engine.exec("select attribut from _entities where upper(typ) = 'IFCRELDEFINESBYTYPE'");
+      for (const [text] of r[0] ? r[0].values : []) { const m = /\(([^()]*)\)\s*,\s*#(\d+)\s*\)?\s*$/.exec(String(text)); if (m) for (const x of m[1].match(/\d+/g) || []) out.set(Number(x), Number(m[2])); }
+      return out;
+    }
+
     /**
      * The elements of a model a requirement holds for; a PredefinedType is the element's own, else its type's.
      * @param {string} id @param {string} element an IFC class @param {string} [predefined] @returns {Promise<number[]>}
@@ -27,11 +34,7 @@
       const ids = (await all(`select id from data where upper(typ) in ('${cls}', '${cls}STANDARDCASE', '${cls}ELEMENTEDCASE') order by id`)).map((/** @type {any[]} */ r) => Number(r[0]));
       const want = str(predefined).toUpperCase(); if (!want || !ids.length) return ids;
       await D.ensure(['places']); const places = D.require('data/ifc-places'); const meta = await datasets.get(id); const old = /^IFC2X/.test(str(meta && meta.model && meta.model.schema));
-      const own = new Set(ids); const type = new Map();
-      for (const [text] of await all("select attribut from _entities where upper(typ) = 'IFCRELDEFINESBYTYPE'")) {
-        const m = /\(([^()]*)\)\s*,\s*#(\d+)\s*\)?\s*$/.exec(String(text)); if (m) for (const x of m[1].match(/\d+/g) || []) if (own.has(Number(x))) type.set(Number(x), Number(m[2]));
-      }
-      const said = new Map(); const list = [...new Set([...ids, ...type.values()])];
+      const type = await typesOf(id); const said = new Map(); const list = [...new Set([...ids, ...ids.filter((x) => type.has(x)).map((x) => Number(type.get(x)))])];
       for (let i = 0; i < list.length; i += 500) for (const [x, typ, text] of await all(`select id, typ, attribut from _entities where id in (${list.slice(i, i + 500).join(',')})`)) {
         const at = places.predefined(String(typ).toUpperCase(), old); const v = at < 0 ? '' : once.argument(String(text), at); const m = /^\.([A-Z0-9_]+)\.$/i.exec(v); if (m) said.set(Number(x), m[1].toUpperCase());
       }
@@ -67,6 +70,6 @@
     }
     /** Whether the model states a requirement already, each of its aspects included. @param {Awaited<ReturnType<typeof stated>>} list @param {ReturnType<typeof stepsOf>} steps */
     const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && o.text === str(args.description) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '')) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
-    return { ASPECTS, holds, elementsFor, stepsOf, stated };
+    return { ASPECTS, holds, typesOf, elementsFor, stepsOf, stated };
   });
 })();
