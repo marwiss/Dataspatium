@@ -61,6 +61,7 @@
     const LANGUAGES = {
       sv: { code: 'swe', sha256: 'b60d9fea7e570d11d6fdf26c8d0ef1d63b49222313773ce66777ed08fa20dc5a', size: 2503095 },
       da: { code: 'dan', sha256: '6af1a07c22894b728ebc75f0fd0c8519eca002cfab6da903eb4d62e24f163abc', size: 1845116 },
+      de: { code: 'deu', sha256: '306c4280d0cbed46fbff727486bd43b92730181bae80f56941a091f363bdf28b', size: 1333102 },
       nb: { code: 'nor', sha256: '6c5d91a5b684da387bfcf16b38bae8d94771812dc9ef706b413c728ca1d37c93', size: 2490241 },
       nn: { code: 'nor', sha256: '6c5d91a5b684da387bfcf16b38bae8d94771812dc9ef706b413c728ca1d37c93', size: 2490241 },
       fi: { code: 'fin', sha256: '138c59f6a0bef68fd98d8baf565477f5cdb5198bfc4a68e558efd3b6a57acadd', size: 3795323 },

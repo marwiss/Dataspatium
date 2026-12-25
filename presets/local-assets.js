@@ -66,9 +66,9 @@ Dataspatium.assets.addEntries({
  "presets/i18n-shared.json": {
   "file": "presets/i18n-shared.json.js",
   "encoding": "text",
-  "size": 11468,
+  "size": 12843,
   "library": "dataspatium",
-  "fileSize": 13901
+  "fileSize": 15564
  },
  "presets/api/arendal-reguleringsplaner.api.json": {
   "file": "presets/api/arendal-reguleringsplaner.api.json.js",
