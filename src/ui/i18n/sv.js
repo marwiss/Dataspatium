@@ -22136,6 +22136,7 @@
     'model.typecopy.left': 'Följer inte med: {left}',
     'model.typecopy.left.roles': 'skiktens egna roller ({roles})',
     'model.typecopy.left.thin': 'skikt utan tjocklek',
+    'model.typecopy.left.kind': 'slaget {kind}, som den nya typen inte kan ha',
     'model.typecopy.never': 'Klassificering och egen form på typen kopieras inte.',
     'model.typemaker.x.footing': 'Bredd (m)',
     'model.typemaker.y.footing': 'Djup (m)',

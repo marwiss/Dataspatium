@@ -46,7 +46,7 @@
     const ROLES = (modelOps.ENUMS && modelOps.ENUMS.layer_roles) || ['load_bearing', 'insulation', 'inner_finish', 'outer_finish'];
     /**
      * The PredefinedTypes offered per kind: the values of the type class's enumeration in IFC4 and IFC4X3 that the core's define_type
-     * takes (without USERDEFINED, which needs a name of its own, and the deprecated STANDARD and POLYGONAL of a wall); none chosen is
+     * takes (without USERDEFINED, which needs a name of its own; a wall's go by the file's schema, `wallKinds`); none chosen is
      * the core's default (NOTDEFINED, FLOOR for a slab). A roof type is always ROOF, so it has none to choose.
      */
     /** IfcMaterialLayer.Category as files spell it (letters only, lower case), and the role define_type gives it. */
@@ -122,6 +122,8 @@
     }
     /** A layer as the form holds it (empty text for none). @param {any} l */
     const formLayer = (l) => ({ material: l.material || '', thickness: Number(l.thickness), category: l.category || '', role: l.role || '' });
+    /** The PredefinedTypes of a wall type in IFC2X3, without USERDEFINED. */
+    const WALLS_2X3 = ['STANDARD', 'POLYGONAL', 'SHEAR', 'ELEMENTEDWALL', 'PLUMBINGWALL'];
     /** Layers as define_type and edit_type take them. @param {any[]} layers */
     const stepLayers = (layers) => layers.map((l) => ({ material: l.material.trim(), thickness: l.thickness, category: l.category || null, role: l.role === OWN ? null : l.role || null }));
     /** The layers and their roles as text, to see whether they differ. @param {any[]} layers */
@@ -132,9 +134,13 @@
      * told the type made, so that Typ can choose it; `kind()` is the kind the tool in use makes, which the form starts with;
      * `datasetId()` the model whose types Redigera typ lists, and `ops()` the change set's steps (its types and edits).
      * A step that belongs to the one before it, which Ångra steg takes back with it, is added with `{follows: true}`.
-     * @param {{add: (tool: string, args: any, more?: {follows: boolean}) => any, onMade?: (kind: string, ref: string) => void, kind?: () => string, datasetId?: () => (string|null), ops?: () => any[]}} options
+     * @param {{add: (tool: string, args: any, more?: {follows: boolean}) => any, onMade?: (kind: string, ref: string) => void, kind?: () => string, datasetId?: () => (string|null), ops?: () => any[], schema?: () => string}} options schema: the file's
      */
     function create(options) {
+      const schema = () => (options.schema ? String(options.schema() || '') : '');
+      /** The PredefinedTypes offered for a kind: a wall's are those the file's schema has and has not deprecated (G831). @param {string} kind @returns {string[]|undefined} */
+      const offeredFor = (kind) => (kind !== 'wall' ? PREDEFINED[kind] : /^IFC2X3/i.test(schema()) ? WALLS_2X3 : PREDEFINED.wall.filter((v) => !typeCopy.deprecated(kind, v, schema())));
+      const kindLabel = (/** @type {string} */ v) => (i18n.has('model.typemaker.predefined.' + v) ? t('model.typemaker.predefined.' + v) : v);
       const el = h('div', { class: 'dm-stack-sm', 'data-type-maker': '' });
       const start = options.kind && KINDS.includes(options.kind()) ? options.kind() : 'wall';
       const s = { kind: start, name: '', predefined: '', layers: [{ material: '', thickness: 0.2, category: '', role: '' }], material: '', category: '', x: 0.6, y: 0.4, profile: 'rectangle', radius: 0.15, wall: 0.01, flange: 0.015, section: '', corners: /** @type {Record<string, any>} */ ({}), ready: '', fills: fills.start(), error: '',
@@ -169,7 +175,7 @@
       function args() {
         const name = s.name.trim();
         if (!name) return { error: t('model.typemaker.noname') };
-        const out = { kind: s.kind, name, layers: null, predefined_type: PREDEFINED[s.kind] && PREDEFINED[s.kind].includes(s.predefined) ? s.predefined : null, material: null, material_category: null, profile: null };
+        const out = { kind: s.kind, name, layers: null, predefined_type: (offeredFor(s.kind) || []).includes(s.predefined) ? s.predefined : null, material: null, material_category: null, profile: null };
         if (LAYERED.includes(s.kind)) {
           if (s.layers.some((l) => !l.material.trim())) return { error: t('model.typemaker.nomaterial') };
           out.layers = s.layers.map((l) => ({ material: l.material.trim(), thickness: l.thickness, category: l.category || null, role: l.role || null }));
@@ -266,7 +272,7 @@
       }
       /** Kopiera till ny typ (P-498): the type as the form has it starts Ny typ, under a name of its own. */
       function copy() {
-        const got = typeCopy.start(s.was, s.edit, (s.types || []).map((y) => y.name));
+        const got = typeCopy.start(s.was, s.edit, (s.types || []).map((y) => y.name), schema());
         Object.assign(s, got.form, { mode: 'new', copied: got.copied, error: '' });
         render();
       }
@@ -282,7 +288,7 @@
         }
         if (s.edit.layers.some((l) => !l.material.trim())) return { error: t('model.typemaker.nomaterial') };
         const out = { id: x.id, name: name !== x.name ? name : null, predefined_type: null, layers: null };
-        if (s.edit.predefined !== x.predefined && PREDEFINED[x.kind] && PREDEFINED[x.kind].includes(s.edit.predefined)) out.predefined_type = s.edit.predefined;
+        if (s.edit.predefined !== x.predefined && (offeredFor(x.kind) || []).includes(s.edit.predefined)) out.predefined_type = s.edit.predefined;
         if (sameKey(s.edit.layers) !== sameKey(x.layers)) out.layers = stepLayers(s.edit.layers);
         if (out.name === null && out.predefined_type === null && out.layers === null) return { error: t('model.typemaker.edit.unchanged') };
         const roles = out.layers && x.layerIds ? roleSteps(x, s.edit.layers) : { steps: [], lost: [] };
@@ -360,7 +366,7 @@
         const kindLabel = (y) => t('ai.change.type.' + y.kind);
         const list = s.types;
         // The type's PredefinedType is offered even when it is not of the list (NOTDEFINED, a program's own), so that the form shows it.
-        const values = x && PREDEFINED[x.kind] ? PREDEFINED[x.kind].concat(x.predefined && !PREDEFINED[x.kind].includes(x.predefined) ? [x.predefined] : []) : [];
+        const offers = (x && offeredFor(x.kind)) || []; const values = offers.concat(offers.length && x.predefined && !offers.includes(x.predefined) ? [x.predefined] : []);
         replace(el,
           h('h4', { text: t('model.typemaker.edit') }),
           list === null ? h('p', { class: 'dm-help dm-small', 'data-type-maker-loading': '', text: t('model.typemaker.edit.loading') })
@@ -369,7 +375,7 @@
                 basic.select(t('model.typemaker.edit.type'), [{ value: '', label: t('model.typemaker.edit.choose.none') }].concat(list.map((y) => ({ value: y.id, label: `${y.name || y.id} (${kindLabel(y)})` }))), s.chosen, (v) => choose(v), { inline: '', title: t('model.typemaker.edit.type.tip'), 'data-type-maker-type': '' })),
           x ? h('div', { class: 'dm-model-tool-fields' },
             nameField(s.edit.name, (v) => { s.edit.name = v; }),
-            values.length ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(values.map((v) => ({ value: v, label: i18n.has('model.typemaker.predefined.' + v) ? t('model.typemaker.predefined.' + v) : v }))), s.edit.predefined, (v) => { s.edit.predefined = v; }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null) : null,
+            values.length ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(values.map((v) => ({ value: v, label: kindLabel(v) }))), s.edit.predefined, (v) => { s.edit.predefined = v; }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null) : null,
           ...(x && x.profile ? [h('p', { class: 'dm-help dm-xs', 'data-type-maker-profile-kind': x.profile.kind, text: `${t('model.edit.part.profile')}: ${t('model.edit.part.profile.' + x.profile.kind)}` }), h('div', { class: 'dm-row-wrap' }, ...profiles.fields(x, s.edit.profile, { field, category }))] : x ? layerRows(s.edit.layers) : []),
           h('div', { class: 'dm-row-wrap' },
             x && !x.profile ? addLayer(s.edit.layers) : null,
@@ -424,7 +430,7 @@
           h('div', { class: 'dm-model-tool-fields' },
             basic.select(t('model.typemaker.kind'), KINDS.map((k) => ({ value: k, label: t('ai.change.type.' + k) })), s.kind, (v) => { kindTo(v); s.predefined = ''; s.error = ''; s.copied = null; render(); }, { inline: '', 'data-type-maker-kind': '' }),
             nameField(s.name, (v) => { s.name = v; }),
-            PREDEFINED[s.kind] ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat(PREDEFINED[s.kind].map((v) => ({ value: v, label: t('model.typemaker.predefined.' + v) }))), s.predefined, (v) => { predefinedTo(v); }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null),
+            PREDEFINED[s.kind] ? basic.select(t('model.typemaker.predefined'), [{ value: '', label: t('model.typemaker.predefined.none') }].concat((offeredFor(s.kind) || []).map((v) => ({ value: v, label: kindLabel(v) }))), s.predefined, (v) => { predefinedTo(v); }, { inline: '', title: t('model.typemaker.predefined.tip'), 'data-type-maker-predefined': '' }) : null),
           ...(layered ? layerRows(s.layers) : [
             h('div', { class: 'dm-model-tool-fields' },
               field(t(s.kind === 'curtain_wall' ? 'model.typemaker.fill.frame' : 'model.typemaker.material'), s.material, { 'data-type-maker-material': '' }, (v) => { s.material = v; }),

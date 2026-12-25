@@ -242,8 +242,13 @@
       const shell = document.querySelector('.dm-shell'); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
       // The shell and the dialog that are there now, also when an earlier one was watched and has left the page.
       const both = () => { for (const el of [shell, dlg]) if (el && watch) watch.observe(el, { childList: true, subtree: true }); };
-      if (looking) { both(); return; } looking = true; let waits = 0;
-      const look = () => { if (!waits) waits = window.setTimeout(() => { waits = 0; if (container && container.childElementCount) offButtons(); else stop(); }, 100); };
+      if (looking) { both(); return; } looking = true; let waits = 0; let again = false;
+      // Off what was drawn or scrolled there in the next frame, so that a press at once does not go to the message (P-2617); then at most ten times a second.
+      const look = () => {
+        if (waits) { again = true; return; } again = false;
+        waits = window.setTimeout(() => { waits = 0; if (again) look(); }, 100);
+        requestAnimationFrame(() => { if (container && container.childElementCount) offButtons(); else stop(); });
+      };
       const seen = watch = new MutationObserver(look); const stop = () => { looking = false; watch = null; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
       both(); addEventListener('scroll', look, true); addEventListener('resize', look);
     }

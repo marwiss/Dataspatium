@@ -4017,7 +4017,7 @@
         if (!D.has('ui/bearbeta/type-maker')) return null;
         if (!maker) {
           // Redigera typ in the same form lists the model's layered types (datasetId) and the change set's (ops), gap 51.
-          maker = D.require('ui/bearbeta/type-maker').create({ kind: () => (s.tool === 'pipe' ? extra.pipe.typeKind() : s.tool === 'footing' || CLASSES[s.tool] ? s.tool : 'wall'), datasetId: options.datasetId, ops: options.ops,
+          maker = D.require('ui/bearbeta/type-maker').create({ kind: () => (s.tool === 'pipe' ? extra.pipe.typeKind() : s.tool === 'footing' || CLASSES[s.tool] ? s.tool : 'wall'), datasetId: options.datasetId, ops: options.ops, schema: options.schema,
             add: (name, args, more) => {
               const out = options.add(name, args) || {};
               // A step that belongs to the one before (a role kept, P-519) goes with it when Ångra steg takes it back.

@@ -538,6 +538,7 @@
       speedUnit.then((v) => { if (v !== null && !s.gone) { s.speedUnit = v; fillTypes(); } });
       /** Lägg till: the step made, or the refusal shown; a click while the tools load is made once they have come. */
       async function make() {
+        if (placing) { await placing; if (s.gone) return false; }
         const step = stepFor(id, row, s.values, { storeys: options.storeys || [], marked: marked(), schema: options.schema || null, ports: ports() });
         if ('error' in step) { s.error = step.error; render(); return false; }
         const facts = designs() ? D.require('ui/bearbeta/road-part-form').stepOfNew(s.values, s.values.predefined, await speedUnit) : null;
@@ -701,6 +702,12 @@
           s.error ? h('p', { class: 'dm-error dm-small', 'data-structure-new-error': '', text: s.error }) : null);
       }
       render();
+      /** A part is proposed where its whole stands, not in the storey's origin; what the person has written meanwhile stays. */
+      const placing = part && options.standOf ? Promise.resolve(options.standOf(row)).then((/** @type {any} */ at) => {
+        if (!at || s.gone) return;
+        const [x, y] = part.along === 'z' ? at.middle : at.start;
+        for (const [key, v] of Object.entries({ x, y, z: at.z, rotation: at.rotation })) if (s.values[key] === '0') { s.values[key] = String(v); const input = /** @type {any} */ (el.querySelector(`[data-structure-new-field="${key}"]`)); if (input) input.value = s.values[key]; }
+      }).catch((/** @type {any} */ err) => D.log('structure-new', err)) : null;
       /** What is marked has changed: the count follows, and a refusal for want of it goes. */
       function sync() {
         const x = el.querySelector('[data-structure-new-taken]');
