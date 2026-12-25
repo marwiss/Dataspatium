@@ -139,7 +139,8 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 .dm-sheet-close { display: none; }
 .dm-shell[data-left="sheet"] .dm-left > .dm-sheet-close, .dm-shell[data-right="sheet"] .dm-right > .dm-sheet-close { display: inline-flex; flex: 0 0 auto; align-self: flex-end; margin: var(--dm-s-1) var(--dm-s-1) 0 0; }
 .dm-sheet-close > button { min-width: 44px; min-height: 44px; }
-.dm-pane-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-3); }
+/* Firefox does not scroll to what takes the focus while a few pixels of it show at the edge: within a control's height of it, it does. */
+.dm-pane-body { scroll-padding-block: var(--dm-control-h); flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-3); }
 
 .dm-center { grid-area: center; min-width: 0; min-height: 0; overflow: auto; padding: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-4); }
 /* The work area takes the focus from code, so that the keys go on from it; it is no control, and its ring would show as a stray line at its top. */

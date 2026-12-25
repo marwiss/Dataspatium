@@ -141,17 +141,17 @@
     const take = (/** @type {string|Uint8Array} */ bytes, /** @type {string} */ name, /** @type {any} */ options, /** @type {string} */ title) => D.require('io/import').run(new File([/** @type {any} */ (bytes)], name), options || {}, null, title || name);
     /** One name's walk: what it showed or what stopped it, each told in one line; a stop is no failure of the file but is counted at its end. */
     function walk(test, title, o = /** @type {{python?: boolean}} */ ({})) {
-      const at = { g: /** @type {any} */ (null), made: /** @type {string[]} */ ([]), stopped: /** @type {string[]} */ ([]) };
+      const at = { g: /** @type {any} */ (null), made: /** @type {string[]} */ ([]), kept: /** @type {any[]} */ ([]), stopped: /** @type {string[]} */ ([]) };
       const step = (name, fn, ms = 120000) => test(`gang ${title}: ${name}`, async (assert) => {
         if (o.python && new URLSearchParams(location.search).get('python') !== '1') return 'skipped: tried with ?python=1';
-        if (!at.g) at.g = await start();
+        if (!at.g) { at.kept = await D.require('tests/harness').kept(); at.g = await start(); }
         try { const said = await fn(assert, at.g, at); say(`WORKS ${name}: ${said || ''}`); return String(said || 'ok'); }
         catch (err) { say(`STOP ${name}: ${(err && err.message) || err}`); const g = at.g; if (g.top()) say('SCREEN dialog: ' + g.read('dialog[open]')); for (const part of ['.dm-center', '.dm-right', '.dm-toast', '.dm-menu']) { const text = g.read(part); if (text) say(`SCREEN ${part}: ${text.length > 1400 ? text.slice(0, 500) + ' … ' + text.slice(-850) : text}`); } throw err; } finally {
           for (const el of Array.from(document.querySelectorAll('dialog[open]')).reverse()) /** @type {any} */ (el).close();
           for (const el of Array.from(document.querySelectorAll('.dm-menu'))) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         }
       }, ms);
-      const end = () => test(`gang ${title}: cleanup`, async () => { if (at.g) await at.g.leave(); for (const id of at.made.reverse()) await D.require('data/datasets').remove(id).catch(() => {}); return 'ok'; });
+      const end = () => test(`gang ${title}: cleanup`, async () => { if (at.g) { await at.g.leave(); await D.require('tests/harness').takeAway(at.kept); } for (const id of at.made.reverse()) await D.require('data/datasets').remove(id).catch(() => {}); return 'ok'; });
       return { step, end, at };
     }
     return { start, walk, take, waitFor, wait, say, squash };

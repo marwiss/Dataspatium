@@ -235,6 +235,8 @@
       assert.equal(q('[data-ai-changes]').children.length, steps, 'one step');
     } finally {
       root.remove(); D.require('viz/model-draw').clearCache();
+      // The chart of the line's profile stays when its table goes.
+      const charts = D.require('viz/charts'); for (const c of await charts.list()) if (made.includes(c.datasetId)) await charts.remove(c.id);
       for (const id of made) await datasets.remove(id).catch(() => {});
     }
   }, 120000);
