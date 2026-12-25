@@ -98,6 +98,7 @@
       say('element', 'IfcWall'); say('syfte', 'Mängder'); say('standard', 'SIMBA 2.1'); await wait(100); say('beteckning', 'X'); say('uppbyggnad', 'Skikten för sig'); q('[data-loin-need-add]').click();
       await until(() => q('[data-loin-need-rows="1"]'), 'the requirement'); const list = await until(() => shell.store.get().datasets.find((/** @type {any} */ d) => !before.has(d.id)), 'the list'); made.push(list.id);
       assert.equal(shell.store.get().selectedId, house.id, 'the model stays in view');
+      if (innerWidth < 1100) assert.equal(root.querySelector('.dm-shell').getAttribute('data-right'), 'sheet', 'in a narrow window the sheet stays open');
       assert.ok(q('[data-loin-need-source]').textContent.includes('SIMBA 2.1, X')); assert.ok(Number(q('[data-loin-need-count]').getAttribute('data-loin-need-count')) > 1);
       const mine = t('loin.own.mark', { name: 'Husets krav' }); say('element', 'IfcWall'); say('standard', mine); await until(() => has(q('[data-loin-need-field="beteckning"]'), 'V2'), 'the own designations');
       assert.ok(!has(q('[data-loin-need-field="beteckning"]'), 'D1'), 'not the door\'s'); say('beteckning', 'V2'); assert.equal((await until(() => q('[data-loin-own-text]'), 'the own text')).textContent, 'Väggen är delad i skikt');
