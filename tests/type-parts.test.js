@@ -56,7 +56,7 @@
       const make = await waitFor(() => q(`.dm-right [data-object-used-totype="${table}"]`), 20000, 'Gör till typ'); assert.equal(make.textContent.trim(), t('object.totype'));
       assert.equal(q('[data-object-tools]').items()[0].id, 'to-type', 'first in the menu too');
       press(make);
-      const name = await waitFor(() => q('[data-model-tools-totype-name]'), 20000, 'the tool with the table taken'); assert.equal(name.value, 'Bord'); name.value = 'Bord A'; for (const kind of ['input', 'change']) name.dispatchEvent(new Event(kind)); press(q('[data-model-tools-totype-make]')); await waitFor(() => steps() === 1, 20000, 'the type as a step');
+      const name = await waitFor(() => q('[data-model-tools-totype-name]'), 20000, 'the tool with the table taken'); assert.equal(name.value, 'Bord'); name.value = 'Bord A'; for (const kind of ['input', 'change']) name.dispatchEvent(new Event(kind)); press(q('[data-model-tools-totype-make]')); await waitFor(() => steps() === 1, 20000, 'the type as a step'); assert.equal(q('[data-model-tools-totype-name]'), null, 'and the tool put down');
       // From a type in the tree: its parts, and Placera on it.
       const open = async (/** @type {number} */ type, /** @type {string} */ cls) => {
         q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:object' } })); await wait(600); // the lists are drawn anew while the tab opens
