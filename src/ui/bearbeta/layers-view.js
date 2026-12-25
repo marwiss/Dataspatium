@@ -178,13 +178,13 @@
         if (s.selected) { const rowid = s.selected._rowid; s.selected = s.rows.find((r) => r._rowid === rowid) || null; }
       }
 
-      /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
-      async function render(dataset, target) {
+      /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target @param {boolean} [now] the person's own choice: not held back by a shape being drawn */
+      async function render(dataset, target, now = false) {
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) { fillEdit(); renderInspector(); } });
         try { await load(dataset); } catch (err) { replace(target.center, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); return; }
-        await editor.settled();
+        if (!now) await editor.settled();
         if (my !== seq || !slots) return;
         const mine = back && back.id === dataset.id ? back : null;
         if (mine && mine.into) s.into = mine.into;
@@ -203,7 +203,7 @@
           s.basemap = basemapSel.value; choseMap = true;
           memory.remember('map', s.id, { basemap: s.basemap });
           orthoLoad = basemapChoice.isView(s.basemap);
-          render(dataset, target);
+          render(ds, target, true);
         });
         const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: basemapChoice.viewLabels(s.basemap).label, icon: 'image', size: 'sm', title: basemapChoice.viewLabels(s.basemap).hint, 'data-map-ortho-load': '', onClick: () => { if (handle) basemapChoice.drawView(handle, { load: true, redraw: () => { orthoLoad = true; draw(); } }); } }) : null;
         mapEl = h('div', { class: 'dm-map-view dm-layers-view', 'aria-label': t('layers.view') });
