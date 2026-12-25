@@ -10,7 +10,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/step-words', [], () => {
     /** The argument each command is named by, for its sentence. */
-    const BY = { fetch_source: 'source', create_dataset: 'name', update_dataset: 'dataset', copy_dataset: 'dataset', delete_dataset: 'dataset', export_package: 'name', read_section: 'paragraph', search_bsdd: 'text', render_view: 'dataset', render_section: 'dataset', cde_query_graph: 'query', run_flow: 'flow', run_plan: 'name', create_chart: 'name', create_map: 'name', add_map_layer: 'chart', create_document: 'name', cde_create_topic: 'title', cde_add_comment: 'topic', cde_fetch_file: 'file', describe_operation: 'operation', propose_plan: 'name', run_script: 'script', run_list: 'list', render_chart: 'chart', render_dashboard: 'dashboard', generate_document: 'document' };
+    const BY = { fetch_source: 'source', create_dataset: 'name', update_dataset: 'dataset', copy_dataset: 'dataset', delete_dataset: 'dataset', export_package: 'name', read_section: 'paragraph', search_bsdd: 'text', render_view: 'dataset', render_section: 'dataset', cde_query_graph: 'query', run_flow: 'flow', create_flow: 'name', create_dashboard: 'name', run_plan: 'name', create_chart: 'name', create_map: 'name', add_map_layer: 'chart', create_document: 'name', cde_create_topic: 'title', cde_add_comment: 'topic', cde_fetch_file: 'file', describe_operation: 'operation', propose_plan: 'name', run_script: 'script', run_list: 'list', render_chart: 'chart', render_dashboard: 'dashboard', generate_document: 'document' };
     const object = (v) => { if (v && typeof v === 'object') return v; try { const x = JSON.parse(String(v || '{}')); return x && typeof x === 'object' ? x : {}; } catch (_e) { return {}; } };
     const known = (key) => { const text = D.t(key); return text === key ? '' : text; };
     const shown = (v) => (Array.isArray(v) ? v.map(shown).join(', ') : v && typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? D.t(v ? 'common.yes' : 'common.no') : String(v));
@@ -27,7 +27,7 @@
         try { const said = D.has('data/recipes') && D.require('data/recipes').describe(op, object(a.params)); if (said && said !== op) return said; } catch (_e) { /* arguments that are not the operation's: its name is said */ }
         return known('op.' + op) || op;
       }
-      if (command === 'change_model') { let n = 0; try { n = (Array.isArray(a.steps) ? a.steps : JSON.parse(String(a.steps))).length || 0; } catch (_e) { n = 0; } if (n) return D.t('commands.do.change_model', { n }); }
+      if (/^change_(model|plan|layer|drawing)$/.test(command)) { let n = 0; try { n = (Array.isArray(a.steps) ? a.steps : JSON.parse(String(a.steps))).length || 0; } catch (_e) { n = 0; } if (n) return D.t('commands.do.' + command, { n }); }
       if (command === 'run_check' || command === 'run_analysis') {
         // The names of the checks come with the commands (the group flows); before that the address is said.
         const ref = String(a.check || a.analysis || ''); return D.t('commands.do.' + command, { name: D.has('data/check-register') ? D.require('data/check-register').called(ref, command.slice(4)) : ref });
@@ -37,12 +37,36 @@
     }
     /**
      * The parameters of an operation as [label, value], every one that was given, so that nothing is left out of what is approved;
-     * null for a command that is no operation. @param {string} command @param {any} args @returns {string[][]|null}
+     * null for a command that is no operation. A flow to be made, or a plan to be run, is told step by step, with every argument and
+     * which steps ask when they run (P-2807). @param {string} command @param {any} args @returns {string[][]|null}
      */
     function details(command, args) {
-      const now = today(command, args); command = now.name; const a = object(now.args); if (command !== 'apply_operation' || !a.operation) return null;
+      const now = today(command, args); command = now.name; const a = object(now.args);
+      if (command === 'create_flow' || command === 'run_plan') return stepList(a, command === 'create_flow');
+      if (command !== 'apply_operation' || !a.operation) return null;
       return Object.entries(object(a.params)).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([name, v]) => [known(`op.${a.operation}.${name}`) || known('op.param.' + name) || name, shown(v)]);
     }
-    return { title, details };
+    /** Every step of a flow with its place as the log writes it (2, 2.1), those under Annars after those under Då. @param {any[]} steps @param {(step: any, at: string, branch: string) => void} fn */
+    function walk(steps, fn, path = '', branch = '') {
+      (Array.isArray(steps) ? steps : []).forEach((s, i) => { if (!s) return; const at = path ? path + '.' + (i + 1) : String(i + 1); fn(s, at, branch); for (const b of ['steps', 'otherwise']) walk(s[b], fn, at, b); });
+    }
+    /** The steps of a flow as [place, what it does] and a row for each argument; null when they do not read. @param {any} a @param {boolean} asks @returns {string[][]|null} */
+    function stepList(a, asks) {
+      let steps = a.steps; if (typeof steps === 'string') { try { steps = JSON.parse(steps); } catch (_e) { return null; } } if (!Array.isArray(steps)) return null;
+      const out = /** @type {string[][]} */ ([]); const register = D.has('data/command-register') ? D.require('data/command-register') : null;
+      if (a.description) out.push([D.t('flows.description'), String(a.description)]);
+      if (asks) out.push([D.t('flows.continue'), shown(!!a.continue_on_error)]);
+      walk(steps, (/** @type {any} */ s, /** @type {string} */ at, /** @type {string} */ branch) => {
+        const p = s.params || {}; const place = branch === 'otherwise' ? `${at} (${D.t('flows.branch.otherwise')})` : at;
+        if (s.type !== 'command') { out.push([place, D.t('flows.step.' + s.type)]); for (const [k, v] of Object.entries(p)) if (v !== null && v !== '') out.push([`${at} ${known('flows.field.' + k) || k}`, shown(v)]); return; }
+        const is = today(p.command, p.args); const cmd = register && register.entry(is.name);
+        out.push([place, title(p.command, p.args) + (asks && cmd && cmd.writes ? ' · ' + D.t('flows.step.asks') : '')]);
+        const own = object(is.args); const told = details(p.command, p.args);
+        if (own.dataset) out.push([`${at} ${known('op.param.dataset') || 'dataset'}`, shown(own.dataset)]);
+        for (const [k, v] of told || Object.entries(own).filter(([n, v]) => n !== 'dataset' && v !== null && v !== '').map(([n, v]) => [n, shown(v)])) out.push([`${at} ${k}`, v]);
+      });
+      return out;
+    }
+    return { title, details, walk };
   });
 })();

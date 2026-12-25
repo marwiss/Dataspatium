@@ -86,14 +86,14 @@
 
     /**
      * Check a model dataset: the IDS, the schema, the georeference and the place.
-     * @param {string} datasetId
+     * @param {string} datasetId @param {{keep?: boolean}} [o] keep false: the answer is not kept as the model's latest IDS check
      */
-    async function run(datasetId) {
+    async function run(datasetId, o = {}) {
       const preset = await idsPresets.load(IDS);
       const analysis = D.require('analysis/model');
       const ids = await analysis.idsCheck(datasetId, preset.bytes);
       // Kept as the latest IDS check, so that the inspector in Bearbeta shows what each element lacks (PLAN 25 step 7 f).
-      await validation.record(datasetId, 'ids', validation.localResult('ids', ids, { file: preset.name })).catch((err) => D.log('validation', err));
+      if (o.keep !== false) await validation.record(datasetId, 'ids', validation.localResult('ids', ids, { file: preset.name })).catch((err) => D.log('validation', err));
       const schema = await analysis.schemaCheck(datasetId);
       const file = await D.require('data/model').original(datasetId);
       const basics = { checks: [crsCheck.check(await D.require('data/model-links').headOfBytes(file.bytes))] };

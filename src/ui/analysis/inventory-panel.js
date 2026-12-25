@@ -23,6 +23,53 @@
     /** The app's IDS for the inventory (presets/ids). */
     const IDS = 'presets/ids/SE-Dataspatium_Avfallshantering.ids';
 
+    const n = (v) => i18n.formatNumber(v);
+    const basis = () => choice.basis(choice.figures('waste'), 'waste', t);
+    /** What the view rests on: the basis, what the view holds, and what is missing or left to the person. */
+    function notes(data, built, extra) {
+      const out = swedish() ? [t('inventory.note.basis'), extra] : [t('inventory.note.plain')];
+      if (!data.hasFile) out.push(t('climate.note.nofile'));
+      if (data.containers) out.push(t('climate.note.containers', { n: n(data.containers) }));
+      const rows = built.rows;
+      const down = data.elements.filter((e) => e.status === 'DEMOLISH' && !e.hasParts).length; if (down) out.push(t('inventory.note.demolish', { n: n(down) }));
+      const none = rows.filter((r) => r.volume === null && r.area === null && r.mass === null).length;
+      if (none) out.push(t('inventory.note.noquantity', { n: n(none) }));
+      const noMass = rows.filter((r) => r.mass === null && typeof r.volume === 'number').length;
+      if (noMass) out.push(t('inventory.note.nodensity', { n: n(noMass) }));
+      const open = rows.filter((r) => r.fraction === 'ovrigt').length;
+      if (open) out.push(t('inventory.note.open', { n: n(open) }));
+      const hazards = new Set(rows.filter((r) => r.hazards.length).map((r) => r.id)).size + Array.from(data.hazards.keys()).filter((id) => !rows.some((r) => r.id === id)).length;
+      out.push(hazards ? t('inventory.note.hazards', { n: n(hazards) }) : t('inventory.note.nohazards'));
+      out.push(basis());
+      return out.filter(Boolean).join(' ');
+    }
+
+    /**
+     * A view's table, for the panel and the command analysis.waste_inventory. @param {any} ds @param {string} view one of VIEWS @param {string} measure the flow's
+     * @param {any} data inventory.gather's @param {any} settled climate.settled's @returns {Promise<{out: any, built: any, flow: any}>}
+     */
+    async function viewOf(ds, view, measure, data, settled) {
+      const built = await turns.through(inventory.buildSteps(data, { settled }));
+      let out; /** @type {any} */ let flow = null;
+      if (view === 'flow') {
+        let area = null;
+        if (measure === 'perArea') { const [site, model] = await Promise.all([declaration.site(ds.id), declaration.modelArea(ds.id)]); area = declaration.areaOf(site, model); }
+        flow = flows.build(built.elements, built.rows, measure, area && area.value);
+        out = Object.assign(flows.table(flow), { note: [t('flow.note')].concat(flows.words(flow, { area }), data.hasFile ? [] : [t('climate.note.nofile')]).join(' ') });
+      } else if (view === 'reuse') {
+        out = inventory.reuseTable(built.elements, built.rows, data.products);
+        const withData = out.rows.filter((r) => r[9] || r[10] || r[11] || r[13] || r[14]).length;
+        out.note = notes(data, built, t('inventory.note.reuse', { n: n(out.rows.length), data: n(withData) }));
+      } else if (view === 'fractions') out = Object.assign(inventory.fractionTable(built.rows), { note: notes(data, built, t('inventory.note.fractions')) });
+      else if (view === 'layers') out = Object.assign(inventory.layerTable(built.rows), { note: notes(data, built, t('inventory.note.layers')) });
+      else if (view === 'hazards') {
+        out = inventory.hazardTable(built.elements, built.rows, data.hazards);
+        out.note = [t(swedish() ? 'inventory.note.basis' : 'inventory.note.plain'), out.rows.length && !swedish() ? '' : t(out.rows.length ? 'inventory.note.hazardlist' : 'inventory.note.nohazards'), basis()].filter(Boolean).join(' ');
+      } else out = Object.assign(inventory.elementTable(built.rows), { note: notes(data, built, t('inventory.note.elements', { n: n(built.rows.length) })) });
+      out.name = `${ds.name}: ${viewName(view)}`; if (view !== 'flow') out.rules = choice.stamp(['waste']);
+      return { out, built, flow };
+    }
+
     /**
      * @param {any} ctx shell context
      * @param {{refresh?: () => void, openIds?: (name: string) => void}} [options] refresh draws the fields and the result again;
@@ -34,7 +81,6 @@
       /** The model's facts, per dataset and version: {key, promise}. @type {{key: string, promise: Promise<any>}|null} */ let gathered = null;
       const refresh = () => { if (options.refresh) options.refresh(); };
       const keyOf = (ds) => ds.id + ':' + (ds.updatedAt || '');
-      const n = (v) => i18n.formatNumber(v);
 
       /** The model's facts, read once per version. */
       function dataOf(ds) {
@@ -55,26 +101,6 @@
           options.openIds && swedish() && s.view !== 'flow' ? ui.button({ label: t('inventory.ids'), icon: 'circle-check', size: 'sm', variant: 'ghost', title: t('inventory.ids.hint'), 'data-inventory-ids': '', onClick: () => { if (options.openIds) options.openIds(IDS); } }) : null)];
       }
 
-      const basis = () => choice.basis(choice.figures('waste'), 'waste', t);
-      /** What the view rests on: the basis, what the view holds, and what is missing or left to the person. */
-      function notes(data, built, extra) {
-        const out = swedish() ? [t('inventory.note.basis'), extra] : [t('inventory.note.plain')];
-        if (!data.hasFile) out.push(t('climate.note.nofile'));
-        if (data.containers) out.push(t('climate.note.containers', { n: n(data.containers) }));
-        const rows = built.rows;
-        const down = data.elements.filter((e) => e.status === 'DEMOLISH' && !e.hasParts).length; if (down) out.push(t('inventory.note.demolish', { n: n(down) }));
-        const none = rows.filter((r) => r.volume === null && r.area === null && r.mass === null).length;
-        if (none) out.push(t('inventory.note.noquantity', { n: n(none) }));
-        const noMass = rows.filter((r) => r.mass === null && typeof r.volume === 'number').length;
-        if (noMass) out.push(t('inventory.note.nodensity', { n: n(noMass) }));
-        const open = rows.filter((r) => r.fraction === 'ovrigt').length;
-        if (open) out.push(t('inventory.note.open', { n: n(open) }));
-        const hazards = new Set(rows.filter((r) => r.hazards.length).map((r) => r.id)).size + Array.from(data.hazards.keys()).filter((id) => !rows.some((r) => r.id === id)).length;
-        out.push(hazards ? t('inventory.note.hazards', { n: n(hazards) }) : t('inventory.note.nohazards'));
-        out.push(basis());
-        return out.filter(Boolean).join(' ');
-      }
-
       /**
        * Draw the chosen view into the result area. @param {any} ds @param {HTMLElement} resultEl
        * @param {{isCurrent: () => boolean, showTable: (out: any) => void}} hooks the model panel's table
@@ -90,24 +116,7 @@
           return;
         }
         if (!hooks.isCurrent()) return;
-        const built = await turns.through(inventory.buildSteps(data, { settled })); if (!hooks.isCurrent()) return;
-        let out; /** @type {any} */ let flow = null;
-        if (s.view === 'flow') {
-          let area = null;
-          if (s.measure === 'perArea') { const [site, model] = await Promise.all([declaration.site(ds.id), declaration.modelArea(ds.id)]); if (!hooks.isCurrent()) return; area = declaration.areaOf(site, model); }
-          flow = flows.build(built.elements, built.rows, s.measure, area && area.value);
-          out = Object.assign(flows.table(flow), { note: [t('flow.note')].concat(flows.words(flow, { area }), data.hasFile ? [] : [t('climate.note.nofile')]).join(' ') });
-        } else if (s.view === 'reuse') {
-          out = inventory.reuseTable(built.elements, built.rows, data.products);
-          const withData = out.rows.filter((r) => r[9] || r[10] || r[11] || r[13] || r[14]).length;
-          out.note = notes(data, built, t('inventory.note.reuse', { n: n(out.rows.length), data: n(withData) }));
-        } else if (s.view === 'fractions') out = Object.assign(inventory.fractionTable(built.rows), { note: notes(data, built, t('inventory.note.fractions')) });
-        else if (s.view === 'layers') out = Object.assign(inventory.layerTable(built.rows), { note: notes(data, built, t('inventory.note.layers')) });
-        else if (s.view === 'hazards') {
-          out = inventory.hazardTable(built.elements, built.rows, data.hazards);
-          out.note = [t(swedish() ? 'inventory.note.basis' : 'inventory.note.plain'), out.rows.length && !swedish() ? '' : t(out.rows.length ? 'inventory.note.hazardlist' : 'inventory.note.nohazards'), basis()].filter(Boolean).join(' ');
-        } else out = Object.assign(inventory.elementTable(built.rows), { note: notes(data, built, t('inventory.note.elements', { n: n(built.rows.length) })) });
-        out.name = `${ds.name}: ${viewName(s.view)}`; if (s.view !== 'flow') out.rules = choice.stamp(['waste']);
+        const got = await viewOf(ds, s.view, s.measure, data, settled); if (!hooks.isCurrent()) return; const { out, built, flow } = got;
         hooks.showTable(out);
         const head = resultEl.firstElementChild;
         if (head) head.setAttribute('data-inventory-result', s.view);
@@ -129,6 +138,6 @@
 
       return { fields, run, inspector, state: s };
     }
-    return { create, VIEWS, IDS };
+    return { create, viewOf, VIEWS, IDS };
   });
 })();

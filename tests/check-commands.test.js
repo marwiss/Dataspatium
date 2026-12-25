@@ -25,7 +25,7 @@
   }
 
   test('check commands: every post has what runs it, and its arguments are what the module takes (P-2783)', async (assert) => {
-    const runs = await D.ensure(['kontrollera'], () => D.require('data/check-runs').RUNS);
+    const runs = await D.ensure(['kontrollera'], () => D.require('data/check-law-runs').RUNS);
     assert.deepEqual(register.of('check').map((e) => e.address.slice(6)).sort(), Object.keys(runs).sort(), 'the register and the runners');
     const of = (name, arg) => register.entry(name).parameters.properties[arg].enum;
     assert.deepEqual([of('check.clearance', 'kind'), of('check.sight', 'kind'), of('check.sight', 'kind').length > 3], [D.require('analysis/line-clearance').KINDS, D.require('analysis/line-sight').KINDS, true]);

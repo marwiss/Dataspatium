@@ -474,6 +474,7 @@
       var list = [];
       if (spec.applicability.length) list = broad(spec.applicability[0]).filter(function (x) { return spec.applicability.every(function (f) { return f.facet === 'entity' || !trial(f, x); }) && !placeholder(x); });
       out.applicable = list.length;
+      if (spec.min === 0 && spec.max === 0) out.found = list.map(function (x) { return [plainOf(x, 'GlobalId'), x.entity.meta.name, plainOf(x, 'Name'), x.id]; });
       var failed = false;
       if (spec.max !== 0) {
         list.forEach(function (x) {
@@ -631,8 +632,8 @@
 
     /**
      * A model's file checked against an IDS text, without Python.
-     * @param {Uint8Array} bytes the IFC file @param {string} text the IDS @param {{onProgress?: (share: number) => void}} [options]
-     * @returns {Promise<ReturnType<typeof tableOf>>}
+     * @param {Uint8Array} bytes the IFC file @param {string} text the IDS @param {{onProgress?: (share: number) => void, raw?: boolean}} [options] raw: what was asked and found instead of the table (data/commands-shared)
+     * @returns {Promise<any>}
      */
     async function run(bytes, text, options = {}) {
       const ids = await parse(text);
@@ -654,7 +655,7 @@
           };
           worker.onerror = (ev) => reject(new Error(String((ev && ev.message) || 'ids-check')));
         });
-        return tableOf(ids, results);
+        return options.raw ? { ids, results, schema } : tableOf(ids, results);
       } finally { worker.terminate(); }
     }
     return { NEEDS_PYTHON, COLUMNS, parse, labelOf, tableOf, run };

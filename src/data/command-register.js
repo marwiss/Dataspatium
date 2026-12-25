@@ -20,6 +20,8 @@
   "form": "dataspatium-commands/1",
   "version": "1.0.0",
   "model_reads": ["get_model_overview", "list_storeys", "query_elements", "get_element", "get_view_context", "get_site_rules", "check_plan", "check_rules", "get_topology", "get_parameters", "search_ifc_class", "get_class_report", "get_class_suspects"],
+  "plan_reads": ["get_plan_overview", "list_areas", "get_area", "list_sections", "get_section", "list_links", "list_provisions", "get_provision", "search_catalogue"],
+  "layer_reads": ["get_layer_overview", "list_features", "get_feature"],
   "commands": [
     {
       "name": "list_datasets",
@@ -43,7 +45,8 @@
       "description": "One dataset: its kind and facts, the columns with their types and labels, the number of rows, and the recipe steps done so far.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "label": {"type": ["string", "null"]}}, "required": ["name", "type", "label"], "additionalProperties": false}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}, "required": ["label", "value"], "additionalProperties": false}}, "recipe": {"type": "array", "items": {"type": "object", "properties": {"operation": {"type": "string"}, "description": {"type": "string"}}, "required": ["operation", "description"], "additionalProperties": false}}}, "required": ["id", "name", "kind", "rows", "columns", "facts", "recipe"], "additionalProperties": false},
-      "example": {"dataset": "Befolkning"}
+      "example": {"dataset": "Befolkning"},
+      "covers": ["analysis-drawing:summary"]
     },
     {
       "name": "read_rows",
@@ -130,9 +133,9 @@
       "tier": "documents",
       "since": "0.1.0",
       "writes": false,
-      "summary": {"sv": "Listar åtgärderna på tabeller, geometri och grafer, eller modelleringens operationer.", "en": "Lists the operations on tables, geometry and graphs, or the modelling operations."},
-      "description": "The operations by address: of Bearbeta on tables, geometry, graphs and plans (group table), or the modelling operations and read tools of a building model (group model). An address such as model.create_wall is also a command of its own on the command line and in flows: its arguments are dataset and the operation's.",
-      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
+      "summary": {"sv": "Listar åtgärderna på tabeller, geometri och grafer, eller operationerna på modeller, planer, kartlager och ritningar.", "en": "Lists the operations on tables, geometry and graphs, or the operations on models, plans, map layers and drawings."},
+      "description": "The operations by address: of Bearbeta on tables, geometry, graphs and plans (group table), or the operations and read tools of a building model (group model), of plans (plan), map layers (layer) and DXF drawings (drawing). An address such as model.create_wall is also a command of its own on the command line and in flows: its arguments are dataset and the operation's.",
+      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"operations": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "writes"], "additionalProperties": false}}, "groups": {"type": "array", "items": {"type": "string"}, "description": "the groups to ask for"}, "form": {"type": "string"}, "version": {"type": "string"}}, "required": ["operations", "groups"], "additionalProperties": false},
       "example": {"group": "model"},
       "replaces": ["model_operations"]
@@ -145,7 +148,7 @@
       "writes": false,
       "summary": {"sv": "Beskriver en åtgärd eller operation med dess argument.", "en": "Describes an operation with its arguments."},
       "description": "One operation, by its address: what it does and its arguments as JSON Schema. For a modelling operation lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.",
-      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, layer.add_feature, check.health or analysis.trend; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "help": {"type": ["string", "null"]}, "parameters": {"type": "object"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "help", "parameters", "writes"], "additionalProperties": false},
       "example": {"operation": "check.rooms"}
     },
@@ -155,7 +158,7 @@
       "tier": "documents",
       "since": "0.3.0",
       "writes": false,
-      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks in Check, for a dataset or all of them."},
+      "summary": {"sv": "Listar kontrollerna i Kontrollera, för en datamängd eller alla.", "en": "Lists the checks there are, for a dataset or all of them."},
       "description": "The checks by address, such as check.health, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives a check's arguments. An address is also a command of its own.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"checks": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["checks"], "additionalProperties": false},
@@ -180,7 +183,7 @@
       "tier": "documents",
       "since": "0.3.0",
       "writes": false,
-      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses in Analyse, for a dataset or all of them."},
+      "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses there are, for a dataset or all of them."},
       "description": "The analyses by address, such as analysis.trend, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"analyses": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["analyses"], "additionalProperties": false},
@@ -262,6 +265,45 @@
       "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
       "example": {"dataset": "Huset", "tool": "list_storeys", "arguments": {}},
       "covers": ["analysis-model:summary"]
+    },
+    {
+      "name": "check_ids",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Prövar en modell mot en IDS.", "en": "Tries a model against an IDS."},
+      "description": "Tries an IFC model against the requirements of an IDS file (buildingSMART) and answers first one row per specification with its status, then one row per element and requirement that fails, with the reason. A specification that is optional and matches nothing, or is for another IFC version than the model's, is not_applicable; one that is required and matches nothing fails; one that is prohibited and matches nothing passes. The whole fails when any specification fails, passes when at least one was tried and none failed, and is otherwise not_applicable. What cannot be read or tried at all is an error, never a pass. It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "ids": {"type": "string", "description": "the IDS: in the app a dataset id or name, on the server a document id"}, "limit": {"type": ["integer", "null"], "description": "at most this many rows in the answer, the specifications counted in, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["dataset", "ids", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"title": {"type": ["string", "null"]}, "status": {"type": "string", "enum": ["pass", "fail", "not_applicable"], "description": "fail when any specification fails, else pass when at least one was tried, else not_applicable"}, "specifications": {"type": "integer"}, "failed": {"type": "integer", "description": "specifications that fail"}, "not_applicable": {"type": "integer", "description": "specifications that tried nothing"}, "results": {"type": "array", "items": {"type": "object", "properties": {"specification": {"type": "string"}, "requirement": {"type": ["string", "null"]}, "status": {"type": "string", "enum": ["pass", "fail", "not_applicable"]}, "guid": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"], "description": "why it fails or does not apply, such as the IFC version the specification is for"}}, "required": ["specification", "requirement", "status", "guid", "ifc_class", "reason"], "additionalProperties": false}, "description": "first one row per specification, whatever its status (requirement, guid and ifc_class null), then one row per element and requirement that fails"}, "truncated": {"type": "boolean", "description": "true when rows were left out"}}, "required": ["title", "status", "specifications", "failed", "not_applicable", "results", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "ids": "Leveranskrav", "limit": 100},
+      "covers": ["analysis-model:ids"]
+    },
+    {
+      "name": "check_schema",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Prövar en modell mot IFC-schemat.", "en": "Tries a model against the IFC schema."},
+      "description": "Tries an IFC model against its schema: the attributes' types, what must be given and the relationships, and with express_rules also the schema's own rules (slower). It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "express_rules": {"type": ["boolean", "null"], "description": "also the schema's EXPRESS rules, null for no"}, "limit": {"type": ["integer", "null"], "description": "at most this many findings in the answer, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["dataset", "express_rules", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"errors": {"type": "integer"}, "warnings": {"type": "integer"}, "findings": {"type": "array", "items": {"type": "object", "properties": {"level": {"type": "string", "enum": ["error", "warning"]}, "category": {"type": ["string", "null"]}, "rule": {"type": ["string", "null"]}, "ifc_class": {"type": ["string", "null"]}, "id": {"type": ["integer", "null"]}, "guid": {"type": ["string", "null"]}, "attribute": {"type": ["string", "null"]}, "message": {"type": "string"}}, "required": ["level", "category", "rule", "ifc_class", "id", "guid", "attribute", "message"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["errors", "warnings", "findings", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "express_rules": false},
+      "covers": ["check:validation", "analysis-model:validate"]
+    },
+    {
+      "name": "find_clashes",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.3.0",
+      "writes": false,
+      "summary": {"sv": "Söker krockar mellan element i en eller två modeller.", "en": "Finds clashes between elements in one or two models."},
+      "description": "Finds where elements of set a meet elements of set b, within a model or between two: mode intersection for elements that go into each other, clearance for elements closer than the clearance. Lengths are metres. No clashes says nothing of the objects in untried. It changes nothing and approves nothing.",
+      "parameters": {"type": "object", "properties": {"a": {"type": "object", "description": "the first set", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "types": {"type": ["array", "null"], "description": "IFC classes, null for every element", "items": {"type": "string"}}}, "required": ["dataset", "types"], "additionalProperties": false}, "b": {"type": "object", "description": "the second set", "properties": {"dataset": {"type": "string", "description": "the model: dataset id or exact name"}, "types": {"type": ["array", "null"], "description": "IFC classes, null for every element", "items": {"type": "string"}}}, "required": ["dataset", "types"], "additionalProperties": false}, "mode": {"type": "string", "description": "what counts as a clash", "enum": ["intersection", "clearance"]}, "tolerance": {"type": ["number", "null"], "description": "how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share", "minimum": 0}, "clearance": {"type": ["number", "null"], "description": "the distance asked for in mode clearance, null for 0.05", "minimum": 0}, "limit": {"type": ["integer", "null"], "description": "at most this many findings in the answer, null for 200", "minimum": 1, "maximum": 1000}}, "required": ["a", "b", "mode", "tolerance", "clearance", "limit"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"count": {"type": "integer"}, "set_a": {"type": "integer"}, "set_b": {"type": "integer"}, "untried": {"type": "integer", "description": "objects without a drawn shape, not tried"}, "clashes": {"type": "array", "items": {"type": "object", "properties": {"a": {"type": "object", "properties": {"guid": {"type": "string"}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["guid", "ifc_class", "name"], "additionalProperties": false}, "b": {"type": "object", "properties": {"guid": {"type": "string"}, "ifc_class": {"type": "string"}, "name": {"type": ["string", "null"]}}, "required": ["guid", "ifc_class", "name"], "additionalProperties": false}, "kind": {"type": "string"}, "depth": {"type": ["number", "null"]}, "distance": {"type": ["number", "null"]}, "point": {"type": ["array", "null"], "items": {"type": "number"}}}, "required": ["a", "b", "kind", "depth", "distance", "point"], "additionalProperties": false}}, "truncated": {"type": "boolean"}}, "required": ["count", "set_a", "set_b", "untried", "clashes", "truncated"], "additionalProperties": false},
+      "example": {"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"},
+      "covers": ["check:clash", "analysis-model:clash"]
     },
     {
       "name": "find_elements",
@@ -353,6 +395,115 @@
       "example": {"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}
     },
     {
+      "name": "query_plan",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Läser en plan med ett av läsverktygen.", "en": "Reads a plan with one of the read tools."},
+      "description": "Runs one of the plan's read tools (list_operations with group plan lists them with writes false; for says which kind of plan) on a comprehensive or a Swedish detailed plan and answers its data: its facts, areas, sections and links, or its provisions and the catalogue they come from. arguments is a JSON object as text.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "tool": {"type": "string", "description": "a read tool, such as get_plan_overview or list_provisions"}, "arguments": {"type": ["string", "null"], "description": "its arguments as a JSON object, or null"}}, "required": ["dataset", "tool", "arguments"], "additionalProperties": false},
+      "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
+      "example": {"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}},
+      "covers": ["ai:dp-tools.get_plan_overview", "ai:dp-tools.get_provision", "ai:dp-tools.list_provisions", "ai:dp-tools.search_catalogue", "ai:plan-tools.get_area", "ai:plan-tools.get_plan_overview", "ai:plan-tools.get_section", "ai:plan-tools.list_areas", "ai:plan-tools.list_links", "ai:plan-tools.list_sections"]
+    },
+    {
+      "name": "check_plan_changes",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["steps"],
+      "summary": {"sv": "Prövar steg i en plan utan att ändra den.", "en": "Tries steps in a plan without changing it."},
+      "description": "Checks steps as change_plan would take them and tries them on a copy, without changing the plan: per step its description and what it makes, or what is wrong with it; preview has the errors of the trial and, for a detailed plan, provisions outside the plan area, uses that overlap and the hectares.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}}, "required": ["dataset", "steps"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["steps", "wrong"], "additionalProperties": false},
+      "example": {"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}
+    },
+    {
+      "name": "change_plan",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Ändrar en plan med ett eller flera steg som ett ändringsset.", "en": "Changes a plan with one or more steps as one change set."},
+      "description": "Changes a comprehensive plan (areas, sections and links) or a Swedish detailed plan (provisions, uses, shapes and links) as the AI panel's approved change set does: the steps are checked, tried on a copy, and made one step that can be undone (undo), or nothing is changed. What is removed needs confirm true. copy_from also takes a feature of another dataset, as <dataset id or name>#<its row id>. Check the steps with check_plan_changes first.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["done", "steps"], "additionalProperties": false},
+      "example": {"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"},
+      "covers": ["ai:dp-tools.add_provision", "ai:dp-tools.add_use", "ai:dp-tools.delete_provision", "ai:dp-tools.edit_provision", "ai:dp-tools.set_links", "ai:dp-tools.set_provision_geometry", "ai:plan-tools.add_area", "ai:plan-tools.add_section", "ai:plan-tools.delete_area", "ai:plan-tools.delete_section", "ai:plan-tools.edit_area", "ai:plan-tools.edit_section", "ai:plan-tools.link_areas", "ai:plan-tools.set_area_geometry", "ai:plan-tools.unlink_areas"]
+    },
+    {
+      "name": "query_layer",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Läser ett kartlager med ett av läsverktygen.", "en": "Reads a map layer with one of the read tools."},
+      "description": "Runs one of the read tools of a map layer or a table with places (get_layer_overview, list_features, get_feature) and answers its data, with places as WKT in the grid get_layer_overview names. arguments is a JSON object as text.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "tool": {"type": "string", "description": "a read tool, such as get_layer_overview or list_features"}, "arguments": {"type": ["string", "null"], "description": "its arguments as a JSON object, or null"}}, "required": ["dataset", "tool", "arguments"], "additionalProperties": false},
+      "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
+      "example": {"dataset": "Vägar", "tool": "list_features", "arguments": {"contains": "Storgatan", "limit": 20}},
+      "covers": ["ai:map-tools.get_feature", "ai:map-tools.get_layer_overview", "ai:map-tools.list_features"]
+    },
+    {
+      "name": "check_layer_changes",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["steps"],
+      "summary": {"sv": "Prövar steg i ett kartlager utan att ändra det.", "en": "Tries steps in a map layer without changing it."},
+      "description": "Checks steps as change_layer would take them and tries them on a copy, without changing the layer: per step its description and what it makes, or what is wrong with it.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}}, "required": ["dataset", "steps"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["steps", "wrong"], "additionalProperties": false},
+      "example": {"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}]}
+    },
+    {
+      "name": "change_layer",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Ändrar ett kartlager med ett eller flera steg som ett ändringsset.", "en": "Changes a map layer with one or more steps as one change set."},
+      "description": "Changes a map layer or a table with places (add_feature, set_values, set_geometry, delete_feature): the steps are checked, tried on a copy, and made one step that can be undone (undo), or nothing is changed. delete_feature needs confirm true. copy_from also takes a feature of another dataset, as <dataset id or name>#<its row id>. Check the steps with check_layer_changes first.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["done", "steps"], "additionalProperties": false},
+      "example": {"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], "note": "Namnet rättat"},
+      "covers": ["ai:map-tools.add_feature", "ai:map-tools.delete_feature", "ai:map-tools.set_geometry", "ai:map-tools.set_values", "internal:map_changeset"]
+    },
+    {
+      "name": "check_drawing_changes",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["steps"],
+      "summary": {"sv": "Prövar steg i en DXF-ritning utan att ändra den.", "en": "Tries steps in a DXF drawing without changing it."},
+      "description": "Checks steps as change_drawing would take them and tries them on the drawing's file, without keeping what they make: per step its description, or what is wrong with it. query_rows reads the drawing's objects.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; ids are the column id as it was before the first step"}}, "required": ["dataset", "steps"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}}, "required": ["steps", "wrong"], "additionalProperties": false},
+      "example": {"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}
+    },
+    {
+      "name": "change_drawing",
+      "group": "places",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Ändrar en DXF-ritning med ett eller flera steg.", "en": "Changes a DXF drawing with one or more steps."},
+      "description": "Changes a DXF drawing's own file (list_operations with group drawing: move, copy, remove, layer, words, and new lines, polylines, circles and texts), with everything else in the file kept as it is. The steps are made together as one step that can be undone (undo), or nothing is changed. Lengths are in the drawing's units. The objects and their numbers (the column id) are read with query_rows; the numbers may change when the step is done.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; ids are the column id as it was before the first step"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "objects": {"type": "integer", "description": "how many objects the drawing has now; the new are the last"}, "added": {"type": "integer"}}, "required": ["done", "steps"], "additionalProperties": false},
+      "example": {"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"},
+      "covers": ["internal:dxf_edit"]
+    },
+    {
       "name": "create_chart",
       "group": "charts",
       "tier": "documents",
@@ -400,6 +551,18 @@
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"chart": "Per kommun", "format": "png"},
       "covers": ["flow:chart"]
+    },
+    {
+      "name": "create_dashboard",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar en dashboard av sparade diagram.", "en": "Makes and saves a dashboard of saved charts."},
+      "description": "Makes and saves a dashboard of saved charts (create_chart, list_items charts) in the order given; filters are columns that every chart's dataset has. The name must be free. Answers the dashboard's id; render_dashboard writes it as a file.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the dashboard's name"}, "charts": {"type": "array", "items": {"type": "string"}, "description": "the charts by id or exact name, in order"}, "columns": {"type": ["integer", "null"], "minimum": 1, "maximum": 3, "description": "how many charts beside each other, 1 to 3; null is 2"}, "filters": {"type": ["array", "null"], "items": {"type": "string"}, "description": "columns to filter all the charts by, or null"}, "description": {"type": ["string", "null"], "description": "what it shows, or null"}}, "required": ["name", "charts", "columns", "filters", "description"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "charts": {"type": "integer"}}, "required": ["id", "name", "charts"], "additionalProperties": false},
+      "example": {"name": "Månaden", "charts": ["Per kommun"], "columns": 2}
     },
     {
       "name": "render_dashboard",
@@ -467,13 +630,26 @@
       "example": {}
     },
     {
+      "name": "create_flow",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Skapar och sparar ett flöde av kommandon.", "en": "Makes and saves a flow of commands."},
+      "description": "Makes and saves a flow: steps (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text, as run_plan takes them. The person sees every step before the flow is saved, and each step that changes something, sends or runs code asks again when it runs. The name must be free, and the flow never starts by itself. Answers the flow's id and the places of the steps that ask; run_flow runs it.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the flow's name"}, "steps": {"type": "string", "description": "the steps as a JSON array"}, "description": {"type": ["string", "null"], "description": "what the flow does, or null"}, "continue_on_error": {"type": ["boolean", "null"], "description": "go on after a step that fails; null is no. A step the person says no to always ends the flow"}}, "required": ["name", "steps", "description", "continue_on_error"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "steps": {"type": "integer"}, "asks": {"type": "array", "items": {"type": "string"}, "description": "the places of the steps that ask when they run, as 2 or 2.1"}}, "required": ["id", "name", "steps", "asks"], "additionalProperties": false},
+      "example": {"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}
+    },
+    {
       "name": "run_flow",
       "group": "flows",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
-      "description": "Runs a saved flow from start to end; answers how each step went and the files it made.",
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. Each step that changes something, sends or runs code asks the person when it runs.",
       "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
       "example": {"flow": "Månadsrapport"}
@@ -810,12 +986,15 @@
     /** @type {Map<string, string>} */ const OLD = new Map(REGISTER.commands.flatMap((/** @type {any} */ c) => (c.replaces || []).map((/** @type {string} */ o) => [o, c.name])));
     /** The read tools of a model that stay in the app: none asks a service or draws a picture. @type {string[]} */
     const MODEL_READS = REGISTER.model_reads;
+    /** The read tools by the group of their address; a drawing's objects are read as rows. @type {Record<string, string[]>} */
+    const READS = { model: MODEL_READS, plan: REGISTER.plan_reads, layer: REGISTER.layer_reads };
 
     /** A command's post, by its name of today. @param {string} name @returns {any} */
     const entry = (name) => ENTRIES.get(name) || null;
     /**
      * What a caller asked for, as the command that does it: an old name is the new one, and an address (`table.rename_column`,
      * `model.create_wall`) is apply_operation, query_model or change_model with one step,
+     * `plan.`, `layer.` and `drawing.` go the same way to their own,
      * and `check.health` or `analysis.trend` is run_check or run_analysis, with `limit` beside the arguments. Nothing is checked here.
      * @param {string} name @param {any} [args]
      * @returns {{name: string, args: any, old?: string, address?: string, form?: string}} form: the old answer that name gave
@@ -823,20 +1002,20 @@
     function resolve(name, args) {
       const asked = String(name); const a = args === undefined || args === null ? {} : args;
       const plain = typeof a === 'object' && !Array.isArray(a);
-      const at = plain ? /^(table|model|check|analysis)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
+      const at = plain ? /^(table|model|plan|layer|drawing|check|analysis)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
       if (at) {
         const rest = Object.assign({}, a); delete rest.dataset;
         const to = 'dataset' in a ? { dataset: a.dataset } : {};
         if (at[1] === 'check' || at[1] === 'analysis') { const { limit = null, ...own } = rest; return { name: 'run_' + at[1], args: Object.assign(to, { [at[1]]: at[2], arguments: JSON.stringify(own), limit }), address: asked }; }
         if (at[1] === 'table') return { name: 'apply_operation', args: Object.assign(to, { operation: at[2], params: JSON.stringify(rest) }), address: asked };
-        if (MODEL_READS.includes(at[2])) return { name: 'query_model', args: Object.assign(to, { tool: at[2], arguments: JSON.stringify(rest) }), address: asked };
+        if ((READS[at[1]] || []).includes(at[2])) return { name: 'query_' + at[1], args: Object.assign(to, { tool: at[2], arguments: JSON.stringify(rest) }), address: asked };
         const note = rest.note === undefined ? null : rest.note; delete rest.note;
-        return { name: 'change_model', args: Object.assign(to, { steps: JSON.stringify([Object.assign({}, rest, { tool: at[2] })]), note }), address: asked };
+        return { name: 'change_' + at[1], args: Object.assign(to, { steps: JSON.stringify([Object.assign({}, rest, { tool: at[2] })]), note }), address: asked };
       }
       if (asked === 'model_operations') return Object.assign(plain && a.name ? { name: 'describe_operation', args: { operation: 'model.' + a.name } } : { name: 'list_operations', args: { group: 'model' } }, { old: asked, form: asked });
       const now = OLD.get(asked);
       return now ? { name: now, args: a, old: asked } : { name: asked, args: a };
     }
-    return { COMMANDS: REGISTER.commands, MODEL_READS, entry, resolve };
+    return { COMMANDS: REGISTER.commands, MODEL_READS, READS, entry, resolve };
   });
 })();
