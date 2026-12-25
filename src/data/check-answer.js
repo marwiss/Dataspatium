@@ -52,7 +52,7 @@
       const [list, id] = e.address.split('.');
       try {
         if (e.needs.includes('python')) { const no = await pythonFor(ctx); if (no) return nothing(no); }
-        const runs = list === 'check' ? await D.ensure(['kontrollera'], () => D.require('data/check-runs')) : await D.ensure(['analysera'], () => D.require('data/analysis-runs'));
+        const runs = list === 'check' ? await D.ensure(['kontrollera'], () => D.require('data/check-law-runs')) : await D.ensure(['analysera'], () => D.require('data/analysis-runs'));
         const got = await runs.RUNS[id](ds, args, ctx || {});
         return got.absent ? nothing(left('absent', got.absent)) : got;
       } catch (err) {

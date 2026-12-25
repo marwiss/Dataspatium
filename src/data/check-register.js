@@ -732,6 +732,193 @@
       "parameters": {"type": "object", "properties": {"cell": {"type": ["number", "null"], "minimum": 1, "maximum": 100, "description": "the distance between the heights (m; default 2)"}, "interval": {"type": ["number", "null"], "minimum": 0.1, "maximum": 100, "description": "between the contours (m); left out, after the ground"}}, "required": ["cell", "interval"], "additionalProperties": false},
       "arguments_sv": {"cell": "avståndet mellan höjderna (m; förval 2)", "interval": "mellan kurvorna (m); utelämnat efter marken"},
       "example": {"cell": 5, "interval": 1}
+    },
+    {
+      "address": "check.defects",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:defects"],
+      "summary": {"sv": "Samlar modellens brister ur alla kontroller i en lista, de allvarligaste först (Brister).", "en": "Gathers a model's defects from every check in one list, the gravest first (Defects)."},
+      "description": "Runs model health, the import, design, room and network checks, and adds what the checks kept with the model said. A check never made of the model is told in untried. Findings a person has approved are left out and counted in notes.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.quality",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:model-quality"],
+      "summary": {"sv": "Säger hur det gick i varje kontroll som är gjord av modellen, och vilka som inte är gjorda (Kvalitetsrapport).", "en": "Says how each check made of the model went, and which are not made (Quality report)."},
+      "description": "Runs nothing but the reading of the georeference: a check of an older version of the model counts as untried.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.void_provisions",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:void-provisions"],
+      "summary": {"sv": "Prövar hålförslagen mot det som går genom dem och det de sitter i (Hålförslag).", "en": "Tries the provisions for void against what goes through them and what they lie in (Provisions for void)."},
+      "description": "Linked models are read too. Answers no provision: a person does.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.bsdd",
+      "for": ["model"],
+      "needs": ["net"],
+      "covers": ["check:bsdd"],
+      "summary": {"sv": "Slår upp modellens klasser i bSDD och prövar det som bär dem (Klasser och värden mot bSDD).", "en": "Looks the model's classes up in bSDD and tries what carries them (Classes and values against bSDD)."},
+      "description": "Asks the service of bSDD, with the consent for its host.",
+      "parameters": {"type": "object", "properties": {"dictionaries": {"type": ["array", "null"], "items": {"type": "string"}, "description": "what bSDD calls a system without an address, each as system=address"}}, "required": ["dictionaries"], "additionalProperties": false},
+      "arguments_sv": {"dictionaries": "vad bSDD kallar ett system utan adress, var och en som system=adress"},
+      "example": {"dictionaries": ["CoClass=https://identifier.buildingsmart.org/uri/example/example/1.0"]}
+    },
+    {
+      "address": "check.class_edition",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:class-edition"],
+      "summary": {"sv": "Prövar modellens klasser mot en annan utgåva av samma system, ur en egen tabell (Ny utgåva av klassifikationen).", "en": "Tries the model's classes against another edition of the same system, from a table of one's own (A new edition of the classification)."},
+      "description": "Changes no class.",
+      "parameters": {"type": "object", "properties": {"edition": {"type": "string", "description": "the table with the other edition, by id or name"}, "system": {"type": ["string", "null"], "description": "the model's classification system, when it has several"}}, "required": ["edition", "system"], "additionalProperties": false},
+      "arguments_sv": {"edition": "tabellen med den andra utgåvan, med id eller namn", "system": "modellens klassifikationssystem, när den har flera"},
+      "example": {"edition": "Klasser 2026", "system": null}
+    },
+    {
+      "address": "check.ventilation",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:ventilation"],
+      "summary": {"sv": "Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).", "en": "Says whether the building needs the mandatory ventilation control, how often and when the next is due (Ventilation control, OVK)."},
+      "description": "Swedish law. What is left out is taken from what the person has said on the card. Nothing is kept.",
+      "parameters": {"type": "object", "properties": {"building": {"type": ["string", "null"], "enum": ["small", "care", "other", "farm", "industry", "defence"], "description": "what the building is: small (one or two dwellings), care (school, health care), other"}, "system": {"type": ["string", "null"], "enum": ["S", "F", "FX", "FT", "FTX"], "description": "how it is ventilated"}, "last": {"type": ["string", "null"], "description": "the day of the last control, YYYY-MM-DD"}, "due": {"type": ["string", "null"], "description": "the day it was to be made by, YYYY-MM-DD"}}, "required": ["building", "system", "last", "due"], "additionalProperties": false},
+      "arguments_sv": {"building": "vad byggnaden är: small (en- eller tvåbostadshus), care (skola, vård), other (annat)", "system": "hur den ventileras", "last": "dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD", "due": "dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD"},
+      "example": {"building": "care", "system": "FTX", "last": "2024-05-01"}
+    },
+    {
+      "address": "check.plan_fit",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:plan-check"],
+      "summary": {"sv": "Prövar byggnaden mot en detaljplan: användning, höjder, areor, prickmark och avstånd (Pröva mot detaljplanen).", "en": "Tries the building against a detailed plan: use, heights, areas, land not to be built on and distances (Check against the detailed plan)."},
+      "description": "Swedish plans of the workspace. A provision the app cannot measure is told in untried. The building board decides.",
+      "parameters": {"type": "object", "properties": {"plan": {"type": ["string", "null"], "description": "the plan, by id or name; left out, the one that holds the place"}, "complement": {"type": ["boolean", "null"], "description": "also as a complementary building without a permit (false)"}}, "required": ["plan", "complement"], "additionalProperties": false},
+      "arguments_sv": {"plan": "planen, med id eller namn; utelämnad den som gäller på platsen", "complement": "också som komplementbyggnad utan bygglov (false)"},
+      "example": {"plan": "Kvarteret Provet", "complement": false}
+    },
+    {
+      "address": "check.site_trial",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:site-trial"],
+      "summary": {"sv": "Provar byggnaden på en plats mot planen, kartlagren och husen runt om (Prova en plats).", "en": "Tries the building on a spot against the plan, the map layers and the buildings around (Try a place)."},
+      "description": "The model is not moved.",
+      "parameters": {"type": "object", "properties": {"east": {"type": "number", "minimum": 200000, "maximum": 1000000, "description": "east in SWEREF 99 TM (m)"}, "north": {"type": "number", "minimum": 6000000, "maximum": 7800000, "description": "north in SWEREF 99 TM (m)"}, "turn": {"type": ["number", "null"], "minimum": -360, "maximum": 360, "description": "turned so many degrees (0)"}}, "required": ["east", "north", "turn"], "additionalProperties": false},
+      "arguments_sv": {"east": "öst i SWEREF 99 TM (m)", "north": "nord i SWEREF 99 TM (m)", "turn": "vriden så många grader (0)"},
+      "example": {"east": 674030, "north": 6580040, "turn": 15}
+    },
+    {
+      "address": "check.rules",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:rules"],
+      "summary": {"sv": "Prövar modellen mot byggreglerna: tillgänglighet, säkerhet och brand, regel för regel (Regler med paragraf).", "en": "Tries the model against the building rules: access, safety and fire, rule by rule (Rules with their section)."},
+      "description": "The rules of the workspace's country and edition. Without rules in the app the measures are given and nothing is held against them.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.permit",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:permit"],
+      "summary": {"sv": "Prövar om modellen har det som behövs för ett bygglov (Redo för bygglov).", "en": "Tries whether the model has what a building permit needs (Ready for a building permit)."},
+      "description": "The app's IDS for permits, the schema, the georeference and the place. A support, no decision.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.received_package",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:permit-review"],
+      "summary": {"sv": "Prövar filerna i ett mottaget ansökningspaket mot innehållsförteckningen (Granska lovmodellen).", "en": "Tries the files of a received application's package against its list of contents (Review the permit model)."},
+      "description": "What has changed since an earlier submission is told by compare_versions. The decision is the committee's, on the card.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.control_plan",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:control-plan"],
+      "summary": {"sv": "Prövar vad kontrollplanen saknar: vem, metod, krav, underlag, organisation och intyg (Kontrollplan).", "en": "Tries what the control plan lacks: who, method, requirement, documents, organisation and certificates (Control plan)."},
+      "description": "Makes no point and sets no status: a person does.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.as_built",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:as-built"],
+      "summary": {"sv": "Jämför det byggda med den version som fick bygglov: läge, areor, höjder och element (Byggt enligt lovet).", "en": "Compares what was built with the version the permit was granted for: place, areas, heights and elements (Built as permitted)."},
+      "description": "The dataset is the model as built.",
+      "parameters": {"type": "object", "properties": {"approved": {"type": "string", "description": "the model the permit was granted for, by id or name"}}, "required": ["approved"], "additionalProperties": false},
+      "arguments_sv": {"approved": "modellen som bygglovet gavs för, med id eller namn"},
+      "example": {"approved": "Beviljad modell"}
+    },
+    {
+      "address": "check.norway",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:norway-check"],
+      "summary": {"sv": "Prövar byggnaden mot norska regler: höjd, planens höjder, avstånd till gränsen och det som får byggas utan ansökan (Pröva mot plan- og bygningsloven).", "en": "Tries the building against Norwegian rules: height, the plan's heights, the distance to the boundary and what may be built without an application (Check against plan- og bygningsloven)."},
+      "description": "A building larger than what may be built without an application is told as info.",
+      "parameters": {"type": "object", "properties": {"fetch": {"type": ["boolean", "null"], "description": "also fetch the property boundaries, with the consent for the net (false)"}}, "required": ["fetch"], "additionalProperties": false},
+      "arguments_sv": {"fetch": "hämta också fastighetsgränserna, med samtycke till nätet (false)"},
+      "example": {"fetch": false}
+    },
+    {
+      "address": "check.germany",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:germany-check"],
+      "summary": {"sv": "Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).", "en": "Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO)."},
+      "description": "What is left out is taken from what the person has said on the card.",
+      "parameters": {"type": "object", "properties": {"plot": {"type": ["number", "null"], "minimum": 0, "description": "the plot's area (m²)"}, "side": {"type": ["number", "null"], "minimum": 0, "description": "garages, parking and other side areas (m²)"}, "zone": {"type": ["string", "null"], "enum": ["other", "trade"], "description": "the kind of area: trade (Gewerbe- or Industriegebiet) or other"}, "fetch": {"type": ["boolean", "null"], "description": "also fetch the parcels, with the consent for the net (false)"}}, "required": ["plot", "side", "zone", "fetch"], "additionalProperties": false},
+      "arguments_sv": {"plot": "tomtens area (m²)", "side": "garage, parkering och biytor (m²)", "zone": "områdets slag: trade (Gewerbe- eller Industriegebiet) eller other", "fetch": "hämta också fastigheterna, med samtycke till nätet (false)"},
+      "example": {"plot": 800, "zone": "other"}
+    },
+    {
+      "address": "check.floor_area",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:floor-area-dk", "check:floor-area-fi", "check:floor-area-ax", "check:floor-area-fo", "check:floor-area-gl"],
+      "summary": {"sv": "Prövar byggnadens yta mot byggrätten i Danmark, Finland, Åland, Färöarna eller Grönland (Bebyggelsesprocent, Våningsyta, Byggrätt).", "en": "Tries the building's floor area against the building right in Denmark, Finland, Åland, the Faroe Islands or Greenland (Floor area)."},
+      "description": "What is left out is taken from what the person has said on the card.",
+      "parameters": {"type": "object", "properties": {"country": {"type": ["string", "null"], "enum": ["DK", "FI", "AX", "FO", "GL"], "description": "whose rules, when the workspace shows several"}, "kind": {"type": ["string", "null"], "enum": ["etage", "row", "semi", "detached", "summer", "other"], "description": "what is built (Denmark, Faroe Islands; etage or other in Greenland)"}, "plot": {"type": ["number", "null"], "minimum": 0, "description": "the plot's area (m²)"}, "allowed": {"type": ["number", "null"], "minimum": 0, "description": "what the plan allows: percent in Denmark and the Faroe Islands, else m²"}, "others": {"type": ["number", "null"], "minimum": 0, "description": "other buildings on the plot (m²)"}, "homes": {"type": ["integer", "null"], "minimum": 0, "description": "the number of dwellings"}}, "required": ["country", "kind", "plot", "allowed", "others", "homes"], "additionalProperties": false},
+      "arguments_sv": {"country": "vilket lands regler, när arbetsytan visar flera", "kind": "vad som byggs (Danmark, Färöarna; etage eller other på Grönland)", "plot": "tomtens yta (m²)", "allowed": "det planen tillåter: procent i Danmark och Färöarna, annars m²", "others": "andra byggnader på tomten (m²)", "homes": "antalet bostäder"},
+      "example": {"kind": "detached", "plot": 800}
+    },
+    {
+      "address": "check.bridge_list",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:bridge-list"],
+      "summary": {"sv": "Prövar om varje objekt har brolistans 19 uppgifter och om de kan stämma (Trafikverkets brolista).", "en": "Tries whether each object has the bridge list's 19 facts and whether they can be right (The Swedish Transport Administration's bridge list)."},
+      "description": "Reads what is written in the model, not what is filled in on the card.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
     }
   ]
 }

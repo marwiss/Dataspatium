@@ -1548,3 +1548,154 @@ För slagen: `table`, `images`, `plan`. Behöver: nätet.
 
 - `cell` (tal, får utelämnas): avståndet mellan höjderna (m; förval 2).
 - `interval` (tal, får utelämnas): mellan kurvorna (m); utelämnat efter marken.
+
+### check.defects
+
+Samlar modellens brister ur alla kontroller i en lista, de allvarligaste först (Brister).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.quality
+
+Säger hur det gick i varje kontroll som är gjord av modellen, och vilka som inte är gjorda (Kvalitetsrapport).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.void_provisions
+
+Prövar hålförslagen mot det som går genom dem och det de sitter i (Hålförslag).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.bsdd
+
+Slår upp modellens klasser i bSDD och prövar det som bär dem (Klasser och värden mot bSDD).
+
+För slagen: `model`. Behöver: nätet.
+
+- `dictionaries` (lista, får utelämnas): vad bSDD kallar ett system utan adress, var och en som system=adress.
+
+### check.class_edition
+
+Prövar modellens klasser mot en annan utgåva av samma system, ur en egen tabell (Ny utgåva av klassifikationen).
+
+För slagen: `model`.
+
+- `edition` (text): tabellen med den andra utgåvan, med id eller namn.
+- `system` (text, får utelämnas): modellens klassifikationssystem, när den har flera.
+
+### check.ventilation
+
+Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).
+
+För slagen: `model`.
+
+- `building` (text, får utelämnas): vad byggnaden är: small (en- eller tvåbostadshus), care (skola, vård), other (annat): `small`, `care`, `other`, `farm`, `industry`, `defence`.
+- `system` (text, får utelämnas): hur den ventileras: `S`, `F`, `FX`, `FT`, `FTX`.
+- `last` (text, får utelämnas): dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD.
+- `due` (text, får utelämnas): dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD.
+
+### check.plan_fit
+
+Prövar byggnaden mot en detaljplan: användning, höjder, areor, prickmark och avstånd (Pröva mot detaljplanen).
+
+För slagen: `model`.
+
+- `plan` (text, får utelämnas): planen, med id eller namn; utelämnad den som gäller på platsen.
+- `complement` (ja eller nej, får utelämnas): också som komplementbyggnad utan bygglov (false).
+
+### check.site_trial
+
+Provar byggnaden på en plats mot planen, kartlagren och husen runt om (Prova en plats).
+
+För slagen: `model`.
+
+- `east` (tal): öst i SWEREF 99 TM (m).
+- `north` (tal): nord i SWEREF 99 TM (m).
+- `turn` (tal, får utelämnas): vriden så många grader (0).
+
+### check.rules
+
+Prövar modellen mot byggreglerna: tillgänglighet, säkerhet och brand, regel för regel (Regler med paragraf).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.permit
+
+Prövar om modellen har det som behövs för ett bygglov (Redo för bygglov).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.received_package
+
+Prövar filerna i ett mottaget ansökningspaket mot innehållsförteckningen (Granska lovmodellen).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.control_plan
+
+Prövar vad kontrollplanen saknar: vem, metod, krav, underlag, organisation och intyg (Kontrollplan).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.as_built
+
+Jämför det byggda med den version som fick bygglov: läge, areor, höjder och element (Byggt enligt lovet).
+
+För slagen: `model`.
+
+- `approved` (text): modellen som bygglovet gavs för, med id eller namn.
+
+### check.norway
+
+Prövar byggnaden mot norska regler: höjd, planens höjder, avstånd till gränsen och det som får byggas utan ansökan (Pröva mot plan- og bygningsloven).
+
+För slagen: `model`.
+
+- `fetch` (ja eller nej, får utelämnas): hämta också fastighetsgränserna, med samtycke till nätet (false).
+
+### check.germany
+
+Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).
+
+För slagen: `model`.
+
+- `plot` (tal, får utelämnas): tomtens area (m²).
+- `side` (tal, får utelämnas): garage, parkering och biytor (m²).
+- `zone` (text, får utelämnas): områdets slag: trade (Gewerbe- eller Industriegebiet) eller other: `other`, `trade`.
+- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, med samtycke till nätet (false).
+
+### check.floor_area
+
+Prövar byggnadens yta mot byggrätten i Danmark, Finland, Åland, Färöarna eller Grönland (Bebyggelsesprocent, Våningsyta, Byggrätt).
+
+För slagen: `model`.
+
+- `country` (text, får utelämnas): vilket lands regler, när arbetsytan visar flera: `DK`, `FI`, `AX`, `FO`, `GL`.
+- `kind` (text, får utelämnas): vad som byggs (Danmark, Färöarna; etage eller other på Grönland): `etage`, `row`, `semi`, `detached`, `summer`, `other`.
+- `plot` (tal, får utelämnas): tomtens yta (m²).
+- `allowed` (tal, får utelämnas): det planen tillåter: procent i Danmark och Färöarna, annars m².
+- `others` (tal, får utelämnas): andra byggnader på tomten (m²).
+- `homes` (heltal, får utelämnas): antalet bostäder.
+
+### check.bridge_list
+
+Prövar om varje objekt har brolistans 19 uppgifter och om de kan stämma (Trafikverkets brolista).
+
+För slagen: `model`.
+
+Inga argument.

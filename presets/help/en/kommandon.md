@@ -1548,3 +1548,154 @@ For the kinds: `table`, `images`, `plan`. Needs: the network.
 
 - `cell` (number, may be left out): the distance between the heights (m; default 2).
 - `interval` (number, may be left out): between the contours (m); left out, after the ground.
+
+### check.defects
+
+Gathers a model's defects from every check in one list, the gravest first (Defects).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.quality
+
+Says how each check made of the model went, and which are not made (Quality report).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.void_provisions
+
+Tries the provisions for void against what goes through them and what they lie in (Provisions for void).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.bsdd
+
+Looks the model's classes up in bSDD and tries what carries them (Classes and values against bSDD).
+
+For the kinds: `model`. Needs: the network.
+
+- `dictionaries` (list, may be left out): what bSDD calls a system without an address, each as system=address.
+
+### check.class_edition
+
+Tries the model's classes against another edition of the same system, from a table of one's own (A new edition of the classification).
+
+For the kinds: `model`.
+
+- `edition` (text): the table with the other edition, by id or name.
+- `system` (text, may be left out): the model's classification system, when it has several.
+
+### check.ventilation
+
+Says whether the building needs the mandatory ventilation control, how often and when the next is due (Ventilation control, OVK).
+
+For the kinds: `model`.
+
+- `building` (text, may be left out): what the building is: small (one or two dwellings), care (school, health care), other: `small`, `care`, `other`, `farm`, `industry`, `defence`.
+- `system` (text, may be left out): how it is ventilated: `S`, `F`, `FX`, `FT`, `FTX`.
+- `last` (text, may be left out): the day of the last control, YYYY-MM-DD.
+- `due` (text, may be left out): the day it was to be made by, YYYY-MM-DD.
+
+### check.plan_fit
+
+Tries the building against a detailed plan: use, heights, areas, land not to be built on and distances (Check against the detailed plan).
+
+For the kinds: `model`.
+
+- `plan` (text, may be left out): the plan, by id or name; left out, the one that holds the place.
+- `complement` (yes or no, may be left out): also as a complementary building without a permit (false).
+
+### check.site_trial
+
+Tries the building on a spot against the plan, the map layers and the buildings around (Try a place).
+
+For the kinds: `model`.
+
+- `east` (number): east in SWEREF 99 TM (m).
+- `north` (number): north in SWEREF 99 TM (m).
+- `turn` (number, may be left out): turned so many degrees (0).
+
+### check.rules
+
+Tries the model against the building rules: access, safety and fire, rule by rule (Rules with their section).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.permit
+
+Tries whether the model has what a building permit needs (Ready for a building permit).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.received_package
+
+Tries the files of a received application's package against its list of contents (Review the permit model).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.control_plan
+
+Tries what the control plan lacks: who, method, requirement, documents, organisation and certificates (Control plan).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.as_built
+
+Compares what was built with the version the permit was granted for: place, areas, heights and elements (Built as permitted).
+
+For the kinds: `model`.
+
+- `approved` (text): the model the permit was granted for, by id or name.
+
+### check.norway
+
+Tries the building against Norwegian rules: height, the plan's heights, the distance to the boundary and what may be built without an application (Check against plan- og bygningsloven).
+
+For the kinds: `model`.
+
+- `fetch` (yes or no, may be left out): also fetch the property boundaries, with the consent for the net (false).
+
+### check.germany
+
+Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO).
+
+For the kinds: `model`.
+
+- `plot` (number, may be left out): the plot's area (m²).
+- `side` (number, may be left out): garages, parking and other side areas (m²).
+- `zone` (text, may be left out): the kind of area: trade (Gewerbe- or Industriegebiet) or other: `other`, `trade`.
+- `fetch` (yes or no, may be left out): also fetch the parcels, with the consent for the net (false).
+
+### check.floor_area
+
+Tries the building's floor area against the building right in Denmark, Finland, Åland, the Faroe Islands or Greenland (Floor area).
+
+For the kinds: `model`.
+
+- `country` (text, may be left out): whose rules, when the workspace shows several: `DK`, `FI`, `AX`, `FO`, `GL`.
+- `kind` (text, may be left out): what is built (Denmark, Faroe Islands; etage or other in Greenland): `etage`, `row`, `semi`, `detached`, `summer`, `other`.
+- `plot` (number, may be left out): the plot's area (m²).
+- `allowed` (number, may be left out): what the plan allows: percent in Denmark and the Faroe Islands, else m².
+- `others` (number, may be left out): other buildings on the plot (m²).
+- `homes` (whole number, may be left out): the number of dwellings.
+
+### check.bridge_list
+
+Tries whether each object has the bridge list's 19 facts and whether they can be right (The Swedish Transport Administration's bridge list).
+
+For the kinds: `model`.
+
+No arguments.

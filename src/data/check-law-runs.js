@@ -12,9 +12,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/check-law-runs', ['data/datasets', 'data/check-answer', 'data/check-runs'], (datasets, answers, base) => {
+  D.define('data/check-law-runs', ['data/datasets', 'data/check-args', 'data/check-runs'], (datasets, { given, one, other, left }, base) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p); const need = (/** @type {string} */ name) => D.require(name);
-    const { given, one, other, left } = answers; const { plainly } = base;
+    const { plainly } = base;
     const fmt = (/** @type {any} */ n, d = 0) => need('ui/i18n').formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     const model = (/** @type {any} */ d) => d.kind === 'model'; const words = (/** @type {any} */ err) => String((err && err.message) || err);
     const TRIED = /** @type {Record<string, string>} */ ({ ok: 'pass', fail: 'fail', warn: 'warn', unknown: 'unread' });
@@ -168,7 +168,7 @@
       }),
       async floor_area(ds, args) {
         const country = need('data/country'); const codes = ['DK', 'FI', 'AX', 'FO', 'GL'].filter((c) => country.shows('card:floor-area-' + c.toLowerCase())); const code = args.country || (codes.length === 1 ? codes[0] : ''); if (!codes.includes(code)) throw new Error(t('commands.check.which', { name: 'country', list: codes.join(', ') })); const key = code.toLowerCase();
-        const m = need('ui/kinds/floor-area-card'); const facts = await need('data/floor-area-check').read(ds.id, code); Object.assign(facts, given(args, { kind: 'kind', plot: 'plot', limit: 'limit', others: 'others', homes: 'homes' })); if (!facts.plot && code !== 'FI' && code !== 'GL') facts.plot = await m.plotOf(ds.id); if (code === 'GL' && facts.kind !== 'etage') facts.kind = 'other';
+        const m = need('ui/kinds/floor-area-card'); const facts = await need('data/floor-area-check').read(ds.id, code); Object.assign(facts, given(args, { kind: 'kind', plot: 'plot', allowed: 'limit', others: 'others', homes: 'homes' })); if (!facts.plot && code !== 'FI' && code !== 'GL') facts.plot = await m.plotOf(ds.id); if (code === 'GL' && facts.kind !== 'etage') facts.kind = 'other';
         const r = await m.run(ds.id, code, facts); const says = t('floorarea.says.' + r.status + (r.status === 'plot' || (r.status === 'limit' && code !== 'GL') ? '' : '.' + key)); const span = (/** @type {any} */ x, /** @type {string} */ unit) => (x.low === x.high ? fmt(x.low, 1) : `${fmt(x.low, 1)}–${fmt(x.high, 1)}`) + ' ' + unit; const byRatio = !!need('data/floor-area-check').BY_RATIO[code];
         const got = [r.status === 'none' ? '' : span(r, 'm²'), r.ratio ? span(r.ratio, '%') : '', r.limit ? `${t('floorarea.may.' + r.limitFrom)}: ${fmt(r.limit, 1)} ${byRatio ? '%' : 'm²'}` : ''].filter(Boolean).join(' · '); const STATUS = /** @type {Record<string, string>} */ ({ ok: 'pass', fail: 'fail', whole: 'warn' }); const status = STATUS[r.status] || 'unread'; const bad = status === 'fail' || status === 'warn';
         const checks = [{ id: 'area', title: t('floorarea.title.' + key), severity: 'major', status, count: bad ? 1 : 0, why: [says, got].filter(Boolean).join(' '), rows: bad ? [['IfcBuilding', null, null, null, `${says} ${got}`]] : [] }]; const metres = (/** @type {any} */ v) => (v === null ? t('norway.none') : fmt(v, 2) + ' m');
