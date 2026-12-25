@@ -172,7 +172,12 @@
     assert.equal(await work.seen(hard), null, 'the own copy has no conflict'); const kept = await work.seen(hard, 'doc-w'); assert.ok(kept && kept.conflict && kept.conflict.n === 1);
     const panel = D.require('ui/bearbeta/model-compare').create({ shell: { log() {} } }, hard, { preview: () => {}, conflict: { join: true, latest: 3, clashes: x.conflicts, document: 'doc-w' } }); document.body.appendChild(panel.el);
     try {
-      await panel.ready; const pick = panel.el.querySelector('[data-compare-clash-pick]'); panel.picks[pick.getAttribute('data-compare-clash-pick')] = 'ours';
+      await panel.ready; const pick = panel.el.querySelector('[data-compare-clash-pick]'); const key = pick.getAttribute('data-compare-clash-pick');
+      // Both buttons for them all, with a press: a side taken by hand gives way, and the last one pressed holds (P-2123).
+      const at = (/** @type {string} */ q) => /** @type {any} */ (panel.el.querySelector(q)); const all = (/** @type {string} */ side) => { const b = at(`[data-compare-clash-all="${side}"]`); (b.querySelector('button') || b).click(); };
+      assert.equal(at('[data-conflict-settled]').getAttribute('data-conflict-settled'), '0'); panel.picks[key] = 'ours'; all('theirs');
+      assert.deepEqual([panel.picks['*'], panel.picks[key], at('[data-conflict-settled]').getAttribute('data-conflict-settled'), at('[data-compare-clash-pick]').value], ['theirs', undefined, '1', 'theirs'], 'the latest for all');
+      all('ours'); assert.equal(at('[data-compare-clash-pick]').value, 'ours'); assert.ok(!at('[data-compare-clash-apply]').hasAttribute('disabled'));
       const done = await net(true, () => panel.settle()); assert.ok(done && done.state === 'joined', panel.state.error);
     } finally { panel.destroy(); panel.el.remove(); }
     const last = (await datasets.get(hard.id)).source; assert.deepEqual([last.cde.versionIndex, last.other.versionIndex], [7, 3]); assert.ok((await textOf(hard.id)).includes("'Wall 3 north'"));

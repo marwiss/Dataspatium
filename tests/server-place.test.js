@@ -170,7 +170,17 @@
         write.send = async (_node, ids) => ids;
         press(await waitFor(() => rowOf(root, key2 + '|p|' + P1), 3000, 'the project'), 'v');
         await waitFor(() => clip.get() === null, 3000, 'the clipboard empty when the file has gone up');
-      } finally { write.send = real; }
+        // The same from the row's own menu, for one who neither drags nor uses the keys (P-2123).
+        const right = async () => {
+          (await waitFor(() => rowOf(root, key2 + '|p|' + P1), 3000, 'the project')).querySelector('[data-part="main"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        };
+        const menu = async () => { await right(); return waitFor(() => document.querySelector('.dm-menu'), 3000, 'the menu with something on the clipboard'); };
+        const words = t('places.server.send.clip', { n: 1 }); const itemOf = (/** @type {any} */ m) => Array.from(m.querySelectorAll('[role="menuitem"]')).find((x) => x.textContent.includes(words));
+        const sent = []; write.send = async (node, ids) => { sent.push([node.id, ids]); return ids; }; clip.set({ mode: 'copy', ids: [meta.id], folders: [] });
+        const item = itemOf(await menu()); assert.ok(item, 'offered while something is on the clipboard'); /** @type {HTMLElement} */ (item).click();
+        await waitFor(() => sent.length === 1, 3000, 'sent from the menu'); assert.deepEqual(sent[0], [key2 + '|p|' + P1, [meta.id]]); assert.ok(clip.get(), 'a copy can be sent again');
+        clip.set(null); await waitFor(() => !document.querySelector('.dm-menu'), 3000, 'the menu closed'); await right(); await wait(200); const bare = document.querySelector('.dm-menu'); assert.ok(!bare || !itemOf(bare), 'and not without anything on it');
+      } finally { write.send = real; clip.set(null); for (const m of Array.from(document.querySelectorAll('.dm-menu'))) m.remove(); }
     });
     return 'ok';
   }, 60000);
