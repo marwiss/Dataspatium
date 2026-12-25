@@ -295,6 +295,8 @@
       /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('viz.gallery')))).click();
       await waitFor(() => root.querySelector('.dm-gallery-card'), 5000, 'gallery cards');
       await waitFor(() => Array.from(root.querySelectorAll('.dm-gallery-card')).some((c) => c.textContent.includes('UI-diagram')), 5000, 'chart in gallery');
+      // A name that is cut off is whole in its tip, on the card and in the list beside it.
+      for (const at of ['.dm-gallery-card strong', '.dm-left [data-viz-chart] .dm-truncate']) { const el = Array.from(root.querySelectorAll(at)).find((x) => (x.textContent || '').includes('UI-diagram')); assert.equal(el && (el.getAttribute('title') || el.getAttribute('data-tip')), el && el.textContent, at); assert.ok(el, at); }
       // A chart is opened and the gallery chosen before its columns are read: the gallery stands, answers, and nothing goes wrong.
       const data = D.require('viz/data'); const columnsOf = data.columnsOf; let read = false;
       data.columnsOf = async (/** @type {any[]} */ ...a) => { await wait(200); try { return await columnsOf(...a); } finally { setTimeout(() => { read = true; }, 100); } };
