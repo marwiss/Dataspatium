@@ -12968,6 +12968,7 @@
     'commands.err.args': 'Fel argument till {name}: {detail}',
     'commands.err.approval': 'Kommandot {name} ändrar i appen och måste godkännas först.',
     'commands.err.refused': 'Kommandot {name} godkändes inte och kördes inte.',
+    'commands.err.person': 'Att godkänna eller signera i en modell gör bara du själv. En AI, och ett program utifrån som kan vara en AI, får varken lägga till, ändra eller föreslå ett godkännande (IfcApproval). Gör det i modellens avsnitt Godkännanden eller med egen kod i Analysera.',
     'commands.err.review': 'Granskningen av personuppgifter avbröts, så inget skickades.',
     'commands.err.cancelled': 'Avbrutet innan kommandot kördes.',
     'commands.err.attended': 'Kommandot {name} kan behöva fråga dig och körs därför inte i ett flöde vid start. Kör flödet för hand.',

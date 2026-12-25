@@ -11556,6 +11556,7 @@
     'commands.err.args': 'Wrong arguments for {name}: {detail}',
     'commands.err.approval': 'The command {name} {name|change|changes} the app and must be approved first.',
     'commands.err.refused': 'The command {name} was not approved and did not run.',
+    'commands.err.person': 'Only you approve or sign in a model. An AI, and a program from outside that may be one, can neither add, change nor propose an approval (IfcApproval). Do it in the model\'s section Approvals or with code of your own in Analyse.',
     'commands.err.review': 'The review of personal data was cancelled, so nothing was sent.',
     'commands.err.cancelled': 'Cancelled before the command ran.',
     'commands.err.attended': 'The command {name} may have to ask you, so a flow at start does not run it. Run the flow by hand.',
