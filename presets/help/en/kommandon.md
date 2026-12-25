@@ -227,6 +227,34 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### compare_saved_version
+
+Compares a dataset with a saved version of it.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number, may be left out): the number of the saved version, or null for the latest; the answer lists them all.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
+```python
+await dm_run("compare_saved_version", dataset="Huset", version=None, limit=None)
+```
+
+```r
+dm_run("compare_saved_version", dataset = "Huset", version = NULL, limit = NULL)
+```
+
 ### list_sources
 
 Lists the sources that can be fetched from.
@@ -915,7 +943,7 @@ Arguments:
 - `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
 - `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
 
-Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Example:
 
@@ -929,6 +957,96 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### list_quantities
+
+Lists a model's quantities, by type, storey or material.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `against` (text, may be left out): another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+```python
+await dm_run("list_quantities", dataset="Huset", groups=["type", "storey"], category="byggdel", source=None, against=None, limit=None)
+```
+
+```r
+dm_run("list_quantities", dataset = "Huset", groups = c("type", "storey"), category = "byggdel", source = NULL, against = NULL, limit = NULL)
+```
+
+### create_quantity_list
+
+Saves a model's quantities as a quantity list.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `name` (text, may be left out): the new dataset's name, or null for a name after the model's.
+
+Answer: `id`, `name`, `rows`, `without`, `coverage`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+```python
+await dm_run("create_quantity_list", dataset="Huset", groups=["material"], category="byggdel", source=None, name=None)
+```
+
+```r
+dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### compute_climate
+
+Computes a model's climate impact in the construction stage.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `by` (text, may be left out): the categories of the Swedish declaration or the layers of the building; null for what the country's rules use: `category`, `layer`.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+- `limit` (whole number, may be left out): the most materials named in lacking (200).
+
+Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
+```
+
+```python
+await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None)
+```
+
+```r
+dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
 ### check_model_changes

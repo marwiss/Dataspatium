@@ -3321,7 +3321,7 @@ class _Rules:
         ok = q.is_applicable(decl, applicable, pt, tt, self.family)
         if not ok and kind == "type":
             try:
-                ok = any(q.is_applicable(q.schema.declaration_by_name(c).as_entity(), applicable, pt, "", self.family) for c in types.get_applicable_entities(obj.is_a(), self.family))
+                ok = any(q.is_applicable(q.schema.declaration_by_name(c).as_entity(), applicable, pt, "", self.family) for c in (getattr(x, "ifc_class", x) for x in types.get_applicable_entities(obj.is_a(), self.family)))
             except Exception:
                 ok = False
         if ok:
@@ -5467,7 +5467,7 @@ def _ifc_own_templates(model, e, predefined_type=""):
     if is_type:
         try:
             import ifcopenshell.util.type
-            classes += list(ifcopenshell.util.type.get_applicable_entities(e.is_a(), model.schema) or ())
+            classes += [getattr(x, "ifc_class", x) for x in ifcopenshell.util.type.get_applicable_entities(e.is_a(), model.schema) or ()]  # a tuple since 0.9.1
         except Exception:
             pass
 

@@ -170,6 +170,7 @@
     'commands.test.js': 0.3,
     'command-register.test.js': 0.2,
     'commands-sources.test.js': 0.3,
+    'commands-figures.test.js': 0.6,
     'commands2.test.js': 0.1,
     'plans.test.js': 1.1,
     'assistant.test.js': 0.5,

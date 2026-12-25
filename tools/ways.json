@@ -3,10 +3,8 @@
     {
       "task": "P-2765",
       "reason": "byggs i P-2765: in, ut, IDS, schema, krockar, versioner, mängder och klimat",
-      "most": 3,
+      "most": 1,
       "functions": [
-        "analysis-model:quantities",
-        "analysis-model:climate",
         "check:model-description"
       ]
     }

@@ -1,0 +1,130 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of the commands compare_saved_version, list_quantities, create_quantity_list and compute_climate (P-2765), and of the two
+ * comparisons of models with each other: the app's own (data/model-diff), which needs no Python, and the core's (compare_versions)
+ * say the same of the same pair of files. Made-up houses and a made-up climate database; nothing touches the net, and the pair is
+ * held against the core only where Python is at hand.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const commands = D.require('data/commands');
+  const datasets = D.require('data/datasets');
+  const idb = D.require('platform/storage/idb');
+  const small = D.require('tests/fixtures/small-ifc');
+  const t = D.require('ui/i18n').t;
+  commands.setStrict(true); // every answer is compared with the register
+  const DB = 'klimat:databas';
+  /** @type {string[]} */ const created = [];
+  const run = async (name, args, options = { approve: async () => true }) => commands.run(name, args, options);
+  const good = async (name, args) => { const r = await run(name, args); if (!r.ok) throw new Error(name + ': ' + r.error); return r.result; };
+  async function read(text, name) { const d = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); created.push(d.id); return d; }
+  /** Two concrete walls, one without a quantity, and one of a material that no database has. */
+  function house(name, length = 5) {
+    const s = small.start({ name: name + '.ifc' }); const wall = (x, called) => s.add(`IFCWALL('${s.G()}',$,'${called}',$,$,#${s.place(x)},#${s.box(length, 0.2, 1)},$,.SOLIDWALL.)`);
+    const a = wall(0, 'V1'); const b = wall(10, 'V2'); s.contain(s.storeys[0], [a, b]);
+    s.properties([a, b], 'Pset_WallCommon', { LoadBearing: 'IFCBOOLEAN(.T.)', IsExternal: 'IFCBOOLEAN(.T.)' });
+    s.quantities([a], 'Qto_WallBaseQuantities', { NetVolume: ['VOLUME', length * 0.2], NetSideArea: ['AREA', length] });
+    for (const [x, material] of [[a, 'Betong'], [b, 'Qwertium']]) s.add(`IFCRELASSOCIATESMATERIAL('${s.G()}',$,$,$,(#${x}),#${s.add(`IFCMATERIAL('${material}',$,$)`)})`);
+    return s.text();
+  }
+
+  test("commands-figures: the app's own comparison and the core's say the same of the same pair of files", async (assert) => {
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'recipes', 'model-new', 'bearbeta']);
+    const { bridge } = D.require('data/python-bridge'); const text = D.require('tests/fixtures/plan-house').house;
+    const wall = /=IFCWALL\('([^']+)',([^,]*),'([^']*)'/.exec(text); const door = /=IFCDOOR\('([^']+)'/.exec(text); assert.ok(wall && door, 'the fixture has a wall and a door');
+    const NEW_DOOR = '0NyDorr000000000000001'; const NEW_WALL = '0NyVagg000000000000001';
+    const renamed = text.replace(wall[0], wall[0].slice(0, -wall[3].length - 1) + "Nytt namn'").replace(door[0], door[0].replace(door[1], NEW_DOOR));
+    const at = renamed.lastIndexOf('ENDSEC;'); const later = renamed.slice(0, at) + `#990001=IFCWALL('${NEW_WALL}',$,'Tillagd',$,$,#442,$,$,$);\n` + renamed.slice(at);
+    const a = await read(text, 'Par tidigare'); const b = await read(later, 'Par senare');
+    await bridge.start();
+    /** The app's answer in the core's words, with the pair of the same part taken out of the core's added and removed. */
+    const both = async (from, to) => {
+      const core = await good('compare_versions', { a: from.id, b: to.id });
+      const own = await D.require('data/model-diff').diff(to.id, { datasetId: from.id });
+      const pairs = (core.replaced || []).map((x) => [x.old, x.new]); const paired = new Set(pairs.flat());
+      const guids = (list) => list.map((x) => x.guid).filter((g) => !paired.has(g)).sort();
+      const names = (list, k) => list.flatMap((x) => (k === 'attributes' ? x.attributes.filter((f) => f.path === 'Name').map((f) => [x.guid, f.old, f.new]) : x.fields.filter((f) => f.name === 'namn').map((f) => [x.guid, f.there, f.here])));
+      const said = { added: guids(core.added), removed: guids(core.removed), pairs, changed: guids(core.changed.filter((x) => x.attributes.length)), names: names(core.changed, 'attributes') };
+      assert.deepEqual({ added: guids(own.onlyHere), removed: guids(own.onlyThere), pairs: own.renewed.map((x) => [x.guidThere, x.guid]), changed: guids(own.changed), names: names(own.changed, 'fields') }, said, from.name + ' → ' + to.name);
+      return said;
+    };
+    assert.deepEqual(await both(a, b), { added: [NEW_WALL], removed: [], pairs: [[door[1], NEW_DOOR]], changed: [wall[1]], names: [[wall[1], wall[3], 'Nytt namn']] });
+    assert.deepEqual(await both(b, a), { added: [], removed: [NEW_WALL], pairs: [[NEW_DOOR, door[1]]], changed: [wall[1]], names: [[wall[1], 'Nytt namn', wall[3]]] }, 'and the other way round');
+    return 'ok';
+  }, 900000);
+
+  test('commands-figures: a table is held against a saved version, by its rows and columns', async (assert) => {
+    const d = await datasets.create({ name: 'Versionsprov', columns: [{ name: 'rum', type: 'text' }, { name: 'area', type: 'integer' }], rows: [['Hall', 4]] }); created.push(d.id);
+    const none = await run('compare_saved_version', { dataset: d.id });
+    assert.ok(!none.ok && none.error === t('commands.err.version.none', { name: 'Versionsprov' }), none.error);
+    const v = await datasets.snapshot(d.id, 'Första');
+    await datasets.rebuild(d.id, { columns: [{ name: 'rum', type: 'text' }, { name: 'höjd', type: 'number' }], rows: [['Hall', 2.4], ['Kök', 2.4]] });
+    const got = await good('compare_saved_version', { dataset: 'Versionsprov' });
+    assert.deepEqual([got.kind, got.version.number, got.version.label, got.rows, got.columns.added.length, got.columns.removed, got.parts], ['table', v.n, 'Första', { then: 1, now: 2 }, 1, ['area'], []]);
+    const wrong = await run('compare_saved_version', { dataset: d.id, version: 99 });
+    assert.ok(!wrong.ok && wrong.error.includes('99') && wrong.error.includes(String(v.n)), wrong.error);
+  });
+
+  test('commands-figures: a model is held against a saved version element by element, without Python', async (assert) => {
+    const text = house('Version'); const d = await read(text, 'Versionshuset'); await datasets.snapshot(d.id, 'Före');
+    const later = await read(text.replace("'V1'", "'V1 ny'"), 'Versionshuset senare');
+    await datasets.replaceBytes(d.id, await datasets.exportBytes(later.id), { action: 'edit', description: 'prov' });
+    const got = await good('compare_saved_version', { dataset: d.id });
+    assert.deepEqual([got.elements.counts, got.elements.changed.map((x) => [x.name, x.fields.filter((f) => f.name === 'namn').map((f) => [f.then, f.now])])], [{ added: 0, removed: 0, changed: 1 }, [['V1 ny', [['V1', 'V1 ny']]]]], JSON.stringify(got).slice(0, 600));
+    assert.deepEqual([got.groups.counts, got.costs.counts, got.not_compared], [{ added: 0, removed: 0, changed: 0 }, { added: 0, removed: 0, changed: 0 }, []]);
+  }, 120000);
+
+  test('commands-figures: the quantities of a model are listed, saved as a list and held against another model, and what lacks one is told', async (assert) => {
+    const d = await read(house('Mangd'), 'Mängdhuset'); const more = await read(house('Mangd', 6), 'Mängdhuset större');
+    const got = await good('list_quantities', { dataset: d.id, groups: ['material'], category: 'byggdel' });
+    const at = (name) => got.columns.findIndex((c) => c.name === name); const row = (name) => got.rows.find((r) => r[at('material')] === name);
+    assert.deepEqual([got.source, got.elements, got.without, row('Betong')[at('volym_m3')], row('Qwertium')[at('volym_m3')]], ['file', 2, 1, 1, null], JSON.stringify(got));
+    assert.ok(got.coverage.length > 1 && got.more === 0, 'what the list covers');
+    const grown = await good('list_quantities', { dataset: more.id, groups: ['material'], category: 'byggdel', against: d.id });
+    assert.deepEqual([grown.differences, grown.rows.length > 0], [{ added: 0, gone: 0, changed: 1 }, true], JSON.stringify(grown));
+    const three = await run('list_quantities', { dataset: d.id, groups: ['material', 'type', 'storey'] });
+    assert.ok(!three.ok && three.error === t('commands.err.quantities.groups'), three.error);
+    const asked = await run('create_quantity_list', { dataset: d.id }, {});
+    assert.ok(!asked.ok && asked.refused, 'a new dataset is asked for');
+    const list = await good('create_quantity_list', { dataset: d.id, groups: ['material'], category: 'byggdel' }); created.push(list.id);
+    assert.deepEqual([list.rows, list.without, list.name], [2, 1, t('commands.quantities.name', { name: 'Mängdhuset' })]);
+    assert.ok(D.require('analysis/quantity-list').isList(await datasets.get(list.id)), 'a list that can be counted again');
+  }, 120000);
+
+  test('commands-figures: the climate says its source and what lacks a figure, and takes nothing for nought', async (assert) => {
+    const d = await read(house('Klimat'), 'Klimathuset'); const had = await idb.getSetting(DB, null);
+    const resource = (more) => Object.assign({ id: '1', name: 'Betong, prov', nameEn: 'Concrete, test', synonyms: '', unit: 'kg', density: 2400, areal: null, waste: 1, category: 'Betong', group: '6', a1a3: { typical: 0.08, conservative: 0.1 }, a4: 0.01, a5: null, transport: [] }, more);
+    const database = (resources) => ({ version: '09.09.000', published: '2026-01-01', fetchedAt: '2026-12-01T00:00:00Z', resources, energy: [] });
+    try {
+      await idb.deleteSetting(DB);
+      const none = await run('compute_climate', { dataset: d.id });
+      assert.ok(!none.ok && none.error.startsWith(t('commands.err.climate.source', { why: '' }).trim().slice(0, 12)), 'no database, no figure: ' + JSON.stringify(none).slice(0, 300));
+      await idb.setSetting(DB, database([resource({})]));
+      const got = await good('compute_climate', { dataset: d.id, by: 'category' });
+      assert.deepEqual([got.source.version, got.source.fetched_at, got.value, got.total_kg, got.rows, got.counted, got.complete], ['09.09.000', '2026-12-01T00:00:00Z', 'conservative', 264, 2, 1, false], JSON.stringify(got));
+      assert.deepEqual(got.lacking, [{ material: 'Qwertium', reason: 'no_resource', elements: 1 }]);
+      const group = got.groups.find((g) => g.counted === 1);
+      assert.deepEqual([group.a1_a3_kg, group.a4_kg, group.a5_kg, got.without_a5, got.proposed, got.per_m2_kg], [240, 24, null, 1, 1, null], 'a module without a value is no nought');
+      assert.equal((await good('compute_climate', { dataset: d.id, value: 'typical' })).total_kg, 216);
+      await idb.setSetting(DB, database([resource({ name: 'Glasull, prov', nameEn: 'Wool' })]));
+      const empty = await good('compute_climate', { dataset: d.id });
+      assert.deepEqual([empty.total_kg, empty.counted, empty.lacking.length], [null, 0, 2], 'nothing with a figure gives none');
+    } finally { if (had === null) await idb.deleteSetting(DB); else await idb.setSetting(DB, had); }
+  }, 120000);
+
+  test('commands-figures: a merged file says what of it could not be checked, and one that was checked whole says nothing of it', async (assert) => {
+    await D.ensure(['bearbeta']); const { create } = D.require('ui/bearbeta/merge-report');
+    const el = /** @type {HTMLElement} */ (create({ inputs: [], untried: ['schema', 'rules'] }, []));
+    assert.deepEqual([...el.querySelectorAll('[data-merge-untried]')].map((x) => x.textContent), ['schema', 'rules'].map((x) => t('model.federation.merge.untried.' + x)));
+    assert.equal(create({ inputs: [] }, []), null);
+  });
+
+  test('commands-figures: cleanup', async (assert) => {
+    for (const id of created) await datasets.remove(id).catch(() => {});
+    assert.ok(true);
+  });
+})();

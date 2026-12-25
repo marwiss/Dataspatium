@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.122.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.122.1 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
