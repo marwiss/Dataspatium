@@ -106,6 +106,7 @@
       if (p.kind === 'package') return { icon: 'package', key: 'import.sense.package', params: { n: p.package.resources, name: p.datasetName } };
       const facts = p.meta || {};
       if (facts.format === 'bcf') return { icon: 'message-square', key: 'import.sense.bcf', params: { n: facts.topics, comments: facts.comments } };
+      if (facts.format === 'icdd') return { icon: 'package', key: 'import.sense.icdd', params: { n: facts.documents, links: facts.links } };
       if (facts.format === 'epd') return { icon: 'file-text', key: 'import.sense.epd', params: { name: p.epd.name } };
       if (facts.format === 'kontrollplan') return { icon: 'list-checks', key: 'import.sense.controlplan', params: { n: facts.items } };
       if (!isTable(p) || !p.columns.length) return null;

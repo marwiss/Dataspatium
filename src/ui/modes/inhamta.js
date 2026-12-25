@@ -15,12 +15,12 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
     /** An IFCX file is read as a graph of its layers where the tier has that (P-799), and as a building model when the person says so. */
     const asGraph = (file) => !!file && /\.ifcx$/i.test(file.name || '') && tier.shows('import:ifcx');
     const formatsOf = (file) => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS);
     /** Formats read whole into columns of their own (issues, a control plan, a permit package): there is nothing to choose but the name. */
-    const WHOLE = ['bcf', 'epd', 'kontrollplan', 'permitpackage'];
+    const WHOLE = ['bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage'];
     /** Formats without a header-row switch (structure carries the names). */
     const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'ifcx', 'model', 'mesh', 'las', 'cloud', 'ids', 'datapackage', 'r', 'documents', 'images'].concat(WHOLE);
     /** Formats whose values are already typed (no decimal-separator choice). */
@@ -1291,6 +1291,11 @@
           if (p.processes.length > 1) left.appendChild(select(t('epd.choose'), p.processes.map((x) => ({ value: x.id, label: x.name })), wiz.options.process || p.epd.uuid, (v) => { wiz.options.process = v; wiz.nameFromPlan = false; schedulePreview(); }));
           left.appendChild(h('div', { 'data-import-epd': '' }, D.require('ui/import/epd-view').facts(p.epd)));
         }
+        // A linked container: what it holds and lacks, and which of its two tables to take in; its documents are opened beside.
+        if (p && p.icdd && wiz.options.format === 'icdd') {
+          left.appendChild(select(t('import.table'), ['documents', 'links'].map((x) => ({ value: x, label: t('icddfile.' + x) })), p.table, (v) => { wiz.options.table = v; wiz.nameFromPlan = false; schedulePreview(); }));
+          left.appendChild(D.require('ui/import/icdd-view').facts(p.icdd));
+        }
         // An IDS file: its info and one Import button; the specifications are the preview table.
         const idsFile = !!(p && p.kind === 'ids' && wiz.options.format === 'ids');
         if (idsFile) {
@@ -1375,7 +1380,9 @@
         }
         if (fixed) {
           // No column step: R reads the file and dm_write() sets the types; documents, pictures and plans have fixed columns.
-          if ((planFile || opPlan || graphFile || modelFile || idsFile || p && p.epd) && !wiz.nameFromPlan && p && p.datasetName) { wiz.name = p.datasetName; wiz.nameFromPlan = true; }
+          // The preview of what was chosen before still stands while the next is read: its name is not taken.
+          const chosen = !!p && (p.epd ? !wiz.options.process || p.epd.uuid === wiz.options.process : !!p.icdd && p.table === (wiz.options.table || 'documents'));
+          if ((planFile || opPlan || graphFile || modelFile || idsFile || chosen) && !wiz.nameFromPlan && p && p.datasetName) { wiz.name = p.datasetName; wiz.nameFromPlan = true; }
           const name = /** @type {any} */ (h('dm-input', { label: t('import.name'), value: wiz.name }));
           name.addEventListener('input', () => { wiz.name = name.value; });
           left.appendChild(name);
@@ -1407,6 +1414,7 @@
           ui.button({ title: t('tip.import.run'), label: t('common.import'), icon: 'check', variant: 'primary', loading: wiz.busy, disabled: !fixed && (!p || !p.columns.length), onClick: runImport })));
         const right = h('div', { class: 'dm-table-wrap' },
           p ? kindPreview(p) : null, p && p.epd && wiz.options.format === 'epd' ? h('div', { class: 'dm-import-values' }, D.require('ui/import/epd-view').values(p.epd)) : null,
+          p && p.icdd && wiz.options.format === 'icdd' ? D.require('ui/import/icdd-view').documents(ui, wiz.file, p.icdd, { open: (f) => chooseFiles([f]), several: (files) => sortChosen(files), failed: (err) => { wiz.error = errorText(err); render(); } }) : null,
           p && p.dataRows.length ? h('h3', { text: t('import.preview', { n: p.dataRows.length }) }) : null,
           p && p.columns.length ? previewTable(p) : h('p', { class: 'dm-help', text: wiz.busy ? t('common.loading') : viaR ? t('import.r.nopreview') : t('import.no.rows') }));
         return h('div', { class: 'dm-two-col' }, left, right);
