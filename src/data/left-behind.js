@@ -271,7 +271,7 @@
           // Not in the plan before a preview has made them: laid as the core lays them.
           const rings = !had && width > 0 ? strips(names.map((/** @type {string} */ id) => (now.has(id) && !rank.has(id) ? { line: /** @type {number[][]} */ (now.get(id)), lean: lean.get(id) || 0 } : null)), width) : [];
           refs.forEach((/** @type {any} */ ref, /** @type {number} */ i) => {
-            typed.set(String(ref), { typed: !!op.type }); const x = known.get(String(ref)); if (x) { x.base = new Map(now); return; }
+            typed.set(String(ref), { typed: !!op.type }); const x = known.get(String(ref)); if (x) { x.base = new Map(now); x.still = null; return; }
             if (rings[i]) known.set(String(ref), { to: ref, name: op.name || '', footing: true, ring: rings[i], holes: false, base: new Map(now) });
           });
           return;
@@ -281,18 +281,20 @@
           const x = of(id); if (!x) continue;
           const led = x.led; x.led = false;
           if (op.tool === 'edit_element' && (op.outline || op.start || op.end || op.shape)) {
-            x.base = new Map(now); if (Array.isArray(op.outline)) { x.ring = corners(op.outline); x.holes = x.holes || !!op.arcs; }
+            x.base = new Map(now); x.still = null; if (Array.isArray(op.outline)) { x.ring = corners(op.outline); x.holes = x.holes || !!op.arcs; }
             else if (!had) { const ring = x.footing ? strip(x.ring, op, typed.has(String(x.to))) : null; if (ring) { x.ring = ring; x.led = !!op.shape; } else known.delete(String(x.to)); } else x.led = x.footing && !!op.shape;
           }
           // One made longer about its middle and then moved after its wall, alone or with others moved as far (G378), lies where its walls are now.
-          else if (op.tool === 'transform_elements' && led && !ids.some((y) => now.has(key(y)))) { x.base = new Map(now); if (!had) x.ring = x.ring.map((/** @type {number[]} */ p) => [p[0] + num(op.dx), p[1] + num(op.dy)]); }
-          else if (op.tool === 'transform_elements') { const f = (/** @type {number[]} */ p) => [p[0] + num(op.dx), p[1] + num(op.dy)]; x.base = new Map([...(x.base || start || now)].map(([k, l]) => [k, l.map(f)])); if (!had) x.ring = x.ring.map(f); }
+          else if (op.tool === 'transform_elements' && led && !ids.some((y) => now.has(key(y)))) { x.base = new Map(now); x.still = null; if (!had) x.ring = x.ring.map((/** @type {number[]} */ p) => [p[0] + num(op.dx), p[1] + num(op.dy)]); }
+          else if (op.tool === 'transform_elements') { const f = (/** @type {number[]} */ p) => [p[0] + num(op.dx), p[1] + num(op.dy)]; x.still = x.still || x.base || start || now; x.base = new Map([...(x.base || start || now)].map(([k, l]) => [k, l.map(f)])); if (!had) x.ring = x.ring.map(f); }
           else if (/^(delete|rotate|mirror)_elements$|^split_slab$/.test(op.tool)) known.delete(String(x.to));
         }
       });
       const out = [];
       for (const x of known.values()) {
         const all = pairs(x.base || start || lines, lines).map((m) => (rank.has(m.id) ? Object.assign(m, { rank: rank.get(m.id) }) : m)); if (x.ring.length < 3 || !all.some(moved)) continue;
+        // Moved by itself, with every wall where it was: no wall has left it behind.
+        if (x.still && !pairs(x.still, lines).some(moved)) continue;
         // A footing under a wall has two sides along it; one that only lies near a wall stands for something else.
         if (x.footing && !all.some((m) => sides(x.ring).filter((s) => beside(s, m.was, UNDER)).length > 1)) continue;
         const got = led(x.ring, all, x.footing ? UNDER : ALONG); if (!got.any) continue;

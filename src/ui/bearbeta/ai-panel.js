@@ -200,7 +200,7 @@
           s.error = core.step ? t(known ? 'ai.change.err.step' : 'ai.change.err.step.plain', Object.assign({ step: core.step, why }, known ? { tool: t('ai.tool.' + core.tool) } : {}))
             : t('ai.change.err.core', { why });
           // A run whose branch is wider than its new size: the whole system can have it (G491).
-          if (core.tool === 'resize_run' && /^the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
+          if (core.tool === 'resize_run' && /(^|: )the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
         };
         /** The way on from a preview the internet was refused for (P-986): the question once more, then the preview. */
         const wayOn = () => (s.refusal && s.refusal.text === s.error && !s.previewing ? consentWay.button(s.refusal.err, () => previewNow()) : null);

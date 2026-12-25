@@ -62,6 +62,9 @@ kollisionskontrollen finns inte för punktmoln. LAZ packas upp med laz-perf, som
 
 ## Modellen i Bearbeta
 
+Här läser du modellen: vyerna, tabellen, filtren och uppgifterna. Formen ändras i läget *Rita*, som har samma vyer; knappen *Rita*
+överst i vyn öppnar modellen där med samma sak markerad.
+
 Modellen öppnas i en ram utan marginaler, som plankartan: överst namnet med flikarna *3D* (*Ritning* för en DXF-ritning) och *Tabell* och knapparna, sedan 3D-vyn med sin rad. Dra för att vrida, rulla för att zooma mot muspekaren och
 högerdra eller Skift-dra för att flytta; på en pekskärm vrider ett finger, och två nyper och flyttar. Dubbelklicka på en byggdel
 för att vrida runt just den punkten. *Anpassa till allt* i raden under vyn visar allt som visas; enstaka objekt långt från byggnaden räknas inte med.
@@ -1160,7 +1163,7 @@ Detta gäller alla AI-paneler: modellens, översiktsplanens och AI-assistenten.
 
 ## Ändra med AI
 
-Läget *Ändra* i samma panel låter AI:n föreslå ändringar i modellen, till exempel "skapa två våningar och ett rutnät 6×4 m,
+Läget *Ändra* i samma panel, i *Rita*, låter AI:n föreslå ändringar i modellen, till exempel "skapa två våningar och ett rutnät 6×4 m,
 ytterväggar längs rutnätet, ett bjälklag per våning och en dörr i varje vägg på plan 1". AI:n läser modellen med samma verktyg som i
 Fråga och skriver med verktyg för våningar och rutnät, väggar, bjälklag, öppningar med dörr eller fönster, egenskaper, material, flytt
 och radering. Verktyget `set_site` anger modellens plats på jorden: tomtens latitud, longitud och höjd, och med ett EPSG-nummer som
@@ -1442,14 +1445,14 @@ dem. Ett förslag som hel fil, från appen eller från en annan klient, står so
 
 ## Modellera med musen
 
-*Modellera* bredvid *Fråga AI* öppnar modelleringsverktygen och under dem panelen *Ändringar*, utan AI. Det som görs med musen blir
+I läget *Rita* står modelleringsverktygen i verktygsraden, och stegen samlas i *Ändringar* i inspektören, utan AI. Det som görs med musen blir
 steg i samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `create_slab`, `create_opening`, `transform_elements` och
 `delete_elements`), och förhandsvisas, godkänns eller föreslås för servern i *Ändringar* på samma sätt. Öppnar du *Fråga AI* samtidigt
 hamnar AI:ns steg i samma ändringsset, så att det kan blandas av steg gjorda med musen, med Python och av AI:n. Stänger du AI:n eller
 verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem. Ordet är
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
-Verktygen ligger i en rad ovanför vyn, i grupperna **Lägg till** (Vägg, Bjälklag, Dörr, Fönster, Grundsula), **Ändra** (Flytta, Kopiera,
+Verktygen ligger i verktygsraden, i grupperna **Lägg till** (Vägg, Bjälklag, Dörr, Fönster, Grundsula), **Ändra** (Flytta, Kopiera,
 Vrid, Spegla, Ändpunkter, Dela, Slå ihop, Vänd, Justera, Förläng, Ta bort) och **Mät**, med *Ångra steg*, *Klar* och *Våning* sist.
 När ett verktyg är valt visar raden under dem vad det gör och hur: typ, tjocklek, höjd och underkant för en vägg, mått för en dörr,
 rutnätet, *Exakt inmatning* och *Fästning*. Under vyn står vad du ska klicka på härnäst och vad punkten fäster mot. I inspektören
@@ -1605,7 +1608,7 @@ version av biblioteket läses in eller ändras som andra modeller.
 
 ### Ändra ett element
 
-*Ändra* under det valda elementet i inspektören ändrar ett element som redan finns, med steg i samma *Ändringar*. Appens Python
+I *Rita* ändrar *Ändra* under det valda elementet i inspektören ett element som redan finns, med steg i samma *Ändringar*. Appens Python
 startar och läser elementet med IfcOpenShell: dess namn och mått, modellens typer som det kan få, IfcOpenShells mallar för
 egenskaper som gäller för dess klass, våningen det står på, dess material och dess klassificering. Fyll i det som ska ändras; det du
 lämnar som det är ändras inte.

@@ -100,8 +100,8 @@ layers. A map with several layers to keep, for dashboards and publishing, is mad
   are kept in that system, in metres or degrees;
 - the columns, one per line: `species` or `count: integer`, as for *New table*.
 
-The layer is a table with the columns and a geometry column, `geometri`. It opens as a map in Process. *Draw in the layer* in
-the toolbar shows the drawing bar, and *Done* closes it:
+The layer is a table with the columns and a geometry column, `geometri`. It opens as a map in Process. In the mode *Draw*, which
+the button *Draw* above the map opens, the drawing bar is shown:
 
 - *Draw a point*, *Draw a line* or *Draw an area* (the layer's kind): click on the map for a point, or click the points and finish with
   a click on the last one (a line), on the first one (an area) or with *Finish the shape*; the points snap to the layer's corners

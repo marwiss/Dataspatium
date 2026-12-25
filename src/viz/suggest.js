@@ -12,6 +12,7 @@
     const maps = () => tier.shows('chart:map');
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const MAX_CATEGORIES = 30;
+    const YEAR_NAME = /^(år|ar|aar|årtal|year|vuosi)$/i;
     const isNumber = (c) => c.type === 'number' || c.type === 'integer';
     const t = (key, params) => D.t(key, params);
 
@@ -61,12 +62,24 @@
       }
       return null;
     }
+    /** The numbers that say an amount: a column of years, which its name and its values both say, is nothing to add up or spread. */
+    async function amountsOf(handle, columns) {
+      const out = [];
+      for (const c of columns.filter(isNumber)) {
+        if (c.type === 'integer' && YEAR_NAME.test(c.name)) {
+          const [low, high] = (await handle.engine.exec(`select min(${q(c.name)}), max(${q(c.name)}) from data`))[0].values[0].map(Number);
+          if (low >= 1800 && high <= 2100) continue;
+        }
+        out.push(c);
+      }
+      return out;
+    }
     /** What fits a table: follows what the data can be used as. */
     async function forTable(ds, handle, columns) {
       const out = [];
       const found = (await facets.detect(ds.id)).filter((f) => f.on);
       const series = found.find((f) => f.id === 'timeseries');
-      const numbers = columns.filter(isNumber);
+      const numbers = await amountsOf(handle, columns);
       if (series) {
         const period = named(columns, series.columns[0]);
         const value = numbers.find((c) => c.name !== period.name);

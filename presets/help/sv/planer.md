@@ -129,7 +129,7 @@ döljs de fortfarande.
 
 - *Spara som kartvy*, för Visualisera, dashboards och Publicera;
 - *Planbestämmelser*, som öppnar planens bestämmelser i egenskapspanelen;
-- *Redigera planen* (se [Redigera planen](#redigera-planen));
+- *Rita*, som öppnar planen i läget Rita (se [Redigera planen](#redigera-planen));
 - *Exportera*, med *Exportera som detaljplan* eller *Exportera som leverans* och *Planbestämmelser som Markdown*;
 - *Fråga AI*, för en översiktsplan.
 
@@ -726,7 +726,7 @@ de detaljplaner appen läser in. Formuläret har:
 - planens syfte.
 
 *Skapa detaljplanen* gör en plan med en ny objektidentitet och dagens datum som påbörjad, utan objekt. Inget hämtas från nätet. *Rita
-detaljplanen* öppnar den i planvyn med *Redigera planen* påslaget.
+detaljplanen* öppnar den i läget *Rita* med redigeringen på.
 
 I redigeringsläget väljer raden ovanför kartan vad som ritas: *Plangräns*, *Användningsområde* eller *Egenskapsområde*.
 
@@ -891,8 +891,8 @@ läget, och *Rensa* tar bort mätningen.
 
 ## Redigera planen
 
-En digital översiktsplan kan redigeras i planvyn: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan
-dem. Välj *Redigera planen* i verktygsraden; *Klar* lämnar redigeringen. Varje ändring sparas direkt som ett steg i
+En digital översiktsplan kan redigeras i planvyn i läget *Rita*: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan
+dem. Knappen *Rita* ovanför planen öppnar den där, med redigeringen på. Varje ändring sparas direkt som ett steg i
 datamängdens logg och kan ångras med *Ångra* under kartan, en ändring i taget, och göras om med *Gör om*. Versioner fungerar som för andra
 datamängder.
 

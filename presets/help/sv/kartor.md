@@ -99,8 +99,8 @@ En karta med flera lager som ska sparas, för dashboards och publicering, gör d
   det systemet, i meter eller grader;
 - kolumnerna, en per rad: `art` eller `antal: heltal`, som för *Ny tabell*.
 
-Lagret är en tabell med kolumnerna och en geometrikolumn, `geometri`. Det öppnas som karta i Bearbeta. *Rita i lagret* i
-verktygsraden visar ritraden, och *Klar* stänger den:
+Lagret är en tabell med kolumnerna och en geometrikolumn, `geometri`. Det öppnas som karta i Bearbeta. I läget *Rita*, som
+knappen *Rita* ovanför kartan öppnar, står ritraden framme:
 
 - *Rita punkt*, *Rita linje* eller *Rita område* (lagrets sort): klicka i kartan för en punkt, eller klicka ut punkterna och avsluta
   med ett klick på den sista (en linje), på den första (en yta) eller med *Avsluta formen*; punkterna fäster på lagrets hörn och

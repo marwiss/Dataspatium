@@ -38490,6 +38490,7 @@
     'near.base.bare': '{n} plattor och grundsulor kan inte följa väggarna. Ändra dem med Redigera form.',
     'near.base.bare.one': '{name} kan inte följa väggen. Ändra den med Redigera form.',
     'near.base.footing': 'Grundsulan',
+    'near.base.slab': 'Bjälklaget',
     'near.base.do': 'Låt dem följa',
     'near.base.do.one': 'Låt den följa',
     'near.base.tip': 'Flyttar kanten lika långt som väggen.',

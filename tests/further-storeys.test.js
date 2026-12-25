@@ -122,6 +122,14 @@
       };
       await ask(t('model.structure.contents.further.all', { n: '4' })); await waitFor(() => q('.dm-model-host')._dmModel.marked().length === 4, 10000, 'the four marked');
       await ask(t('model.structure.contents.further.standing', { n: '1' })); await waitFor(() => q('.dm-model-host')._dmModel.marked().join() === String(ids.upper), 10000, 'the one that stands there');
+      // Shift+click marks the rows seen between, never what the search hides.
+      const search = q('[data-model-structure-search] input') || q('[data-model-structure-search]'); const all = root.querySelectorAll('[data-model-structure-tree] [role="treeitem"]').length;
+      search.value = 'IfcW'; search.dispatchEvent(new Event('input', { bubbles: true })); await waitFor(() => { const n = root.querySelectorAll('[data-model-structure-tree] [role="treeitem"]').length; return rowOf(/IfcWindow/) && n !== all; }, 8000, 'the walls and the window');
+      const found = [...root.querySelectorAll('[data-model-structure-tree] [role="treeitem"]')].filter((x) => /IfcW/.test(x.textContent) && !x.hasAttribute('aria-expanded')); assert.ok(found.length >= 2, String(found.length));
+      const last = found[found.length - 1].textContent; found[0].click(); await waitFor(() => q('.dm-model-host')._dmModel.marked().length === 1, 8000, 'the first');
+      const end = [...root.querySelectorAll('[data-model-structure-tree] [role="treeitem"]')].filter((x) => x.textContent === last).pop(); end.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }));
+      await waitFor(() => q('.dm-model-host')._dmModel.marked().length > 1, 8000, 'the rows between'); const marked = q('.dm-model-host')._dmModel.marked(); assert.ok(!marked.includes(ids.tall) && !marked.includes(ids.door) && marked.includes(ids.window), 'nothing hidden is marked: ' + marked.join() + ' ' + JSON.stringify(ids));
+      search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); await waitFor(() => rowOf(/IfcColumn/), 8000, 'all the rows');
       (await waitFor(() => { const m = q('[data-model-tools-storey]'); return m && m.items().find((/** @type {any} */ x) => x.id === 'Plan 2'); }, 20000, 'the storey')).onSelect();
       q('[data-view-tabs]').dispatchEvent(new CustomEvent('dm-change', { detail: { id: 'model:2d' } }));
       const plan = () => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x._dmStorey; };
