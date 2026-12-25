@@ -10,8 +10,5 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'core.err.unit.length': 'The model\'s unit of length cannot be read, so the model cannot be changed. Under Project basis, Units, say which unit its numbers are in, and choose Keep the numbers. That step has to come first.',
-    'core.note.units.mended': 'The unit of length could not be read and is now {unit}. Every number stays.',
-    'core.note.units.metres': 'The file names no unit of length, so its numbers are taken for metres. Name the unit under Project basis if that is wrong.',
   }));
 })();
