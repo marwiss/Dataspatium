@@ -16234,6 +16234,7 @@
     'validation.ids.unread': 'De här IDS-filerna kunde inte läsas, så modellen är inte prövad mot dem: {names}.',
     'validation.check.result': '{n} fynd',
     'validation.check.result.one': '1 fynd',
+    'validation.untried': 'Servern har inte prövat: {names}. Resultatet gäller bara det som prövades.',
     'validation.check.untried': 'inte prövade av servern',
     'validation.ids.untried': 'Servern har inte prövat modellen mot de {n} IDS-filer som gäller projektet. Det gör den när modellen publiceras.',
     'validation.ids.untried.one': 'Servern har inte prövat modellen mot den IDS-fil som gäller projektet. Det gör den när modellen publiceras.',

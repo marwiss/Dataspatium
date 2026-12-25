@@ -32,7 +32,8 @@
       if (!r || (id === 'server' && !r.status)) return { state: 'none', text: t('modelquality.notrun') };
       const found = (count) => (count ? { state: /** @type {const} */ ('warn'), text: t('modelquality.findings', { n: n(count) }) } : { state: /** @type {const} */ ('ok'), text: t('modelquality.clean') });
       // A pass that leaves the project's IDS files untried is a pass in part (P-2364).
-      if (id === 'server' && r.idsUntried) return { state: r.status === 'passed' ? 'partly' : r.status === 'issues' || r.status === 'warnings' ? 'warn' : 'none', text: [t('validation.status.' + r.status, { n: n(r.issues) }), t('validation.ids.untried', { n: r.idsUntried })].join('. ') };
+      const rest = id === 'server' ? validation.untriedWords(r) : '';
+      if (id === 'server' && (r.idsUntried || rest)) return { state: r.status === 'passed' ? 'partly' : r.status === 'issues' || r.status === 'warnings' ? 'warn' : 'none', text: [t('validation.status.' + r.status, { n: n(r.issues) }), [r.idsUntried ? t('validation.ids.untried', { n: r.idsUntried }) : '', rest ? t('validation.untried', { names: rest }) : ''].filter(Boolean).join(' ')].join('. ') };
       if (id === 'server') return { state: r.status === 'passed' ? 'ok' : r.status === 'issues' || r.status === 'warnings' ? 'warn' : 'none', text: t('validation.status.' + r.status, { n: n(r.issues) }) };
       if (id === 'schema') return found(r.findings);
       if (id === 'injection') return found(r.count);

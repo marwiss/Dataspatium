@@ -16212,6 +16212,7 @@
     'validation.ids.unread': 'These IDS files could not be read, so the model has not been tried against them: {names}.',
     'validation.check.result': '{n} findings',
     'validation.check.result.one': '1 finding',
+    'validation.untried': 'The server has not checked: {names}. The result holds only for what was checked.',
     'validation.check.untried': 'not tried by the server',
     'validation.ids.untried': 'The server has not tried the model against the {n} IDS files that apply to the project. It does when the model is published.',
     'validation.ids.untried.one': 'The server has not tried the model against the IDS file that applies to the project. It does when the model is published.',

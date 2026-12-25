@@ -266,8 +266,10 @@
         const sideOf = (d, types) => Object.assign({ document_id: d.source.cde.documentId, version_index: Number(d.source.cde.versionIndex) }, types ? { types } : {});
         // The server knows classes only: it is asked for those of the elements within the conditions, and what lies outside them is left out here (P-1006).
         const only = conditionsNow(); const types = { a: c.typeA ? [c.typeA] : null, b: c.typeB ? [c.typeB] : null };
-        const kept = only ? { a: await clash.narrowed(ds.id, types.a, only.a), b: await clash.narrowed(other.id, types.b, only.b) } : { a: null, b: null };
-        const request = { a: sideOf(ds, kept.a ? kept.a.types : types.a), b: sideOf(other, kept.b ? kept.b.types : types.b), mode: c.mode, tolerance: c.tolerance / 1000, clearance: Math.max(0.001, c.clearance / 1000) };
+        // A side that asks for a status wants what is to be demolished too; the server then checks it on both sides, and the other side's is left out here (P-2515).
+        const kept = only ? { a: await clash.narrowed(ds.id, types.a, only.a, true), b: await clash.narrowed(other.id, types.b, only.b, true) } : { a: null, b: null };
+        const status = !!only && (clash.asksStatus(only.a) || clash.asksStatus(only.b));
+        const request = { a: sideOf(ds, kept.a ? kept.a.types : types.a), b: sideOf(other, kept.b ? kept.b.types : types.b), mode: c.mode, tolerance: c.tolerance / 1000, clearance: Math.max(0.001, c.clearance / 1000), ...(status ? { with_demolished: true } : {}) };
         const models = [ds, other].map((d) => ({ datasetId: d.id, documentId: d.source.cde.documentId, versionIndex: Number(d.source.cde.versionIndex) }));
         // A side without elements has nothing to ask the server for.
         if ([kept.a, kept.b].some((k) => k && !k.count)) return clash.within(clash.fromServer({ request, clashes: [] }, models), kept, only, types);

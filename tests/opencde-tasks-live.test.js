@@ -520,6 +520,28 @@
     return `${clashes.length} clashes`;
   }, 600000);
 
+  test('opencde tasks live: the server leaves out what is to be demolished and says how much, and checks it when a status is asked for (P-2515)', async (assert) => {
+    const clash = D.require('analysis/clash'); const pid = shared.project; const plain = house(); const wall = /#(\d+)\s*=\s*IFCWALL\('([0-9A-Za-z_$]{22})'/.exec(plain); let n = Math.max(...Array.from(plain.matchAll(/^#(\d+)/gm), (m) => Number(m[1])));
+    const old = plain.replace(/ENDSEC;\s*END-ISO/, () => `#${++n}=IFCPROPERTYENUMERATEDVALUE('Status',$,(IFCLABEL('DEMOLISH')),$);\n#${n + 1}=IFCPROPERTYSET('1ProvStatusSet00000001',$,'Pset_WallCommon',$,(#${n}));\n#${n + 2}=IFCRELDEFINESBYPROPERTIES('1ProvStatusRel00000001',$,$,$,(#${wall[1]}),#${n + 1});\nENDSEC;\nEND-ISO`);
+    const a = String((await put('inspection_manager', 'Rivs A ' + RUN, ifcFile(old, 'rivs.ifc'))).container.document_id); const b = String((await put('inspection_manager', 'Rivs B ' + RUN, ifcFile(moved(house()), 'nytt.ifc'))).container.document_id); await checked(who.officer, a, 1); await checked(who.officer, b, 1);
+    const ask = async (more) => clash.fromServer(await waitFor(async () => { try { return await opencde.serverClash(who.inspection_manager, pid, Object.assign({ a: { document_id: a, version_index: 1, types: ['IfcWall'] }, b: { document_id: b, version_index: 1, types: ['IfcWall'] }, mode: 'intersection', tolerance: 0.001 }, more), { timeoutMs: 240000 }); } catch (err) { if (err && err.status === 404) return null; throw err; } }, 240000, 'the clash check'),
+      [{ datasetId: 'a', documentId: a, versionIndex: 1 }, { datasetId: 'b', documentId: b, versionIndex: 1 }]); const hits = (r) => r.clashes.filter((c) => c.a.guid === wall[2] && c.a.datasetId === 'a').length;
+    const without = await ask({}); const all = await ask({ with_demolished: true }); log('demolished: ' + short([without.demolished, without.setA, without.clashes.length, all.demolished, all.setA, all.clashes.length]));
+    assert.deepEqual([without.demolished, hits(without)], [1, 0], 'one wall left out'); assert.ok(all.demolished === 0 && hits(all) > 0 && all.clashes.length > without.clashes.length, 'and there when asked for'); return `${without.clashes.length} and ${all.clashes.length}`;
+  }, 720000);
+
+  test('opencde tasks live: an issue\'s view that hides 20 000 elements goes to the server and comes back whole, also as a BCF file (P-2621)', async (assert) => {
+    const bcfXml = D.require('data/bcf-xml'); const pid = shared.project; const ext = await opencde.extensions(who.officer, pid); const guids = Array.from({ length: 20000 }, (_x, i) => '0Dold' + i.toString(36).padStart(17, '0'));
+    const made = await opencde.createTopic(who.officer, pid, { title: 'Mycket dolt ' + RUN, topic_type: (ext.topic_type || [])[0], topic_status: (ext.topic_status || [])[0] }); const camera = { camera_view_point: { x: 12, y: -8, z: 4 }, camera_direction: { x: -0.6, y: 0.7, z: -0.3 }, camera_up_vector: { x: 0, y: 0, z: 1 }, field_of_view: 60, aspect_ratio: 1.6 };
+    const t0 = performance.now(); const vp = await opencde.createViewpoint(who.officer, pid, made.guid, { perspective_camera: camera, components: { selection: [], visibility: { default_visibility: true, exceptions: guids.map((g) => ({ ifc_guid: g })) } } }); const t1 = performance.now();
+    const list = await opencde.viewpoints(who.officer, pid, made.guid); assert.ok(vp.guid && list.length === 1, short(list, 600)); const t2 = performance.now();
+    const back = (await opencde.api(who.officer, `${opencde.bcfBase(who.officer)}/projects/${enc(pid)}/topics/${enc(made.guid)}/viewpoints/${enc(vp.guid)}/visibility`)).visibility; const t3 = performance.now();
+    assert.ok(back.default_visibility !== false && back.exceptions.length === guids.length && new Set(back.exceptions.map((x) => x.ifc_guid)).size === guids.length, 'every one of them: ' + short(back, 300));
+    const file = await bcfXml.write([{ topic: await opencde.oneTopic(who.officer, pid, made.guid), comments: [], viewpoints: [{ viewpoint: Object.assign({}, list[0], { components: { selection: [], coloring: [], visibility: back } }), snapshot: null }], header: [] }], { projectName: 'Prov', projectId: pid, author: 'prov' });
+    const again = await bcfXml.read(new Uint8Array(await file.arrayBuffer())); const seen = again.viewpoints[0]; assert.deepEqual(seen.components.visibility.exceptions.map((x) => x.ifc_guid).sort(), guids.slice().sort(), 'and in the file');
+    log(`20 000 hidden: sent in ${Math.round(t1 - t0)} ms, the list ${Math.round(t2 - t1)} ms, read in ${Math.round(t3 - t2)} ms`); return 'whole';
+  }, 240000);
+
   test('opencde tasks live: what fails an IDS check becomes topics from the panel, which the next checks update, comment on and leave alone where somebody else has written (P-1070)', async (assert) => {
     const pid = shared.project; const ctx = await appCtx(); const made = []; const { shell, root } = started; const name = 'inspection_manager';
     const { issues, send, sending } = await D.ensure(['kontrollera', 'draw', 'import'], () => ({ issues: D.require('analysis/ids-issues'), send: D.require('ui/share/ids-send'), sending: D.require('ui/share/defect-send') }));
@@ -1169,6 +1191,7 @@
       const title = 'Prövas ' + RUN; const doc = String((await put('inspection_manager', title, ifcFile(sound(house())), pid)).container.document_id);
       const report = await checked(who.officer, doc, 1); const validation = D.require('data/ifc-validation'); const ids = validation.checksOf(report).find((c) => c.name === 'ids');
       assert.ok(ids && ids.untried && validation.idsUntried(report) === 1, 'the report says that the IDS file was not tried: ' + short(report.checks, 1500));
+      const untold = validation.fromMetadata(await opencde.versionMetadata(who.officer, doc, 1)); assert.deepEqual([untold.status, untold.notRun], ['passed', ['ids']], 'the version says itself what was not tried (P-2518)');
       const ds = await fetched('officer', doc, pid); made.push(ds.id); await waitFor(() => ctx.store.get().datasets.some((d) => d.id === ds.id), 10000, 'the model in the app');
       card = D.require('ui/kinds/insight-cards').validationCard(ctx, await datasets.get(ds.id)); document.body.appendChild(card);
       const line = async () => { const b = /** @type {any} */ (await waitFor(() => card.querySelector('[data-validation-fetch]'), 10000, 'the button')); (b.querySelector('button') || b).click(); return waitFor(() => (card.querySelector('[data-validation-status]') || { getAttribute: () => '' }).getAttribute('data-validation-status') && !card.querySelector('[data-validation-fetch][loading]') && card, 20000, 'the server\'s check: ' + card.textContent.slice(0, 400)); };
@@ -1182,7 +1205,7 @@
       const publishing = writer.move(row, 'published'); await answer('move', t('cde.container.move.go.published'), chosen); await within(publishing, 180000, 'published');
       assert.equal((await opencde.container(who.officer, pid, doc)).data.revision.state, 'published', 'published; waited: ' + short(seen) + '; toasts: ' + Array.from(document.querySelectorAll('.dm-toast')).map((x) => x.textContent).join(' | ').slice(0, 600));
       assert.ok(seen.some((x) => x.includes(t('cde.check.waiting.ids', { name: title }))), 'told what it waits for: ' + short(seen)); assert.ok(!document.querySelector('[data-server-check]'), 'and no longer when it is done');
-      const after = validation.checksOf(await opencde.validationReport(who.officer, doc, 1)).find((c) => c.name === 'ids'); const sum = validation.specsSummary(after); assert.ok(!after.untried && sum.total === 1 && sum.passed === 1, 'tried now: ' + short(after, 900));
+      const after = validation.checksOf(await opencde.validationReport(who.officer, doc, 1)).find((c) => c.name === 'ids'); const sum = validation.specsSummary(after); assert.ok(!after.untried && sum.total === 1 && sum.passed === 1, 'tried now: ' + short(after, 900)); assert.ok(!validation.fromMetadata(await opencde.versionMetadata(who.officer, doc, 1)).notRun, 'nothing left out');
       await line(); await waitFor(() => !card.querySelector('[data-validation-ids-untried]'), 10000, 'the card says so no more');
       // A model that does not meet it: refused, with the check that failed named.
       const bad = String((await put('officer', 'Underkänd ' + RUN, ifcFile(sound(tagged(house(), 'V11', 'fel'))), pid)).container.document_id); await checked(who.officer, bad, 1);
@@ -1252,7 +1275,12 @@
     const wall = await asking(() => opencde.ifcQuery(who.officer, doc, 1, 'entity', { global_id: guid })); assert.ok(/IfcWall/.test(short(wall, 2000)), short(wall, 900));
     log('waited for: ' + short(waits)); assert.ok(waits.length && waits.every((w) => w[0] === 'not_ready' && w[1] > 0), 'each refusal says how long, and a page on another origin reads it: ' + short(waits));
     const offered = await opencde.ifcQueriesOffered(who.officer, doc, 1); assert.deepEqual(offered.filter((x) => !FILE_ONLY.includes(x)), [], 'and nothing of the graph\'s');
-    return `${glb.byteLength} bytes`;
+    // Without a graph the names come with the geometry itself: the wall's, and the storey's with its level (P-2306).
+    const nodes = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, new DataView(glb).getUint32(12, true)))).nodes; const one = nodes.find((x) => x.name === guid); log('a wall in the geometry: ' + short(one && one.extras));
+    assert.ok(one && one.extras.name && String(one.extras.class).toLowerCase() === 'ifcwall' && one.extras.step > 0, short(one)); const level = nodes.find((x) => x.name === one.extras.storey); assert.ok(level && level.extras.name && Number.isFinite(level.extras.elevation), short(level && level.extras));
+    // As the inspector of a model that stays on the server reads one element (P-2286): its attributes and its properties.
+    const read = await D.require('data/model-server').readElement({ connectorId: who.officer.id, documentId: doc, versionIndex: 1 }, guid); assert.ok(read.attributes.some((a) => a.name === 'Name' && a.value === one.extras.name) && Array.isArray(read.properties), short(read, 900));
+    const none = await refused(opencde.ifcGeometry(who.officer, doc, 99, {})); assert.equal(none.status, 404, said(none)); return `${glb.byteLength} bytes, ${read.properties.length} properties`;
   }, 360000);
 
   test('opencde tasks live: an element\'s history is read in one answer: added, changed, removed and brought back (P-2370)', async (assert) => {
@@ -1830,6 +1858,20 @@
       return 'tried, proposed, approved, stopped';
     } finally { sizes.LIMITS.change = most; document.querySelectorAll('dialog[open]').forEach((x) => /** @type {any} */ (x).close()); if (panel) { panel.destroy(); panel.el.remove(); } if (ds) await datasets.remove(ds.id).catch(() => null); }
   }, 1200000);
+
+  runTest('opencde tasks live: a run is stopped in the middle of its work: nothing is made of it, and the next one gets its turn (P-2519)', async (assert) => {
+    const pid = shared.project; const runs = D.require('data/ifc-runs'); const text = house({ walls: 6000, name: 'stort.ifc' }); const guid = (/IFCWALL\('([^']{22})'/.exec(text) || [])[1];
+    const doc = String((await put('officer', 'Avbryts ' + RUN, ifcFile(text, 'stort.ifc'))).container.document_id); await checked(who.officer, doc, 1, null, 600000);
+    const order = async (/** @type {string} */ name, /** @type {string} */ of, /** @type {string} */ id) => runs.order(who.officer, pid, { kind: 'change', propose: true, change_set: await runs.changeSetOf(who.officer, { cde: { documentId: of, versionIndex: 1 }, user: 'prov', ops: [{ tool: 'set_attributes', items: [{ id, description: name }] }] }) });
+    const small = String((await put('officer', 'Efter ' + RUN, ifcFile(house()))).container.document_id); await checked(who.officer, small, 1);
+    const topics = async () => (await opencde.topics(who.officer, pid, { $top: 500 })).length; const before = await topics();
+    const first = await order('Mitt i', doc, guid); const next = await order('Sedan', small, (/IFCWALL\('([^']{22})'/.exec(house()) || [])[1]); const seen = /** @type {string[]} */ ([]); const t0 = performance.now();
+    for (;;) { const r = await runs.get(who.officer, pid, first.run_id); if (seen[seen.length - 1] !== r.state) seen.push(r.state); if (r.state !== 'queued') break; if (performance.now() - t0 > 240000) break; await new Promise((go) => setTimeout(go, 100)); }
+    assert.equal(seen[seen.length - 1], 'running', 'caught at its work: ' + short(seen)); await new Promise((go) => setTimeout(go, 700)); await runs.cancel(who.officer, pid, first.run_id); const t1 = performance.now();
+    const gone = await waitFor(async () => { const r = await runs.get(who.officer, pid, first.run_id); return r.state === 'running' ? null : r; }, 60000, 'the end of it'); assert.equal(gone.state, 'cancelled', short(gone)); log(`stopped after ${Math.round(t1 - t0)} ms of ${short(seen)}, told ${Math.round(performance.now() - t1)} ms later`);
+    const kept = await runs.follow(who.officer, pid, next.run_id, { pollMs: 500 }); assert.equal(kept.state, 'done', 'the next: ' + short(kept)); assert.equal((await runs.get(who.officer, pid, first.run_id)).state, 'cancelled', 'and it stays stopped');
+    assert.equal((await opencde.documentVersions(who.officer, [doc])).length, 1, 'no version'); assert.equal(await topics(), before + 1, 'one proposal, the second\'s'); return seen.join(', ');
+  }, 1500000);
 
   runTest('opencde tasks live: a version is checked again on the server from the list of files, without being fetched (P-2108)', async (assert) => {
     const doc = String((await put('officer', 'Kontroll ' + RUN, ifcFile(house()))).container.document_id); await checked(who.officer, doc, 1);

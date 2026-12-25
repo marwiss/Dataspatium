@@ -95,6 +95,16 @@
       t.deepEqual([got.clashes.length, got.setA, got.demolished, got.clashes[0].a.namn], [1, 1, 1, 'Ny'], 'only the wall that stays');
       const asked = await clash.run({ a: side(['IfcWall']), b: side(['IfcBeam']), only: { a: { property: JSON.stringify(['Pset_WallCommon', 'Status']) }, b: null } });
       t.deepEqual([asked.clashes.length, asked.demolished], [1, 0], 'a side that asks for a status has what it asks for'); t.equal(asked.clashes[0].a.namn, 'Rivs');
+      // The same against a server (P-2515): it says how many it left out, one from before that does not; a side with a condition is worked out here.
+      const said = (demolished) => clash.fromServer({ id: 'c', clashes: [], request: {}, demolished }, [{ datasetId: ds.id, documentId: 'd', versionIndex: 1 }]);
+      t.deepEqual([said(3).demolished, said(0).demolished, said(null).demolished, said(undefined).demolished], [3, 0, null, null], 'null for not said');
+      const status = { property: JSON.stringify(['Pset_WallCommon', 'Status']) }; const storey = { storey: 'Plan 1' }; const none = { a: null, b: null }; const types = { a: ['IfcWall'], b: ['IfcBeam', 'IfcWall'] };
+      t.deepEqual([clash.asksStatus(status), clash.asksStatus(storey), clash.asksStatus(null)], [true, false, false]);
+      const kept = async (a, b) => ({ a: await clash.narrowed(ds.id, types.a, a, true), b: await clash.narrowed(ds.id, types.b, b, true) }); const rows = Object.fromEntries(Array.from((await clash.infoOf(ds.id, [old, fresh, ...beams])).values()).map((x) => [x.id, x]));
+      const hit = (a, b) => ({ a: { id: a, guid: rows[a].guid, type: rows[a].typ, name: '', document_id: 'd', version_index: 1 }, b: { id: b, guid: rows[b].guid, type: rows[b].typ, name: '', document_id: 'd', version_index: 1 }, kind: 'intersection', depth: 0.1, point: [0, 0, 0] });
+      const both = () => clash.fromServer({ id: 'c', request: {}, demolished: 0, clashes: [hit(old, beams[0]), hit(fresh, beams[1]), hit(old, fresh)] }, [{ datasetId: ds.id, documentId: 'd', versionIndex: 1 }]);
+      const one = clash.within(both(), await kept(status, null), { a: status, b: null }, types); t.deepEqual([one.clashes.map((c) => c.index), one.demolished], [[0, 2], 1], 'the wall asked for, and not the one side B left out');
+      const plain = clash.within(both(), await kept(null, null), none, types); t.deepEqual([plain.clashes.map((c) => c.index), plain.demolished], [[1], 1]);
     } finally { await datasets.remove(ds.id, { quiet: true }); }
   }, 60000);
 

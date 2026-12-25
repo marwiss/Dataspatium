@@ -495,8 +495,8 @@
         const status = server ? server.status : undefined;
         const said = !server ? t('validation.server.never') : !status ? t('validation.status.none')
           : status === 'issues' || status === 'warnings' ? t('validation.status.' + status, { n: i18n.formatNumber(server.issues || 0) }) : t('validation.status.' + status);
-        const left = (server && server.idsUntried) || 0;
-        const kind = status && !(left && status === 'passed') ? validation.badgeKind(status) : '';
+        const left = (server && server.idsUntried) || 0; const rest = validation.untriedWords(server);
+        const kind = status && !((left || rest) && status === 'passed') ? validation.badgeKind(status) : '';
         const report = state.report;
         const issues = report && Array.isArray(report.issues) ? report.issues : [];
         const counted = report ? validation.counts(report) : null;
@@ -519,6 +519,7 @@
             server && server.at ? h('span', { class: 'dm-help dm-small', text: t('validation.fetched', { date: when(server.at) }) }) : null),
           server && server.checkedAt ? h('p', { class: 'dm-help dm-small', text: t('validation.checked', { date: when(server.checkedAt), ruleset: server.ruleset || '' }) }) : null,
           left ? h('p', { class: 'dm-warn dm-small', 'data-validation-ids-untried': String(left), text: t('validation.ids.untried', { n: left }) }) : null,
+          rest ? h('p', { class: 'dm-warn dm-small', 'data-validation-untried': '', text: t('validation.untried', { names: rest }) }) : null,
           status === 'pending' ? h('p', { class: 'dm-help dm-small', text: t('validation.pending.hint') }) : null,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('validation.fetch'), icon: 'refresh-cw', size: 'sm', loading: state.busy === 'fetch', title: t('validation.fetch.hint'), 'data-validation-fetch': '', onClick: signIn.onPress(cde.connectorId, fetchServer) }),
