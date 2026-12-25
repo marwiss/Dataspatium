@@ -15,7 +15,7 @@
     const TYPES = ['ATTENDANCE', 'CONSTRUCTION', 'DEMOLITION', 'DISMANTLE', 'DISPOSAL', 'INSTALLATION', 'LOGISTIC', 'MAINTENANCE', 'MOVE', 'OPERATION', 'REMOVAL', 'RENOVATION'];
     const LATER = ['ADJUSTMENT', 'CALIBRATION', 'EMERGENCY', 'INSPECTION', 'SAFETY', 'SHUTDOWN', 'STARTUP', 'TESTING', 'TROUBLESHOOTING'];
     /** The steps that make something a later step can name. */
-    const MAKES = new Set(['create_work_schedule', 'create_task', 'create_resource']);
+    const MAKES = new Set(['create_work_schedule', 'create_task', 'create_resource', 'create_action_request', 'create_project_order']);
     /** The most characters the core takes of a text given with a task: a longer description is written as an attribute, whole. */ const TEXT = 200;
     const clean = (v) => String(v === null || v === undefined ? '' : v).trim();
     /** @typedef {{tool: string, args: any}} Step */

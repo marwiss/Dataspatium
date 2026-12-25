@@ -164,6 +164,8 @@
     'src/ui/share/issue-review.js',
     'src/data/plan-remarks.js',
     'src/mobile/remark.js',
+    'src/data/fault-report.js',
+    'src/mobile/fault.js',
     'src/mobile/field.js',
     'src/mobile/app.js',
   ]);
@@ -720,6 +722,7 @@
       'src/analysis/ways.js',
       'src/data/step-pick.js',
       'src/data/log-events.js', 'src/data/log-steps.js', 'src/data/waste-log.js', 'src/data/upkeep.js',
+      'src/data/fault-report.js', 'src/data/faults.js',
       'src/data/model-basis.js', 'src/data/element-names.js',
       'src/analysis/building-model.js',
       'src/analysis/heat-storage.js',
@@ -1390,7 +1393,7 @@
       'src/viz/gantt-sheet.js', 'src/ui/bearbeta/gantt-sheet-form.js',
       'src/ui/bearbeta/schedule-view.js',
       'src/ui/bearbeta/costs-view.js',
-      'src/ui/bearbeta/log-place.js', 'src/ui/bearbeta/log-waste.js', 'src/ui/bearbeta/log-form.js', 'src/ui/bearbeta/log-timeline.js', 'src/ui/bearbeta/log-upkeep.js', 'src/ui/bearbeta/log-documents.js', 'src/ui/bearbeta/log-reuse.js', 'src/ui/bearbeta/log-systems.js', 'src/ui/bearbeta/log-consumption.js', 'src/ui/bearbeta/log-values.js', 'src/ui/bearbeta/log-follow.js', 'src/ui/bearbeta/logbook-view.js',
+      'src/ui/bearbeta/log-place.js', 'src/ui/bearbeta/log-waste.js', 'src/ui/bearbeta/log-form.js', 'src/ui/bearbeta/log-timeline.js', 'src/ui/bearbeta/log-faults.js', 'src/ui/bearbeta/log-upkeep.js', 'src/ui/bearbeta/log-documents.js', 'src/ui/bearbeta/log-reuse.js', 'src/ui/bearbeta/log-systems.js', 'src/ui/bearbeta/log-consumption.js', 'src/ui/bearbeta/log-values.js', 'src/ui/bearbeta/log-follow.js', 'src/ui/bearbeta/logbook-view.js',
       // Åk längs linje (P-1946): the ride and its strip.
       'src/viz/line-drive.js', 'src/ui/bearbeta/line-drive-view.js',
       // Film mellan vyer (P-2445): the camera's way between saved views and its strip.
@@ -1462,6 +1465,7 @@
       'src/data/site-checklists.js',
       'src/ui/kinds/site-checklist.js',
       'src/data/remark-form.js',
+      'src/data/fault-form.js',
       'src/ui/kinds/remark-card.js',
       'src/data/site-plan.js',
       'src/data/model-elevations.js',
@@ -1711,6 +1715,7 @@
       'src/mobile/checklist.js',
       'src/data/plan-remarks.js',
       'src/mobile/remark.js',
+      'src/mobile/fault.js',
       'src/mobile/field.js',
       'src/mobile/app.js',
     ] },

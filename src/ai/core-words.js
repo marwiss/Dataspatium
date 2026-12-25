@@ -442,6 +442,10 @@
       { re: /^a new line would divide (.+?), which is an (\w+): /, key: 'core.err.grid.divide', names: ['element', 'cls'] },
       { re: /^(.+?) has a shape of its own that does not follow another size/, key: 'core.err.grid.shape', names: ['element'] },
       { re: /^IFC2X3 has no IfcWorkCalendar/, key: 'workcal.old', names: [] },
+      // What is asked for and ordered.
+      { re: /^IFC2X3(?: requires an identification of every (?:request|order), |'s Ifc(?:ActionRequest|ProjectOrder) has no )/, key: 'core.err.request.old', names: [] },
+      { re: /^procedures are written as IFC4 and later nest them/, key: 'core.err.request.old', names: [] },
+      { re: /^#\d+ is an \w+: (?:a request|an order) is about elements, rooms/, key: 'core.err.request.about', names: [] },
       { re: /^the model has a work calendar named ['"](.*)['"] already/, key: 'workcal.err.taken', names: [] },
       { re: /^none of them works by the calendar ['"](.*)['"]/, key: 'core.err.calendar.none', names: ['name'] },
       { re: /^the quantity of the cost item ['"](.*)['"] is that of the elements/, key: 'core.err.cost.theirs', names: ['name'] },

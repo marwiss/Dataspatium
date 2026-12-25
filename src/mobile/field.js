@@ -7,13 +7,13 @@
  * as they are taken. Rows stay on the phone until the user clears them. A row that has been sent can be changed again: it gets a
  * higher revision and is sent anew, and the computer updates its row instead of skipping it as a second copy. A form may bring the
  * table's rows to complete (`form.prefilled`): they wait on the phone, and only those filled in are sent. A form made for a model's photos brings
- * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo); one for remarks on a model's plans leaves as BCF (mobile/remark).
+ * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo); one for remarks on a model's plans or for faults in its rooms leaves as BCF (mobile/remark, mobile/fault).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo', 'platform/storage/handoff', 'mobile/checklist', 'data/exif', 'mobile/remark'],
-    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod, handoff, checklistMod, exif, remarkMod) => {
+  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo', 'platform/storage/handoff', 'mobile/checklist', 'data/exif', 'mobile/remark', 'mobile/fault'],
+    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod, handoff, checklistMod, exif, remarkMod, faultMod) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -192,7 +192,7 @@
         getReady() {
           this.ensureEngine()
             .catch((err) => D.log('field', 'engine', err))
-            .then(() => (D.capabilities.serviceWorker && this.forms().some((b) => b.form && (b.form.controlPlan || b.form.checklist)) ? D.require('ui/share/qr-scan').prepare() : undefined))
+            .then(() => (D.capabilities.serviceWorker && this.forms().some((b) => b.form && (b.form.controlPlan || b.form.checklist || b.form.faults)) ? D.require('ui/share/qr-scan').prepare() : undefined))
             .catch((err) => D.log('field', 'qr', err))
             .then(() => prepareOffline())
             .then((state) => { this.offline = state; if (this.app.state.screen === 'field') this.app.render(); })
@@ -233,6 +233,8 @@
           this.bundle = bundle;
           this.form = bundle.form;
           this.checker = null;
+          // Faults in the rooms take the place of the remarks on the plan (P-2549).
+          this.remark = this.form.faults ? new faultMod.FaultReport(this) : new remarkMod.PlanRemark(this);
           this.site.element = null; this.site.filter = '';
           this.rows = await loadRows(this.form.id); keeperOf(this.form.id).seen(this.rows, true);
           await this.seed();
@@ -588,6 +590,7 @@
 
         // ---- sending ----
         async packages(rows, form = this.form) {
+          if (form.faults) return new faultMod.FaultReport(this).packages(rows, form, (name) => idb.loadBlob(photoKey(name)));
           if (form.remarks) return this.remark.packages(rows, form, (name) => idb.loadBlob(photoKey(name)));
           const parts = fieldForm.batches(rows);
           const out = [];
