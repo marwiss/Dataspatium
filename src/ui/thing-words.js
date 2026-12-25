@@ -29,9 +29,9 @@
       const key = n === 1 ? '' : keyOf(cls.replace(/(StandardCase|ElementedCase)$/i, '')); const many = key && 'thing.many.' + key.slice(key.lastIndexOf('.') + 1);
       return `${i18n.formatNumber(n)} ${many && i18n.has(many) ? t(many) : classWord(cls)}`;
     }
-    /** What a thing is called: its name or its type's, with the class where the name does not say it, else the class and the storey. @param {{name: string, cls: string, type?: string, storey?: string}} x */
+    /** What a thing is called: its name or its type's, with the class where the name does not say it, else the class and the storey. @param {{name: string, cls: string, type?: string, storey?: string, kind?: string}} x */
     function wordsOf(x) {
-      const word = x.cls ? classWord(x.cls) : ''; const name = x.name || x.type || '';
+      const word = x.cls ? kindOf(x.cls, x.kind) : ''; const name = x.name || x.type || '';
       if (name) return !word || name.toLowerCase().includes(word.toLowerCase()) ? name : `${name} (${word})`;
       return x.storey ? t('ai.change.thing.on', { cls: word, storey: x.storey }) : word;
     }

@@ -314,7 +314,7 @@
             h('div', { class: 'dm-m-list' }, list.map((p) => {
               const n = done.get(p.guid) || 0;
               const sub = [p.kindLabel, p.who, p.due, n ? t('controlplan.m.rows', { n: i18n.formatNumber(n) }) : ''].filter(Boolean).join(' · ');
-              const item = this.app.item(icon(n ? 'circle-check' : 'square-check', 20), p.title, sub, () => this.begin(null, () => this.newRowFor(p.guid)));
+              const item = this.app.item(icon(n ? 'circle-check' : 'square', 20), p.title, sub, () => this.begin(null, () => this.newRowFor(p.guid)));
               item.setAttribute('data-kp-point', p.guid);
               return item;
             }))));

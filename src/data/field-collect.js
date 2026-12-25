@@ -290,13 +290,17 @@
         if (said && handle.columns.some((c) => c.name === 'insamlad' && (!c.label || c.label === c.name))) await datasets.writeColumns(handle, handle.columns.map((c) => (c.name === 'insamlad' ? Object.assign({}, c, { label: said.label }) : c)));
       }
 
+      /** A phone's instant as the field table has it: in UTC, without the T and the Z. @param {any} v @returns {string|null} */
+      const utcOf = (v) => (v ? String(v).replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?Z$/, '$1 $2') : null);
+      /** A photo has its camera's own time, and one without it the row's: the column says that this one is in UTC. @param {any[]} columns */
+      const photoColumns = (columns) => columns.map((c) => (c.name === 'datum' && (!c.label || c.label === c.name) ? Object.assign({}, c, { label: D.t('field.photo.utc') }) : c));
       /** One row per photo in the format of an image collection, with the position and time of the row it belongs to. */
       async function photoEntry(images, row, photo, bytes, device, original) {
         const file = new File([bytes], photo.name, { type: photo.type || 'image/jpeg' });
         const img = await images.readImage(file);
         const at = (name) => images.COLUMNS.findIndex((c) => c.name === name);
         const out = img.row.slice();
-        if (out[at('datum')] === null || out[at('datum')] === undefined) out[at('datum')] = row.createdAt || null;
+        if (out[at('datum')] === null || out[at('datum')] === undefined) out[at('datum')] = utcOf(row.createdAt);
         if (!out[at('kamera')] && device) out[at('kamera')] = device;
         if (row.position && (out[at('lon')] === null || out[at('lon')] === undefined)) { out[at('lon')] = row.position.lon; out[at('lat')] = row.position.lat; }
         return {
@@ -344,12 +348,13 @@
           await album.engine.insertRows('data', names, collected.map((c) => c.row));
           album.meta.images = Object.assign({}, album.meta.images, { count: ((album.meta.images && album.meta.images.count) || 0) + collected.length });
           await album.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['images', JSON.stringify(album.meta.images)]);
+          await datasets.writeColumns(album, photoColumns(album.columns));
           await datasets.refreshCounts(album);
           await datasets.save(existing.id);
           return { id: existing.id, count: collected.length, skipped };
         }
         const created = await dsFiles.createDataset({
-          name: D.t('field.images.name', { name: handle.meta.name }), kind: 'images', columns: images.COLUMNS, rows: collected.map((c) => c.row),
+          name: D.t('field.images.name', { name: handle.meta.name }), kind: 'images', columns: photoColumns(images.COLUMNS), rows: collected.map((c) => c.row),
           files: collected.flatMap((c) => c.files), source: { kind: 'field', format: 'images', formId: manifest.formId, device },
           meta: { images: { count: collected.length, preview: images.PREVIEW, thumb: images.THUMB, skipped } },
           importOptions: { format: 'images' },

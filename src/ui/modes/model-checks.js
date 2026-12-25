@@ -12,7 +12,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/modes/model-checks', ['ui/base', 'ui/tree', 'data/ifc-validation', 'docgen/model-quality', 'ui/kinds/check-memory', 'data/ruleset-choice'], (base, tree, validation, quality, _memory, choice) => {
     const { h, t, i18n, replace } = base;
-    const KIND = { ok: 'ok', warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
+    const KIND = { ok: 'ok', info: null, warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
     /** The states from the one a row tells of first. */
     const WORST = ['warn', 'unknown', 'untried', 'partly', 'exempt', 'ok', 'measured', 'empty', 'none'];
     /** The groups in the list's order. */

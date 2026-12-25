@@ -474,7 +474,8 @@
       check(near(st.cam.x, mid, 0.2) && near(st.cam.y, front, 0.2), 'the camera stands in front of the building: ' + JSON.stringify([st.cam.x, st.cam.y, mid, front]));
       check(q('[data-photo-room]').textContent === t('photo.room.outside', { distance: D.require('ui/i18n').formatNumber(box.min[1] - st.cam.y, { maximumFractionDigits: 1 }) }), 'how far: ' + q('[data-photo-room]').textContent);
       // The plan moved by the hand: what was taken hold of follows the pointer, and the camera stands where it stood.
-      press('[data-photo-tool="pan"]'); const cam = [st.cam.x, st.cam.y]; const from = at(mid, front); const to = at(mid, front + 5); const was = win.of(st.plan, st.win).centre[1];
+      press('[data-photo-tool="place"]'); const tip = () => plan.getAttribute('title') || plan.getAttribute('data-tip'); check(tip() === t('photo.plan.hint'), 'the plan says to tap where the photo was taken: ' + tip());
+      press('[data-photo-tool="pan"]'); check(tip() === t('photo.tool.pan.hint'), 'and to drag when it is to be moved (G819): ' + tip()); const cam = [st.cam.x, st.cam.y]; const from = at(mid, front); const to = at(mid, front + 5); const was = win.of(st.plan, st.win).centre[1];
       plan.dispatchEvent(new PointerEvent('pointerdown', from)); plan.dispatchEvent(new PointerEvent('pointermove', to)); plan.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
       check(near(st.win.centre[1], was - 5, 0.2) && st.cam.x === cam[0] && st.cam.y === cam[1], 'moved five metres: ' + st.win.centre + ' from ' + was);
       press('[data-photo-zoom="whole"]'); check(st.win === null && parseFloat(plan.querySelector('img').style.width) === 100, 'the whole plan again');

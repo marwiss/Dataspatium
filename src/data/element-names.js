@@ -9,7 +9,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/element-names', ['data/model'], (model) => {
     const GUID = /^[0-3][0-9A-Za-z_$]{21}$/; const AT_ONCE = 400;
-    /** @typedef {{id: number, guid: string, cls: string, name: string, type: string, storey: string}} Fact */
+    /** @typedef {{id: number, guid: string, cls: string, name: string, type: string, storey: string, kind?: string}} Fact kind: PROVISIONFORVOID for a proposed hole, whose class says something else */
     /**
      * @param {string} datasetId @param {Array<number|string>} keys STEP ids and GlobalIds @returns {Promise<Map<number|string, Fact>>}
      *   those found, by the key asked for
@@ -27,6 +27,11 @@
         for (const r of await model.rowsOf(datasetId, `select id, guid, typ, namn, typnamn, vaning from data where id in (${ids.join(',') || 'null'}) or guid in (${guids.join(',') || 'null'})`)) {
           keep({ id: Number(r.id), guid: text(r.guid), cls: text(r.typ), name: text(r.namn), type: text(r.typnamn), storey: text(r.vaning) });
         }
+      });
+      const holes = Array.from(out.values()).filter((x) => /^Ifc(VirtualElement|BuildingElementProxy)$/i.test(x.cls));
+      await inTurns(holes, async (some) => {
+        const found = new Set((await model.rowsOf(datasetId, `select id from _entities where id in (${some.map((x) => x.id).join(',')}) and attribut like '%.PROVISIONFORVOID.%'`)).map((r) => Number(r.id)));
+        for (const x of some) if (found.has(x.id)) x.kind = 'PROVISIONFORVOID';
       });
       if (left().length) {
         const { argsOf } = D.require('analysis/schedule');

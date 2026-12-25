@@ -561,7 +561,8 @@
     assert.equal(album.meta.name, t('field.images.name', { name: 'Tillbaka på datorn' }));
     const shot = (await rowsOf(res.imagesId, 'fil, lon, lat, datum, kamera, bredd, hojd'))[0];
     assert.equal(shot[0], 'rad_a-1.jpg'); assert.equal(shot[1], 20.263); assert.equal(shot[2], 63.8258); assert.equal(shot[4], 'Fältmobil'); assert.equal(shot[5], 1000); assert.equal(shot[6], 800);
-    assert.ok(String(shot[3]).startsWith('2026-06-01'), 'the time of the row');
+    assert.ok(/^2026-06-01 \d{2}:\d{2}(:\d{2})?$/.test(String(shot[3])), 'the time of the row, as the table has it: ' + shot[3]);
+    assert.equal((await datasets.columns(res.imagesId)).find((/** @type {any} */ c) => c.name === 'datum').label, t('field.photo.utc'), 'and which clock it stands in');
     assert.ok(leaflet.mapDefault(await datasets.columns(res.imagesId)), 'the collection has positions too');
     const files = D.require('data/dataset-files');
     assert.ok(await files.read(res.imagesId, 'rad_a-1.jpg', 'thumb'), 'with a thumbnail');

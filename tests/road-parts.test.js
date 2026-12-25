@@ -50,7 +50,7 @@
     try {
       const src = await D.ensure(['road'], () => D.require('data/road-reading').sourceOf(ds.id)); const row = { c: 'IfcRoadPart', p: 'ROADSEGMENT', id: x.segment, n: 'Sträckan' };
       assert.deepEqual([[row, 'IFC4X3_ADD2'], [Object.assign({}, row, { p: 'CARRIAGEWAY' }), 'IFC4X3_ADD2'], [row, 'IFC4']].map(([r, schema]) => form.choicesFor(r, { schema }).length), [1, 0, 0]);
-      let done = 0; const f = form.create({ row, source: src, add, onDone: () => { done++; } }); document.body.append(f.el); await f.ready;
+      let done = 0; const f = form.create({ row, source: src, add, onDone: () => { done++; } }); document.body.append(f.el); await f.ready; assert.ok(f.title && !f.el.textContent.includes(f.title), 'the section has the heading, the form not once more (G810)');
       try {
         const field = (/** @type {string} */ k) => f.el.querySelector(`[data-op-field="${k}"]`); assert.deepEqual(['DesignSpeed', 'LaneWidth', 'Crossfall', 'RoadDesignClass'].map((k) => field(k).value), ['50', '3.5', '2.5', '']); assert.ok(/Huvudgata.*Storgatan/.test(f.el.querySelector('[data-road-part-from]').textContent), f.el.textContent); assert.ok(!/road\.part/.test(f.el.textContent), f.el.textContent);
         assert.equal(await f.make(), false, 'nothing changed'); const type = (/** @type {string} */ k, /** @type {string} */ v) => { const i = field(k); i.value = v; i.dispatchEvent(new Event('input')); }; type('DesignSpeed', '80'); type('LaneWidth', ''); assert.equal(await f.make(), true);

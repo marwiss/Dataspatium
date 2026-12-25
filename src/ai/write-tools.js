@@ -3672,7 +3672,11 @@
       /** A property or a quantity of a set. @param {string} set @param {string} name */
       property: (set, name) => { const word = people && /^(Pset_|Qto_)/.test(set || '') ? D.require('ui/thing-words').propertyWord(name) : ''; return people && word ? people(word, `${set}.${name}`) : name; },
       /** A property's value. @param {string} name @param {any} v */
-      value: (name, v) => { const word = people && (typeof v === 'boolean' || typeof v === 'string') ? D.require('ui/thing-words').valueWord(name, v) : ''; return people && word ? people(word, String(v)) : propertyText(v); },
+      value: (name, v) => {
+        // The standard keeps a road's speed in metres a second, and the form asks for it in km/h (G810); a value over 45 is of a file in km/h.
+        if (people && name === 'DesignSpeed' && v > 0 && v <= 45) return `${propertyText(v)} (${fmt(Math.round(v * 36) / 10)} km/h)`;
+        const word = people && (typeof v === 'boolean' || typeof v === 'string') ? D.require('ui/thing-words').valueWord(name, v) : ''; return people && word ? people(word, String(v)) : propertyText(v);
+      },
       /** An attribute. @param {string} name */
       attribute: (name) => { const word = people ? D.require('ui/thing-words').attributeWord(name) : name; return people && word !== name ? people(word, name) : name; },
       /** What fits a material's category. @param {string} category */

@@ -23,7 +23,9 @@
       const list = clouds.cloudsOf(ctx.store.get().datasets);
       if (!list.length) return null;
       const { ui, store, shell } = ctx;
-      const s = Object.assign({ cloudId: list[0].id }, clouds.LIMITS);
+      // The cloud the person came from is the one chosen (ui/modes/kontrollera renderCloud).
+      const from = ctx.store.get().openCheck; const chosen = from && from.datasetId === ds.id && list.find((/** @type {any} */ d) => d.id === from.cloudId);
+      const s = Object.assign({ cloudId: (chosen || list[0]).id }, clouds.LIMITS);
       let open = false;
       const pick = /** @type {any} */ (h('dm-select', { label: t('cloudcheck.cloud'), 'data-cloud-pick': '' }));
       pick.options = list.map((d) => ({ value: d.id, label: d.name })); pick.value = s.cloudId;

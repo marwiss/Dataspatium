@@ -221,6 +221,8 @@
     try {
       await twins.start(); const other = /** @type {any} */ (twins.el.querySelector('[data-inspection-other]')); const label = Array.from(other.options, (/** @type {any} */ x) => x.label).find((x) => x.startsWith(own.name));
       assert.ok(label && label.includes(D.require('ui/i18n').formatDateTime((await datasets.get(second.id)).createdAt)), 'one saved before with the same name says when: ' + label);
+      // Of one day the days do not tell them apart: the names do, and with one name when they were saved (G820).
+      assert.ok(twins.el.querySelector('[data-inspection-own]').textContent.includes(own.name)); await twins.choose(second.id); const counts = () => twins.el.querySelector('[data-inspection-counts]').textContent; const made = D.require('ui/i18n').formatDateTime((await datasets.get(second.id)).createdAt); assert.ok(counts().includes(own.name) && counts().includes(made), counts());
     } finally { twins.destroy(); }
     for (const x of [own, second]) await datasets.remove(x.id);
     const [a, b, c, d, e] = names; const FORMER = '0FormerGlobalId0000001';

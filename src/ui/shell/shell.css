@@ -902,6 +902,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-strip { flex: 0 1 var(--dm-strip-own-h, var(--dm-strip-h)); min-height: 0; max-height: max(60%, min(var(--dm-strip-own-h, 0px), 100% - var(--dm-strip-min-h))); overflow-y: auto; display: flex; flex-direction: column; border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
 /* With a form open the strip takes the height it may, so that the form and what it is about are both seen. */
 .dm-model-strip:has(> .dm-model-strip-form:not([hidden]), > [data-schedule4d-task]) { flex-basis: var(--dm-strip-own-h, 60%); }
+/* A short form over Kostnader takes the height it has with the list's least, not an empty half of the view (G816). */
+[data-costs5d]:has(> .dm-model-strip-form:not([hidden]) > [data-op-form]) { flex-basis: var(--dm-strip-own-h, auto); }
 /* The chosen task's fields, here only where the inspector is not in sight. */
 .dm-model-strip > [data-schedule4d-task] { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
 .dm-model-strip-form:not([hidden]) ~ .dm-model-strip-body { flex-basis: 0; }

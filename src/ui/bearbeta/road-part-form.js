@@ -30,7 +30,7 @@
       const ready = ifcStep.details('roadparts', options.source.key, options.source.bytes).then((/** @type {any} */ got) => {
         if (s.gone) return; const parts = roadParts.filledOf(got.parts); const part = parts.find((/** @type {any} */ x) => x.id === Number(row.id)); const before = roadParts.shownOf(part); const id = row.g ? String(row.g) : Number(row.id);
         const taken = part ? roadParts.FIELDS.filter((f) => part.from[f.name]).map((f) => t('road.part.from', { what: label(f), value: part.facts[f.name], name: part.from[f.name].name || part.from[f.name].cls })) : [];
-        s.form = opForm.create({ name: CHOICE, title, label: t('common.save'), tip: t('road.part.save.tip'), icon: 'check', grid: true, values: Object.assign({}, before), fields: fields(), go: async (/** @type {any} */ values) => {
+        s.form = opForm.create({ name: CHOICE, label: t('common.save'), tip: t('road.part.save.tip'), icon: 'check', grid: true, values: Object.assign({}, before), fields: fields(), go: async (/** @type {any} */ values) => {
           const step = roadParts.stepOf(values, before, got.speedUnit); if (step.bad) return badText(step.bad); if (!step.properties.length && !step.gone.length) return t('road.part.same');
           if (step.properties.length) { const out = await put(options.add, 'set_properties', { ids: [id], pset: roadParts.PSET, properties: step.properties }); if (out.error) return out.error; for (const p of step.properties) before[p.name] = String(values[p.name]).trim(); }
           if (step.gone.length) { const out = await put(options.add, 'remove_properties', { ids: [id], pset: roadParts.PSET, properties: step.gone, confirm: true }); if (out.error) return out.error; }

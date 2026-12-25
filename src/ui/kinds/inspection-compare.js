@@ -36,9 +36,18 @@
           return s.saved;
         } catch (err) { fail(err); return null; } finally { s.busy = ''; draw(); }
       }
+      /**
+       * What an inspection is told by: its day, or the finding's; two of one day, which it does not tell apart, also by the table's name, and by when it
+       * was saved where the names are alike too (G820). @param {any} inspection @param {any} [f]
+       */
+      function whenOf(inspection, f) {
+        const { was, now } = s.got; const day = (f && f.date) || inspection.date || '–';
+        if (was.date !== now.date) return day;
+        return [day, inspection.meta.name, was.meta.name === now.meta.name ? t('inspcompare.made', { when: i18n.formatDateTime(inspection.meta.createdAt) }) : ''].filter(Boolean).join(', ');
+      }
       /** One inspection's side of an element: its photo, day, condition and words. */
       function side(which, inspection, f) {
-        const name = f && f.photo; const label = t('inspcompare.' + which, { date: (f && f.date) || inspection.date || '–' });
+        const name = f && f.photo; const label = t('inspcompare.' + which, { date: whenOf(inspection, f) });
         const box = h('figure', { class: 'dm-inspection-side', ['data-inspection-' + which]: f ? f.condition || '' : null });
         const said = !f ? t('inspcompare.nofinding') : [t('ai.check.badge.condition', { condition: f.condition ? t('ai.check.condition.' + f.condition) : '–' }), f.title, f.action ? t('ai.check.action', { action: f.action }) : ''].filter(Boolean).join(' · ');
         const caption = h('figcaption', { class: 'dm-small' }, h('strong', { text: label }), h('span', { text: ' ' + said }));
@@ -65,10 +74,10 @@
         const options = [{ value: '', label: t('inspcompare.choose.none') }].concat(s.choices.map((c) => ({ value: c.id, label: labelOf(c) + (twins(c) ? ' · ' + t('inspcompare.made', { when: i18n.formatDateTime(c.made) }) : '') })));
         const rows = got ? got.rows.filter((r) => !s.show || r.change === s.show) : [];
         const shown = got ? findings.CHANGES.filter((c) => got.counts[c]) : [];
-        replace(el, h('p', { class: 'dm-help', text: t('inspcompare.hint') }),
+        replace(el, h('p', { class: 'dm-help', text: t('inspcompare.hint') }), h('p', { class: 'dm-small', 'data-inspection-own': '', text: t('inspcompare.own', { name: ds.name }) }),
           s.choices.length ? basic.select(t('inspcompare.choose'), options, s.other, (v) => { choose(v); }, { 'data-inspection-other': '', disabled: s.busy === 'save' ? '' : null }) : s.busy ? null : h('p', { class: 'dm-warn dm-small', 'data-inspection-alone': '', text: t('inspcompare.none') }),
           off && s.busy !== 'save' ? h('p', { class: 'dm-help dm-small', role: 'status', text: t('inspcompare.busy') }) : null,
-          got ? h('p', { class: 'dm-small', 'data-inspection-counts': '', text: t('inspcompare.counts', { was: got.was.date || '–', now: got.now.date || '–', counts: shown.map((c) => `${word(c).toLowerCase()} ${i18n.formatNumber(got.counts[c])}`).join(', ') }) }) : null,
+          got ? h('p', { class: 'dm-small', 'data-inspection-counts': '', text: t('inspcompare.counts', { was: whenOf(got.was), now: whenOf(got.now), counts: shown.map((c) => `${word(c).toLowerCase()} ${i18n.formatNumber(got.counts[c])}`).join(', ') }) }) : null,
           got ? h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('inspcompare.save'), icon: 'table', variant: 'primary', title: t('inspcompare.save.tip'), disabled: off || !!s.saved || !got.rows.length, loading: s.busy === 'save', 'data-inspection-compare-save': '', onClick: () => save() }),
             shown.length > 1 ? basic.select(t('inspcompare.show'), [{ value: '', label: t('inspcompare.show.all') }].concat(shown.map((c) => ({ value: c, label: `${word(c)} (${i18n.formatNumber(got.counts[c])})` }))), s.show, (v) => { s.show = v; s.most = PAGE; draw(); }, { 'data-inspection-show': '' }) : null) : null,

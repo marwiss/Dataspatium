@@ -1341,6 +1341,7 @@
           const kv = /** @type {any} */ (h('dm-kv'));
           kv.items = kinds.facts({ kind: 'raster', raster: p.raster, rowCount: p.totalRows });
           left.appendChild(h('div', { class: 'dm-card', 'data-import-raster': '' }, kv));
+          const lost = heightsLostText(p); if (lost) left.appendChild(h('p', { class: 'dm-warn dm-small', 'data-import-heights-lost': '', text: lost }));
         }
         if (wiz.options.format === 'access' && p && p.tables && p.tables.length) {
           left.appendChild(select(t('import.table'), p.tables.map((s) => ({ value: s, label: s })), wiz.options.table || p.table, (v) => { wiz.options.table = v; schedulePreview(); }));
@@ -1569,7 +1570,9 @@
         return lines.length ? h('div', { class: 'dm-stack-xs', 'data-import-skipped': '' }, h('p', { class: 'dm-help dm-small', text: t('raster.skipped.done') }), lines.map((line) => h('p', { class: 'dm-warn dm-small', text: line }))) : null;
       }
       /** What an import says of its values (io/import notesOf): the zone of the times, and what the chosen types could not hold. */
-      const notesOf = (m) => (m && m.importNotes) || [];
+      const notesOf = (m) => { const lost = heightsLostText(m); return ((m && m.importNotes) || []).concat(lost ? [{ kind: 'warn', text: lost }] : []); };
+      /** That the heights of a file too large to be kept cannot be measured afterwards, '' when none is. @param {any} m */
+      function heightsLostText(m) { const names = kinds.heightsLost(m); return names.length ? t('raster.heights.lost', { names: i18n.listOf(names, 5), max: i18n.formatBytes(kinds.RASTER_KEEP.file), total: i18n.formatBytes(kinds.RASTER_KEEP.total) }) : ''; }
       function logNotes(m) { for (const n of notesOf(m)) shell.log(n.text, n.kind); }
       const notesNode = (m) => (notesOf(m).length ? h('div', { class: 'dm-stack-xs', 'data-import-notes': '' }, notesOf(m).map((n) => h('p', { class: (n.kind === 'warn' ? 'dm-warn' : 'dm-help') + ' dm-small', text: n.text }))) : null);
       /** That the pictures on a model's surfaces went with it, and are no images of their own. @param {string[]} names */

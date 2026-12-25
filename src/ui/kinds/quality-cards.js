@@ -10,7 +10,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/kinds/quality-cards', ['ui/base', 'docgen/model-quality', 'data/loin-matrix'], (base, quality, matrix) => {
     const { h, t, i18n, replace } = base;
-    const BADGE = { ok: 'ok', warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
+    const BADGE = { ok: 'ok', info: null, warn: 'warn', unknown: 'warn', untried: 'warn', partly: null, empty: null, none: null, measured: null, exempt: 'accent' };
     /** Row numbers named in a finding before the rest are counted. */
     const NAMED = 12;
 

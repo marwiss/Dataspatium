@@ -61,7 +61,7 @@
       const left = Number(r.left) > 0 ? t('modelquality.left', { n: n(r.left) }) : '';
       if (left && !some) return { state: 'partly', text: [t('modelquality.clean.part'), left].join(' ') };
       const got = byChecks(r, found);
-      return left ? { state: got.state === 'ok' ? 'partly' : got.state, text: [got.text.replace(/([^.])$/, '$1.'), left].join(' ') } : got;
+      return left ? { state: ['ok', 'info'].includes(got.state) ? 'partly' : got.state, text: [got.text.replace(/([^.])$/, '$1.'), left].join(' ') } : got;
     }
     /** A building's rules: how many are met comes first, then what the others say (P-2400). @param {any} got @param {any} r */
     const metFirst = (got, r) => (r.of > 0 ? { state: got.state, text: [t('rulelib.met', { n: Number(r.met) || 0, of: n(r.of) }) + '.', got.state === 'ok' ? '' : got.text].filter(Boolean).join(' ') } : got);
@@ -71,7 +71,8 @@
       const checks = r.checks;
       // What the requirements allow only as an exception is no fault, and not clean either: somebody has to have allowed it (G763).
       if (r.exempt > 0 && !checks.some((c) => c.severity !== 'info')) return { state: 'exempt', text: t('modelquality.exempt', { n: n(r.exempt) }) };
-      return { state: checks.some((c) => c.severity !== 'info') ? 'warn' : 'ok', text: checks.length ? bySeverity(checks) : t('modelquality.clean') };
+      // What is only told of is no fault, but "no findings" over a list of them is not true either (G810).
+      return { state: checks.some((c) => c.severity !== 'info') ? 'warn' : checks.length ? 'info' : 'ok', text: checks.length ? bySeverity(checks) : t('modelquality.clean') };
     }
 
     /**
@@ -104,7 +105,7 @@
     }
 
     /** How many checks are clean, have findings and have not been run. @param {any} s summary's */
-    const summaryLine = (s) => { const k = (state) => n(s.rows.filter((r) => r.state === state).length); return t('modelquality.summary', { ok: k('ok'), warn: k('warn'), none: k('none') }) + ['partly', 'exempt', 'unknown', 'empty'].filter((x) => s.rows.some((r) => r.state === x)).map((x) => ' ' + t('modelquality.summary.' + x, { n: k(x) })).join('') + (s.rows.some((r) => r.state === 'untried') ? ' ' + t('modelquality.summary.untried', { n: k('untried') }) : ''); };
+    const summaryLine = (s) => { const k = (state) => n(s.rows.filter((r) => r.state === state).length); return t('modelquality.summary', { ok: k('ok'), warn: k('warn'), none: k('none') }) + ['info', 'partly', 'exempt', 'unknown', 'empty'].filter((x) => s.rows.some((r) => r.state === x)).map((x) => ' ' + t('modelquality.summary.' + x, { n: k(x) })).join('') + (s.rows.some((r) => r.state === 'untried') ? ' ' + t('modelquality.summary.untried', { n: k('untried') }) : ''); };
     /** A georeference finding in words, as the view's own list has it. @param {any} f */
     // Where nothing places the model, the view says so as its state; the same words stand here.
     const STATES = { no_map_conversion: 'none', map_in_site: 'site', map_in_geometry: 'geometry' };

@@ -22,6 +22,16 @@
     const say = (/** @type {any} */ op) => D.require('ai/write-tools').describe(Object.assign({ tool: 'set_document', ids: [1] }, op)); const sum = 'sha256:' + 'ab'.repeat(32);
     const named = say({ identification: sum, name: 'Protokoll.pdf' }); assert.ok(named.includes('Protokoll.pdf') && !named.includes('sha256'), named);
     assert.ok(say({ identification: 'A-40.1', name: 'Plan 1' }).includes('A-40.1') && say({ identification: sum }).includes(sum), 'a number of its own stays, and a sum alone is what there is');
+    const task = (/** @type {string} */ identification) => D.require('ai/write-tools').describe({ tool: 'create_task', ref: 'new-1', name: 'Taket målat', identification }); assert.ok(!task('3_92431hAAhvJO0k9RGflX').includes('3_92431h') && task('A.12').includes('A.12'), 'a GlobalId of another model is no number to read: ' + task('3_92431hAAhvJO0k9RGflX'));
+  });
+
+  test('change steps: a proposed hole is called so, and a road\'s speed is said in km/h too (P-2609)', async (assert) => {
+    await load(); const { t } = D.require('ui/i18n'); const steps = D.require('ui/bearbeta/change-steps');
+    const all = new Map([[1, { id: 1, guid: 'g1', cls: 'IfcVirtualElement', name: 'H1', type: '', storey: '', kind: 'PROVISIONFORVOID' }], [2, { id: 2, guid: 'g2', cls: 'IfcVirtualElement', name: 'L1', type: '', storey: '' }]]);
+    const names = steps.namer({ datasetId: 'm', read: async (_from, keys) => new Map(keys.filter((k) => all.has(k)).map((k) => [k, all.get(k)])) });
+    const ops = [{ tool: 'delete_elements', ids: [1], confirm: true }, { tool: 'delete_elements', ids: [2], confirm: true }, { tool: 'set_properties', ids: [2], pset: 'Pset_RoadDesignCriteriaCommon', properties: { DesignSpeed: 13.8888888889 } }];
+    await names.ready(ops); const said = ops.map((op) => names.text(op, ops)); const line = t('ai.change.cls.IfcVirtualElement').toLowerCase();
+    assert.ok(said[0].includes(t('thing.kind.PROVISIONFORVOID')) && !said[0].toLowerCase().includes(line) && said[1].toLowerCase().includes(line), said[0]); assert.ok(said[2].includes('50 km/h'), said[2]);
   });
 
   test('change steps: the AI takes back and mends its own steps only, and a mended step keeps its place and its ref', async (assert) => {

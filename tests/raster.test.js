@@ -228,6 +228,11 @@
       const ds = await datasets.get(meta.id);
       assert.ok(ds.raster.files[0].kept === 'none' && ds.raster.files[0].skipped === 'size', JSON.stringify(ds.raster.files[0]));
       assert.deepEqual((await dsFiles.list(meta.id)).map((f) => f.kind).sort(), ['preview', 'thumb']);
+      // An aerial photo has no heights to lose; a grid of heights has, and the import says so before and after (P-2605).
+      assert.deepEqual(kinds.heightsLost(ds), []);
+      const grid = new File([`ncols 20\nnrows 20\nxllcorner ${E0}\nyllcorner ${N0 - 100}\ncellsize 5\n${Array.from({ length: 20 }, () => Array(20).fill('1.5').join(' ')).join('\n')}\n`], 'stort.asc');
+      const before = await importer.preview(grid, {}); assert.deepEqual(kinds.heightsLost(before), ['stort.tif']);
+      const heights = await datasets.get(track(await importer.run(grid, {}, null, 'Stort rutnät')).id); assert.deepEqual(kinds.heightsLost(heights), ['stort.tif']);
       const fact = kinds.facts(ds).find((x) => x.label === t('raster.field.original'));
       assert.equal(fact.value, t('raster.kept.size', { max: D.require('ui/i18n').formatBytes(kinds.RASTER_KEEP.file) }));
     });
