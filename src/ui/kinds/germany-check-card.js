@@ -15,6 +15,9 @@
     const { h, t, i18n, replace } = base;
     const BADGE = { ok: 'ok', fail: 'error', unknown: null };
     const MOST_PLANS = 20;
+    /** At most this many houses beside the building are measured, those within so many metres of it. */
+    const MOST_OTHERS = 5;
+    const REACH = 40;
     const KEPT = 'dataspatium.germany-check:';
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -26,6 +29,26 @@
       const read = plans.map((p) => ({ name: p.name, at: plan3d.groundOf(p.id) })).find((x) => x.at && all(x.at)) || await planGround.ofWorkspace(list, ring);
       const at = read && read.at;
       return read && at && all(at) ? { name: read.name, at: (/** @type {number} */ e, /** @type {number} */ n) => { const p = geo.swerefToWgs84(e, n); return at(p[0], p[1]); } } : null;
+    }
+    /**
+     * The other houses of the workspace that stand near: models placed on the map whose outline is within REACH and does not lie over this one's,
+     * which would be the same house by another discipline. @param {string} id @param {any} building @param {any[]} list @param {any} groundAt @param {any[]} own
+     */
+    async function othersOf(id, building, list, groundAt, own) {
+      const outlineOf = (/** @type {any} */ b) => (b.outline && b.outline.length >= 4 ? b.outline : b.ring || []); const mine = outlineOf(building); const out = []; let more = 0;
+      if (mine.length < 4 || !own.length) return { list: out, more };
+      const models = list.filter((x) => x.kind === 'model' && !x.trashed && x.id !== id);
+      for (const d of models) {
+        if (out.length >= MOST_OTHERS) { more++; continue; }
+        try {
+          const parts = await planMeter.partsOf(d.id); if (!parts.place || !parts.parts.some((/** @type {any} */ p) => p.tris.length)) continue;
+          const b = await planCheck.buildingOf(parts.parts, parts.place, { groundAt: planMeter.groundsOf(parts, null).groundAt || groundAt, turn, levels: parts.levels }); const ring = outlineOf(b); if (ring.length < 4) continue;
+          const gap = planCheck.edgeDistance(mine, ring); if (gap === null || gap > REACH) continue;
+          if ((b.samples || []).some((/** @type {number[]} */ p) => geo.inRing(p, mine)) || (building.samples || []).some((/** @type {number[]} */ p) => geo.inRing(p, ring))) continue;
+          out.push({ name: d.name, building: b, gap: Math.round(gap * 100) / 100 });
+        } catch (err) { D.log('germany-check', err); } // a model without a place or a shape is no house beside this one
+      }
+      return { list: out, more };
     }
     /**
      * The building of a model and its findings. @param {string} id
@@ -52,15 +75,16 @@
         if (!parts.place || !outline.length || !outline.every((/** @type {number[]} */ p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new Error(t('germany.err.place'));
         near = boundary.measure(building, await parcels.fetchAround(code, outline));
       }
+      const others = parts.place ? await othersOf(id, building, o.list || [], terrain ? terrain.at : null, parts.parts) : { list: [], more: 0 };
       const plot = o.plot || (near && !near.why ? near.area : null);
-      const got = germany.check(building, { state: code, groundAt: terrain ? terrain.at : own, ground: terrain ? 'terrain' : own ? 'model' : '', plans, boundary: near, plot, side: o.side, zone: /** @type {any} */ (o.zone || '') });
-      return Object.assign(got, { near, terrain: terrain ? terrain.name : '', placed: !!parts.place, building, plans: plans.map((p) => ({ id: p.id, name: p.name, bauNVO: p.bauNVO })), stateName: state ? state.name : '' });
+      const got = germany.check(building, { state: code, groundAt: terrain ? terrain.at : own, ground: terrain ? 'terrain' : own ? 'model' : '', plans, others: others.list, boundary: near, plot, side: o.side, zone: /** @type {any} */ (o.zone || '') });
+      return Object.assign(got, { othersLeft: others.more, near, terrain: terrain ? terrain.name : '', placed: !!parts.place, building, plans: plans.map((p) => ({ id: p.id, name: p.name, bauNVO: p.bauNVO })), stateName: state ? state.name : '' });
     }
 
     const n = (/** @type {any} */ v, /** @type {number} */ most = 2, /** @type {number} */ least = 0) => i18n.formatNumber(v, { maximumFractionDigits: most, minimumFractionDigits: least });
     /** A span as text; an open one by what is certain. @param {{lo: number, hi: number}|null|undefined} v @param {string} unit @param {number} [most] @param {number} [least] */
     const span = (v, unit, most = 2, least = 0) => (!v ? t('germany.nothing') : !Number.isFinite(v.hi) ? t('germany.atleast', { value: n(v.lo, most, least) + unit }) : Math.abs(v.hi - v.lo) < 1e-9 ? n(v.lo, most, least) + unit : n(v.lo, most, least) + '–' + n(v.hi, most, least) + unit);
-    const UNIT = { area: '\u00a0m²', floor: '\u00a0m²', eaves: '\u00a0m', top: '\u00a0m', length: '\u00a0m', inside: '\u00a0m', outside: '\u00a0m' };
+    const UNIT = { mass: '\u00a0m³', area: '\u00a0m²', floor: '\u00a0m²', eaves: '\u00a0m', top: '\u00a0m', length: '\u00a0m', inside: '\u00a0m', outside: '\u00a0m' };
 
     /** @param {any} ctx @param {any} ds the model dataset */
     function card(ctx, ds) {
@@ -92,7 +116,8 @@
           const has = x.extra.distance === null ? '' : ' ' + t('germany.facade.has', { distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.facade.' + x.note, { beside: x.extra.beside }) : '');
           return h('li', { class: 'dm-small', 'data-germany-facade': String(x.extra.bearing), 'data-status': x.status }, badge(x.status), ' ', t('germany.facade', { bearing: x.extra.bearing, height: span(x.value, '\u00a0m', 2, 2), needs: span(x.limit, '\u00a0m', 2, 2) }) + has);
         }
-        const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' ? 1 : unit ? 2 : 3);
+        if (x.what === 'beside') return h('li', { class: 'dm-small', 'data-germany-beside': x.extra.name, 'data-status': x.status }, badge(x.status), ' ', t('germany.beside.' + x.status, { name: x.extra.name, distance: n(x.extra.distance, 2, 2) + '\u00a0m' }) + (x.note ? ' ' + t('germany.beside.' + x.note) : ''));
+        const unit = /** @type {any} */ (UNIT)[x.what] || ''; const value = span(x.value, unit, x.what === 'storeys' ? 0 : x.what === 'area' || x.what === 'floor' || x.what === 'mass' ? 1 : unit ? 2 : 3);
         return h('li', { class: 'dm-small', 'data-germany-line': x.what, 'data-status': x.status }, badge(x.status), ' ', t('germany.line.' + x.what, { value, limit: x.limit && x.limit.most !== null && x.limit.most !== undefined ? n(x.limit.most) + unit : '' }), x.text ? [' ', h('q', { lang: 'de', text: x.text })] : null);
       }
       /** @param {any} f */
@@ -120,11 +145,11 @@
             parcels.has(code) ? ui.button({ label: t('germany.fetch'), icon: 'download', size: 'sm', variant: 'ghost', disabled: st.busy, title: t('germany.fetch.hint'), 'data-germany-fetch': '', onClick: () => press(true) }) : null),
           st.error ? h('p', { class: 'dm-error dm-small', 'data-germany-error': '', text: st.error }) : null, consentWay.button(st.error, () => press(true)),
           r ? measuresOf(r) : null, r && r.measures.storeys && r.measures.storeys.list.length ? h('ul', { class: 'dm-stack-xs' }, r.measures.storeys.list.map((/** @type {any} */ s) => h('li', { class: 'dm-small', 'data-germany-storey': s.name, 'data-state': s.state }, t('germany.storey.' + s.state, { name: s.name, height: n(s.height, 2, 2) + '\u00a0m', area: n(s.gross, 1) + '\u00a0m²' }) + (s.why ? ' ' + t('germany.storey.why.' + s.why) : '')))) : null,
-          r && !r.plans.length ? h('p', { class: 'dm-small', 'data-germany-noplan': '', text: t(r.placed ? 'germany.noplan' : 'germany.noplace') }) : null, r ? h('div', { class: 'dm-stack-sm' }, r.findings.map(findingOf)) : null, r ? basisOf(r) : null);
+          r && !r.plans.length ? h('p', { class: 'dm-small', 'data-germany-noplan': '', text: t(r.placed ? 'germany.noplan' : 'germany.noplace') }) : null, r ? h('div', { class: 'dm-stack-sm' }, r.findings.map(findingOf)) : null, r && r.othersLeft ? h('p', { class: 'dm-small', 'data-germany-others-left': '', text: t('germany.others.left', { n: r.othersLeft }) }) : null, r ? basisOf(r) : null);
       }
       draw();
       // Without a plan the use of the plot, the heights and the building area are not tried: the list says so and gives no clean bill.
-      const memo = memory.of(el, ds, 'germany-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length, left: r.plans.length ? 0 : 1 }), set: (/** @type {any} */ r) => { if (!st.busy) { st.result = r; draw(); } } });
+      const memo = memory.of(el, ds, 'germany-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (/** @type {any} */ r) => memory.counted(r.findings.filter((/** @type {any} */ f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plans.length ? 0 : 1) + (r.othersLeft ? 1 : 0) }), set: (/** @type {any} */ r) => { if (!st.busy) { st.result = r; draw(); } } });
       idb.getSetting(KEPT + ds.id, null).then((/** @type {any} */ kept) => { if (!kept || touched) return; for (const k of Object.keys(fields)) { /** @type {any} */ (facts)[k] = kept[k] ?? (k === 'zone' ? '' : null); fields[k].value = kept[k] === null || kept[k] === undefined ? '' : String(kept[k]); } }).catch((/** @type {any} */ err) => D.log('germany-check', err));
       return el;
     }
