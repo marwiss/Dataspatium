@@ -14,8 +14,15 @@
     const str = (/** @type {any} */ v) => (v === null || v === undefined ? '' : String(v)).trim();
     /** The matrix's aspects and the name of each as an IfcMetric: the terms of ISO 7817-1 in English, as the rest of IFC's words. @type {Array<[string, string]>} */
     const ASPECTS = [['uppbyggnad', 'Breakdown into objects'], ['detaljering', 'Detail'], ['dimensionalitet', 'Dimensionality'], ['lage', 'Location'], ['utseende', 'Appearance'], ['parametrik', 'Parametric behaviour'], ['geometri', 'Geometrical information'], ['egenskap', 'Alphanumerical information'], ['dokument', 'Documentation']];
-    /** IfcLabel holds 255 characters. */
-    const label = (/** @type {string} */ v) => (v.length > 255 ? v.slice(0, 254) + '…' : v);
+    /** The core keeps 200 characters of a name, a text and a source, and cuts the rest without a word: cut here, it shows, and `holds` compares with what the file has. */
+    const label = (/** @type {string} */ v) => (v.length > 200 ? v.slice(0, 199) + '…' : v);
+
+    /** The type of each element that has one. @param {string} id @returns {Promise<Map<number, number>>} */
+    async function typesOf(id) {
+      const out = new Map(); const r = await (await datasets.ensureOpen(id)).engine.exec("select attribut from _entities where upper(typ) = 'IFCRELDEFINESBYTYPE'");
+      for (const [text] of r[0] ? r[0].values : []) { const m = /\(([^()]*)\)\s*,\s*#(\d+)\s*\)?\s*$/.exec(String(text)); if (m) for (const x of m[1].match(/\d+/g) || []) out.set(Number(x), Number(m[2])); }
+      return out;
+    }
 
     /**
      * The elements of a model a requirement holds for; a PredefinedType is the element's own, else its type's.
@@ -27,11 +34,7 @@
       const ids = (await all(`select id from data where upper(typ) in ('${cls}', '${cls}STANDARDCASE', '${cls}ELEMENTEDCASE') order by id`)).map((/** @type {any[]} */ r) => Number(r[0]));
       const want = str(predefined).toUpperCase(); if (!want || !ids.length) return ids;
       await D.ensure(['places']); const places = D.require('data/ifc-places'); const meta = await datasets.get(id); const old = /^IFC2X/.test(str(meta && meta.model && meta.model.schema));
-      const own = new Set(ids); const type = new Map();
-      for (const [text] of await all("select attribut from _entities where upper(typ) = 'IFCRELDEFINESBYTYPE'")) {
-        const m = /\(([^()]*)\)\s*,\s*#(\d+)\s*\)?\s*$/.exec(String(text)); if (m) for (const x of m[1].match(/\d+/g) || []) if (own.has(Number(x))) type.set(Number(x), Number(m[2]));
-      }
-      const said = new Map(); const list = [...new Set([...ids, ...type.values()])];
+      const type = await typesOf(id); const said = new Map(); const list = [...new Set([...ids, ...ids.filter((x) => type.has(x)).map((x) => Number(type.get(x)))])];
       for (let i = 0; i < list.length; i += 500) for (const [x, typ, text] of await all(`select id, typ, attribut from _entities where id in (${list.slice(i, i + 500).join(',')})`)) {
         const at = places.predefined(String(typ).toUpperCase(), old); const v = at < 0 ? '' : once.argument(String(text), at); const m = /^\.([A-Z0-9_]+)\.$/i.exec(v); if (m) said.set(Number(x), m[1].toUpperCase());
       }
@@ -49,9 +52,9 @@
       const what = str(row.element) + (str(row.predefinedtype) ? '.' + str(row.predefinedtype) : '');
       const source = [row.standard, str(row.beteckning) || str(row.lod)].map(str).filter(Boolean).join(', ');
       const names = new Set(taken);
-      const free = (/** @type {string} */ name) => { let out = label(name); for (let n = 2; names.has(out); n++) out = `${name.slice(0, 245)} (${n})`; names.add(out); return out; };
+      const free = (/** @type {string} */ name) => { let out = label(name); for (let n = 2; names.has(out); n++) out = `${name.slice(0, 190)} (${n})`; names.add(out); return out; };
       const metrics = ASPECTS.filter(([key]) => str(row[key])).map(([key, name]) => ({ name, benchmark: 'EQUALTO', value: str(row[key]) }));
-      return (old && metrics.length > 1 ? metrics.map((m) => [m]) : [metrics]).map((list) => ({ tool: 'create_objective', args: { name: free([what, row.syfte, row.skede, source, old && metrics.length > 1 ? list[0].name : row.egenskap].map(str).filter(Boolean).join(' · ')), description: ['syfte', 'skede', 'leverantor', 'mottagare'].map(say).filter(Boolean).join('\n') || null, source: label(source) || null,
+      return (old && metrics.length > 1 ? metrics.map((m) => [m]) : [metrics]).map((list) => ({ tool: 'create_objective', args: { name: free([what, row.syfte, row.skede, source, old && metrics.length > 1 ? list[0].name : row.egenskap].map(str).filter(Boolean).join(' · ')), description: label(['syfte', 'skede', 'leverantor', 'mottagare', 'ursprung'].map(say).filter(Boolean).join('\n')) || null, source: label(source) || null,
         grade: 'HARD', qualifier: 'REQUIREMENT', ids, metrics: list } }));
     }
 
@@ -65,8 +68,10 @@
       return got.objectives.filter((/** @type {any} */ o) => o.source || o.qualifier === 'REQUIREMENT').map((/** @type {any} */ o) => ({ id: o.id, name: str(o.name), source: str(o.source), text: str(o.description), objects: o.objects.length,
         aspects: o.metrics.filter((/** @type {any} */ m) => m.value !== null).map((/** @type {any} */ m) => ({ key: keys.get(str(m.name).toLowerCase()) || '', name: str(m.name), value: str(m.value) })) }));
     }
+    /** A text the model has against one to be written: the same, or the same cut at 200 characters by an earlier core or app. @param {string} has @param {string} want */
+    const same = (has, want) => has === want || (has.length === 200 && want.length > 200 && want.startsWith(has.endsWith('…') ? has.slice(0, 199) : has));
     /** Whether the model states a requirement already, each of its aspects included. @param {Awaited<ReturnType<typeof stated>>} list @param {ReturnType<typeof stepsOf>} steps */
-    const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && o.text === str(args.description) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '')) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
-    return { ASPECTS, holds, elementsFor, stepsOf, stated };
+    const holds = (list, steps) => steps.every(({ args }) => list.some((o) => o.source === str(args.source) && same(o.text, str(args.description)) && o.name.startsWith(args.name.replace(/ \(\d+\)$/, '').slice(0, 190)) && JSON.stringify(o.aspects.map((a) => a.value)) === JSON.stringify(args.metrics.map((/** @type {any} */ m) => m.value))));
+    return { ASPECTS, holds, typesOf, elementsFor, stepsOf, stated };
   });
 })();

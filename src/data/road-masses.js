@@ -12,7 +12,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/road-masses', [], () => {
     /** The way between two samples across the line, how far a slope is followed, and the most sections. */
-    const ACROSS = 0.25; const FAR = 50; const MOST = 2000;
+    const ACROSS = 0.25; const FAR = 50; /** The most sections of a line: 100 km at five metres (P-2171). */ const MOST = 20000;
     const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
     /**
