@@ -6556,5 +6556,7 @@
     'plan.xplanarchive.left.sheet.compression': 'gespeichert, aber nicht auf der Karte gezeichnet: Die App liest die Kompression des Bildes nicht',
     'plan.xplanarchive.left.sheet.unread': 'gespeichert, konnte aber nicht auf der Karte gezeichnet werden',
     'plan.xplanarchive.left.sheet.many': 'gespeichert, aber nicht auf der Karte gezeichnet: Die App zeichnet höchstens 12 Kartenblätter aus einem Archiv',
+    'mapstart.search.de.tip': 'Städte und Gemeinden in Deutschland, keine Adressen. Der Ortsname wird erst beim Drücken von Suchen an das BKG gesendet.',
+    'mapstart.search.none.places.de': 'Keine Gemeinde beginnt so. Die Suche kennt die Städte und Gemeinden in Deutschland, aber keine Ortsteile und keine Adressen. Diese finden Sie, wenn die Adresssuche unter Internetzugriff in Verwalten eingeschaltet ist.',
   }));
 })();

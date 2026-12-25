@@ -6358,6 +6358,8 @@
     'mapstart.search.hit.tip': 'Flytta kartan hit',
     'mapstart.search.none': 'Ingen träff. Pröva en kortare eller annan stavning.',
     'mapstart.search.none.places': 'Ingen ort börjar så. Sökningen har orter med minst 200 invånare och inga adresser; pröva närmaste större ort, eller slå på adressökningen under Internetåtkomst i Hantera.',
+    'mapstart.search.de.tip': 'Städer och kommuner i Tyskland, inte adresser. Orten skickas till BKG, Tysklands kartmyndighet, först när du trycker Sök.',
+    'mapstart.search.none.places.de': 'Ingen kommun börjar så. Sökningen har Tysklands städer och kommuner, men inte deras delar och inga adresser. Dem hittar du när adressökningen är påslagen under Internetåtkomst i Hantera.',
     'mapstart.search.photon.tip': 'Orter och adresser. Det du skrivit skickas till Photon (komoot i Tyskland) först när du trycker Sök.',
     'mapstart.search.photon.tip.own': 'Orter söks hos {own}. Adresser och det som inte finns där skickas till Photon (komoot i Tyskland). Inget skickas förrän du trycker Sök.',
     'mapstart.photon': 'Sök adresser och platser i andra länder med Photon',
