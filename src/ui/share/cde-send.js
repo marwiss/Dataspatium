@@ -536,9 +536,17 @@
             }
           }
           if (result && result.checking) {
-            const text = await D.require('ui/datasets/check-follow').sent(ctx, opencde, s.connector, result, { cde: { documentId: result.document_id || options.asVersionOf }, name: d.name, datasetId: d.id, alive: () => el.isConnected,
-              onOver: (/** @type {any} */ said, /** @type {string} */ words) => { s.checking = { status: String(said.status || ''), text: words }; render(); } });
-            s.checking = { status: 'pending', text };
+            const follow = D.require('ui/datasets/check-follow'); const connector = s.connector;
+            const what = { cde: { documentId: String(result.document_id || options.asVersionOf), versionIndex: Number(result.version_index) || 1 }, name: d.name, datasetId: d.id, alive: () => el.isConnected,
+              onOver: (/** @type {any} */ said, /** @type {string} */ words) => { s.checking = { status: String(said.status || ''), text: words }; render(); } };
+            const text = await follow.sent(ctx, opencde, connector, result, what);
+            // The yes was given for one time: the app does not ask again by itself, and the person gets the button (P-2714).
+            const ask = async () => {
+              const of = s.checking; if (!of || of.busy) return; of.busy = true; render();
+              const got = await follow.askOnce(ctx, opencde, connector, what).catch((/** @type {any} */ err) => { D.log('cde', err); return { status: 'pending', text: text + ' ' + String((err && err.message) || err) }; });
+              if (s.checking === of) { s.checking = got.status === 'pending' ? { status: 'pending', text: got.text, ask } : got; render(); }
+            };
+            s.checking = await follow.byItself(opencde, connector) ? { status: 'pending', text } : { status: 'pending', text, ask };
           }
           if (result) {
             // The own copy's document says which shared one it belongs to, for the person's other computer (P-2300).
@@ -1039,6 +1047,7 @@
         // Said whole: what the merge and the names gave is added while the stored version is fetched.
         if (s.done && s.busy !== 'send') nodes.push(h('p', { class: s.done === t('cde.send.cancelled') ? 'dm-help' : 'dm-success', role: 'status', 'data-cde-done': '', text: s.done }));
         if (s.checking && s.busy !== 'send') nodes.push(h('p', { class: s.checking.status === 'issues' ? 'dm-warn dm-small' : 'dm-help dm-small', role: 'status', 'data-cde-checking': s.checking.status, text: s.checking.text }));
+        if (s.checking && s.checking.ask && s.busy !== 'send') nodes.push(h('div', { class: 'dm-row' }, basic.button({ label: t('validation.follow.ask'), icon: 'refresh-cw', size: 'sm', title: t('validation.follow.ask.tip'), disabled: !!s.checking.busy, 'data-cde-checking-ask': '', onClick: s.checking.ask })));
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
         renderProgress(); renderMerging();
       }

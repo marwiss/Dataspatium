@@ -1516,9 +1516,10 @@
      * A new version as a STEP patch in the upload's session (Dataregium's F284 a, `ifc_changes.version_patch_url`): one request in
      * place of the instructions, the parts and the completion, answered as the completion is. Null when there is no patch to send or
      * the server refused it (base changed, not the file, too large), so that the session goes on with the whole file.
-     * @param {any} connector @param {string} instructionsUrl @param {File} file @param {any} options @param {boolean} metadata
+     * @param {any} connector @param {string} instructionsUrl an address in the session @param {File} file @param {any} options @param {boolean} metadata
+     * @param {string} [fileId] the file's `session_file_id` in the session
      */
-    async function versionPatch(connector, instructionsUrl, file, options, metadata) {
+    async function versionPatch(connector, instructionsUrl, file, options, metadata, fileId = 'f1') {
       if (options.patch === false || !options.documentId || !(Number(options.baseVersionIndex) >= 1) || !/\.ifc$/i.test(file.name)) return null;
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.ifc_changes;
@@ -1529,7 +1530,7 @@
       const patch = await patchFor(connector, caps, { document_id: String(options.documentId), version_index: Number(options.baseVersionIndex) }, bytes)
         .catch((err) => { D.log('opencde', 'no STEP patch for the version', err); return null; });
       if (!patch) return null;
-      const url = template.replace('{session_id}', session[1]).replace('{session_file_id}', 'f1');
+      const url = template.replace('{session_id}', session[1]).replace('{session_file_id}', encodeURIComponent(fileId));
       try {
         const finished = await api(connector, url, { method: 'POST', body: patch.json, headers: { 'Content-Type': 'application/json' } });
         const out = await afterUpload(connector, finished, url, file.name, bytes, metadata);
@@ -1673,7 +1674,8 @@
     }
     /**
      * A new version of a container under If-Match (its ETag from the last GET, or read now): in the open WIP revision, or a new
-     * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API.
+     * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API, and an IFC file then goes as
+     * a STEP patch when the server takes one (P-2713); refused, the same session takes the whole file.
      * @param {any} connector @param {string} project @param {string} documentId @param {File} file
      * @param {{etag?: string, baseVersionIndex?: number, message?: string, onProgress?: Function}} [options]
      */
@@ -1687,7 +1689,10 @@
       const started = await api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } });
       const todo = started && started.upload && (started.upload.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
-      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true });
+      const base = Number(options.baseVersionIndex) >= 1 ? Number(options.baseVersionIndex) : null;
+      const sentAs = (/** @type {string} */ form) => (/** @type {any} */ err) => { if (err && typeof err === 'object' && !err.sent) err.sent = { form, base }; throw err; };
+      const patched = await versionPatch(connector, String((todo.upload_completion && todo.upload_completion.url) || ''), file, { documentId, baseVersionIndex: base }, true, String(todo.session_file_id || 'f1')).catch(sentAs('patch'));
+      return patched || uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true }).catch(sentAs('file'));
     }
     /**
      * Change a container's metadata under If-Match (fields, title, description, type, classification, path); what is not sent

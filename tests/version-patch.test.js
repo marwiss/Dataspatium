@@ -36,8 +36,8 @@
       if (path === '/foundation/1.0/auth') return json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', http_basic_supported: false, supported_oauth2_flows: ['authorization_code_grant'] });
       if (path === '/foundation/oauth2/token') return json({ access_token: 'token-for-the-test', refresh_token: 'r', expires_in: 3600 });
       if (path === '/foundation/1.0/current-user') return json({ id: 'bo', name: 'bo' });
-      if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium' }, tier: 'bim-gis', apis: {}, extensions: { ifc_geometry: { enabled: true, url: DOC.replace('doc1', '{document_id}') + '{version_index}/ifc-geometry' },
-        ifc_changes: Object.assign({ enabled: true, patch_form: FORM }, srv.offers ? { patch_out: { form: FORM, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-patch?from={from}', max_lines: srv.maxLines } } : {}) } });
+      if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium' }, tier: 'bim-gis', apis: {}, extensions: { ...(srv.containers ? { containers: { enabled: true, parts: ['versions'], container_url: '/manage/1.0/projects/{project_id}/containers/{document_id}' } } : {}), ifc_geometry: { enabled: true, url: DOC.replace('doc1', '{document_id}') + '{version_index}/ifc-geometry' },
+        ifc_changes: Object.assign({ enabled: true, patch_form: FORM }, srv.takes ? { version_patch_url: '/documents/1.0/upload-sessions/{session_id}/patches/{session_file_id}' } : {}, srv.offers ? { patch_out: { form: FORM, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-patch?from={from}', max_lines: srv.maxLines } } : {}) } });
       const m = /^\/documents\/1\.0\/documents\/doc1\/versions\/(\d+)\/([a-z-]+)$/.exec(path); const n = m ? Number(m[1]) : 0;
       if (m && m[2] === 'download') return { kind: 'text', data: srv.files[n] };
       if (m && m[2] === 'metadata') return json({ metadata: (typeof srv.meta === 'function' ? srv.meta(n) : srv.meta[n]) || [] });
@@ -50,6 +50,11 @@
         const etag = `"${srv.etag === true ? got.result_sha256 : srv.etag}"`; if (srv.bend) srv.bend(answer);
         return json(answer, 200, { ETag: etag });
       }
+      // A container's own upload, where the server names its file 'file' (Dataregium's routes_containers).
+      if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1') return json({ document_id: 'doc1' }, 200, { ETag: '"7"' });
+      if (srv.containers && path === '/manage/1.0/projects/p1/containers/doc1/versions') return json({ upload: { documents_to_upload: [{ session_file_id: 'file', upload_file_parts: [{ url: BASE + '/part', http_method: 'PUT', content_range_start: 0, content_range_end: 100000000 }], upload_completion: { url: BASE + '/documents/1.0/upload-sessions/s-9/files/0/complete' } }] } });
+      if (path === '/documents/1.0/upload-sessions/s-9/patches/file') return srv.patchAnswer; if (path === '/part') return json({});
+      if (path === '/documents/1.0/upload-sessions/s-9/files/0/complete') return json({ document_id: 'doc1', version_index: 2, version_number: '2' });
       return json({ message: 'Not Found', code: 'not_found' }, 404);
     });
     const { opencde, families } = await D.ensure(['families', 'cde'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
@@ -97,6 +102,23 @@
       const less = async (/** @type {string} */ name, /** @type {string[]} */ expected) => { await net.opencde.capabilities(net.connector, { force: true }); await net.forget(); await net.opencde.keepBase(net.connector, 'doc1', 1, enc.encode(one)); net.seen.length = 0; assert.equal(await (await net.opencde.downloadFile(net.connector, entry(2))).text(), srv.files[2], name); assert.deepEqual(net.seen.filter((u) => /download|ifc-patch/.test(u)).map((u) => u.split('/').pop()), expected, name); };
       await less('more lines than the server says it gives', ['ifc-patch?from=1', 'download']);
       srv.offers = false; await less('Dataregium 0.1.0', ['download']);
+    } finally { await net.done(); }
+    return 'ok';
+  }, 60000);
+
+  test('version patch P-2713: a new version of a container goes as what differs, whole when refused or when the server takes none, and a version conflict is not sent twice', async (/** @type {any} */ assert) => {
+    const one = plain(fixtures.ifcText({ walls: 3 })); const two = one.replace(/(IFCWALL\('[^']*',#\d+,')/, '$1Ny ');
+    const net = await serve({ files: { 1: one }, containers: true, takes: true, patchAnswer: json({ document_id: 'doc1', version_index: 2, version_number: '2' }, 201) });
+    try {
+      const send = async (/** @type {number|undefined} */ base) => {
+        await net.opencde.capabilities(net.connector, { force: true }); await net.forget(); await net.opencde.keepBase(net.connector, 'doc1', 1, enc.encode(one)); net.seen.length = 0;
+        const got = await net.opencde.containerVersion(net.connector, 'p1', 'doc1', new File([two], 'hus.ifc'), { baseVersionIndex: base }).catch((/** @type {any} */ e) => e);
+        return { got, went: net.seen.filter((u) => /patches|\/part$|complete$/.test(u)).map((u) => u.replace('/documents/1.0/upload-sessions/s-9/', '')) };
+      };
+      const as = await send(1); assert.deepEqual(as.went, ['patches/file'], 'the patch alone, to the file as the server names it'); assert.deepEqual([as.got.version_index, as.got.sent.form, as.got.sent.lines], [2, 'patch', 1]);
+      srv.patchAnswer = json({ message: 'No', code: 'patch_mismatch' }, 422); const whole = await send(1); assert.deepEqual(whole.went, ['patches/file', '/part', 'files/0/complete'], 'refused: the whole file in the same session'); assert.ok(whole.got.version_index === 2 && !whole.got.sent);
+      srv.patchAnswer = json({ message: 'Newer', code: 'version_conflict', conflicts: ['#1.Name'] }, 412); const met = await send(1); assert.deepEqual([met.went, met.got.code, met.got.sent.form], [['patches/file'], 'version_conflict', 'patch'], 'others have changed the same: told');
+      assert.deepEqual((await send(undefined)).went, ['/part', 'files/0/complete'], 'no version it builds on'); srv.takes = false; assert.deepEqual((await send(1)).went, ['/part', 'files/0/complete'], 'a server that takes no patches');
     } finally { await net.done(); }
     return 'ok';
   }, 60000);
@@ -158,6 +180,21 @@
       } finally { Object.assign(follow.LIMITS, { least, first }); }
       assert.deepEqual([follow.firstWait(0), follow.firstWait(200 * 1048576), follow.firstWait(20 * 1048576, 30)], [5, 60, 10]);
     } finally { consent.state = was; if (card) card.remove(); if (ds) await datasets.remove(ds.id); await net.done(); }
+    return 'ok';
+  }, 60000);
+
+  test('pending check P-2714: with a yes for one time the person gets a button to ask with, and only the server\'s own word ends the waiting', async (/** @type {any} */ assert) => {
+    let state = 'pending'; const net = await serve({ meta: () => status(state, state === 'issues' ? '2' : '') }); const { said, ctx } = shellOf(); const consent = D.require('platform/consent'); const was = consent.state; let kept = 'unknown'; consent.state = async () => kept;
+    const follow = await D.ensure(['cde'], () => D.require('ui/datasets/check-follow')); const what = { cde: { documentId: 'doc1', versionIndex: 2 }, name: 'Pumphuset', datasetId: '', alive: () => true };
+    try {
+      assert.equal(await follow.byItself(net.opencde, net.connector), false, 'not by itself'); kept = 'granted'; assert.equal(await follow.byItself(net.opencde, net.connector), true); kept = 'unknown';
+      const last = () => said.filter((x) => x.text).pop(); const press = async (/** @type {string} */ expected) => { const n = said.length; last().action.onClick(); await waitFor(() => said.length > n && last().text === expected, expected); };
+      follow.offer(ctx, net.opencde, net.connector, what, t('validation.follow.waits')); assert.deepEqual([last().text, last().action.label, last().timeout], [t('validation.follow.waits'), t('validation.follow.ask'), 0]);
+      net.seen.length = 0; await press(t('validation.follow.still')); assert.ok(net.seen.length >= 1 && last().action.label === t('validation.follow.ask'), 'still going on: the button stays');
+      state = 'passed'; await press(t('validation.follow.over', { name: 'Pumphuset', version: '2', status: t('validation.status.passed', { n: '0' }) })); assert.ok(!last().action, 'over');
+      state = 'pending'; follow.offer(ctx, net.opencde, net.connector, what, 'x'); state = 'issues'; const n = said.length; await press(t('validation.follow.issues', { name: 'Pumphuset', version: '2', n: 2 })); assert.equal(said.length, n + 1, 'errors are told once'); assert.equal(last().timeout, 0);
+      assert.equal(follow.following(net.connector, what.cde), false, 'nothing is asked of the server by itself');
+    } finally { consent.state = was; await net.done(); }
     return 'ok';
   }, 60000);
 

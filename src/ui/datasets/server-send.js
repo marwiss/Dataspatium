@@ -389,10 +389,12 @@
         await D.require('data/home-link').write(connector, d.id);
       }
 
-      /** What is said of a version the server has not checked in full (P-2679), with a space before it; followed while Hantera is shown. @param {any} opencde @param {any} connector @param {any} version @param {any} d @param {string} documentId */
+      /** What is said of a version the server has not checked in full (P-2679), with a space before it; followed while Hantera is shown, or with a button to ask with in a notice of its own when the consent was given for one time (P-2714). @param {any} opencde @param {any} connector @param {any} version @param {any} d @param {string} documentId */
       async function checked(opencde, connector, version, d, documentId) {
-        const mode = store.get().mode;
-        const text = await D.require('ui/datasets/check-follow').sent(ctx, opencde, connector, version, { cde: { documentId }, name: d.name, datasetId: d.id, alive: () => store.get().mode === mode });
+        const mode = store.get().mode; const follow = D.require('ui/datasets/check-follow');
+        const what = { cde: { documentId, versionIndex: Number(version && version.version_index) || 1 }, name: d.name, datasetId: d.id, alive: () => store.get().mode === mode };
+        const text = await follow.sent(ctx, opencde, connector, version, what);
+        if (text && !(await follow.byItself(opencde, connector))) { follow.offer(ctx, opencde, connector, what, text); return ''; }
         return text ? ' ' + text : '';
       }
 

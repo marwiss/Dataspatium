@@ -122,6 +122,7 @@
     await D.ensure(['cde', 'dela', 'recipes']); const opencde = D.require('api/families/opencde'); const basic = D.require('ui/basic'); const overlays = D.require('ui/overlays'); const real = Object.assign({}, opencde); const corpus = D.require('tests/fixtures/ifcmerge'); const ifcMerge = D.require('data/ifc-merge');
     const c = corpus.cases['05-same-attribute-conflict']; const enc = new TextEncoder(); const bytes = (/** @type {string} */ key) => enc.encode(corpus.files[key]); const files = /** @type {Record<number, Uint8Array>} */ ({ 1: bytes(c.baseFile), 2: bytes(c.theirsFile) }); const bases = /** @type {number[]} */ ([]); let latest = 2;
     const ds = await importer.run(new File([corpus.files[c.baseFile]], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Egen krock'); let panel = /** @type {any} */ (null);
+    const consent = D.require('platform/consent'); const wasState = consent.state; consent.state = async () => 'unknown';
     try {
       D.require('data/ifc-ops').hold(ds.id, bytes(c.oursFile), 'model.ifc', {}); await D.require('data/recipes').apply(ds.id, 'ifc_stored', { version: 0, renumbered: 0 }, {});
       const meta = await datasets.get(ds.id); await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source, { cde: own }) }); let current = await datasets.get(ds.id); secrets.set(OWN.id, { token: 'made-up-token', expiresAt: String(Date.now() + 3600000) });
@@ -130,7 +131,7 @@
         newerVersion: async (/** @type {any} */ _c, /** @type {any} */ d) => ({ newer: d.source.cde.versionIndex < latest, version: { document_id: 'doc-o', version_index: latest, version_number: String(latest) } }), baseFile: async (/** @type {any} */ _c, /** @type {any} */ v) => files[v.versionIndex], seedStepIds: async () => false, uploadDocument: async () => { throw new Error('the server\'s page was opened'); },
         containerVersion: async (/** @type {any} */ _c, /** @type {string} */ _p, /** @type {string} */ documentId, /** @type {File} */ file, /** @type {any} */ o) => {
           bases.push(o.baseVersionIndex); if (o.baseVersionIndex !== latest) throw Object.assign(new Error('version conflict'), { status: 412, code: 'version_conflict', conflicts: found.map((/** @type {any} */ x) => x.key), conflictDetails: found, merge: { latestVersionIndex: latest } });
-          files[++latest] = new Uint8Array(await file.arrayBuffer()); return { document_id: documentId, version_index: latest, version_number: String(latest), title: file.name };
+          files[++latest] = new Uint8Array(await file.arrayBuffer()); return { document_id: documentId, version_index: latest, version_number: String(latest), title: file.name, checking: { size: file.size } };
         } });
       const ctx = { ui: { button: basic.button, toast: overlays.toast, dialog: { open: async () => true } }, shell: { log() {} }, services: { exporter: D.require('io/export'), files: D.require('platform/files') }, store: { get: () => ({ datasets: [] }), set() {} } };
       panel = D.require('ui/share/cde-send').create(ctx, { dataset: () => current }); document.body.appendChild(panel.el); const s = panel.state; s.connectors = [OWN]; s.connector = OWN; s.projects = [{ project_id: 'p-9', name: 'Mitt' }]; s.projectId = 'p-9'; s.homeFor = ds.id; panel.render();
@@ -139,6 +140,11 @@
       const t0 = performance.now(); while (!(!s.busy && (s.done || s.error)) && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 30));
       assert.equal(s.error, ''); assert.ok(s.done, 'said when it is done: ' + panel.el.textContent.slice(0, 400)); assert.deepEqual(bases, [1, 2], 'the version with the choices builds on the latest'); assert.equal(panel.el.querySelector('[data-cde-conflicts]'), null, 'no clash is left');
       const text = new TextDecoder().decode(files[3]); assert.ok(text.includes("'Wall 3 north'") && !text.includes("'Wall 3 south'"), 'the side chosen went up'); current = await datasets.get(ds.id); assert.equal(current.source.cde.versionIndex, 3);
-    } finally { Object.assign(opencde, real); await secrets.forget(OWN.id); if (panel) panel.el.remove(); await datasets.remove(ds.id); }
+      // The yes was given for one time: the word that the server goes through the file has a button to ask with (P-2714).
+      let state = 'pending'; opencde.versionMetadata = async () => [{ name: 'ifc_validation_status', value: [state], data_type: 'string' }]; opencde.validationReport = async () => null;
+      const line = () => panel.el.querySelector('[data-cde-checking]'); const button = () => panel.el.querySelector('[data-cde-checking-ask]'); const until = async (/** @type {() => any} */ f) => { for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(f(), String(line() && line().textContent)); };
+      assert.equal(line().textContent, t('validation.follow.waits')); (button().querySelector('button') || button()).click(); await until(() => line().textContent === t('validation.follow.still') && button());
+      state = 'passed'; (button().querySelector('button') || button()).click(); await until(() => line().getAttribute('data-cde-checking') === 'passed' && !button());
+    } finally { consent.state = wasState; Object.assign(opencde, real); await secrets.forget(OWN.id); if (panel) panel.el.remove(); await datasets.remove(ds.id); }
   });
 })();
