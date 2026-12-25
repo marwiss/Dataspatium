@@ -73,7 +73,7 @@
       shell.activate('hantera'); const asked = batch.openTogether(shell.ctx, [made[0].id, made[1].id]);
       const host = await until(() => /** @type {any} */ (document.querySelector('dialog[open] [data-together-host]')), 10000, 'the choice of host');
       const labels = host.options.map((o) => o.label); assert.equal(new Set(labels).size, 2, 'told apart: ' + labels.join(' | '));
-      assert.ok(labels.every((l, i) => l.includes('hus2x3') && l.includes(now(i).shortName)), labels.join(' | '));
+      assert.deepEqual(labels.slice().sort(), [0, 1].map((i) => `hus2x3 · ${now(i).shortName}`).sort());
       press(/** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button'))); assert.equal(await asked, null, 'cancelled');
       // The two tables with places on one map, from the choices Hantera gives for them.
       const both = batch.open(shell.ctx, [made[2].id, made[3].id]);
@@ -130,9 +130,9 @@
     await D.ensure(['sources']); await D.ensure(['api']); const secrets = D.require('api/secrets'); let server = /** @type {any} */ (null); const host = document.createElement('div'); document.body.appendChild(host); let view = /** @type {any} */ (null);
     try {
       server = (await D.require('api/families/databases').createConnector('opencde', { baseUrl: 'https://cde.invalid', clientId: 'app', clientSecret: '' })).connector;
-      view = D.require('ui/api/api-view').create({ shell: { log() {}, store: null }, store: { get: () => ({ datasets: [] }) } }, server, {}); host.appendChild(view.el);
+      view = D.require('ui/api/api-view').create({ shell: { log() {}, store: null }, store: { get: () => ({ datasets: [] }) } }, server, {}); host.appendChild(view.el); view.start();
       const badge = () => /** @type {any} */ (host.querySelector('[data-api-key]')); assert.ok(badge() && !badge().hidden, 'asked for first');
-      secrets.set(server.id, { token: 'tok' }); assert.ok(!badge() || badge().hidden, 'and not when signed in'); secrets.forget(server.id); assert.ok(badge() && !badge().hidden, 'again when signed out');
+      secrets.set(server.id, { token: 'tok' }); assert.ok(!badge() || badge().hidden, 'and not when signed in'); await secrets.forget(server.id); assert.ok(badge() && !badge().hidden, 'again when signed out');
     } finally { if (view) view.destroy(); host.remove(); if (server) await D.require('api/connectors').remove(server.id); }
     return 'ok';
   }, 60000);
@@ -175,8 +175,8 @@
       await until(() => all('.dm-right [data-model-inspector-section]').length > 3, 20000, 'the inspector'); for (const s of all('.dm-right [data-model-inspector-section]')) s.open = true; await wait(500);
       const scroller = () => { let el = q('.dm-right [data-model-inspector-section]'); while (el && el !== root && !(el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; return el; };
       const box = scroller(); assert.ok(box && box !== root, 'the inspector scrolls'); box.scrollTop = box.scrollHeight; await wait(100); assert.ok(box.scrollTop > 100, 'scrolled: ' + box.scrollTop);
-      await hands.use('wall', '[data-model-tools-build^="wall."], [data-model-tools-form^="wall."]'); await wait(400);
-      const field = q('.dm-right [data-model-tools-build^="wall."], .dm-right [data-model-tools-form^="wall."]'); assert.ok(field, 'the tool\'s fields are in the inspector');
+      await hands.use('wall', '.dm-right [data-model-tools-panel]'); await wait(400);
+      const field = q('.dm-right [data-model-tools-panel]'); assert.ok(field, 'the tool\'s section is in the inspector');
       const f = field.getBoundingClientRect(); const r = right().getBoundingClientRect(); assert.ok(f.bottom > r.top && f.top < r.bottom, `in sight: ${f.top}-${f.bottom} in ${r.top}-${r.bottom}`); return 'ok';
     }, 620);
   }, 120000);
