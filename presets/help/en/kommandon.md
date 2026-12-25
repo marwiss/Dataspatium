@@ -478,6 +478,32 @@ await dm_run("apply_operation", dataset="Befolkning", operation="rename_column",
 dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", params = list(column = "antal", name = "invånare"))
 ```
 
+### check_xplan
+
+Checks a German plan (XPlanGML) with the app's own checks.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `version`, `findings`, `more`, `cover`, `tried`, `not_tried`, `unknown`, `changes`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
+```
+
+```python
+await dm_run("check_xplan", dataset="Am Probeweg")
+```
+
+```r
+dm_run("check_xplan", dataset = "Am Probeweg")
+```
+
 ### undo
 
 Undoes the last step of a dataset's recipe.
@@ -1569,7 +1595,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`, `xplangml`.
 
 Answer: `done`, `files`, `problems`.
 

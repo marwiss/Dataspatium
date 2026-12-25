@@ -257,6 +257,8 @@ dm-kv.dm-kv-lines dd { white-space: pre-line; }
 /* List items (object panel) */
 .dm-list { display: flex; flex-direction: column; gap: 2px; }
 .dm-wrap-anywhere { overflow-wrap: anywhere; min-width: 0; }
+/* What is to be approved never stands outside its box: a long line goes on below (ui/approve, ui/whole). */
+pre.dm-help-code.dm-wrap-anywhere { white-space: pre-wrap; overflow-x: hidden; }
 /* A long list in a panel (a document's history) scrolls inside itself. */
 /* A small button after the words of a row: it does not make the line taller. */
 /* As much under the line as the rows stand apart: a taller button than the line never lies over the next row's (P-2341). */

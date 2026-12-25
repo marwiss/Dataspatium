@@ -11,7 +11,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/analysis/plan-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/plan', 'data/plan-catalog', 'analysis/plan-tables', 'platform/files'], (base, basic, datasets, plan, catalog, planTables, files) => {
     const { h, t, i18n, replace } = base;
-    const TOOLS = ['summary', 'provisions', 'areas', 'catalog', 'search']; const { slagOf, toolsFor } = planTables;
+    const TOOLS = ['summary', 'provisions', 'areas', 'catalog', 'search']; const { slagOf, toolsFor, inCatalog } = planTables;
     const PREVIEW_ROWS = 2000;
     const STATE_KIND = { ok: 'ok', ersatt: 'warn', upphord: 'warn', okand: 'error', saknas: null };
 
@@ -58,7 +58,7 @@
           return;
         }
         if (!usable(ds)) { replace(fieldsEl, h('dm-empty-state', { icon: 'layers', heading: t('plan.tool.empty'), text: t('plan.tool.empty.hint') })); return; }
-        replace(fieldsEl, h('p', { class: 'dm-help', text: t('plan.tool.about.' + s.tool + (slagOf(ds) === 'oversiktsplan' && (s.tool === 'provisions' || s.tool === 'areas') ? '.op' : '')) }));
+        replace(fieldsEl, h('p', { class: 'dm-help', text: t('plan.tool.about.' + s.tool + (s.tool === 'summary' && !inCatalog(ds) ? '.abroad' : slagOf(ds) === 'oversiktsplan' && (s.tool === 'provisions' || s.tool === 'areas') ? '.op' : '')) }));
       }
 
       async function renderResult() {
@@ -114,7 +114,7 @@
         const ds = selected();
         const explain = (text) => h('p', { class: 'dm-help dm-small', text });
         return [
-          { id: 'tool', title: t('plan.tool.' + s.tool), tip: t('plan.catalog.source'), content: explain(t('plan.tool.about.' + s.tool)) },
+          { id: 'tool', title: t('plan.tool.' + s.tool), tip: inCatalog(ds) ? t('plan.catalog.source') : '', content: explain(t('plan.tool.about.' + s.tool + (s.tool === 'summary' && !inCatalog(ds) ? '.abroad' : ''))) },
           { id: 'dataset', title: t('text.dataset'), content: usable(ds) ? explain(t('plan.dataset.about', { name: ds.name, n: i18n.formatNumber(ds.rowCount || 0), slag: D.require('data/kinds').planName(ds) })) : h('p', { class: 'dm-help dm-small', 'data-pane-hint': '', text: t('shell.select.dataset') }) },
         ];
       }

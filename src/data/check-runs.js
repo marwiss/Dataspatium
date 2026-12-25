@@ -50,7 +50,7 @@
         checks: checks.map((c) => ({ id: c.id, title: c.title, severity: c.severity, status: c.status, count: c.count })), untried: o.untried || [], notes: o.notes || [] };
     }
     /** Findings that say that something could not be tried, and those that only say what it was tried against. */
-    const NOT_TRIED = /^(op\.(rules\.untried|sections\.(none|no))|plan\.(force\.unsure|status\.empty)|graph\.alike\.untried)$/; const SAID = /^op\.(catalog\.version|sections\.(later|origin)$)/;
+    const NOT_TRIED = /^(op\.(rules\.untried|sections\.(none|no))|xplan\.(check\.(untried|unknown)|cover\.\w+)|plan\.(force\.unsure|status\.empty)|graph\.alike\.untried)$/; const SAID = /^op\.(catalog\.version|sections\.(later|origin)$)/;
     /** The checks of a kind that is no table or model (data/kind-checks) as an answer. @param {any} ds @param {string} checker @param {any[]} [untried] */
     async function kindly(ds, checker, untried = []) {
       const sections = await need('data/kind-checks').run(ds, checker); const checks = /** @type {any[]} */ ([]); const notes = /** @type {string[]} */ ([]); const seen = new Map();
