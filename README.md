@@ -32,7 +32,7 @@ din egen dator, och appen frågar innan den använder internet.
 
 | | |
 |---|---|
-| **Byggnadsmodeller** | Se, rita och ändra i IFC, i 3D och i plan. Kontrollera mot IFC-standarden och IDS, hitta krockar och jämför versioner. |
+| **Byggnadsmodeller** | Se, rita och ändra i IFC, i 3D och i plan. Kontrollera mot IFC-standarderna och IDS, hitta krockar och jämför versioner. |
 | **Planer och kartor** | Rita och granska detaljplaner och översiktsplaner, och lägg öppna geodata på kartan. |
 | **Data och analys** | Hämta filer och öppen statistik, rensa och koppla med knappar, eller skriv R, Python och SQL. |
 | **Resultat** | Gör diagram, kartor, ritningar och rapporter i öppna format, och dela dem när personuppgifterna är granskade. |
