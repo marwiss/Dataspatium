@@ -1293,11 +1293,25 @@
     async function exportBytes(id) { const handle = await ensureOpen(id); return handle.engine.export(); }
 
     /**
+     * What a table filled in on phones keeps of its own work does not leave with a copy: the phones' values that wait for a choice, which
+     * nobody sees in the table, the key and the list of what has come. A column taken away or changed leaves the form too, with its choices.
+     * @param {any} engine the copy's @param {string[]} changed
+     */
+    async function tidyField(engine, changed) {
+      const r = await engine.exec("select value from _meta where key = 'field'"); if (!r[0] || !r[0].values.length) return;
+      let field = null; try { field = JSON.parse(String(r[0].values[0][0])); } catch (_e) { /* nothing that can be read leaves */ }
+      if (!field || typeof field !== 'object') { await engine.run("delete from _meta where key = 'field'"); return; }
+      delete field.key; delete field.received; delete field.conflicts;
+      if (changed.length && field.form && Array.isArray(field.form.fields)) field.form.fields = field.form.fields.filter((/** @type {any} */ f) => !changed.includes(f.name));
+      await engine.run("update _meta set value = ? where key = 'field'", [JSON.stringify(field)]);
+    }
+
+    /**
      * The file of a dataset with columns pseudonymised or dropped in the copy only (the review before sharing);
      * the dataset itself is untouched. Hashing uses dm_hash with the salt (random when not given), dropped columns
      * leave _columns too and the remaining positions close up. `before(engine)` runs on the copy first (a model's file cleaned and
      * its tables built anew, data/share-scan), `after(engine)` last.
-     * @param {string} id @param {{drop?: string[], hash?: string[], salt?: string, before?: (engine: any) => Promise<void>, after?: (engine: any) => Promise<void>}} [options]
+     * @param {string} id @param {{drop?: string[], hash?: string[], mask?: string[], salt?: string, before?: (engine: any) => Promise<void>, after?: (engine: any) => Promise<void>}} [options]
      * @returns {Promise<ArrayBuffer>}
      */
     async function exportBytesTransformed(id, options = {}) {
@@ -1329,6 +1343,7 @@
           let position = 0;
           for (const row of (left[0] ? left[0].values : [])) await engine.run('update _columns set position = ? where name = ?', [position++, row[0]]);
         }
+        await tidyField(engine, drop.concat(hash, options.mask || []));
         if (options.after) await options.after(engine);
         // SQLite keeps removed values in free pages until told otherwise, and this copy leaves the app.
         await engine.run('vacuum');

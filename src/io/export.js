@@ -442,7 +442,8 @@
     }
 
     async function toSqlite(id) {
-      const bytes = await datasets.exportBytes(id);
+      // A table filled in on phones leaves its own working notes at home (data/datasets tidyField).
+      const meta = await datasets.get(id); const bytes = meta && meta.field ? await datasets.exportBytesTransformed(id) : await datasets.exportBytes(id);
       return turns.blob(bytes, 'application/vnd.sqlite3');
     }
 

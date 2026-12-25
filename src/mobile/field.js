@@ -591,16 +591,25 @@
           for (let i = 0; i < parts.length; i++) {
             const pack = await fieldForm.packRows(form, parts[i], (name) => idb.loadBlob(photoKey(name)), { device: this.deviceName(), part: i + 1, parts: parts.length });
             // By chance and not by the clock: two forms packed in the same millisecond go in one sending, which tells them apart by id.
-            out.push({ id: fieldForm.newId('fb'), name: pack.name, type: 'application/zip', data: pack.blob, kind: 'field', rows: parts[i].map((r) => ({ id: r.id, updatedAt: r.updatedAt, revision: Number(r.revision) || 0, said: fieldForm.saidBy(r, fieldForm.stampOf(r)) })) });
+            out.push({ id: fieldForm.newId('fb'), name: pack.name, type: 'application/zip', data: pack.blob, kind: 'field', rows: parts[i].map((r) => ({ id: r.id, updatedAt: r.updatedAt, revision: Number(r.revision) || 0 })) });
           }
+          await this.noted(form.id, rows);
           return out;
         }
-        /** @param {string} formId @param {Array<string|{id: string, updatedAt?: string, revision: number, said?: any}>} packed the rows as they went, or their ids: one changed since is still to be sent, as a change of what went */
+        /** Rows on their way remember what they said, before anybody knows whether they came: the computer tells which of them it has (P-2595). @param {string} formId @param {any[]} sent */
+        async noted(formId, sent) {
+          const went = new Map(sent.filter((r) => fieldForm.stampOf(r)).map((r) => [r.id, fieldForm.saidBy(r, fieldForm.stampOf(r))])); if (!went.size) return;
+          const rows = await loadRows(formId); keeperOf(formId).seen(rows, true);
+          for (const r of rows) if (went.has(r.id)) r.was = fieldForm.remember(r.was, went.get(r.id));
+          await saveRows(formId, rows);
+          if (this.form && this.form.id === formId) this.rows = rows;
+        }
+        /** @param {string} formId @param {Array<string|{id: string, updatedAt?: string, revision: number}>} packed the rows as they went, or their ids: one changed since is still to be sent, as a change of what went */
         async markSent(formId, packed) {
           const went = new Map(packed.map((r) => (typeof r === 'string' ? [r, null] : [r.id, r])));
           const now = new Date().toISOString();
           const rows = await loadRows(formId); keeperOf(formId).seen(rows, true);
-          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; const said = p ? p.said : fieldForm.saidBy(r, fieldForm.stampOf(r)); if (said && said.stamp) r.was = fieldForm.remember(r.was, said); if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
+          for (const r of rows) { const p = went.get(r.id); if (p === undefined) continue; if (!p && fieldForm.stampOf(r)) r.was = fieldForm.remember(r.was, fieldForm.saidBy(r, fieldForm.stampOf(r))); if (!p || r.updatedAt === p.updatedAt) r.sentAt = now; else r.revision = Math.max(Number(r.revision) || 0, p.revision + 1); }
           await saveRows(formId, rows);
           if (this.form && this.form.id === formId) this.rows = rows;
           await this.refresh();

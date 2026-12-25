@@ -614,7 +614,7 @@
       const list = await metaValue(engine, 'rules');
       if (Array.isArray(list)) await setMeta(engine, 'rules', list.filter((rule) => ![rule.column, rule.column2].concat(rule.columns || []).some((c) => changed.includes(c))));
       const field = await metaValue(engine, 'field');
-      if (field && field.imports) await setMeta(engine, 'field', Object.assign({}, field, { imports: [] }));
+      if (field && (field.imports || field.changes)) await setMeta(engine, 'field', Object.assign({}, field, { imports: [], changes: Object.fromEntries(Object.entries(field.changes || {}).map(([k, v]) => [k, Object.assign({}, v, { device: '' })])) }));
     }
 
     /** A scratch database with the same functions for personal data as the datasets, for text that lives outside them. */

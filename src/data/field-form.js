@@ -149,9 +149,9 @@
       return { blob, name: `${safeName(form.title)}.formular.zip` };
     }
 
-    /** What a package of rows says about its form; the rules stay behind, the computer has its own. */
+    /** What a package of rows says about its form; the rules stay behind, the computer has its own, and so do the rows the form brought and its key. */
     function formSummary(form) {
-      return Object.assign({}, form, { rules: undefined, plans: undefined, checklist: form.checklist ? { modelId: form.checklist.modelId, name: form.checklist.name } : undefined, fields: form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })) });
+      return Object.assign({}, form, { rules: undefined, plans: undefined, prefilled: undefined, key: undefined, checklist: form.checklist ? { modelId: form.checklist.modelId, name: form.checklist.name } : undefined, fields: form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })) });
     }
 
     /**
@@ -178,6 +178,7 @@
       /** @type {Record<string, any>} */
       const files = {};
       const kept = [];
+      const seal = await sealOf(form.key);
       for (const row of rows) {
         const photos = [];
         for (const p of row.photos || []) {
@@ -187,10 +188,10 @@
           // Where and when a photo was taken stays on the phone, unless it is the row's place or time (mobile/field).
           photos.push(Object.assign({}, p, { at: undefined, taken: undefined, chosen: undefined }));
         }
-        kept.push(Object.assign({}, row, { photos, timeFrom: undefined, timeBefore: undefined }));
+        kept.push(Object.assign({}, row, { photos, timeFrom: undefined, timeBefore: undefined, was: seal && row.was ? await sealed(seal, form, row) : undefined }));
       }
       const sentAt = new Date().toISOString();
-      files[MANIFEST] = JSON.stringify({ kind: ROWS_KIND, version: 1, name: form.title, formId: form.id, datasetId: form.datasetId, datasetName: form.datasetName, device: options.device || '', sentAt, form: formSummary(form), rows: kept });
+      files[MANIFEST] = JSON.stringify({ kind: ROWS_KIND, version: 1, name: form.title, formId: form.id, datasetId: form.datasetId, datasetName: form.datasetName, device: options.device || '', sentAt, mark: seal ? await seal('mark') : undefined, form: formSummary(form), rows: kept });
       const blob = await zip.createZip(files, { level: 0 });
       const stamp = sentAt.slice(0, 16).replace(/[:T]/g, '-');
       const part = options.parts > 1 ? `-${options.part}` : '';
@@ -241,6 +242,28 @@
       return { columns, rows: rows.map((row) => columns.map((name) => cell(row, name))) };
     }
 
+    /** A value as it is compared: two that the table would store alike are the same text. @param {any} v @returns {string} */
+    function canon(v) {
+      if (v === null || v === undefined || v === '') return '';
+      if (typeof v === 'boolean') return v ? '1' : '0';
+      const s = String(v); return s.trim() && s.length <= 15 && Number.isFinite(Number(s)) ? String(Number(s)) : s;
+    }
+    /**
+     * Seals texts with the form's key, which the computer and the phone have and a package never holds: whoever opens a package cannot read, or
+     * guess, what a row said before. @param {any} key @returns {Promise<((text: string) => Promise<string>)|null>} null without a key, or on a page that has no WebCrypto
+     */
+    async function sealOf(key) {
+      if (!key || !globalThis.crypto || !crypto.subtle) return null;
+      const enc = new TextEncoder(); const own = await crypto.subtle.importKey('raw', enc.encode(String(key)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      return async (text) => Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', own, enc.encode(text))).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    /** What is sealed for a cell. @param {any} id the row's @param {string} column @param {any} v */
+    const cellText = (id, column, v) => JSON.stringify([String(id), column, canon(v)]);
+    /** A row's memory (`was`) as it travels: a seal for each cell and photo, and never the values, which may have been taken away since. */
+    const sealed = (seal, form, row) => Promise.all(row.was.map(async (/** @type {any} */ w) => {
+      const table = toTable({ form }, [Object.assign({}, w, { id: row.id })]); const at = table.columns.map((c, i) => [c, i]).filter(([c]) => ![ID_COLUMN, 'insamlad', 'insamlad_av', 'noggrannhet_m'].includes(String(c)));
+      return { stamp: w.stamp, sums: Object.fromEntries(await Promise.all(at.map(async ([c, i]) => [c, await seal(cellText(row.id, String(c), table.rows[0][Number(i)]))]))), photos: await Promise.all((w.photos || []).map((/** @type {any} */ p) => seal(cellText(row.id, '', p.name)))) };
+    }));
     /** At most this many sendings of a row are remembered beside what the form brought. */
     const WAS_MAX = 6;
     /** A sending of a row, told from every other: its revision and when it was kept. @param {{revision?: number, updatedAt?: string}} row @returns {string} '' for a row without its time */
@@ -253,6 +276,6 @@
       return list.filter((x) => !x.stamp).concat(list.filter((x) => x.stamp).slice(-WAS_MAX));
     }
 
-    return { stampOf, saidBy, remember, FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, PLACE_COLUMNS, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
+    return { canon, sealOf, cellText, stampOf, saidBy, remember, FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, PLACE_COLUMNS, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
   });
 })();
