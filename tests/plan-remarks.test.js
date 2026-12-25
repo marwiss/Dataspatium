@@ -169,7 +169,8 @@
     const card = () => D.require('tests/open-check').step(p.root, 'plan-remarks');
     const button = (label) => { const b = Array.from(root.querySelectorAll('dm-button')).find((x) => x.getAttribute('label') === label); if (!b) throw new Error('no button: ' + label); /** @type {HTMLElement} */ (b.querySelector('button')).click(); };
     const write = async (text) => { const note = /** @type {any} */ (await waitFor(() => root.querySelector('[data-field="anmarkning"]'), 5000, 'the words')); note.value = text; note.dispatchEvent(new Event('input', { bubbles: true })); button(t('common.save')); await waitFor(() => app.state.screen === 'field' && app.field.rows.some((r) => r.values.anmarkning === text), 5000, 'kept'); };
-    const send = async () => { const sending = app.field.toLocalApp(); await waitFor(() => document.querySelector('dialog[open] [data-review-issue]'), 5000, 'the review'); await p.press(last, 'the review'); await sending; assert.equal(await handoff.count('app'), 1, 'one file for the app'); };
+    // Nothing personal in the words and no photo: the review has nothing to ask about.
+    const send = async () => { await app.field.toLocalApp(); assert.ok(!document.querySelector('dialog[open]'), 'no question'); assert.equal(await handoff.count('app'), 1, 'one file for the app'); };
     try {
       for (const b of boxes) await handoff.clear(b);
       const model = await p.takeIn([file]); await p.mode('kontrollera');
