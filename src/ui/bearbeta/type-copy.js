@@ -4,8 +4,8 @@
  * Kopiera typen (P-498), from Redigera typ to Ny typ (ui/bearbeta/type-maker): the type chosen, as it stands in the form, becomes the
  * start of a new one with a name of its own. The steps are the core's own: define_type, and one set_properties per set of
  * buildingSMART's that the type carries (the core knows their measures by its templates). What no step can carry over (sets of the
- * file's own, other kinds of values, another program's layer roles, layers without a thickness, classes and the shape) is named, never
- * dropped without a word.
+ * file's own, other kinds of values, another program's layer roles, layers without a thickness, a PredefinedType the file's schema has
+ * deprecated, classes and the shape) is named, never dropped without a word.
  */
 (function () {
   'use strict';
@@ -18,13 +18,24 @@
       for (let n = 1; ; n++) { const out = t('model.typecopy.name', { name }) + (n > 1 ? ' ' + n : ''); if (!used.has(out.toLowerCase())) return out; }
     }
     /**
+     * Whether a schema has deprecated a type's PredefinedType, so that the model's check refuses a new one (the core's DEPRECATED_VALUES): a
+     * wall's STANDARD and POLYGONAL since IFC4, and ELEMENTEDWALL in IFC4 alone. @param {string} kind @param {string} value @param {string} schema the file's
+     */
+    const deprecated = (kind, value, schema) => kind === 'wall' && !/^IFC2X3/i.test(schema || '') && (value === 'STANDARD' || value === 'POLYGONAL' || (value === 'ELEMENTEDWALL' && !/^IFC4X3/i.test(schema || '')));
+    /**
+     * The PredefinedType a new type like one that has it can have (G831): none for a deprecated one, and none for USERDEFINED, which needs a
+     * name of its own. @param {string} kind @param {string|null} value @param {string} schema
+     */
+    const takenKind = (kind, value, schema) => (!value || value === 'USERDEFINED' || deprecated(kind, value, schema) ? '' : value);
+    /**
      * A type read (type-maker's layeredTypes) and its form as the start of Ny typ. @param {any} x @param {{name: string, predefined: string, layers: any[], profile: any}} edit
-     * @param {string[]} taken the names of the types there are
+     * @param {string[]} taken the names of the types there are @param {string} [schema] the file's; without one a deprecated PredefinedType is left out
      * @returns {{form: any, copied: {from: string, sets: Array<{pset: string, properties: Array<{name: string, value: any}>}>, left: string[]}}} form: type-maker's fields
      */
-    function start(x, edit, taken) {
-      const left = [];
-      const form = /** @type {any} */ ({ kind: x.kind, name: nameOf(edit.name || x.name || '', taken), predefined: edit.predefined || '' });
+    function start(x, edit, taken, schema = '') {
+      const left = []; const predefined = takenKind(x.kind, edit.predefined, schema);
+      if (edit.predefined && !predefined) left.push(t('model.typecopy.left.kind', { kind: edit.predefined }));
+      const form = /** @type {any} */ ({ kind: x.kind, name: nameOf(edit.name || x.name || '', taken), predefined });
       if (x.profile) {
         Object.assign(form, edit.profile.sizes, { profile: x.profile.kind, material: edit.profile.material || '', category: edit.profile.category || '', section: edit.profile.section || '' });
       } else {
@@ -50,6 +61,6 @@
         copied.sets.length ? line('model.typecopy.sets', { sets: copied.sets.map((x) => `${x.pset} (${i18n.formatNumber(x.properties.length)})`).join(', ') }) : null,
         copied.left.length ? line('model.typecopy.left', { left: copied.left.join('; ') }) : null, line('model.typecopy.never', {}));
     }
-    return { nameOf, start, note };
+    return { nameOf, deprecated, takenKind, start, note };
   });
 })();

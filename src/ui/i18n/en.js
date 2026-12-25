@@ -21906,6 +21906,7 @@
     'model.typecopy.left': 'Does not follow: {left}',
     'model.typecopy.left.roles': 'the layers\' own roles ({roles})',
     'model.typecopy.left.thin': 'layers without a thickness',
+    'model.typecopy.left.kind': 'the kind {kind}, which the new type cannot have',
     'model.typecopy.never': 'The type\'s classification and its own shape are not copied.',
     'model.typemaker.x.footing': 'Width (m)',
     'model.typemaker.y.footing': 'Depth (m)',

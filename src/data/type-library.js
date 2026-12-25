@@ -189,6 +189,8 @@
       const kept = cache.get(String(id));
       return { types, shape: (kept && kept.shape) || { schema: '', maxId: 0, metres: 1, context: null } };
     }
+    /** The schema of a file whose types are read (typesOf); '' before, and for a library of the server's. @param {string} id @returns {string} */
+    const schemaOf = (id) => { const kept = cache.get(String(id)); return (kept && kept.shape && kept.shape.schema) || ''; };
     /**
      * A library's file: a model of the workspace's original, or a library of the server's latest version (fetched once a session).
      * @param {string} id @returns {Promise<Uint8Array|null>}
@@ -283,6 +285,6 @@
       return out;
     }
 
-    return { previewOf, libraries, models, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf, learn };
+    return { previewOf, libraries, models, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, schemaOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf, learn };
   });
 })();

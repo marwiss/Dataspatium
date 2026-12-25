@@ -5594,7 +5594,7 @@
         }
         const made = D.require('ui/bearbeta/structure-new');
         // A port cannot be marked (it is no element), so a connection chooses the other port from the model's (Struktur's reading).
-        structureNew = made.create({ choice, row: node, storeys: (node.children || []).filter((c) => c.c === 'IfcBuildingStorey'), add: addDrawn,
+        structureNew = made.create({ choice, row: node, storeys: (node.children || []).filter((c) => c.c === 'IfcBuildingStorey'), add: addDrawn, standOf: async (/** @type {any} */ row) => D.require('data/shape-edit').standOf(await shapeRead(row.id), opsToCome()),
           schema: read.schema || facts().schema || null, marked, ports: () => made.portsOf(read),
           onDone: () => { closeStructureNew(); renderInspector(); }, onClose: () => { closeStructureNew(); dropSession(); renderInspector(); } });
         formAsked = true; renderInspector();

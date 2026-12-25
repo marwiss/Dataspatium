@@ -236,8 +236,13 @@
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
     let looking = false;
     function follow() {
-      if (looking || !document.querySelector('.dm-shell') || typeof MutationObserver !== 'function') return; looking = true; let waits = 0;
-      const look = () => { if (!waits) waits = window.setTimeout(() => { waits = 0; if (container && container.childElementCount) offButtons(); else stop(); }, 100); };
+      if (looking || !document.querySelector('.dm-shell') || typeof MutationObserver !== 'function') return; looking = true; let waits = 0; let again = false;
+      // Off what was drawn or scrolled there in the next frame, so that a press at once does not go to the message (P-2617); then at most ten times a second.
+      const look = () => {
+        if (waits) { again = true; return; } again = false;
+        waits = window.setTimeout(() => { waits = 0; if (again) look(); }, 100);
+        requestAnimationFrame(() => { if (container && container.childElementCount) offButtons(); else stop(); });
+      };
       const seen = new MutationObserver(look); const stop = () => { looking = false; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
       seen.observe(/** @type {Element} */ (document.querySelector('.dm-shell')), { childList: true, subtree: true }); addEventListener('scroll', look, true); addEventListener('resize', look);
     }
