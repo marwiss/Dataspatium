@@ -16,7 +16,8 @@
  * `repeat` until a condition holds, both within `max_rounds` and `max_seconds`
  * and answering `rounds` and `reason`; `stop` ends the flow; `ask` asks the person through the asker the shell gives (F34 a), and a
  * flow that asks never runs at start. A flow a command made (`asks`) asks the person before each step that changes something, sends or
- * runs code, whoever runs it, and so does any flow that somebody other than the person starts (P-2807). Cancelling is checked before every step and after every round, and a
+ * runs code, whoever runs it. One of the person's own that somebody else starts is approved as a whole, every step in words, and asks
+ * only before what goes out of the app and what could not be told beforehand (P-2807, F821 a). Cancelling is checked before every step and after every round, and a
  * pause ends at once.
  */
 (function () {
@@ -451,10 +452,11 @@
       /**
        * Runs a flow's steps in order. It stops at the first error unless the flow says to go on.
        * @param {any} flow a stored flow
-       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean, asks?: boolean, approve?: (cmd: any, args: any) => Promise<boolean>}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
+       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean, asks?: boolean|'unseen', approve?: (cmd: any, args: any) => Promise<boolean>}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
        *   unattended (a run at start): no step asks for anything, so charts and code get only the consents already kept;
        *   ai: an AI started it, so no step approves or signs in a model (data/commands)
-       *   asks: every step that changes something, sends or runs code asks `approve` (the app's dialog when there is none) when it runs, as a flow made by a command always does
+       *   asks: every step that changes something, sends or runs code asks `approve` (the app's dialog when there is none) when it runs, as a flow made by a command always does;
+       *   'unseen' for a run approved as a whole: only the steps that send something, and those whose arguments an earlier step fills in
        * @returns {Promise<{flowId: string, name: string, ok: boolean, aborted: boolean, startedAt: string, endedAt: string, steps: any[], files: string[]}>}
        */
       async function run(flow, options = {}) {
@@ -464,7 +466,7 @@
         const working = JSON.parse(JSON.stringify(flow));
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
-        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null };
+        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai || !!working.ai, approve: options.asks || working.asks ? asking(options) : null, every: options.asks === true || !!working.asks };
         notify('start', current());
         try {
           await runSteps(working.steps, frame, '');
@@ -550,8 +552,9 @@
               logLine(frame, { type: 'stop', path: at, ok: true, ms: 0, message });
               throw { halt: 'stop', message };
             }
-            if (frame.approve && step.type !== 'command') await approveStep(step, frame.approve);
-            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai, approve: frame.approve });
+            const approve = frame.approve && (frame.every || D.require('data/step-words').asksAlone(step)) ? frame.approve : null;
+            if (approve && step.type !== 'command') await approveStep(step, approve);
+            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai, approve });
             for (const f of out.files || []) { frame.made.push(f); frame.result.files.push(f.name); }
             if (step.id) frame.scope[step.id] = out.value !== undefined ? out.value : { message: out.message || '', files: (out.files || []).map((f) => f.name) };
             logLine(frame, { type: step.type, name: nameOf(step), path: at, ok: true, ms: ms(), message: out.message || '' });
