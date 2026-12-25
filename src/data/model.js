@@ -18,6 +18,10 @@
     const PROPERTY_FIELDS = ['id', 'uppsattning', 'namn', 'varde', 'tal', 'enhet', 'kalla'];
     const QUANTITY_FIELDS = ['id', 'uppsattning', 'namn', 'varde', 'slag', 'enhet'];
     const ENTITY_FIELDS = ['id', 'typ', 'attribut'];
+    /** `del_av_typ`: the type an entity is a part of, so that a question can leave out what stands nowhere in the building (P-2637). */
+    const ENTITY_TABLE = ['id integer primary key', 'typ text', 'attribut text', 'del_av_typ integer'];
+    /** @param {Array<[number, number]>} list @returns {string[]} the statements that mark them */
+    const typePartMarks = (list) => { const by = new Map(); for (const [id, type] of list) by.set(type, (by.get(type) || []).concat(Number(id))); return Array.from(by, ([type, ids]) => `update _entities set del_av_typ = ${Number(type)} where id in (${ids.join(',')})`); };
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 
     const isModel = (meta) => !!meta && meta.kind === 'model';
@@ -68,9 +72,11 @@
         const e = handle.engine;
         await e.run('create table _properties (id integer, uppsattning text, namn text, varde text, tal real, enhet text, kalla text)');
         await e.run('create table _quantities (id integer, uppsattning text, namn text, varde real, slag text, enhet text)');
-        await e.run('create table _entities (id integer primary key, typ text, attribut text)');
+        await e.run(`create table _entities (${ENTITY_TABLE.join(', ')})`);
         await ifcNames.mark(e);
+        let inTypes = /** @type {Array<[number, number]>} */ ([]);
         const summary = await step.tables(input.bytes, {
+          onTypeParts: (list) => { inTypes = list; },
           onProgress: input.onProgress,
           onRows: async (table, rows) => {
             if (table === 'elements') await datasets.appendImportRows(handle, rows);
@@ -79,6 +85,7 @@
             else await e.insertRows('_entities', ENTITY_FIELDS, rows);
           },
         });
+        if (inTypes.length) await e.execMany(typePartMarks(inTypes));
         if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
         await modelWhole.checkTables(e, summary);
         await e.run('create index _properties_id on _properties (id)');
@@ -133,10 +140,10 @@
       const e = ctx.engine;
       let before = 0; let converted = null;
       try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
-      const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS });
-      let summary;
+      const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS }, { _entities: ENTITY_TABLE });
+      let summary; let inTypes = /** @type {Array<[number, number]>} */ ([]);
       try {
-        summary = await step.tables(bytes, { onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows) });
+        summary = await step.tables(bytes, { onTypeParts: (list) => { inTypes = list; }, onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows) });
         if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
         // What did not come whole is refused, before it takes the old model's place.
         await modelWhole.checkTables(e, summary, next.name);
@@ -147,7 +154,7 @@
       if (converted) summary.converted = converted;
       await next.swap([`delete from ${files.TABLE} where kind = 'original'`,
         { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] },
-        { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }]);
+        { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }, ...typePartMarks(inTypes)]);
       if (ctx.datasetId) {
         files.clearUrls(ctx.datasetId);
         // The open handle's record is what gets saved and listed: keep its facts current too.

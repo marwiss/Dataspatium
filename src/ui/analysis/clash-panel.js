@@ -363,6 +363,8 @@
           + (r.own ? ' ' + t('clash.own', { n: fmt(r.own) }) : '')
           + (r.joined ? ' ' + t('clash.joined', { n: fmt(r.joined) }) : '')
           + (r.inWhole ? ' ' + t('clash.inwhole', { n: fmt(r.inWhole) }) : '')
+          + (r.inner ? ' ' + t('clash.inner', { n: fmt(r.inner) }) : '')
+          + (r.folded ? ' ' + t('clash.folded', { n: fmt(r.folded) }) : '')
           + (r.widened ? ' ' + t('clash.widened', { n: fmt(r.widened) }) + (r.layered ? ' ' + t('clash.layered', { n: fmt(r.layered) }) : '') : '')
           + (touching() ? '' : shownRows.length !== n || view.status === 'resolved' ? ' ' + t('clash.shown', { n: fmt(shownRows.length) }) : '')
           + (shownRows.length ? ' ' + t('clash.severity.counts', { critical: fmt(severity.critical), major: fmt(severity.major), minor: fmt(severity.minor) }) : '')
@@ -489,13 +491,14 @@
         const resolved = view.status === 'resolved';
         const approved = group.rows.filter((x) => c.work.approved.has(x.key)).length; const all = approved === total;
         const alone = view.group === group.id;
-        const by = byWhom(group.rows); const changed = resolved ? [] : group.rows.map((x) => c.work.changed.get(x.key)).filter(Boolean);
+        const by = byWhom(group.rows); const changed = resolved ? [] : group.rows.map((x) => c.work.changed.get(x.key)).filter(Boolean).sort((x, y) => (x.parts || 0) - (y.parts || 0)); const given = resolved ? 0 : group.rows.filter((x) => (c.work.approved.get(x.key) || {}).parts).length;
         replace(parts.group, h('div', { class: 'dm-clash-group', role: 'group', 'data-item': group.id, 'aria-label': t('clash.group.title', { name: words.rowWords(group.head) }) },
           h('div', { class: 'dm-row-wrap' },
             h('strong', { text: words.rowWords(group.head) }), h('span', { class: 'dm-help', text: [fileName(group.head), t('clash.group.n', { n: fmt(total) })].filter(Boolean).join(' · ') }),
             resolved ? null : h('dm-badge', { kind: all ? 'ok' : 'warn', 'data-clash-group-status': all ? 'approved' : approved ? 'partly' : 'open', text: all ? t('clash.group.approved') : approved ? t('clash.group.partly', { n: fmt(approved), of: fmt(total) }) : t('clash.group.open') })),
           by ? h('p', { class: 'dm-help dm-small', 'data-clash-group-by': '', text: by }) : null,
-          changed.length ? h('p', { class: 'dm-help dm-small', 'data-clash-group-changed': String(changed.length), text: `${t('approve.changed.n', { n: changed.length })} ${findings.saidOf(changed[0])}` }) : null,
+          changed.length ? h('p', { class: 'dm-help dm-small', 'data-clash-group-changed': String(changed.length), text: `${t(changed[0].parts ? 'clash.earlier.other' : 'approve.changed.n', { n: changed.length })} ${findings.saidOf(changed[0])}` }) : null,
+          given ? h('p', { class: 'dm-help dm-small', 'data-clash-group-earlier': String(given), text: t('clash.earlier.stands', { n: given }) }) : null,
           h('div', { class: 'dm-row-end dm-clash-part' },
             ui.button({ label: t('clash.group.only'), icon: 'eye', size: 'sm', variant: 'ghost', title: t('clash.group.only.hint'), pressed: String(alone), 'data-clash-group-only': '', onClick: () => { view.group = alone ? '' : group.id; sync(); } }),
             resolved ? null : ui.button({ label: t(all ? 'clash.group.unapprove' : 'clash.group.approve'), icon: all ? 'x' : 'circle-check', size: 'sm', title: t(all ? 'clash.group.unapprove.hint' : 'clash.group.approve.hint'), 'data-clash-group-approve': '', onClick: () => approve(ds, group, !all) }),
@@ -544,7 +547,7 @@
       }
       /** An element's id in the 3D view: its federated id, or its own in a report from the server; null for one that is gone. */
       const idIn3d = (x, ds) => (x.fid !== undefined ? x.fid : x.datasetId === ds.id ? x.id : null);
-      const idsIn3d = (list, ds) => Array.from(new Set(list.flatMap((x) => [idIn3d(x, ds)].concat(x.parts && idIn3d(x, ds) !== null ? x.parts : [])).filter((id) => id !== null)));
+      const idsIn3d = (list, ds) => Array.from(new Set(list.flatMap((x) => [idIn3d(x, ds)].concat(idIn3d(x, ds) === null ? [] : x.fids || [])).filter((id) => id !== null)));
       /** The clashes listed alone in the 3D view, the rest faint; the group or the clash chosen in the colours of its BCF view. */
       function showThree() {
         if (!handle || !parts) return;

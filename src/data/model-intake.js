@@ -48,8 +48,8 @@
      */
     async function upgrade(bytes, name, schema = 'IFC4', signal) {
       sizes.python(bytes.byteLength);
-      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema, { signal }));
-      if (res.info) cost.learn(Number(res.info.instances) || 0, Number(res.info.ms) || 0);
+      const from = schemaOf(bytes); const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema, { signal }));
+      if (res.info) cost.learn(Number(res.info.instances) || 0, Number(res.info.ms) || 0, from);
       return { bytes: res.bytes, info: res.info || {} };
     }
 

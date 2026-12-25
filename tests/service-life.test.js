@@ -21,10 +21,27 @@
     const groups = [g('A', 20, 3), g('B', null, 2), g('C', null, 1)]; const c = { start: 2000, period: 50, lives: { A: 40, B: 20 } };
     assert.deepEqual(s.byYear(groups, c).map((y) => [y.year, y.groups.map((x) => x.key), y.n]), [[2020, ['B'], 2], [2040, ['A', 'B'], 5]], 'the person\'s own goes before the model\'s; one without a life is not counted');
     assert.deepEqual(s.tableOf(groups, c).rows.map((r) => [r[0], r[1], r[3]]), [[2040, 'A', 40], [2020, 'B', 20], [2040, 'B', 20], [null, 'C', null]], 'a row for each year, and one for what has none');
+    // P-2716: a wall 1 of the boards 2 and 3, and a door 4 of a leaf 5 and a handle 6; the wall is priced, the boards are not.
+    const own = (/** @type {string} */ key, /** @type {number} */ life, /** @type {number[]} */ ids, /** @type {any} */ covers, /** @type {any} */ price) => Object.assign(g(key, life, ids.length), { ids, area: 10 }, covers ? { covers: new Map(covers) } : {}, price ? { costs: new Map(price), cost: 900 } : { cost: null });
+    const wholes = [own('Wall', 40, [1], [[1, [2, 3]]], [[1, 900]]), own('Board', 20, [2, 3]), own('Door', 40, [4], [[4, [5, 6]]]), own('Handle', 10, [6])]; const w = { start: 2000, period: 50, lives: {} }; const years = s.byYear(wholes, w);
+    assert.deepEqual(years.map((y) => [y.year, y.n, y.left, y.groups.filter((x) => x.n).map((x) => x.key).join('+')]), [[2010, 1, 0, 'Handle'], [2020, 3, 0, 'Board+Handle'], [2030, 1, 0, 'Handle'], [2040, 3, 2, 'Board+Door']], 'the wall in its boards, the handle in its door, and each on its own in other years');
+    assert.deepEqual([s.costOf(years[1].groups), s.costOf(years[3].groups)], [null, 900], 'the wall\'s price is not lost with it');
+    const rows = s.tableOf(wholes, w, 'SEK').rows.filter((r) => r[0] === 2040); assert.deepEqual(rows.map((r) => [r[1], r[5], r[7], r[9]]), [['Wall', 0, null, null], ['Board', 2, 10, 900], ['Door', 1, 10, null], ['Handle', 0, null, null]], 'the table saved adds up to the same');
     const told = Object.assign({ sources: { A: ' EPD-1 ', C: 'inget' } }, c); assert.deepEqual([s.given(groups, told).map((x) => [x.name, x.life, x.source]), s.sourceOf(groups[2], told)], [[['A', 40, 'EPD-1'], ['B', 20, '']], ''], 'a source belongs to a life the person has given (P-1420)');
     assert.deepEqual(s.tableOf(groups, told).rows.map((r) => r[4]), [D.t('service.from.source', { source: 'EPD-1' }), D.t('service.from.given'), D.t('service.from.given'), null]);
     return 'ok';
   });
+
+  test('service life: a door and its parts out of a model are counted once in a year they are replaced together (P-2716)', async (assert) => {
+    const s = await load(); const datasets = D.require('data/datasets'); const parts = await D.ensure(['analysera'], () => D.require('tests/fixtures/object-parts'));
+    const ds = await D.require('io/import').run(new File([parts.more()], 'delar.ifc'), { format: 'model' }, null, 'Delar');
+    try {
+      const groups = await s.read(ds.id); const door = groups.find((g) => g.typ === 'IfcDoor'); const node = groups.find((g) => g.typ === 'IfcElementAssembly' && g.covers); assert.ok(door.covers && door.covers.get(door.ids[0]).length === 3 && node, 'the door is told by its three parts');
+      const own = groups.filter((g) => ['IfcDoor', 'IfcDiscreteAccessory'].includes(g.typ)); const lives = Object.fromEntries(own.map((g) => [g.key, g.typ === 'IfcDoor' ? 20 : 10])); const c = { start: 2000, period: 25, lives };
+      assert.deepEqual(s.byYear(groups, c).map((y) => [y.year, y.n, y.left]), [[2010, 1, 0], [2020, 1, 1]], 'the handle, then the door with its handle');
+    } finally { await datasets.remove(ds.id, { quiet: true }); }
+    return 'ok';
+  }, 120000);
 
   test('service life: the tool in Analysera reads the model\'s lives, counts those entered and makes steps of them', async (assert) => {
     const s = await load(); const datasets = D.require('data/datasets'); const idb = D.require('platform/storage/idb'); const made = []; const root = document.createElement('div');

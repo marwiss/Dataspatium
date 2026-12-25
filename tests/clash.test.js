@@ -396,7 +396,7 @@
     const part = (key, cls, kind, at, size) => (ids[key] = m.add(`${cls}('${m.G()}',$,'${key}',$,$,#${m.place(...at)},#${m.box(...size)},$,.${kind}.)`));
     part('Ror', 'IFCPIPESEGMENT', 'RIGIDSEGMENT', [0, 0, 0], [0.1, 0.1, 3]); part('Isolering', 'IFCCOVERING', 'INSULATION', [0, 0, 0], [0.3, 0.3, 3]);
     part('Kanal', 'IFCDUCTSEGMENT', 'RIGIDSEGMENT', [3, 0, 0], [0.2, 0.2, 3]); part('Lamell', 'IFCCOVERING', 'INSULATION', [3, 0, 0], [0.4, 0.4, 3]);
-    // Another pipe through the first one's insulation, and a wall with a cladding of its own that lies in it.
+    // Another pipe through the first one's insulation, and a wall with a cladding of its own that lies in it: the two belong together.
     part('Grannror', 'IFCPIPESEGMENT', 'RIGIDSEGMENT', [0.12, 0, 0], [0.1, 0.1, 3]); part('Vagg', 'IFCWALL', 'SOLIDWALL', [8, 0, 0], [3, 0.2, 3]); part('Skiva', 'IFCCOVERING', 'CLADDING', [8, 0.08, 0], [3, 0.1, 3]);
     m.aggregate(ids.Ror, [ids.Isolering]);
     for (const [host, covering] of [['Kanal', 'Lamell'], ['Vagg', 'Skiva']]) m.add(`IFCRELCOVERSBLDGELEMENTS('${m.G()}',$,$,$,#${ids[host]},(#${ids[covering]}))`);
@@ -406,7 +406,7 @@
     assert.deepEqual(Array.from(covers, ([id, host]) => [id, host.id]).sort((a, b) => a[0] - b[0]), [[ids.Isolering, ids.Ror], [ids.Lamell, ids.Kanal]], 'both ways of saying it, and not the wall\'s');
     const got = await clash.run({ a: { datasetId: ds.id }, b: { datasetId: ds.id }, mode: 'intersection', tolerance: 0.002 });
     const pairs = got.clashes.map((c) => [c.a.namn, c.b.namn].sort().join('+')).sort();
-    assert.deepEqual(pairs, ['Grannror+Isolering', 'Skiva+Vagg'], JSON.stringify(pairs)); assert.equal(got.own, 2);
+    assert.deepEqual(pairs, ['Grannror+Isolering'], JSON.stringify(pairs)); assert.equal(got.own, 3, 'the wall and its own cladding too, as on the server');
     const sorted = D.require('analysis/clash-triage').triage(got); const at = got.clashes.findIndex((c) => c.a.namn === 'Isolering' || c.b.namn === 'Isolering');
     assert.deepEqual([sorted[at].a, sorted[at].b], ['plu', 'plu'], 'installations, not architecture');
     assert.equal(D.require('analysis/clash-matrix').checkOf(got.clashes[at]).id, 'pipes-pipes');
