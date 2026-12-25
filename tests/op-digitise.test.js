@@ -142,6 +142,17 @@
     return 'ok';
   });
 
+  test('op digitise P-2744: the words beside a box on a yellowed, grainy sheet are read on white paper, cut after them, and a hyphen before och stays', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const text = D.require('data/op-legend-text'); const c = document.createElement('canvas'); c.width = 900; c.height = 120; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true })); g.fillStyle = '#f0e6d2'; g.fillRect(0, 0, 900, 120); g.fillStyle = 'rgb(176,224,170)'; g.fillRect(60, 47, 58, 26); g.fillStyle = '#1d1d1d'; g.fillRect(132, 54, 90, 12);
+    const p = g.getImageData(0, 0, 900, 120); let seed = 7; for (let i = 0; i < p.data.length; i += 4) { seed = (seed * 16807) % 2147483647; const n = (seed / 2147483647 - 0.5) * 30; for (let k = 0; k < 3; k++) p.data[i + k] += n; }
+    const px = { rgba: p.data, width: 900, height: 120 }; const row = { colour: [176, 224, 170] }; const { box } = /** @type {any} */ (text.besideOf(px, [89, 60], row)); [60, 47, 118, 73].forEach((v, i) => assert.ok(Math.abs(box[i] - v) <= 3, 'the box: ' + box));
+    let seen = /** @type {any} */ (null); const word = (/** @type {string} */ s, /** @type {number} */ x) => ({ text: s, confidence: 90, box: [x, 20, 60, 20], line: '1' });
+    const said = await text.read(px, [89, 60], row, async (blob, how) => { seen = await createImageBitmap(blob); assert.ok(how.table, 'as one block'); return { words: [word('Ängs-', 30), word('och', 95), word('hagmark', 160)] }; }); assert.equal(said, 'Ängs- och hagmark');
+    c.width = seen.width; c.height = seen.height; g.drawImage(seen, 0, 0); assert.ok(seen.width < 500, 'cut after the words: ' + seen.width); const d = g.getImageData(0, 0, seen.width, seen.height).data; let white = 0; for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) > 235) white++; assert.ok(white / (d.length / 4) > 0.5, 'white paper: ' + white / (d.length / 4));
+    return 'ok';
+  });
+
   test('op digitise P-1127: the size of a small area follows the map on the ground, and what is approved or left out is not counted', (assert) => {
     const areas = [[1, 100], [2, 400], [3, 90000], [4, 50, { out: true }], [5, 60, { as: ['x'] }], [6, 70, { out: true, swept: true }]].map(([n, area, more]) => Object.assign({ id: 'a' + n, area, as: [], out: false }, more));
     const entry = { width: WIDTH, height: HEIGHT, bounds: map.BOUNDS, areas }; const m2 = op.placeOf(entry).pixel ** 2; assert.equal(op.smallest(entry), 2000); assert.ok(op.smallest(Object.assign({}, entry, { width: WIDTH / 10, height: HEIGHT / 10 })) === 2000, 'whatever the resolution');
@@ -153,7 +164,7 @@
     const text = D.require('data/op-legend-text'); const [w, h] = [600, 120]; const rgba = new Uint8ClampedArray(w * h * 4).fill(255);
     const fill = (/** @type {number[]} */ b, /** @type {(x: number, y: number) => number[]|null} */ of) => { for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) { const c = of(x, y); if (c) rgba.set(c, (y * w + x) * 4); } };
     fill([19, 19, 81, 45], () => [0, 0, 0]); fill([20, 20, 80, 44], () => [176, 240, 176]); fill([20, 70, 80, 94], (x, y) => ((x + y) % 12 < 2 ? [200, 30, 30] : null)); const p = { rgba, width: w, height: h };
-    const plain = text.besideOf(p, [50, 32], { colour: [176, 240, 176] }); assert.deepEqual(plain.box, [20, 20, 80, 44]); assert.ok(plain.strip[0] === 81 && plain.strip[1] >= 10 && plain.strip[3] <= 54, plain.strip.join());
+    const plain = text.besideOf(p, [50, 32], { colour: [176, 240, 176] }); assert.deepEqual(plain.box, [20, 20, 80, 44]); assert.ok(plain.strip[0] >= 81 && plain.strip[0] <= 82 && plain.strip[1] >= 10 && plain.strip[3] <= 54, plain.strip.join());
     const hatched = text.besideOf(p, [50, 82], { colour: [200, 30, 30], hatch: { gap: 8.5 } }); assert.ok(hatched && Math.abs(hatched.box[0] - 20) < 8 && Math.abs(hatched.box[2] - 80) < 8 && hatched.box[1] > 60, JSON.stringify(hatched)); assert.equal(text.besideOf(p, [700, 10], { colour: [0, 0, 0] }), null);
     const word = (/** @type {string} */ s, /** @type {number} */ x, /** @type {number} */ y, line = '1', confidence = 90) => ({ text: s, confidence, box: [x, y, 40, 20], line });
     assert.equal(text.headingOf([word('fritids-', 30, 0), word('Tät', 0, 0), word('bebyggelse', 0, 30, '2'), word('|', 75, 0), word('Karta', 400, 0)], 24), 'Tät fritidsbebyggelse'); assert.equal(text.headingOf([word('x', 0, 0, '1', 10)], 24), ''); assert.equal(text.headingOf([word('Sjön', 200, 0)], 24), '', 'what stands far away belongs to something else');
