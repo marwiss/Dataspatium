@@ -4,29 +4,33 @@
  * Importer for BCF files (.bcf, .bcfzip; BCF-XML 3.0 and 2.1, also from other programs): the topics become a table in the shape the
  * OpenCDE source gives, so that everything that knows issues (the facet, the starters, the charts) applies. Comments and viewpoint
  * components become tables of their own beside it, when there are any. The file itself is kept with the topics as their original, so
- * that the viewpoints, snapshots and documents stay with the data.
+ * that the viewpoints, snapshots and documents stay with the data. A file whose topics are here already can be taken into the dataset
+ * that has them (data/bcf-merge): the person is asked, in the running app.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/bcf', ['data/bcf-xml', 'data/datasets', 'api/families/opencde', 'data/dataset-files'], (bcfXml, datasets, opencde, datasetFiles) => {
+  D.define('io/importers/bcf', ['data/bcf-xml', 'data/datasets', 'api/families/opencde', 'data/dataset-files', 'data/bcf-merge'], (bcfXml, datasets, opencde, datasetFiles, merge) => {
     const EXT = /\.(bcf|bcfzip)$/i;
     function detect(file) { return EXT.test(file.name || ''); }
     const baseName = (name) => String(name || 'bcf').replace(/\.[^.]+$/, '');
 
     /**
      * @param {File} file @param {any} [options] @param {string} [name] @param {Function} [progress]
-     * @returns {Promise<any>} the topics dataset; comments and components are created beside it
+     * @returns {Promise<any>} the topics dataset, which may be one that was here (`options.arrival`: asks instead of the dialog); comments and components are created beside it
      */
     async function importFile(file, options = {}, name, progress) {
       if (progress) progress({ step: 'read', file: file.name });
       const bytes = new Uint8Array(await file.arrayBuffer());
       const read = await bcfXml.read(bytes);
       if (!read.topics.length) throw new Error(D.t('bcf.err.empty'));
+      // Asked only where a person can answer: a run of a flow or of a module makes a dataset, as ever.
+      const arrival = options.arrival || (D.shell && D.shell.root && D.shell.root.isConnected ? (found, r) => D.require('ui/share/bcf-arrival').ask(found, r) : null);
+      if (arrival) { const found = await merge.find(read); const into = found.length ? await arrival(found, read) : null; if (into) return into; }
       const title = name || baseName(file.name);
       // The pictures the file holds (snapshots, and documents that are pictures), which the review before sharing asks about.
       const pictures = read.snapshots.length + read.documents.filter((d) => /\.(jpe?g|png|webp|gif|heic)$/i.test(d.filename || '')).length;
-      const source = { kind: 'file', fileName: file.name, size: file.size, format: 'bcf', bcf: { version: read.version, project: read.project, pictures } };
+      const source = { kind: 'file', fileName: file.name, size: file.size, format: 'bcf', bcf: { version: read.version, project: read.project, pictures, set: bcfXml.newGuid() } };
       const t = D.t;
       const topics = opencde.tables.topics(read.topics);
       const columns = (tb) => tb.columns.map((c) => ({ name: c, type: 'text' }));
@@ -37,15 +41,13 @@
         await datasetFiles.put(handle, [{ name: file.name || 'arenden.bcfzip', kind: 'original', type: 'application/zip', bytes }]);
         main = await datasets.finishImport(handle);
       } catch (err) { datasets.abortImport(handle); throw err; }
-      const made = [main];
       if (read.comments.length) {
         const byGuid = new Map(read.topics.map((tp) => [tp.guid, tp.title]));
         const tb = opencde.tables.comments(read.comments.map((c) => Object.assign({ topic: byGuid.get(c.topic_guid) || '' }, c)));
-        made.push(await datasets.create({ name: `${title}: ${t('opencde.kind.comments')}`, columns: columns(tb), rows: tb.rows, source }));
+        await merge.createBeside(main, 'comments', tb);
       }
       if (read.components.length) {
-        const tb = opencde.tables.components(read.components);
-        made.push(await datasets.create({ name: `${title}: ${t('opencde.kind.components')}`, columns: columns(tb), rows: tb.rows, source }));
+        await merge.createBeside(main, 'components', opencde.tables.components(read.components));
       }
       return main;
     }

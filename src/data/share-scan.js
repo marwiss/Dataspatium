@@ -12,7 +12,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/share-scan', ['data/datasets', 'data/rules', 'data/exif', 'data/kinds', 'data/file-marks', 'data/word-files'], (datasets, rules, exif, kinds, fileMarks, wordFiles) => {
+  D.define('data/share-scan', ['data/datasets', 'data/rules', 'data/exif', 'data/kinds', 'data/file-marks', 'data/word-files', 'data/personal-texts'], (datasets, rules, exif, kinds, fileMarks, wordFiles, personal) => {
+    const { withoutNames, scratchEngine, maskText, personalTexts, numberedNames } = personal;
     const PHONE_NAME = /telefon|mobil(?!itet)|phone|puhelin|s[ií]mi|^tlf$|\btel\b|^gsm$|farsimi|handy/i;
     /** Columns that by their name hold who someone is: observers in species data, authors, who made, changed and has an issue (BCF), first and last names. */
     const PERSON_NAME = /^(recordedby|reportedby|observer|observerade|observatoer|observator|rapportor|reporter|inventerare|insamlare|fotograf|photographer|author|creationauthor|modifiedauthor|assignedto|assignee|forfattare|personnamn|firstname|lastname|fornamn|efternamn|fullname|etunimi|sukunimi|fornavn|etternavn|efternavn|godkandav)$/;
@@ -51,11 +52,6 @@
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     const number = (res) => (res[0] && res[0].values[0] ? Number(res[0].values[0][0]) || 0 : 0);
 
-    /** A text without the given names, each only where it stands as a word of its own. @param {string} text @param {string[]} names @param {string} instead @returns {string} */
-    function withoutNames(text, names, instead) {
-      return names.map((x) => String(x).trim()).filter(Boolean).sort((a, b) => b.length - a.length)
-        .reduce((s, name) => s.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), () => instead), text);
-    }
     async function tablesIn(engine) {
       const r = await engine.exec("select name from sqlite_master where type = 'table'");
       return r[0] ? r[0].values.map((row) => String(row[0])) : [];
@@ -617,21 +613,6 @@
       if (field && field.imports) await setMeta(engine, 'field', Object.assign({}, field, { imports: [] }));
     }
 
-    /** A scratch database with the same functions for personal data as the datasets, for text that lives outside them. */
-    let scratch = null;
-    function scratchEngine() {
-      if (!scratch) {
-        scratch = (async () => { const e = new (D.require('engines/sqlite').SqliteEngine)(); await e.start(); await e.open(null); return e; })();
-        scratch.catch(() => { scratch = null; });
-      }
-      return scratch;
-    }
-    /** Personal data in a text masked as [***], on a given engine or the scratch one. */
-    async function maskText(text, engine) {
-      const e = engine || await scratchEngine();
-      const r = await e.exec('select dm_mask_personal(?)', [String(text)]);
-      return r[0] && r[0].values[0] ? String(r[0].values[0][0]) : String(text);
-    }
     /** A dataset's name as the review lets it leave: in file names, in lists and on pages. @param {any} ds @param {any} [tr] @returns {Promise<string>} */
     async function nameOf(ds, tr) { const name = String((ds && ds.name) || ''); return tr && tr.filename && name ? maskText(name) : name; }
     /** A text with the dataset's name (a title's default holds it) as the review lets the name leave. @param {any} ds @param {any} tr @param {string} text @returns {Promise<string>} */
@@ -704,35 +685,6 @@
       }
       const named = (x) => !!String(x.who || '').trim();
       return { who: list.filter((p) => named(p) || verifsOf(p).some(named)).length, texts: hits, pictures: list.filter((p) => p.snapshot || verifsOf(p).some((v) => (v.files || []).length)).length };
-    }
-    /**
-     * Which of some typed texts hold personal data (identity numbers, e-mail addresses, phone numbers, as in the review's columns):
-     * the keys of `texts` whose text does. @param {Record<string, string>} texts @returns {Promise<string[]>}
-     */
-    async function personalTexts(texts) {
-      const keys = Object.keys(texts || {}).filter((k) => typeof texts[k] === 'string' && texts[k].trim());
-      if (!keys.length) return [];
-      const e = await scratchEngine();
-      const r = await e.exec('select key, dm_has_personal(value) from json_each(?)', [JSON.stringify(keys.map((k) => texts[k]))]);
-      return (r[0] ? r[0].values : []).filter((row) => Number(row[1])).map((row) => keys[Number(row[0])]);
-    }
-    /**
-     * Pseudonyms a person can read in a plan's column for names (P-1519, G100): Person 1, Person 2 … in the order the names come, the
-     * same name the same number within one copy. The initials of someone in the organisation belong to that person.
-     * @param {any[]} [people] the organisation's rows @returns {(name: string) => string}
-     */
-    function numberedNames(people = []) {
-      const same = (/** @type {any} */ v) => String(v || '').trim().toLowerCase();
-      const numbers = new Map();
-      return (name) => {
-        const key = same(name);
-        if (!numbers.has(key)) {
-          const x = people.find((y) => same(y.name) === key || same(y.initials) === key);
-          const n = new Set(numbers.values()).size + 1;
-          for (const k of [key].concat(x ? [same(x.name), same(x.initials)] : [])) if (k) numbers.set(k, n);
-        }
-        return D.t('review.points.person', { n: numbers.get(key) });
-      };
     }
     /**
      * Copies of control points with the review's choices applied, their verifications too; the points themselves are never changed.
