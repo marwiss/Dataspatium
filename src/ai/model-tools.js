@@ -261,7 +261,7 @@
       const bsdd = D.require('api/bsdd');
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 10));
       // The words go to a service on the net: no personal data among them, whatever the model holds.
-      if ((await D.require('data/personal-texts').personalTexts({ text: String(args.text || '') })).length) return { error: 'the text holds personal data (an e-mail address, a phone or identity number) and was not sent; search with the class\'s own words' };
+      if ((await D.ensure(['share'], () => D.require('data/personal-texts').personalTexts({ text: String(args.text || '') }))).length) return { error: 'the text holds personal data (an e-mail address, a phone or identity number) and was not sent; search with the class\'s own words' };
       const found = await bsdd.search(String(args.text || ''), { limit, dictionaries: bsdd.OPEN_DICTIONARIES.map((d) => d.uri) });
       const classes = [];
       for (const c of found) {
