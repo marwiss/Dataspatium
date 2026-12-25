@@ -1340,7 +1340,6 @@
     'logbook.fault.col.place': 'Var',
     'logbook.fault.col.state': 'Läge',
     'logbook.fault.col.due': 'Klart',
-    'logbook.fault.col.next': 'Nästa steg',
     'logbook.fault.state.reported': 'Anmäld',
     'logbook.fault.state.ordered': 'Beställd',
     'logbook.fault.state.started': 'Påbörjad',

@@ -962,7 +962,6 @@
     'logbook.fault.col.place': 'Where',
     'logbook.fault.col.state': 'State',
     'logbook.fault.col.due': 'Done by',
-    'logbook.fault.col.next': 'Next step',
     'logbook.fault.state.reported': 'Reported',
     'logbook.fault.state.ordered': 'Ordered',
     'logbook.fault.state.started': 'Started',
