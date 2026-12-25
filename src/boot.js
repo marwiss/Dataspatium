@@ -437,7 +437,7 @@
       'src/data/model.js', 'src/data/model-drafts.js',
       'src/data/model-parties.js',
       'src/data/element-standing.js',
-      'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js',
+      'src/data/counted-once.js', 'src/data/loin-model.js', 'src/data/loin-review.js', 'src/data/loin-stale.js',
       'src/data/draw-status.js',
       'src/analysis/element-quantities.js',
       'src/analysis/formula.js',
@@ -1811,7 +1811,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1653';
+  const BUILD = 'dataspatium-0.1.1-20261225-1657';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
