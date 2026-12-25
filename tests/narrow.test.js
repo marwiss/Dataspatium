@@ -44,8 +44,8 @@
   const english = new URLSearchParams(location.search).get('lang') === 'en';
   /** Names of others, as they are written. */
   const NAMES = ['Boverket Planbestämmelsekatalogen', 'Statistiska centralbyrån'];
-  /** The models' own words: a storey, a roof and the columns of the tables read from a model. */
-  const DATA = ['Plan 1', 'Tak', 'namn', 'klassificering', 'egenskaper', 'beskrivning'];
+  /** The models' own words: the site, a storey, a roof and the columns of the tables read from a model. */
+  const DATA = ['Tomten', 'Plan 1', 'Tak', 'namn', 'klassificering', 'egenskaper', 'beskrivning'];
   const left = (/** @type {string} */ x) => NAMES.some((n) => x.includes(n)) || DATA.includes(x) || (!english && /** @type {any} */ (words).atStart.some((/** @type {string} */ y) => x === y || (y.length > 5 && x.includes(y)) || (y.length > 200 && y.includes(x))));
 
   /** What is still in Swedish in a part of the page: its texts, tips and names. @param {Element} root @returns {string[]} */
@@ -53,7 +53,8 @@
     const out = new Set(); const own = 'table, dm-table, pre, code, .CodeMirror, [data-user-text]';
     const look = (/** @type {string} */ text, /** @type {Element} */ el, /** @type {string} */ how) => { const x = squash(text); if (!x || left(x)) return; const key = /** @type {any} */ (words).swedish.get(x); if (key) out.add(`SWEDISH ${how} "${x.slice(0, 80)}" (${key})`); else if (/[åäöÅÄÖ]/.test(x) && !/** @type {any} */ (words).english.has(x)) out.add(`SWEDISH? ${how} "${x.slice(0, 120)}" in ${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`); };
     for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
-      if (el.closest(own) || !seen(el)) continue;
+      // A dataset's and a folder's name in the list is the person's own.
+      if (el.closest(own) || !seen(el) || el.closest(':is([data-key^="f:"], [data-key^="d:"]) .dm-tree-label')) continue;
       for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) look(String(n.nodeValue), el, 'text');
       for (const name of ['data-tip', 'aria-label', 'placeholder', 'title']) if (el.hasAttribute(name)) look(String(el.getAttribute(name)), el, name);
     }
@@ -61,6 +62,19 @@
   }
 
   const word = (/** @type {any} */ el) => { const host = el.closest('[data-card], [data-pane-section], .dm-topbar, .dm-modebar, .dm-toolrow, .dm-left, .dm-right, .dm-center'); return `${el.tagName.toLowerCase()} "${(a11y.nameOf(el) || squash(el.textContent)).slice(0, 50)}" in ${host ? (host.getAttribute('data-card') || host.getAttribute('data-pane-section') || String(host.className).split(' ')[0]) : 'the page'}`; };
+  /** Where what holds an element ends downwards: the panels that scroll it, and the window. @param {any} el */
+  const edgeOf = (el) => { let out = innerHeight; for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) out = Math.min(out, p.getBoundingClientRect().bottom); return out; };
+  /**
+   * What hides an element that has the focus, in words, or ''. A browser may leave the lower part of what has the focus below the window's edge or the
+   * panel's (WCAG 2.4.11 asks that it is not all hidden). @param {any} el @param {DOMRect} r
+   */
+  function coveredBy(el, r) {
+    const middle = r.top + Math.min(r.height / 2, 40); const edge = edgeOf(el); const [x, y] = [r.left + r.width / 2, middle > edge && r.top < edge - 8 ? r.top + 4 : middle];
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return `OUTSIDE the window with the focus ${word(el)} ${Math.round(x)},${Math.round(y)}`;
+    const at = document.elementFromPoint(x, y); if (!at || el.contains(at) || at.contains(el) || (el.localName === 'summary' && at.closest('.dm-collapsible-actions')) || at.closest('.dm-tooltip, .dm-toasts')) return '';
+    if ((el.labels && Array.from(el.labels).some((/** @type {any} */ l) => l.contains(at))) || (el.closest('label') && el.closest('label').contains(at))) return '';
+    return `COVERED with the focus ${word(el)} by ${word(at)} at ${Math.round(x)},${Math.round(y)}, from ${Math.round(r.top)} to ${Math.round(r.bottom)} in a panel that ends at ${Math.round(edge)}`;
+  }
   /** Goes from stop to stop as the Tab key does. @param {Element} root @returns {Promise<string[]>} */
   async function keyboard(root) {
     const out = new Set(); let last = /** @type {{el: any, r: DOMRect}|null} */ (null);
@@ -73,12 +87,12 @@
       const before = about(el); el.focus({ focusVisible: true });
       if (document.activeElement !== el) { if (el.isConnected && seen(el)) out.add('NOFOCUS ' + word(el)); continue; }
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      const r = el.getBoundingClientRect(); const after = about(el);
+      let r = el.getBoundingClientRect(); const after = about(el);
       if (!after.some((x, i) => x !== before[i])) out.add('UNSEEN focus ' + word(el));
-      // Where it is seen: a browser may leave the lower part of what has the focus below the window's edge (WCAG 2.4.11 asks that it is not all hidden).
-      const middle = r.top + Math.min(r.height / 2, 40); const [x, y] = [r.left + r.width / 2, middle > innerHeight && r.top < innerHeight - 8 ? r.top + 4 : middle];
-      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) out.add(`OUTSIDE the window with the focus ${word(el)} ${Math.round(x)},${Math.round(y)}`);
-      else { const at = document.elementFromPoint(x, y); if (at && !el.contains(at) && !at.contains(el) && !(el.localName === 'summary' && at.closest('.dm-collapsible-actions')) && !at.closest('.dm-tooltip, .dm-toasts') && !(el.labels && Array.from(el.labels).some((/** @type {any} */ l) => l.contains(at))) && !(el.closest('label') && el.closest('label').contains(at))) out.add(`COVERED with the focus ${word(el)} by ${word(at)} at ${Math.round(x)},${Math.round(y)}`); }
+      let hidden = coveredBy(el, r);
+      // The pane above it may still have been growing: a stop that is covered when all is calm is a fault.
+      if (hidden) { await calm(); await wait(250); if (!el.isConnected || !seen(el)) continue; el.blur(); el.focus({ focusVisible: true }); await new Promise((f) => requestAnimationFrame(() => f(null))); r = el.getBoundingClientRect(); hidden = coveredBy(el, r); }
+      if (hidden) out.add(hidden);
       // In one row the focus goes from left to right.
       if (last && last.el.isConnected && Math.abs(last.r.top - r.top) < 3 && Math.abs(last.r.height - r.height) < 3 && r.left < last.r.left - 2 && last.el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') === el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') && el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row')) out.add(`ORDER ${word(el)} stands before ${word(last.el)}`);
       last = { el, r };

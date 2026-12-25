@@ -422,6 +422,8 @@
       await sent;
       assert.ok(handle.panel.el.querySelector('[data-ai-run]').hidden, 'no status after the run');
       assert.ok(handle.panel.el.textContent.includes('Då gör jag ingenting.'));
+      // The exchange is remembered as a notebook a moment later, which no later test should find.
+      const memory = D.require('ai/assistant'); await waitFor(async () => (await memory.recall()).length, 3000, 'the exchange remembered'); await memory.forget();
     } finally { handle.panel.close(); }
     return 'ok';
   }, 30000);
