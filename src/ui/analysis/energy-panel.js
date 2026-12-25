@@ -9,13 +9,18 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/energy-panel', ['ui/base', 'ui/basic', 'analysis/energy-number', 'analysis/area-measure', 'ui/analysis/energy-frame-panel', 'ui/analysis/heat-loss-panel', 'ui/analysis/summer-panel', 'ui/analysis/envelope-panel', 'data/part-cases', 'analysis/part-checks', 'data/rule-dates'], (base, basic, number, areaMeasure, framePanel, lossPanel, summerPanel, envelopePanel, partCases, partChecks, dates) => {
+  D.define('ui/analysis/energy-panel', ['ui/base', 'ui/basic', 'analysis/energy-number', 'analysis/area-measure', 'ui/analysis/energy-frame-panel', 'ui/analysis/heat-loss-panel', 'ui/analysis/summer-panel', 'ui/analysis/envelope-panel', 'data/part-cases', 'analysis/part-checks', 'data/rule-dates', 'data/ruleset-choice'], (base, basic, number, areaMeasure, framePanel, lossPanel, summerPanel, envelopePanel, partCases, partChecks, dates, choice) => {
     const { h, t, i18n } = base;
-    /** @param {{refresh: () => void, redraw: () => void}} options refresh counts and shows the result again, the fields staying as they are; redraw draws them again */
+    /** What the figures of another country's energy rules are for, in a sentence, or '' (P-1504). */
+    const countryWord = () => { const set = choice.figures('energy').set; const key = set && !D.require('analysis/energy').ruled() ? 'energy.country.' + set.country : ''; return key && i18n.has(key) ? t(key) : ''; };
+    /**
+     * @param {{refresh: () => void, redraw: () => void, given?: Record<string, any>}} options refresh counts and shows the result again, the fields staying as they are; redraw draws them again;
+     *   given: answers that hold over those kept with the model, for a command, which keeps nothing
+     */
     function create(options) {
       /** What is kept for the model shown. @type {{id: string, v: any}|null} */ let now = null;
       /** The model's Atemp, per dataset and version. @type {{key: string, promise: Promise<any>}|null} */ let measured = null;
-      async function values(ds) { if (!now || now.id !== ds.id) { const v = await number.kept(ds.id); if (!now || now.id !== ds.id) now = { id: ds.id, v }; } return now.v; }
+      async function values(ds) { if (!now || now.id !== ds.id) { const v = Object.assign({}, await number.kept(ds.id), options.given || {}); if (!now || now.id !== ds.id) now = { id: ds.id, v }; } return now.v; }
       /** The day of the case, where a country's editions of the parts go by that (data/part-cases); undefined elsewhere. @type {string|undefined} */ let day;
       async function onDay(ds) { day = partCases.dated() ? (await dates.dayOf(ds.id)).day : undefined; return day; }
       function change(ds, v, patch) { Object.assign(v, patch); number.keep(ds.id, v).catch((err) => D.log('energy', err)); options.refresh(); }
@@ -104,14 +109,25 @@
         const sun = number.solarOf(input, (await dates.dayOf(ds.id)).day);
         out.note = [sun ? t('energy.n.solar.' + sun.state, { area: i18n.formatNumber(sun.area, { maximumFractionDigits: 0 }) }) : '', number.noteOf(input, result, t, (x, d) => (x === null ? '–' : i18n.formatNumber(x, { maximumFractionDigits: d }))),
           got && got.assumedWarm ? t('areas.m.assumed.warm', { n: i18n.formatNumber(got.assumedWarm) }) : '', got && got.unheated ? t('areas.m.unheated', { n: i18n.formatNumber(got.unheated) }) : ''].filter(Boolean).join(' ');
-        return out;
+        return Object.assign(out, { rules: choice.stamp(['energy'], { energy: 'se-energy-bfs2026' }) });
+      }
+      /** Um against the rules, by part or by element. @param {any} ds @param {{by: string, rules: string, building: string}} o @returns {Promise<any>} */
+      async function umOut(ds, o) {
+        const energy = D.require('analysis/energy');
+        const kase = await partCase(ds); const env = await partEnv(ds, await energy.envelopeOf(ds.id));
+        const sum = energy.summary(env, o.rules, o.building, await bridges(ds), kase.id, await onDay(ds)); const extra = await partExtra(ds, env, sum);
+        const out = /** @type {any} */ (energy.tableOf(env, sum, o.by === 'elements' ? 'elements' : 'parts', t)); const day = await onDay(ds); const held = choice.current('energy', day).set; if (held || !day) out.rules = choice.stamp(['energy'], energy.ruled() ? { energy: 'se-energy-' + o.rules } : day && held ? { energy: held.id } : {}); if (o.by !== 'elements') out.rows.push(...extra.rows);
+        const num = (v, d) => (v === null ? '' : i18n.formatNumber(v, { maximumFractionDigits: d }));
+        out.note = [t('energy.verdict.' + (sum.um !== null ? sum.verdict : /** @type {Record<string, string>} */ ({ incomplete: 'unknown', measured: 'measured.unknown' })[sum.verdict] || sum.verdict), { um: num(sum.um, 3), limit: num(sum.limit, 2), source: sum.source, building: t('energy.building.' + o.building), n: i18n.formatNumber(sum.withoutU + sum.withoutArea), missing: sum.missing.map((m) => t('energy.missing.' + m)).join(', ') }), extra.note,
+          env.unknown ? t('energy.unknown', { n: i18n.formatNumber(env.unknown) }) : '', D.require('data/element-standing').goneText(env.gone), sum.verdict === 'empty' ? '' : !energy.ruled() ? t('energy.caveat.measured') : t(sum.bridges === null ? 'energy.caveat' : 'energy.caveat.bridges'), energy.basis(o.rules, t, day), countryWord(), kase.note].filter(Boolean).join(' ');
+        return Object.assign(out, { empty: sum.verdict === 'empty', unknown: sum.withoutU + sum.withoutArea + (env.unknown || 0) });
       }
       const own = { values, refresh: options.refresh, redraw: options.redraw }; const frame = framePanel.create(own); const loss = lossPanel.create(own); const summer = summerPanel.create(own, loss); const envelope = envelopePanel.create(own, loss);
       /** The fields and the result of each view that rests on another country's rules. @type {Record<string, [(ds: any) => Promise<any[]>, (ds: any) => Promise<any>]>} */
       const by = { frame: [frame.frameFields, frame.frame], windows: [frame.windowFields, frame.windows], loss: [loss.lossFields, loss.lossOut], change: [loss.changeFields, loss.changeOut], summer: [summer.summerFields, summer.summerOut], transmission: [envelope.transmissionFields, envelope.transmissionOut], measures: [envelope.measureFields, envelope.measureOut], supply: [envelope.supplyFields, envelope.supplyOut] };
       /** A Danish holiday home is held to the parts alone (BR18 § 283 stk. 2). @param {string} view @param {any} ds */
-      async function viewOut(view, ds) { const out = await by[view][1](ds); const c = await partCase(ds); return out && c.id === 'cabin' && ['frame', 'windows', 'transmission'].includes(view) ? Object.assign(out, { note: [t('energy.case.exempt'), out.note].filter(Boolean).join(' ') }) : out; }
-      return { fields, bridgeFields, bridges, partCase, partEnv, partExtra, compute, measure, values, onDay, viewFields: (/** @type {string} */ view, /** @type {any} */ ds) => by[view][0](ds), viewOut };
+      async function viewOut(view, ds) { const out = await by[view][1](ds); if (out) { out.rules = choice.stamp(['energy']); out.note = [out.note, choice.basis(choice.figures('energy'), 'energy', t)].join(' '); } const c = await partCase(ds); return out && c.id === 'cabin' && ['frame', 'windows', 'transmission'].includes(view) ? Object.assign(out, { note: [t('energy.case.exempt'), out.note].filter(Boolean).join(' ') }) : out; }
+      return { fields, bridgeFields, bridges, partCase, partEnv, partExtra, compute, measure, values, onDay, viewFields: (/** @type {string} */ view, /** @type {any} */ ds) => by[view][0](ds), viewOut, umOut };
     }
     return { create, views: () => framePanel.views().concat(lossPanel.views(), summerPanel.views(), envelopePanel.views()), VIEWS: ['frame', 'windows', 'loss', 'change', 'summer', 'transmission', 'measures', 'supply'] };
   });

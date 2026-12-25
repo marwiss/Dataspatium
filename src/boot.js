@@ -1582,6 +1582,7 @@
       'src/ui/kinds/permit-request.js',
       'src/ui/kinds/permit-time.js',
       'src/ui/kinds/permit-review-card.js',
+      'src/data/check-law-runs.js',
       'src/ui/bearbeta/place-map.js',
       'src/data/model-align.js',
       'src/ui/bearbeta/place-link.js',
@@ -1627,6 +1628,7 @@
       'src/analysis/terrain.js', 'src/analysis/geo-tables.js',
       'src/ui/analysis/geo-panel.js',
       'src/data/analysis-runs.js',
+      'src/analysis/plan-tables.js',
       'src/ui/analysis/plan-panel.js',
       'src/analysis/climate-limits.js',
       'src/ui/analysis/climate-life-panel.js', 'src/ui/analysis/climate-sources.js',
@@ -1650,7 +1652,9 @@
       'src/ui/analysis/sound-panel.js',
       'src/ui/analysis/runoff-panel.js',
       'src/ui/analysis/schedule-columns.js',
+      'src/analysis/model-tables.js',
       'src/ui/analysis/model-panel.js',
+      'src/data/model-analysis-runs.js',
       'src/ui/modes/analysera.js',
     ] },
     // A declaration out of a file laid on a model (P-2444): the reader comes with the import, the climate tools with Analysera.
@@ -1836,7 +1840,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2149';
+  const BUILD = 'dataspatium-0.2.0-20261225-2156';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
