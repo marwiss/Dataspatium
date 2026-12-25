@@ -86,6 +86,19 @@
     const paper = D.require('docgen/plan-web-papers'); const file = new File([bytes], 'a.odt'); assert.equal((await paper.look(file)).stop, 'kind', 'not on a plan\'s page'); const sent = await paper.look(file, { odt: true }); assert.deepEqual([sent.ending, sent.stop, !!sent.cleaned.bytes, sent.unread], ['odt', '', true, false]);
   }, 60000);
 
+  // With ?office=<address> tools/check_office.py gives files that LibreOffice has saved and has it open the copies, which go to the console in pieces.
+  test('word clean: the copies of the tests\' own files, and of real ones when they are given, for another program to open (P-1743)', async (assert) => {
+    await load(); const clean = D.require('docgen/word-clean'); const k = kit(); const where = new URLSearchParams(location.search).get('office') || ''; const live = /^http:\/\/127\.0\.0\.1:\d+\//.test(where); const told = /** @type {any} */ ({});
+    const put = (/** @type {string} */ name, /** @type {Uint8Array} */ data) => { if (!live) return; const s = D.require('platform/text').base64Of(data); const n = Math.ceil(s.length / 3000); for (let i = 0; i < n; i++) console.log(`DATASPATIUM-FILE: ${name} ${i + 1}/${n} ${s.slice(i * 3000, (i + 1) * 3000)}`); };
+    const given = live ? await (await fetch(where)).json() : {};
+    const files = Object.entries(given).map(([name, s]) => ({ name, bytes: Uint8Array.from(atob(String(s)), (c) => c.charCodeAt(0)), read: null, gone: null })).concat(/** @type {any[]} */ ([
+      { name: 'prov.docx', bytes: await k.marked(), read: ['Planens syfte', 'Syftet är att pröva bostäder.', 'Flyttad mening.', 'Synligt.', 'Kvar rad', 'Kvar i ruta', 'Enligt utredningen.', 'Sidhuvud nytt', 'Provstadens kommun'], gone: k.SECRETS },
+      { name: 'prov.odt', bytes: await k.odt(), read: ['Planens syfte', 'Syftet är att pröva bostäder.', 'Synligt. Av Provstadens kommun.', '(Ek 2020)', 'Läs underlaget på webben.'], gone: k.ODT_SECRETS }]));
+    for (const f of files) { const got = await clean.clean(f.bytes); told[f.name] = { stop: got.stop, removed: got.removed, read: f.read, gone: f.gone }; if (got.bytes) put(f.name, got.bytes); }
+    put('office.json', new TextEncoder().encode(JSON.stringify(told))); assert.deepEqual(Object.values(told).map((x) => x.stop).filter(Boolean), [], JSON.stringify(told));
+    return Object.entries(told).map(([n, x]) => n + ' ' + JSON.stringify(x.removed)).join(' | ');
+  }, 60000);
+
   test('word clean: a dataset on its way to outsiders has cleaned copies unless the person says otherwise, one\'s own places get the files as they are, and the dataset is untouched (P-1708)', async (assert) => {
     await load(); const datasets = D.require('data/datasets'); const files = D.require('data/dataset-files'); const review = D.require('ui/share/review'); const scan = D.require('data/share-scan'); const bytes = await kit().marked(); const made = []; let body = /** @type {any} */ (null); let act = (_b) => {};
     const ctx = { ui: { dialog: { open: async (o) => { body = o.body; document.body.appendChild(body); try { act(body); } finally { body.remove(); } return true; } } }, store: { get: () => ({ datasets: [{ id: made[0], name: 'Handlingar' }], trash: [] }) }, services: { datasets } };

@@ -118,6 +118,30 @@
     } finally { frames.forEach((f) => f.remove()); await clearAll(); }
   }, 120000);
 
+  test('plan web detail: a paper in OpenDocument is chosen among the papers and goes along as a cleaned copy, and a locked one does not (P-1743)', async (assert) => {
+    await load(); const w = D.require('tests/fixtures/word-file'); const asking = D.require('ui/share/plan-web-papers'); const shown = []; let next = []; let accept = '';
+    const ctx = { ui: { button: D.require('ui/basic').button, toast: { show: (m) => shown.push(String(m)) }, dialog: { open: (o) => act(o) } }, shell: { log() {} }, store: { get: () => ({ datasets: [], trash: [] }) }, services: { datasets, files: { pick: async (o) => { accept = o.accept; return next; } } } };
+    const act = async (o) => {
+      const body = o.body; const primary = o.actions.find((a) => a.primary); document.body.appendChild(body);
+      try {
+        const q = (sel) => body.querySelector(sel); const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }; const f = (id) => q(`[data-planpapers-field="${id}"]`); const press = (id) => { const b = q(`[data-planpapers-pick="${id}"]`); (b.querySelector('button') || b).click(); };
+        set(f('underlag'), 'file'); next = [new File([await w.odt((p) => { p['Basic/Standard/Modul1.xml'] = '<x/>'; })], 'Makron.odt')]; press('underlag'); await until(assert, 'refused', () => shown.some((s) => s.includes('Makron.odt'))); assert.ok(accept.split(',').includes('.odt'), accept); assert.ok(!q('[data-planpapers-name="underlag"]'));
+        next = [new File([await w.odt()], 'Bullerutredning.odt')]; press('underlag'); await until(assert, 'taken', () => q('[data-planpapers-name="underlag"]')); assert.ok(q('[data-planpapers-cleaned="underlag"]').textContent.length > 20, 'what is taken out of it');
+        // Not the page's own text, as one in Word is: a paper to read, held to the same rule.
+        const n = shown.length; set(f('planbeskrivning'), 'file'); next = [new File([await w.odt((p) => { p['META-INF/documentsignatures.xml'] = '<x/>'; })], 'Signerad.odt')]; press('planbeskrivning'); await until(assert, 'refused too', () => shown.length > n); assert.ok(!q('[data-planpapers-name="planbeskrivning"]'));
+        next = [new File([await w.odt()], 'Planbeskrivning.odt')]; press('planbeskrivning'); await until(assert, 'the text taken', () => q('[data-planpapers-name="planbeskrivning"]')); assert.ok(q('[data-planpapers-cleaned="planbeskrivning"]'));
+        for (const s of Array.from(body.querySelectorAll('[data-planpapers-sure]'))) { s.checked = true; s.dispatchEvent(new Event('change', { bubbles: true })); }
+        assert.ok(primary.check(), shown.join(' | ')); return true;
+      } finally { body.remove(); }
+    };
+    try {
+      const ds = await datasets.get((await make('DP Odt')).id); const got = await asking.ask(ctx, ds, { stage: 'granskning' }); assert.equal(got.description, null, 'the page has no text of its own'); assert.deepEqual(got.papers.map((p) => [p.sort, p.ending]).sort(), [['planbeskrivning', 'odt'], ['underlag', 'odt']]);
+      const model = await D.require('docgen/plan-web').gather(ds.id); model.papers = got.papers; const made = await D.require('docgen/plan-web').build(model, shift(), { today: '2026-12-23' });
+      const files = Object.keys(made.entries).filter((x) => x.endsWith('.odt')).sort(); assert.deepEqual(files, ['handlingar/bullerutredning.odt', 'handlingar/planbeskrivning.odt']); assert.ok(dec(made.entries['index.html']).includes('handlingar/bullerutredning.odt'), 'linked from the page');
+      for (const n of files) { const inside = Object.entries(await D.require('platform/storage/zip').readZip(made.entries[n])).map(([k, x]) => k + ' ' + dec(x)).join(' '); assert.deepEqual(w.ODT_SECRETS.filter((x) => inside.includes(x)), [], n); assert.ok(inside.includes('Planens syfte')); }
+    } finally { await clearAll(); }
+  }, 90000);
+
   test('plan web detail: Dela asks for the stage and its papers first, stops the list of owners, warns of a short time and masks the plan\'s facts', async (assert) => {
     await load(); const dialog = D.require('ui/share/plan-web'); const idb = D.require('platform/storage/idb'); const w = D.require('tests/fixtures/word-file'); const saved = []; const shown = []; let list = []; let act = async (_o) => /** @type {any} */ (true); let next = [];
     const ctx = { ui: { button: D.require('ui/basic').button, toast: { show: (m) => shown.push(m) }, dialog: { open: (o) => act(o) } }, shell: { log() {} }, store: { get: () => ({ datasets: list, trash: [] }) },
