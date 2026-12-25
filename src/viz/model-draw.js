@@ -1050,6 +1050,8 @@
       /** @type {Array<{color: string, ids: number[]}>} */ let colorGroups = [];
       /** @type {number[]} */
       let marked = [];
+      /** The elements that keep their own colours while just they are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null;
+      function setOwnColours(/** @type {number[]|null} */ ids) { const next = ids ? new Set(ids.filter((id) => meshes.byElement.has(id))) : null; if (!next && !ownColours) return; ownColours = next; select(chosenIds); }
       /** Marks elements; `fit` aims the camera at them too. */
       function select(ids, opts = {}) {
         marked = (ids || []).filter((id) => meshes.byElement.has(id)); sides.changed();
@@ -1060,8 +1062,9 @@
         if (roomsMarked.size || roomsBefore) drawRooms();
         paintDims();
         while (highlight.children.length) dropPart(highlight.children.pop());
-        const list = marked;
-        if (list.length) {
+        const list = marked; const plain = !!ownColours && list.length > 0 && list.length === ownColours.size && list.every((id) => ownColours && ownColours.has(id));
+        canvas.toggleAttribute('data-model-own-colours', plain);
+        if (list.length && !plain) {
           indexesFor(meshes, list).forEach((index, no) => { if (index.length) highlight.add(drawnPart(no, index, highlightMaterial, highlightPoints)); });
         }
         if (opts.fit && (list.length || roomsMarked.size)) fit(list.concat(Array.from(roomsMarked))); else schedule();
@@ -2371,7 +2374,7 @@
         setTerrain(paint) { const n = ground.set(paint); if (n) canvas.setAttribute('data-model-terrain-color', String(n)); else canvas.removeAttribute('data-model-terrain-color'); },
         /** The detail level in use, or null when the model cannot leave out details. */
         detail: () => (cullU ? detail : null),
-        fit, wholeSeen, anySeen, towards, select, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, wholeSeen, anySeen, towards, select, setOwnColours, setVisible, setColors, dimensionAt, pickAt, clickedAt, pointAt, pivotAt, elementsAt, elementsIn, shownIds, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, screenOf, screens, cornerNear, snapIn3d, setSketch, sketchLabels: sketchTexts, setDraft, setLines, setFlow: flow.set, setShells: (/** @type {any[]|null} */ list) => shells.set(list), setSunPath: sunPath.set, /** Single faces in the choice's colour (viz/model-faces), over the element's own colour while they are chosen (G452); null when it is over. */ setFaces: (/** @type {any} */ list) => { highlight.visible = !list; return chosenFaces.set(list); }, setGrids, gridTagsShown, setDimensions, setSite, setLinks, setOverlay, fitOverlay, fitPoints, setRooms, setRoomMode,
         /** Whether the rooms' shapes are read (setRooms), and how many. */
         rooms: () => rooms.size,

@@ -80,16 +80,18 @@
       await waitFor(() => rows().length === 4, 10000, 'Delar'); assert.deepEqual(rows().map((x) => x[1]).sort(), [1, 1, 1, 3], 'the door and its three kinds of parts, the hinges as one');
       const used = () => q('.dm-right [data-object-used]'); await waitFor(() => used() && used().getAttribute('data-object-used') === String(ids.door1), 10000, 'Används i');
       assert.equal(used().querySelector('[data-object-used-type]').textContent, t('object.used.type', { name: 'YD 10x21', n: 2 })); assert.equal(used().querySelector('[data-object-used-wholes]').textContent, t('object.used.nowhole'));
+      assert.ok(canvas.hasAttribute('data-model-own-colours'), 'the object itself, chosen, keeps its colours');
+      const line = q('[data-object-bar]').getBoundingClientRect(); const said = q('[data-model-said]'); if (said && !said.hidden) assert.ok(said.getBoundingClientRect().top >= line.bottom, 'the measures clear of the line');
       // Into the lock from the tree, and out with Esc.
       press(`.dm-left [data-object-into="${ids.lock1}"]`); await waitFor(() => at() === ids.lock1 && Number(canvas.getAttribute('data-model-shown')) === 2, 10000, 'the lock and its cylinder'); assert.equal(canvas.getAttribute('data-model-ghosts'), '4', 'the door\'s other parts faint, the rest of the model away');
-      assert.equal(q('[data-object-hits]').textContent, t('object.hits.types', { types: t('object.hits.ntypes', { n: 1 }), objects: t('object.hits.nobjects', { n: 2 }) }));
+      assert.equal(q('[data-object-hits]').textContent, '· ' + t('object.hits.types', { types: t('object.hits.ntypes', { n: 1 }), objects: t('object.hits.nobjects', { n: 2 }) }));
       assert.deepEqual(Array.from(root.querySelectorAll('[data-object-level]')).map((x) => x.textContent.trim()), ['Ytterdörr 1']);
       await waitFor(() => used().getAttribute('data-object-used') === String(ids.lock1), 10000, 'the lock chosen'); assert.equal(used().querySelector('[data-object-used-whole]').textContent.trim(), t('object.times', { name: 'YD 10x21', n: 2 }));
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await waitFor(() => at() === ids.door1, 10000, 'out again');
       // The rest faint; in plan on its storey.
       press('[data-object-faint]'); await wait(100); assert.equal(q('[data-object-faint] button').getAttribute('aria-pressed'), 'true');
       press('[data-object-flat="true"]'); const map = await waitFor(() => { const x = q('[data-model-plan] .dm-model-plan-map'); return x && x._dmStorey && x.hasAttribute('data-plan-within') && x; }, 30000, 'in plan, the rest faint');
-      assert.ok(!map.hasAttribute('data-plan-alone')); press('[data-object-faint]'); assert.ok(map.hasAttribute('data-plan-alone'), 'the rest away'); assert.equal(tab().active, 'model:object');
+      assert.ok(!map.hasAttribute('data-plan-alone')); press('[data-object-faint]'); await waitFor(() => q('[data-model-plan] .dm-model-plan-map[data-plan-alone]'), 10000, 'the rest away'); assert.equal(tab().active, 'model:object');
       press('[data-object-flat="false"]'); await waitFor(() => !q('[data-model-frame] .dm-model-host').hidden && at() === ids.door1, 10000, '3D again');
       // A type through its occurrence: the wall's layers as layers.
       const folder = await waitFor(() => Array.from(root.querySelectorAll('.dm-left [data-object-types] [data-tree-row]')).find((x) => x.textContent.includes('IfcWallType')), 10000, 'Typer');

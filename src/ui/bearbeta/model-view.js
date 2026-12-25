@@ -3307,7 +3307,7 @@
           choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); },
           layers: async (id) => { const src = shownFile(); if (!src || fed.isLinked(id)) return []; const got = await ifcStep.shape(src.key, src.bytes, id); return (got && got.layerRows) || []; },
           drawn: (id) => !!handle && handle.meshes.byElement.has(id),
-          show: () => { showOnly(shownNow.own, shownNow.opts); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
+          show: () => { showOnly(shownNow.own, shownNow.opts); if (handle) handle.setOwnColours(alone()); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
           fit: () => { const ids = alone(); if (!ids) return; if (onPlan()) quietly(objectInPlan(ids)); else if (handle) handle.fit(ids); },
           flat: () => onPlan(), setFlat: (on) => { if (!on) { void showPlan(''); if (handle && alone()) handle.fit(alone()); objects().draw(); return; } const ids = alone(); if (ids) quietly(objectInPlan(ids)); },
           back: () => objects().leave(), changed: () => { syncTabs(); renderInspector(); }, left: () => { if (options.onLeft) options.onLeft(); },

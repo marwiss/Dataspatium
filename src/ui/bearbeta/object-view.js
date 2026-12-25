@@ -104,6 +104,8 @@
       // ---- the line over the view -----------------------------------------------------------------------
       const bar = h('nav', { class: 'dm-whole-bar dm-object-bar', 'aria-label': t('object.bar'), 'data-object-bar': '', hidden: true });
       let kept = /** @type {HTMLElement|null} */ (null);
+      /** What lies over the view's corner (the measures) keeps clear of the line, whose height follows the room it has. */
+      const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (kept) kept.style.setProperty('--dm-object-bar-h', bar.offsetHeight + 'px'); }) : null; if (sized) sized.observe(bar);
       function draw() {
         const s = st(); const x = index(); bar.hidden = !s.open;
         if (kept) kept.toggleAttribute('data-object-open', s.open);
@@ -120,7 +122,7 @@
         const side = (on, key) => basic.button({ label: t(key), size: 'sm', variant: 'ghost', pressed: String(flat === on), title: t(on ? 'object.2d.tip' : 'object.3d.tip'), 'data-object-flat': String(on), onClick: () => { if (host.flat() !== on) host.setFlat(on); } });
         replace(bar, s.type !== null && x.nodes[s.type] ? h('span', { class: 'dm-muted', 'data-object-type': String(s.type), title: t('object.type.tip'), text: t('object.type', { name: name(s.type) }) }) : null,
           ...path.slice(0, -1).flatMap((id, i) => [basic.button({ label: name(id), size: 'sm', variant: 'ghost', title: t('model.whole.level.tip', { name: name(id) }), 'data-object-level': String(id), onClick: () => go(id, path[i + 1]) }), h('span', { class: 'dm-muted', 'aria-hidden': 'true', text: '›' })]),
-          h('strong', { 'aria-current': 'location', 'data-object-shown': String(s.id), text: name(s.id) }), n ? h('span', { class: 'dm-muted', text: t('model.whole.count', { n: i18n.formatNumber(n) }) }) : null,
+          h('strong', { 'aria-current': 'location', 'data-object-shown': String(s.id), text: name(s.id) }), n ? h('span', { class: 'dm-muted', text: '· ' + t('model.whole.count', { n: i18n.formatNumber(n) }) }) : null,
           hits(parts.usedIn(x, s.id)),
           basic.button({ label: t(path.length > 1 ? 'model.whole.up' : 'object.back'), icon: 'arrow-up', size: 'sm', variant: 'ghost', title: t(path.length > 1 ? 'model.whole.up.tip' : 'object.back.tip'), 'data-object-up': '', onClick: up }),
           h('span', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.side') }, side(false, 'bearbeta.tab.model'), side(true, 'model.tab.2d')),
@@ -130,7 +132,7 @@
       function hits(u) {
         const n = (v) => i18n.formatNumber(v);
         const text = u.count ? (u.types ? t('object.hits.types', { types: t('object.hits.ntypes', { n: n(u.types) }), objects: t('object.hits.nobjects', { n: n(u.count) }) }) : t('object.hits.objects', { objects: t('object.hits.nobjects', { n: n(u.count) }) })) : u.type && u.type.count > 1 ? t('object.occurrences', { n: n(u.type.count) }) : '';
-        return text ? h('span', { class: 'dm-muted', 'data-object-hits': String(u.count), title: t('object.hits.tip'), text }) : null;
+        return text ? h('span', { class: 'dm-muted', 'data-object-hits': String(u.count), title: t('object.hits.tip'), text: '· ' + text }) : null;
       }
       /** Redigera typ for the type of what is chosen, else of the object shown. */
       function typeItem() {
@@ -228,7 +230,7 @@
           line('wholes', u.count ? t('object.used.wholes', { n: i18n.formatNumber(u.count) }) : t('object.used.nowhole')),
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
       }
-      function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); } kept = null; bar.remove(); ix = null; }
+      function destroy() { if (kept) { kept.removeEventListener('keydown', onKey, true); kept.removeAttribute('data-object-open'); kept.style.removeProperty('--dm-object-bar-h'); } if (sized) sized.disconnect(); kept = null; bar.remove(); ix = null; }
       return { ready, visible, faint, open, openType, opener, enter, enterFrom, leave, up, attach, refresh, sections, used, draw, destroy, bar };
     }
     return { create, fresh };
