@@ -1,8 +1,7 @@
 # Stimmen die IFC-Klassen?
 
 In einem IFC-Modell sagt die Klasse, was ein Bauteil ist: IfcWall ist eine Wand und IfcDoor eine Tür. Eine falsche Klasse verfälscht Mengen,
-Prüfungen und Suchen. Hier prüfen Sie die Klassen eines Beispielhauses und berichtigen eine davon. Den Hintergrund erklärt
-[Die richtige IFC-Klasse](cad-bim.md#the-right-ifc-class) (auf Englisch).
+Prüfungen und Suchen. Hier prüfen Sie die Klassen eines Beispielhauses und berichtigen eine davon.
 
 ## 1. Beispiel öffnen
 
@@ -62,8 +61,8 @@ Diese Prüfung erkennt vier Arten von Fehlern:
 4. Klicken Sie auf *Zu Änderungen hinzufügen*. Noch ist nichts geändert.
 5. Klicken Sie auf *Vorschau*. Die App führt die Änderung an einer Kopie aus und sagt, was geschah. Klicken Sie dann auf *Freigeben*.
 
-Führen Sie *IFC-Klassen* noch einmal aus: Jetzt sind es zwei Proxy-Bauteile. Was bei einem Wechsel der Klasse mitgeht, steht in
-[Ein Bauteil ändern](cad-bim.md#changing-an-element) (auf Englisch).
+Führen Sie *IFC-Klassen* noch einmal aus: Jetzt sind es zwei Proxy-Bauteile. Das Bauteil behält Name, Form und Lage.
+Wie Sie ein Modell ändern, steht in [Modellieren](modellera.md#vorhandenes-ändern).
 
 ## Was die App nicht kann
 
@@ -76,6 +75,6 @@ Führen Sie *IFC-Klassen* noch einmal aus: Jetzt sind es zwei Proxy-Bauteile. Wa
 - Ohne Wände im Modell lässt sich die Lage der Räume nicht prüfen. Die Karte sagt es, und auch, wie viele Formen sich nicht lesen ließen.
 - Die App ändert nie von selbst eine Klasse. Sie können auch [eine KI fragen](fraga-modellen.md), aber sie kann sich irren.
 - Die Karten zeigen höchstens fünf Beispiele je Befund.
-- Die Prüfungen sagen nichts über Eigenschaften und Anforderungen. Prüfen Sie diese gegen eine [IDS-Datei](cad-bim.md#the-apps-ids-files).
+- Die Prüfungen sagen nichts über Eigenschaften und Anforderungen. Prüfen Sie diese gegen eine [IDS-Datei](kontrollera.md#ids).
 
 Stimmt ein Befund nicht mit Ihrem eigenen Urteil überein? Teilen Sie es uns mit [Rückmeldung geben](testa.md#rückmeldung-geben) mit.

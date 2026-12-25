@@ -1,7 +1,7 @@
 # Das Modell mit KI befragen
 
 Hier stellen Sie Fragen zu einem Gebäudemodell in gewöhnlichen Worten und prüfen die Antwort im Modell. Die KI liest das Modell, ändert aber
-nichts. Was der Bereich sonst noch kann, steht in [KI zum Modell fragen](cad-bim.md#ask-ai-about-the-model) (auf Englisch).
+nichts. Was der Bereich sonst noch kann, steht in [KI in der App](ai.md).
 
 ## Was Sie brauchen
 
@@ -20,7 +20,7 @@ Gehen Sie zu *Importieren*, wählen Sie *Beispielmodelle* und klicken Sie bei AC
    Sie ihn oben rechts mit *Eigenschaften ein- oder ausblenden*.
 2. Klicken Sie auf *Anbieter hinzufügen*. Wählen Sie den Dienst in *Ausgehen von*, geben Sie den *API-Schlüssel* ein und klicken Sie auf
    *Schlüssel testen*.
-3. Klicken Sie auf *Speichern*. Wo der Schlüssel bleibt, steht in [Der Schlüssel und das Modell](cad-bim.md#the-key-and-the-model) (auf Englisch).
+3. Klicken Sie auf *Speichern*. Wo der Schlüssel bleibt, steht in [KI in der App](ai.md#der-schlüssel).
 
 ## 3. Fragen und prüfen
 
@@ -51,4 +51,4 @@ und zählt richtige, falsche und verweigerte Antworten. Vorher sagt sie, wie vie
 - Die KI weiß nur, was im Modell steht. Fehlt etwas, soll sie es sagen, aber sie kann trotzdem raten.
 - Lange Antworten werden gekürzt. Fragen Sie dann nach einem Geschoss oder einer Klasse auf einmal.
 - Nicht jedes KI-Modell sieht Bilder. Eines, das keine sieht, antwortet nur aus den Daten des Modells.
-- Eine Frage prüft das Modell nicht gegen Gesetze oder Anforderungen. Das tun [die Prüfungen](cad-bim.md#validate-the-model).
+- Eine Frage prüft das Modell nicht gegen Gesetze oder Anforderungen. Das tun [die Prüfungen](kontrollera.md).

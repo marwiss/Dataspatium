@@ -78,6 +78,9 @@
         assert.ok(svg.querySelectorAll('path, circle, rect, line').length > 0, `shapes in ${item.key}`);
       }
     }
+    // A year is no amount: the sum and the distribution are of the count beside it.
+    const years = await of(await make('Förslag år', [['region', 'text'], ['år', 'integer'], ['antal', 'integer']], [['A', 2024, 5], ['A', 2024, 7], ['B', 2024, 9]]));
+    assert.deepEqual(years.map((x) => [x.key, x.params.value]), [['viz.suggest.sum', 'antal'], ['viz.suggest.histogram', 'antal']]);
     // Summa is said only where values are added up (P-2374).
     const single = await make('Förslag en var', [['dag', 'date'], ['grad', 'number'], ['plats', 'text']], [['2026-01-01', 1, 'A'], ['2026-01-02', 2.5, 'A'], ['2026-01-03', 4, 'B']]); const twice = await make('Förslag flera', [['dag', 'date'], ['grad', 'number']], [['2026-01-01', 1], ['2026-01-01', 2], ['2026-01-02', 5], ['2026-01-03', 4]]);
     const said = async (m, i) => { const item = (await of(m))[i]; return [item.chart.vega.state.y.aggregate, (await suggest.preview(item.chart)).includes(t('viz.aggname.sum'))]; };

@@ -667,7 +667,7 @@
       if (!points.some((p) => p.kind === 'notice')) out.push({ level: 'warn', code: 'nonotice' });
       if (!points.some((p) => p.kind === 'visit')) out.push({ level: 'warn', code: 'novisit' });
       const covered = new Set(controls.flatMap((p) => p.properties));
-      if (controls.length) out.push({ level: 'info', code: 'covered', params: { list: Array.from(covered).sort((a, b) => a - b).join(', ') || '–' } });
+      if (covered.size) out.push({ level: 'info', code: 'covered', params: { list: Array.from(covered).sort((a, b) => a - b).join(', ') } });
       const open = points.filter((p) => p.kind === 'deviation' && !['fixed', 'void'].includes(p.status));
       if (open.length) out.push({ level: 'info', code: 'deviations', params: { n: open.length } });
       if (!facts.organisation.some((p) => p.role === 'client')) out.push({ level: 'warn', code: 'noclient' });

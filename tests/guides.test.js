@@ -29,7 +29,10 @@
       const plain = new Set(texts);
       // A text with a part that varies: {n} stands for anything.
       const varied = texts.filter((v) => /\{\w+\}/.test(v) && v.replace(/\{[^{}]*\}/g, '').trim().length > 5).map((v) => new RegExp('^' + v.split(/\{[^{}]*\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+') + '$'));
-      for (const id of GUIDES) {
+      // The whole handbook in German: tests/named-texts.test.js reads the Swedish and the English one.
+      const ids = lang === 'de' ? book.docs.filter((/** @type {any} */ d) => d.lang === 'de').map((/** @type {any} */ d) => d.id) : GUIDES;
+      if (lang === 'de') assert.ok(ids.length >= 28, 'the short handbook is shown in German: ' + ids.length);
+      for (const id of ids) {
         const text = String(await D.assets.loadText(`docs/${lang}/${id}.md`)).replace(/\r/g, '');
         const said = Array.from(text.replace(/`[^`]*`/g, '').replace(/\*\*[^*]+\*\*/g, '').matchAll(/\*([^*]+)\*/g), (m) => squash(m[1]));
         const wrong = said.filter((s) => s.split(' > ').some((x) => !plain.has(x) && !varied.some((re) => re.test(x))));

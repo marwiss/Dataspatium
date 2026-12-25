@@ -200,7 +200,7 @@
           s.error = core.step ? t(known ? 'ai.change.err.step' : 'ai.change.err.step.plain', Object.assign({ step: core.step, why }, known ? { tool: t('ai.tool.' + core.tool) } : {}))
             : t('ai.change.err.core', { why });
           // A run whose branch is wider than its new size: the whole system can have it (G491).
-          if (core.tool === 'resize_run' && /^the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
+          if (core.tool === 'resize_run' && /(^|: )the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
         };
         /** The way on from a preview the internet was refused for (P-986): the question once more, then the preview. */
         const wayOn = () => (s.refusal && s.refusal.text === s.error && !s.previewing ? consentWay.button(s.refusal.err, () => previewNow()) : null);
@@ -845,7 +845,7 @@
           // A proposal on an older version is tried against it: the person knows that a later one has come (G726).
           const later = given ? null : await D.require('api/families/opencde').newerVersion(connector, await datasets.get(options.datasetId)).catch((err) => { D.log('ai-panel', 'the latest version not read', err); return null; });
           const newer = later && later.newer && later.version ? [t('ai.change.propose.newer', { latest: String(later.version.version_index), base: String(cde.versionIndex) })] : [];
-          const values = given && !errors ? given : await changeProposal.askWords({ title: given ? given.title : defaults.title, description: given ? given.description || '' : defaults.description, errors, hint: t(stepWriter.hasAi(s.changeset) ? 'ai.change.propose.hint.dialog' : 'ai.change.propose.hint.dialog.hand', { project }), lines: newer.concat([held, persons].filter(Boolean)), help: 'cad-bim#ändra-med-ai' });
+          const values = given && !errors ? given : await changeProposal.askWords({ title: given ? given.title : defaults.title, description: given ? given.description || '' : defaults.description, errors, hint: t(stepWriter.hasAi(s.changeset) ? 'ai.change.propose.hint.dialog' : 'ai.change.propose.hint.dialog.hand', { project }), lines: newer.concat([held, persons].filter(Boolean)), help: 'ai' });
           if (!values) return;
           if (whole) { await proposeFile(connector, values, defaults); return; }
           // What leaves the app goes through the review (CLAUDE.md): the steps, the new values and the words of the issue (P-2499).

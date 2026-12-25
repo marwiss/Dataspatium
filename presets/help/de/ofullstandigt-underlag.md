@@ -2,8 +2,7 @@
 
 Von älteren Häusern gibt es oft nur einige Fotos, eine alte Zeichnung und das, woran sich jemand erinnert. Hier lassen Sie eine KI daraus einen
 ersten Entwurf eines Modells machen, und Sie entscheiden, was übernommen wird. Sie brauchen einen KI-Anbieter, siehe
-[Das Modell mit KI befragen](fraga-modellen.md#2-anbieter-hinzufügen). Jede Auswahl ist in
-[Ein neues Gebäude nach einer Beschreibung](cad-bim.md#a-new-building-from-a-brief) erklärt (auf Englisch).
+[Das Modell mit KI befragen](fraga-modellen.md#2-anbieter-hinzufügen).
 
 ## 1. Sammeln, was Sie haben
 
@@ -34,7 +33,7 @@ keine sicheren Maße.
   Berichtigung.
 - Klicken Sie auf *Freigeben*, wenn Sie zufrieden sind. Erst dann ändert sich das Modell.
 
-Bauen Sie danach von Hand weiter (siehe [Mit der Maus modellieren](cad-bim.md#modelling-with-the-mouse), auf Englisch) oder mit *Ändern* im
+Bauen Sie danach von Hand weiter (siehe [Modellieren](modellera.md)) oder mit *Ändern* im
 KI-Bereich.
 
 ## Was die App nicht kann
@@ -42,5 +41,5 @@ KI-Bereich.
 - Sie misst nicht in Fotos. Maße, die nicht in den Unterlagen stehen, sind Annahmen der KI oder Ihre Antworten.
 - Eine gescannte Zeichnung wird als Bild gelesen. Prüfen Sie Länge und Breite immer an den Maßen der Zeichnung.
 - Sie sieht nicht, was verborgen ist: Tragwerk, Dämmung und Fundament hinter der Oberfläche.
-- Sie macht kein Modell aus vielen Fotos (Photogrammetrie). Eine [Punktwolke](cad-bim.md#point-clouds) kann die App anzeigen, wenn Sie eine haben.
+- Sie macht kein Modell aus vielen Fotos (Photogrammetrie). Eine [Punktwolke](format.md) kann die App anzeigen, wenn Sie eine haben.
 - Zwei Versuche mit denselben Unterlagen können verschiedene Modelle ergeben. Heben Sie Unterlagen und Antworten auf, wenn Sie vergleichen möchten.

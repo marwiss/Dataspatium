@@ -3345,8 +3345,10 @@
         assert.ok(!/Traceback|DataspatiumError/.test(shown.textContent), 'no traceback in the card');
         assert.ok(logged.some((m) => m.includes('Traceback')), 'the whole traceback in the log');
         // A branch wider than the run's new size: the choice that takes it along is named (G491).
-        const wide = "the branch IfcPipeSegment #9 'R3' is wider than the new section"; ifcOps.previewChangeset = async () => { throw new Error(`Traceback (most recent call last):\nDataspatiumError: step 1 (resize_run): ${wide}`); }; await card.preview();
-        assert.ok(card.changesEl.querySelector('[data-changes-error]').textContent.includes(t('ai.change.err.resize.branch')), card.changesEl.querySelector('[data-changes-error]').textContent);
+        for (const wide of ["the branch IfcPipeSegment #9 'R3' is wider than the new section", "IfcPipeFitting #8 'T' cannot be made anew: the branch IfcPipeSegment #9 'R3' is wider than IfcPipeSegment #7 'R1', 0.04 m to 0.03 m across; a tee's branch is at most as wide as its run"]) {
+          ifcOps.previewChangeset = async () => { throw new Error(`Traceback (most recent call last):\nDataspatiumError: step 1 (resize_run): ${wide}`); }; await card.preview();
+          assert.ok(card.changesEl.querySelector('[data-changes-error]').textContent.includes(t('ai.change.err.resize.branch')), card.changesEl.querySelector('[data-changes-error]').textContent);
+        }
         // Avvisa takes the refusal with the steps it was of: it says nothing of the next ones (G325).
         await card.reject(); card.add('delete_elements', { ids: [98], confirm: true });
         assert.ok(!card.changesEl.querySelector('[data-changes-error]') && card.state.changeset.ops.length === 1, 'nothing said of the step after');

@@ -16,7 +16,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/datasets/server-revisions', ['ui/base', 'ui/datasets/server-fields', 'data/container-template', 'ui/datasets/server-template', 'ui/datasets/server-check'], (base, serverFields, containerTemplate, serverTemplate, serverCheck) => {
     const { h, t, i18n } = base;
-    const HELP = 'anvandarguide#servern-i-hantera';
+    const HELP = 'server';
     /** The names shown of a list before the rest is counted. */
     const SHOWN = 30;
 

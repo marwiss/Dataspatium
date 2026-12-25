@@ -15,7 +15,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/datasets/server-actions', ['ui/base', 'ui/basic', 'ui/overlays', 'api/connectors', 'api/families/opencde', 'ui/datasets/server-place', 'ui/sign-in'], (base, basic, overlays, connectors, opencde, serverPlace, signIn) => {
     const { h, t, i18n, replace } = base;
-    const HELP = 'anvandarguide#servern-i-hantera';
+    const HELP = 'server';
     /** The choices the person most often comes for, shown first and as the main ones. */
     const MAIN = ['server-share', 'server-publish'];
     /** The documents listed before the filter has to be used. */

@@ -8,7 +8,7 @@ Vom Herunterladen bis zum ersten Ergebnis in etwa zehn Minuten. Sie brauchen nur
 
 **Auf Ihrem Computer:**
 
-1. Laden Sie die ZIP-Datei `dataspatium-<Version>.zip` unter *Assets* in der
+1. Laden Sie die ZIP-Datei `dataspatium-<Version>.zip` unter „Assets“ in der
    [neuesten Version](https://github.com/marwiss/Dataspatium/releases/latest) herunter.
 2. Entpacken Sie die ganze Datei in einen Ordner Ihrer Wahl. Der Ordner darf verschoben werden, die Dateien darin müssen aber unverändert bleiben.
 3. Doppelklicken Sie auf `index.html`. Wenn nichts geschieht, ziehen Sie die Datei in ein offenes Browserfenster.
@@ -78,5 +78,5 @@ In Edge und Chrome kann der Arbeitsbereich auch in Form gewöhnlicher Dateien ge
 
 **Aus Zahlen wurde Text.** Ändern Sie den Typ der Spalte im Schritt *Spalten*. Werte, die sich nicht lesen lassen, werden leer.
 
-**F1** öffnet die Hilfe, wo immer Sie in der App sind. Weitere Antworten stehen in den [häufigen Fragen](faq.md), und die
-[Anleitung](anvandarguide.md) begleitet eine Arbeit von der Datei bis zum Bericht. Beide gibt es bisher nur auf Englisch.
+**F1** öffnet die Hilfe, wo immer Sie in der App sind. Weitere Antworten stehen in [Fragen und Antworten](faq.md), und
+[Der Bildschirm und der Arbeitsbereich](anvandarguide.md) erklärt den Aufbau der App.

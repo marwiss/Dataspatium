@@ -61,7 +61,7 @@
       const title = input({ label: t('github.propose.pr.title'), 'data-github-propose-title': '' }, defaults.title);
       const description = input({ type: 'textarea', rows: '4', label: t('github.propose.pr.description'), 'data-github-propose-description': '' }, defaults.description);
       const commitMessage = input({ label: t('github.commit.message'), help: t('github.commit.help'), 'data-github-propose-message': '' }, defaults.message);
-      const ok = await ctx.ui.dialog.open({ title: t('github.propose.dialog.title'), help: 'dela#samarbeta-via-github',
+      const ok = await ctx.ui.dialog.open({ title: t('github.propose.dialog.title'), help: 'dela#github',
         body: h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('github.propose.dialog.hint', info) }), title, description, commitMessage),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('github.propose.send'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;

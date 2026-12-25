@@ -8,12 +8,10 @@ Die App ist im Beta-Stadium. Sie läuft im Browser und braucht keine Installatio
 - **Die Klassen eines Modells**: [Stimmen die IFC-Klassen?](ifc-klasser.md)
 - **Eine KI, die ein Modell liest**: [Das Modell mit KI befragen](fraga-modellen.md)
 - **Ein Modell aus Fotos, alten Zeichnungen und einer Beschreibung**: [Ein Modell aus unvollständigen Unterlagen](ofullstandigt-underlag.md)
-- **Ein Modell gegen Anforderungen**: [IDS und Schema](cad-bim.md#validate-the-model),
-  [Grundanforderungen](cad-bim.md#basic-requirements) und [Kollisionen](cad-bim.md#clash-check)
-- **Tabellen, Karten und Statistik**: [die Modi](lagen.md), [Karten](kartor.md) und [R](r-guide.md)
+- **Ein Modell gegen Anforderungen**: [IDS, Grundanforderungen und Kollisionen](kontrollera.md)
+- **Tabellen, Karten und Statistik**: [die Modi](lagen.md), [Karten](kartor.md) und [R](analysera.md)
 
-Einige Funktionen erscheinen erst in einer höheren Stufe, siehe [Stufen](anvandarguide.md#tiers). Die ausführlichen Seiten der Hilfe gibt es
-bisher nur auf Englisch.
+Einige Funktionen erscheinen erst in einer höheren Stufe, siehe [Stufen](anvandarguide.md#stufen).
 
 ## Beispieldateien
 

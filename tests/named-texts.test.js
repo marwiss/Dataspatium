@@ -18,33 +18,6 @@
 
   /** In italics in a guide without being the app's: written as `bare` leaves them, by what they are. */
   const OTHERS = /** @type {Record<string, string[]>} */ ({
-    'the texts of Dataregium, of its example project and of Praxi\'s list of statuses': [
-      'Building permit', 'Demolition permit', 'Tillåt och logga in', 'Allow and sign in', 'Revisionslogg', 'Audit log', 'Spara och fortsätt', 'Save and continue',
-      'Kan inte fortsätta', 'Cannot continue', 'Okänd klient', 'Unknown client', 'Redirect-URI:n är inte registrerad för den här klienten', 'The redirect URI is not registered for this client',
-      'The user name or password is not correct', 'För många misslyckade försök för det här användarnamnet', 'Too many failed attempts for this user name',
-      'Inloggningsformuläret har gått ut eller manipulerats. Börja om', 'The sign-in form has expired or was tampered with. Start again', 'Kopiera adressen', 'Copy the address', 'Ett annat konto', 'Another account',
-      'Ska åtgärdas', 'Ny granskning', 'Har åtgärdats', 'Ny kommentar', 'Avvisad', 'Godkänd', 'Använd Praxis statusar', 'manager',
-    ],
-    'the messages of the bridge and of services': ['Provider cannot be found', 'Dataleverantören hittades inte', 'Fel eller saknad token', 'Wrong or missing token', 'Bryggan svarar inte', 'The bridge does not answer', 'Servern krypterar inte anslutningen', 'The server does not encrypt the connection', 'Service WFS is disabled (ServiceUnavailable'],
-    'the buttons of browsers, GitHub, Windows, QGIS, FreeCAD and Lantmäteriet\'s portals': [
-      'Assets', 'Alla filer', 'All files', 'Local Network Access', 'Unregister', 'Installera', 'Install', 'Extrahera alla', 'Extract all', 'Pull requests: Read and write', 'IfcOpenShell update', 'Pixel', 'Detaljplaner (Bfs 2020:6', 'Nationella geodataplattformen',
-      'Applications', 'ADD NEW APPLICATION', 'Unlimited', 'Subscriptions', 'SUBSCRIBE APIS', 'GeodatakatalogSökning', 'GeodatakatalogNedladdning', 'Application Keys', 'GENERATE KEYS', 'Consumer Key', 'Consumer Secret',
-    ],
-    'columns, layers and values of files': [
-      'andrad', 'ja', 'nej', 'okänt', 'kalla', 'extras', 'Node', 'features', 'Digitala gränser', 'NGP_Detaljplan_yta', 'SWEREF99 15 00', 'SWEREF 99 16 30', 'LandXML 1.2', 'ADDED', 'MODIFIED', 'Dataspatium - Dataspatium - version',
-      'Common, som NEW, EXISTING och DEMOLISH', 'Common, such as NEW, EXISTING and DEMOLISH',
-    ],
-    'examples of what a person writes or reads': [
-      'Folkmängd 2024', 'Stockholms län (01', 'Berg, Anna', 'Prästbordet', '22-HAV-1125', 'beam', 'handrail', 'sink', 'PCB i fogmassan runt fönstren', 'PCB in the sealant around the windows',
-      'på materialet Betong', 'on the material Betong', 'på profilen L40 90x225', 'on the profile L40 90x225',
-    ],
-    'the words of plan maps and provisions': [
-      'Bestämmelsen har inte tolkats [orsak:text]', 'för kvartersmark', 'for development land', 'för vattenområde', 'for water areas', 'e₁', 'GATA₁', 'GATA₂', 'C', 'C₁', 'CH', 'II', 'IIv', '+45,0', '+20,0',
-      'markens medelnivå invid byggnaden', 'the ground\'s mean level beside the building', 'meter från fastighetsgräns', 'inte närmare fastighetsgräns än', 'Byggnaders användning',
-      'Gränsbeteckningar', 'Användning av mark och vatten', 'Grundkartans beteckningar', 'Skala 1:1 000 (A1), 1:2 000 (A3', 'Detaljplan för', 'PLANKARTA 2(2', 'Högsta nockhöjd', 'Högsta nockhöjd är [höjd] meter', 'totalhöjd', 'byggnadshöjd',
-      'Högsta', 'Lägsta', 'Antal våningar', 'Största takvinkel', 'Minsta takvinkel', 'Största', 'Minsta bruttoarea', 'ovan mark', 'minst', 'Ställningstagande',
-    ],
-    'terms and signs': ['katastrofal backtracking', 'catastrophic backtracking', 'cross-origin isolated', '⋯'],
   });
 
   /** Where italics are names of tests, of works and of the core's operations. */
