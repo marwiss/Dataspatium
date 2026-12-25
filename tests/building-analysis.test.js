@@ -30,6 +30,13 @@
     assert.deepEqual([a.reverberation(room, { floor: 0.1, ceiling: null, wall: 0.1, furniture: null }, 0.5).time, a.reverberation(room, { floor: null, ceiling: null, wall: null, furniture: null }, null).need], [null, null], 'nothing made up');
     near(assert, a.airNeed('dwelling', 20, null), 7, 1e-9, '0.35 l/s per m²'); near(assert, a.airNeed('dwelling', 20, 2), 8, 1e-9, '4 l/s per person'); near(assert, a.airNeed('work', 20, 2), 21, 1e-9, 'a workplace');
     assert.equal(a.airNeed('work', 20, null), null);
+    // Finland's guide per room, and Denmark's count of the glass (P-1766).
+    const rooms = [['Makuuhuone 1', 10], ['Makuuhuone 2', 9], ['Sovrum 3', 12], ['Olohuone', 25], ['Kylpyhuone', 5]].map(([name, floor], id) => ({ id, name, longName: '', floor, unit: id === 2 ? 'B' : 'A' }));
+    assert.deepEqual(Array.from(a.roomAir(rooms, { room: 8, bed: 12, large: 11 })), [[0, 12], [1, 8], [2, 12], [3, 8]], 'the dwelling\'s largest bedroom, and every one over 11 m²'); assert.equal(a.roomAir(rooms, { area: 0.35 }).size, 0, 'where no guide is named');
+    const counts = { light: 0.75, roof: 1.4, lean: 60, faces: 1.2, least: 0.3, deep: 0.9, over: 6 }; const panes = new Map([1, 2, 3].map((id) => [id, { id, glass: 0.8, light: 0.6 }])); const face = (id, area, bearing, tilt = 90) => ({ id, area, bearing, tilt, shade: 0 });
+    near(assert, a.countedGlass({ faces: [face(1, 2, 0), face(2, 1, 5)], depth: 4 }, panes, counts), 3 * 0.8 * 0.8, 1e-9, 'one face, by the light the pane lets through');
+    near(assert, a.countedGlass({ faces: [face(1, 2, 0), face(2, 1, 90)], depth: 7 }, panes, counts), 3 * 0.64 * 1.2 * 0.9, 1e-9, 'two faces in a deep room'); near(assert, a.countedGlass({ faces: [face(1, 2, 0), face(2, 0.5, 90)], depth: 4 }, panes, counts), 2.5 * 0.64, 1e-9, 'too little in the other face');
+    near(assert, a.countedGlass({ faces: [face(3, 1, 0, 30)], depth: 2 }, panes, counts), 0.64 * 1.4, 1e-9, 'a roof light');
     assert.deepEqual([a.escapeLimit('3', false), a.escapeLimit('2A', false), a.escapeLimit('2C', true), a.escapeLimit('3', true)], [45, 30, 30, 60]);
     return 'ok';
   });

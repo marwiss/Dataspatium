@@ -14,6 +14,17 @@
     const DOORS = ['IFCDOOR', 'IFCDOORSTANDARDCASE'];
     /** A material of glass, not of glass fibre or glass wool. */
     const GLASS = /gla[sz](?!s?[ -]?(fib|ull|wool))/i;
+    /**
+     * What a room is for by its name, in the languages of the countries the app holds rules for: `STAY` rooms where people stay more than
+     * briefly (company, cooking, meals, sleep and rest), and of them the living rooms and the bedrooms; `STORE` rooms for storage; `UNIT` a zone that is a dwelling.
+     */
+    const ROOMS = {
+      STAY: /sovrum|vardagsrum|allrum|storstuga|kök|matplats|matrum|kokvrå|gästrum|soverom|oppholdsrom|opholdsrum|alrum|makuuhuone|olohuone|keittiö|ruokailu|svefnherbergi|eldhús|(^|[^a-zåäöæø])(bed ?room|living|kitchen|dining|lounge|family room|studio|(dag|daglig|hage|kjeller|tv-?)?stue|kj?økken|(sove|gæste|børne)?værelse|stofa)/i,
+      LIVING: /vardagsrum|allrum|storstuga|alrum|olohuone|(^|[^a-zåäöæø])(living|lounge|family room|studio|(dag|daglig)?stue|stofa)/i,
+      BED: /sovrum|gästrum|soverom|makuuhuone|svefnherbergi|(^|[^a-zåäöæø])(bed ?room|(sove|gæste|børne)?værelse)/i,
+      STORE: /(^|[^a-zåäöæø])[a-zåäöæø]*bod(?![a-zåäöæø])|förråd|oppbevaring|opbevaring|varasto|geymsla|storage/i,
+      UNIT: /lägenhet|lgh|bostad|bruksenhet|boenhet|leilighet|bolig|lejlighed|asunto|huoneisto|íbúð|apartment|dwelling|flat/i,
+    };
     /** The heat a litre of air per second takes up per degree, in watts. */
     const AIR = 1.2;
     const num = number.num;
@@ -70,7 +81,7 @@
       const gone = await standing.among((sql) => rowsOf(id, sql), standing.GONE);
       const shaped = bodies.filter((b) => b.ix.length > 2 && !gone.has(b.id)); const split = new Set(shaped.map((b) => partOf.get(b.id)).filter(Boolean));
       const got = { windows: /** @type {any[]} */ ([]), solids: /** @type {any[]} */ ([]), own: 0, count: 0, doors: 0, panels: 0, unsaid: 0, guessed: 0, shades: shaped.filter((b) => b.type === 'IFCSHADINGDEVICE').length };
-      const pane = (b, fraction, more) => { const g = glass.get(b.id) || {}; got.windows.push(Object.assign({ id: b.id, pos: b.pos, ix: b.ix, tau: part(g.VisibleLightTransmittance || num(v.tau) || 0) * part(g.GlazingAreaFraction || fraction), own: g.GlazingAreaFraction ? part(g.GlazingAreaFraction) : b.type.startsWith('IFCPLATE') ? 1 : null, wall: partOf.get(b.id) || null }, more)); };
+      const pane = (b, fraction, more) => { const g = glass.get(b.id) || {}; got.windows.push(Object.assign({ id: b.id, pos: b.pos, ix: b.ix, tau: part(g.VisibleLightTransmittance || num(v.tau) || 0) * part(g.GlazingAreaFraction || fraction), light: part(g.VisibleLightTransmittance || num(v.tau) || 0), glass: part(g.GlazingAreaFraction || fraction), own: g.GlazingAreaFraction ? part(g.GlazingAreaFraction) : b.type.startsWith('IFCPLATE') ? 1 : null, wall: partOf.get(b.id) || null }, more)); };
       for (const b of shaped) {
         const g = glass.get(b.id) || {};
         if (WINDOWS.includes(b.type)) { if (g.GlazingAreaFraction || g.VisibleLightTransmittance) got.own++; got.count++; pane(b, num(v.glazing) || 0); }
@@ -81,6 +92,6 @@
       }
       return Object.assign(got, { partOf });
     }
-    return { SOLIDS, WINDOWS, AIR, clock, sunsOf, compute, rowsOf, stated, glassOf };
+    return { SOLIDS, WINDOWS, ROOMS, AIR, clock, sunsOf, compute, rowsOf, stated, glassOf };
   });
 })();

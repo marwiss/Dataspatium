@@ -5,7 +5,9 @@
  * the windows for escape and those near the floor, the distance from a door to a descending stair or ramp, parts that hang over where
  * one walks, charging points above the parking surface, walkways' slope and width, the distance to the places for vehicles, and what
  * guards against a fall: floor edges without a guard, a guard's height, openings and gap to the floor (drawn from the side on a
- * raster), handrails beside a ramp, the free height over a stair or a ramp and in rooms for communication. A property or
+ * raster), handrails beside a ramp, the free height over a stair or a ramp and in rooms for communication; the height and floor of the
+ * rooms people stay in, the windows of each and what stands before the largest, a dwelling's area and storage, the least distance
+ * between the model's buildings, and the roads and places for the rescue service (P-1766). A property or
  * the element's name says which elements a rule is about: FireExit on a window or a door, IsExternal on a door, and for what IFC has
  * no class for the words in NAMES. `dataspatiumRuleGeometry` is a function without outer references that runs in a worker of its own
  * and that the tests call as it is; Z is up and all is in metres. It measures and judges nothing: data/rule-library has the limits.
@@ -15,20 +17,21 @@
   const D = globalThis.Dataspatium;
 
   /**
-   * @param {{rooms: boolean, items: Array<{id: number, kind: string, tag?: string, exit?: boolean, external?: boolean|null, safe?: boolean, passage?: boolean, ramp?: boolean, handrail?: boolean, pos: ArrayLike<number>, ix: ArrayLike<number>}>}} input
+   * @param {{rooms: boolean, items: Array<{id: number, kind: string, tag?: string, exit?: boolean, external?: boolean|null, safe?: boolean, passage?: boolean, ramp?: boolean, handrail?: boolean, stay?: boolean, living?: boolean, store?: boolean, home?: number, house?: number, pos: ArrayLike<number>, ix: ArrayLike<number>}>}} input
    *   `kind`: room, floor, roof, ground, stair, wall, rail (items with one id are one guard), door, window, glass (a pane of a curtain
    *   wall), over (a part that may hang), or other;
-   *   `tag`: charge, walk, setdown or rescue
-   * @returns {{windows: any[], doorstairs: any[], overhangs: any[], charging: any[], walks: any[], setdowns: any[], rescue: any[], openings: any[], drops: any[], guards: any[], rampsides: any[], stairclears: any[], passages: any[]}}
+   *   `tag`: charge, walk, setdown, rescue, road, terrace or screen; of a room `stay`, `living` and `store` what it is for and `home` its
+   *   dwelling; of a wall `house` its building
+   * @returns {{windows: any[], doorstairs: any[], overhangs: any[], charging: any[], walks: any[], setdowns: any[], rescue: any[], openings: any[], drops: any[], guards: any[], rampsides: any[], stairclears: any[], passages: any[], stays: any[], homes: any[], gaps: any[], roads: any[], ladders: any[], terraces: any[], screens: any[]}}
    */
   function dataspatiumRuleGeometry(input) {
-    const CELL = 2; const out = { windows: [], doorstairs: [], overhangs: [], charging: [], walks: [], setdowns: [], rescue: [], openings: [], drops: [], guards: [], rampsides: [], stairclears: [], passages: [] };
+    const CELL = 2; const out = { windows: [], doorstairs: [], overhangs: [], charging: [], walks: [], setdowns: [], rescue: [], openings: [], drops: [], guards: [], rampsides: [], stairclears: [], passages: [], stays: [], homes: [], gaps: [], roads: [], ladders: [], terraces: [], screens: [] };
     const items = input.items.filter((it) => it.ix.length >= 3);
     if (!items.length) return out;
     const o = [items[0].pos[0], items[0].pos[1], items[0].pos[2]];
     const round = (v) => (v === null ? null : Math.round(v * 1000) / 1000);
     const els = items.map((it) => {
-      const e = { id: it.id, kind: it.kind, tag: it.tag || '', exit: !!it.exit, external: it.external, safe: !!it.safe, passage: !!it.passage, ramp: !!it.ramp, handrail: !!it.handrail, lo: Infinity, hi: -Infinity, box: [Infinity, Infinity, -Infinity, -Infinity], tris: [] };
+      const e = { id: it.id, kind: it.kind, tag: it.tag || '', exit: !!it.exit, external: it.external, safe: !!it.safe, passage: !!it.passage, ramp: !!it.ramp, handrail: !!it.handrail, stay: !!it.stay, living: !!it.living, store: !!it.store, home: it.home || 0, house: it.house || 0, lo: Infinity, hi: -Infinity, box: [Infinity, Infinity, -Infinity, -Infinity], tris: [] };
       for (let i = 0; i + 2 < it.ix.length; i += 3) {
         const p = [0, 1, 2].map((k) => { const at = it.ix[i + k] * 3; return [it.pos[at] - o[0], it.pos[at + 1] - o[1], it.pos[at + 2] - o[2]]; });
         for (const q of p) { e.lo = Math.min(e.lo, q[2]); e.hi = Math.max(e.hi, q[2]); e.box = [Math.min(e.box[0], q[0]), Math.min(e.box[1], q[1]), Math.max(e.box[2], q[0]), Math.max(e.box[3], q[1])]; }
@@ -100,6 +103,28 @@
     // The lowest level of the model, what one falls to where nothing is modelled outside.
     let base = null; for (const e of els) if (e.kind === 'floor' || e.kind === 'ground') for (const t of e.tris) if (t.up > 0.7 && (base === null || t.lo < base)) base = t.lo;
 
+    // ---- the rooms people stay in, and each dwelling's floor and storage ----
+    const lit = new Map(); const homes = new Map();
+    for (const e of els) {
+      if (e.kind !== 'room' || (!e.stay && !e.home)) continue;
+      let floor = 0; let volume = 0; const c = e.tris[0].p[0];
+      for (const t of e.tris) {
+        floor += t.area * Math.abs(t.up) / 2;
+        const [p, q, r] = t.p.map((x) => [x[0] - c[0], x[1] - c[1], x[2] - c[2]]);
+        volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
+      }
+      if (!(floor > 0.5)) continue;
+      // The mean height, which is what counts under a sloping ceiling; the body's whole height when its faces do not close.
+      const mean = Math.abs(volume) / floor; const tall = e.hi - e.lo;
+      if (e.stay) { const r = { id: e.id, height: round(mean > 0.3 * tall && mean < tall ? mean : tall), floor: round(floor), living: e.living ? 1 : 0, sill: null, free: null, windows: 0 }; out.stays.push(r); lit.set(e, { r, size: 0 }); }
+      if (e.home) { const h = homes.get(e.home) || { id: e.home, area: 0, store: 0 }; h.area += floor; if (e.store) h.store += floor; homes.set(e.home, h); }
+    }
+    for (const h of homes.values()) out.homes.push({ id: h.id, area: round(h.area), store: round(h.store) });
+    const stayed = grid((t, e) => e.kind === 'room' && e.stay && t.up > 0.7);
+    /** The ground without a wall straight out from a window, metres, at most FREE: whatever the wall's height, as what is asked for is unbuilt ground. */
+    const FREE = 60;
+    const outlook = (f, s) => { const from = s > 0 ? f.n1 : f.n0; for (let d = 0.6; d < FREE; d += 0.1) { const q = f.at((f.a0 + f.a1) / 2, from + s * d); if (walls(q[0], q[1]).some((t) => !t.el.tag && inside(t.p, q[0], q[1]))) return round(d - 0.05); } return FREE; };
+
     // ---- windows and panes: over the higher of the two sides, and how far down the other is ----
     for (const e of els) {
       const door = e.kind === 'door' && e.external === true;  // a door to a balcony, or to nothing
@@ -110,7 +135,14 @@
       const top = known.length ? known[0] : null; const other = known.length > 1 ? known[1] : base; const width = f.a1 - f.a0; const height = e.hi - e.lo;
       if (door) { if (top !== null && other !== null) out.openings.push({ id: e.id, sill: round(Math.max(0, e.lo - top)), fall: round(top - other) }); continue; }
       out.windows.push({ id: e.id, width: round(width), height: round(height), sum: round(width + height), sill: top === null ? null : round(Math.max(0, e.lo - top)),
-        fall: top === null || other === null ? null : round(top - other), exit: e.exit ? 1 : 0, safe: e.safe ? 1 : 0, pane: e.kind === 'glass' ? 1 : 0, passage: [f.n1 + 0.4, f.n0 - 0.4].some((n) => inPassage(f.at((f.a0 + f.a1) / 2, n), (e.lo + e.hi) / 2)) ? 1 : 0 });
+        fall: top === null || other === null ? null : round(top - other), rise: top === null || other === null ? null : round(Math.max(0, e.lo - top) + top - other), exit: e.exit ? 1 : 0, safe: e.safe ? 1 : 0, pane: e.kind === 'glass' ? 1 : 0, passage: [f.n1 + 0.4, f.n0 - 0.4].some((n) => inPassage(f.at((f.a0 + f.a1) / 2, n), (e.lo + e.hi) / 2)) ? 1 : 0 });
+      // The rooms the window gives light: its lowest edge over their floor, and what stands before the largest one of each.
+      for (const s of [1, -1]) {
+        const mid = (e.lo + e.hi) / 2; const q = f.at((f.a0 + f.a1) / 2, s > 0 ? f.n1 + 0.4 : f.n0 - 0.4); const hit = stayed(q[0], q[1]).find((t) => mid > t.el.lo - 0.05 && mid < t.el.hi + 0.3 && inside(t.p, q[0], q[1])); if (!hit) continue;
+        const l = lit.get(hit.el); if (!l) continue;
+        const sill = round(Math.max(0, e.lo - hit.el.lo)); l.r.windows += 1; if (l.r.sill === null || sill < l.r.sill) l.r.sill = sill;
+        if (width * height > l.size) { l.size = width * height; l.r.free = outlook(f, -s); }
+      }
       if (e.kind === 'window') out.openings.push({ id: e.id, sill: out.windows[out.windows.length - 1].sill, fall: out.windows[out.windows.length - 1].fall });
     }
 
@@ -195,7 +227,7 @@
       return false;
     };
     for (const e of els) {
-      if (e.kind !== 'floor' || e.tag) continue;
+      if (e.kind !== 'floor' || (e.tag && e.tag !== 'terrace')) continue;
       let open = 0; let fall = 0;
       for (const { a, b, n, len } of edgesOf(e)) {
         const parts = Math.min(400, Math.max(1, Math.ceil(len / 0.25)));
@@ -301,13 +333,40 @@
     const nearest = (e, list) => { let best = null; for (const x of list) { const d = apart(e.box, x.box); if (!best || d < best.d) best = { d, e: x }; } return best; };
     for (const e of els) {
       if (e.tag === 'charge') { const h = under(e); out.charging.push({ id: e.id, low: h === null ? null : round(Math.max(0, e.lo - h)), top: h === null ? null : round(e.hi - h) }); }
-      if (e.tag === 'walk') {
+      if (e.tag === 'terrace' || e.tag === 'screen') { const h = under(e); const f = flat(e);
+        if (e.tag === 'screen') out.screens.push({ id: e.id, height: h === null ? round(e.hi - e.lo) : round(e.hi - h), length: round(f.a1 - f.a0) });
+        else {
+          // How far it reaches from the nearest facade: its furthest corner from the walls it lies by.
+          const by = els.filter((x) => x.kind === 'wall' && !x.tag && apart(x.box, e.box) < 0.5).map(flat); let reach = null;
+          for (const x of [f.a0, f.a1]) for (const y of [f.n0, f.n1]) { const q = f.at(x, y); let d = Infinity; for (const w of by) { const [a, n] = w.to(q[0], q[1]); d = Math.min(d, Math.hypot(Math.max(w.a0 - a, 0, a - w.a1), Math.max(w.n0 - n, 0, n - w.n1))); } if (d < Infinity && (reach === null || d > reach)) reach = d; }
+          const low = els.filter((x) => x.kind === 'ground').length ? [f.a0 - 0.3, f.a1 + 0.3].map((a) => f.at(a, (f.n0 + f.n1) / 2)).concat([f.n0 - 0.3, f.n1 + 0.3].map((n) => f.at((f.a0 + f.a1) / 2, n))).map((q) => support(q[0], q[1], e.hi - 0.01)).filter((v) => v !== null) : [];
+          const at = low.length ? Math.min(...low) : base; out.terraces.push({ id: e.id, height: at === null || at >= e.hi ? null : round(e.hi - at), reach: round(reach) });
+        } }
+      if (e.tag === 'walk' || e.tag === 'road' || e.tag === 'rescue') {
         const up = e.tris.filter((t) => t.up > 0.7).sort((a, b) => a.up - b.up); const enough = Math.max(0.25, 0.02 * up.reduce((n, t) => n + t.area, 0));
         // The steepest that covers more than an edge or a kerb.
         let area = 0; let slope = null; for (const t of up) { area += t.area; if (area >= enough) { slope = Math.sqrt(Math.max(0, 1 - t.up * t.up)) / t.up; break; } }
         // The mean width of a strip from its area and its outline, so that a bent walkway is measured too.
         const all = up.reduce((n, t) => n + t.area, 0); const half = edgesOf(e).reduce((n, x) => n + x.len, 0) / 2; const width = half > 0 ? (half - Math.sqrt(Math.max(0, half * half - 4 * all))) / 2 : null;
-        out.walks.push({ id: e.id, slope: slope === null ? null : Math.round(slope * 1e5) / 1e5, width: round(width) });
+        const steep = slope === null ? null : Math.round(slope * 1e5) / 1e5; const f = e.tag === 'rescue' ? flat(e) : null;
+        if (f) out.ladders.push({ id: e.id, slope: steep, short: round(Math.min(f.a1 - f.a0, f.n1 - f.n0)), long: round(Math.max(f.a1 - f.a0, f.n1 - f.n0)) });
+        else (e.tag === 'walk' ? out.walks : out.roads).push({ id: e.id, slope: steep, width: round(width) });
+      }
+    }
+    // ---- the least distance between the outer walls of the model's buildings, from each to the nearest other ----
+    const houses = new Map(); for (const e of els) if (e.kind === 'wall' && e.house) { const h = houses.get(e.house); if (h) { h.walls.push(e); h.box = [Math.min(h.box[0], e.box[0]), Math.min(h.box[1], e.box[1]), Math.max(h.box[2], e.box[2]), Math.max(h.box[3], e.box[3])]; } else houses.set(e.house, { id: e.house, box: e.box.slice(), walls: [e] }); }
+    if (houses.size > 1) {
+      const shape = new Map(); const corners = (e) => { let c = shape.get(e); if (!c) { const f = flat(e); c = [f.at(f.a0, f.n0), f.at(f.a1, f.n0), f.at(f.a1, f.n1), f.at(f.a0, f.n1)]; shape.set(e, c); } return c; };
+      const within = (c, p) => { let s = 0; for (let k = 0; k < 4; k++) { const v = side(c[k], c[(k + 1) % 4], p[0], p[1]); if (Math.abs(v) < 1e-9) continue; if (s && Math.sign(v) !== s) return false; s = Math.sign(v); } return true; };
+      const between = (a, b) => { let d = Infinity; for (const [p, q] of [[a, b], [b, a]]) for (const x of p) { if (within(q, x)) return 0; for (let k = 0; k < 4; k++) { const n = nearestOn(q[k], q[(k + 1) % 4], x[0], x[1]); d = Math.min(d, Math.hypot(n[0] - x[0], n[1] - x[1])); } } return d; };
+      const all = Array.from(houses.values());
+      for (const h of all) {
+        let best = Infinity; let other = 0;
+        for (const x of all.filter((o2) => o2 !== h).map((o2) => ({ o2, d: apart(h.box, o2.box) })).sort((a, b) => a.d - b.d)) {
+          if (x.d >= best) break;
+          for (const a of h.walls) { if (apart(a.box, x.o2.box) >= best) continue; for (const b of x.o2.walls) { if (apart(a.box, b.box) >= best) continue; const d = between(corners(a), corners(b)); if (d < best) { best = d; other = x.o2.id; } } }
+        }
+        out.gaps.push({ id: h.id, distance: round(best), other });
       }
     }
     const places = (tag) => els.filter((e) => e.tag === tag);
@@ -319,7 +378,8 @@
     return out;
   }
 
-  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places'], (datasets, model, schedule, ifc, workerParts, headroom, places) => {
+  D.define('analysis/rule-geometry', ['data/datasets', 'data/model', 'analysis/schedule', 'engines/ifc', 'platform/worker-parts', 'analysis/stair-headroom', 'data/ifc-places', 'analysis/building-model'], (datasets, model, schedule, ifc, workerParts, headroom, places, shared) => {
+    const { ROOMS } = shared;
     const { dataspatiumStairHeadroom } = headroom;
     const OVER = ['IFCBEAM', 'IFCBEAMSTANDARDCASE', 'IFCMEMBER', 'IFCMEMBERSTANDARDCASE', 'IFCDUCTSEGMENT', 'IFCDUCTFITTING', 'IFCPIPESEGMENT', 'IFCCABLECARRIERSEGMENT', 'IFCFLOWSEGMENT', 'IFCLIGHTFIXTURE', 'IFCSIGN'];
     const NAMED = ['IFCSLAB', 'IFCPAVEMENT', 'IFCCOURSE', 'IFCBUILDINGELEMENTPROXY', 'IFCGEOGRAPHICELEMENT', 'IFCOUTLET', 'IFCELECTRICAPPLIANCE', 'IFCFLOWTERMINAL', 'IFCSPACE'];
@@ -335,24 +395,28 @@
     /** The words in a name or an ObjectType that say what IFC has no class of its own for. */
     const NAMES = [
       ['charge', /ladd(nings)?(punkt|stolpe|station|box|uttag)|elbilsladd|charging (point|station|post)|ev charger|wallbox/i],
-      ['rescue', /räddningsfordon|räddningsuppställning|brandbil|fire (engine|truck|appliance|vehicle)/i],
+      ['rescue', /räddningsfordon|räddningsuppställning|brandbil|brandredningsareal|redningsareal|oppstillingsplass|pelastuspaikka|nostopaikka|fire (engine|truck|appliance|vehicle)/i],
+      ['road', /räddningsväg|brandväg|brandvej|tilkørselsvej|atkomstvei|pelastustie|fire (access )?(road|lane)/i],
       ['setdown', /angöring|set-?down|drop-?off/i],
       ['walk', /gångväg|gångbana|gångstig|entrégång|footpath|footway|walkway|sidewalk/i],
+      ['terrace', /altan|terrass|veranda|(^|[^a-z])(terrace|platting)/i],
+      ['screen', /levegg|insynsskydd|vindskydd|skjermvegg|(privacy|wind) ?screen/i],
     ];
     /** The names of rooms one passes through. */
-    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b/i;
+    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b|trapperom|trapperum|käytävä|porrashuone/i;
     const tagOf = (text) => { const hit = NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(text)); return hit ? String(hit[0]) : ''; };
     const yes = (v) => /^(true|t|1|sant|ja|\.t\.)$/i.test(String(v));
     const refOf = (v) => (v && v.r !== undefined ? Number(v.r) : null);
 
     async function facts(id) {
-      const { engine } = await datasets.ensureOpen(id);
+      const { engine, meta } = await datasets.ensureOpen(id);
       const all = async (sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
       const list = (names) => names.map((n) => `'${n}'`).join(', ');
       const label = new Map((await all('select id, guid, typ, namn from data')).map((r) => [Number(r[0]), { guid: String(r[1] || ''), label: `#${r[0]} ${r[2] || ''} ${r[3] ? `'${r[3]}'` : '-'}` }]));
       const roofs = new Set(); const roofWholes = new Set(); const railOf = new Map(); const railings = new Set(); const handrails = new Set(); const passage = new Set();
       const tags = new Map(); const panes = new Set(); const parts = new Set(); const curtains = new Set(); const holders = new Set(); const stairs = new Set(); const stairOf = new Map(); const aggregates = [];
-      for (const r of await all(`select id, upper(typ), attribut from _entities where upper(typ) in (${list([...NAMED, 'IFCCURTAINWALL', 'IFCRAILING', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCWINDOW', 'IFCDOOR', 'IFCROOF', 'IFCRELAGGREGATES'])})`)) {
+      const use = new Map(); const zones = new Set(); const groups = []; const contained = []; const houses = new Set(); const levels = []; const named = new Map(); const factor = schedule.LABELS[String((((meta || {}).model || {}).units || {}).LENGTHUNIT || 'm')] || 1;
+      for (const r of await all(`select id, upper(typ), attribut from _entities where upper(typ) in (${list([...NAMED, 'IFCCURTAINWALL', 'IFCRAILING', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCRAMP', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCZONE', 'IFCRELASSIGNSTOGROUP', 'IFCRELCONTAINEDINSPATIALSTRUCTURE', 'IFCWALL', 'IFCWALLSTANDARDCASE', 'IFCWALLELEMENTEDCASE', 'IFCWINDOW', 'IFCDOOR', 'IFCROOF', 'IFCRELAGGREGATES'])})`)) {
         const eid = Number(r[0]); const typ = String(r[1]);
         if (typ === 'IFCROOF') { roofWholes.add(eid); continue; }
         if (typ === 'IFCSTAIR' || typ === 'IFCRAMP') stairs.add(eid); if (typ === 'IFCRAMP') continue;
@@ -361,18 +425,34 @@
         if (typ === 'IFCCURTAINWALL') { curtains.add(eid); holders.add(eid); continue; }
         const a = schedule.argsOf(String(r[2] || ''));
         if (typ === 'IFCRELAGGREGATES') { aggregates.push([refOf(a[4]), (Array.isArray(a[5]) ? a[5] : []).map(refOf)]); continue; }
-        if (typ === 'IFCSPACE' && PASSAGE.test([a[2], a[4], a[7]].filter((x) => typeof x === 'string').join(' '))) passage.add(eid);
+        if (typ === 'IFCRELASSIGNSTOGROUP') { groups.push([refOf(a[6]), (Array.isArray(a[4]) ? a[4] : []).map(refOf)]); continue; }
+        if (typ === 'IFCRELCONTAINEDINSPATIALSTRUCTURE') { contained.push([refOf(a[5]), (Array.isArray(a[4]) ? a[4] : []).map(refOf)]); continue; }
+        const own = [a[2], a[4], a[7]].filter((x) => typeof x === 'string').join(' ');
+        if (typ === 'IFCBUILDING' || typ === 'IFCBUILDINGSTOREY' || typ === 'IFCZONE') {
+          named.set(eid, { guid: String(a[0] || ''), label: `#${eid} ${{ IFCBUILDING: 'IfcBuilding', IFCZONE: 'IfcZone', IFCBUILDINGSTOREY: 'IfcBuildingStorey' }[typ]} ${typeof a[2] === 'string' && a[2] ? `'${a[2]}'` : '-'}` });
+          if (typ === 'IFCBUILDING') houses.add(eid); else if (typ === 'IFCBUILDINGSTOREY') { if (typeof a[9] === 'number') levels.push([eid, a[9] * factor]); } else if (ROOMS.UNIT.test([a[2], a[4], a[5]].filter((x) => typeof x === 'string').join(' '))) zones.add(eid);
+          continue;
+        }
+        if (/^IFCWALL/.test(typ)) { if (tagOf(own) === 'screen') tags.set(eid, 'screen'); continue; }
+        if (typ === 'IFCSPACE') use.set(eid, { stay: ROOMS.STAY.test(own), living: ROOMS.LIVING.test(own), store: ROOMS.STORE.test(own) });
+        if (typ === 'IFCSPACE' && PASSAGE.test(own)) passage.add(eid);
         if (typ === 'IFCSLAB' && places.predefinedOf(typ, a) === 'ROOF') roofs.add(eid);
-        const tag = places.predefinedOf(typ, a) === 'SIDEWALK' ? 'walk' : tagOf([a[2], a[4], a[7]].filter((x) => typeof x === 'string').join(' '));
-        if (tag) tags.set(eid, tag);
+        const tag = places.predefinedOf(typ, a) === 'SIDEWALK' ? 'walk' : tagOf(own);
+        if (tag && !(typ === 'IFCSPACE' && (tag === 'terrace' || tag === 'screen'))) tags.set(eid, tag);
       }
       // A pane is a plate in a curtain wall; the bars of a curtain wall, a railing or a window are not parts that hang.
       for (const [whole, list2] of aggregates) for (const x of list2) { if (curtains.has(whole)) panes.add(x); if (holders.has(whole)) parts.add(x); if (stairs.has(whole)) stairOf.set(x, whole); if (railings.has(whole)) railOf.set(x, whole); if (roofWholes.has(whole)) roofs.add(x); }
+      const homeOf = new Map(); for (const [zone, list2] of groups) if (zones.has(zone)) for (const x of list2) if (!homeOf.has(x)) homeOf.set(x, zone);
+      // The building an element stands in: up through its whole and its storey.
+      const up = new Map(); for (const [whole, list2] of aggregates.concat(contained)) for (const x of list2) up.set(x, whole);
+      const houseOf = (x) => { for (let i = 0; x && i < 20; i++) { if (houses.has(x)) return x; x = up.get(x) || 0; } return 0; };
+      // Floor to floor in the buildings of three storeys and more.
+      const heights = []; for (const house of houses) { const own2 = levels.filter(([x]) => houseOf(x) === house).sort((p, q) => p[1] - q[1]); if (own2.length > 2) for (let i = 0; i + 1 < own2.length; i++) heights.push({ id: own2[i][0], height: Math.round((own2[i + 1][1] - own2[i][1]) * 1000) / 1000 }); }
       const has = (name) => new Map(name.map((r) => [Number(r[0]), yes(r[1])]));
       const props = (name, sets) => all(`select id, varde, coalesce(kalla, '') = 'typ' from _properties where namn in (${list(name)}) and uppsattning in (${list(sets)}) order by 3 desc`);
       const exit = has(await props(['FireExit'], ['Pset_WindowCommon', 'Pset_DoorCommon'])); const external = has(await props(['IsExternal'], ['Pset_DoorCommon']));
       const safe = new Set((await props(['IsTempered', 'IsLaminated'], ['Pset_DoorWindowGlazingType'])).filter((r) => yes(r[1])).map((r) => Number(r[0])));
-      return { label, tags, panes, parts, exit, external, safe, roofs, railOf, handrails, passage, stairOf };
+      return { label, tags, panes, parts, exit, external, safe, roofs, railOf, handrails, passage, stairOf, use, homeOf, houseOf, heights, named };
     }
     /** Runs in the worker: the measures, and the least free height over each stair and ramp that something hangs over; `above`: the bodies that only it asks for. */
     function dataspatiumRuleMeasures(input) { const r = dataspatiumRuleGeometry(input); r.stairclears = dataspatiumStairHeadroom({ items: input.items.concat(input.above || []) }).filter((x) => x.clear !== null).map((x) => ({ id: x.id, clear: x.clear })); return r; }
@@ -398,11 +478,12 @@
           continue;
         }
         if (kind === 'room' && !tag) rooms = true;
-        items.push({ id, kind, tag, whole: f.stairOf.get(b.id) || 0, exit: f.exit.get(b.id) === true, external: f.external.has(b.id) ? f.external.get(b.id) : null, safe: f.safe.has(b.id), passage: f.passage.has(b.id), ramp: /^IFCRAMP/.test(b.type), handrail: guard ? f.handrails.has(guard) : false, pos: b.pos, ix: b.ix });
+        items.push({ id, kind, tag, whole: f.stairOf.get(b.id) || 0, exit: f.exit.get(b.id) === true, external: f.external.has(b.id) ? f.external.get(b.id) : null, safe: f.safe.has(b.id), passage: f.passage.has(b.id), ramp: /^IFCRAMP/.test(b.type), handrail: guard ? f.handrails.has(guard) : false, ...(f.use.get(b.id) || {}), home: f.homeOf.get(b.id) || 0, house: kind === 'wall' && !tag ? f.houseOf(b.id) : 0, pos: b.pos, ix: b.ix });
         transfer.push(b.pos.buffer, b.ix.buffer);
       }
       const got = await compute({ items, above, rooms }, transfer);
-      for (const list of Object.values(got)) for (const x of /** @type {any[]} */ (list)) Object.assign(x, f.label.get(x.id) || { guid: '', label: '#' + x.id });
+      got.storeyheights = f.heights;
+      for (const list of Object.values(got)) for (const x of /** @type {any[]} */ (list)) Object.assign(x, f.named.get(x.id) || f.label.get(x.id) || { guid: '', label: '#' + x.id });
       return got;
     }
     return { KIND, NAMES, PASSAGE, tagOf, measure, dataspatiumRuleGeometry, dataspatiumRuleMeasures };

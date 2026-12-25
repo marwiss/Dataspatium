@@ -153,7 +153,7 @@
 
     /** A limit in words, by the rule's unit. */
     const limitWords = (/** @type {any} */ rule, /** @type {number} */ v) => { const { t, formatNumber } = D.require('ui/i18n');
-      return rule.unit === 'ratio' ? t('rulelib.value.slope', { n: formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : t('rulelib.value.metres', { v: formatNumber(v, { maximumFractionDigits: 2 }) }); };
+      return rule.unit === 'ratio' ? t('rulelib.value.slope', { n: formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : rule.unit === 'm2' ? t('rulelib.value.area', { v: formatNumber(v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: formatNumber(v, { maximumFractionDigits: 2 }) }); };
     /** What a rule is called: its own title, else what it measures with its limit. @param {any} rule */
     function titleOf(rule) {
       const { t, formatNumber } = D.require('ui/i18n');

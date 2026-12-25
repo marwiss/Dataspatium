@@ -10,6 +10,7 @@
  * way to meet the rule and that another may do (Iceland's viðmiðunarreglur, Denmark's "anses som opfyldt, når").
  *
  * `advice: 'refer'`: the figure stands in guidance whose text is not free to give again, so there is no quote but a link (P-1534).
+ * The rules on rooms, distances between buildings, the rescue service's ways and escape windows' height over the ground were read 2026-12-25 (P-1766).
  * Pure data.
  */
 (function () {
@@ -29,6 +30,8 @@
       return Object.assign({ id: `${country.toLowerCase()}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
     };
     const window = (/** @type {number} */ width, /** @type {number} */ height) => ({ min: width, judge: width + FRAME, also: [{ value: 'height', min: height, judge: height + FRAME, soft: true }, { value: 'sum', min: 1.5, judge: 1.5 + 2 * FRAME, soft: true, quiet: true }], cond: 'exit', soft: true });
+    /** The rules of P-1766 were read on their own day. */
+    const later = (/** @type {any} */ rule) => Object.assign(rule, { written: '2026-12-25' });
     const over = (/** @type {number} */ storeys) => ({ when: { field: 'storeys', over: storeys } });
 
     const no = of('NO', { access: 'FOR-2017-06-19-840', safety: 'FOR-2017-06-19-840', fire: 'NO-VTEK17' });
@@ -39,6 +42,11 @@
       no('access', 'lift-size', '§ 12-3', Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 1.6, judge: 2.1, soft: true }], cond: 'no.car' }, SOFT), 'innvendig størrelse på minimum 1,1 m x 2,1 m'),
       no('access', 'walk-slope', '§ 8-6', Object.assign({ max: 1 / 12, judge: 1 / 15, cond: 'no.walk' }, SOFT), 'stigning som ikke er brattere enn 1:15, unntatt for strekninger inntil 5,0 m'),
       no('access', 'walk-width', '§ 8-6', Object.assign({ min: 1.4, judge: 1.8, cond: 'no.walk.width' }, SOFT), 'fri bredde minimum 1,8 m, unntatt for strekninger inntil 5,0 m som kan ha fri bredde minimum 1,4 m'),
+      later(no('access', 'room-height', '§ 12-7', Object.assign({ min: 2.2, judge: 2.4, cond: 'no.room' }, SOFT), 'Rom for varig opphold skal ha høyde minimum 2,4 m')),
+      later(no('access', 'passage-height', '§ 12-7', Object.assign({ min: 2.2, cond: 'no.homes' }, SOFT), 'Rom som ikke er for varig opphold skal ha høyde minimum 2,2 m')),
+      later(no('access', 'home-store', '§ 12-10', Object.assign({ min: 2.5, cond: 'no.store' }, SOFT), 'skal arealet være minimum 2,5 m')),
+      later(no('access', 'home-store', '§ 12-10', Object.assign({ min: 5, when: { field: 'area', over: 50 }, cond: 'no.store.large' }, SOFT), 'Boenheten skal ha oppbevaringsplass eller bod på minimum 5,0 m', 'home-store-50')),
+      later(no('access', 'view-sill', '§ 13-8', Object.assign({ max: 1, when: { field: 'living', over: 0 }, cond: 'no.view', act: 'NO-VTEK17-13-8' }, REFER), '')),
       no('safety', 'door-height', '§ 12-13', { min: 2, judge: 2 + FRAME, cond: 'frame' }, 'Dører skal ha fri høyde på minimum 2,0 m'),
       no('safety', 'stair-headroom', '§ 12-14', { min: 2, judge: 2.1, cond: 'no.stair' }, 'internt i en boenhet skal ha bredde på trappeløpet på minimum 0,80 m og fri høyde på minimum 2,0 m'),
       no('safety', 'stair-clear', '§ 12-14', Object.assign({ min: 2, judge: 2.1, cond: 'no.stair' }, SOFT), 'fri høyde på minimum 2,0 m'),
@@ -52,6 +60,8 @@
       no('safety', 'door-stair', '§ 12-14', Object.assign({ min: 0.3, judge: 0.5, cond: 'no.landing', act: 'NO-VTEK17-12-14' }, REFER), ''),
       no('fire', 'escape-window', '§ 11-13', Object.assign(window(0.5, 0.6), REFER), ''),
       no('fire', 'escape-sill', '§ 11-13', Object.assign({ max: 1, cond: 'exit' }, REFER), ''),
+      later(no('fire', 'escape-rise', '§ 11-13', Object.assign({ max: 7.5, judge: 5, cond: 'no.rise' }, REFER), '')),
+      later(no('fire', 'building-gap', '§ 11-6', Object.assign({ min: 8, cond: 'no.gap', act: 'FOR-2017-06-19-840' }, SOFT), 'Mellom lave byggverk skal det være minimum 8,0 m innbyrdes avstand')),
     ];
 
     const dk = of('DK', { access: 'BEK2019-1399', safety: 'BEK2019-1399', fire: 'DK-BR18-5-VEJL' });
@@ -68,6 +78,13 @@
       dk('safety', 'guard-height', '§ 58', Object.assign({ min: 0.8, judge: 1.2, cond: 'dk.guard' }, GUIDE), 'Højden på værn eller rækværker er mindst 1,0 m'),
       dk('fire', 'escape-window', '2.4.2', Object.assign(window(0.5, 0.6), REFER), ''),
       dk('fire', 'escape-sill', '2.4.2', Object.assign({ max: 1.2, cond: 'exit' }, REFER), ''),
+      later(dk('fire', 'escape-rise', '5.2.3', Object.assign({ max: 23.2, judge: 10.8, cond: 'dk.rise', act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
+      later(dk('fire', 'building-gap', '4.4.14', Object.assign({ min: 5, judge: 10, cond: 'dk.gap', act: 'DK-BR18-5-4-VEJL' }, REFER), '')),
+      later(dk('fire', 'rescue-distance', '5.2.1', Object.assign({ max: 80, judge: 80 / Math.SQRT2, cond: 'dk.hose', act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
+      later(dk('fire', 'road-width', '5.2.2', Object.assign({ min: 3, cond: 'dk.road', act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
+      later(dk('fire', 'road-slope', '5.2.2', Object.assign({ max: 0.1, act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
+      later(dk('fire', 'ladder-area', '5.2.3', Object.assign({ min: 5.5, also: [{ value: 'long', min: 12, soft: true }], cond: 'dk.ladder', act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
+      later(dk('fire', 'ladder-slope', '5.2.3', Object.assign({ max: 0.05, cond: 'dk.ladder', act: 'DK-BR18-5-5-VEJL' }, REFER), '')),
     ];
 
     const fi = of('FI', { access: 'FI2017-241', safety: 'FI2017-1007', fire: 'FI2017-1007' });
@@ -78,6 +95,11 @@
       fi('access', 'lift-size', '7 §', Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 1.4, soft: true }] }, SOFT), 'korin on oltava vähintään 1 100 millimetriä leveä ovisivultaan ja vähintään 1 400 millimetriä syvä'),
       fi('access', 'walk-slope', '2 §', Object.assign({ max: 0.05, cond: 'fi.walk' }, SOFT), 'Ulkotilassa sijaitsevan kulkuväylän kaltevuus saa olla enintään viisi prosenttia'),
       fi('access', 'walk-width', '2 §', Object.assign({ min: 1.2, cond: 'fi.walk' }, SOFT), 'Rakennukseen on oltava vähintään 1 200 millimetriä leveä'),
+      later(fi('access', 'room-height', '4 §', Object.assign({ min: 2.2, judge: 2.5, cond: 'fi.room', act: 'FI2024-631' }, SOFT), 'Rumshöjden i bostadsrum, inkvarteringsrum och arbetsutrymmen ska vara minst 2,5 meter')),
+      later(fi('access', 'room-area', '4 §', Object.assign({ min: 7, cond: 'fi.room.area', act: 'FI2024-631' }, SOFT), 'ska dock alltid vara minst 7 kvadratmeter')),
+      later(fi('access', 'window-free', '5 §', Object.assign({ min: 8, cond: 'fi.free', act: 'FI2024-631' }, SOFT), 'Framför huvudfönstret ska det dock finnas minst 8 meter obebyggt område')),
+      later(fi('access', 'home-area', '7 §', Object.assign({ min: 16, judge: 20, cond: 'fi.home', act: 'FI2024-631' }, SOFT), 'En bostadslägenhets bostadsyta ska vara minst 20 kvadratmeter')),
+      later(fi('access', 'storey-height', '10 §', Object.assign({ min: 3, cond: 'fi.storey', act: 'FI2024-631' }, SOFT), 'Våningshöjden i flervåningshus ska vara minst tre meter')),
       fi('safety', 'stair-headroom', '14 §', { min: 1.95, judge: 2.1, cond: 'fi.stair' }, 'Den fria höjden i en trappa får vara 1 950 millimeter'),
       fi('safety', 'stair-clear', '14 §', Object.assign({ min: 1.95, judge: 2.1, cond: 'fi.stair' }, SOFT), 'i en trappa får vara 1 950 millimeter'),
       fi('safety', 'passage-height', '14 §', { min: 2.1 }, 'Rumshöjden i en förbindelseled ska vara minst 2 100 millimeter'),
@@ -92,6 +114,7 @@
       fi('safety', 'guard-openings', '8 §', Object.assign({ max: 0.1, cond: 'fi.open' }, SOFT), 'rymmas en kub med en kantlängd på högst 100 millimeter. Genom öppningar i skyddande delar av annat slag'),
       fi('safety', 'guard-gap', '8 §', Object.assign({ max: 0.05 }, SOFT), 'avsatsens eller stegets övre yta eller kant får det rymmas en kub med en kantlängd på högst 50 millimeter'),
       fi('fire', 'escape-window', '15 §', window(0.5, 0.6), 'ska vara minst 600 millimeter hög och 500 millimeter bred, dock så att summan av höjden och bredden är minst 1 500 millimeter'),
+      later(fi('fire', 'building-gap', '29 §', Object.assign({ min: 8, cond: 'fi.gap', act: 'FI2017-848' }, SOFT), 'Om avståndet mellan grannbyggnader är mindre än 8 meter')),
     ];
 
     const is = of('IS', { access: 'IS2012-112', safety: 'IS2012-112', fire: 'IS2012-112' });
