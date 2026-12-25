@@ -569,6 +569,8 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 @media (max-width: 1099px) { .dm-model-hint, .dm-view-hint { flex-wrap: wrap; white-space: normal; } .dm-model-hint > [data-model-tools-keys] { display: none; }
   /* What is said beside the step has a row of its own: squeezed in between it and the snap it stood in a narrow column over the tool's fields. */
   .dm-model-hint > .dm-help { flex-basis: 100%; order: 1; }
+  /* The snap gives way to it, being named at the pointer as well: on a row of its own it laid the line over the tool's card. */
+  .dm-model-hint:has(> :is(.dm-help:not([data-model-tools-keys]), .dm-error)) > .dm-model-hint-snap { display: none; }
 }
 /* The line keeps two rows whatever it says, and a longer text grows up over the view: a map that changed its height with the text would
    move under the finger between the press and the lifting. What stands at the view's foot rises with it (--dm-hint-over, ui/view-bar). */
