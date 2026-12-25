@@ -6,7 +6,7 @@ vad en siffra bygger på.
 ## Så börjar du
 
 1. Välj modellen, gå till *Analysera* och öppna *Modell*.
-2. Välj *Mängder*. Gruppera efter till exempel klass, våning eller material.
+2. Välj *Mängder och listor* och sedan *Mängder*. Gruppera efter till exempel klass, våning eller material.
 3. Spara tabellen som datamängd. Den minns vilken modell den räknades ur och kan räknas om när modellen ändras.
 4. Exportera den till Excel i *Exportera*.
 

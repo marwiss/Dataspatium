@@ -6,7 +6,7 @@ see what a figure builds on.
 ## How to start
 
 1. Choose the model, go to *Analyse* and open *Model*.
-2. Choose *Quantities*. Group by for example class, storey or material.
+2. Choose *Quantities and lists* and then *Quantities*. Group by for example class, storey or material.
 3. Save the table as a dataset. It remembers which model it was taken from and can be recalculated when the model changes.
 4. Export it to Excel in *Export*.
 

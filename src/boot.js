@@ -312,6 +312,7 @@
     'src/data/kinds.js', 'src/data/column-names.js',
     'src/data/layer-kind.js',
     'src/data/open-in.js',
+    'src/data/ai-marks.js',
     'src/data/dangling.js',
     'src/data/selection.js',
     'src/data/shown.js',
@@ -815,7 +816,9 @@
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
       'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js',
+      'src/data/ai-changes.js', 'src/data/ai-log.js',
       'src/data/commands.js',
+      'src/ui/ai/ai-work.js', 'src/ui/ai/ai-log-view.js',
       'src/ui/flows/flows-view.js',
     ] },
     // Hantera's library: what comes with the app and the person's own, to add to the workspace.
@@ -1087,6 +1090,7 @@
       'src/ui/bearbeta/plan-measure.js',
       'src/ui/bearbeta/map-measure.js',
       'src/ui/bearbeta/kept-view.js',
+      'src/ui/ai/map-marks.js',
       'src/ui/bearbeta/map-view.js',
       'src/ui/bearbeta/edit-apps.js',
       'src/ui/bearbeta/inspector-sections.js',
@@ -1857,7 +1861,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2259';
+  const BUILD = 'dataspatium-0.2.0-20261225-2341';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

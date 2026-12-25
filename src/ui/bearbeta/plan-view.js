@@ -84,6 +84,8 @@
       let merging = /** @type {any} */ (null);
       /** An older plan's map sheet put in its place (ui/bearbeta/plan-scan) while it is open, and the steps of its digitising. */
       let scanner = /** @type {any} */ (null); let digitise = /** @type {any} */ (null);
+      /** What an AI has just changed, marked over the plan. */
+      const aiMarks = D.require('ui/ai/map-marks').create({ handle: () => handle, dataset: () => ds });
       const endScan = () => { if (scanner) { const x = scanner; scanner = null; x.destroy(); } };
       const again = () => { s.updatedAt = null; if (ds && slots) render(ds, slots); };
       const letGo = () => { if (measurer.mode) measurer.stop(); editor.escape(); if (german) german.escape(); if (s.boxMode) setBoxMode(false); if (scanner) scanner.escape(); };
@@ -709,6 +711,7 @@
           if (s.marked.length) markObjects(s.marked, { fit: true });
           highlightPicked();
           if (ai) ai.mapDrawn();
+          aiMarks.mapDrawn();
           if (merging) merging.mapDrawn();
           mapEl.setAttribute('data-plan-layers-drawn', String(s.layers.length));
           syncBox();
@@ -1636,7 +1639,7 @@
       }
       /** The name of what is half drawn in the plan, or ''. */
       const begun = () => (back ? back.begun || '' : ds && slots && s.id === ds.id ? editor.begun() || (halfDrawn && halfDrawn.id === ds.id && halfDrawn.half.drawing && halfDrawn.half.drawing.corners.length ? t('viewbar.drawArea') : '') : '');
-      function destroy() { D.require('ui/typing').within('plan', null); seq++; settle(); endMerge(); endScan(); if (digitise) digitise.destroy(); digitise = null; if (german) german.destroy(); german = null; germanAsked = false; if (headFit) { headFit.disconnect(); headFit = null; } if (narrowQuery) narrowQuery.removeEventListener('change', onNarrow); if (shutEye) { shutEye.disconnect(); shutEye = null; } note3d = null; editBarEl = null; measureBtn = null; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (unDrawn) { unDrawn(); unDrawn = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); measurer3d.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; }
+      function destroy() { D.require('ui/typing').within('plan', null); seq++; aiMarks.destroy(); settle(); endMerge(); endScan(); if (digitise) digitise.destroy(); digitise = null; if (german) german.destroy(); german = null; germanAsked = false; if (headFit) { headFit.disconnect(); headFit = null; } if (narrowQuery) narrowQuery.removeEventListener('change', onNarrow); if (shutEye) { shutEye.disconnect(); shutEye = null; } note3d = null; editBarEl = null; measureBtn = null; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (unDrawn) { unDrawn(); unDrawn = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); measurer3d.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; basemapEl = null; }
       return { render: show, destroy, keep: leave, begun, pick, selectBox, setBoxMode, renderInspector, leftPanel, fit, setView, state: s, sections, editor, measurer, measurer3d, openAi, get ai() { return ai; }, get handle() { return handle; }, get redrawing() { return redrawing(); }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     /**

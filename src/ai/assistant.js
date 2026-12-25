@@ -123,7 +123,7 @@
               steps.push({ command: call.name, args: { name: call.args && call.args.name }, ok: !p.error, error: p.error || null, writes: false, ms: Math.round(performance.now() - t0) });
             } else {
               const cmd = commands.get(call.name);
-              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true });
+              const out = await commands.run(call.name, call.args, { approve: input.approve, signal, ai: true, by: { way: 'assistant', name: [input.provider && input.provider.name, input.provider && input.provider.model].filter(Boolean).join(' · ') } });
               result = out.ok ? out.result : { error: out.error, refused: !!out.refused };
               steps.push({ command: call.name, args: call.args, ok: out.ok, error: out.ok ? null : out.error, refused: !!out.refused, writes: !!(cmd && cmd.writes), ms: Math.round(performance.now() - t0) });
             }

@@ -167,6 +167,7 @@ SV = {
     "a web address (https) to fetch the file from": "en webbadress (https) att hämta filen från",
     "the content as text, such as CSV, JSON or IFC": "innehållet som text, till exempel CSV, JSON eller IFC",
     "the content of any file as base64, at most 64 MB": "innehållet i vilken fil som helst som base64, högst 64 MB",
+    "how many entries at most, 200 or fewer (50)": "högst så många rader, 200 eller färre (50)",
     "the file's exact name, from list_files": "filens exakta namn, ur list_files",
     "file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has": "filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har",
     "the description": "beskrivningen",
