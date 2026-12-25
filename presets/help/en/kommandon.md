@@ -535,7 +535,7 @@ dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
 
 ### list_checks
 
-Lists the checks of Kontrollera, for a dataset or all of them.
+Lists the checks there are, for a dataset or all of them.
 
 Reads.
 
@@ -590,7 +590,7 @@ dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(l
 
 ### list_analyses
 
-Lists the analyses of Analysera, for a dataset or all of them.
+Lists the analyses there are, for a dataset or all of them.
 
 Reads.
 
@@ -669,6 +669,93 @@ await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
 
 ```r
 dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
+```
+
+### check_ids
+
+Tries a model against an IDS.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ids` (text): the IDS: in the app a dataset id or name, on the server a document id.
+- `limit` (whole number, may be left out): at most this many rows in the answer, the specifications counted in, null for 200.
+
+Answer: `title`, `status`, `specifications`, `failed`, `not_applicable`, `results`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_ids --args '{"dataset": "Huset", "ids": "Leveranskrav", "limit": 100}'
+```
+
+```python
+await dm_run("check_ids", dataset="Huset", ids="Leveranskrav", limit=100)
+```
+
+```r
+dm_run("check_ids", dataset = "Huset", ids = "Leveranskrav", limit = 100)
+```
+
+### check_schema
+
+Tries a model against the IFC schema.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `express_rules` (yes or no, may be left out): also the schema's EXPRESS rules, null for no.
+- `limit` (whole number, may be left out): at most this many findings in the answer, null for 200.
+
+Answer: `errors`, `warnings`, `findings`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_schema --args '{"dataset": "Huset", "express_rules": false}'
+```
+
+```python
+await dm_run("check_schema", dataset="Huset", express_rules=False)
+```
+
+```r
+dm_run("check_schema", dataset = "Huset", express_rules = FALSE)
+```
+
+### find_clashes
+
+Finds clashes between elements in one or two models.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (object): the first set.
+- `b` (object): the second set.
+- `mode` (text): what counts as a clash: `intersection`, `clearance`.
+- `tolerance` (number, may be left out): how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share.
+- `clearance` (number, may be left out): the distance asked for in mode clearance, null for 0.05.
+- `limit` (whole number, may be left out): at most this many findings in the answer, null for 200.
+
+Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+```
+
+```python
+await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+```
+
+```r
+dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
 ```
 
 ### find_elements

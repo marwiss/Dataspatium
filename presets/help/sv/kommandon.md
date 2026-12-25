@@ -671,6 +671,93 @@ await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
 dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
 ```
 
+### check_ids
+
+Prövar en modell mot en IDS.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ids` (text): IDS:en: i appen datamängdens id eller namn, på servern ett dokuments id.
+- `limit` (heltal, får utelämnas): högst så många rader i svaret, specifikationerna inräknade; null för 200.
+
+Svar: `title`, `status`, `specifications`, `failed`, `not_applicable`, `results`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_ids --args '{"dataset": "Huset", "ids": "Leveranskrav", "limit": 100}'
+```
+
+```python
+await dm_run("check_ids", dataset="Huset", ids="Leveranskrav", limit=100)
+```
+
+```r
+dm_run("check_ids", dataset = "Huset", ids = "Leveranskrav", limit = 100)
+```
+
+### check_schema
+
+Prövar en modell mot IFC-schemat.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `express_rules` (ja eller nej, får utelämnas): också schemats EXPRESS-regler; null för nej.
+- `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+
+Svar: `errors`, `warnings`, `findings`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_schema --args '{"dataset": "Huset", "express_rules": false}'
+```
+
+```python
+await dm_run("check_schema", dataset="Huset", express_rules=False)
+```
+
+```r
+dm_run("check_schema", dataset = "Huset", express_rules = FALSE)
+```
+
+### find_clashes
+
+Söker krockar mellan element i en eller två modeller.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `a` (objekt): den första mängden.
+- `b` (objekt): den andra mängden.
+- `mode` (text): vad som räknas som en krock: `intersection`, `clearance`.
+- `tolerance` (tal, får utelämnas): hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt.
+- `clearance` (tal, får utelämnas): avståndet som krävs i läget clearance; null för 0,05.
+- `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+```
+
+```python
+await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+```
+
+```r
+dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
+```
+
 ### find_elements
 
 Hittar byggdelar efter klass, namn, våning och typ.
