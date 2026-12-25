@@ -853,6 +853,7 @@
       'src/io/importers/plan-archive.js',
       'src/io/importers/plan-delivery.js',
       'src/io/importers/graph.js',
+      'src/data/upgrade-cost.js',
       'src/data/model-intake.js',
       'src/io/importers/ifcx-layers.js',
       'src/io/archive.js',
@@ -1805,7 +1806,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1400';
+  const BUILD = 'dataspatium-0.1.1-20261225-1422';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

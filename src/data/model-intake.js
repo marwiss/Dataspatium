@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model-intake', ['data/datasets', 'data/model-size'], (datasets, sizes) => {
+  D.define('data/model-intake', ['data/datasets', 'data/model-size', 'data/upgrade-cost'], (datasets, sizes, cost) => {
     /**
      * @typedef {{other?: boolean, repair?: boolean, upgrade?: boolean}} Choice `other`: someone else answers for the model
      * @typedef {{other: boolean, upgraded: any, repaired: {steps: number, created: number, changed: number, deleted: number}|null, clean: boolean, waiting: Array<'upgrade'|'repair'>, made?: {name: string, info: any}, failed: Array<{step: 'upgrade'|'repair'|'guids', message: string, error?: any}>,
@@ -33,6 +33,7 @@
     }
     /** The outcomes of this session's imports, for the list Brister in Kontrollera, where the repairs that wait are offered (P-2397). @type {Map<string, any>} */
     const taken = new Map();
+    const stopped = (err) => !!err && err.name === 'AbortError';
     const messageOf = (err) => String((err && err.message) || err);
     /** Whether the steps can be made without a question about the internet: Python runs, its parts are here, or they may be fetched. */
     async function unasked() {
@@ -42,12 +43,13 @@
     }
 
     /**
-     * The file as IFC4. @param {Uint8Array} bytes @param {string} name
+     * The file as IFC4. @param {Uint8Array} bytes @param {string} name @param {string} [schema] @param {AbortSignal} [signal] stops it, with an AbortError
      * @returns {Promise<{bytes: Uint8Array, info: any}>}
      */
-    async function upgrade(bytes, name, schema = 'IFC4') {
+    async function upgrade(bytes, name, schema = 'IFC4', signal) {
       sizes.python(bytes.byteLength);
-      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema));
+      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcUpgrade(bytes, name, schema, { signal }));
+      if (res.info) cost.learn(Number(res.info.instances) || 0, Number(res.info.ms) || 0);
       return { bytes: res.bytes, info: res.info || {} };
     }
 
@@ -95,7 +97,7 @@
      */
     async function take(input) {
       const todo = plan(input.choice, input.schema);
-      const say = (step) => { if (input.progress) input.progress({ step, file: input.fileName }); };
+      const say = (step, more) => { if (input.progress) input.progress(Object.assign({ step, file: input.fileName }, more)); };
       /** @type {Outcome} */
       const outcome = { other: !!input.choice.other, upgraded: null, repaired: null, clean: false, waiting: [], failed: [], shared: null };
       if ((todo.upgrade || todo.repair) && !(await unasked())) {
@@ -104,15 +106,17 @@
       }
       let bytes = input.bytes; let extra = {};
       if (todo.upgrade) {
-        say('upgrade');
+        // Stopped by the person: the file is taken in as it is, and IFC4 waits for the press in the result.
+        const stopping = new AbortController();
+        say('upgrade', { stop: () => stopping.abort() });
         try {
-          const up = await upgrade(input.bytes, input.fileName);
+          const up = await upgrade(input.bytes, input.fileName, undefined, stopping.signal);
           bytes = up.bytes;
           outcome.upgraded = up.info;
           const { mapped = {}, dropped = {}, lost = {}, unset = {} } = up.info;
           extra = { converted: { from: 'ifc2x3', file: input.fileName, schema: up.info.schema || 'IFC4', mapped, dropped, lost, unset },
             attachments: [{ name: input.fileName.replace(/(\.ifc)?$/i, '.ifc2x3.ifc'), type: 'application/x-step', bytes: input.bytes }] };
-        } catch (err) { D.log('model-intake', err); outcome.failed.push({ step: 'upgrade', message: messageOf(err), error: err }); bytes = input.bytes; extra = {}; }
+        } catch (err) { D.log('model-intake', err); if (stopped(err)) outcome.waiting.push('upgrade'); else outcome.failed.push({ step: 'upgrade', message: messageOf(err), error: err }); bytes = input.bytes; extra = {}; }
       }
       say('read');
       let meta = await input.create(bytes, extra);
@@ -130,9 +134,9 @@
     /**
      * The step that waited or failed, on the person's press, which may ask about the internet: the repairs in the model taken in, or
      * the file as IFC4 in a new model beside it, repaired too when the repairs waited. `outcome` is brought up to date. @param {any} meta @param {Outcome} outcome
-     * @param {'upgrade'|'repair'|'guids'} step guids: new GlobalIds for those that share one @returns {Promise<any>} the new model of an upgrade, else null
+     * @param {'upgrade'|'repair'|'guids'} step guids: new GlobalIds for those that share one @param {AbortSignal} [signal] stops an upgrade, which then waits again @returns {Promise<any>} the new model of an upgrade, else null
      */
-    async function now(meta, outcome, step) {
+    async function now(meta, outcome, step, signal) {
       const settle = () => { outcome.waiting = (outcome.waiting || []).filter((x) => x !== step); outcome.failed = (outcome.failed || []).filter((x) => x.step !== step); };
       try {
         if (step === 'guids') {
@@ -147,7 +151,7 @@
         }
         const own = await D.require('data/model').original(meta.id);
         if (!own) throw new Error(D.t('model.err.nofile'));
-        const up = await upgrade(own.bytes, own.name || meta.name + '.ifc');
+        const up = await upgrade(own.bytes, own.name || meta.name + '.ifc', undefined, signal);
         const name = `${meta.name} (IFC4)`;
         const made = await D.require('io/import').run(new File([/** @type {any} */ (up.bytes)], name + '.ifc'), { format: 'model' }, null, name);
         settle();
@@ -156,6 +160,7 @@
         return made;
       } catch (err) {
         D.log('model-intake', err); settle();
+        if (stopped(err) && step === 'upgrade') { outcome.waiting.push('upgrade'); return null; }
         outcome.failed.push({ step, message: messageOf(err), error: err });
         return null;
       }

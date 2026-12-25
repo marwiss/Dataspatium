@@ -347,12 +347,15 @@
       const out = []; const few = datasets.fewOpen();
       for (let i = 0; i < groups.length; i++) {
         const group = groups[i];
-        if (progress) progress({ index: i, total: groups.length, file: group.files[0].name });
+        const at = { index: i, total: groups.length, file: group.files[0].name }; let step = '';
+        if (progress) progress(at);
+        /** Of one file only a model's long steps are told, with the way to stop them (data/model-intake). */
+        const long = (/** @type {any} */ p) => { const is = ['upgrade', 'repair'].includes(p.step) ? p.step : ''; if (progress && is !== step) progress(is ? p : at); step = is; };
         try {
           if (group.importer === 'own') { out.push({ group, meta: null, own: await D.require('io/url-import').importConfig(await group.files[0].text(), group.files[0].name), error: null }); continue; }
           const meta = group.importer === 'planarchive' ? await D.require('io/importers/plan-archive').importFiles(group.files, {})
             : group.importer === 'opdelivery' ? await delivery.importDelivery(group.files, { folder: folderOf(group.files) })
-            : group.collection ? await runFiles(group.files, { format: group.importer }, group.name) : await run(group.files[0], Object.assign({ format: group.importer }, group.options || {}), null, group.name);
+            : group.collection ? await runFiles(group.files, { format: group.importer }, group.name) : await run(group.files[0], Object.assign({ format: group.importer }, group.options || {}), null, group.name, long);
           out.push({ group, meta, error: null });
         } catch (err) { out.push({ group, meta: null, error: String((err && err.message) || err) }); }
         await few.trim();
