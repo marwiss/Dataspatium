@@ -56,7 +56,7 @@
       }
       if (at === 'Class/Properties/v1') return json({ classProperties: g('ClassUri') === NORWALL ? [] : PROPS, totalCount: g('ClassUri') === NORWALL ? 0 : PROPS.length });
       if (at === 'Class/Relations/v1') return json({ classRelations: g('GetReverseRelations') === 'true' ? [{ relationType: 'IsEqualTo', classUri: NORWALL, className: 'Innervegg', dictionaryUri: NOR }] : [{ relationType: 'HasReference', classUri: CCI + '/class/B', className: 'Wall', dictionaryUri: CCI }, { relationType: 'HasReference', classUri: OLD + '/class/A', className: 'Old', dictionaryUri: OLD }], totalCount: 2 });
-      if (at === 'TextSearch/v2') return json({ dictionaries: DICTS, properties: [{ uri: HUS + '/prop/FireRating', code: 'FireRating', name: 'Fire Rating', dictionaryUri: HUS }] });
+      if (at === 'TextSearch/v2') return json({ dictionaries: DICTS, classes: /vägg/i.test(g('SearchText')) ? [{ uri: WALL, code: 'V1', name: 'Innervägg', dictionaryUri: HUS, description: 'En vägg inne i huset' }] : undefined, properties: [{ uri: HUS + '/prop/FireRating', code: 'FireRating', name: 'Fire Rating', dictionaryUri: HUS }] });
       if (at === 'Property/v5') return json(Object.assign({}, PROPS[0], { uri: g('uri'), code: 'FireRating', propertyCode: undefined, propertySet: undefined }));
       if (at === 'Property/Classes/v1') return json({ propertyClasses: [{ uri: 'a', propertySet: 'Pset_SlabCommon' }, { uri: 'b', propertySet: 'Pset_WallCommon' }, { uri: 'c', propertySet: 'Pset_WallCommon' }] });
       return json({ message: 'unknown ' + at }, 404);

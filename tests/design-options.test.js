@@ -29,6 +29,16 @@
     return 'ok';
   });
 
+  test('design alternatives: a divided wall is measured once beside an undivided one (P-2655)', (assert) => {
+    const d = D.require('data/design-options'); const vol = (id, v) => ({ id, namn: 'NetVolume', varde: v });
+    const elements = new Map([['whole', { id: 1, type: 'IfcWall' }], ['divided', { id: 2, type: 'IfcWall' }], ['p1', { id: 3, type: 'IfcBuildingElementPart' }], ['p2', { id: 4, type: 'IfcBuildingElementPart' }], ['clad', { id: 5, type: 'IfcCovering' }]]);
+    const all = [vol(1, 2), vol(2, 2), vol(3, 1.2), vol(4, 0.7), vol(5, 0.1)]; const covers = new Map([[2, [3, 4]]]);
+    const of = (b) => d.compare([{ name: 'A', guids: ['whole'] }, { name: 'B', guids: b }], elements, all, covers).filter((r) => r.measure === 'volume').map((r) => [r.type, ...r.values.map((v) => [Number(v.value.toFixed(3)), v.of, v.told])]);
+    assert.deepEqual(of(['divided', 'p1', 'p2', 'clad']), [['IfcBuildingElementPart', [0, 0, 0], [1.9, 2, 0]], ['IfcCovering', [0, 0, 0], [0.1, 1, 0]], ['IfcWall', [2, 1, 0], [0, 0, 1]]], 'the whole in its parts, the cladding added');
+    assert.deepEqual(of(['divided']), [['IfcWall', [2, 1, 0], [2, 1, 0]]], 'the whole alone keeps its volume');
+    assert.deepEqual(of(['divided', 'p1']), [['IfcBuildingElementPart', [0, 0, 0], [0, 0, 1]], ['IfcWall', [2, 1, 0], [2, 1, 0]]], 'with some of its parts the whole says more');
+  });
+
   test('design alternatives in Bearbeta: made of what is marked, one shown at a time in 3D and in plan, compared, kept, and chosen (P-329)', async (assert) => {
     const datasets = D.require('data/datasets');
     const root = document.createElement('div');
