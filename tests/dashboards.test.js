@@ -144,6 +144,18 @@
     return 'ok';
   }, 60000);
 
+  test('dashboards: one removed just after a change stays removed, and so it does when its charts are read as it closes', async (assert) => {
+    const rename = (/** @type {any} */ view, /** @type {string} */ to) => { const name = /** @type {any} */ (view.inspector()[0].content[0]); name.value = to; name.dispatchEvent(new Event('change')); };
+    const open = async (/** @type {any[]} */ items = []) => { const dash = await dashboards.save(Object.assign(dashboards.create('Kort liv'), { items })); dashIds.push(dash.id); const view = dashboardView.create({ dashboard: dash, onOpenChart() {}, onDeleted() {}, log() {} }); document.body.appendChild(view.el); await view.start(); return { id: dash.id, view }; };
+    const there = async (/** @type {string} */ id) => { await new Promise((r) => setTimeout(r, 700)); return !!(await dashboards.get(id)); }; const views = /** @type {any[]} */ ([]);
+    try {
+      const a = await open(); views.push(a.view); rename(a.view, 'Ändrad'); await dashboards.remove(a.id); a.view.destroy(); assert.equal(await there(a.id), false, 'removed, then left');
+      const b = await open(); views.push(b.view); rename(b.view, 'Ändrad'); await dashboards.remove(b.id); assert.equal(await there(b.id), false, 'removed while it is open');
+      const c = await open([{ chartId: 'viz_finns_inte', span: 1 }]); views.push(c.view); await dashboards.remove(c.id); const reading = c.view.reload(); c.view.destroy(); await reading; assert.equal(await there(c.id), false, 'its charts were read as it closed');
+      const d = await open(); views.push(d.view); rename(d.view, 'Kvar'); d.view.destroy(); assert.equal(await there(d.id), true); assert.equal((await dashboards.get(d.id)).name, 'Kvar', 'a change waiting is still saved when it is left');
+    } finally { for (const v of views) { v.destroy(); v.el.remove(); } }
+  }, 20000);
+
   test('dashboards: cleanup', async (assert) => {
     for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }

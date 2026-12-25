@@ -183,6 +183,12 @@
       Object.assign(g.state.values.metrics[0], { set: '' }); g.state.values.metrics.push({ name: 'Area', benchmark: 'GREATERTHANOREQUALTO', value: '7,5', unit: 'm2', set: '', property: '', source: '' });
       g.state.values.aggregator = 'LOGICALAND'; picked = [30]; g.state.values.gives = true; assert.ok(await g.go(), g.state.error);
       assert.deepEqual([x.last().metrics.map((m) => [m.name, m.benchmark, m.value, m.unit || null]), x.last().aggregator, x.last().ids], [[['Ljudklass', 'EQUALTO', 'B', null], ['Area', 'GREATERTHANOREQUALTO', 7.5, 'm2']], 'LOGICALAND', [30]]);
+      // What it is for, who sets it and its document: a known standard gets its address, a person's address is refused, and what is emptied goes.
+      const aims = () => { const o1 = x.last(); return [o1.intent, o1.creating_actor, o1.standard]; }; Object.assign(g.state.values, { name: 'Leveransens mått', intent: 'Förvaltning', creating_actor: 'namn@exempel.invalid', standard: 'ISO 7817-1 2024' });
+      assert.equal(await g.go(), false); assert.equal(g.state.error, t('objective.err.actor')); g.state.values.creating_actor = 'Beställaren'; assert.ok(await g.go(), g.state.error);
+      assert.deepEqual(aims(), ['Förvaltning', 'Beställaren', { identification: 'ISO 7817-1', name: 'ISO 7817-1', edition: '2024', status: 'FINAL', location: 'https://www.iso.org/standard/82914.html' }]);
+      const said = Object.assign({}, facts.objectives[0], { intent: 'Drift', creating_actor: 'Beställaren', standard: { identification: 'ISO 7817-1', name: 'ISO 7817-1', edition: '2024', location: null, status: null } }); const values = forms.OBJECTIVE.valuesOf(said);
+      assert.equal(forms.OBJECTIVE.stepOf(values, said, { old: false }).why, 'same', 'read back as it is'); assert.deepEqual(forms.OBJECTIVE.stepOf(Object.assign({}, values, { intent: '', creating_actor: 'Förvaltaren', standard: '' }), said, { old: false }).step.args, { objective: said.id, name: null, description: null, source: null, intent: '', creating_actor: 'Förvaltaren', standard: {}, grade: null, qualifier: null, aggregator: null, metrics: null });
       const goal = facts.objectives[0]; g.choose(String(goal.id)); assert.equal(await g.go(), false); assert.equal(g.state.error, t('objective.err.same'), 'read back as it is');
       picked = []; assert.equal(await g.assign(false), false); assert.equal(g.state.error, t('objective.err.marked'));
       picked = [30]; assert.ok(await g.assign(true)); assert.deepEqual([x.last().tool, x.last().objective, x.last().remove], ['assign_objective', goal.id, true]);
