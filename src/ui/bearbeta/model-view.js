@@ -3409,12 +3409,14 @@
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
+      /** A tool's fields are in the inspector, but under the view in a narrow window, where the inspector would lie over it and take the first click. */
+      const toolInSight = () => { if (narrow()) shell.closeSheets(); else shell.showInspector(); };
       /** What Gör till typ makes no type of: places, features and marks; a wall and a slab by themselves keep a shape of their own. */ const NO_TYPE = /^Ifc(Opening\w*|Space|SpatialZone|External\w*|Virtual\w*|Voiding\w*|Projection\w*|Surface\w*|Building|BuildingStorey|Site|Project|Grid|Annotation|\w*Port|Bridge\w*|Road\w*|Railway\w*|Facility\w*|Marine\w*)$/;
       /** Gör till typ on an object of the model (P-2635): the tool with it taken and its name; `off` says why not. @param {number} id @returns {{run: () => void, off: string}|null} */
       function makeTypeOf(id) {
         const node = structureNodes[id]; const cls = String((node || {}).c || ''); if (!node || !node.x || NO_TYPE.test(cls) || (/^Ifc(Wall|Slab)/.test(cls) && !wholes().isWhole(id))) return null;
         const ref = stepName(id); if (ref === null) return null; const old = /^IFC2X3/i.test(String(facts().schema || '')) && wholes().isWhole(id);
-        return { off: old ? t('object.totype.old') : '', run: () => withTools((tools) => { shell.showInspector(); tools.typeOf(ref, String(node.n || '')); }, 'model-tool:totype') };
+        return { off: old ? t('object.totype.old') : '', run: () => withTools((tools) => { toolInSight(); tools.typeOf(ref, String(node.n || '')); }, 'model-tool:totype') };
       }
       /** Placera on a type of the model or the change set (P-2635): back in the model, with the tool that sets it out. @param {number} id @returns {(() => void)|null} */
       function placeTypeOf(id) {
@@ -3422,7 +3424,7 @@
         const kind = D.has('data/type-library') ? D.require('data/type-library').kindOf({ ifcClass: String(node.c || ''), predefinedType: node.p || null }) : null;
         const at = setsOut().list().find((/** @type {any} */ x) => x.ref === name) || modelTypes.concat(typesNow()).find((/** @type {any} */ x) => x.ref === name); if (!at) return null;
         const type = { ref: name, cls, kind, placed: at.placed === true }; if (!modelTools || !modelTools.placingTool(type)) return null;
-        return () => { objects().leave(); withTools((tools) => { shell.showInspector(); tools.placeType(type); }, 'model-tool:placetype'); };
+        return () => { objects().leave(); withTools((tools) => { toolInSight(); tools.placeType(type); }, 'model-tool:placetype'); };
       }
       /** Ny typ, or Redigera typ on the type given, in the inspector; the form names a type by its GlobalId, or by its ref in the change set. @param {number|null} id */
       function typeForm(id) {

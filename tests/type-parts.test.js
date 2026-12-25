@@ -47,7 +47,7 @@
     await ready(['ai', 'bearbeta', 'model-new']); const datasets = D.require('data/datasets'); const { t } = D.require('ui/i18n'); let id = /** @type {string|null} */ (null);
     const p = D.require('data/object-parts'); const got = await D.require('data/ifc-step').structures(bytesOf(text())); const idOf = (/** @type {string} */ name, /** @type {RegExp} */ cls) => Number(Object.keys(got.nodes).find((n) => got.nodes[n].n === name && cls.test(got.nodes[n].c)));
     const table = idOf('Bord', /Assembly$/); const signType = idOf('Skylt A', /Type$/); 
-    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root); const { q, waitFor, press, view, steps, clicks, approve } = D.require('tests/pointer').hands(root, assert);
+    const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:min(1400px, 100vw); height:min(900px, 100vh); z-index:9000; background:white;'; document.body.appendChild(root); const { q, waitFor, press, view, steps, clicks, approve } = D.require('tests/pointer').hands(root, assert);
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root); id = (await D.require('io/import').run(new File([text()], 'typdelar.ifc'), { format: 'model' }, null, 'Typdelarna')).id; const ds = /** @type {string} */ (id);
@@ -78,7 +78,7 @@
     } finally { root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
   }, 600000);
 
-  for (const schema of ['IFC4', 'IFC4X3']) test(`types of parts with Python, ${schema}: a road sign, a steel node in two levels and a door made into types, set out again, and undone in one step`, async (assert) => {
+  for (const schema of ['IFC4', 'IFC4X3_ADD2']) test(`types of parts with Python, ${schema}: a road sign, a steel node in two levels and a door made into types, set out again, and undone in one step`, async (assert) => {
     if (!(await python())) return 'skipped: Python components not cached (open the page with ?python=1)';
     await ready(['engines', 'ai', 'model-new', 'bearbeta']); const w = D.require('ai/write-tools'); const p = D.require('data/object-parts'); const step = D.require('data/ifc-step'); const recipes = D.require('data/recipes');
     const id = (await D.require('data/ifc-new').create({ name: 'Typdelar ' + schema, schema, project: 'Prov', site: 'Tomt', building: 'Hus', storey: 'Plan 1' })).dataset.id;
@@ -102,10 +102,10 @@
       const first = await read(); assert.deepEqual([counts(first)['Skylt A'], counts(first).Tavla, counts(first)['Knut 1'], counts(first).Skruv, counts(first)['D 10x21'], counts(first)['Dörrblad']], [1, 1, 1, 8, 1, 1], 'what it was made of is its first occurrence');
       const placing = D.require('ui/bearbeta/type-placing'); const list = (await step.types(await fileOf(id))).types; const set = placing.ofModel(list, schema); const of = (/** @type {string} */ name) => set.find((/** @type {any} */ x) => x.name === name); assert.deepEqual(['Skylt A', 'Knut 1'].map((n) => of(n).parts), [3, 2]); assert.equal(of('Knut 1').seat, 1, 'as high as the first');
       const rows = async () => (await D.require('data/model').rowsOf(id, 'select id from data')).length; const before = await rows(); const door = list.find((/** @type {any} */ x) => x.name === 'D 10x21');
-      const wall = Number((await D.require('data/model').rowsOf(id, "select id from data where namn = 'Vägg'"))[0].id);
+      assert.deepEqual([door.opening.width, door.opening.height].map((v) => Math.round(v * 1000)), [950, 2100], 'the size its first occurrence has'); const wall = Number((await D.require('data/model').rowsOf(id, "select id from data where namn = 'Vägg'"))[0].id);
       await change('place', (lay) => {
         for (const [name, at, z] of /** @type {[string, number[], number][]} */ ([['Skylt A', [12, 3], 0], ['Knut 1', [15, 3], 1]])) lay('create_element', { storey: 'Plan 1', ifc_class: 'IfcElementAssembly', name, type: of(name).ref, at, z, rotation: 90, shape: null });
-        lay('create_opening', { wall_id: wall, offset: 2, sill: 0, fill: 'door', type: door.guid, width: door.drawn.width, height: door.drawn.height, name: 'D2' });
+        lay('create_opening', { wall_id: wall, offset: 2, sill: 0, fill: 'door', type: door.guid, width: null, height: null, name: 'D2' });
       });
       const second = await read(); assert.deepEqual([counts(second)['Skylt A'], counts(second).Tavla, counts(second)['Knut 1'], counts(second)['Plåt med skruv'], counts(second).Skruv, counts(second)['D 10x21'], counts(second)['Dörrblad'], counts(second).Handtag], [2, 2, 2, 4, 16, 2, 2, 2], 'each with all its parts, of their own types');
       const nameless = Object.keys(second.got.nodes).filter((n) => second.got.nodes[n].x && !second.got.nodes[n].n); assert.equal(nameless.length, 0, 'every part has a name');
