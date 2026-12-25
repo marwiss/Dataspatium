@@ -118,6 +118,17 @@
     return 'ok';
   });
 
+  test('op digitise P-1127: the words beside a box of the legend are found, those of the next column and of the map are not', async (assert) => {
+    const text = D.require('data/op-legend-text'); const [w, h] = [600, 120]; const rgba = new Uint8ClampedArray(w * h * 4).fill(255);
+    const fill = (/** @type {number[]} */ b, /** @type {(x: number, y: number) => number[]|null} */ of) => { for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) { const c = of(x, y); if (c) rgba.set(c, (y * w + x) * 4); } };
+    fill([19, 19, 81, 45], () => [0, 0, 0]); fill([20, 20, 80, 44], () => [176, 240, 176]); fill([20, 70, 80, 94], (x, y) => ((x + y) % 12 < 2 ? [200, 30, 30] : null)); const p = { rgba, width: w, height: h };
+    const plain = text.besideOf(p, [50, 32], { colour: [176, 240, 176] }); assert.deepEqual(plain.box, [20, 20, 80, 44]); assert.ok(plain.strip[0] === 81 && plain.strip[1] >= 10 && plain.strip[3] <= 54, plain.strip.join());
+    const hatched = text.besideOf(p, [50, 82], { colour: [200, 30, 30], hatch: { gap: 8.5 } }); assert.ok(hatched && Math.abs(hatched.box[0] - 20) < 8 && Math.abs(hatched.box[2] - 80) < 8 && hatched.box[1] > 60, JSON.stringify(hatched)); assert.equal(text.besideOf(p, [700, 10], { colour: [0, 0, 0] }), null);
+    const word = (/** @type {string} */ s, /** @type {number} */ x, /** @type {number} */ y, line = '1', confidence = 90) => ({ text: s, confidence, box: [x, y, 40, 20], line });
+    assert.equal(text.headingOf([word('fritids-', 30, 0), word('Tät', 0, 0), word('bebyggelse', 0, 30, '2'), word('|', 75, 0), word('Karta', 400, 0)], 24), 'Tät fritidsbebyggelse'); assert.equal(text.headingOf([word('x', 0, 0, '1', 10)], 24), ''); assert.equal(text.headingOf([word('Sjön', 200, 0)], 24), '', 'what stands far away belongs to something else');
+    return 'ok';
+  });
+
   test('op digitise P-1127: the small boxes of a large map are read as finely as it is searched, each a colour and none a hatching of its neighbours', async (assert) => {
     if (typeof document === 'undefined') return 'ok';
     const datasets = D.require('data/datasets'); const work = D.require('data/plan-work'); const made = [];
@@ -189,14 +200,18 @@
     await step(p, 'legend'); assert.equal(p.see('[data-opdigi-note="nomap"]').textContent, t('opdigi.nomap'));
     await step(p, 'sheet'); await p.choose('[data-opdigi="map"]', /1992/, 'the map'); await step(p, 'legend');
     await p.press('[data-opdigi-point]'); await waitFor(() => p.see('[data-planfind-hint]'), 15000, 'what to do'); await look(p);
+    const ocr = await D.ensure(['ocr'], () => D.require('engines/ocr')); ocr.setEngine(async (/** @type {Blob} */ blob) => { assert.ok(blob.size > 0); return { text: '', confidence: 90, words: [{ text: 'Rubrik', confidence: 90, box: [20, 20, 60, 20], line: '1' }, { text: 'läst', confidence: 90, box: [90, 20, 40, 20], line: '1' }] }; });
     for (const [key, heading, what, typ] of [['water', 'Vatten', 'skip', ''], ['forest', 'Skogsbygd', 'markochvattenanvandning', 0], ['housing', 'Bostäder', 'markochvattenanvandning', /bostad/i], ['work', 'Arbetsområde', 'markochvattenanvandning', /verksamh/i]]) {
-      await p.clickMap(at(LEGEND[key])); await p.write('[data-opdigi="heading"]', heading, 'the heading for ' + key);
+      await p.clickMap(at(LEGEND[key]));
+      // P-1127: the heading read beside the box when it is asked for, and from then on for each new box; the person still writes over it.
+      const field = () => p.see('[data-opdigi="heading"]'); if (key === 'forest') { await p.press('[data-opdigi-read]'); await waitFor(() => field().value === 'Rubrik läst', 15000, 'the heading read'); assert.equal(p.see('[data-opdigi-read-note]').textContent, t('opdigi.read.done')); }
+      if (key === 'housing') await waitFor(() => field() && field().value === 'Rubrik läst', 15000, 'the next read by itself'); await p.write('[data-opdigi="heading"]', heading, 'the heading for ' + key);
       if (key === 'water') { await p.press(p.named(t('common.save'), '.dm-dialog-actions'), 'Spara'); assert.equal(p.see('[data-opdigi="what"]').getAttribute('error'), t('opdigi.err.what'), 'a colour has to mean something'); }
       await p.choose('[data-opdigi="what"]', what);
       if (what !== 'skip') { const f = await waitFor(() => { const x = p.see('[data-opdigi="type"]'); return x && !x.hidden && (x.options || []).length > 3 ? x : null; }, 15000, 'the types'); await p.choose('[data-opdigi="type"]', typ || f.options.find((x) => x.value).value); }
       await p.press(p.named(t('common.save'), '.dm-dialog-actions'), 'Spara'); await waitFor(() => p.all('[data-opdigi-row]').some((x) => x.textContent.includes(heading)), 15000, heading + ' in the legend');
     }
-    assert.equal(p.all('[data-opdigi-row]').length, 4);
+    ocr.setEngine(null); assert.equal(p.all('[data-opdigi-row]').length, 4);
     // The words of the heading give a proposal, which the person takes.
     await p.press(() => p.all('[data-opdigi-row]').find((x) => x.textContent.includes('Bostäder')).querySelector('[data-opdigi-edit]'), 'the housing again'); await p.until('[data-opdigi-hint="Bostadsbebyggelse"]', 'the proposal'); await p.write('[data-opdigi="heading"]', 'Skogsbygd'); await p.press('[data-opdigi-hint="Skogsbruk"]');
     await waitFor(() => p.see('[data-opdigi="type"]').value === 'Skogsbruk', 10000, 'the proposal taken'); await p.press(p.named(t('common.cancel'), '.dm-dialog-actions'), 'Avbryt');

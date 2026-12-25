@@ -89,7 +89,7 @@
       /** Point in the map: the legend's colours, the map's two corners, or the proposals; '' ends it. @param {''|'colour'|'frame'|'area'} what */
       function point(what) {
         if (what === s.pointing) return; const hd = o.map(); if (what && (!hd || !hd.alive())) return;
-        if (what) o.before(); disarm(); s.pointing = what; s.corner = null; if (what) arm(); const m = what === 'colour' ? map() : null; if (m) void op.fine(m); // read while the person moves to the legend
+        if (what) o.before(); else readerOff(); disarm(); s.pointing = what; s.corner = null; if (what) arm(); const m = what === 'colour' ? map() : null; if (m) void op.fine(m); // read while the person moves to the legend
         mark(); draw(); o.hinted();
       }
       function arm() {
@@ -115,6 +115,9 @@
       // ---- the legend -------------------------------------------------------------------------------------------------
       const swatch = (/** @type {number[]} */ colour, /** @type {any} */ hatch) => { const x = h('span', { class: 'dm-layer-swatch', 'aria-hidden': 'true' }); const lines = (angle, ground) => `repeating-linear-gradient(${angle}deg, ${op.hex(colour)} 0 1.5px, ${ground} 1.5px 4px)`; x.style.background = !hatch ? op.hex(colour) : hatch.across ? `${lines(hatch.across.angle, 'transparent')}, ${lines(hatch.angle, op.hex(hatch.ground))}` : lines(hatch.angle, op.hex(hatch.ground)); return x; };
       let asking = false;
+      /** Whether the person has had a heading read: the rest are then read as they are pointed out. */ let readsOn = false;
+      const reader = async (/** @type {Blob} */ picture, /** @type {any} */ how) => (await D.ensure(['ocr'], () => D.require('engines/ocr'))).read(picture, how);
+      const readerOff = () => { if (readsOn && D.has && D.has('engines/ocr')) D.require('engines/ocr').terminate(); readsOn = false; };
       /** A colour pointed out: its row to be filled in, or the row that has the colour already. @param {number[]} at longitude, latitude */
       async function colourAt(at) {
         const m = map(); if (!m || asking) return; asking = true;
@@ -147,8 +150,17 @@
           const my = ++asked; const list = await headings.suggest(heading.value).catch(() => []); if (my !== asked) return;
           replace(hints, ...(list.length ? [h('span', { class: 'dm-help dm-small', text: t('opdigi.hints') }), h('div', { class: 'dm-row-wrap' }, ...list.map((x) => basic.button({ label: x.typ === x.group ? x.typ : `${x.typ} (${x.group})`, size: 'sm', title: t('opdigi.hints.why', { word: x.why }), 'data-opdigi-hint': x.typ, onClick: () => { what.value = x.tema; what.error = ''; typ.error = ''; types(x.typ).catch((err) => D.require('ui/overlays').failed(null, err)); } })))] : []));
         }
-        heading.addEventListener('input', () => { hint(); }); await hint();
-        const body = h('div', { class: 'dm-stack', 'data-opdigi-dialog': '' }, h('div', { class: 'dm-row-wrap' }, swatch(row.colour, row.hatch), h('span', { class: 'dm-small', text: t(is.has ? 'opdigi.colour.has' : row.hatch ? 'opdigi.hatch' : 'opdigi.colour') })), is.sure ? null : h('p', { class: 'dm-warn dm-small', 'data-opdigi-unsure': '', text: t('opdigi.unsure') }), heading, hints, what, typ);
+        let typed = false; heading.addEventListener('input', () => { typed = true; hint(); }); await hint();
+        // The words beside the box, read on this computer when the person asks; then for each new box too, while its field is empty.
+        const readNote = h('p', { class: 'dm-help dm-small', role: 'status', 'data-opdigi-read-note': '', hidden: '' }); const say = (/** @type {string} */ text) => { readNote.textContent = text; readNote.hidden = !text; };
+        async function readBeside(/** @type {boolean} */ asked) {
+          reading.loading = true; say(t('opdigi.read.reading')); let got = '';
+          try { got = await op.wordsBeside(m, row, reader); readsOn = true; } catch (err) { say(String((err && err.message) || err)); return; } finally { reading.loading = false; }
+          if (gone || (typed && !asked)) { say(''); return; } if (got) { heading.value = got; typed = false; hint(); } say(t(got ? 'opdigi.read.done' : 'opdigi.read.none'));
+        }
+        const reading = /** @type {any} */ (basic.button({ label: t('opdigi.read'), icon: 'file-text', size: 'sm', title: t('opdigi.read.tip'), 'data-opdigi-read': '', onClick: () => { void readBeside(true); } }));
+        if (readsOn && !is.has && !row.heading) void readBeside(false);
+        const body = h('div', { class: 'dm-stack', 'data-opdigi-dialog': '' }, h('div', { class: 'dm-row-wrap' }, swatch(row.colour, row.hatch), h('span', { class: 'dm-small', text: t(is.has ? 'opdigi.colour.has' : row.hatch ? 'opdigi.hatch' : 'opdigi.colour') })), is.sure ? null : h('p', { class: 'dm-warn dm-small', 'data-opdigi-unsure': '', text: t('opdigi.unsure') }), heading, h('div', { class: 'dm-row-wrap' }, reading), readNote, hints, what, typ);
         await types(row.typ);
         const check = () => { what.error = what.value ? '' : t('opdigi.err.what'); typ.error = !none() && !typ.value ? t('opdigi.err.type') : ''; const bad = [what, typ].find((x) => x.error); if (bad) bad.focus(); return !bad; };
         const ok = await ui.dialog.open({ title: t('opdigi.colour.title'), body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), value: true, variant: 'primary', check }] });
@@ -274,7 +286,7 @@
         /** The section for the plan shown now, its notes read when it is another plan. */
         refresh() { const id = o.ds().id; if (s.id !== id) load(id).catch((err) => D.log('plan-op-digitise', err)); finish.refresh(); draw(); mark(); return el; },
         get begun() { return begun() || (o.info() || {}).digitaltUrsprung === false; },
-        destroy() { gone = true; if (s.busy) s.busy.abort(); disarm(); if (layer && layer.hd.alive()) layer.hd.map.removeLayer(layer.layer); },
+        destroy() { gone = true; readerOff(); if (s.busy) s.busy.abort(); disarm(); if (layer && layer.hd.alive()) layer.hd.map.removeLayer(layer.layer); },
       };
     }
     return { create, STEPS };

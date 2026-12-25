@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/op-digitise', ['data/dataset-files', 'data/plan', 'data/plan-work', 'data/plan-edit', 'data/plan-proposals', 'data/colour-areas'], (dsFiles, plan, work, planEdit, proposals, colours) => {
+  D.define('data/op-digitise', ['data/dataset-files', 'data/plan', 'data/plan-work', 'data/plan-edit', 'data/plan-proposals', 'data/colour-areas', 'data/op-legend-text'], (dsFiles, plan, work, planEdit, proposals, colours, legendText) => {
     const t = (key, params) => D.t(key, params);
     /** The side of the square a colour is read from, in pixels; how much of it one colour must have; and the longest side the map is read at. */
     const SQUARE = 15; const SURE = 0.6; const SIDE = 5000;
@@ -127,6 +127,15 @@
       const key = keyOf(map); const own = held && held.key === key ? held : { key, picture: pictureOf(map).then((x) => (x.shown ? null : x)) }; held = own;
       clearTimeout(letGo); letGo = setTimeout(() => { if (held === own) held = null; }, 120000); return own.picture;
     }
+    /**
+     * The municipality's words beside a row's box in the legend, read on this computer, as a proposal. @param {any} map @param {any} row a legend's row, with `at`
+     * @param {(picture: Blob, how: any) => Promise<any>} read engines/ocr's @returns {Promise<string>} '' when nothing was read
+     */
+    async function wordsBeside(map, row, read) {
+      let p = await fine(map);
+      if (!p) { const image = await createImageBitmap(await previewOf(map)); const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); g.drawImage(image, 0, 0); image.close(); p = { rgba: g.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height, bounds: map.bounds }; }
+      return legendText.read(p, placeOf(p).toPixel(row.at), Object.assign({}, row, row.hatch ? { hatch: Object.assign({}, row.hatch, { gap: row.hatch.gap * p.width / map.width }) } : {}), read);
+    }
     /** A square of a picture around a pixel, white outside it. @param {any} picture @param {number} x @param {number} y @param {number} side */
     function cut(picture, x, y, side) {
       const out = new Uint8ClampedArray(side * side * 4).fill(255); const half = (side - 1) / 2; const { rgba, width, height } = picture;
@@ -184,6 +193,6 @@
     /** The groups an area found can be of: every one but the plan's own geometry and its underlag. @returns {Array<[string, string]>} */
     const groups = () => Object.entries(plan.OP_CATEGORIES).filter(([k]) => !planEdit.NO_GROUP.has(k));
 
-    return { SURE, maps, keyOf, entryOf, entries, placeOf, fine, pick, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, stateOf: proposals.stateOf, groups };
+    return { SURE, maps, keyOf, entryOf, entries, placeOf, fine, pick, wordsBeside, twin, legendRow, whole, hex, keepLegend, keepFrame, keepUncertainty, uncertaintyOf, reducedOf, find, shapeOf, groundArea, approve, leave, stateOf: proposals.stateOf, groups };
   });
 })();
