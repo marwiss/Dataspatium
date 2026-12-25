@@ -458,5 +458,5 @@ or section. Existing translations remain.
 ## When something goes wrong
 
 Read the log at the bottom: errors you can fix are described in your language with suggestions. If R hangs, use
-*Restart R*; the datasets are not affected. Take a backup before clearing browser data. Bugs are reported as issues
-on GitHub, see [licenser.md](licenser.md).
+*Restart R*; the datasets are not affected. Take a backup before clearing browser data. Tell us about
+a fault with *Give feedback* at the bottom of the help, see [testa.md](testa.md#give-feedback).

@@ -346,6 +346,7 @@
     // The handbook (F138 a): the panel with its search and the update check in its footer, on the first ? button, F1 or palette.
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
+      'src/ui/help/feedback.js',
       'src/ui/help/help-panel.js',
     ] },
     // The app's own PDF files as PDF/A (P-435, P-437), on the first one made: what makes a PDF awaits it.
@@ -1810,7 +1811,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.1.1-20261225-1709';
+  const BUILD = 'dataspatium-0.1.1-20261225-1741';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

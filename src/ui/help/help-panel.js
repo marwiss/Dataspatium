@@ -12,10 +12,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/help', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/markdown', 'ui/tree'], (base, basic, overlays, markdown, tree) => {
+  D.define('ui/help', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/markdown', 'ui/tree', 'ui/help/feedback'], (base, basic, overlays, markdown, tree, feedback) => {
     const { h, t, i18n, replace } = base;
     /** Documents in reading order (file names without .md; the name of a text is docs/<lang>/<name>.md wherever its file lies). */
-    const DOCS = ['kom-igang', 'anvandarguide', 'lagen', 'soka', 'bearbeta', 'visualisera', 'anteckningsbok', 'regex', 'format', 'api-konfiguration', 'kallor', 'snabbstart', 'r-guide', 'python', 'dokument', 'kartor', 'raster', 'planer', 'grafer', 'cad-bim', 'modelloperationer', 'floden', 'statistik', 'insamling', 'dokumentmallar', 'dela', 'mobil', 'faq', 'licenser', 'sakerhet'];
+    const DOCS = ['kom-igang', 'testa', 'ifc-klasser', 'fraga-modellen', 'ofullstandigt-underlag', 'anvandarguide', 'lagen', 'soka', 'bearbeta', 'visualisera', 'anteckningsbok', 'regex', 'format', 'api-konfiguration', 'kallor', 'snabbstart', 'r-guide', 'python', 'dokument', 'kartor', 'raster', 'planer', 'grafer', 'cad-bim', 'modelloperationer', 'floden', 'statistik', 'insamling', 'dokumentmallar', 'dela', 'mobil', 'faq', 'licenser', 'sakerhet'];
     /** Modes with a document of their own; the others open the chapter of docs/lagen.md that carries the mode's name. */
     const MODE_DOCS = { soka: 'soka', bearbeta: 'bearbeta', rita: 'bearbeta', visualisera: 'visualisera', dela: 'dela' };
     /** What is drawn and changed has a document by its kind, in the modes where that is done (G767). */
@@ -299,6 +299,7 @@
         h('div', { class: 'dm-help-foot dm-row-wrap' },
           h('span', { class: 'dm-help', text: t('app.version', { version: D.version }) + '. ' + t('shell.shortcuts', { last: D.require('ui/shell').shownModes().length % 10 }) }),
           checkBtn, result,
+          basic.button({ label: t('feedback.title'), title: t('feedback.tip'), size: 'sm', icon: 'external-link', 'data-help-feedback': '', onClick: () => feedback.open() }),
           h('a', { href: i18n.docsUrl(bundle.lang), target: '_blank', rel: 'noopener', text: t('shell.help.docs.link') })));
 
       function renderNav() {
@@ -367,7 +368,8 @@
     /** Palette commands: one per document of the handbook. */
     async function commands() {
       const bundle = await load();
-      return bundle.docs.map((d) => ({ id: 'help:' + d.id, label: t('help.palette', { title: d.title }), group: t('help.title'), icon: 'circle-help', keywords: [t('shell.help')], run: () => open({ doc: d.id }) }));
+      return bundle.docs.map((d) => ({ id: 'help:' + d.id, label: t('help.palette', { title: d.title }), group: t('help.title'), icon: 'circle-help', keywords: [t('shell.help')], run: () => open({ doc: d.id }) }))
+        .concat([{ id: 'help:feedback', label: t('feedback.title'), group: t('help.title'), icon: 'external-link', keywords: t('feedback.words').split(' '), run: () => feedback.open() }]);
     }
 
     return { DOCS, slug, parseRef, compile, docLanguage, load, loaded, resolveSection, locate, search, open, openForMode, commands, current: () => panel };

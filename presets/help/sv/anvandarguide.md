@@ -450,5 +450,5 @@ eller avsnittet. Befintliga översättningar finns kvar.
 ## När något går fel
 
 Läs loggen längst ned: fel som du kan åtgärda beskrivs på ditt språk med förslag. Om R hänger sig, använd *Starta om
-R*; datamängderna påverkas inte. Ta säkerhetskopia innan du rensar webbläsardata. Buggar rapporteras som ärenden på
-GitHub, se [licenser.md](licenser.md).
+R*; datamängderna påverkas inte. Ta säkerhetskopia innan du rensar webbläsardata. Ett fel
+berättar du om med *Lämna förslag* längst ned i hjälpen, se [testa.md](testa.md#lämna-förslag).
