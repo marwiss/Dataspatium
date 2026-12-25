@@ -60,6 +60,8 @@
       assert.equal(after.runs[0].label, 'Granskad');
       assert.ok(Object.values(after.runs[0].results).every((r) => Number.isFinite(r.n)), JSON.stringify(after.runs[0].results));
       // The same count as in the check's own row stands under the number (J147).
+      const checked = D.require('data/ifc-validation'); const last = checked.latestOf(await checked.results(model.id), 'health');
+      const whole = await checked.answerOf(model.id, 'health', last.at); assert.ok(whole && Array.isArray(whole.checks) && whole.counts, 'the check\'s own card has the findings to show');
       const health = after.runs[0].results.health; assert.ok(Array.isArray(health.checks), 'which findings');
       if (health.checks.length) { const own = D.require('docgen/model-quality').outcome('health', { checks: health.checks }).text; const card = D.require('ui/kinds/version-checks-card').card({ store: shell.store, ui: { button: D.require('ui/basic').button } }, await datasets.get(model.id));
         const under = await wait(() => card.querySelector('[data-version-findings="health"]'), 'the findings under the number'); assert.equal(under.textContent, own); card.release(); }

@@ -711,6 +711,8 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 .dm-help-content h3.dm-help-heading { font-size: var(--dm-text-lg); }
 .dm-help-content h4.dm-help-heading, .dm-help-content h5.dm-help-heading { font-size: var(--dm-text-md); }
 .dm-help-content ul, .dm-help-content ol { margin: 0; padding-left: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-help-content ol { list-style: decimal; }
+.dm-help-content ul:not(.dm-help-hits) { list-style: disc; }
 .dm-help-content img { max-width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
 .dm-help-figure { margin: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
 .dm-help-figure figcaption { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
