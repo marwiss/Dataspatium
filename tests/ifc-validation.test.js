@@ -398,7 +398,7 @@
   test('validation: Projektets IDS fetches the file the project\'s requirement sets and checks the model with it, one is chosen among several, and Öppna på servern goes to the version\'s page (P-2123)', async (assert) => {
     const spec = (/** @type {string} */ value) => `<?xml version="1.0" encoding="UTF-8"?><ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema"><info><title>Prov</title></info><specifications><specification name="Littera" ifcVersion="IFC4"><applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>IFCWALL</simpleValue></name></entity></applicability><requirements><attribute cardinality="required"><name><simpleValue>Tag</simpleValue></name>${value}</attribute></requirements></specification></specifications></ids>`;
     const pir = (/** @type {number} */ n) => ({ requirementId: 'r' + n, code: 'PIR-' + n, title: 'Krav ' + n, level: 'PIR', documentId: 'doc-ids-' + n, organisation: '', name: '', key: 'doc-ids-' + n });
-    const real = { projectIds: opencde.projectIds, requirementIdsFile: opencde.requirementIdsFile }; const open = window.open; const asked = /** @type {any[]} */ ([]); const opened = /** @type {any[]} */ ([]); let list = /** @type {any[]} */ ([]);
+    const real = { projectIds: opencde.projectIds, requirementIdsFile: opencde.requirementIdsFile, serverPage: opencde.serverPage }; const open = window.open; const asked = /** @type {any[]} */ ([]); const opened = /** @type {any[]} */ ([]); let list = /** @type {any[]} */ ([]);
     // The first is met by every wall, the second by none.
     const files = /** @type {Record<string, string>} */ ({ 'doc-ids-1': spec(''), 'doc-ids-2': spec('<value><simpleValue>saknas</simpleValue></value>') });
     try {
@@ -406,16 +406,21 @@
       await withApp(async (shell, root) => {
         await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 3000, 'dataset'); shell.activate('hantera'); shell.store.set({ selectedId: model.id });
         const page = await waitFor(() => root.querySelector('[data-card="cde"] [data-cde-server-page]'), 5000, 'Öppna på servern'); /** @type {any} */ (window).open = (/** @type {any[]} */ ...a) => { opened.push(a); return null; };
-        try { page.click(); await waitFor(() => opened.length, 5000, 'the page'); } finally { window.open = open; }
-        assert.ok(String(opened[0][0]).endsWith('/documents/1.0/documents/doc-ifc/versions/1/details'), String(opened[0][0])); assert.ok(/noopener/.test(opened[0][2]), 'and gets no hold of the app');
+        try {
+          // The made-up server has no address on the web: said, and nothing is opened. With one the version's own page is.
+          page.click(); await waitFor(() => Array.from(document.querySelectorAll('.dm-toast')).some((x) => x.textContent.includes(t('cde.server.none'))), 5000, 'that it has no page'); assert.equal(opened.length, 0);
+          opencde.serverPage = (/** @type {any} */ c, /** @type {string} */ id, /** @type {number} */ n) => real.serverPage(Object.assign({}, c, { baseUrl: 'https://cde.example.org/' }), id, n);
+          page.click(); await waitFor(() => opened.length, 5000, 'the page');
+        } finally { window.open = open; }
+        assert.equal(opened[0][0], 'https://cde.example.org/documents/1.0/documents/doc-ifc/versions/1/details'); assert.ok(/noopener/.test(opened[0][2]), 'and gets no hold of the app');
         /** @type {any} */ (await waitFor(() => root.querySelector('[data-card="validation"] [data-validation-ids]'), 5000, 'the IDS check')).click();
-        const at = (/** @type {string} */ q) => /** @type {any} */ (root.querySelector('[data-model-checks] ' + q)); const note = (/** @type {number} */ pass, /** @type {number} */ fail) => t('model.ids.note', { specs: '1', checks: '3', pass: String(pass), fail: String(fail) });
-        const shows = (/** @type {string} */ words) => waitFor(() => Array.from(root.querySelectorAll('.dm-help')).some((x) => x.textContent.includes(words)), 30000, words);
+        const at = (/** @type {string} */ q) => /** @type {any} */ (root.querySelector('[data-model-checks] ' + q)); const note = (/** @type {number} */ pass, /** @type {number} */ fail) => t('model.ids.note', { specs: '1', checks: '6', pass: String(pass), fail: String(fail) });
+        const shows = (/** @type {string} */ words) => waitFor(() => Array.from(root.querySelectorAll('.dm-help')).some((x) => x.textContent.includes(words)), 30000, words).catch((err) => { throw new Error(err.message + '; shown: ' + root.querySelector('[data-model-checks]').textContent.slice(-600)); });
         await waitFor(() => at('[data-ifc-ids-pir]'), 8000, 'Projektets IDS'); assert.equal(asked.length, 0, 'the server is asked on a press only');
         at('[data-ifc-ids-pir]').click(); await waitFor(() => at('[data-ifc-ids-pir-error]'), 8000, 'that there is none'); assert.equal(at('[data-ifc-ids-pir-error]').textContent, t('model.ids.pir.none')); assert.equal(asked[0][0], PROJECT); assert.ok(/\.ifc$/.test(asked[0][1]), asked[0][1]);
-        list = [pir(1)]; at('[data-ifc-ids-pir]').click(); await shows(note(3, 0)); assert.ok(!at('[data-ifc-ids-pir-error]') && root.textContent.includes(t('model.ids.file', { name: 'PIR-1.ids' })), 'the only one is taken at once');
+        list = [pir(1)]; at('[data-ifc-ids-pir]').click(); await shows(note(6, 0)); assert.ok(!at('[data-ifc-ids-pir-error]') && root.textContent.includes(t('model.ids.file', { name: 'PIR-1.ids' })), 'the only one is taken at once');
         list = [pir(1), pir(2), pir(3)]; at('[data-ifc-ids-pir]').click(); const which = await waitFor(() => at('[data-ifc-ids-pir-which]'), 8000, 'which of them'); assert.deepEqual(which.options.map((/** @type {any} */ o) => o.label), ['PIR-1 Krav 1', 'PIR-2 Krav 2', 'PIR-3 Krav 3']);
-        which.value = 'doc-ids-2'; which.dispatchEvent(new Event('change')); await shows(note(0, 3));
+        which.value = 'doc-ids-2'; which.dispatchEvent(new Event('change')); await shows(note(0, 6));
         const last = at('[data-ifc-ids-pir-which]'); last.value = 'doc-ids-3'; last.dispatchEvent(new Event('change')); await waitFor(() => at('[data-ifc-ids-pir-error]'), 8000, 'a requirement whose file is gone'); assert.equal(at('[data-ifc-ids-pir-error]').textContent, t('model.ids.pir.nofile', { code: 'PIR-3' }));
       });
     } finally { window.open = open; Object.assign(opencde, real); }
