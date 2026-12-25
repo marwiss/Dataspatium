@@ -207,6 +207,11 @@
       try { assert.equal(other.main('B').getAttribute('aria-expanded'), 'true', 'a tree with another key has its own folds'); } finally { other.done(); }
       const saved = await waitFor(async () => { const v = await idb.getSetting(KEY, null); return Array.isArray(v) && v.includes('B') ? v : null; }, 3000, 'the setting');
       assert.deepEqual(saved, ['B'], 'kept in the browser');
+      const back = tree.asAtFirst();
+      try {
+        const fresh = mount({ memory: KEY }); try { await tree.memory(KEY).ready; assert.equal(fresh.main('B').getAttribute('aria-expanded'), 'true', 'as at first, whatever is remembered'); fresh.view.setOpen('A', false); } finally { fresh.done(); }
+      } finally { back(); }
+      assert.ok(!tree.memory(KEY).isOpen('B') && tree.memory(KEY).isOpen('A'), 'what was remembered comes back'); assert.deepEqual(await idb.getSetting(KEY, null), ['B'], 'and nothing was kept meanwhile');
       const closed = mount({ memory: 'test.tree.closed', defaultOpen: false });
       try { assert.deepEqual(closed.ids(), ['A', 'c'], 'folders can start folded'); } finally { closed.done(); }
       return 'ok';
