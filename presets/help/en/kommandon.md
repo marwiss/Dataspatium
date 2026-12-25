@@ -535,7 +535,7 @@ dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
 
 ### list_checks
 
-Lists the checks of Kontrollera, for a dataset or all of them.
+Lists the checks in Check, for a dataset or all of them.
 
 Reads.
 
@@ -590,7 +590,7 @@ dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(l
 
 ### list_analyses
 
-Lists the analyses of Analysera, for a dataset or all of them.
+Lists the analyses in Analyse, for a dataset or all of them.
 
 Reads.
 

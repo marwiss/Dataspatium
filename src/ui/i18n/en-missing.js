@@ -9676,7 +9676,7 @@
     'commands.err.analysis': 'There is no analysis {name}: list_analyses lists them.',
     'commands.err.kind': '{address} is for {kinds}, and {name} is something else.',
     'commands.err.national': '{name} is for another country than the one chosen in the app.',
-    'commands.check.python': 'Not tried: it needs the app\'s Python, which is not running. Start Python in Analysera or run the check on its card first.',
+    'commands.check.python': 'Not tried: it needs the app\'s Python, which is not running. Start Python in Analyse or run the check on its card first.',
     'commands.check.unread': 'Could not be tried: {list}',
     'commands.check.absent': 'Nothing in the dataset to try: {list}',
     'commands.check.source': 'Give source, where the limit comes from, for {name}.',
