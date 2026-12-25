@@ -100,7 +100,9 @@
     };
 
     if (input.task === 'daylight' || input.task === 'sun') {
-      var RAYS = input.rays || 24; var HEIGHT = 0.8; var EDGE = 0.5; var LIMIT = input.limit || 1; var OUT = 0.2;
+      var RAYS = input.rays || 24; var HEIGHT = 0.8; var EDGE = 0.5; var LIMIT = input.limit || 1;
+      // What stands in front gives this share of the light of the sky it hides: a fifth in BRE's method, which a facade reflecting 30 per cent gives when traced; others in proportion (P-2681).
+      var OUT = 0.2 * (input.facade === undefined ? 1 : input.facade / 0.3);
       var body = new Map(input.windows.map(function (w) { return [w.id, w]; }));
       // A window as a flat opening: its middle, the directions across, along and up, and half its extents.
       var panes = input.windows.map(function (w) {
@@ -268,6 +270,8 @@
           var half = w.hu * Math.abs(w.u[2]); if (half > 0.01) { var under = Math.min(1, Math.max(0, (m.lo + HEIGHT - w.c[2] + half) / (2 * half))); W *= 1 - under + under * ref.floor; }
           if (h > 0.3) { var ox = w.out * w.n[0] / h; var oy = w.out * w.n[1] / h; var q = w.c.map(function (v, j) { return v + w.out * (w.thick + 0.4) * w.n[j]; }); for (open = 80; open > 0; open -= 5) { if (sky(q[0], q[1], q[2], ox * Math.cos((open - 2.5) * R) || 1e-9, oy * Math.cos((open - 2.5) * R) || 1e-9, Math.sin((open - 2.5) * R), Infinity) < Infinity) break; } }
           var C = TABLE[Math.floor(open / 10)] + (open % 10) / 10 * ((TABLE[Math.floor(open / 10) + 1] || 5) - TABLE[Math.floor(open / 10)]);
+          // The table's figures hold a fifth of the light of the sky that is hidden.
+          C = TABLE[0] - (TABLE[0] - C) * (1 - OUT) / 0.8;
           w.shade = open; irc += W / (A * (1 - mean)) * (C * low + 5 * high);
         });
         var df = pts.map(function (p) {
@@ -281,7 +285,7 @@
               if (Math.abs(hx * pn.a[0] + hy * pn.a[1] + hz * pn.a[2]) > pn.ha || Math.abs(hx * pn.u[0] + hy * pn.u[1] + hz * pn.u[2]) > pn.hu) continue;
               tau *= pn.tau; through++; if (t > last) { last = t; lit = !pn.inner; }
             }
-            // Something met before the last window hides the sky; met after it, it is lit itself and sends a fifth on.
+            // Something met before the last window hides the sky; met after it, it is lit itself and sends its share on.
             var hit = sky(p[0], p[1], p[2], v[0], v[1], v[2], through ? last - 0.02 : Infinity);
             if (hit === Infinity) sum += v[3] * tau; else if (through && lit && hit >= last - 0.02) sum += v[3] * tau * OUT;
           }
