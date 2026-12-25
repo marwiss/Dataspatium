@@ -67,7 +67,7 @@
 
       // Two windows marked, the second with Ctrl, and Delete: their holes go along, asked about once.
       shows('2d'); const plan = await waitFor(() => { const m = q('[data-model-plan] .dm-model-plan-map'); return m && m._dmStorey; }, 30000, 'the plan'); if (plan.fit) plan.fit(); await wait(1000);
-      await inPlan([1.4, 0]); await inPlan([3.4, 0], { ctrlKey: true }); const on = q('[data-model-plan] .dm-model-plan-map'); (on.querySelector('canvas') || on).dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true, composed: true }));
+      await inPlan([1.4, 0]); await inPlan([3.4, 0], { ctrlKey: true }); const on = await waitFor(() => q('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan, drawn anew after the press'); (on.querySelector('canvas') || on).dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true, composed: true }));
       const holes = await waitFor(() => document.querySelector('[data-delete-holes]'), 20000, 'the question of the holes'); assert.equal(holes.getAttribute('data-delete-holes'), '2', 'both holes at once'); yes(holes); let n = await more(0, 'the windows removed'); assert.equal(n, 1, 'one step for both');
 
       // A row of three in plan, 1.5 m apart, the pointer beside the wall; the second point says the step.
