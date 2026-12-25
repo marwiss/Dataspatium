@@ -24675,7 +24675,6 @@
     'proposals.step.copy': 'Nur hier. Andere Teile, die sich den Wert teilen, behalten ihren.',
     'proposals.step.unknown': 'Ein Schritt, für den die App keine Worte hat ({tool}). Siehe die eigenen Zeilen des Servers.',
     'proposals.step.kept': 'Unabhängig von den Schritten oben {n|behält|behalten} {n} {n|Wert|Werte} den Stand der neuesten Version: {names}',
-    'proposals.steps.more': '{n} weitere {n|Schritt|Schritte}, hier nicht gezeigt',
     'proposals.row.file': 'Ganze Datei gegenüber Version {base} · {author} · {when}',
     'proposals.diff': 'Unterschied zeigen',
     'proposals.diff.hint': 'Ruft den Vergleich des Vorschlags mit seiner Ausgangsversion vom Server ab: was neu, gelöscht und geändert ist.',
