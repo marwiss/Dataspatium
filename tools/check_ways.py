@@ -251,6 +251,19 @@ def main():
         clash = taken & set((o.get("tool") or {}).get("properties") or {})
         if clash:
             wrong.append(f"f: model.{o['name']} has an argument with a name the address uses: {', '.join(sorted(clash))}")
+    # The core's reads are commands by their own names, with a dataset for the model and the core's own answer.
+    for r in raw.get("reads", []):
+        got = commands.get(r["name"])
+        if not got:
+            wrong.append(f"f: the core reads {r['name']}, and the register has no such command")
+            continue
+        want = {} if r["takes"] == "versions" else {"dataset": {}}
+        want.update(r["tool"]["properties"])
+        plain = lambda props: {k: {x: y for x, y in v.items() if x != "description"} for k, v in props.items() if k != "dataset"}
+        if set(want) != set(got["parameters"]["properties"]) or plain(want) != plain(got["parameters"]["properties"]):
+            wrong.append(f"f: {r['name']} does not take the core's arguments")
+        if got["returns"] != r["returns"]:
+            wrong.append(f"f: the answer of {r['name']} is not the core's")
     both = set(core) & set(register["model_reads"])
     if both:
         wrong.append("f: both an operation and a read tool: " + ", ".join(sorted(both)))

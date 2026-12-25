@@ -483,6 +483,25 @@
           return out;
         },
       });
+      /**
+       * The core's reads (the catalogue's `reads`, B-404) by their own names and arguments, with a dataset for the model; the answer is
+       * the core's. Python starts only on the person's action, and a read from outside is none: without it the read says so.
+       * @param {string} name @param {string[]} given the arguments that are datasets @param {any} [preset] what the app gives when null
+       */
+      const defineRead = (name, given, preset) => define({
+        name,
+        async run(a) {
+          const ids = []; for (const k of given) ids.push((await modelDataset(a[k])).id);
+          const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
+          if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
+          const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
+          try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
+            throw new Error(await D.ensure(['model-new'], () => D.require('ai/core-words').refusalOf(err)));
+          }
+        },
+      });
+      for (const name of ['find_elements', 'read_element', 'list_rooms', 'suspect_classes']) defineRead(name, ['dataset']);
+      defineRead('compare_versions', ['a', 'b'], { entries: MAX_ROWS });
       define({
         name: 'check_model_changes',
         async run(a) {

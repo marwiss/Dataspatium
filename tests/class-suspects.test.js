@@ -4,7 +4,7 @@
  * Tests of the card Misstänkt fel klass (P-2723; analysis/class-suspects, ui/kinds/suspects-card). The rules are the core's and are
  * tried there; here its answer is stubbed: the checks and their words, the steps of the ticked rows, the findings in Brister with
  * approvals and as BCF, and the AI's read tool, which starts nothing. With the real Pyodide (`?python=1` or cached components) a
- * house with one wall made a slab gives that finding, and no other but the place it closed.
+ * house with one wall made a slab gives that finding, and no other but the place it closed, and a double door written as a window (core 1.145.1) is found.
  */
 (function () {
   'use strict';
@@ -107,6 +107,15 @@
       assert.ok(k4.count === 1 && k4.found[0].id === m.slab.id && k4.found[0].to === 'IfcWall' && k4.proposals.length === 1, JSON.stringify(r.checks.filter((c) => c.count)).slice(0, 900));
       // Its name still says Wall, which is another sign of the same; the room it closed may be seen as open.
       assert.deepEqual(r.checks.filter((c) => c.count && c.id !== 'K04' && c.id !== 'K08').map((c) => [c.id, c.found.map((x) => x.id)]), [['K10', [m.slab.id]]], 'nothing else');
+      // The door between the two rooms as a double door, 1.8 m wide, that was written as a window.
+      const text = D.require('tests/fixtures/plan-house').house.replace(/(IFCRECTANGLEPROFILEDEF\(\.AREA\.,\$,#(?:495|518),)0\.9,/g, '$11.8,').replace(/IFCCARTESIANPOINT\(\(0\.45,0\.\)\)/g, 'IFCCARTESIANPOINT((0.9,0.))')
+        .replace(/=IFCDOOR\((.*),2\.1,0\.9,\.DOOR\.,\$,\$\);/, '=IFCWINDOW($1,2.1,1.8,.WINDOW.,$,$);');
+      const made = (text.match(/=IFCWINDOW\('([^']+)',[^\n]*,2\.1,1\.8,/) || [])[1]; assert.ok(made, 'the fixture has the door');
+      const wide = await D.require('io/import').run(new File([text], 'Pardorr.ifc'), { format: 'model' }, null, 'Pardorr');
+      try {
+        const k3 = (await suspects.run(wide.id)).checks.find((c) => c.id === 'K03');
+        assert.deepEqual([k3.found.map((x) => [x.guid, x.to, x.width, x.height, x.certainty]), k3.proposals.length], [[[made, 'IfcDoor', 1.8, 2.1, 'uncertain']], 1]);
+      } finally { await datasets.remove(wide.id); }
       return `${r.parts} bodies in ${r.seconds} s`;
     } finally { await datasets.remove(m.ds.id); }
   }, 900000);

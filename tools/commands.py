@@ -20,6 +20,21 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "An IFC class, such as IfcDoor": "en IFC-klass, som IfcDoor",
+    "A part of the name": "en del av namnet",
+    "The whole name of a storey, with no regard to capitals": "en vånings hela namn, oavsett stora och små bokstäver",
+    "A part of the type's name": "en del av typens namn",
+    "The most listed (50)": "hur många som listas som mest (50)",
+    "How many to pass over first (0)": "hur många som hoppas över först (0)",
+    "Its STEP id or GlobalId": "objektets STEP-id eller GlobalId",
+    "Whether to say what lies in each room (false)": "om svaret ska säga vad som finns i varje rum (nej)",
+    "Only these rules (all)": "bara dessa regler (alla)",
+    "The most findings given (200)": "hur många fynd som ges som mest (200)",
+    "The earlier version: dataset id or exact name, from list_datasets": "den tidigare versionen: datamängdens id eller exakta namn, ur list_datasets",
+    "The later version, in the same way": "den senare versionen, på samma sätt",
+    "Compare by GlobalId alone, without STEP ids (false)": "jämför bara efter GlobalId, utan STEP-id (nej)",
+    "true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same": "ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma",
+    "The most elements each list names (200); truncated says when there are more": "hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler",
     "Python code": "Pythonkod",
     "R code": "R-kod",
     "a read tool, such as get_model_overview or query_elements": "ett läsverktyg, som get_model_overview eller query_elements",

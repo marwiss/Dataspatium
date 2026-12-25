@@ -276,6 +276,113 @@ Example:
 python tools/dataspatium.py run query_model --args '{"dataset": "Huset", "tool": "list_storeys", "arguments": {}}'
 ```
 
+### find_elements
+
+Finds elements by class, name, storey and type.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `ifc_class` (text, may be left out): An IFC class, such as IfcDoor.
+- `name` (text, may be left out): A part of the name.
+- `storey` (text, may be left out): The whole name of a storey, with no regard to capitals.
+- `type_name` (text, may be left out): A part of the type's name.
+- `limit` (whole number, may be left out): The most listed (50).
+- `offset` (whole number, may be left out): How many to pass over first (0).
+
+Answer: `count`, `classes`, `elements`, `more`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_elements --args '{"dataset": "Huset", "ifc_class": "IfcDoor", "name": null, "storey": "Plan 1", "type_name": null, "limit": null, "offset": null}'
+```
+
+### read_element
+
+Reads what the file says of one object.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `id` (whole number, text): Its STEP id or GlobalId.
+
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_element --args '{"dataset": "Huset", "id": "2URDdD0Ek1X8xPSrd8IFjh"}'
+```
+
+### list_rooms
+
+Lists the rooms with their area and height, and what lies in them.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `storey` (text, may be left out): The whole name of a storey, with no regard to capitals.
+- `contents` (yes or no, may be left out): Whether to say what lies in each room (false).
+- `limit` (whole number, may be left out): The most listed (50).
+- `offset` (whole number, may be left out): How many to pass over first (0).
+
+Answer: `count`, `rooms`, `more`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_rooms --args '{"dataset": "Huset", "storey": null, "contents": true, "limit": null, "offset": null}'
+```
+
+### suspect_classes
+
+Lists what seems to have the wrong class, and the steps that would change it.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rules` (list, may be left out): Only these rules (all).
+- `limit` (whole number, may be left out): The most findings given (200).
+
+Answer: `schema`, `rules`, `findings`, `more`, `steps`, `room_steps`, `bodies`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run suspect_classes --args '{"dataset": "Huset", "rules": null, "limit": null}'
+```
+
+### compare_versions
+
+Compares two versions of a model, element by element.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (text): The earlier version: dataset id or exact name, from list_datasets.
+- `b` (text): The later version, in the same way.
+- `by_guid` (yes or no, may be left out): Compare by GlobalId alone, without STEP ids (false).
+- `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
+- `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
+
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_versions --args '{"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null}'
+```
+
 ### check_model_changes
 
 Tries modelling steps without changing the model.
