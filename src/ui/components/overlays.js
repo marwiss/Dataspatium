@@ -239,11 +239,13 @@
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
     let looking = false; /** @type {MutationObserver|null} */ let watch = null;
     function follow() {
-      const dlg = container && container.closest('dialog'); if (looking && watch && dlg) watch.observe(dlg, { childList: true, subtree: true });
-      if (looking || !document.querySelector('.dm-shell') || typeof MutationObserver !== 'function') return; looking = true; let waits = 0;
+      const shell = document.querySelector('.dm-shell'); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
+      // The shell and the dialog that are there now, also when an earlier one was watched and has left the page.
+      const both = () => { for (const el of [shell, dlg]) if (el && watch) watch.observe(el, { childList: true, subtree: true }); };
+      if (looking) { both(); return; } looking = true; let waits = 0;
       const look = () => { if (!waits) waits = window.setTimeout(() => { waits = 0; if (container && container.childElementCount) offButtons(); else stop(); }, 100); };
       const seen = watch = new MutationObserver(look); const stop = () => { looking = false; watch = null; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
-      seen.observe(/** @type {Element} */ (document.querySelector('.dm-shell')), { childList: true, subtree: true }); if (dlg) seen.observe(dlg, { childList: true, subtree: true }); addEventListener('scroll', look, true); addEventListener('resize', look);
+      both(); addEventListener('scroll', look, true); addEventListener('resize', look);
     }
     /** Keeps the toasts over an element at the foot of a view while it shows (a tool's options in the narrow layout, P-42). @param {Element} el */
     function above(el) {

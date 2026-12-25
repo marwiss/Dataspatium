@@ -208,6 +208,8 @@
 
   test('messages: none lies over a button of the work area, not when the page under it is drawn anew either, and it stands in its corner when that is free (P-2516)', async (assert) => {
     const { h, replace } = D.require('ui/base'); const overlays = D.require('ui/overlays'); for (const x of document.querySelectorAll('.dm-toast')) x.remove();
+    // A shell that was watched and left the page while a message stood does not keep the watch from the next one.
+    const gone = h('div', { class: 'dm-shell' }, h('main', { class: 'dm-center' })); document.body.prepend(gone); const last = overlays.toast.show('Förra.', { timeout: 0 }); gone.remove(); last.remove();
     const center = h('main', { class: 'dm-center', style: 'position:absolute; inset:0; overflow:auto; background:var(--dm-bg);' }); const shell = h('div', { class: 'dm-shell', style: 'position:fixed; inset:0; display:block; z-index:1;' }, center); document.body.prepend(shell);
     const button = (/** @type {string} */ place) => h('button', { type: 'button', style: `position:absolute; height:32px; ${place}`, text: 'Visa filer' }); const said = [overlays.toast.show('Kvarnen ligger nu i Dataregium.', { kind: 'ok', timeout: 0 })]; const box = () => /** @type {HTMLElement} */ (said[0].parentElement);
     const apart = () => Array.from(center.querySelectorAll('button')).every((b) => { const x = b.getBoundingClientRect(); const y = box().getBoundingClientRect(); return y.right <= x.left || x.right <= y.left || y.bottom <= x.top || x.bottom <= y.top; });
