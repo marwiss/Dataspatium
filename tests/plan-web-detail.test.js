@@ -137,7 +137,7 @@
     try {
       const ds = await datasets.get((await make('DP Odt')).id); const got = await asking.ask(ctx, ds, { stage: 'granskning' }); assert.equal(got.description, null, 'the page has no text of its own'); assert.deepEqual(got.papers.map((p) => [p.sort, p.ending]).sort(), [['planbeskrivning', 'odt'], ['underlag', 'odt']]);
       const model = await D.require('docgen/plan-web').gather(ds.id); model.papers = got.papers; const made = await D.require('docgen/plan-web').build(model, shift(), { today: '2026-12-23' });
-      const files = Object.keys(made.entries).filter((x) => x.endsWith('.odt')).sort(); assert.deepEqual(files, ['handlingar/bullerutredning.odt', 'handlingar/planbeskrivning.odt']); assert.ok(dec(made.entries['index.html']).includes('handlingar/bullerutredning.odt'), 'linked from the page');
+      const files = Object.keys(made.entries).filter((x) => x.endsWith('.odt')).sort(); assert.deepEqual(files, ['handlingar/bullerutredning.odt', 'handlingar/planbeskrivning.odt']); const kind = made.list.files.filter((x) => x.path.endsWith('.odt')).map((x) => x.type); assert.deepEqual(kind, Array(2).fill('application/vnd.oasis.opendocument.text'), 'and named in the list as what they are'); assert.ok(dec(made.entries['index.html']).includes('handlingar/bullerutredning.odt'), 'linked from the page');
       for (const n of files) { const inside = Object.entries(await D.require('platform/storage/zip').readZip(made.entries[n])).map(([k, x]) => k + ' ' + dec(x)).join(' '); assert.deepEqual(w.ODT_SECRETS.filter((x) => inside.includes(x)), [], n); assert.ok(inside.includes('Planens syfte')); }
     } finally { await clearAll(); }
   }, 90000);
