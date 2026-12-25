@@ -160,7 +160,7 @@
     /** The slabs along the walls the steps have moved and the footings under them (data/left-behind), for Ändringar as `walls`: the button lays them where the walls are. @param {any} options roofs', and types: () => the types the steps may take @returns {(ops: any[]) => HTMLElement|null} */
     function bases(options) {
       const behind = D.require('data/left-behind'); let busy = false;
-      const named = (/** @type {any} */ x) => { const word = t(x.footing ? 'near.base.footing' : 'near.refit.slab'); const name = String(x.name || '').trim(); return !name || word.toLowerCase().includes(name.toLowerCase()) ? word : word + ' ' + name; };
+      const named = (/** @type {any} */ x) => { const word = t(x.footing ? 'near.base.footing' : 'near.base.slab'); const name = String(x.name || '').trim(); return !name || word.toLowerCase().includes(name.toLowerCase()) ? word : word + ' ' + name; };
       /** The width a footing type gives by its profile. @param {any} ref */
       const width = (ref) => { const type = (options.types ? options.types() : []).find((/** @type {any} */ x) => String(x.ref) === String(ref)); return (type && type.sizes && type.sizes.profile === 'rectangle' && type.sizes.x) || null; };
       return (ops) => {

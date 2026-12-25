@@ -5978,10 +5978,8 @@
           const gone = mine.length && mine.every((x) => before.includes(x));
           ids = gone ? before.filter((x) => !mine.includes(x)) : before.concat(mine.filter((x) => !before.includes(x)));
         } else if (how === 'range' && structureAnchor !== null && tree.byKey.has(structureAnchor)) {
-          const order = [];
-          const walk = (n) => { order.push(String(n.key)); for (const c of n.children) walk(c); };
-          for (const r of tree.roots) walk(r);
-          const a = order.indexOf(structureAnchor); const b = order.indexOf(String(key));
+          // Only the rows seen: what the search or a fold hides is not marked unseen, to be moved or taken away with the others.
+          const order = structureView.shownIds(); const b = order.indexOf(String(key)); const from = order.indexOf(structureAnchor); const a = from < 0 ? b : from;
           ids = [];
           for (const k of order.slice(Math.min(a, b), Math.max(a, b) + 1)) { const n = tree.byKey.get(k); const x = isRow(n) ? ownOf(n) : null; if (x !== null && !ids.includes(x)) ids.push(x); }
         } else ids = mine;

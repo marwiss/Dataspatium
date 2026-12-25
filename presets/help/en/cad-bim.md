@@ -64,6 +64,9 @@ and colours. Quantities, the IFC tools and the clash detection are not available
 
 ## The model in Process
 
+Here you read the model: the views, the table, the filters and the facts. The form is changed in the mode *Draw*, which has the same
+views; the button *Draw* at the top of the view opens the model there with the same thing marked.
+
 The model opens in a frame without margins, like the plan map: the name with the tabs *3D* (*Drawing* for a DXF drawing) and *Table* and the buttons at the top, then the 3D view with its bar. Drag to turn, scroll to zoom towards the
 pointer, and drag with the right button or with Shift to move; on a touch screen one finger turns, and two pinch and move.
 Double-click an element to turn about that very point. *Fit to all* in the bar under the view shows everything shown; the odd object far from the
@@ -1199,7 +1202,7 @@ This applies to every AI panel: the model's, the comprehensive plan's and the AI
 
 ## Change with AI
 
-The mode *Change* in the same panel lets the AI propose changes to the model, for example "create two storeys and a 6×4 m grid, external
+The mode *Change* in the same panel, in *Draw*, lets the AI propose changes to the model, for example "create two storeys and a 6×4 m grid, external
 walls along the grid, one slab per storey and a door in every wall on storey 1". The AI reads the model with the same tools as in Ask
 and writes with tools for storeys and a grid, walls, slabs, openings with a door or a window, properties, materials, moves and
 deletions. The tool `set_site` sets the model's place on earth: the site's latitude, longitude and height, and with an EPSG code such as
@@ -1490,14 +1493,14 @@ approved as the others are.
 
 ## Modelling with the mouse
 
-*Model* beside *Ask AI* opens the modelling tools and under them the panel *Changes*, without the AI. What is done with the mouse
+In the mode *Draw* the modelling tools stand in the toolbar, and the steps gather in *Changes* in the inspector, without the AI. What is done with the mouse
 becomes steps in the same change set as the AI's, with the same tools (`create_wall`, `create_slab`, `create_opening`,
 `transform_elements` and `delete_elements`), and is previewed, approved or proposed to the server in *Changes* the same way. If you
 open *Ask AI* as well, the AI's steps go into the same change set, so that it can mix steps made with the mouse, with Python and by
 the AI. Closing the AI or the tools leaves the steps in *Changes* until you approve or reject them. The word is
 *model*, not draw, since a building model is information as much as geometry.
 
-The tools sit in a row above the view, in the groups **Add** (Wall, Slab, Door, Window, Footing), **Modify** (Move, Copy, Turn,
+The tools sit in the toolbar, in the groups **Add** (Wall, Slab, Door, Window, Footing), **Modify** (Move, Copy, Turn,
 Mirror, Ends, Split, Merge, Flip, Align, Extend, Delete) and **Measure**, with *Undo step*, *Done* and *Storey* last. With a tool
 chosen, the row under them shows what it does and how: type, thickness, height and bottom for a wall, sizes for a door, the grid,
 *Exact input* and *Snapping*. Under the view stands what to click next and what the point snaps to. The inspector shows what the tool
@@ -1657,7 +1660,7 @@ history, so a new version of the library is read in or changed like other models
 
 ### Changing an element
 
-*Change* under the chosen element in the inspector changes an element that exists already, with steps in the same *Changes*. The
+In *Draw*, *Change* under the chosen element in the inspector changes an element that exists already, with steps in the same *Changes*. The
 app's Python starts and reads the element with IfcOpenShell: its name and measures, the model's types it may take, IfcOpenShell's
 property templates for its class, the storey it stands on, its material and its classification. Fill in what is to change; what you
 leave as it is does not change.

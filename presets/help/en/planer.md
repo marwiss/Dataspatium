@@ -134,7 +134,7 @@ At the top of the work area stand the tabs *2D*, *3D* and *Table* for a detailed
 
 - *Save as map view*, for Visualise, dashboards and Publish;
 - *Plan provisions*, which opens the plan's provisions in the inspector;
-- *Edit the plan* (see [Edit the plan](#edit-the-plan));
+- *Draw*, which opens the plan in the mode Draw (see [Edit the plan](#edit-the-plan));
 - *Export*, with *Export as detailed plan* or *Export as a delivery* and *Plan provisions as Markdown*;
 - *Ask AI*, for a comprehensive plan.
 
@@ -749,7 +749,7 @@ same form as the detailed plans the app reads. The form has:
 - the plan's purpose.
 
 *Create the detailed plan* makes a plan with a new object identity and today's date as begun, without objects. Nothing is fetched from
-the network. *Draw the detailed plan* opens it in the plan view with *Edit the plan* on.
+the network. *Draw the detailed plan* opens it in the mode *Draw* with editing on.
 
 In edit mode the bar above the map chooses what is drawn: *Plan boundary*, *Use area* or *Property area*.
 
@@ -918,8 +918,8 @@ then the mode, and *Clear* takes the measurement away.
 
 ## Edit the plan
 
-A digital comprehensive plan can be edited in the plan view: the plan description's sections, the areas on the plan map and
-the links between them. Choose *Edit the plan* in the toolbar; *Done* leaves editing. Each change is saved at once as a step in
+A digital comprehensive plan can be edited in the plan view in the mode *Draw*: the plan description's sections, the areas on the plan map and
+the links between them. The button *Draw* above the plan opens it there, with editing on. Each change is saved at once as a step in
 the dataset's log and can be undone with *Undo* under the map, one change at a time, and done again with *Redo*. Versions work
 as for other datasets.
 
