@@ -3,7 +3,7 @@
 /**
  * A type begun before it is drawn (P-2706) and the origin of a type or an object moved (P-2707): the steps and their words, Ny typ, Ändra
  * klass, Ge en typ formen and Flytta till föreslagen nollpunkt in Objekt, and with Python the form given later and a move after which a
- * turned and a mirrored occurrence stand where they stood, in IFC4 and IFC4X3. Made-up data only.
+ * turned occurrence and one laid as its mirror image stand where they stood, in IFC4 and IFC4X3. Made-up data only.
  */
 (function () {
   'use strict';
@@ -81,7 +81,7 @@
       await change('begin', (lay) => { lay('create_type', { name: 'Skylt B', ifc_class: null }); });
       const first = await read(); const begun = first.types.find((/** @type {any} */ x) => x.name === 'Skylt B'); assert.deepEqual([begun.cls, begun.count], ['IfcBuildingElementProxyType', 0]); const drawn = (await step.types(await fileOf(id))).types.find((/** @type {any} */ x) => x.name === 'Skylt B'); assert.equal((drawn.maps || []).length, 0);
       // An L lies askew to its origin, so that a turn and a mirror show.
-      await change('draw', (lay) => { lay('create_element', { storey: 'Plan 1', ifc_class: 'IfcBuildingElementProxy', name: 'Skylt', at: [3, 2], z: 0, rotation: 0, shape: { outline: [[1, 0], [2, 0], [2, 0.2], [1.2, 0.2], [1.2, 0.6], [1, 0.6]], depth: 2 } }); });
+      await change('draw', (lay) => { lay('create_element', { storey: 'Plan 1', ifc_class: 'IfcBuildingElementProxy', name: 'Skylt', z: 0, shape: { profile: 'polygon', outline: [[4, 2], [5, 2], [5, 2.2], [4.2, 2.2], [4.2, 2.6], [4, 2.6]], depth: 2 } }); });
       const one = Number((await D.require('data/model').rowsOf(id, "select id from data where namn = 'Skylt'"))[0].id); const facts = await io.typeFollowOf(id, one, [], begun.id); assert.deepEqual([facts.refused, facts.form], [undefined, 'shape'], JSON.stringify(facts));
       await change('give', (lay) => { lay('update_type_from_element', { id: one, type: begun.id }); lay('change_class', { ids: [begun.id], ifc_class: cls + 'Type' }); });
       await change('place', (lay) => { for (const [k, r] of [[0, 30], [1, 0]]) lay('create_element', { storey: 'Plan 1', ifc_class: cls, name: 'Skylt ' + k, type: begun.id, at: [8 + 4 * k, 5], z: 1, rotation: r, shape: null }); });
