@@ -110,8 +110,7 @@
       V.undo.push(async () => { for (const [p, v] of kept) await consent.set(p, v); if (was !== null) localStorage.setItem(key, was); });
     }
     /** What the app keeps beside the datasets, which stays when a dataset goes: the assistant's memory is a notebook, a map of two datasets a chart. */
-    const KEPT = ['Notebook', 'Chart', 'Dashboard', 'Script', 'Document', 'List'];
-    const beside = async () => { const idb = D.require('platform/storage/idb'); return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id, name: x.name || x.title || x.id }))))).flat(); };
+    const beside = () => D.require('tests/harness').kept();
     async function begin() {
       if (V.p) return;
       V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); const earlier = await beside(); V.kept = new Set(earlier.map((x) => x.k + x.id));

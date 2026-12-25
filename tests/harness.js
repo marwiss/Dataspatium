@@ -228,6 +228,15 @@
         .map((x) => ({ el: /** @type {HTMLDialogElement} */ (x), words: String(x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'a dialog without words' }));
     }
 
+    /** What the app keeps beside the datasets, which stays when a dataset is removed. */
+    const KEPT = ['Notebook', 'Chart', 'Dashboard', 'Script', 'Document', 'List'];
+    /** All of it that there is now: the kind, the id and the name of each. @returns {Promise<Array<{k: string, id: string, name: string}>>} */
+    async function kept() {
+      if (!D.has || !D.has('platform/storage/idb')) return [];
+      const idb = D.require('platform/storage/idb');
+      return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id, name: String(x.name || x.title || x.id) }))))).flat();
+    }
+
     async function run(listEl, summaryEl, broken = []) {
       let pass = 0; let fail = 0; let notRun = 0; const without = new Set();
       // An error or a rejection that nobody handles is a fault even when the test passes (F18 a): each one is reported with the
@@ -256,6 +265,8 @@
       const order = Array.from(new Set(chosen.tests.map((t) => t.file)));
       const canvases = params.get('lines') ? watchCanvases(report) : null; if (canvases) canvases.look('(start)');
       const refusals = params.get('canvas') ? countRefusals() : null; if (refusals) report(params.get('canvas') === 'software' ? 'canvas | THE SOFTWARE CANVAS is used in this run: the graphics card gives none on this machine, also to a page without the app; a test that is refused one all the same is not run' : 'canvas | is unavailable on this machine, also to a page without the app: the tests that need one are not run');
+      // Told after each file, never taken away here: the page can be opened in a person's own browser, whose charts and notebooks are there too.
+      const there = async () => kept().catch(() => /** @type {Awaited<ReturnType<typeof kept>>} */ ([])); let known = new Set((await there()).map((x) => x.k + x.id));
       for (const t of chosen.tests) {
         current = t.name;
         if (!at || at.file !== t.file) at = { test: '', file: t.file, left: order.slice(order.indexOf(t.file) + 1) };
@@ -288,6 +299,8 @@
         const next = chosen.tests[chosen.tests.indexOf(t) + 1];
         if (still.length && (!next || next.file !== t.file)) for (const x of still.reverse()) { try { x.el.close(); } catch { /* gone already */ } }
         if (canvases) canvases.look(t.file + ': ' + t.name);
+        // It would show in the lists of the tests after it, in this language and with its name.
+        if (!next || next.file !== t.file) { const now = await there(); const stays = now.filter((x) => !known.has(x.k + x.id)); known = new Set(now.map((x) => x.k + x.id)); if (stays.length) report(`LEFT BEHIND | ${t.file} :: ${stays.map((x) => `${x.k} "${x.name}"`).join(', ')}`); }
       }
       // Late errors from the last tests (a timer, a frame) still count.
       current = '(after the last test)';
@@ -319,6 +332,6 @@
       }
     }
 
-    return { test, leftOpen, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
+    return { test, leftOpen, kept, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
   });
 })();
