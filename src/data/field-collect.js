@@ -103,6 +103,8 @@
         }
         return Object.assign(base, { rules: compiled, leftToComputer: left });
       }
+      /** A time of the table's, which stands in UTC, as the instant the phone shows on its own clock. @param {any} v @returns {string|null} */
+      const instantOf = (v) => { const s = String(v || '').trim(); return !s ? null : /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(s) ? s.replace(' ', 'T') + 'Z' : s; };
       /** At most this many of the table's rows go to the phone with a form (`form.prefill`). */
       const PREFILL_MAX = 2000;
       /**
@@ -130,7 +132,7 @@
           const values = {};
           for (const n of names) { const v = at(n); if (v !== null && v !== undefined) values[n] = v; }
           const lat = withPos ? Number(at(p.lat)) : NaN; const lon = withPos ? Number(at(p.lon)) : NaN;
-          return { id: String(at(fieldForm.ID_COLUMN)), createdAt: cols.includes('insamlad') ? at('insamlad') : null, values, position: withPos && at(p.lat) !== null && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null, photos: [], prefilled: true, base: change ? change.n : 0 };
+          return { id: String(at(fieldForm.ID_COLUMN)), createdAt: cols.includes('insamlad') ? instantOf(at('insamlad')) : null, values, position: withPos && at(p.lat) !== null && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null, photos: [], prefilled: true, base: change ? change.n : 0 };
         });
       }
       /**
@@ -275,7 +277,7 @@
 
       /** The columns a package needs that the dataset does not have yet. */
       async function ensureColumns(handle, form) {
-        const wanted = form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })).concat(fieldForm.systemColumns(form).map((c) => ({ name: c.name, type: c.type, label: c.name })));
+        const wanted = form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })).concat(fieldForm.systemColumns(form).map((c) => ({ name: c.name, type: c.type, label: c.label || c.name })));
         const ctx = ops.makeContext(handle.engine, handle.columns);
         for (const col of wanted) {
           if (ctx.column(col.name)) continue;
@@ -283,6 +285,9 @@
           ctx.addColumn(col);
         }
         if (ctx.columnsChanged) await datasets.writeColumns(handle, ctx.columns);
+        // A table from before the time said which clock it stands in; a label the person wrote stays.
+        const said = fieldForm.systemColumns(form).find((c) => c.name === 'insamlad');
+        if (said && handle.columns.some((c) => c.name === 'insamlad' && (!c.label || c.label === c.name))) await datasets.writeColumns(handle, handle.columns.map((c) => (c.name === 'insamlad' ? Object.assign({}, c, { label: said.label }) : c)));
       }
 
       /** One row per photo in the format of an image collection, with the position and time of the row it belongs to. */
@@ -411,6 +416,31 @@
       /** At most this many conflicts wait in a dataset; the oldest go first. */
       const CONFLICTS_MAX = 200;
       /**
+       * The conflicts that wait, in what a person recognises: the row by its place in the table and its first text, and each value that
+       * differs, the phone's and the table's (P-2608). @param {string} id dataset
+       * @returns {Promise<Array<{id: string, device: string, at: string, row: number|null, name: string, values: Array<{label: string, type: string, phone: any, table: any}>}>>}
+       *   `row` null when the row is gone; a value that is one of the field's choices is given as its label
+       */
+      async function conflictsOf(id) {
+        const handle = await datasets.ensureOpen(id); const field = handle.meta.field || {}; const list = field.conflicts || [];
+        if (!list.length) return [];
+        const own = handle.columns.filter((c) => !SYSTEM.has(c.name)); const idCol = q(fieldForm.ID_COLUMN);
+        const choices = new Map(((field.form && field.form.fields) || []).map((f) => [f.name, new Map((f.options || []).map((o) => [String(o.value), labelOf(o)]))]));
+        const names = new Map(((field.form && field.form.fields) || []).map((f) => [f.name, f.label]));
+        const said = (c, v) => { const known = v === null || v === undefined ? undefined : (choices.get(c.name) || new Map()).get(String(v)); return known === undefined ? v : known; };
+        const same = (a, b) => { const norm = (v) => (v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); return norm(a) === norm(b) || (norm(a) !== '' && norm(b) !== '' && Number(a) === Number(b)); };
+        const out = [];
+        for (const c of list) {
+          const r = await handle.engine.exec(`select (select count(*) from data d where d.rowid <= data.rowid), ${own.map((x) => q(x.name)).join(', ') || 'null'} from data where ${idCol} = ? limit 1`, [c.id]);
+          const got = r[0] && r[0].values[0] ? r[0].values[0] : null; const have = new Map(own.map((x, i) => [x.name, got ? got[i + 1] : null]));
+          const first = own.find((x) => x.type === 'text' && String(have.get(x.name) || '').trim());
+          out.push({ id: c.id, device: c.device, at: c.at, row: got ? Number(got[0]) : null, name: first ? String(said(first, have.get(first.name))).trim() : '',
+            values: own.filter((x) => c.values && x.name in c.values && !same(c.values[x.name], have.get(x.name)))
+              .map((x) => ({ label: names.get(x.name) || x.label || x.name, type: x.type, phone: said(x, c.values[x.name]), table: said(x, have.get(x.name)) })) });
+        }
+        return out;
+      }
+      /**
        * Settle a conflict: `take` writes the phone's values into the row (a new version first, the change counted as that phone's);
        * otherwise the table's values stay. Either way the conflict is gone.
        * @param {string} id dataset @param {{id: string, device: string}} which @param {boolean} take
@@ -437,6 +467,6 @@
         return true;
       }
 
-      return { defaultForm, formFor, settle, CONFLICTS_MAX, save, compile, look, packageForm, prefillRows, PREFILL_MAX, createEmpty, parseColumns, checkTypes, plan, apply, fieldFromColumn };
+      return { defaultForm, formFor, conflictsOf, settle, CONFLICTS_MAX, save, compile, look, packageForm, prefillRows, PREFILL_MAX, createEmpty, parseColumns, checkTypes, plan, apply, fieldFromColumn };
     });
 })();

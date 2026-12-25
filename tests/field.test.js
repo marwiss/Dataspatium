@@ -733,11 +733,35 @@
       /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-left [data-source="mobile"]'), 3000, 'the source Mobilen')).click();
       /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('field.source')), 3000, 'the tab')).click();
       const item = await waitFor(() => root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict');
-      assert.ok(item.textContent.includes('Mobil B') && item.textContent.includes('antal = 5'), item.textContent);
+      const said = item.textContent; const each = t('field.conflicts.value', { label: 'antal', phone: '5', table: '7' });
+      assert.ok(said.includes('Mobil B') && said.includes('Hemlig plats Ö') && said.includes(each) && !said.includes(pre.id) && !said.includes('datum'), 'the row and the values that differ, in plain words (P-2608): ' + said);
+      const [first] = await collect.conflictsOf(meta.id); assert.deepEqual([first.row, first.name, first.values.length], [1, 'Hemlig plats Ö', 1]);
+      // The deliveries say what they brought: a changed row is no new one, and a conflict is said.
+      const shown = root.querySelector('.dm-right').textContent;
+      assert.ok(shown.includes(t('field.imports.updated', { n: '1' })) && shown.includes(t('field.imports.conflicts', { n: '1' })) && !shown.includes(t('field.imports.rows', { n: '0' })), shown);
       /** @type {HTMLElement} */ (item.querySelector('[data-field-conflict-take] button')).click();
       await waitFor(() => !root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict settled');
     });
     assert.equal((await rowsOf(meta.id, 'antal'))[0][0], 5, 'the phone\'s value taken');
+    return 'ok';
+  }, 45000);
+
+  test('field: the time a row was collected says that it stands in UTC, and comes back to the phone as the same instant (P-2604)', async (assert) => {
+    const meta = await inventory('Tid i fält'); const label = t('field.collected.utc');
+    const form = await collect.compile(meta.id, await collect.formFor(meta.id));
+    const pack = await fieldForm.readPackage((await packageOf(form, [{ id: 'rad_tid', values: { plats: 'Umeå', antal: 2 } }])).blob);
+    pack.manifest.rows[0].createdAt = '2026-06-01T22:30:00.000Z';
+    await collect.apply(await collect.plan(pack));
+    const col = async () => (await datasets.columns(meta.id)).find((/** @type {any} */ c) => c.name === 'insamlad');
+    assert.equal((await col()).label, label);
+    assert.deepEqual(await rowsOf(meta.id, 'insamlad, falt_id').then((rows) => rows.find((/** @type {any[]} */ r) => r[1] === 'rad_tid')), ['2026-06-01 22:30:00', 'rad_tid'], 'kept in UTC');
+    const again = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    assert.equal(again.form.prefilled.find((/** @type {any} */ r) => r.id === 'rad_tid').createdAt, '2026-06-01T22:30:00Z', 'the instant, not the UTC clock as the phone\'s own');
+    // A table from before gets the label with its next delivery; one the person wrote stays.
+    const handle = await datasets.ensureOpen(meta.id); const setLabel = (/** @type {string} */ x) => datasets.writeColumns(handle, handle.columns.map((/** @type {any} */ c) => (c.name === 'insamlad' ? Object.assign({}, c, { label: x }) : c)));
+    const next = async (/** @type {string} */ id) => collect.apply(await collect.plan(await fieldForm.readPackage((await packageOf(form, [{ id, values: { plats: 'Umeå', antal: 2 } }])).blob)));
+    await setLabel('insamlad'); await next('rad_b'); assert.equal((await col()).label, label);
+    await setLabel('När'); await next('rad_c'); assert.equal((await col()).label, 'När');
     return 'ok';
   }, 45000);
 

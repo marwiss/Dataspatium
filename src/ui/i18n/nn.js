@@ -4573,7 +4573,6 @@
     'field.rules.none': 'Datasettet har ingen reglar som telefonen kan kontrollere.',
     'field.rules.left': 'Desse blir kontrollerte her på datamaskina når radene kjem:',
     'field.imports': 'Leveransar',
-    'field.imports.row': '{when}, {device}: {n} rader, {photos} bilete',
     'field.open.table': 'Vis datasettet',
     'field.open.table.hint': 'Opnar det i Bearbeid, som kart når radene har posisjonar',
     'field.open.images': 'Vis bileta',

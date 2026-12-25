@@ -4573,7 +4573,6 @@
     'field.rules.none': 'Datasættet har ingen regler, som telefonen kan kontrollere.',
     'field.rules.left': 'Disse kontrolleres her på computeren, når rækkerne kommer:',
     'field.imports': 'Leverancer',
-    'field.imports.row': '{when}, {device}: {n} rækker, {photos} fotos',
     'field.open.table': 'Vis datasættet',
     'field.open.table.hint': 'Åbner det i Bearbejd, som kort når rækkerne har positioner',
     'field.open.images': 'Vis fotoene',

@@ -36,7 +36,8 @@
 
     /**
      * The columns a collection adds beside the form's own fields.
-     * @param {any} form @returns {Array<{name: string, type: string}>}
+     * @param {any} form @returns {Array<{name: string, type: string, label?: string}>} `label` where the name alone would leave
+     *   something out: the time is kept in UTC, whatever the clock of the phone or the computer says (P-2604)
      */
     function systemColumns(form) {
       const out = [{ name: ID_COLUMN, type: 'text' }];
@@ -46,7 +47,7 @@
       }
       if (form.photo !== 'off') out.push({ name: 'foto', type: 'text' });
       if (form.photoModel) for (const [name, type] of PLACE_COLUMNS) out.push({ name, type });
-      out.push({ name: 'insamlad', type: 'datetime' }, { name: 'insamlad_av', type: 'text' });
+      out.push({ name: 'insamlad', type: 'datetime', label: D.t('field.collected.utc') }, { name: 'insamlad_av', type: 'text' });
       return out;
     }
 

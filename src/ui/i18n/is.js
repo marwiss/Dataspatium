@@ -4573,7 +4573,6 @@
     'field.rules.none': 'Gagnasafnið hefur engar reglur sem síminn getur athugað.',
     'field.rules.left': 'Þetta er athugað hér í tölvunni þegar raðirnar berast:',
     'field.imports': 'Afhendingar',
-    'field.imports.row': '{when}, {device}: {n} raðir, {photos} myndir',
     'field.open.table': 'Sýna gagnasafnið',
     'field.open.table.hint': 'Opnar það í Vinna, sem kort ef raðirnar hafa staðsetningu',
     'field.open.images': 'Sýna myndirnar',
