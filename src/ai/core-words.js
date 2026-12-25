@@ -1446,7 +1446,7 @@
       { of: 'wall %s keeps the roof\'s cut where it lies and its highest point, %.4g m; the cut leaves room for %.4g m, which height gives it', key: 'core.note.cut.kept', names: ['wall', 'height', 'room'] },
       { of: 'the roof\'s cut was taken off wall #%d, so it no longer follows roof #%d; extend it to the roof again with extend_walls', key: 'core.note.cut.off', names: ['wall', 'roof'] },
       { of: '%d marking%s on %s reach%s across a cut and go%s whole with the part %s middle lies on, since %s', key: 'core.note.along.markings', names: ['n', '_', 'element', '_', '_', '_', 'why'] },
-      { re: /^(\d+) markings? on (.+) (?:is|are) divided at the cuts, so that each part keeps what lies on it$/, key: 'core.note.along.divided', names: ['n', 'element'] },
+      { re: /^(\d+) markings? on (.+) \S+ divided at the cuts, so that each part keeps what lies on it$/, key: 'core.note.along.divided', names: ['n', 'element'] },
       { of: '%d face%s of markings on %s lay across a cut and %s cut there, so a dash there is shorter on each side', key: 'core.note.along.faces', names: ['n', '_', 'element', '_'] },
       { of: 'how much of the Length of %s lies in each part cannot be told, so it is taken away; give it with edit_surface_feature', key: 'core.note.along.length', names: ['element'] },
       { of: '%d marking%s on %s lie where they lay before the line changed; draw them anew', key: 'core.note.feature.left', names: ['n', 's', 'element'] },
