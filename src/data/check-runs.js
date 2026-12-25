@@ -11,8 +11,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/check-runs', ['data/datasets'], (datasets) => {
+  D.define('data/check-runs', ['data/datasets', 'data/check-answer'], (datasets, answers) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p); const need = (/** @type {string} */ name) => D.require(name);
+    const { given, one, other } = answers;
     const COLUMNS = ['check', 'title', 'severity', 'class', 'name', 'guid', 'id', 'found'];
     const fmt = (/** @type {any} */ n, d = 0) => need('ui/i18n').formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     const left = (/** @type {string} */ why, /** @type {string} */ reason, /** @type {string[]} */ checks = []) => ({ why, reason, checks });
@@ -67,21 +68,7 @@
     const counted = (r, keys, prefix, said, bare = false) => keys.map((k) => { const c = r[k] || { count: 0, examples: [] }; const n = Number(c.count) || 0; return { id: k, title: t(prefix + k), severity: 'minor', status: n ? 'warn' : bare || !r[k] ? 'unread' : 'pass', count: n, rows: (c.examples || []).map((/** @type {any} */ x) => [x.ifc_class, x.name, x.guid, x.id, said(x)]) }; });
     /** What a check left as `unread` was not tried for. @param {any[]} checks @param {string} reason */
     const bareOf = (checks, reason) => { const ids = checks.filter((c) => c.status === 'unread').map((c) => c.id); return ids.length ? [left('absent', reason, ids)] : []; };
-    /** The arguments given, by the names the module has for them, each times its factor. @param {any} args @param {Record<string, string|[string, number]>} names */
-    function given(args, names) {
-      const out = /** @type {Record<string, any>} */ ({});
-      for (const [from, to] of Object.entries(names)) if (args[from] !== undefined && args[from] !== null) out[Array.isArray(to) ? to[0] : to] = Array.isArray(to) ? args[from] * to[1] : args[from];
-      return out;
-    }
     const same = (/** @type {Array<string>} */ names) => Object.fromEntries(names.map((n) => [n, n]));
-    /** One of a list by its name or one of the other keys, refused in words when none or several are. @param {any[]} list @param {string} ref @param {string[]} keys @param {string} what */
-    function one(list, ref, keys, what) {
-      const hits = list.filter((x) => keys.some((k) => String(x[k] || '') === ref)); const loose = hits.length ? hits : list.filter((x) => String(x.name || '').toLowerCase() === ref.trim().toLowerCase());
-      if (loose.length !== 1) throw new Error(t(loose.length ? 'commands.err.ambiguous' : 'commands.err.missing', { what: t('commands.what.' + what), ref }));
-      return loose[0];
-    }
-    /** Another dataset by id or name. @param {string} ref @param {(d: any) => boolean} fits */
-    const other = async (ref, fits) => one((await datasets.list()).filter((/** @type {any} */ d) => !d.trashed && fits(d)), ref, ['id', 'name'], 'dataset');
     /** A line of the model by its name or GlobalId. @param {any[]} lines @param {string|undefined} ref */
     const lineBy = (lines, ref) => (ref ? one(lines, ref, ['key', 'guid', 'name'], 'line') : null);
 
@@ -265,6 +252,6 @@
       document: async (ds) => (await kindly(ds, 'document')).answer,
       images: async (ds) => (await kindly(ds, 'images')).answer,
     };
-    return { RUNS, listed, plainly, given, one, other, lineBy, COLUMNS };
+    return { RUNS, listed, plainly, lineBy, COLUMNS };
   });
 })();

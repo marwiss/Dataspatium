@@ -189,7 +189,7 @@ Läser.
 
 Argument:
 
-- `operation` (text): en adress, som table.rename_column, model.create_wall, check.health eller analysis.areas; utan grupp söks table först.
+- `operation` (text): en adress, som table.rename_column, model.create_wall, check.health eller analysis.trend; utan grupp söks table först.
 
 Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
@@ -324,7 +324,7 @@ Läser.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `analysis` (text): en analys ur list_analyses, som analysis.areas.
+- `analysis` (text): en analys ur list_analyses, som analysis.trend.
 - `arguments` (text, får utelämnas): analysens argument som JSON (describe_operation), eller null för dess egna förval.
 - `limit` (heltal, får utelämnas): hur många rader svaret har, högst 200 (förval 50).
 
@@ -333,7 +333,7 @@ Svar: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `tr
 Exempel:
 
 ```sh
-python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"x": "år", "y": "antal"}}'
+python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}'
 ```
 
 ## Byggnadsmodeller
@@ -1141,3 +1141,303 @@ Prövar om bilderna har plats och tid (Bildernas kontroll).
 För slagen: `images`.
 
 Inga argument.
+
+### analysis.trend
+
+Räknar en rät linje genom ett värde per period: hur mycket det ändras (Trend).
+
+För slagen: `table`.
+
+- `period` (text): kolumnen med perioderna, till exempel år.
+- `value` (text): kolumnen med talen.
+- `by` (text, får utelämnas): hur en periods rader läggs ihop: `mean`, `sum`.
+
+### analysis.crosstab
+
+Räknar hur två kategorier samvarierar, med ett chi²-test (Korstabell).
+
+För slagen: `table`.
+
+- `row` (text): kolumnen på raderna.
+- `column` (text): kolumnen på kolumnerna.
+- `percent` (text, får utelämnas): andelar av raden eller kolumnen i stället för antal: `none`, `row`, `column`.
+
+### analysis.correlation
+
+Räknar hur starkt talkolumner hänger ihop, parvis (Korrelation).
+
+För slagen: `table`.
+
+- `columns` (lista): två talkolumner eller fler.
+- `method` (text, får utelämnas): spearman räknar på rangordning: `pearson`, `spearman`.
+
+### analysis.test
+
+Prövar om en skillnad kan vara slumpen (Hypotestest).
+
+För slagen: `table`.
+
+- `kind` (text, får utelämnas): testet (förval t_two: medelvärdet i två grupper): `t_two`, `t_one`, `t_paired`, `wilcox`, `anova`, `kruskal`.
+- `value` (text): kolumnen med talen.
+- `group` (text, får utelämnas): kolumnen med grupperna.
+- `second` (text, får utelämnas): den andra talkolumnen, för t_paired.
+- `mean` (tal, får utelämnas): vad medelvärdet jämförs med, för t_one.
+
+### analysis.regression
+
+Räknar hur en kolumn beror på andra (Regression).
+
+För slagen: `table`.
+
+- `target` (text): kolumnen att förklara.
+- `predictors` (lista): kolumnerna som förklarar den.
+- `kind` (text, får utelämnas): ett tal, två utfall eller fler än två klasser: `linear`, `logistic`, `multinomial`.
+
+### analysis.tree
+
+Delar raderna efter förklarande kolumner så att målet blir så lika som möjligt (Beslutsträd).
+
+För slagen: `table`.
+
+- `target` (text): kolumnen att bestämma.
+- `predictors` (lista): kolumnerna som förklarar den.
+- `kind` (text, får utelämnas): om målet är en klass eller ett tal: `auto`, `class`, `number`.
+- `depth` (heltal, får utelämnas): högsta antal delningar efter varandra.
+
+### analysis.cluster
+
+Delar raderna i grupper som liknar varandra, med k-means (Klustring).
+
+För slagen: `table`.
+
+- `columns` (lista): talkolumnerna att gruppera efter.
+- `groups` (heltal, får utelämnas): antal grupper (förval 3).
+- `scale` (ja eller nej, får utelämnas): ge kolumnerna samma vikt (förval sant).
+
+### analysis.text_summary
+
+Räknar sidor, stycken och ord per dokument (Översikt).
+
+För slagen: `document`.
+
+- `document` (text, får utelämnas): ett dokuments namn; utelämnat alla.
+
+### analysis.words
+
+Räknar de vanligaste orden (Ordfrekvens).
+
+För slagen: `document`.
+
+- `document` (text, får utelämnas): ett dokuments namn; utelämnat alla.
+- `language` (text, får utelämnas): språket på småorden som utelämnas (förval appens): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `keep_small` (ja eller nej, får utelämnas): räkna också småorden (och, att …).
+- `leave_out` (text, får utelämnas): fler ord att utelämna, med komma.
+- `shortest` (heltal, får utelämnas): kortaste ord som räknas (förval 2).
+- `numbers` (ja eller nej, får utelämnas): räkna också tal.
+- `top` (heltal, får utelämnas): hur många ord (förval 100).
+
+### analysis.keyword_in_context
+
+Letar ett ord och visar orden omkring det (Nyckelord i kontext).
+
+För slagen: `document`.
+
+- `word` (text): ordet eller uttrycket.
+- `document` (text, får utelämnas): ett dokuments namn; utelämnat alla.
+- `whole` (ja eller nej, får utelämnas): bara hela ord.
+- `same_case` (ja eller nej, får utelämnas): skilj på stora och små bokstäver.
+- `regex` (ja eller nej, får utelämnas): läs ordet som ett reguljärt uttryck.
+
+### analysis.word_pairs
+
+Räknar ord som står nära varandra (Samförekomster).
+
+För slagen: `document`.
+
+- `document` (text, får utelämnas): ett dokuments namn; utelämnat alla.
+- `language` (text, får utelämnas): språket på småorden som utelämnas (förval appens): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `leave_out` (text, får utelämnas): fler ord att utelämna, med komma.
+- `within` (heltal, får utelämnas): hur många ord ifrån varandra; 0 är samma stycke (förval).
+- `top` (heltal, får utelämnas): hur många par (förval 100).
+
+### analysis.graph_summary
+
+Räknar grafens noder, kanter, täthet, grad och komponenter (Sammanfattning).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.degrees
+
+Räknar kanterna ut från och in till varje nod (Grad).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.components
+
+Räknar de delar av grafen som hänger ihop (Komponenter).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.pagerank
+
+Räknar PageRank per nod: hur mycket andra pekar på den (PageRank).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.communities
+
+Räknar täta grupper av noder (Samhällen).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.centrality
+
+Räknar hur nära och hur mellanliggande varje nod är (Centralitet).
+
+För slagen: `graph`.
+
+Inga argument.
+
+### analysis.shortest_path
+
+Räknar den kortaste vägen mellan två noder (Kortaste väg).
+
+För slagen: `graph`.
+
+- `start` (text): en nod med id eller namn.
+- `end` (text): en nod med id eller namn.
+- `both_ways` (ja eller nej, får utelämnas): följ kanterna också mot riktningen (förval sant).
+
+### analysis.graph_pattern
+
+Letar noder med en relation mellan sig (Mönster).
+
+För slagen: `graph`.
+
+- `first` (text, får utelämnas): den första nodens etikett; utelämnad vilken som helst.
+- `relation` (text, får utelämnas): relationens typ; utelämnad vilken som helst.
+- `second` (text, får utelämnas): den andra nodens etikett; utelämnad vilken som helst.
+- `direction` (text, får utelämnas): åt vilket håll relationen går från den första: `out`, `in`, `both`.
+- `property` (text, får utelämnas): en egenskap hos den första noden att välja efter, som name.
+- `operator` (text, får utelämnas): hur egenskapen jämförs (förval =): `=`, `<>`, `<`, `<=`, `>`, `>=`, `CONTAINS`, `STARTS WITH`.
+- `value` (text, får utelämnas): vad den jämförs med.
+- `most` (heltal, får utelämnas): högsta antal rader som söks (förval 200).
+
+### analysis.subgraph
+
+Tar ut noderna med vissa etiketter och kanterna mellan dem (Delgraf).
+
+För slagen: `graph`.
+
+- `labels` (lista, får utelämnas): nodernas etiketter; utelämnade alla.
+- `types` (lista, får utelämnas): kanternas typer; utelämnade alla.
+
+### analysis.graph_layout
+
+Räknar nodernas lägen i en ritning av grafen (Layout).
+
+För slagen: `graph`.
+
+- `rounds` (heltal, får utelämnas): antal varv (förval 60).
+
+### analysis.graph_table
+
+Ger grafens noder eller kanter som tabell (Tabeller).
+
+För slagen: `graph`.
+
+- `part` (text, får utelämnas): vilka (förval noderna): `nodes`, `edges`.
+
+### analysis.image_overview
+
+Räknar bilderna per typ, kamera, år eller månad (Översikt).
+
+För slagen: `images`.
+
+- `by` (text, får utelämnas): vad de räknas efter (förval typ): `type`, `camera`, `year`, `month`.
+
+### analysis.image_duplicates
+
+Letar bilder som liknar varandra (Dubbletter).
+
+För slagen: `images`.
+
+- `distance` (heltal, får utelämnas): hur mycket de får skilja sig, i bitar av 64 (förval 5).
+
+### analysis.measure
+
+Räknar yta, längd, mittpunkt och utbredning per objekt på kartan (Mått).
+
+För slagen: `table`, `images`, `plan`.
+
+Inga argument.
+
+### analysis.points_in_areas
+
+Räknar punkter per område, eller ger varje punkt sitt område (Punkter i områden).
+
+För slagen: `table`, `images`, `plan`.
+
+- `areas` (text): en datamängd med ytor med id eller namn, eller boundary:<id> av appens egna, som boundary:kommuner.
+- `each_point` (ja eller nej, får utelämnas): en rad per punkt med dess område i stället för en rad per område.
+- `sum` (text, får utelämnas): en talkolumn att summera per område.
+
+### analysis.nearest
+
+Räknar det närmaste objektet i en annan datamängd, och avståndet (Närmaste).
+
+För slagen: `table`, `images`, `plan`.
+
+- `to` (text): den andra datamängden, med id eller namn.
+
+### analysis.buffer
+
+Räknar ytan inom ett avstånd från varje objekt (Buffert).
+
+För slagen: `table`, `images`, `plan`.
+
+- `radius` (tal): avståndet (m).
+
+### analysis.overlay
+
+Räknar ytorna som två datamängder har gemensamt, eller det som bara den första har (Överlagring).
+
+För slagen: `table`, `plan`.
+
+- `other` (text): den andra datamängden, med id eller namn.
+- `keep` (text, får utelämnas): det gemensamma, eller det som bara den första har: `intersect`, `difference`.
+
+### analysis.dissolve
+
+Slår ihop ytor med samma värde i en kolumn (Sammanslagning).
+
+För slagen: `table`, `plan`.
+
+- `by` (text, får utelämnas): kolumnen; utelämnad slås alla ytor ihop.
+
+### analysis.simplify
+
+Räknar hur många punkter formerna får med en tolerans (Förenkling).
+
+För slagen: `table`, `plan`.
+
+- `tolerance` (tal): hur långt linjen får flytta sig (m).
+
+### analysis.terrain_model
+
+Räknar höjdkurvor ur markhöjdmodellen över det datamängden täcker (Höjdmodell).
+
+För slagen: `table`, `images`, `plan`. Behöver: nätet.
+
+- `cell` (tal, får utelämnas): avståndet mellan höjderna (m; förval 2).
+- `interval` (tal, får utelämnas): mellan kurvorna (m); utelämnat efter marken.

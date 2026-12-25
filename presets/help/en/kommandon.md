@@ -189,7 +189,7 @@ Reads.
 
 Arguments:
 
-- `operation` (text): an address, such as table.rename_column, model.create_wall, check.health or analysis.areas; without a group, table's comes first.
+- `operation` (text): an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first.
 
 Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
@@ -324,7 +324,7 @@ Reads.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `analysis` (text): an analysis from list_analyses, such as analysis.areas.
+- `analysis` (text): an analysis from list_analyses, such as analysis.trend.
 - `arguments` (text, may be left out): the analysis's arguments as JSON (describe_operation), or null for its own defaults.
 - `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
 
@@ -333,7 +333,7 @@ Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `
 Example:
 
 ```sh
-python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"x": "år", "y": "antal"}}'
+python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}'
 ```
 
 ## Building models
@@ -1141,3 +1141,303 @@ Tries whether the pictures have a place and a time (The pictures' check).
 For the kinds: `images`.
 
 No arguments.
+
+### analysis.trend
+
+Reckons a straight line through a value per period: how much it changes (Trend).
+
+For the kinds: `table`.
+
+- `period` (text): the column with the periods, such as years.
+- `value` (text): the column with the numbers.
+- `by` (text, may be left out): how the rows of a period are put together: `mean`, `sum`.
+
+### analysis.crosstab
+
+Reckons how two categories vary together, with a chi² test (Crosstab).
+
+For the kinds: `table`.
+
+- `row` (text): the column on the rows.
+- `column` (text): the column on the columns.
+- `percent` (text, may be left out): shares of the row or the column instead of numbers: `none`, `row`, `column`.
+
+### analysis.correlation
+
+Reckons how strongly columns of numbers go together, in pairs (Correlation).
+
+For the kinds: `table`.
+
+- `columns` (list): two columns of numbers or more.
+- `method` (text, may be left out): spearman reckons on ranks: `pearson`, `spearman`.
+
+### analysis.test
+
+Tries whether a difference may be chance (Hypothesis test).
+
+For the kinds: `table`.
+
+- `kind` (text, may be left out): the test (default t_two: the means of two groups): `t_two`, `t_one`, `t_paired`, `wilcox`, `anova`, `kruskal`.
+- `value` (text): the column with the numbers.
+- `group` (text, may be left out): the column with the groups.
+- `second` (text, may be left out): the second column of numbers, for t_paired.
+- `mean` (number, may be left out): what the mean is held against, for t_one.
+
+### analysis.regression
+
+Reckons how a column depends on others (Regression).
+
+For the kinds: `table`.
+
+- `target` (text): the column to explain.
+- `predictors` (list): the columns that explain it.
+- `kind` (text, may be left out): a number, two outcomes, or more than two classes: `linear`, `logistic`, `multinomial`.
+
+### analysis.tree
+
+Splits the rows by explaining columns so that the target is as alike as it can be (Decision tree).
+
+For the kinds: `table`.
+
+- `target` (text): the column to name or predict.
+- `predictors` (list): the columns that explain it.
+- `kind` (text, may be left out): whether the target is a class or a number: `auto`, `class`, `number`.
+- `depth` (whole number, may be left out): the most splits after each other.
+
+### analysis.cluster
+
+Splits the rows into groups that are alike, with k-means (Clustering).
+
+For the kinds: `table`.
+
+- `columns` (list): the columns of numbers to group by.
+- `groups` (whole number, may be left out): how many groups (default 3).
+- `scale` (yes or no, may be left out): give the columns the same weight (default true).
+
+### analysis.text_summary
+
+Counts pages, paragraphs and words per document (Overview).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+
+### analysis.words
+
+Counts the most common words (Word frequency).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `language` (text, may be left out): the language of the small words left out (default the app's): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `keep_small` (yes or no, may be left out): count the small words too (och, att …).
+- `leave_out` (text, may be left out): more words to leave out, with commas.
+- `shortest` (whole number, may be left out): the shortest word counted (default 2).
+- `numbers` (yes or no, may be left out): count numbers too.
+- `top` (whole number, may be left out): how many words (default 100).
+
+### analysis.keyword_in_context
+
+Finds a word and shows the words round it (Keywords in context).
+
+For the kinds: `document`.
+
+- `word` (text): the word or phrase.
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `whole` (yes or no, may be left out): whole words only.
+- `same_case` (yes or no, may be left out): tell capitals from small letters.
+- `regex` (yes or no, may be left out): read the word as a regular expression.
+
+### analysis.word_pairs
+
+Counts words that stand near each other (Co-occurrences).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `language` (text, may be left out): the language of the small words left out (default the app's): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `leave_out` (text, may be left out): more words to leave out, with commas.
+- `within` (whole number, may be left out): how many words apart; 0 is the same paragraph (default).
+- `top` (whole number, may be left out): how many pairs (default 100).
+
+### analysis.graph_summary
+
+Counts a graph's nodes, edges, density, degree and components (Summary).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.degrees
+
+Counts the edges out of and into each node (Degree).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.components
+
+Reckons the parts of a graph that hang together (Components).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.pagerank
+
+Reckons PageRank per node: how much others point at it (PageRank).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.communities
+
+Reckons dense groups of nodes (Communities).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.centrality
+
+Reckons how near and how between each node is (Centrality).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.shortest_path
+
+Reckons the shortest path between two nodes (Shortest path).
+
+For the kinds: `graph`.
+
+- `start` (text): a node by its id or name.
+- `end` (text): a node by its id or name.
+- `both_ways` (yes or no, may be left out): follow the edges against their direction too (default true).
+
+### analysis.graph_pattern
+
+Finds nodes with a relation between them (Pattern).
+
+For the kinds: `graph`.
+
+- `first` (text, may be left out): the label of the first node; left out, any.
+- `relation` (text, may be left out): the type of the relation; left out, any.
+- `second` (text, may be left out): the label of the second node; left out, any.
+- `direction` (text, may be left out): which way the relation goes from the first: `out`, `in`, `both`.
+- `property` (text, may be left out): a property of the first node to choose by, such as name.
+- `operator` (text, may be left out): how the property is compared (default =): `=`, `<>`, `<`, `<=`, `>`, `>=`, `CONTAINS`, `STARTS WITH`.
+- `value` (text, may be left out): what it is compared with.
+- `most` (whole number, may be left out): the most rows found (default 200).
+
+### analysis.subgraph
+
+Takes out the nodes with some labels and the edges between them (Subgraph).
+
+For the kinds: `graph`.
+
+- `labels` (list, may be left out): the nodes' labels; left out, all.
+- `types` (list, may be left out): the edges' types; left out, all.
+
+### analysis.graph_layout
+
+Reckons where the nodes stand in a drawing of the graph (Layout).
+
+For the kinds: `graph`.
+
+- `rounds` (whole number, may be left out): how many rounds (default 60).
+
+### analysis.graph_table
+
+Gives a graph's nodes or edges as a table (Tables).
+
+For the kinds: `graph`.
+
+- `part` (text, may be left out): which of them (default nodes): `nodes`, `edges`.
+
+### analysis.image_overview
+
+Counts the pictures per type, camera, year or month (Overview).
+
+For the kinds: `images`.
+
+- `by` (text, may be left out): what they are counted by (default type): `type`, `camera`, `year`, `month`.
+
+### analysis.image_duplicates
+
+Finds pictures that are alike (Duplicates).
+
+For the kinds: `images`.
+
+- `distance` (whole number, may be left out): how much they may differ, in bits of 64 (default 5).
+
+### analysis.measure
+
+Reckons area, length, centre and extent per object on the map (Measures).
+
+For the kinds: `table`, `images`, `plan`.
+
+No arguments.
+
+### analysis.points_in_areas
+
+Counts points per area, or gives each point its area (Points in areas).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `areas` (text): a dataset with areas by id or name, or boundary:<id> of the app's own, such as boundary:kommuner.
+- `each_point` (yes or no, may be left out): a row per point with its area instead of a row per area.
+- `sum` (text, may be left out): a column of numbers to add up per area.
+
+### analysis.nearest
+
+Reckons the nearest object of another dataset, and how far it is (Nearest).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `to` (text): the other dataset, by id or name.
+
+### analysis.buffer
+
+Reckons the area within a distance of each object (Buffer).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `radius` (number): the distance (m).
+
+### analysis.overlay
+
+Reckons the areas two datasets have in common, or what only the first has (Overlay).
+
+For the kinds: `table`, `plan`.
+
+- `other` (text): the other dataset, by id or name.
+- `keep` (text, may be left out): what they have in common, or what only the first has: `intersect`, `difference`.
+
+### analysis.dissolve
+
+Joins areas with the same value in a column (Dissolve).
+
+For the kinds: `table`, `plan`.
+
+- `by` (text, may be left out): the column; left out, all the areas are joined.
+
+### analysis.simplify
+
+Reckons how many points the shapes keep with a tolerance (Simplify).
+
+For the kinds: `table`, `plan`.
+
+- `tolerance` (number): how far the line may move (m).
+
+### analysis.terrain_model
+
+Reckons contours from the national terrain model over what the dataset covers (Terrain model).
+
+For the kinds: `table`, `images`, `plan`. Needs: the network.
+
+- `cell` (number, may be left out): the distance between the heights (m; default 2).
+- `interval` (number, may be left out): between the contours (m); left out, after the ground.

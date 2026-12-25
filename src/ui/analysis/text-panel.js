@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/text-panel', ['ui/base', 'ui/basic', 'analysis/text', 'data/datasets'], (base, basic, textAnalysis, datasets) => {
+  D.define('ui/analysis/text-panel', ['ui/base', 'ui/basic', 'analysis/text', 'data/datasets', 'analysis/tool-tables'], (base, basic, textAnalysis, datasets, tables) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['summary', 'words', 'kwic', 'pairs'];
     const TOPS = [50, 100, 200, 500, 1000];
@@ -44,7 +44,6 @@
         return ds;
       }
       const scope = () => (s.document ? rows.filter((r) => r[idx.docIndex] === s.document) : rows);
-      const stopwords = () => textAnalysis.stopwordsFor(s.lang, s.extra, s.useStop);
 
       // ---- field helpers ----
       const select = basic.select;
@@ -108,33 +107,14 @@
           const key = documents.join('\u0001');
           if (key !== docsKey) { docsKey = key; renderFields(); }
           const rs = scope();
-          const base = { textIndex: idx.textIndex, docIndex: idx.docIndex, pageIndex: idx.pageIndex, typeIndex: idx.typeIndex, stopwords: stopwords(), minLength: s.minLength, numbers: s.numbers, top: s.top };
-          let out;
-          if (s.tool === 'summary') {
-            const list = textAnalysis.summary(rs, base);
-            out = {
-              columns: [col('dokument', 'text'), col('sidor', 'integer'), col('stycken', 'integer'), col('rubriker', 'integer'), col('tabellrader', 'integer'), col('ord', 'integer'), col('tecken', 'integer'), col('olika_ord', 'integer'), col('ordvariation', 'number')],
-              rows: list.map((d) => [d.document, d.pages, d.paragraphs, d.headings, d.tables, d.words, d.characters, d.distinct, Math.round(d.ttr * 1000) / 1000]),
-              note: t('text.summary.note', { documents: i18n.formatNumber(list.length), paragraphs: i18n.formatNumber(rs.length), words: i18n.formatNumber(list.reduce((n, d) => n + d.words, 0)) }),
-            };
-          } else if (s.tool === 'words') {
-            const r = await textAnalysis.wordFrequencies(rs, base);
-            out = { columns: [col('ord', 'text'), col('antal', 'integer'), col('andel', 'number'), col('dokument', 'integer')], rows: r.words.map((w) => [w.word, w.count, Math.round(w.share * 100000) / 100000, w.documents]), note: t('text.words.note', { tokens: i18n.formatNumber(r.tokens), types: i18n.formatNumber(r.types), shown: i18n.formatNumber(r.words.length) }) };
-          } else if (s.tool === 'kwic') {
-            if (!s.term.trim()) { replace(resultEl, h('p', { class: 'dm-help', text: t('text.kwic.enter') })); return; }
-            const r = textAnalysis.kwic(rs, s.term.trim(), { textIndex: idx.textIndex, docIndex: idx.docIndex, pageIndex: idx.pageIndex, regex: s.regex, wholeWord: s.wholeWord, caseSensitive: s.caseSensitive, width: 60, limit: 1000 });
-            if (r.error) { replace(resultEl, h('p', { class: 'dm-error dm-small', text: t('text.kwic.error', { message: s.regex ? D.require('data/regex-syntax').compile(s.term.trim()).error || r.error : r.error }) })); return; }
-            out = { columns: [col('dokument', 'text'), col('sida', 'integer'), col('vanster', 'text'), col('traff', 'text'), col('hoger', 'text'), col('stycke', 'integer')], rows: r.hits.map((x) => [x.document, x.page, x.left, x.match, x.right, x.row]), note: r.total > r.hits.length ? t('text.kwic.note.limited', { shown: i18n.formatNumber(r.hits.length), total: i18n.formatNumber(r.total) }) : t('text.kwic.note', { total: i18n.formatNumber(r.total) }) };
-          } else {
-            const r = await textAnalysis.cooccurrences(rs, Object.assign({ window: s.window }, base));
-            out = { columns: [col('ord1', 'text'), col('ord2', 'text'), col('antal', 'integer')], rows: r.pairs.map((p) => [p.a, p.b, p.count]), note: t('text.pairs.note', { paragraphs: i18n.formatNumber(r.paragraphs), shown: i18n.formatNumber(r.pairs.length) }) };
-          }
+          if (s.tool === 'kwic' && !s.term.trim()) { replace(resultEl, h('p', { class: 'dm-help', text: t('text.kwic.enter') })); return; }
+          const out = await tables.textTable(rs, idx, s.tool, s);
           if (my !== seq || !resultEl) return;
+          if (out.error) { replace(resultEl, h('p', { class: 'dm-error dm-small', text: out.error })); return; }
           last = out;
           renderResult(out);
         } catch (err) { if (my === seq && resultEl) replace(resultEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) })); }
       }
-      const col = (name, type) => ({ name, type, label: t('text.col.' + name) });
 
       function renderResult(out) {
         const table = /** @type {any} */ (h('dm-table'));

@@ -145,7 +145,7 @@
       "writes": false,
       "summary": {"sv": "Beskriver en åtgärd eller operation med dess argument.", "en": "Describes an operation with its arguments."},
       "description": "One operation, by its address: what it does and its arguments as JSON Schema. For a modelling operation lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.",
-      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, check.health or analysis.areas; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "help": {"type": ["string", "null"]}, "parameters": {"type": "object"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "help", "parameters", "writes"], "additionalProperties": false},
       "example": {"operation": "check.rooms"}
     },
@@ -181,7 +181,7 @@
       "since": "0.3.0",
       "writes": false,
       "summary": {"sv": "Listar analyserna i Analysera, för en datamängd eller alla.", "en": "Lists the analyses of Analysera, for a dataset or all of them."},
-      "description": "The analyses by address, such as analysis.areas, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
+      "description": "The analyses by address, such as analysis.trend, each with the kinds of dataset it is for and what it needs (net, file, python). describe_operation gives an analysis's arguments. An address is also a command of its own.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or exact name: only those for its kind; null for all"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"analyses": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": "string"}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}, "needs": {"type": "array", "items": {"type": "string"}}}, "required": ["address", "id", "group", "for", "title", "writes", "needs"], "additionalProperties": false}}}, "required": ["analyses"], "additionalProperties": false},
       "example": {"dataset": "Huset"}
@@ -195,9 +195,9 @@
       "json": ["arguments"],
       "summary": {"sv": "Kör en analys på en datamängd och ger tabellen, och det som inte gick att räkna.", "en": "Runs an analysis on a dataset and gives its table, and what could not be reckoned."},
       "description": "Runs one analysis of list_analyses and answers its rows and facts (single figures). status: done; partly, untried names what is not in the figures; untried, nothing could be reckoned. Changes nothing.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "analysis": {"type": "string", "description": "an analysis from list_analyses, such as analysis.areas"}, "arguments": {"type": ["string", "null"], "description": "the analysis's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "analysis", "arguments", "limit"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "analysis": {"type": "string", "description": "an analysis from list_analyses, such as analysis.trend"}, "arguments": {"type": ["string", "null"], "description": "the analysis's arguments as JSON (describe_operation), or null for its own defaults"}, "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 200, "description": "how many rows to answer, at most 200 (default 50)"}}, "required": ["dataset", "analysis", "arguments", "limit"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"status": {"type": "string", "enum": ["done", "partly", "untried"]}, "address": {"type": "string"}, "dataset": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}, "summary": {"type": "string"}, "columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "total": {"type": "integer"}, "truncated": {"type": "boolean"}, "untried": {"type": "array", "items": {"type": "object", "properties": {"why": {"type": "string"}, "reason": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}}, "required": ["why", "reason", "checks"], "additionalProperties": false}, "description": "what was not tried, with the reason; empty only when everything was"}, "notes": {"type": "array", "items": {"type": "string"}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "value": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["name", "value"], "additionalProperties": false}}}, "required": ["status", "address", "dataset", "summary", "columns", "rows", "total", "truncated", "untried", "notes", "facts"], "additionalProperties": false},
-      "example": {"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"x": "år", "y": "antal"}}
+      "example": {"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}
     },
     {
       "name": "apply_operation",
@@ -568,7 +568,7 @@
     /**
      * What a caller asked for, as the command that does it: an old name is the new one, and an address (`table.rename_column`,
      * `model.create_wall`) is apply_operation, query_model or change_model with one step,
-     * and `check.health` or `analysis.areas` is run_check or run_analysis, with `limit` beside the arguments. Nothing is checked here.
+     * and `check.health` or `analysis.trend` is run_check or run_analysis, with `limit` beside the arguments. Nothing is checked here.
      * @param {string} name @param {any} [args]
      * @returns {{name: string, args: any, old?: string, address?: string, form?: string}} form: the old answer that name gave
      */

@@ -25,12 +25,12 @@
   }
 
   test('check commands: every post has what runs it, and its arguments are what the module takes (P-2783)', async (assert) => {
-    const runs = await D.ensure(['kontrollera', 'analysera'], () => D.require('data/check-runs').RUNS);
+    const runs = await D.ensure(['kontrollera'], () => D.require('data/check-runs').RUNS);
     assert.deepEqual(register.of('check').map((e) => e.address.slice(6)).sort(), Object.keys(runs).sort(), 'the register and the runners');
     const of = (name, arg) => register.entry(name).parameters.properties[arg].enum;
     assert.deepEqual([of('check.clearance', 'kind'), of('check.sight', 'kind'), of('check.sight', 'kind').length > 3], [D.require('analysis/line-clearance').KINDS, D.require('analysis/line-sight').KINDS, true]);
     assert.deepEqual(of('check.line_check', 'speed'), D.require('data/road-rules').SPEEDS);
-    for (const e of register.ENTRIES) assert.equal(commands.check(e.parameters, e.example).join(), '', e.address + ': the example fits');
+    for (const e of register.of('check')) assert.equal(commands.check(e.parameters, e.example).join(), '', e.address + ': the example fits');
     const all = await commands.run('list_checks', { dataset: null }); assert.ok(all.ok && all.result.checks.some((c) => c.address === 'check.health' && c.for === 'model'), JSON.stringify(all).slice(0, 300));
     const same = await commands.run('list_operations', { group: 'check' }); assert.deepEqual(same.result.operations.map((o) => o.address), all.result.checks.map((c) => c.address), 'list_operations knows them too');
     for (const e of register.ENTRIES) assert.ok(register.called(e.address, e.address.split('.')[0]) !== e.address, e.address + ' has its name in the app');

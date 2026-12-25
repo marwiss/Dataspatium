@@ -21,12 +21,12 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
-    "an address, such as table.rename_column, model.create_wall, check.health or analysis.areas; without a group, table's comes first": "en adress, som table.rename_column, model.create_wall, check.health eller analysis.areas; utan grupp söks table först",
+    "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first": "en adress, som table.rename_column, model.create_wall, check.health eller analysis.trend; utan grupp söks table först",
     "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)": "table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)",
     "dataset id or exact name: only those for its kind; null for all": "datamängdens id eller exakta namn: bara det som gäller dess slag; null för alla",
     "a check from list_checks, such as check.health": "en kontroll ur list_checks, som check.health",
     "the check's arguments as JSON (describe_operation), or null for its own defaults": "kontrollens argument som JSON (describe_operation), eller null för dess egna förval",
-    "an analysis from list_analyses, such as analysis.areas": "en analys ur list_analyses, som analysis.areas",
+    "an analysis from list_analyses, such as analysis.trend": "en analys ur list_analyses, som analysis.trend",
     "the analysis's arguments as JSON (describe_operation), or null for its own defaults": "analysens argument som JSON (describe_operation), eller null för dess egna förval",
     "how many rows to answer, at most 200 (default 50)": "hur många rader svaret har, högst 200 (förval 50)",
     "Python code": "Pythonkod",
