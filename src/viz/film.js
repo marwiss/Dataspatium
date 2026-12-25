@@ -4,7 +4,7 @@
  * A film of a view that changes step by step (P-693): each picture is drawn on a canvas of the film's own with its text below, and
  * recorded with MediaRecorder (WebM, an open format, before MP4, which Safari alone needs), or kept as a series of PNG pictures in a
  * ZIP where the browser cannot record or the person rather has pictures. The recording runs in real time, since MediaRecorder
- * stamps what it is shown when it is shown. Nothing is saved here: the caller gets the file.
+ * stamps what it is shown when it is shown, and rests while a picture takes longer to draw than it is shown. Nothing is saved here: the caller gets the file.
  */
 (function () {
   'use strict';
@@ -69,19 +69,25 @@
       const ended = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = (ev) => reject(/** @type {any} */ (ev).error || new Error(D.t('film.err.record'))); });
       ended.catch(() => {});
       recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) parts.push(ev.data); };
-      const t0 = performance.now();
+      let seconds = 0;
       try {
         recorder.start(1000);
+        // A picture that takes longer to draw than it is shown would make the film slower than its own times: the recorder rests meanwhile (P-2481).
+        let slow = false; let shown = 0;
         for (let i = 0; i < list.length && !gone(); i++) {
-          const from = performance.now();
-          if (i) { next = await frameOf(list[i]); }
+          let from = performance.now();
+          if (i) {
+            const rests = slow && recorder.state === 'recording'; if (rests) recorder.pause();
+            next = await frameOf(list[i]); const now = performance.now(); slow = now - from > options.ms * 0.8;
+            if (rests && recorder.state === 'paused') { recorder.resume(); from = now; }
+          }
           // Drawn also when it is the same as before: a stream only has the pictures drawn while it runs.
           compose(canvas, next, size);
           if (options.onStep) options.onStep(i + 1, list.length);
-          await wait(Math.max(0, options.ms - (performance.now() - from)));
+          await wait(Math.max(0, options.ms - (performance.now() - from))); shown += performance.now() - from;
           if (recorder.state === 'inactive') break;
         }
-        compose(canvas, next, size); await wait(100);
+        compose(canvas, next, size); await wait(100); seconds = (shown + 100) / 1000;
       } finally {
         if (recorder.state !== 'inactive') recorder.stop();
         else if (!parts.length) for (const x of stream.getTracks()) x.stop();
@@ -90,7 +96,7 @@
       for (const x of stream.getTracks()) x.stop();
       if (gone()) return null;
       if (!parts.length) throw new Error(D.t('film.err.record'));
-      return done(new Blob(parts, { type: film.split(';')[0] }), film.includes('mp4') ? 'mp4' : 'webm', (performance.now() - t0) / 1000);
+      return done(new Blob(parts, { type: film.split(';')[0] }), film.includes('mp4') ? 'mp4' : 'webm', seconds);
     }
     return { LIMITS, typeOf, stepsOf, sizeOf, make };
   });
