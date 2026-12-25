@@ -21656,6 +21656,7 @@
     'model.edit.analysis.marked.tip': 'Erzeugt einen Stab entlang der Mittellinie jedes markierten Balkens und jeder Stütze und ein Flächentragglied in der Mittelebene jeder Decke und Wand',
     'model.edit.analysis.marked.none': 'Zuerst Balken, Stützen, Decken oder Wände markieren.',
     'model.edit.analysis.made': '{n} Teile erstellt.',
+    'model.edit.analysis.made.one': '{n} Teil erstellt.',
     'model.edit.analysis.left': 'Ausgelassen: {list}.',
     'model.edit.analysis.left.shape': 'die Form hat keine Mittellinie oder Ebene als Grundlage',
     'model.edit.analysis.left.taken': 'hat bereits ein Teil',
