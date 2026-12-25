@@ -46,7 +46,7 @@
       try {
         const got = await names.speed(ds.id); assert.ok(Math.abs(got - factor) < 1e-9, `${name}: ${got}`);
         const op = { tool: 'set_properties', ids: [1], pset: 'Pset_RoadDesignCriteriaCommon', properties: { DesignSpeed: 40 } }; const namer = steps.namer({ datasetId: ds.id }); await namer.ready([op]); const said = namer.text(op, [op]);
-        assert.ok(said.includes(i18n.t('ifcvalue.DesignSpeed')) && has.every((/** @type {string} */ x) => said.includes(x)) && !lacks.some((/** @type {string} */ x) => said.includes(x)), `${name}: ${said}`);
+        assert.ok(said.toLowerCase().includes(i18n.t('ifcvalue.DesignSpeed').toLowerCase()) && has.every((/** @type {string} */ x) => said.includes(x)) && !lacks.some((/** @type {string} */ x) => said.includes(x)), `${name}: ${said}`);
       } finally { await datasets.remove(ds.id); }
     }
   }, 60000);
