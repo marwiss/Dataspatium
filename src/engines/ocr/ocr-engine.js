@@ -74,7 +74,7 @@
     /** The component for a language's data. @param {string} language */
     function languageSpec(language) {
       const l = LANGUAGES[known(language)];
-      return { id: `tesseract-${l.code}`, urls: [`https://cdn.jsdelivr.net/npm/@tesseract.js-data/${l.code}@1.0.0/4.0.0_best_int/${l.code}.traineddata.gz`], sha256: l.sha256, size: l.size, label: D.t('ocr.component.language', { language: D.require('ui/i18n').LANGUAGES.find((x) => x.code === known(language)).label }) };
+      return { id: `tesseract-${l.code}`, urls: [`https://cdn.jsdelivr.net/npm/@tesseract.js-data/${l.code}@1.0.0/4.0.0_best_int/${l.code}.traineddata.gz`], sha256: l.sha256, size: l.size, label: D.t('ocr.component.language', { language: D.require('ui/i18n').NAMES.find((x) => x.code === known(language)).label }) };
     }
     let worker = null; let ready = null; let seq = 0; let started = '';
     /** @type {Map<number, {resolve: Function, reject: Function}>} */

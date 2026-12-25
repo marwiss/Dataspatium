@@ -529,7 +529,7 @@
     assert.ok(writeTools.call(cs, 'define_type', door()).ok && writeTools.call(cs, 'define_type', windowType()).ok, 'door and window types');
     assert.ok(writeTools.call(cs, 'create_opening', opening({ type: 'new-12', side: 'right' })).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = new Map();
     try {
