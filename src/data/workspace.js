@@ -164,7 +164,7 @@
       // format 2 (2.0): dataset entries carry folder and tags; readers of format 1 ignore them, and 1.x files open as before. A
       // backup and a folder carry the workspace's national package (data/country, F590 a) and its choice of rule sets (data/ruleset-choice), a bundle for others never.
       const kind = options.kind || 'workspace-backup';
-      const pkg = kind === 'workspace-backup' ? { package: D.require('data/country').current(), rulesets: D.require('data/ruleset-choice').all() } : {};
+      const pkg = kind === 'workspace-backup' ? { package: D.require('data/country').current(), state: D.require('data/country').stateChoice(), rulesets: D.require('data/ruleset-choice').all() } : {};
       files[MANIFEST] = JSON.stringify(Object.assign({ app: 'Dataspatium', kind, format: 2, name: options.name || '', version: D.version, created: new Date().toISOString() }, pkg, { datasets: entries, charts: chartEntries, documents: docEntries, dashboards: dashEntries, notebooks: nbEntries, scripts: scriptEntries, lists: listEntries }, options.extra || {}), null, 2);
       return { files, counts: { datasets: listed.length, charts: charts.length, documents: docs.length, dashboards: dashes.length, notebooks: notebooks.length, scripts: scriptEntries.length, lists: listEntries.length } };
     }
@@ -397,6 +397,7 @@
       // A backup brings its national package back (data/country); one from before the packages keeps the package in effect.
       const country = D.require('data/country');
       if (manifest && typeof manifest.package === 'string' && country.of(manifest.package) && manifest.package !== country.current()) await country.set(manifest.package);
+      if (manifest && typeof manifest.state === 'string' && country.states().some((/** @type {any} */ s) => s.code === manifest.state)) await country.setState(manifest.state);
       if (manifest && manifest.rulesets && typeof manifest.rulesets === 'object') await D.require('data/ruleset-choice').restore(manifest.rulesets);
       return Object.assign(res, { package: country.current() });
     }

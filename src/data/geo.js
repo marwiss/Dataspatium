@@ -383,7 +383,7 @@
       { value: '3857', label: 'Web Mercator', group: 'Web Mercator' },
     ];
     /** Height systems by EPSG code (the Nordic national ones). */
-    const HEIGHT_SYSTEMS = { 5613: 'RH 2000', 5718: 'RH 70', 5799: 'DVR90', 5941: 'NN2000', 3900: 'N2000', 8089: 'ISH2004', 5317: 'FVR09', 8267: 'GVR2016' };
+    const HEIGHT_SYSTEMS = { 5613: 'RH 2000', 5718: 'RH 70', 5799: 'DVR90', 5941: 'NN2000', 3900: 'N2000', 8089: 'ISH2004', 5317: 'FVR09', 8267: 'GVR2016', 7837: 'DHHN2016', 5783: 'DHHN92' };
     /** The name of a height system given as "EPSG:5613", a URN or a name; the text itself when the code is not one of the Nordic systems; '' for nothing. */
     function heightLabel(system) {
       if (unnamed(system)) return '';
@@ -391,7 +391,7 @@
       return (code && HEIGHT_SYSTEMS[code]) || String(system).trim();
     }
     /** The names of the height systems as files write them, letters and digits only. */
-    const HEIGHT_NAMES = { rh2000: 5613, rh2000height: 5613, riketshjdsystem2000: 5613, rikshjdsystem2000: 5613, rh70: 5718, rh70height: 5718, rh1970: 5718, dvr90: 5799, dvr90height: 5799,
+    const HEIGHT_NAMES = { dhhn2016: 7837, dhhn2016height: 7837, dhhn92: 5783, dhhn92height: 5783, rh2000: 5613, rh2000height: 5613, riketshjdsystem2000: 5613, rikshjdsystem2000: 5613, rh70: 5718, rh70height: 5718, rh1970: 5718, dvr90: 5799, dvr90height: 5799,
       danskvertikalreference1990: 5799, nn2000: 5941, nn2000height: 5941, normalnull2000: 5941, n2000: 3900, n2000height: 3900, ish2004: 8089, ish2004height: 8089, fvr09: 5317, fvr09height: 5317, gvr2016: 8267, gvr2016height: 8267 };
     /** The names of the plan systems, likewise; a datum alone (SWEREF 99, ETRS89, RT 90) names no projection and is not here. @type {Map<string, number>} */
     const PLAN_NAMES = new Map([['sweref99tm', 3006], ['tm35fin', 3067], ['etrstm35fin', 3067], ['etrs89tm35fin', 3067], ['etrs89tm35finen', 3067], ['etrs89etrstm35fin', 3067],

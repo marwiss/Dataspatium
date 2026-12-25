@@ -248,10 +248,13 @@
       }
       function draw() {
         const ruled = library.inEffect().filter((r) => !r.bare).length > 0; const { set } = choice.current('access'); const coming = set && set.coming;
+        const standards = ['access', 'safety', 'fire'].flatMap((s) => (choice.current(s).set || {}).standards || []);
         replace(el,
           h('h3', { text: t('rulelib.title') }),
           h('p', { class: 'dm-help', text: t(!ruled ? 'rulelib.help.plain' : choice.ruledBy('access', 'SE') || choice.ruledBy('safety', 'SE') || choice.ruledBy('fire', 'SE') ? 'rulelib.help' : 'rulelib.help.country') }),
           coming ? h('p', { class: 'dm-warn dm-small', 'data-rules-coming': coming, text: t('rulesets.coming.' + coming) }) : null,
+          D.require('ui/settings/country').lackingPart(),
+          standards.length ? h('p', { class: 'dm-help dm-small', 'data-rules-standards': '', text: t('rulesets.standards.text', { names: standards.join(', ') }) }) : null,
           dated,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('rulelib.run.hint'), 'data-rules-run': '', onClick: run }),
             !ruled ? null : ui.button({ label: t('rulelib.ids'), icon: 'list-checks', size: 'sm', variant: 'ghost', loading: !!(st.ids && st.ids.busy), title: t('rulelib.ids.hint'), 'data-rules-ids': '', onClick: asIds })),

@@ -18,6 +18,10 @@
  * The language of the interface and the package are two choices (F591 a): a package has its `languages` (a country may have several,
  * and one language may be spoken in several countries), and `term(key)` gives its technical words in the package's term language,
  * whatever the interface's language is.
+ *
+ * In Germany the building regulations are each state's own (P-2732, B-388): the package has `states`, and one of them is chosen beside
+ * the country. A state with `law` is mapped, and its sets in the register carry `state`; without a state, or with one that is not
+ * mapped, nothing is tried by building regulations (`lacking`), and one state's figures are never used for another.
  */
 (function () {
   'use strict';
@@ -25,11 +29,12 @@
   D.define('data/country', ['platform/storage/idb', 'data/rulesets'], (idb, rulesets) => {
     const SETTING = 'country';
     const LANGUAGE_SETTING = 'country.language';
+    const STATE_SETTING = 'country.state';
     const DEFAULT = 'SE';
     /** No package: only what is international, and the sources marked EU or INT. */
     const INT = 'INT';
     /** The scopes, in the order of api/schema COUNTRIES (a test keeps them equal). */
-    const CODES = ['SE', 'DK', 'NO', 'FI', 'IS', 'FO', 'GL', 'AX', 'NORDIC', 'EU', 'INT'];
+    const CODES = ['SE', 'DK', 'NO', 'FI', 'IS', 'FO', 'GL', 'AX', 'DE', 'NORDIC', 'EU', 'INT'];
     /** The Norwegian NTM zones. */
     const NTM = Array.from({ length: 26 }, (_v, i) => 5 + i);
     const NONE = { plan: [], compound: [] };
@@ -57,6 +62,10 @@
       { code: 'AX', nordic: true, languages: ['sv'], law: ['PBL (2008:102)', 'PBF (2008:107)'], crs: { plan: [3067], compound: [] } },
       { code: 'FO', nordic: true, languages: ['fo', 'da'], law: ['BK17 (kunngerð nr. 72 frá 27. juni 2016)'], crs: { plan: [5316, 25829], compound: [5318] } },
       { code: 'GL', nordic: true, languages: ['kl', 'da'], law: ['BR06 (Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006)', 'Byggeri (Inatsisartutlov nr. 13 af 26. maj 2010, LBK nr. 76 af 08/12/2023)', 'Planlægning og arealanvendelse (Inatsisartutlov nr. 17 af 17. november 2010, LBK nr. 4 af 25/01/2024)'], crs: NONE },
+      // The federation's acts; the building regulations stand with the state. No compound system: 5555 and 5556 carry the older DHHN92, and there is none with UTM and DHHN2016.
+      { code: 'DE', nordic: false, languages: ['de'], law: ['BauGB (3. November 2017)', 'BauNVO (21. November 2017)', 'PlanZV (18. Dezember 1990)', 'GModG (8. August 2020)', 'ArbStättV (12. August 2004)'], crs: { plan: [25832, 25833], compound: [] },
+        states: [{ code: 'HE', name: 'Hessen', law: ['HBO (28. Mai 2018)'] }].concat([['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin'], ['BB', 'Brandenburg'], ['HB', 'Bremen'], ['HH', 'Hamburg'], ['MV', 'Mecklenburg-Vorpommern'], ['NI', 'Niedersachsen'],
+          ['NW', 'Nordrhein-Westfalen'], ['RP', 'Rheinland-Pfalz'], ['SL', 'Saarland'], ['SN', 'Sachsen'], ['ST', 'Sachsen-Anhalt'], ['SH', 'Schleswig-Holstein'], ['TH', 'Thüringen']].map(([code, name]) => ({ code, name, law: [] }))) },
     ]).map((c) => Object.assign(c, { area: rulesets.namesOf(c.code, 'area')[0] || '', classification: rulesets.namesOf(c.code, 'classification'), heights: rulesets.namesOf(c.code, 'heights')[0] || '' }));
     /**
      * Where a law of a package is read: the official collection's own page, by the name in `law`, looked up on
@@ -79,6 +88,13 @@
       'BR06 (Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006)': 'https://nalunaarutit.gl/groenlandsk-lovgivning/2006/bkg-13-2006?sc_lang=da',
       'Byggeri (Inatsisartutlov nr. 13 af 26. maj 2010, LBK nr. 76 af 08/12/2023)': 'https://nalunaarutit.gl/groenlandsk-lovgivning/2023/selvstyrets-lovbekendtgoerelse-nr-76-af-08_12_2023?sc_lang=da',
       'Planlægning og arealanvendelse (Inatsisartutlov nr. 17 af 17. november 2010, LBK nr. 4 af 25/01/2024)': 'https://nalunaarutit.gl/groenlandsk-lovgivning/2024/selvstyrets-lovbekendtgoerelse-nr-4-af-25_01_2024?sc_lang=da',
+      // Read 2026-12-25; Hesse's act in the ministry's reading edition, as the state's collection is only read in a browser with scripts.
+      'BauGB (3. November 2017)': 'https://www.gesetze-im-internet.de/bbaug/',
+      'BauNVO (21. November 2017)': 'https://www.gesetze-im-internet.de/baunvo/',
+      'PlanZV (18. Dezember 1990)': 'https://www.gesetze-im-internet.de/planzv_90/',
+      'GModG (8. August 2020)': 'https://www.gesetze-im-internet.de/geg/',
+      'ArbStättV (12. August 2004)': 'https://www.gesetze-im-internet.de/arbst_ttv_2004/',
+      'HBO (28. Mai 2018)': 'https://wirtschaft.hessen.de/sites/wirtschaft.hessen.de/files/2025-11/hbo_broschuere_stand_oktober_2025-baupaket_i_2.pdf',
     };
     /**
      * The scope of everything national in the app's own code, by the name the modes ask with: `card:` a card in Kontrollera (its
@@ -131,12 +147,16 @@
       AX: { bta: { sv: 'våningsyta' }, bya: { sv: 'byggnadsarea' }, ridge: { sv: 'taknockshöjd' } },
       // BK17 kap. 2.2.1 and 2.2.3.
       FO: { bta: { fo: 'hæddarvídd' }, density: { fo: 'byggistig' }, ridge: { fo: 'møna' } },
+      // BauNVO §§ 19 and 20.
+      DE: { bta: { de: 'Geschossfläche' }, bya: { de: 'Grundfläche' }, density: { de: 'Geschossflächenzahl (GFZ)' } },
     };
     const listeners = new Set();
     /** @type {string|null} */
     let chosen = null;
     /** @type {string|null} */
     let chosenLanguage = null;
+    /** @type {string|null} */
+    let chosenState = null;
 
     const upper = (v) => String(v === undefined || v === null ? '' : v).trim().toUpperCase();
     /** A package's entry, or null. @param {any} code */
@@ -147,6 +167,25 @@
     const profile = () => /** @type {any} */ (of(current()));
     /** Whether the package in effect is this one. @param {string} code */
     const is = (code) => current() === upper(code);
+    /** The states of the package in effect, or of the one given; empty where the building regulations are the country's own. @param {string} [code] @returns {any[]} */
+    const states = (code) => { const pkg = of(code || current()); return (pkg && pkg.states) || []; };
+    /** The state chosen in the package in effect, its entry; null for none, or where the package has no states. @returns {{code: string, name: string, law: string[]}|null} */
+    const state = () => states().find((s) => s.code === chosenState) || null;
+    /** What keeps the building regulations from being tried: no state is chosen, or the chosen one's act is not mapped; '' for nothing. @returns {''|'choose'|'unmapped'} */
+    const lacking = () => (!states().length ? '' : !state() ? 'choose' : state().law.length ? '' : 'unmapped');
+    /** The laws in effect: the package's and the chosen state's. @returns {string[]} */
+    const laws = () => { const s = state(); return (s ? s.law : []).concat(profile().law); };
+    /**
+     * A country's name, with the state whose rules are meant where it has states: "Tyskland, Hessen". @param {(key: string, p?: any) => string} t
+     * @param {string} [code] @param {string|null} [which] a state's code, null for none said; the chosen one unless given
+     */
+    function nameOf(t, code = current(), which) {
+      const name = t('country.' + code); if (!states(code).length || which === null) return name;
+      const s = which ? states(code).find((x) => x.code === which) : code === current() ? state() : null;
+      return name + ', ' + (s ? s.name : t('country.state.nochoice'));
+    }
+    /** Whether a set of the register applies here: its country, and its state where it belongs to one. @param {{country: string, state?: string}} set @param {string} [code] @returns {boolean} */
+    function fits(set, code) { const s = state(); return applies(set.country, code) && (!set.state || (code && code !== current() ? states(code).some((x) => x.code === set.state) : !!s && s.code === set.state)); }
 
     /** The countries of a scope that rests on the register (rules:energy.um), null for a scope that is a code. @param {any} scope @returns {string[]|null} */
     function ruled(scope) { const m = /^rules:([a-z]+)(?:\.(\w+))?$/.exec(String(scope || '')); return m ? rulesets.countriesOf(m[1], m[2]) : null; }
@@ -215,6 +254,7 @@
     async function load() {
       try { const v = await idb.getSetting(SETTING, null); chosen = of(v) ? upper(v) : null; } catch (_e) { chosen = null; }
       try { const l = await idb.getSetting(LANGUAGE_SETTING, null); chosenLanguage = typeof l === 'string' && l ? l : null; } catch (_e) { chosenLanguage = null; }
+      try { const s = await idb.getSetting(STATE_SETTING, null); chosenState = typeof s === 'string' && s ? s : null; } catch (_e) { chosenState = null; }
       return current();
     }
     /**
@@ -239,12 +279,21 @@
       notify();
       return termLanguage();
     }
+    /** Choose a state of the package in effect, or null for none; stored first. @param {string|null} code @returns {Promise<any>} the state in effect */
+    async function setState(code) {
+      if (code !== null && !states().some((s) => s.code === upper(code))) throw new Error('Not a state of the package: ' + code);
+      const c = code === null ? null : upper(code);
+      if (c === null) await idb.deleteSetting(STATE_SETTING); else await idb.setSetting(STATE_SETTING, c);
+      chosenState = c;
+      notify();
+      return state();
+    }
     /** @param {(code: string) => void} fn @returns {() => void} */
     function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
     return {
       PACKAGES, COUNTRIES: PACKAGES, CODES, SCOPES, TERMS, LAW_URLS, DEFAULT, INT, of, current, profile, is, applies, scopeOf, shows, hiddenBy,
-      idsScope, idsShown, languages, termLanguage, term, terms, load, set, setLanguage, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage,
+      idsScope, idsShown, languages, termLanguage, term, terms, states, state, lacking, laws, nameOf, fits, load, set, setLanguage, setState, subscribe, choice: () => chosen, languageChoice: () => chosenLanguage, stateChoice: () => chosenState,
     };
   });
 })();
