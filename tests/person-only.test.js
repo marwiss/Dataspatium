@@ -75,9 +75,9 @@
     const list = (await commands.run('list_operations', { group: 'model' }, ai)).result.operations;
     assert.ok(list.length > 50 && !list.some((o) => o.id === 'set_approval'), 'not listed');
     assert.equal((await commands.run('describe_operation', { operation: 'model.set_approval' }, ai)).ok, false, 'not described');
-    // The person's own code reaches it, and is asked as for any change.
+    // The person's own code reaches it, and is asked as for any change (the plan and the flow were asked about too).
     const own = await commands.run('model.set_approval', Object.assign({ dataset: model.id }, approval()), { approve: async () => { asks++; return false; } });
-    assert.ok(!own.ok && own.refused && !own.person && asks === 2, JSON.stringify([own, asks]));
+    assert.ok(!own.ok && own.refused && !own.person && asks === 3, JSON.stringify([own, asks]));
     assert.ok((await commands.run('describe_operation', { operation: 'model.set_approval' })).ok);
     return calls.length + ' ways';
   });

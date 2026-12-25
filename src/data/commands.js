@@ -765,11 +765,11 @@
       }
       define({
         name: 'run_r',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
       });
       define({
         name: 'run_python',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
       });
 
       return { define, get, list, tools, validate, run, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,

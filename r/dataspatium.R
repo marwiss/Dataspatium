@@ -31,7 +31,10 @@
     plot.gone = "Diagrammet finns inte längre i R-sessionen.",
     labels.named = "Värdeetiketterna ska vara en namngiven vektor, till exempel c(\"Man\" = 1, \"Kvinna\" = 2).",
     step.nofunction = "Koden måste vara en funktion: function(df) { ... }.",
-    step.notframe = "Funktionen måste returnera en data.frame."
+    step.notframe = "Funktionen måste returnera en data.frame.",
+    run.none = "Appens kommandon nås bara från kod som du kör själv: i konsolen, i en anteckningsbok eller som ett sparat skript. En funktion från en tidigare körning når dem när koden nämner dm_run().",
+    run.args = "Ge kommandots argument med namn, till exempel dm_run(\"read_rows\", dataset = \"Namn\", limit = 10).",
+    run.changed = "Uttrycket bad om något annat när det kördes om efter ett kommando. Lägg kommandot på en egen rad och spara svaret i en variabel."
   ),
   da = c(
     list.empty = "Ingen datasæt er tilgængelige i R-sessionen endnu. Importér under Hent.",
@@ -121,7 +124,10 @@
     plot.gone = "The plot no longer exists in the R session.",
     labels.named = "Value labels must be a named vector, for example c(\"Man\" = 1, \"Woman\" = 2).",
     step.nofunction = "The code must be a function: function(df) { ... }.",
-    step.notframe = "The function must return a data.frame."
+    step.notframe = "The function must return a data.frame.",
+    run.none = "The app's commands are only within reach of code that you run yourself: in the console, in a notebook or as a saved script. A function from an earlier run reaches them when the code mentions dm_run().",
+    run.args = "Give the command's arguments by name, for example dm_run(\"read_rows\", dataset = \"Name\", limit = 10).",
+    run.changed = "The expression asked for something else when it was evaluated again after a command. Put the command on a line of its own and keep the answer in a variable."
   )
 )
 
@@ -366,14 +372,18 @@ dm_write <- function(df, name = NULL, description = "", labels = NULL, descripti
   if (!is.data.frame(df)) stop(.dm_msg("write.df"), call. = FALSE)
   expression <- deparse(substitute(df))[1]
   if (is.null(name)) name <- expression
-  dir.create(.dataspatium$out_dir, showWarnings = FALSE, recursive = TRUE)
-  id <- paste0("ds_r", format(Sys.time(), "%Y%m%d%H%M%S"), sample(1000:9999, 1))
-  file <- file.path(.dataspatium$out_dir, paste0(id, ".sqlite"))
-  dims <- .dm_write_file(df, file, id, name, description = description, labels = labels, descriptions = descriptions, units = units,
-                         source_json = paste0("{\"kind\":\"r\",\"expression\":", .dm_json_string(expression), "}"))
-  cat(sprintf("[dataspatium:write] %s\n", file))
-  message(.dm_msg("write.sent", name, dims[1], dims[2]))
-  invisible(id)
+  write <- function() {
+    dir.create(.dataspatium$out_dir, showWarnings = FALSE, recursive = TRUE)
+    id <- paste0("ds_r", format(Sys.time(), "%Y%m%d%H%M%S"), sample(1000:9999, 1))
+    file <- file.path(.dataspatium$out_dir, paste0(id, ".sqlite"))
+    dims <- .dm_write_file(df, file, id, name, description = description, labels = labels, descriptions = descriptions, units = units,
+                           source_json = paste0("{\"kind\":\"r\",\"expression\":", .dm_json_string(expression), "}"))
+    list(id = id, file = file, dims = dims)
+  }
+  made <- if (isTRUE(.dm_calls$on)) .dm_hand_over(name, write) else write()
+  cat(sprintf("[dataspatium:write] %s\n", made$file))
+  message(.dm_msg("write.sent", name, made$dims[1], made$dims[2]))
+  invisible(made$id)
 }
 
 # Write a data.frame as a Dataspatium SQLite file (dm_write() and the code steps). Returns c(rows, columns).
@@ -429,6 +439,169 @@ dm_write <- function(df, name = NULL, description = "", labels = NULL, descripti
   DBI::dbAppendTable(con, "_log", data.frame(ts = now, action = "r",
     details = paste0("{\"message\":", .dm_json_string(.dm_msg("write.log")), "}"), stringsAsFactors = FALSE))
   c(nrow(out), ncol(out))
+}
+
+# ---- the app's commands ------------------------------------------------------------------------
+# From file:// R cannot wait for the page, so a run that may ask for commands goes one expression at a time (src/data/r-bridge.js):
+# an expression that asks for one is stopped there, the app runs the command, and the expression is evaluated again from its start
+# with the answers it has had. What it did before it was stopped is taken back first, so that nothing is done twice: the variables,
+# the random numbers and the files. A dataset given to dm_write() is kept, and not written again.
+.dm_calls <- new.env()
+.dm_calls$on <- FALSE
+.dm_calls$most <- 20 * 1024^2 # of the user's files, bytes kept to take back
+
+#' Run one of the app's commands, the same as the command line, the AI assistant and the flows use, and get its answer as a list
+#' (a table's rows as a data.frame):
+#'   rows <- dm_run("read_rows", dataset = "Kommuner", limit = 10)$rows
+#'   dm_run("table.rename_column", dataset = "Kommuner", column = "a", name = "b")
+#' A command that changes something is shown in the app, where the person approves it; without that it is an error, as for any other
+#' command that fails. dm_commands() lists the commands and dm_help("read_rows") tells of one.
+dm_run <- function(.command, ...) {
+  args <- list(...)
+  if (!is.character(.command) || length(.command) != 1 || !nzchar(.command)) stop(.dm_msg("run.args"), call. = FALSE)
+  if (length(args) && (is.null(names(args)) || any(names(args) == ""))) stop(.dm_msg("run.args"), call. = FALSE)
+  .dm_ask(.command, args)
+}
+#' The app's commands as a data.frame: name, writes (whether it changes something) and what it does.
+dm_commands <- function() .dm_ask("?commands", list())
+#' What a command does, its arguments and an example; also of an operation by its address, such as "model.create_wall".
+dm_help <- function(.command = NULL) {
+  cat(.dm_ask("?help", list(name = .command)), "\n", sep = "")
+  invisible()
+}
+
+.dm_ask <- function(name, args) {
+  if (!isTRUE(.dm_calls$on)) stop(.dm_msg("run.none"), call. = FALSE)
+  names(args) <- if (length(args)) names(args) else character()
+  json <- as.character(jsonlite::toJSON(args, auto_unbox = TRUE, null = "null", na = "null", digits = NA, POSIXt = "ISO8601"))
+  answer <- .dm_once(name, function() invokeRestart("dm_need", list(name = name, args = json)))
+  if (!isTRUE(answer$ok)) stop(if (is.null(answer$error)) name else answer$error, call. = FALSE)
+  answer$result
+}
+
+# What an expression does once, however often it is evaluated: a command, or a dataset handed over.
+.dm_once <- function(key, run) {
+  .dm_calls$n <- .dm_calls$n + 1L
+  if (.dm_calls$n > length(.dm_calls$had)) return(run())
+  was <- .dm_calls$had[[.dm_calls$n]]
+  if (!identical(was$key, key)) stop(.dm_msg("run.changed"), call. = FALSE)
+  was$answer
+}
+
+# A dataset written in an expression that may be evaluated again: kept as it is, with the random numbers as they were after it.
+.dm_hand_over <- function(name, write) {
+  key <- paste("dm_write", name)
+  was <- .dm_once(key, function() {
+    made <- write()
+    .dm_calls$had <- c(.dm_calls$had, list(list(key = key, answer = list(made = made, seed = get(".Random.seed", envir = globalenv())))))
+    .dm_calls$files[[made$file]] <- list(size = NA, time = NA, bytes = NULL)
+    NULL
+  })
+  if (is.null(was)) was <- .dm_calls$had[[.dm_calls$n]]$answer
+  assign(".Random.seed", was$seed, envir = globalenv())
+  was$made
+}
+
+# The user's files as they are. The contents are kept while there is room; a larger file is not taken back.
+.dm_paths <- function() list.files(unique(c(.dm_calls$home, .dataspatium$out_dir)), all.files = TRUE, full.names = TRUE, recursive = TRUE, no.. = TRUE)
+.dm_files <- function() {
+  before <- .dm_calls$files
+  paths <- .dm_paths()
+  info <- file.info(paths, extra_cols = FALSE)
+  small <- !is.na(info$size) & cumsum(ifelse(is.na(info$size), 0, info$size)) <= .dm_calls$most
+  .dm_calls$files <- stats::setNames(lapply(seq_along(paths), function(i) {
+    now <- list(size = info$size[i], time = info$mtime[i])
+    old <- before[[paths[i]]]
+    if (!is.null(old) && identical(old[c("size", "time")], now)) return(old)
+    c(now, list(bytes = if (small[i]) readBin(paths[i], "raw", info$size[i])))
+  }), paths)
+}
+.dm_files_back <- function() {
+  unlink(setdiff(.dm_paths(), names(.dm_calls$files)))
+  for (path in names(.dm_calls$files)) {
+    bytes <- .dm_calls$files[[path]]$bytes
+    if (is.null(bytes) || (file.exists(path) && identical(readBin(path, "raw", file.size(path)), bytes))) next
+    dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
+    writeBin(bytes, path)
+  }
+}
+.dm_vars_back <- function() {
+  rm(list = setdiff(ls(globalenv(), all.names = TRUE), names(.dm_calls$vars)), envir = globalenv())
+  list2env(.dm_calls$vars, globalenv())
+}
+
+.dm_start <- function(code) {
+  .dm_calls$need <- NULL
+  .dm_calls$failed <- FALSE
+  .dm_calls$exprs <- expression()
+  .dm_calls$home <- getwd()
+  .dm_calls$exprs <- parse(text = code, keep.source = isTRUE(getOption("keep.source")), encoding = "UTF-8")
+  # Numbers drawn before a command must be the same when the expression is evaluated again, so there is a seed from the start.
+  if (!exists(".Random.seed", envir = globalenv(), inherits = FALSE)) set.seed(NULL)
+  .dm_calls$i <- 0L
+  .dm_next()
+  invisible()
+}
+.dm_next <- function() {
+  .dm_calls$i <- .dm_calls$i + 1L
+  .dm_calls$had <- list()
+  if (.dm_calls$i > length(.dm_calls$exprs)) return(invisible())
+  .dm_calls$vars <- as.list(globalenv(), all.names = TRUE)
+  .dm_files()
+  invisible()
+}
+# Evaluates the expression in turn. The mark after it lets the app join a line that the next expression goes on with.
+.dm_go <- function() {
+  if (.dm_calls$i > length(.dm_calls$exprs)) return(invisible())
+  .dm_calls$need <- NULL
+  .dm_calls$failed <- TRUE
+  .dm_calls$n <- 0L
+  .dm_calls$on <- TRUE
+  on.exit(.dm_calls$on <- FALSE)
+  need <- withRestarts({
+    value <- withVisible(eval(.dm_calls$exprs[[.dm_calls$i]], globalenv()))
+    if (value$visible) if (isS4(value$value)) methods::show(value$value) else print(value$value)
+    NULL
+  }, dm_need = function(need) need)
+  .dm_calls$failed <- FALSE
+  if (is.null(need)) {
+    cat("\001\n")
+    .dm_next()
+  } else {
+    .dm_files_back()
+    .dm_vars_back()
+    .dm_calls$need <- need
+  }
+  invisible()
+}
+# What the app does next, as JSON: a command, the next expression or nothing more.
+.dm_then <- function() {
+  as.character(jsonlite::toJSON(if (is.null(.dm_calls$need)) list(more = !.dm_calls$failed && .dm_calls$i <= length(.dm_calls$exprs)) else .dm_calls$need, auto_unbox = TRUE))
+}
+.dm_done <- function() {
+  rm(list = intersect(c("vars", "files", "had", "exprs", "need"), ls(.dm_calls)), envir = .dm_calls)
+  invisible()
+}
+.dm_answer <- function(file) {
+  text <- readChar(file, file.size(file), useBytes = TRUE)
+  Encoding(text) <- "UTF-8"
+  unlink(file)
+  .dm_calls$had <- c(.dm_calls$had, list(list(key = .dm_calls$need$name, answer = .dm_read_answer(text))))
+  .dm_files()
+  invisible()
+}
+.dm_read_answer <- function(text) {
+  out <- jsonlite::fromJSON(text)
+  # A table's rows hold values of different kinds side by side, so they become columns, each of its own kind.
+  columns <- if (is.list(out$result) && !is.data.frame(out$result)) out$result$columns
+  if (!is.character(columns) || is.null(out$result$rows)) return(out)
+  rows <- jsonlite::fromJSON(text, simplifyVector = FALSE)$result$rows
+  if (!is.list(rows) || !all(lengths(rows) == length(columns))) return(out)
+  table <- lapply(seq_along(columns), function(k) unlist(lapply(rows, function(row) if (is.null(row[[k]])) NA else row[[k]])))
+  if (!length(rows)) table <- lapply(columns, function(k) character())
+  names(table) <- columns
+  out$result$rows <- as.data.frame(table, optional = TRUE, stringsAsFactors = FALSE)
+  out
 }
 
 # A code step in a recipe: `code` is an R expression giving a function(df); its result replaces the dataset's

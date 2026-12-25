@@ -1,12 +1,14 @@
 # Commands
 
-The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.
+The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP), and in the app's Python and R. The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.
 
 - A command that changes something is approved in the app before it runs, except in a flow you start yourself.
 - Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.
 - Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.
 - An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).
 - An old name works but is not listed. The answer gives the new one in `renamed_to`.
+- In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.
+- In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`.
 
 ## Datasets
 
@@ -26,6 +28,14 @@ Example:
 python tools/dataspatium.py run list_datasets
 ```
 
+```python
+await dm_run("list_datasets")
+```
+
+```r
+dm_run("list_datasets")
+```
+
 ### describe_dataset
 
 Describes a dataset: kind, columns with types, rows and the recipe so far.
@@ -42,6 +52,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run describe_dataset --args '{"dataset": "Befolkning"}'
+```
+
+```python
+await dm_run("describe_dataset", dataset="Befolkning")
+```
+
+```r
+dm_run("describe_dataset", dataset = "Befolkning")
 ```
 
 ### read_rows
@@ -68,6 +86,14 @@ Example:
 python tools/dataspatium.py run read_rows --args '{"dataset": "Befolkning", "columns": ["kommun", "antal"], "filters": [{"column": "antal", "op": ">", "value": 1000}], "limit": 10}'
 ```
 
+```python
+await dm_run("read_rows", dataset="Befolkning", columns=["kommun", "antal"], filters=[{"column": "antal", "op": ">", "value": 1000}], limit=10)
+```
+
+```r
+dm_run("read_rows", dataset = "Befolkning", columns = c("kommun", "antal"), filters = list(list(column = "antal", op = ">", value = 1000)), limit = 10)
+```
+
 ### summarize_column
 
 Summarises a column: missing values, min, max, mean, sum and the most common values.
@@ -85,6 +111,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run summarize_column --args '{"dataset": "Befolkning", "column": "antal"}'
+```
+
+```python
+await dm_run("summarize_column", dataset="Befolkning", column="antal")
+```
+
+```r
+dm_run("summarize_column", dataset = "Befolkning", column = "antal")
 ```
 
 ### run_sql
@@ -106,6 +140,14 @@ Example:
 python tools/dataspatium.py run run_sql --args '{"dataset": "Befolkning", "sql": "select kommun, sum(antal) as summa from data group by kommun"}'
 ```
 
+```python
+await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as summa from data group by kommun")
+```
+
+```r
+dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -122,6 +164,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_items --args '{"type": "flows"}'
+```
+
+```python
+await dm_run("list_items", type="flows")
+```
+
+```r
+dm_run("list_items", type = "flows")
 ```
 
 ### run_list
@@ -143,6 +193,14 @@ Example:
 python tools/dataspatium.py run run_list --args '{"list": "Stora kommuner", "name": null}'
 ```
 
+```python
+await dm_run("run_list", list="Stora kommuner", name=None)
+```
+
+```r
+dm_run("run_list", list = "Stora kommuner", name = NULL)
+```
+
 ### refresh_dataset
 
 Fetches a dataset again from its source and replays its recipe.
@@ -159,6 +217,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"}'
+```
+
+```python
+await dm_run("refresh_dataset", dataset="Befolkning")
+```
+
+```r
+dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
 ## Operations
@@ -181,6 +247,14 @@ Example:
 python tools/dataspatium.py run list_operations --args '{"group": "model"}'
 ```
 
+```python
+await dm_run("list_operations", group="model")
+```
+
+```r
+dm_run("list_operations", group = "model")
+```
+
 ### describe_operation
 
 Describes an operation with its arguments.
@@ -197,6 +271,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run describe_operation --args '{"operation": "model.create_wall"}'
+```
+
+```python
+await dm_run("describe_operation", operation="model.create_wall")
+```
+
+```r
+dm_run("describe_operation", operation = "model.create_wall")
 ```
 
 ### apply_operation
@@ -219,6 +301,14 @@ Example:
 python tools/dataspatium.py run apply_operation --args '{"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}'
 ```
 
+```python
+await dm_run("apply_operation", dataset="Befolkning", operation="rename_column", params={"column": "antal", "name": "invånare"})
+```
+
+```r
+dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", params = list(column = "antal", name = "invånare"))
+```
+
 ### undo
 
 Undoes the last step of a dataset's recipe.
@@ -235,6 +325,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run undo --args '{"dataset": "Befolkning"}'
+```
+
+```python
+await dm_run("undo", dataset="Befolkning")
+```
+
+```r
+dm_run("undo", dataset = "Befolkning")
 ```
 
 ### replay_recipe
@@ -254,6 +352,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run replay_recipe --args '{"from": "Befolkning 2024", "to": "Befolkning 2025"}'
+```
+
+```python
+await dm_run("replay_recipe", from_="Befolkning 2024", to="Befolkning 2025")
+```
+
+```r
+dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
 ```
 
 ## Building models
@@ -276,6 +382,14 @@ Example:
 python tools/dataspatium.py run query_model --args '{"dataset": "Huset", "tool": "list_storeys", "arguments": {}}'
 ```
 
+```python
+await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
+```
+
+```r
+dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
+```
+
 ### check_model_changes
 
 Tries modelling steps without changing the model.
@@ -296,6 +410,14 @@ Example:
 python tools/dataspatium.py run check_model_changes --args '{"dataset": "Huset", "steps": [{"tool": "delete_elements", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "contents": null}], "preview": false}'
 ```
 
+```python
+await dm_run("check_model_changes", dataset="Huset", steps=[{"tool": "delete_elements", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "contents": None}], preview=False)
+```
+
+```r
+dm_run("check_model_changes", dataset = "Huset", steps = list(list(tool = "delete_elements", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), contents = NULL)), preview = FALSE)
+```
+
 ### change_model
 
 Changes a building model with one or more steps as one change set.
@@ -314,6 +436,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run change_model --args '{"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}'
+```
+
+```python
+await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], note="Befintlig vägg")
+```
+
+```r
+dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
 ```
 
 ## Charts, maps and dashboards
@@ -342,6 +472,14 @@ Example:
 python tools/dataspatium.py run create_chart --args '{"dataset": "Befolkning", "name": "Per kommun", "type": "bar", "x": "kommun", "y": "antal"}'
 ```
 
+```python
+await dm_run("create_chart", dataset="Befolkning", name="Per kommun", type="bar", x="kommun", y="antal")
+```
+
+```r
+dm_run("create_chart", dataset = "Befolkning", name = "Per kommun", type = "bar", x = "kommun", y = "antal")
+```
+
 ### create_map
 
 Makes and saves a map.
@@ -362,6 +500,14 @@ Example:
 python tools/dataspatium.py run create_map --args '{"dataset": "Skolor", "name": "Skolorna", "basemap": "none"}'
 ```
 
+```python
+await dm_run("create_map", dataset="Skolor", name="Skolorna", basemap="none")
+```
+
+```r
+dm_run("create_map", dataset = "Skolor", name = "Skolorna", basemap = "none")
+```
+
 ### add_map_layer
 
 Adds a layer to a saved map.
@@ -379,6 +525,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run add_map_layer --args '{"chart": "Skolorna", "dataset": "Vägar"}'
+```
+
+```python
+await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
+```
+
+```r
+dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
 ### render_chart
@@ -401,6 +555,14 @@ Example:
 python tools/dataspatium.py run render_chart --args '{"chart": "Per kommun", "format": "png"}'
 ```
 
+```python
+await dm_run("render_chart", chart="Per kommun", format="png")
+```
+
+```r
+dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
 ### render_dashboard
 
 Writes a saved dashboard as an HTML file.
@@ -417,6 +579,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run render_dashboard --args '{"dashboard": "Månaden"}'
+```
+
+```python
+await dm_run("render_dashboard", dashboard="Månaden")
+```
+
+```r
+dm_run("render_dashboard", dashboard = "Månaden")
 ```
 
 ## Documents
@@ -440,6 +610,14 @@ Example:
 python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{tabell}}"}'
 ```
 
+```python
+await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{tabell}}")
+```
+
+```r
+dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{tabell}}")
+```
+
 ### generate_document
 
 Fills a document template with a dataset's data.
@@ -459,6 +637,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run generate_document --args '{"document": "Rapport", "dataset": "Befolkning", "format": "docx"}'
+```
+
+```python
+await dm_run("generate_document", document="Rapport", dataset="Befolkning", format="docx")
+```
+
+```r
+dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format = "docx")
 ```
 
 ## Files
@@ -482,6 +668,14 @@ Example:
 python tools/dataspatium.py run export_dataset --args '{"dataset": "Befolkning", "format": "xlsx"}'
 ```
 
+```python
+await dm_run("export_dataset", dataset="Befolkning", format="xlsx")
+```
+
+```r
+dm_run("export_dataset", dataset = "Befolkning", format = "xlsx")
+```
+
 ### list_files
 
 Lists the files the commands have made.
@@ -496,6 +690,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_files
+```
+
+```python
+await dm_run("list_files")
+```
+
+```r
+dm_run("list_files")
 ```
 
 ## Flows
@@ -518,6 +720,14 @@ Example:
 python tools/dataspatium.py run run_flow --args '{"flow": "Månadsrapport"}'
 ```
 
+```python
+await dm_run("run_flow", flow="Månadsrapport")
+```
+
+```r
+dm_run("run_flow", flow = "Månadsrapport")
+```
+
 ### run_plan
 
 Runs steps once without saving them as a flow.
@@ -535,6 +745,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run run_plan --args '{"name": "Två läsningar", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]}'
+```
+
+```python
+await dm_run("run_plan", name="Två läsningar", steps=[{"type": "command", "params": {"command": "list_datasets", "args": {}}}])
+```
+
+```r
+dm_run("run_plan", name = "Två läsningar", steps = list(list(type = "command", params = list(command = "list_datasets", args = list()))))
 ```
 
 ## Code
@@ -557,6 +775,14 @@ Example:
 python tools/dataspatium.py run run_script --args '{"script": "Rensa"}'
 ```
 
+```python
+await dm_run("run_script", script="Rensa")
+```
+
+```r
+dm_run("run_script", script = "Rensa")
+```
+
 ### run_r
 
 Runs R code in the app's R.
@@ -573,6 +799,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run run_r --args '{"code": "nrow(dm_read(\"Befolkning\"))"}'
+```
+
+```python
+await dm_run("run_r", code="nrow(dm_read(\"Befolkning\"))")
+```
+
+```r
+dm_run("run_r", code = "nrow(dm_read(\"Befolkning\"))")
 ```
 
 ### run_python
@@ -593,6 +827,14 @@ Example:
 python tools/dataspatium.py run run_python --args '{"code": "print(len(dm_read(\"Befolkning\")))"}'
 ```
 
+```python
+await dm_run("run_python", code="print(len(dm_read(\"Befolkning\")))")
+```
+
+```r
+dm_run("run_python", code = "print(len(dm_read(\"Befolkning\")))")
+```
+
 ## The OpenCDE server
 
 ### cde_list_sources
@@ -611,6 +853,14 @@ Example:
 python tools/dataspatium.py run cde_list_sources
 ```
 
+```python
+await dm_run("cde_list_sources")
+```
+
+```r
+dm_run("cde_list_sources")
+```
+
 ### cde_list_projects
 
 Lists a server's projects.
@@ -627,6 +877,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_list_projects --args '{"source": "Dataregium"}'
+```
+
+```python
+await dm_run("cde_list_projects", source="Dataregium")
+```
+
+```r
+dm_run("cde_list_projects", source = "Dataregium")
 ```
 
 ### cde_list_topics
@@ -648,6 +906,14 @@ Example:
 python tools/dataspatium.py run cde_list_topics --args '{"source": "Dataregium", "project": "Bygglov"}'
 ```
 
+```python
+await dm_run("cde_list_topics", source="Dataregium", project="Bygglov")
+```
+
+```r
+dm_run("cde_list_topics", source = "Dataregium", project = "Bygglov")
+```
+
 ### cde_list_files
 
 Lists a project's files.
@@ -665,6 +931,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_list_files --args '{"source": "Dataregium", "project": "Bygglov"}'
+```
+
+```python
+await dm_run("cde_list_files", source="Dataregium", project="Bygglov")
+```
+
+```r
+dm_run("cde_list_files", source = "Dataregium", project = "Bygglov")
 ```
 
 ### cde_fetch_file
@@ -685,6 +959,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"}'
+```
+
+```python
+await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc")
+```
+
+```r
+dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
 ```
 
 ### cde_create_topic
@@ -711,6 +993,14 @@ Example:
 python tools/dataspatium.py run cde_create_topic --args '{"source": "Dataregium", "project": "Bygglov", "title": "Fukt i källaren", "description": "Mätt 80 %", "status": "Open"}'
 ```
 
+```python
+await dm_run("cde_create_topic", source="Dataregium", project="Bygglov", title="Fukt i källaren", description="Mätt 80 %", status="Open")
+```
+
+```r
+dm_run("cde_create_topic", source = "Dataregium", project = "Bygglov", title = "Fukt i källaren", description = "Mätt 80 %", status = "Open")
+```
+
 ### cde_add_comment
 
 Comments on an issue on the server, after the review before sharing.
@@ -730,4 +1020,12 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
+```
+
+```python
+await dm_run("cde_add_comment", source="Dataregium", project="Bygglov", topic="Fukt i källaren", comment="Åtgärdat")
+```
+
+```r
+dm_run("cde_add_comment", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren", comment = "Åtgärdat")
 ```

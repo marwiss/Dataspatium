@@ -7,6 +7,7 @@
 #   dm_read("Namn")           read a dataset as a pandas DataFrame with restored types
 #   dm_write(df, "Namn")      hand a DataFrame back to the app as a new dataset
 #   dm_value_labels(df, "kolumn", {1: "Man", 2: "Kvinna"}, to="labels")   value labels
+#   await dm_run("list_datasets")   one of the app's commands; await dm_commands() lists them, await dm_help("read_rows") tells of one
 #   theme_dataspatium()       matplotlib style and palette shared with the rest of the app
 # Code comments are in English; messages shown to the user follow the app's language (dm_setup(lang)).
 import base64
@@ -19,6 +20,7 @@ import gc
 import inspect
 import io
 import json
+import keyword
 import math
 import os
 import random
@@ -100,7 +102,7 @@ if sys.platform == "emscripten" and not any(type(f).__name__ == "_RingsAtImport"
 
 __all__ = ["dm_list", "dm_read", "dm_read_nodes", "dm_read_edges", "dm_read_properties", "dm_read_quantities", "dm_write", "dm_find", "dm_index", "dm_value_labels", "dm_palette",
            "theme_dataspatium", "dm_setup", "DataspatiumError", "dm_ifc", "dm_ifc_write", "dm_ifc_elements", "dm_ifc_psets", "dm_ifc_tree", "dm_ifc_validate",
-           "dm_ifc_select", "dm_ifc_set", "dm_ifc_geometry", "dm_ifc_ids", "dm_changeset", "ModelOpsError"]
+           "dm_ifc_select", "dm_ifc_set", "dm_ifc_geometry", "dm_ifc_ids", "dm_changeset", "dm_run", "dm_commands", "dm_help", "ModelOpsError"]
 
 DATA_DIR = "/data"
 OUT_DIR = "/data/out"
@@ -135,6 +137,9 @@ MESSAGES = {
         "ifc.notmodel": "Datamängden är ingen IFC-modell (saknar originalfil).",
         "ifc.nofile": "Modellens originalfil saknas i datamängden.",
         "ifc.needs": "Hjälparen behöver en modell från dm_ifc().",
+        "run.none": "Appens kommandon nås inte härifrån.",
+        "run.await": "Kommandot har inte körts. Skriv await framför: await %s",
+        "run.args": "Ge kommandots argument med namn, till exempel await dm_run(\"read_rows\", dataset=\"Namn\", limit=10).",
         "cs.tool": "Ändringssetet har inget steg som heter %s. Stegen är %s.",
         "cs.args": "Ge stegets argument med namn, till exempel cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "Ändringssetet har inga steg att förhandsvisa.",
@@ -316,6 +321,9 @@ MESSAGES = {
         "ifc.notmodel": "The dataset is not an IFC model (no original file).",
         "ifc.nofile": "The model's original file is missing from the dataset.",
         "ifc.needs": "The helper needs a model from dm_ifc().",
+        "run.none": "The app's commands are out of reach from here.",
+        "run.await": "The command has not been run. Write await before it: await %s",
+        "run.args": "Give the command's arguments by name, for example await dm_run(\"read_rows\", dataset=\"Name\", limit=10).",
         "cs.tool": "The change set has no step called %s. The steps are %s.",
         "cs.args": "Give the step's arguments by name, for example cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
         "cs.empty": "The change set has no steps to preview.",
@@ -1838,6 +1846,13 @@ CHANGESET_MAX_STEPS = 200  # the most steps the app previews and approves at onc
 CHANGESET_TOOLS = tuple(m[3:] for m in dir(_CoreChangeSet) if m.startswith("op_"))
 
 
+def _plain(o):
+    """For JSON: numpy's arrays and numbers and pandas's values as Python's, anything else as its text."""
+    if hasattr(o, "tolist"):
+        return o.tolist()
+    return o.item() if hasattr(o, "item") else str(o)
+
+
 class _DmChangeSet:
     """Steps for one model dataset, built in Python and handed to the app by preview(); see dm_changeset."""
 
@@ -1892,14 +1907,8 @@ class _DmChangeSet:
         os.makedirs(OUT_DIR, exist_ok=True)
         stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
         path = os.path.join(OUT_DIR, "cs%s%04d.changeset.json" % (stamp, random.randint(0, 9999)))
-
-        def plain(o):
-            # numpy's arrays and numbers and pandas's values as Python's, anything else as its text
-            if hasattr(o, "tolist"):
-                return o.tolist()
-            return o.item() if hasattr(o, "item") else str(o)
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"dataset": self.dataset, "name": self.name, "steps": self.steps}, fh, ensure_ascii=False, default=plain)
+            json.dump({"dataset": self.dataset, "name": self.name, "steps": self.steps}, fh, ensure_ascii=False, default=_plain)
         print(_msg("cs.preview", len(self.steps), self.name), file=sys.stderr)
         return len(self.steps)
 
@@ -1915,6 +1924,86 @@ def dm_changeset(x):
     did = dm_find(x)
     info = next((r for r in dm_index() if r["id"] == did), {})
     return _DmChangeSet(did, info.get("name") or str(x))
+
+
+async def _command(name, arguments):
+    """Asks the app (data/code-commands) and waits for its answer; the code stands still at the await, the worker does not."""
+    try:
+        from js import dataspatiumCommand as ask
+    except ImportError:
+        raise DataspatiumError(_msg("run.none")) from None
+    answer = json.loads(await ask(name, json.dumps(arguments, ensure_ascii=False, default=_plain, allow_nan=False)))
+    if not answer.get("ok"):
+        raise DataspatiumError(answer.get("error") or name)
+    return answer.get("result")
+
+
+class _Awaited:
+    """A command that has not been run yet: `await` runs it. Anything else done with it says that the await is missing."""
+
+    def __init__(self, call, start):
+        object.__setattr__(self, "_dm", {"call": call, "start": start, "awaited": False})
+
+    def __await__(self):
+        own = object.__getattribute__(self, "_dm")
+        own["awaited"] = True
+        return own["start"]().__await__()
+
+    def _missing(self, *_args, **_kwargs):
+        own = object.__getattribute__(self, "_dm")
+        own["awaited"] = True
+        raise DataspatiumError(_msg("run.await", own["call"]))
+
+    __getitem__ = __iter__ = __len__ = __bool__ = __contains__ = __call__ = __str__ = __format__ = __setattr__ = __setitem__ = _missing
+
+    def __getattr__(self, name):
+        if name.startswith("__") or name.startswith("_asyncio") or name.startswith("_repr") or name.startswith("_ipython"):
+            raise AttributeError(name)
+        return self._missing()
+
+    def __repr__(self):
+        own = object.__getattribute__(self, "_dm")
+        own["awaited"] = True
+        return _msg("run.await", own["call"])
+
+    def __del__(self):
+        try:
+            own = object.__getattribute__(self, "_dm")
+            if not own["awaited"]:
+                print(_msg("run.await", own["call"]), file=sys.stderr)
+        except Exception:
+            pass
+
+
+def dm_run(command, /, *args, **arguments):
+    """Runs one of the app's commands, the same as the command line, the AI assistant and the flows use, and gives its answer:
+
+        rows = await dm_run("read_rows", dataset="Kommuner", limit=10)
+        await dm_run("table.rename_column", dataset="Kommuner", column="a", name="b")
+
+    It is run by `await`. A command that changes something is shown in the app, where the person approves it; without that it is not
+    done and DataspatiumError is raised, as for any other command that fails. An argument that is a word of Python's gets an underscore
+    after it (from_). await dm_commands() lists the commands, and await dm_help("read_rows") tells of one.
+    """
+    if args or not isinstance(command, str) or not command:
+        raise TypeError(_msg("run.args"))
+    given = {k[:-1] if k.endswith("_") and keyword.iskeyword(k[:-1]) else k: v for k, v in arguments.items()}
+    return _Awaited('dm_run("%s", ...)' % command, lambda: _command(command, given))
+
+
+def dm_commands():
+    """The app's commands as a DataFrame: name, writes (whether it changes something) and what it does. Run by `await`."""
+    async def start():
+        import pandas as pd
+        return pd.DataFrame(await _command("?commands", {}), columns=["name", "writes", "what"])
+    return _Awaited("dm_commands()", start)
+
+
+def dm_help(command=None):
+    """Prints what a command does, its arguments and an example; also an operation by its address, such as "model.create_wall". Run by `await`."""
+    async def start():
+        print(await _command("?help", {"name": command}))
+    return _Awaited("dm_help(%s)" % ("" if command is None else '"%s"' % command), start)
 
 
 def _ifc_material_name(mat):

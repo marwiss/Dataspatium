@@ -204,7 +204,7 @@
             const script = need(p.scriptId && (await idb.getScript(p.scriptId)), t('flows.err.script'));
             if (script.language !== 'r' && script.language !== 'python') throw new Error(t('flows.err.script'));
             const bridge = await D.ensure(['engines'], () => D.require(script.language === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge);
-            const res = await bridge.run(script.code, askOf(ctx));
+            const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
             if (failed) throw new Error(failed.text);
             const made = res.entries.filter((e) => e.kind === 'dataset').map((e) => e.meta.name);

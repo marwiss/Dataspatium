@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns'], (pymod, catalog, datasets, selectedFrame, turns) => {
+  D.define('data/python-bridge', ['engines/python', 'engines/python/catalog', 'data/datasets', 'data/selected-frame', 'platform/turns', 'data/code-commands'], (pymod, catalog, datasets, selectedFrame, turns, codeCommands) => {
     const DATA_DIR = '/data';
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
@@ -64,6 +64,9 @@
         /** plotly figures shown this session (key -> figure JSON), exported by viz/plotly on the main thread. */
         this.plotlyFigures = new Map();
         this.interrupted = false;
+        /** The way to the app's commands of the code that runs, when it has one (data/code-commands). @type {any} */ this.calls = null;
+        /** A command the code asked for is under way and may use Python meanwhile, since the code only waits. */ this.lent = false;
+        /** What the code's run had when such a command's job took Python: put back when the job is done. @type {any} */ this.inner = null;
         /** @type {((info: {done: number, total: number}) => void)|null} who hears how far the job under way has come */ this.telling = null;
         this.listeners = new Set();
       }
@@ -73,19 +76,51 @@
       /**
        * Python for one command. The app's own jobs are short and stand in line; behind the user's code, which may go on for
        * ever, a command is refused at once. The state is taken in the same step as it is found free, so two can never both have it.
-       * @param {any} [options] as for start()
+       * A job of a command the code itself has asked for (dm_run) is let in while the code waits for the answer.
+       * @param {any} [options] as for start(); job: one of the app's own (ifcJob)
        */
       async take(options) {
         await this.start(options);
-        while (this.state === 'busy') {
-          if (this.userCode) throw new Error(D.t('python.err.busy'));
+        const lent = () => this.lent && !!(options && options.job);
+        while (this.state === 'busy' && !(lent() && !this.inner)) {
+          if (this.userCode && !lent()) throw new Error(D.t('python.err.busy'));
           await new Promise((resolve) => setTimeout(resolve, 25));
           // Stopped or broken while this one stood in line: Python is not started again behind the person's back.
           if (this.state !== 'busy' && this.state !== 'ready') throw new Error(D.t('python.interrupted'));
         }
-        this.userCode = false; this.setState('busy');
+        if (this.state === 'busy') this.inner = { calls: this.calls, streams: this.streams, netRefused: this.engine.netRefused, unattended: this.engine.unattended };
+        else { this.userCode = false; this.setState('busy'); }
+        // The job's own code (a recipe step's) reaches no command, though the code that waits does.
+        if (this.inner) this.calls = null;
         // The models of the last preview stay open for the next change alone; before anything else they go (P-2312).
         if (this.modelsOpen && !(options && options.models)) { this.modelsOpen = false; await this.engine.evalJson('_dataspatium._ifc_let_go()'); }
+      }
+
+      /** A job is done: Python is free, or the code's again when the job was one of a command it waits for. */
+      release() {
+        const was = this.inner; this.inner = null;
+        if (!was) { if (this.state === 'busy') this.setState('ready'); return; }
+        this.streams = was.streams; this.calls = was.calls;
+        if (this.engine) { this.engine.netRefused = was.netRefused; this.engine.unattended = was.unattended; }
+      }
+
+      /**
+       * One of the app's commands for the code that runs: what the code has written with dm_write() comes in first, so that the command
+       * finds it, and what the command changed is there to read afterwards.
+       * @param {() => Promise<any>} run @param {boolean} writes @param {any[]} made the datasets that came in, for the run's entries
+       */
+      async lend(run, writes, made) {
+        const before = await this.collectOutputs(); made.push(...before);
+        this.lent = true;
+        let out; try { out = await run(); } finally { this.lent = false; }
+        if ((writes && out.ok) || before.length) {
+          // What was done is done, whether Python gets to see it at once or at the next command.
+          try {
+            const list = await datasets.list();
+            await this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT || this.mirrored.has(m.id)).map((m) => m.id), { start: true });
+          } catch (err) { D.log('python', 'mirror after a command failed', err); }
+        }
+        return out;
       }
 
       setState(state) { this.state = state; this.emit('state', { state }); }
@@ -106,6 +141,7 @@
             this.engine.on('stdout', (text) => this.onStream('stdout', text));
             this.engine.on('stderr', (text) => this.onStream('stderr', text));
             this.engine.on('progress', (info) => { this.progress = info; this.emit('progress', info); });
+            this.engine.on('command', async (name, args) => (this.calls ? this.calls.ask(name, args) : { ok: false, error: D.t('code.command.none') }));
             this.engine.on('told', (info) => { if (this.telling) this.telling(info); });
             // A session that has died is let go, so that the next command starts a new one.
             this.engine.on('closed', (err) => { const said = D.t('python.err.fatal'); this.forget(); this.error = err && err.message === said ? said : D.t('python.err.closed'); this.setState('error'); D.log('python', 'worker closed', err); });
@@ -301,8 +337,9 @@
        * Run user code. Resolves with the console entries to display. `ask: false` (a flow at start): nothing is asked. Python's
        * start, the wheels the code needs and the wheels and addresses the code itself fetches come only from the cache or with a
        * consent already kept; a wheel it may not fetch ends the run with that refusal as its error. `frame`: the dataset chosen, which code
-       * that uses `df` without making it gets as df (data/selected-frame).
-       * @param {string} code @param {{ask?: boolean, frame?: {id: string, name: string}|null}} [options]
+       * that uses `df` without making it gets as df (data/selected-frame). `commands`: code that somebody runs as code, which may ask for
+       * the app's commands with dm_run (data/code-commands); any other code is refused them. `ai`: an AI started it.
+       * @param {string} code @param {{ask?: boolean, commands?: boolean, ai?: boolean, frame?: {id: string, name: string}|null}} [options]
        * @returns {Promise<{entries: any[], ms: number}>}
        */
       async run(code, options = {}) {
@@ -314,6 +351,9 @@
         let installed = [];
         this.interrupted = false;
         this.streams = [];
+        const made = /** @type {any[]} */ ([]);
+        const calls = options.commands ? codeCommands.session({ unattended: options.ask === false, ai: !!options.ai, language: 'python', around: (run, writes) => this.lend(run, writes, made) }) : null;
+        this.calls = calls;
         try {
           const list = await datasets.list();
           const ids = this.resolveIds(this.referencedNames(code), list);
@@ -336,7 +376,7 @@
           for (const s of this.streams) entries.push({ kind: s.kind, text: s.text });
           this.streams = [];
           entries.push({ kind: 'error', text: this.interrupted ? D.t('python.interrupted') : cleanError(err) });
-        }
+        } finally { if (calls) await calls.end(); if (this.calls === calls) this.calls = null; }
         if (installed.length) entries.splice(1, 0, { kind: 'packages', names: installed });
         try {
           for (const f of await this.collectPlots()) {
@@ -344,7 +384,7 @@
             else entries.push({ kind: 'plot', svg: f.svg, png: f.png, width: f.width, height: f.height, key: f.key });
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
-        for (const meta of await this.collectOutputs()) entries.push({ kind: 'dataset', meta });
+        for (const meta of made.concat(await this.collectOutputs())) entries.push({ kind: 'dataset', meta });
         for (const changeset of await this.collectChangesets()) entries.push({ kind: 'changeset', changeset });
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
@@ -1034,7 +1074,7 @@
 
       /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean}} [options] */
       async ifcJob(fn, options = {}) {
-        await this.take(options);
+        await this.take(Object.assign({}, options, { job: true }));
         this.attend(options);
         try {
           await this.engine.mkdir('/data/step');
@@ -1046,7 +1086,7 @@
           throw D.require('data/model-size').told(err);
         } finally {
           this.streams = [];
-          if (this.state === 'busy') this.setState('ready');
+          this.release();
         }
       }
 
@@ -1092,6 +1132,7 @@
       interrupt() {
         if (!this.engine || this.state !== 'busy' || !this.canInterrupt) return false;
         this.interrupted = true;
+        if (this.calls) this.calls.end();
         this.engine.interrupt();
         return true;
       }
@@ -1104,7 +1145,7 @@
         return this.start();
       }
       /** What only the session that has ended had. */
-      forget() { this.ready = null; this.mirrored.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
+      forget() { if (this.calls) this.calls.end(); this.calls = null; this.lent = false; this.inner = null; this.ready = null; this.mirrored.clear(); this.mplReady = false; this.plotlyReady = false; this.plotlyFigures.clear(); this.progress = null; }
     }
 
     function cleanError(err) {
