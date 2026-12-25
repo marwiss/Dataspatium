@@ -704,6 +704,23 @@
     return 'ok';
   }, 60000);
 
+  test('control plan: a point whose elements have no shape says their GlobalIds in its description, in the BCF file and on the server, and gets no view made up (P-2572)', async (assert) => {
+    const plan = D.require('data/control-plan'); const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde')); const f = D.require('tests/fixtures/small-ifc').start({ name: 'utan-form.ifc' });
+    const guids = [f.G(), f.G()]; const bare = guids.map((g, i) => f.add(`IFCWALL('${g}',$,'Utan form ${i + 1}',$,$,#${f.place(i * 5)},$,$,$)`)); const solid = f.G(); f.contain(f.storeys[0], bare.concat(f.add(`IFCWALL('${solid}',$,'Med form',$,$,#${f.place(20)},#${f.box(4, 0.3, 2.6)},$,$)`)));
+    const ds = await D.require('io/import').run(f.file(), { format: 'model' }, null, 'Utan form'); world.topics = []; world.comments = new Map(); world.references = []; world.documents = []; realRequest = http.request; http.request = spyRequest;
+    try {
+      await plan.add(ds.id, { title: 'Brandtätning', elements: guids }); await plan.add(ds.id, { title: 'Båda slagen', elements: [guids[0], solid] }); const rows = await plan.list(ds.id);
+      const named = (/** @type {any} */ topic) => (plan.readLine(topic.description) || {}).elements; const by = (/** @type {any[]} */ list, /** @type {string} */ title) => list.find((x) => x.title === title);
+      const zip = new Uint8Array(await (await plan.toBcf(await datasets.get(ds.id), rows)).arrayBuffer()); const read = await bcfXml.read(zip);
+      assert.deepEqual(named(by(read.topics, 'Brandtätning')).sort(), guids.slice().sort(), 'in the file'); assert.equal(named(by(read.topics, 'Båda slagen')), undefined, 'one with a shape among them has a view instead');
+      const lost = guids.filter((g) => !read.components.some((/** @type {any} */ c) => c.ifc_guid === g)); assert.deepEqual([lost.includes(guids[0]), read.components.some((/** @type {any} */ c) => c.ifc_guid === solid)], [false, true], 'and that view chooses both of its own: ' + JSON.stringify(read.components));
+      const sent = await plan.send(connector, PROJECT, ds.id); assert.equal(sent.created, 2); const [topic, both] = ['Brandtätning', 'Båda slagen'].map((x) => by(world.topics, x));
+      assert.deepEqual(named(topic).sort(), guids.slice().sort(), 'on the server'); assert.equal((world.viewpoints.get(topic.guid) || []).length, 0, 'without a view'); const seen = world.viewpoints.get(both.guid) || []; assert.ok(seen.length === 1 && seen[0].perspective_camera && seen[0].components.selection.length === 2, JSON.stringify(seen));
+      const again = await plan.send(connector, PROJECT, ds.id); assert.deepEqual([again.created, again.same + again.updated, (world.viewpoints.get(topic.guid) || []).length], [0, 2, 0], 'nothing twice');
+    } finally { http.request = realRequest; world.topics = []; await datasets.remove(ds.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
   test('control plan (KPL-8): the plan goes to the phone as a form listed by stage, a QR code opens a point, a row with a photo comes back, and Från telefonen makes it a verifikat and a deviation', async (assert) => {
     const plan = D.require('data/control-plan');
     const mobile = D.require('mobile/app');
