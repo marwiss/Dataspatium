@@ -9,6 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
 
   test('mends g565: a plan\'s area is reckoned in its own system, as Mät does (G566)', async (assert) => {
     await D.ensure(['bearbeta']); const plan = D.require('data/plan'); const geo = D.require('data/geo'); const measure = D.require('data/measure');

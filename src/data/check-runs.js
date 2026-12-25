@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/check-runs', ['data/datasets', 'data/check-answer'], (datasets, answers) => {
+  D.define('data/check-runs', ['data/datasets', 'data/check-args'], (datasets, answers) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p); const need = (/** @type {string} */ name) => D.require(name);
     const { given, one, other } = answers;
     const COLUMNS = ['check', 'title', 'severity', 'class', 'name', 'guid', 'id', 'found'];

@@ -8,6 +8,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const fixtures = D.require('tests/fixtures/ifc');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

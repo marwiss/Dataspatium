@@ -251,12 +251,16 @@
       // New to this session: never provided before. Others may need re-reading from the cache after a restart.
       const fresh = all.filter((n) => !provided.has(PREFIX + index.get(n).file));
       const assets = [];
-      for (const name of all) {
-        const entry = index.get(name);
-        const asset = PREFIX + entry.file;
-        if (!inMemory(asset)) { if (entry.asset) await provideVendored(entry, asset); else await provideSpec(wheelSpec(entry), asset, 'binary', options); }
-        assets.push(asset);
-      }
+      const provide = async (/** @type {any} */ opts) => {
+        for (const name of all) {
+          const entry = index.get(name);
+          const asset = PREFIX + entry.file;
+          if (!inMemory(asset)) { if (entry.asset) await provideVendored(entry, asset); else await provideSpec(wheelSpec(entry), asset, 'binary', opts); }
+          assets.push(asset);
+        }
+      };
+      const lacking = all.map((n) => index.get(n)).filter((e) => !e.asset && !inMemory(PREFIX + e.file));
+      if (lacking.length) await components.together(lacking.map(wheelSpec), options, provide); else await provide(options);
       return { packages: fresh, assets };
     }
 

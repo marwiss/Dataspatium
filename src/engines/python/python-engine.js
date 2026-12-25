@@ -293,8 +293,8 @@
           this.handlers.progress({ received: sum, total });
         };
         // Runtime and startup wheels: from the component cache, or downloaded after consent.
-        const runtime = await catalog.ensureRuntime({ onProgress, ask });
-        const startup = this.closed ? { assets: [] } : await catalog.ensurePackages(catalog.STARTUP, { onProgress, ask });
+        // One question for them all: it names the whole, so a yes that is not remembered holds for every one of the files.
+        const [runtime, startup] = await consent.during(async () => [await catalog.ensureRuntime({ onProgress, ask }), this.closed ? { assets: [] } : await catalog.ensurePackages(catalog.STARTUP, { onProgress, ask })]);
         const initial = runtime.concat(startup.assets);
         const namespace = this.closed ? 'pyodide-closed' : 'pyodide';
         D.workers.provider(namespace, this.closed ? { initial: async () => initial, request: async () => false } : {

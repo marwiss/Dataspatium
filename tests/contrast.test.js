@@ -8,6 +8,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const load = () => D.ensure(['model'], () => D.require('viz/contrast'));
   const line = (colour, y) => [0, 'LINE', 8, 'A', 62, colour, 10, 0, 20, y, 11, 10, 21, y];
   const DXF = [0, 'SECTION', 2, 'ENTITIES', line(5, 0), line(2, 2), line(7, 4), line(1, 6), 0, 'ENDSEC', 0, 'EOF'].flat(Infinity).join('\r\n') + '\r\n';

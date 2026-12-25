@@ -1,10 +1,10 @@
-# De nio lägena
+# De tio lägena
 
-Dataspatium är uppdelat i nio lägen som följer arbetets gång, i samma anda som statistikproduktionens
-samla in, bearbeta, analysera och sprida: Inhämta, Hantera, Söka, Bearbeta, Kontrollera, Analysera, Visualisera,
+Dataspatium är uppdelat i tio lägen som följer arbetets gång, i samma anda som statistikproduktionens
+samla in, bearbeta, analysera och sprida: Inhämta, Hantera, Söka, Rita, Bearbeta, Kontrollera, Analysera, Visualisera,
 Exportera, Dela. Alla lägen har samma skelett: lägesväxlaren högst upp, objektpanelen till vänster (med lägets egen rubrik i panelhuvudet: Källor i Inhämta, Datamängder i de övriga), arbetsytan i mitten,
 inspektören till höger och statusraden längst ned, med loggen infälld ovanför den. Panelerna byter aldrig plats.
-Alt+1 till Alt+9 växlar läge. En tom arbetsyta öppnas i Inhämta, en arbetsyta med datamängder i Hantera.
+Alt+1 till Alt+9 och Alt+0 växlar läge, i lägenas ordning. En tom arbetsyta öppnas i Inhämta, en arbetsyta med datamängder i Hantera.
 Knapparna uppe till höger öppnar kommandopaletten, byter språk, byter tema (ljust, mörkt, följ systemet) och
 öppnar hjälpen.
 
@@ -282,6 +282,12 @@ en fråga över en eller flera datamängder (kolumner, beräkningar, villkor, so
 skapas; den kan öppnas i Analysera, sparas som lista eller bli en datamängd. Fliken *Listor* samlar sparade
 sökningar och frågor per datamängd och kör dem igen på dagens data; listor avgränsar också tabellen i Bearbeta och
 raderna i diagram. Se [soka.md](soka.md).
+
+## Rita
+
+Här ändrar du formen i en byggnadsmodell, en ritning, en plan eller ett kartlager. Utan vald datamängd frågar läget vad du vill rita.
+I en modell samlas ändringarna som steg i *Ändringar*, där du förhandsvisar och godkänner dem; först då skrivs en ny version. Se
+[CAD och BIM](cad-bim.md), [planer](planer.md) och [kartor](kartor.md). Tabellens innehåll ändras i Bearbeta.
 
 ## Bearbeta
 
