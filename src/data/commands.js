@@ -429,13 +429,6 @@
         },
       });
       define({
-        name: 'check_xplan',
-        async run(a) {
-          const d = await dataset(a.dataset); const xplanOps = D.require('data/xplan-ops'); if (!xplanOps.holds(d)) throw new Error(t('xplan.err.nofile'));
-          const file = await xplanOps.fileOf(d.id); const got = await D.ensure(['xplan'], () => D.require('data/xplan-check')).then((c) => c.check(file.text)); return { version: got.version, findings: got.findings, more: got.more, cover: got.cover, tried: got.tried, not_tried: got.untried, unknown: got.unknown, changes: await xplanOps.changes(d.id) };
-        },
-      });
-      define({
         name: 'undo',
         async run(a) {
           const d = await dataset(a.dataset);

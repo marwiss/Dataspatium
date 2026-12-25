@@ -72,7 +72,7 @@
     async function checkOf(ds, name, args, limit, ctx) {
       const e = find(name, 'check'); const got = await made(e, ds, args, ctx); const checks = got.checks || []; const out = common(e, ds, got, limit);
       const found = checks.some((/** @type {any} */ c) => c.status === 'fail' || c.status === 'warn' || c.status === 'info'); const tried = found || checks.some((/** @type {any} */ c) => c.status === 'pass');
-      return Object.assign({ status: found ? 'findings' : !tried ? 'untried' : out.untried.length ? 'partly' : 'none' }, out, { checks });
+      return Object.assign({ status: found ? 'findings' : !tried ? 'untried' : out.untried.length ? 'partly' : 'none' }, out, { checks }, got.details ? { details: got.details } : {});
     }
     /** @param {any} ds @param {string} name @param {any} args @param {number|null|undefined} limit @param {any} ctx */
     async function analysisOf(ds, name, args, limit, ctx) {
