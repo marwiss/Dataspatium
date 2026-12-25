@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <b>Suomi</b> · <a href="../is/README.md">Íslenska</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../de/README.md">Deutsch</a>
+  <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <b>Suomi</b> · <a href="../../README.md">Svenska</a>
 </p>
 
 **Avaa taulukko, kaava tai IFC-malli tavallisessa selaimessasi. Piirrä, tarkista, analysoi ja jaa.** Kaikki tapahtuu omalla
 tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
-![Yhdistetty rakennusmalli 3D:nä: talo, tie, silta ja maasto kymmenessä toisiinsa linkitetyssä IFC-tiedostossa](../images/readme-en-modell.png)
+![Yhdistetty rakennusmalli 3D:nä: talo, tie, silta ja maasto kymmenessä toisiinsa linkitetyssä IFC-tiedostossa](../images/readme-sv-modell.png)
 
 ## Mitä voit tehdä
 
@@ -39,7 +39,7 @@ tietokoneellasi, ja sovellus kysyy ennen kuin se käyttää internetiä.
 
 | Asemakaava | Kartta |
 |---|---|
-| ![Asemakaava, jossa on asuntoja, koulu, katu ja puisto](../images/readme-en-plan.png) | ![Väkiluku lääneittäin karttana](../images/readme-en-karta.png) |
+| ![Asemakaava, jossa on asuntoja, koulu, katu ja puisto](../images/readme-sv-plan.png) | ![Väkiluku lääneittäin karttana](../images/readme-sv-karta.png) |
 
 ## Aloita
 

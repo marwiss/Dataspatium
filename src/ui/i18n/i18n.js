@@ -16,14 +16,15 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/i18n', [], () => {
+    /** In the alphabetical order of their own names, as in the READMEs; every list of languages shows them so. */
     const LANGUAGES = [
-      { code: 'sv', label: 'Svenska', locale: 'sv-SE' },
       { code: 'da', label: 'Dansk', locale: 'da-DK' },
+      { code: 'en', label: 'English', locale: 'en-GB' },
+      { code: 'is', label: 'Íslenska', locale: 'is-IS' },
       { code: 'nb', label: 'Norsk (bokmål)', locale: 'nb-NO' },
       { code: 'nn', label: 'Norsk (nynorsk)', locale: 'nn-NO' },
       { code: 'fi', label: 'Suomi', locale: 'fi-FI' },
-      { code: 'is', label: 'Íslenska', locale: 'is-IS' },
-      { code: 'en', label: 'English', locale: 'en-GB' },
+      { code: 'sv', label: 'Svenska', locale: 'sv-SE' },
     ];
     const isCode = (code) => LANGUAGES.some((l) => l.code === code);
     /**

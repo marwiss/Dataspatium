@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../is/README.md">Íslenska</a> · <b>Føroyskt</b> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../de/README.md">Deutsch</a>
+  <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <b>Føroyskt</b> · <a href="../is/README.md">Íslenska</a> · <a href="../kl/README.md">Kalaallisut</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
 </p>
 
 > **Uppskot.** Henda týðingin er gjørd við teldu, og eingin føroyingur hevur lisið hana ígjøgnum enn. [Rættingar](https://github.com/marwiss/Dataspatium/issues) eru vælkomnar.
@@ -29,7 +29,7 @@
 **Lat eina talvu, eina ætlan ella eitt IFC-modell upp í vanliga kaganum hjá tær. Tekna, kanna, greina og deil.** Alt fer fram á tíni
 egnu teldu, og appin spyr, áðrenn hon brúkar internetið.
 
-![Eitt samansett bygningsmodell í 3D: húsið, vegurin, brúgvin og lendið í tíggju samanbundnum IFC-fílum](../images/readme-en-modell.png)
+![Eitt samansett bygningsmodell í 3D: húsið, vegurin, brúgvin og lendið í tíggju samanbundnum IFC-fílum](../images/readme-sv-modell.png)
 
 ## Hvat tú kanst gera
 
@@ -42,7 +42,7 @@ egnu teldu, og appin spyr, áðrenn hon brúkar internetið.
 
 | Svensk detaljplan | Kort |
 |---|---|
-| ![Ein detaljplan við bústøðum, skúla, gøtu og parki](../images/readme-en-plan.png) | ![Fólkatal í hvørjum län sum kort](../images/readme-en-karta.png) |
+| ![Ein detaljplan við bústøðum, skúla, gøtu og parki](../images/readme-sv-plan.png) | ![Fólkatal í hvørjum län sum kort](../images/readme-sv-karta.png) |
 
 ## Kom í gongd
 

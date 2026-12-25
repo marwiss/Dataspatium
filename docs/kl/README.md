@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../is/README.md">Íslenska</a> · <a href="../fo/README.md">Føroyskt</a> · <b>Kalaallisut</b> · <a href="../de/README.md">Deutsch</a>
+  <a href="../da/README.md">Dansk</a> · <a href="../de/README.md">Deutsch</a> · <a href="../en/README.md">English</a> · <a href="../fo/README.md">Føroyskt</a> · <a href="../is/README.md">Íslenska</a> · <b>Kalaallisut</b> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <a href="../../README.md">Svenska</a>
 </p>
 
 > **Missingersuut.** Una nutserneq qarasaasiamik suliaavoq, kalaallisullu oqaasilimmit suli misissorneqarnikuunngilaq.
@@ -31,7 +31,7 @@
 **Tabeli, pilersaarut imaluunniit IFC-model browserinni ammaruk. Titartaagit, misissuigit, avitseqatigiigillu.** Suut tamarmik
 qarasaasianni nammineq pisarput, appillu internetti atortinnagu aperisarpoq.
 
-![Illup ilusiliaa 3D-mi: illu, aqqusineq, ikaartarfik nunalu IFC-filini qulini](../images/readme-en-modell.png)
+![Illup ilusiliaa 3D-mi: illu, aqqusineq, ikaartarfik nunalu IFC-filini qulini](../images/readme-sv-modell.png)
 
 ## Suut sapinngilatit
 
@@ -44,7 +44,7 @@ qarasaasianni nammineq pisarput, appillu internetti atortinnagu aperisarpoq.
 
 | Detaljplan (Sverige) | Nunap assinga |
 |---|---|
-| ![Detaljplan: inissiat, atuarfik, aqqusineq parkilu](../images/readme-en-plan.png) | ![Innuttaasut amerlassusaat nunap assingani](../images/readme-en-karta.png) |
+| ![Detaljplan: inissiat, atuarfik, aqqusineq parkilu](../images/readme-sv-plan.png) | ![Innuttaasut amerlassusaat nunap assingani](../images/readme-sv-karta.png) |
 
 ## Aallartigit
 

@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <b>Svenska</b> · <a href="docs/en/README.md">English</a> · <a href="docs/da/README.md">Dansk</a> · <a href="docs/nb/README.md">Norsk bokmål</a> · <a href="docs/nn/README.md">Norsk nynorsk</a> · <a href="docs/fi/README.md">Suomi</a> · <a href="docs/is/README.md">Íslenska</a> · <a href="docs/fo/README.md">Føroyskt</a> · <a href="docs/kl/README.md">Kalaallisut</a> · <a href="docs/de/README.md">Deutsch</a>
+  <a href="docs/da/README.md">Dansk</a> · <a href="docs/de/README.md">Deutsch</a> · <a href="docs/en/README.md">English</a> · <a href="docs/fo/README.md">Føroyskt</a> · <a href="docs/is/README.md">Íslenska</a> · <a href="docs/kl/README.md">Kalaallisut</a> · <a href="docs/nb/README.md">Norsk bokmål</a> · <a href="docs/nn/README.md">Norsk nynorsk</a> · <a href="docs/fi/README.md">Suomi</a> · <b>Svenska</b>
 </p>
 
 **Öppna en tabell, en detaljplan eller en IFC-modell i din vanliga webbläsare. Rita, kontrollera, analysera och dela.** Allt händer på
