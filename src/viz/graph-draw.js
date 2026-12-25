@@ -290,7 +290,7 @@
           if (!h.cy) return;
           // The extension lays out again a moment after a collapse or an expand (setTimeout 0): by then the view may be gone, and a
           // layout on a destroyed core throws from inside cytoscape (seen in Firefox when the person leaves the graph at once).
-          const rearrange = () => { if (h.destroyed || !h.cy || h.cy.destroyed()) return; h.cy.layout(layoutOptions(def.layout)).run(); };
+          const rearrange = () => { if (h.destroyed || !h.cy || h.cy.destroyed()) return; h.cy.layout(layoutOptions(def.layout)).run(); fitWhole(h.cy); };
           h.ec = h.cy.expandCollapse({ layoutBy: rearrange, fisheye: false, animate: false, undoable: false, cueEnabled: false, groupEdgesOfSameTypeOnCollapse: true, allowNestedEdgeCollapse: false, zIndex: 999 });
           const folds = labels.length > 1 || g.nodes.length > 60;
           if (folds || !keepPlaces()) h.cy.layout(layoutOptions(def.layout)).run();
