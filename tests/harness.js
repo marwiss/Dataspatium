@@ -304,6 +304,8 @@
         // The tests of a file may share a dialog; the next file begins without one.
         const next = chosen.tests[chosen.tests.indexOf(t) + 1];
         if (still.length && (!next || next.file !== t.file)) for (const x of still.reverse()) { try { x.el.close(); } catch { /* gone already */ } }
+        // Nor with the messages of the one before: they take the room where its own would stand, and a reminder gives way to them.
+        if (!next || next.file !== t.file) for (const x of document.querySelectorAll('.dm-toasts > .dm-toast')) x.remove();
         if (canvases) canvases.look(t.file + ': ' + t.name);
         // It would show in the lists of the tests after it, in this language and with its name.
         if (!next || next.file !== t.file) { const now = await there(); const stays = now.filter((x) => !known.has(x.k + x.id)); known = new Set(now.map((x) => x.k + x.id)); if (stays.length) report(`LEFT BEHIND | ${t.file} :: ${stays.map((x) => `${x.k} "${x.name}"`).join(', ')}`); }
