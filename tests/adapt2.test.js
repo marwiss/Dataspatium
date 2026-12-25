@@ -99,6 +99,7 @@
     assert.equal((await facets.detect(album.id))[0].params.n, 2, 'two of three');
     const noPlaces = track(await importer.runFiles([await photo('x.jpg')], { format: 'images' }, 'Utan platser'));
     assert.equal(await facets.has(noPlaces.id, 'spatial'), false);
+    let asked = 0;
     await withApp(async (shell, root) => {
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === album.id), 3000, 'dataset');
       shell.store.set({ selectedId: album.id });
@@ -109,7 +110,10 @@
       assert.ok(Math.abs(canvas.getBoundingClientRect().width - /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width) < 1, 'as wide on screen as its map');
       // The one there now: the map may have been made anew since the first was seen.
       const canvases = () => /** @type {HTMLCanvasElement[]} */ (Array.from(root.querySelectorAll('.dm-map-view.dm-ol .dm-ol-features canvas')));
-      await waitFor(() => canvases().some((c) => c.width && painted(c)), 15000, 'painted places').catch((err) => { const m = root.querySelector('.dm-map-view.dm-ol')._dmMap; throw new Error(`${err.message}: ${JSON.stringify({ first: canvas.isConnected, now: canvases().map((c) => [c.width, c.height]), size: m && m.getSize(), centre: m && m.getView().getCenter(), resolution: m && m.getView().getResolution(), rendered: m && m.isRendered(), layers: m && m.getLayers().getArray().map((l) => [l.getClassName(), l.getSource && l.getSource() && l.getSource().getFeatures ? l.getSource().getFeatures().length : -1]) })}`); });
+      // Safari on GitHub's Mac can lose what a canvas in memory held (tests/setup.js), and then no new frame comes by itself: one is asked for, and told of.
+      const drawn = () => canvases().some((c) => c.width && painted(c)); let again = 0; for (const until = performance.now() + 5000; !drawn() && performance.now() < until;) await wait(30);
+      await waitFor(() => { if (drawn()) return true; again++; root.querySelector('.dm-map-view.dm-ol')._dmMap.renderSync(); return drawn(); }, 10000, 'painted places').catch((err) => { const m = root.querySelector('.dm-map-view.dm-ol')._dmMap; throw new Error(`${err.message}: ${JSON.stringify({ first: canvas.isConnected, now: canvases().map((c) => [c.width, c.height]), size: m && m.getSize(), centre: m && m.getView().getCenter(), resolution: m && m.getView().getResolution(), rendered: m && m.isRendered(), layers: m && m.getLayers().getArray().map((l) => [l.getClassName(), l.getSource && l.getSource() && l.getSource().getFeatures ? l.getSource().getFeatures().length : -1]) })}`); });
+      asked = again;
       const back = await waitFor(() => viewTab(t('bearbeta.tab.images')), 2000, 'the way back, a tab');
       back.click();
       await waitFor(() => root.querySelector('.dm-center .dm-photos-item') && viewTab(t('bearbeta.tab.map')), 3000, 'the gallery again');
@@ -134,7 +138,7 @@
     const leaflet = D.require('viz/leaflet');
     const layer = leaflet.layerFor(await datasets.columns(album.id), album, 0);
     assert.equal(layer.lon, 'lon');
-    return 'ok';
+    return asked ? `painted when ${asked} more frames were asked for` : 'ok';
   }, 45000);
 
   test('media: a table that names pictures finds them, and shows them for a row', async (assert) => {

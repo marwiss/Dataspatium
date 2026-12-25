@@ -218,7 +218,7 @@ automatically. Your new instances get ids above the highest id the model has eve
 comments on them come along. When your model was written anew with new ids, for example exported again from a modelling program,
 its records are first paired with the base version, as the server does. When it merges, the merged file becomes the model here,
 as a step you can undo, and the proposal is made
-against the latest version and goes through the review as usual. When it conflicts, Dela shows the conflicts before anything is sent,
+against the latest version and goes through the review as usual. When it conflicts, Share shows the conflicts before anything is sent,
 in the same form as the server's: the key (GlobalId and the attribute's name in the schema, such as `ObjectType`, otherwise the STEP
 id; in the header the record and the attribute, such as `FILE_DESCRIPTION.description`), the base's, your and the latest version's
 value and what each side did, with who deleted an instance that something still refers to. The whole file conflicts when one side has
@@ -227,7 +227,7 @@ is then unchanged: fetch the latest version with *Check for a new version*, redo
 version cannot be fetched or merged, the proposal is made against the base version as before, and the server decides as always when
 the proposal is approved.
 
-Dela also says how the files were read when it is worth a word: another encoding than ASCII or UTF-8, a guessed or mixed encoding,
+Share also says how the files were read when it is worth a word: another encoding than ASCII or UTF-8, a guessed or mixed encoding,
 and bytes that could not be read. When bytes would be lost, so that they become replacement characters in the merged file, the app
 asks before the model changes or anything is sent, and says how many bytes and in which file. *Send anyway* goes on; *Choose encoding*
 stops with the model unchanged. When the model did not become the merged one (conflicts, or you stopped) and a file's encoding was a
@@ -254,7 +254,7 @@ owner-history conflicts the merge settled in favour of the latest version.
 
 When a new version collides with what came between since the base version, and the server merges with ifcmerge, the panel lists the
 collisions. From Dataregium's phase 5.5 the server keeps your upload for a while on a conflict branch, and the panel says until when.
-*Compare in 3D* has the server compare the conflict branch with the latest version and opens *Compare versions* in Bearbeta, where
+*Compare in 3D* has the server compare the conflict branch with the latest version and opens *Compare versions* in Process, where
 the differences are coloured in the model. When the time has passed, or the server has already taken the branch away, the panel says
 so; fetch the latest version then and redo your changes there.
 

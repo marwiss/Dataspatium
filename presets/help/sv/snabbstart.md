@@ -110,7 +110,7 @@ läser inte filen.
 2. Under *Adress* skriver du `http://127.0.0.1:8000`. **Lämna *Klient-id* och
    hemligheten tomma**: appen registrerar sig själv, även om texten i formuläret talar
    om ett klient-id från administratören. Tryck *Lägg till källa*.
-3. Appen frågar *Tillåta internetåtkomst?* upp till tre gånger, en gång per ändamål.
+3. Appen frågar *Tillåta anslutning till den egna datorn?* upp till tre gånger, en gång per ändamål.
    Här gäller det bara din egen server: tryck *Tillåt* varje gång.
 4. Källan öppnas och listas under *Tillagda källor*. Raden "Servern: Dataregium
    OpenCDE server <version>. Tillägg: …" kommer från serverns kapabilitetsdokument
@@ -188,11 +188,11 @@ Varje rad citerar skärmen som den ser ut med de svenska namnen.
 | En fillista i stället för appen | Webbservern kör i den yttre mappen | Stoppa den med Ctrl+C och starta den i mappen där `index.html` ligger |
 | En gammal version av appen, eller något helt annat | Något annat svarar på port 8080; på Windows kan en andra webbserver starta på samma port utan fel | Använd en annan port, `python -m http.server 8090 --bind 127.0.0.1`, och öppna `http://127.0.0.1:8090/` |
 | *Appen kan registrera sig själv hos servern bara när den körs från en webbserver …* | Appen öppnades från mappen | Öppna `http://127.0.0.1:8080/` |
-| *Kunde inte nå 127.0.0.1:8000 …* | Dataregium kör inte, eller adressen är felskriven | <http://127.0.0.1:8000/readyz> måste svara. Adressen är `http://127.0.0.1:8000` utan något efter |
+| *Kunde inte nå …* | Dataregium kör inte, eller adressen är felskriven | <http://127.0.0.1:8000/readyz> måste svara. Adressen är `http://127.0.0.1:8000` utan något efter |
 | *Servern tillåter inte att appen registrerar sig själv …* | `OPENCDE_DYNAMIC_CLIENT_REGISTRATION` är inte `true` | Ändra `.env`, kör `up`-kommandot igen och tryck *Lägg till källa* igen |
 | *Registreringen misslyckades:* … `Redirect URIs to http://localhost are not allowed here` | Appen öppnades på `localhost`, som servern inte godtar som väg tillbaka | Öppna `http://127.0.0.1:8080/` och lägg till källan där |
 | *Registreringen misslyckades:* … `rate_limited` | Fler än 60 registreringar inom en timme; varje *Lägg till källa* med tomt *Klient-id* är en | `docker compose restart api` nollställer räknaren |
-| *Internetåtkomst för … är inte tillåten.* | *Neka* trycktes | Tillåt det under *Hantera*, *Arbetsyta*, *Internetåtkomst*, och försök igen |
+| *Appen har inte fått lov att nå internet. …* | *Neka* trycktes | Tillåt det under *Hantera*, *Arbetsyta*, *Internetåtkomst*, och försök igen |
 | *Webbläsaren stoppade inloggningsfönstret …* | Webbläsarens popup-blockering, till exempel i Firefox | Tryck *Öppna inloggningen igen* och logga in i fliken som öppnas: appen fortsätter av sig själv när du är inloggad. Vill du slippa steget, tillåt popup-fönster för appens adress |
 | I popup-fönstret: *Kan inte fortsätta* och *Okänd klient.* | Servern har glömt appens registrering, oftast efter `down -v` | Stäng fönstret och ladda om appen, eftersom *Logga in* annars snurrar i fem minuter. Ta bort källan med krysset bredvid den under *Tillagda källor* och lägg till den igen |
 | I popup-fönstret: *Kan inte fortsätta* och *Redirect-URI:n är inte registrerad för den här klienten.* | *Klient-id* fylldes i, till exempel från utskriften av `opencde seed` | Stäng fönstret och ladda om appen. Ta bort källan med krysset bredvid den under *Tillagda källor* och lägg till den igen med tomt *Klient-id* |

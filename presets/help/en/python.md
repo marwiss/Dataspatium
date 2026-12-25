@@ -73,7 +73,7 @@ takes its AI tool's arguments by name, for example `cs.create_wall(storey="Plan 
 
 - An operation that creates something (wall, slab, roof, opening, element, type) returns its ref, `new-1`, `new-2` and so on, by
   which later steps name it. `create_spaces` returns a ref per room.
-- `cs.preview()` hands the steps to the app. The console shows *Preview in Process*, which opens the model and puts the steps in its
+- `cs.preview()` hands the steps to the app. The console shows *Preview in Draw*, which opens the model and puts the steps in its
   change set in the panel *Changes*, without the AI. There they are checked like the AI's steps, previewed in 3D and approved as a recipe step with undo.
 - The steps are taken whole or not at all. If one step is not accepted, none of them is put in, and the message says which step and
   why. Correct the code and run it again.
@@ -117,7 +117,7 @@ Digests: the runtime files are pinned to Pyodide 0.29.5 with SHA-256 in the app;
 Process has the action **Python step** (the Code group in the palette): a function `def step(df): ... return df` runs
 on the whole table with pandas, and what the function returns becomes the new table, with types from the result.
 The step is logged in the recipe with its code, can be undone, replayed on another dataset and travels with the
-exported recipe (as comments in the SQL and R code). The *Preview* button runs the function on the first 200 rows
+exported recipe (as comments in the SQL and R code). The button *Preview on the first 200 rows* runs the function
 and shows the result's columns and a few rows before you apply. Import what you need in the code; `pd` and `np` are
 already there. The matching **R step** takes a function `function(df) { ... }` (see [r-guide.md](r-guide.md)).
 

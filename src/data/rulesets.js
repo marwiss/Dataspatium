@@ -377,7 +377,7 @@
         // § 19 (4): garages, parking and annexes may take the area half over, at most to 0.8. § 22 (2): the longest building in offene Bauweise, metres.
         values: { over: 1.5, cap: 0.8, length: 50 } },
       // § 2 (5): when a storey counts. § 6 (4) and (5): the Abstandsfläche by the wall's height, `trade` in Gewerbe- and Industriegebiete, a roof over `steep` degrees by a third and over `wall` as the wall. § 6 (10): what may stand at the boundary.
-      hessen('permit', '§§ 2, 6', { storey: { over: 1.4, height: 2.3, share: 0.75 }, distance: { factor: 0.4, trade: 0.2, least: 2.5, piece: 16, steep: 45, wall: 70 }, small: { area: 100, height: 3 } }),
+      hessen('permit', '§§ 2, 6', { storey: { over: 1.4, height: 2.3, share: 0.75 }, distance: { factor: 0.4, trade: 0.2, least: 2.5, piece: 16, steep: 45, wall: 70, closed: 1.5, dormer: { back: 0.5, third: 0.2, whole: 0.5 } }, small: { area: 100, height: 3 } }),
       hessen('access', '§§ 40, 42, 50', { rules: true }, ['DIN 18040-1:2010-10', 'DIN 18040-2:2011-09']),
       hessen('safety', '§§ 37, 41', { rules: true }, ['DIN 18065:2020-08']),
       // § 38 (2): the way to a notwendiger Treppenraum or out; the act does not say how it is measured (`along`), so a longer way along the walls than the straight one is for a person.

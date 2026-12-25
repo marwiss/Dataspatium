@@ -74,8 +74,8 @@ parameters, and where possible a preview shows how many rows are affected and ex
 | | Flag matches | A yes/no column that shows whether the value matches |
 | | Count matches | A column with the number of matches in each value |
 | | Split with a pattern | Splits a column into several where the pattern matches; the last part gets the rest of the text |
-| New datasets | Group and aggregate | Sum, mean, minimum, maximum, count, distinct count or median per group, into a new dataset |
-| | Join datasets | Left or inner join with another dataset on a key |
+| New datasets | Summarise by group | Sum, mean, minimum, maximum, count, distinct count or median per group, into a new dataset |
+| | Join two lists | Left or inner join with another dataset on a key |
 | | Append datasets | Stacks rows from several datasets; columns are matched by name |
 | | Clean categories | Finds spelling variants of the same value (case, whitespace, accents) and merges them |
 
@@ -223,7 +223,7 @@ performed. The recipe file has the form
 The **Code** group in the palette has two actions that run a function on the whole table: **Python step**
 (`def step(df):` with pandas, see [python.md](python.md)) and **R step** (`function(df) { ... }`, see
 [r-guide.md](r-guide.md)). What the function returns becomes the new table, with types from the result; labels and
-units follow columns that keep their name. *Preview* runs the function on the first 200 rows and shows the columns
+units follow columns that keep their name. *Preview on the first 200 rows* runs the function and shows the columns
 and a few rows. The step is logged in the recipe with its code, can be undone and replayed on other datasets; in the
 SQL export the code is a comment, in the R export the R step runs as code and the Python step is a comment. Python
 is fetched the first time.
