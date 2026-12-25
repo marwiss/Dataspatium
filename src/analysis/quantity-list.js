@@ -39,7 +39,8 @@
      * The take-off (or the schedule) of a model with the settings, with `coverage`, what it covers.
      * @param {string} modelId @param {any} settings @param {string} [tool] @returns {Promise<any>}
      */
-    async function compute(modelId, settings, tool = TOOL) {
+    const compute = (modelId, settings, tool = TOOL) => datasets.whole(modelId, () => computeNow(modelId, settings, tool));
+    async function computeNow(modelId, settings, tool = TOOL) {
       if (tool === schedule.TOOL) {
         const got = await schedule.run(modelId, settings);
         return Object.assign(got, { coverage: await coverage.of(modelId, { ids: got.byId.keys(), calculated: got.calculated, without: got.without, provisions: got.provisions, tool, bare: got.bare, gross: got.gross }) });

@@ -425,7 +425,7 @@
       'src/data/dxf-geo.js',
       'src/data/model-surfaces.js',
       'src/data/model-size.js',
-      'src/data/model.js', 'src/data/model-drafts.js',
+      'src/data/whole-tables.js', 'src/data/model.js', 'src/data/model-drafts.js',
       'src/data/model-parties.js',
       'src/data/element-standing.js',
       'src/data/draw-status.js',

@@ -786,6 +786,18 @@
       const open = openHandles.get(id);
       return open ? `${open.revision || 0}|${open.meta.rowCount || 0}|${open.meta.columnCount || 0}|${open.replaced || 0}` : '';
     }
+    /**
+     * What `read` finds in a dataset when all its questions have met the same content: it asks again when the tables changed place meanwhile
+     * (data/whole-tables, an undo), whether it then had an answer or failed on the way. Nobody is held up, so a step may read what it writes.
+     * After a few times, in a dataset that never rests, the last answer is given. @template T @param {string} id @param {() => Promise<T>} read @returns {Promise<T>}
+     */
+    async function whole(id, read) {
+      const now = () => { const open = openHandles.get(id); return open ? open.engine : null; };
+      for (let left = 4; ; left--) {
+        await ensureOpen(id); const engine = now(); const was = engine ? engine.epoch : 0; const same = () => now() === engine && (!engine || engine.epoch === was);
+        try { const got = await read(); if (same() || !left) return got; } catch (err) { if (same() || !left) throw err; }
+      }
+    }
     function scheduleSave(id, delay = SAVE_DELAY) {
       const open = openHandles.get(id); aidsOnly.delete(id);
       if (open) open.revision = (open.revision || 0) + 1;
@@ -959,7 +971,7 @@
       const handle = await ensureOpen(id);
       const versions = await lookVersions(id, true);
       const n = versions.length ? Math.max(...versions.map((v) => v.n)) + 1 : 1;
-      const bytes = await handle.engine.export();
+      const bytes = await exported(handle);
       const version = /** @type {any} */ ({ n, label: label || `Version ${n}`, ts: new Date().toISOString(), byteSize: bytes.byteLength, rowCount: handle.meta.rowCount, columnCount: handle.columns.length, facts: versionFacts(handle.meta) });
       // Which version on the server the content builds on, so that a version brought back is not taken for a later one (P-166).
       const cde = handle.meta.source && handle.meta.source.cde;
@@ -1290,7 +1302,7 @@
     const storedBytes = (record) => (record.byteSize || 0) + (record.versions || []).reduce((n, v) => n + (v.byteSize || 0), 0);
 
     /** @returns {Promise<ArrayBuffer>} the SQLite file */
-    async function exportBytes(id) { const handle = await ensureOpen(id); return handle.engine.export(); }
+    async function exportBytes(id) { return exported(await ensureOpen(id)); }
 
     /**
      * The file of a dataset with columns pseudonymised or dropped in the copy only (the review before sharing);
@@ -1531,7 +1543,7 @@
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
-      shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
+      shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
       widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });

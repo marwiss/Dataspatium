@@ -458,7 +458,8 @@
      * @param {Record<string, any>} [options]
      * @returns {Promise<{blob: Blob, filename: string}>}
      */
-    async function exportDataset(id, format, options = {}) {
+    const exportDataset = (id, format, options = {}) => datasets.whole(id, () => exportNow(id, format, options));
+    async function exportNow(id, format, options = {}) {
       const meta = await datasets.get(id);
       const fmt = FORMATS.find((f) => f.id === format) || /** @type {any} */ (FORMATS.find((f) => f.id === 'csv'));
       const filename = options.filename || files.safeName(nameOf(fmt, meta ? meta.name : 'dataspatium'), fmt.ext);

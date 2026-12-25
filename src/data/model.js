@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size', 'data/model-whole'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes, modelWhole) => {
+  D.define('data/model', ['data/datasets', 'data/dataset-files', 'data/ifc-step', 'data/dxf', 'platform/text', 'data/dxf-place', 'data/ifc-names', 'data/model-size', 'data/model-whole', 'data/whole-tables'], (datasets, files, step, dxf, markup, dxfPlace, ifcNames, sizes, modelWhole, wholeTables) => {
     const IFC_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'guid', type: 'text' }, { name: 'typ', type: 'text' }, { name: 'kategori', type: 'text' }, { name: 'namn', type: 'text' }, { name: 'beskrivning', type: 'text' }, { name: 'objekttyp', type: 'text' }, { name: 'tagg', type: 'text' }, { name: 'vaning', type: 'text' }, { name: 'typnamn', type: 'text' }, { name: 'material', type: 'text' }, { name: 'klassificering', type: 'text' }, { name: 'egenskaper', type: 'text' }, { name: 'mangder', type: 'text' }];
     const DXF_COLUMNS = [{ name: 'id', type: 'integer' }, { name: 'typ', type: 'text' }, { name: 'lager', type: 'text' }, { name: 'farg', type: 'text' }, { name: 'langd', type: 'number' }, { name: 'area', type: 'number' }, { name: 'text', type: 'text' }, { name: 'x', type: 'number' }, { name: 'y', type: 'number' }];
     /** The column a drawing with layouts has after the others: the layout an object lies on, empty for the model. */
@@ -121,7 +121,7 @@
     /**
      * A changed IFC file becomes the dataset's content, inside an operation's savepoint (data/ifc-ops): the element, property,
      * quantity and entity tables are rebuilt from it, the original in `_files` is replaced and the facts in `_meta.model`
-     * renewed. The element ids follow the file, so a selection in memory is dropped by the content change as usual. The facts'
+     * renewed, all in one moment (data/whole-tables), so that who reads the model meanwhile gets the old or the new. The element ids follow the file, so a selection in memory is dropped by the content change as usual. The facts'
      * `maxId` stays the highest STEP id any version of the model in the dataset has had, which the wheel gives no new entity and
      * writes into the file as a guard when the file's own is lower (python/dataspatium.py `_ifc_hold_ids`): an id deleted in one
      * version never comes back in the next (ifcmerge merges on ids).
@@ -133,27 +133,20 @@
       const e = ctx.engine;
       let before = 0; let converted = null;
       try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
-      for (const table of ['data', '_properties', '_quantities', '_entities']) await e.run(`delete from ${table}`);
-      const names = IFC_COLUMNS.map((c) => c.name);
+      const next = await wholeTables.staged(e, { data: IFC_COLUMNS.map((c) => c.name), _properties: PROPERTY_FIELDS, _quantities: QUANTITY_FIELDS, _entities: ENTITY_FIELDS });
       const summary = await step.tables(bytes, {
-        onRows: async (table, rows) => {
-          if (table === 'elements') await e.insertRows('data', names, rows);
-          else if (table === 'properties') await e.insertRows('_properties', PROPERTY_FIELDS, rows);
-          else if (table === 'quantities') await e.insertRows('_quantities', QUANTITY_FIELDS, rows);
-          else await e.insertRows('_entities', ENTITY_FIELDS, rows);
-        },
+        onRows: (table, rows) => next.insert(table === 'elements' ? 'data' : table === 'properties' || table === 'quantities' ? '_' + table : '_entities', rows),
       });
       if (!summary.rows && !hasOther(summary)) throw new Error(D.t('model.err.noelements'));
       // What did not come whole is refused, and the step that asked takes the old model back.
       await modelWhole.checkTables(e, summary);
       await files.ensureTable(e);
-      // In one call to the engine: who reads the file meanwhile gets the old one or the new one, never none.
-      await e.execMany([`delete from ${files.TABLE} where kind = 'original'`,
-        { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] }]);
       summary.file = fileName;
       summary.maxId = Math.max(Number(summary.maxId) || 0, before);
       if (converted) summary.converted = converted;
-      await e.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(summary)]);
+      await next.swap([`delete from ${files.TABLE} where kind = 'original'`,
+        { sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params: [fileName, 'original', 'application/x-step', bytes.byteLength, bytes] },
+        { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(summary)] }]);
       if (ctx.datasetId) {
         files.clearUrls(ctx.datasetId);
         // The open handle's record is what gets saved and listed: keep its facts current too.

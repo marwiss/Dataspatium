@@ -904,7 +904,8 @@
      * @param {string} id @param {{onProgress?: (share: number) => void, wholeProducts?: boolean, all?: boolean, from?: {engine: any, bytes: Uint8Array|null}|null}} [options]
      * @returns {Promise<{elements: any[], posts: any[], containers: number, hasFile: boolean, materialProps: any[][]}>}
      */
-    async function gather(id, options = {}) {
+    const gather = (id, options = {}) => (options.from ? gatherNow(id, options) : datasets.whole(id, () => gatherNow(id, options)));
+    async function gatherNow(id, options = {}) {
       const engine = options.from ? options.from.engine : (await datasets.ensureOpen(id)).engine;
       const all = await execOn(engine, "select id, guid, typ, namn, vaning, typnamn from data where kategori = 'byggdel' order by id");
       // A proposal of a hole is nothing built, whichever class the schema has for it (P-2379).

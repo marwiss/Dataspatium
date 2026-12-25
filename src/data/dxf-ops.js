@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/dxf-ops', ['data/operations', 'data/datasets', 'data/dataset-files', 'data/model', 'data/dxf', 'data/comments'], (ops, datasets, files, model, dxf, comments) => {
+  D.define('data/dxf-ops', ['data/operations', 'data/datasets', 'data/dataset-files', 'data/model', 'data/dxf', 'data/comments', 'data/whole-tables'], (ops, datasets, files, model, dxf, comments, wholeTables) => {
     /** The writer of drawings, loaded with the first change (the group 'dxf'). */
     const writer = () => D.ensure(['dxf'], () => D.require('data/dxf-file'));
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -68,18 +68,17 @@
           if (from[i] && before.size && !was) return;
           rows.push(names.map((n, k) => { const at = own.indexOf(n); return at >= 0 ? row[at] : was ? was[k] : null; }));
         });
-        await e.run('delete from data');
-        for (let i = 0; i < rows.length; i += 5000) await e.insertRows('data', names, rows.slice(i, i + 5000));
+        const next = await wholeTables.staged(e, { data: names });
+        for (let i = 0; i < rows.length; i += 5000) await next.insert('data', rows.slice(i, i + 5000));
         const svg = new TextEncoder().encode(parsed.svg);
         await files.ensureTable(e);
-        await e.run(`delete from ${files.TABLE} where kind = 'original' or (kind = 'preview' and name = 'ritning.svg')`);
-        const fields = ['name', 'kind', 'type', 'size', 'bytes'];
-        await e.insertRows(files.TABLE, fields, [[job.name, 'original', 'image/vnd.dxf', out.bytes.byteLength, out.bytes]], 1);
-        await e.insertRows(files.TABLE, fields, [['ritning.svg', 'preview', 'image/svg+xml', svg.byteLength, svg]], 1);
         const handle = await datasets.ensureOpen(ctx.datasetId);
         const facts = Object.assign({}, handle.meta.model, parsed.summary, { file: job.name });
         for (const k of ['layouts', 'extra', 'cut', 'crs', 'textHeight']) if (!(k in parsed.summary)) delete facts[k];
-        await e.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(facts)]);
+        const file = (/** @type {any[]} */ params) => ({ sql: `insert into ${files.TABLE} (name, kind, type, size, bytes) values (?, ?, ?, ?, ?)`, params });
+        await next.swap([`delete from ${files.TABLE} where kind = 'original' or (kind = 'preview' and name = 'ritning.svg')`,
+          file([job.name, 'original', 'image/vnd.dxf', out.bytes.byteLength, out.bytes]), file(['ritning.svg', 'preview', 'image/svg+xml', svg.byteLength, svg]),
+          { sql: 'insert or replace into _meta (key, value) values (?, ?)', params: ['model', JSON.stringify(facts)] }]);
         handle.meta.model = facts;
         files.clearUrls(ctx.datasetId);
         const moved = from.map((id, i) => [id, i + 1]).filter((x) => x[0] && x[0] !== x[1]);
