@@ -237,6 +237,12 @@
       return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id, name: String(x.name || x.title || x.id) }))))).flat();
     }
 
+    /** Takes away what has come since `before` was read with `kept`, for a walk that cannot know all it makes; what was there stays. @param {Awaited<ReturnType<typeof kept>>} before */
+    async function takeAway(before) {
+      const had = new Set(before.map((x) => x.k + x.id));
+      for (const x of await kept()) if (!had.has(x.k + x.id)) await D.require('platform/storage/idb')[`delete${x.k}`](x.id);
+    }
+
     async function run(listEl, summaryEl, broken = []) {
       let pass = 0; let fail = 0; let notRun = 0; const without = new Set();
       // An error or a rejection that nobody handles is a fault even when the test passes (F18 a): each one is reported with the
@@ -332,6 +338,6 @@
       }
     }
 
-    return { test, leftOpen, kept, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
+    return { test, leftOpen, kept, takeAway, runPageScripts, said, loading, run, progress: () => at, assert, extensionFor, partition, pick };
   });
 })();
