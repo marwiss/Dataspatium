@@ -71,8 +71,8 @@
 .dm-m .dm-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dm-accent); font-size: var(--dm-text-sm); }
 .dm-m-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--dm-s-2); }
 .dm-m-photos:empty { display: none; }
-.dm-m-photo { position: relative; }
-.dm-m-photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--dm-radius-sm); }
+.dm-m-photo { position: relative; aspect-ratio: 1; background: var(--dm-surface-2); border-radius: var(--dm-radius-sm); }
+.dm-m-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--dm-radius-sm); }
 .dm-m-photo dm-button { position: absolute; top: 0; right: 0; }
 .dm-m-photo dm-button > button { min-width: 44px; min-height: 44px; }
 /* A photo's place on a storey's drawing (mobile/photo): the drawing takes the finger, so the page does not scroll under a drag. */

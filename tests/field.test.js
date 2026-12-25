@@ -432,6 +432,41 @@
     } finally { Date.now = now; field.destroy(); }
   });
 
+  test('field: what a person fills in is kept when the phone\'s memory is slow: Back twice, Back while a row is being kept, and a photo that comes late', async (assert) => {
+    const meta = await inventory('Långsamt minne'); const form = await collect.compile(meta.id, await collect.formFor(meta.id)); form.position = 'off'; form.rules = [];
+    const root = mount(); let app = null; const own = { setSetting: idb.setSetting, loadBlob: idb.loadBlob };
+    const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = new URL('../src/mobile/mobile.css', location.href).href;
+    await new Promise((resolve, reject) => { sheet.onload = resolve; sheet.onerror = reject; document.head.appendChild(sheet); });
+    const gate = () => { let open = /** @type {any} */ (null); const shut = new Promise((r) => { open = r; }); return { open, shut }; };
+    const top = () => { const el = Array.from(root.querySelectorAll('dm-button')).find((b) => b.getAttribute('label') === t('common.save')); return el.getBoundingClientRect().top - root.getBoundingClientRect().top; };
+    try {
+      app = await phone(root); await app.field.open(await deliver(app, form)); const draftKey = 'mobile.field.draft.' + form.id; const rowsKey = 'mobile.field.rows.' + form.id;
+      press(root, t('field.row.add')); await waitFor(() => input(root, 'plats'), 2000, 'the row form');
+      type(root, 'plats', 'Vindeln'); await app.field.addPhotos([await photo(300, 200)]);
+      // The draft is slow to be written: Back is pressed twice before it is, and the draft taken up again.
+      const slow = gate(); let held = 0;
+      idb.setSetting = async (key, value) => { if (key === draftKey && held < 2) { held++; await slow.shut; } return own.setSetting(key, value); };
+      app.back(); app.back(); slow.open(); await waitFor(() => app.state.screen === 'field', 3000, 'the form\'s page'); idb.setSetting = own.setSetting;
+      // The photo is slow to be read: Spara stands still when it comes.
+      const late = gate(); idb.loadBlob = async (...a) => { await late.shut; return own.loadBlob(...a); };
+      press(root, t('field.draft.resume')); await waitFor(() => input(root, 'plats'), 2000, 'the draft again'); await wait(50);
+      assert.equal(app.state.screen, 'fieldrow', 'and nothing takes the person away from it');
+      const before = top(); assert.ok(!root.querySelector('.dm-m-photo img'), 'no picture yet');
+      late.open(); await waitFor(() => root.querySelector('.dm-m-photo img'), 3000, 'the picture'); idb.loadBlob = own.loadBlob;
+      assert.ok(Math.abs(top() - before) < 1, `Spara moved from ${before} to ${top()} as the picture came`);
+      // The rules are slow to answer: Back meanwhile. What is written after that is in the row or in its draft, and nobody is thrown out of what is open.
+      const keep = gate(); const check = app.field.checkRules; let asked = false; app.field.checkRules = async () => { asked = true; await keep.shut; return []; };
+      press(root, t('common.save')); await waitFor(() => asked, 3000, 'the row on its way'); app.back(); await wait(80); const typed = app.state.screen === 'fieldrow'; if (typed) type(root, 'plats', 'Vindeln norra');
+      const early = app.state.screen === 'field'; if (early) press(root, t('field.draft.resume'));
+      await waitFor(() => input(root, 'plats'), 2000, 'the row'); if (early) { type(root, 'plats', 'Vindeln norra'); await wait(50); }
+      keep.open(); app.field.checkRules = check; await waitFor(async () => (await idb.getSetting(rowsKey, [])).length === 1, 3000, 'the row kept'); await wait(150);
+      const [row] = await idb.getSetting(rowsKey, []); const draft = await idb.getSetting(draftKey, null);
+      assert.ok(row.values.plats === 'Vindeln norra' || (draft && draft.raw.plats === 'Vindeln norra'), 'what was written while the row was being kept is lost: ' + JSON.stringify([row.values.plats, draft, app.state.screen]));
+      assert.ok(app.state.screen === 'field' && !draft && row.values.plats.startsWith('Vindeln') && row.photos.length === 1, 'the row whole, and no draft of it left');
+      return 'ok';
+    } finally { idb.setSetting = own.setSetting; idb.loadBlob = own.loadBlob; sheet.remove(); await cleanPhone(app, form); root.remove(); }
+  }, 30000);
+
   test('field: a draft and its photos survive the page being dropped when the camera opens', async (assert) => {
     const meta = await inventory('Utkast');
     const form = await collect.compile(meta.id, await collect.formFor(meta.id));
