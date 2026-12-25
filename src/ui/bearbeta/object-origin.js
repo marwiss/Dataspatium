@@ -28,7 +28,7 @@
       facing.options = Object.entries(SIDES).map(([value, label]) => ({ value, label }));
       const go = basic.button({ label: t('object.origin.move'), icon: 'move', size: 'sm', title: t('object.origin.move.tip'), 'data-origin-move': '', onClick: () => { if (move && to) move(to); } });
       const other = h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.origin.choose') }, where, facing); const el = h('div', { class: 'dm-stack-sm', 'data-object-origin': '' }, said);
-      const seen = basic.button({ label: t('object.origin.see'), icon: 'focus', size: 'sm', title: t('object.origin.see.tip'), 'data-origin-see': '', onClick: () => host.see() });
+      const seen = basic.button({ label: t('object.origin.see'), icon: 'maximize', size: 'sm', title: t('object.origin.see.tip'), 'data-origin-see': '', onClick: () => host.see() });
       const nothing = () => { to = null; other.remove(); go.remove(); };
       /**
        * Draws it anew. @param {{id: any, cls: string, box: {min: number[], max: number[]}|null, known: {overall?: number[]|null, axis?: number[]|null, up?: number[]|null}|null, move: ((to: {share: number[], xAxis: number[]|null, place: string}) => void)|null, waiting?: string, far?: boolean}} o
