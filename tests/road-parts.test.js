@@ -14,9 +14,10 @@
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 30)); }
   }
-  /** A road with a segment of 50 km/h that has the road's class, a carriageway in it, an intersection with nothing of its own, and a part without a kind. */
-  function road() {
-    const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc' });
+  const metresASecond = (/** @type {any} */ add) => [add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${add('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)')},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)')},-1)`)}),.LINEARVELOCITYUNIT.,$)`)];
+  /** A road with a segment of 50 km/h that has the road's class, a carriageway in it, an intersection with nothing of its own, and a part without a kind. @param {any} [units] the project's more units, metres a second unless said */
+  function road(units = metresASecond) {
+    const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc', units });
     const part = (/** @type {string} */ name, /** @type {string} */ kind) => m.add(`IFCROADPART('${m.G()}',$,'${name}',$,$,#${m.place()},$,$,.ELEMENT.,.LONGITUDINAL.,${kind ? `.${kind}.` : '$'})`);
     const whole = m.add(`IFCROAD('${m.G()}',$,'Storgatan',$,$,#${m.place()},$,$,.ELEMENT.,.NOTDEFINED.)`); m.aggregate(m.site, [whole]);
     const segment = part('Sträckan', 'ROADSEGMENT'); const crossing = part('Korsningen', 'INTERSECTION'); const lane = part('Körbanan', 'CARRIAGEWAY'); const odd = part('Delen', ''); m.aggregate(whole, [segment, crossing, odd]); m.aggregate(segment, [lane]);
@@ -56,7 +57,7 @@
         assert.equal(await f.make(), false, 'nothing changed'); const type = (/** @type {string} */ k, /** @type {string} */ v) => { const i = field(k); i.value = v; i.dispatchEvent(new Event('input')); }; type('DesignSpeed', '80'); type('LaneWidth', ''); assert.equal(await f.make(), true);
         assert.deepEqual([added, done], [[['set_properties', { ids: [x.segment], pset: road_.PSET, properties: [{ name: 'DesignSpeed', value: 22.2222222222 }] }], ['remove_properties', { ids: [x.segment], pset: road_.PSET, properties: ['LaneWidth'], confirm: true }]], 1], 'on the part and not on the road');
       } finally { f.destroy(); }
-      added.length = 0; const fresh = D.require('ui/bearbeta/structure-new').create({ choice: 'spatial-IfcRoadPart', row: { c: 'IfcRoad', id: x.whole, n: 'Storgatan', children: [] }, schema: 'IFC4X3_ADD2', marked: () => [], add, predefined: () => Promise.resolve(['ROADSEGMENT', 'SIDEWALK']) }); document.body.append(fresh.el);
+      added.length = 0; const fresh = D.require('ui/bearbeta/structure-new').create({ choice: 'spatial-IfcRoadPart', row: { c: 'IfcRoad', id: x.whole, n: 'Storgatan', children: [] }, schema: 'IFC4X3_ADD2', marked: () => [], source: src, add, predefined: () => Promise.resolve(['ROADSEGMENT', 'SIDEWALK']) }); document.body.append(fresh.el);
       try {
         const kind = await waitFor(() => fresh.el.querySelector('[data-structure-new-field="predefined"]'), 3000, 'the kinds'); const speed = () => fresh.el.querySelector('[data-structure-new-field="DesignSpeed"]'); const choose = (/** @type {any} */ el, /** @type {string} */ v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
         assert.ok(!speed(), 'no kind, no facts'); fresh.state.values.name = 'Etapp 2'; choose(kind, 'ROADSEGMENT'); const box = await waitFor(speed, 3000, 'the speed of a segment'); box.value = 'fort'; box.dispatchEvent(new Event('input')); assert.equal(await fresh.make(), false); assert.equal(added.length, 0, 'a wrong fact stops the part too');
@@ -86,6 +87,25 @@
     const ds = await read(new File([text], 'vag.ifc'), 'Väg i km/h');
     try { const got = await partsIn(ds.id); assert.ok(Math.abs(got.speedUnit - 1 / 3.6) < 1e-9, String(got.speedUnit)); assert.equal(D.require('data/road-parts').shownOf(got.parts.find((/** @type {any} */ p) => p.name === 'Sträckan')).DesignSpeed, '40'); } finally { await datasets.remove(ds.id); }
   }, 60000);
+
+  test('road parts: a file without a unit of speed has the number alone in the form, the table and the step, and a property\'s own unit goes before the project\'s (P-2609)', async (assert) => {
+    const datasets = D.require('data/datasets'); const made = /** @type {string[]} */ ([]); const road_ = await load('import', 'bearbeta', 'kontrollera', 'ai'); D.require('ui/components'); const speed = 'IFCLINEARVELOCITYMEASURE(13.8888889)';
+    const own = ['#9000=IFCSIUNIT(*,.LENGTHUNIT.,.KILO.,.METRE.);', '#9001=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);', '#9002=IFCMEASUREWITHUNIT(IFCTIMEMEASURE(3600.),#9001);', '#9003=IFCDIMENSIONALEXPONENTS(0,0,1,0,0,0,0);', "#9004=IFCCONVERSIONBASEDUNIT(#9003,.TIMEUNIT.,'hour',#9002);", '#9005=IFCDERIVEDUNITELEMENT(#9000,1);', '#9006=IFCDERIVEDUNITELEMENT(#9004,-1);', '#9007=IFCDERIVEDUNIT((#9005,#9006),.LINEARVELOCITYUNIT.,$);'];
+    try {
+      for (const [name, units, unit, text, step, field] of /** @type {any[]} */ ([['utan enhet', null, null, '40', '40', ''], ['egen enhet', metresASecond, 1 / 3.6, '40', '40 km/h', 'km/h'], ['egen enhet, projektet utan', null, 1 / 3.6, '40', '40 km/h', 'km/h']])) {
+        const x = road(units || (() => [])); let file = await x.file.text(); assert.ok(file.includes(speed + ',$)'), 'the property'); file = file.replace(speed + ',$)', `IFCLINEARVELOCITYMEASURE(40.),${unit ? '#9007' : '$'})`).replace(/ENDSEC;\s*END-ISO/, own.join('\n') + '\nENDSEC;\nEND-ISO');
+        const ds = await read(new File([file], 'vag.ifc'), name); made.push(ds.id); const got = await partsIn(ds.id); const part = got.parts.find((/** @type {any} */ p) => p.id === x.segment);
+        assert.ok(unit === null ? part.speedUnit === null && part.speed === null : Math.abs(part.speedUnit - unit) < 1e-9, `${name}: ${part.speedUnit}`); assert.equal(got.speedUnit, units ? 1 : null); assert.equal(road_.shownOf(part).DesignSpeed, text);
+        const src = await D.ensure(['road'], () => D.require('data/road-reading').sourceOf(ds.id)); const added = /** @type {any[]} */ ([]); const form = D.require('ui/bearbeta/road-part-form').create({ row: { c: 'IfcRoadPart', p: 'ROADSEGMENT', id: x.segment, n: 'Sträckan' }, source: src, add: (/** @type {string} */ tool, /** @type {any} */ args) => { added.push(args); return { ok: true }; } }); document.body.append(form.el); await form.ready;
+        try {
+          const box = form.el.querySelector('[data-op-field="DesignSpeed"]'); assert.equal(box.value, text); assert.equal(form.el.textContent.includes('km/h') || form.el.innerHTML.includes('km/h'), !!field, `${name}: ${form.el.textContent}`);
+          box.value = '60'; box.dispatchEvent(new Event('input')); assert.equal(await form.make(), true); assert.ok(Math.abs(added[0].properties[0].value - 60) < 1e-6, 'written in the unit it is in: ' + JSON.stringify(added));
+        } finally { form.destroy(); }
+        const op = { tool: 'set_properties', ids: [x.segment], pset: road_.PSET, properties: { DesignSpeed: 40 } }; const namer = D.require('ui/bearbeta/change-steps').namer({ datasetId: ds.id }); await namer.ready([op]); const said = namer.text(op, [op]); assert.ok(said.includes(step) && (field || !/km\/h|m\/s/.test(said)), `${name}: ${said}`);
+        const card = D.require('ui/kinds/road-parts-card'); const table = card.tableOf(await card.run(ds.id)); const at = table.columns.findIndex((/** @type {any} */ c) => c.name.startsWith(D.t('road.part.DesignSpeed'))); assert.equal(table.columns[at].name.includes('km/h'), !!field, table.columns[at].name); assert.equal(table.rows.find((/** @type {any} */ r) => r[0] === 'Sträckan')[at], 40);
+      }
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+  }, 90000);
 
   test('road parts with Python: 80 km/h is written on the part alone, read back as 80, and undone (P-1947)', async (assert) => {
     if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';

@@ -39,12 +39,12 @@
     const second = (/** @type {any} */ add) => add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)'); const metre = (/** @type {any} */ add, prefix = '$') => add(`IFCSIUNIT(*,.LENGTHUNIT.,${prefix},.METRE.)`);
     const per = (/** @type {any} */ add, /** @type {number} */ length, /** @type {number} */ time) => add(`IFCDERIVEDUNIT((#${add(`IFCDERIVEDUNITELEMENT(#${length},1)`)},#${add(`IFCDERIVEDUNITELEMENT(#${time},-1)`)}),.LINEARVELOCITYUNIT.,$)`);
     const hour = (/** @type {any} */ add) => add(`IFCCONVERSIONBASEDUNIT(#${add('IFCDIMENSIONALEXPONENTS(0,0,1,0,0,0,0)')},.TIMEUNIT.,'hour',#${add(`IFCMEASUREWITHUNIT(IFCTIMEMEASURE(3600.),#${second(add)})`)})`);
-    const files = [['km/h', (/** @type {any} */ add) => [per(add, metre(add, '.KILO.'), hour(add))], 1 / 3.6, ['40 km/h'], ['144', 'm/s']], ['m/s', (/** @type {any} */ add) => [per(add, metre(add), second(add))], 1, ['40 m/s', '144 km/h'], []], ['none', undefined, 0, ['40'], ['km/h', 'm/s']]];
+    const files = [['km/h', (/** @type {any} */ add) => [per(add, metre(add, '.KILO.'), hour(add))], 1 / 3.6, ['40 km/h'], ['144', 'm/s']], ['m/s', (/** @type {any} */ add) => [per(add, metre(add), second(add))], 1, ['40 m/s', '144 km/h'], []], ['none', undefined, null, ['40'], ['km/h', 'm/s']]];
     for (const [name, units, factor, has, lacks] of /** @type {any[]} */ (files)) {
       const m = D.require('tests/fixtures/small-ifc').start({ name: 'vag.ifc', units });
       const ds = await D.require('io/import').run(new File([m.text()], 'vag.ifc'), { format: 'model' }, null, 'Väg ' + name.replace('/', ' per '));
       try {
-        const got = await names.speed(ds.id); assert.ok(Math.abs(got - factor) < 1e-9, `${name}: ${got}`);
+        const { unit } = await names.speed(ds.id); assert.ok(factor === null ? unit === null : Math.abs(unit - factor) < 1e-9, `${name}: ${unit}`);
         const op = { tool: 'set_properties', ids: [1], pset: 'Pset_RoadDesignCriteriaCommon', properties: { DesignSpeed: 40 } }; const namer = steps.namer({ datasetId: ds.id }); await namer.ready([op]); const said = namer.text(op, [op]);
         assert.ok(said.toLowerCase().includes(i18n.t('ifcvalue.DesignSpeed').toLowerCase()) && has.every((/** @type {string} */ x) => said.includes(x)) && !lacks.some((/** @type {string} */ x) => said.includes(x)), `${name}: ${said}`);
       } finally { await datasets.remove(ds.id); }

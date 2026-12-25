@@ -58,8 +58,17 @@
     }
     /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
     const currency = async (datasetId) => { const money = await unitOf(datasetId, 'MONETARYUNIT'); return money ? money.symbol : ''; };
-    /** What one of the project's unit of speed is in metres a second, 0 when the file does not say. @param {string} datasetId @returns {Promise<number>} */
-    const speed = async (datasetId) => { const unit = await unitOf(datasetId, 'LINEARVELOCITYUNIT'); return unit && unit.factor > 0 ? unit.factor : 0; };
+    /**
+     * What one of the unit of speed is in metres a second, null when the file does not say: the project's, and that of each road part, whose
+     * property may have a unit of its own (data/ifc-details roadparts). @param {string} datasetId
+     * @returns {Promise<{unit: number|null, own: Map<number|string, number|null>}>} own: by STEP id and by GlobalId
+     */
+    async function speed(datasetId) {
+      const ds = await D.require('data/datasets').get(datasetId); const step = await D.ensure(['model'], () => D.require('data/ifc-step'));
+      const got = await step.details('roadparts', `${datasetId}:${(ds && ds.updatedAt) || ''}`, async () => { const file = await model.original(datasetId); return file ? (file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes)) : null; }); const own = new Map();
+      for (const x of got.parts) for (const key of [Number(x.id), x.guid]) own.set(key, x.speedUnit);
+      return { unit: got.speedUnit, own };
+    }
     return { read, currency, speed };
   });
 })();

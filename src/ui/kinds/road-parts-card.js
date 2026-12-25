@@ -18,12 +18,18 @@
       const r = health.resultOf({ checks }, { datasetId: id, name: ds ? ds.name : '', seconds: Math.round((performance.now() - t0) / 100) / 10 }, roadParts.CHECKS);
       // With no part that carries traffic there is nothing to ask for facts.
       if (!got.asked.length) for (const c of r.checks) if (c.id !== 'V01') c.status = 'unread';
-      return Object.assign(r, { asked: got.asked.length, parts: got.parts.map((/** @type {any} */ x) => ({ name: x.name, cls: x.cls, kind: x.kind, facts: x.facts, elements: x.elements.length })) });
+      return Object.assign(r, { asked: got.asked.length, parts: got.parts.map((/** @type {any} */ x) => ({ name: x.name, cls: x.cls, kind: x.kind, facts: x.facts, unit: (x.from.DesignSpeed || x).speedUnit, elements: x.elements.length })) });
     }
     const label = (/** @type {any} */ f) => t('road.part.' + f.name) + (f.unit ? ` (${f.unit})` : '');
+    /** The facts as columns; a speed whose unit the file does not name stands in one of its own, as the number it is. @param {any} r */
+    function factsOf(r) {
+      const bare = r.parts.filter((/** @type {any} */ x) => x.unit === null && x.facts.DesignSpeed !== ''); const known = r.parts.some((/** @type {any} */ x) => x.unit !== null && x.facts.DesignSpeed !== '');
+      return roadParts.FIELDS.flatMap((f) => (f.name !== 'DesignSpeed' || !bare.length ? [{ f, of: () => true }]
+        : (known ? [{ f, of: (/** @type {any} */ x) => x.unit !== null }] : []).concat([{ f: roadParts.fieldsFor(null).find((x) => x.name === f.name), of: (/** @type {any} */ x) => x.unit === null }])));
+    }
     /** Every road and part as a row. @param {any} r run's */
-    const tableOf = (r) => ({ columns: [{ name: t('road.parts.col.name'), type: 'text' }, { name: t('road.parts.col.class'), type: 'text' }, { name: t('road.parts.col.kind'), type: 'text' }, { name: t('road.parts.col.elements'), type: 'number' }].concat(roadParts.FIELDS.map((f) => ({ name: label(f), type: f.by ? 'number' : 'text' }))),
-      rows: r.parts.map((/** @type {any} */ x) => [x.name, x.cls, x.kind && x.kind !== 'NOTDEFINED' ? structure.kindWords(x.cls, x.kind) || x.kind : '', x.elements].concat(roadParts.FIELDS.map((f) => { const v = x.facts[f.name]; return v === '' ? null : f.by ? Number(v) : v; }))) });
+    const tableOf = (r) => ({ columns: [{ name: t('road.parts.col.name'), type: 'text' }, { name: t('road.parts.col.class'), type: 'text' }, { name: t('road.parts.col.kind'), type: 'text' }, { name: t('road.parts.col.elements'), type: 'number' }].concat(factsOf(r).map(({ f }) => ({ name: label(f), type: f.by ? 'number' : 'text' }))),
+      rows: r.parts.map((/** @type {any} */ x) => [x.name, x.cls, x.kind && x.kind !== 'NOTDEFINED' ? structure.kindWords(x.cls, x.kind) || x.kind : '', x.elements].concat(factsOf(r).map(({ f, of }) => { const v = of(x) ? x.facts[f.name] : ''; return v === '' ? null : f.by ? Number(v) : v; }))) });
 
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>}|null} null without a road in the model */
     function create(ctx, ds) {

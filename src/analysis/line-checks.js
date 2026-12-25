@@ -17,7 +17,7 @@
     /** The speeds the model's road parts say, and the names of its lines. @param {string} id @returns {Promise<{speeds: number[], lines: Array<{id: number, name: string}>}>} */
     async function known(id) {
       const src = await reading.sourceOf(id); const lines = (await reading.linesOf(src)).filter((x) => x.line && !x.a.shared); const { parts } = await ifcStep.details('roadparts', src.key, src.bytes);
-      return { speeds: Array.from(new Set(parts.filter((/** @type {any} */ x) => /^IfcRoad/.test(x.cls)).map((/** @type {any} */ x) => Number(roadParts.shownOf(x).DesignSpeed)).filter((/** @type {number} */ v) => v > 0))).sort((a, b) => /** @type {number} */ (a) - /** @type {number} */ (b)), lines: lines.map((x) => ({ id: x.id, name: x.name })) };
+      return { speeds: Array.from(new Set(parts.filter((/** @type {any} */ x) => /^IfcRoad/.test(x.cls) && x.speedUnit !== null).map((/** @type {any} */ x) => Number(roadParts.shownOf(x).DesignSpeed)).filter((/** @type {number} */ v) => v > 0))).sort((a, b) => /** @type {number} */ (a) - /** @type {number} */ (b)), lines: lines.map((x) => ({ id: x.id, name: x.name })) };
     }
     /** @param {string} id a model's @param {any} o data/road-rules' choices, and `line`, one line's id or 0 for all @returns {Promise<any>} */
     async function run(id, o) {

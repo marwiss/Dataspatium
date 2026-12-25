@@ -524,20 +524,38 @@
         }
         return { drawn: out };
       }
-      /** The metres a second of the project's unit of speed; one where it has none, as IFC says. */
+      /** What one of a unit of speed is in metres a second: derived, or conversion-based on another; null for one that cannot be read. */
+      function speedOf(id) {
+        var factor = function (u, depth) {
+          var e = ent(u); if (!e || depth > 8) return null;
+          if (e.n === 'IFCDERIVEDUNIT') return refs(e.a[0]).reduce(function (all, r) { var x = ent(r); var one = x ? factor(ref(x.a[0]), depth + 1) : null; return all === null || one === null ? null : all * Math.pow(one, num(x.a[1]) || 0); }, 1);
+          if (e.n === 'IFCCONVERSIONBASEDUNIT') { var m = ent(ref(e.a[3])); var by = m ? factor(ref(m.a[1]), depth + 1) : null; var v = m ? num(m.a[0]) : null; return by === null || !(v > 0) ? null : v * by; }
+          var info = S.unitInfo(f, u); return info && info.factor > 0 ? info.factor : null;
+        };
+        var own = ent(id); return own && word(own.a[1]) === 'LINEARVELOCITYUNIT' ? factor(id, 0) : null;
+      }
+      /** The metres a second of the project's unit of speed; null where it names none. */
       function speedUnit() {
         var project = S.rootedIndex(f).of('IFCPROJECT')[0]; var assigned = project === undefined ? null : ent(ref(S.argsOf(f, project)[8]));
-        var given = refs(assigned ? assigned.a[0] : null).map(ent).filter(function (e) { return e && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0];
-        if (given && given.n !== 'IFCDERIVEDUNIT') { var own = S.unitInfo(f, refs(assigned.a[0]).filter(function (r) { var e = ent(r); return e && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0]); return own && own.factor > 0 ? own.factor : 1; }
-        return !given ? 1 : refs(given.a[0]).reduce(function (all, r) { var x = ent(r); var info = x ? S.unitInfo(f, ref(x.a[0])) : null; return info && info.factor > 0 ? all * Math.pow(info.factor, num(x.a[1]) || 0) : all; }, 1);
+        var given = refs(assigned ? assigned.a[0] : null).filter(function (r) { var e = ent(r); return e && word(e.a[1]) === 'LINEARVELOCITYUNIT'; })[0];
+        return given === undefined ? null : speedOf(given);
+      }
+      /** The unit the DesignSpeed of a part is in: the property's own (IfcPropertySingleValue.Unit), else the project's. */
+      function speedUnitOf(id, project) {
+        var out = project;
+        related(id, 'IFCRELDEFINESBYPROPERTIES', 4, 5).forEach(function (set) {
+          var e = ent(set); if (!e || e.n !== 'IFCPROPERTYSET') return;
+          refs(e.a[4]).forEach(function (p) { var x = ent(p); if (x && x.n === 'IFCPROPERTYSINGLEVALUE' && text(x.a[0]) === 'DesignSpeed') out = ref(x.a[3]) === null ? project : speedOf(ref(x.a[3])); });
+        });
+        return out;
       }
       function roadParts() {
         var out = []; var V = speedUnit();
         for (var k = 0; k < f.count; k++) {
           if (!/^IFC(ROAD|RAILWAY)(PART)?$/.test(f.typeNames[f.types[k]])) continue;
-          var id = f.ids[k]; var x = label(id); var p = propertiesOf(id); var v = num(p.DesignSpeed); var part = /PART$/.test(f.typeNames[f.types[k]]);
-          out.push({ id: x.id, guid: x.guid, name: x.name, cls: x.cls, kind: word(S.argsOf(f, k)[part ? 10 : 9]), whole: related(id, 'IFCRELAGGREGATES', 5, 4)[0] || null, elements: related(id, 'IFCRELCONTAINEDINSPATIALSTRUCTURE', 5, 4), speed: v === null ? null : v * V,
-            design: { DesignSpeed: v === null ? null : v * V, DesignTrafficVolume: num(p.DesignTrafficVolume), RoadDesignClass: text(p.RoadDesignClass) || null, DesignVehicleClass: text(p.DesignVehicleClass) || null, LaneWidth: len(p.LaneWidth), NumberOfThroughLanes: num(p.NumberOfThroughLanes), Crossfall: num(p.Crossfall) } });
+          var id = f.ids[k]; var x = label(id); var p = propertiesOf(id); var v = num(p.DesignSpeed); var U = speedUnitOf(id, V); var part = /PART$/.test(f.typeNames[f.types[k]]);
+          out.push({ id: x.id, guid: x.guid, name: x.name, cls: x.cls, kind: word(S.argsOf(f, k)[part ? 10 : 9]), whole: related(id, 'IFCRELAGGREGATES', 5, 4)[0] || null, elements: related(id, 'IFCRELCONTAINEDINSPATIALSTRUCTURE', 5, 4), speedUnit: U, speed: v === null || U === null ? null : v * U,
+            design: { DesignSpeed: v === null || U === null ? v : v * U, DesignTrafficVolume: num(p.DesignTrafficVolume), RoadDesignClass: text(p.RoadDesignClass) || null, DesignVehicleClass: text(p.DesignVehicleClass) || null, LaneWidth: len(p.LaneWidth), NumberOfThroughLanes: num(p.NumberOfThroughLanes), Crossfall: num(p.Crossfall) } });
         }
         // The parts, layers and earthworks that lie in no road, railway or other facility, by themselves or through what they are part of.
         var within = function (id, n) {

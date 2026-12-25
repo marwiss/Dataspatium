@@ -497,6 +497,7 @@
      * Ny våning's: the view's one primary button is Ändringar's).
      * @param {{choice: string, row: {c: string, n?: string, g?: string, id: any, children?: any[]}, storeys?: Array<{n?: string, g?: string, id: any}>,
      *   schema?: string|null, marked?: () => any[], ports?: () => any[], predefined?: (schema: string|null, cls: string) => Promise<string[]|null>,
+     *   source?: {key: string, bytes: () => Promise<Uint8Array|null>},
      *   add: (name: string, args: any) => any, onDone?: () => void, onClose?: () => void}} options
      *   schema: the model's FILE_SCHEMA; marked: the objects marked in the model now (the tree's nodes); ports: the model's ports
      *   (portsOf), for a connection; predefined: a class's
@@ -512,7 +513,7 @@
       const group = groupOf(id);
       // The class whose PredefinedType the form offers: a spatial element's, a group's or a port's.
       const typed = sp ? sp.cls : group ? group.cls : id === 'port' ? 'IfcDistributionPort' : null;
-      const s = { gone: false, error: '', types: /** @type {string[]|null} */ (null), systems: /** @type {string[]|null} */ (null),
+      const s = { gone: false, error: '', speedUnit: /** @type {number|null} */ (null), types: /** @type {string[]|null} */ (null), systems: /** @type {string[]|null} */ (null),
         values: /** @type {Record<string, any>} */ ({ name: '', x: '0', y: '0', elevation: '0', rotation: '', height: '',
           predefined: '', object_type: '', usage: '', sides: 'both', kind: '', section_x: '', section_y: '', length: '', z: '0',
           x_count: '4', x_spacing: '6', y_count: '3', y_spacing: '6', long_name: '', flow: '', system_type: '', other: '', width: '', thickness: '' }) };
@@ -532,11 +533,14 @@
       const typeBox = h('div', { class: 'dm-row-wrap', 'data-structure-new-types': '' });
       /** Whether the form makes a road part of a kind with design facts. */
       const designs = () => !!sp && D.has('ui/bearbeta/road-part-form') && D.require('data/road-parts').takes(sp.cls === 'IfcRoadPart' ? sp.cls : '', s.values.predefined);
+      /** What one of the file's unit of speed is in metres a second, null when it names none (data/ifc-details roadparts). @type {Promise<number|null>} */
+      const speedUnit = sp && sp.cls === 'IfcRoadPart' && options.source ? D.require('data/ifc-step').details('roadparts', options.source.key, options.source.bytes).then((/** @type {any} */ got) => got.speedUnit, (/** @type {any} */ err) => { D.log('structure-new', err); return null; }) : Promise.resolve(null);
+      speedUnit.then((v) => { if (v !== null && !s.gone) { s.speedUnit = v; fillTypes(); } });
       /** Lägg till: the step made, or the refusal shown; a click while the tools load is made once they have come. */
       async function make() {
         const step = stepFor(id, row, s.values, { storeys: options.storeys || [], marked: marked(), schema: options.schema || null, ports: ports() });
         if ('error' in step) { s.error = step.error; render(); return false; }
-        const facts = designs() ? D.require('ui/bearbeta/road-part-form').stepOfNew(s.values, s.values.predefined) : null;
+        const facts = designs() ? D.require('ui/bearbeta/road-part-form').stepOfNew(s.values, s.values.predefined, await speedUnit) : null;
         if (facts && 'error' in facts) { s.error = facts.error; render(); return false; }
         let out = options.add(step.tool, step.args) || {};
         if (out.pending && typeof out.pending.then === 'function') {
@@ -587,7 +591,7 @@
           s.values.predefined === 'USERDEFINED' ? field('object_type', t('model.structure.new.objecttype.label'), { title: t('model.structure.new.objecttype.tip') }) : null,
           systems.length ? choose('system_type', t('model.structure.new.port.system'), t('model.structure.new.port.system.tip'), [none].concat(systems.map((x) => ({ value: x, label: kindLabel('IfcDistributionSystem', x) })))) : null,
           // The design facts of a road part of a kind that has them (P-1947).
-          ...(designs() ? D.require('ui/bearbeta/road-part-form').fields().map((f) => field(f.key, f.label, { title: f.tip, inputmode: f.type === 'number' ? 'decimal' : null })) : []),
+          ...(designs() ? D.require('ui/bearbeta/road-part-form').fields(s.speedUnit).map((f) => field(f.key, f.label, { title: f.tip, inputmode: f.type === 'number' ? 'decimal' : null })) : []),
           sp && isFacilityPart(sp.cls) ? choose('usage', t('model.structure.new.usage'), t('model.structure.new.usage.tip'), [none].concat(USAGE.map((x) => ({ value: x, label: t('model.structure.new.usage.' + x) })))) : null);
       }
       if (typed) {
