@@ -31081,7 +31081,7 @@
     'interests.authority': 'Zuständige Behörde: {authority}.',
     'interests.more': 'Mehr lesen',
     'interests.none': 'Keines der im Dienst kartierten nationalen Interessen berührt das Gebäude.',
-    'interests.support': 'Quelle: der Kartendienst von Boverket, der die Ebenen der Behörden sammelt. Die Karten können veraltet sein: bei der zuständigen Behörde oder der Provinzialverwaltung (länsstyrelsen) nachfragen. Im Dienst nicht kartiert: {kinds}.',
+    'interests.support': 'Quelle: der Kartendienst von Boverket, der die Ebenen der Behörden sammelt. Die Karten können veraltet sein: bei der zuständigen Behörde oder der Provinzialregierung (länsstyrelsen) nachfragen. Im Dienst nicht kartiert: {kinds}.',
     'interests.err.held': 'Die nationalen Interessen von Boverket sind noch nicht verfügbar.',
     'interests.err.answer': 'Der Kartendienst von Boverket hat mit etwas anderem als nationalen Interessen geantwortet. Später erneut versuchen.',
     'climateloads.fetch': 'Klimalasten abrufen',
