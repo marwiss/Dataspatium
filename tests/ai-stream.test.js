@@ -603,6 +603,10 @@
     const run = D.require('ui/bearbeta/ai-run');
     assert.equal(run.describeTool('create_wall', { storey: 'Plan 1' }), t('ai.tool.create_wall') + ' · Plan 1');
     assert.equal(run.describeTool('no_such_command', {}), t('ai.tool.other', { name: 'no_such_command' }));
+    // An operation of Bearbeta is told as the operation, and no tool the assistant has is told by its raw name (P-2674).
+    const sorted = run.describeTool('apply_operation', { dataset: 'x', operation: 'sort', params: {} }); assert.ok(sorted !== t('ai.tool.other', { name: 'apply_operation' }) && !/apply_operation|ai\.tool/.test(sorted), sorted);
+    assert.equal(run.describeTool('apply_operation', {}), t('ai.tool.apply_operation'));
+    for (const name of ['list_provisions', 'set_links', 'delete_feature', 'set_geometry', 'check_rules', 'read_section', 'change_model']) assert.ok(!run.describeTool(name, {}).includes(name), name);
     assert.equal(run.clock(0), '0:00'); assert.equal(run.clock(83000), '1:23'); assert.equal(run.clock(3723000), '1:02:03');
     const r = run.create();
     r.start();

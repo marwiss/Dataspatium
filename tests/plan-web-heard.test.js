@@ -117,6 +117,8 @@
         const button = x.$('#mitt'); button.focus(); button.click(); assert.equal(focus(x), x.$('#valt h2')); press(x, focus(x), 'Escape'); assert.equal(focus(x), button, when + ': back to the button');
         const from = x.$('[id="yta/b-2"] a[href="#yta/b-2"]'); assert.ok(/^Visa på kartan ?: B Bostäder/.test(words(from)), words(from)); from.focus(); from.click(); await until(assert, 'the area', () => focus(x) === x.$('#valt h2') && words(focus(x)).includes('yta 2')); heard(assert, x, when + ', an area'); press(x, focus(x), 'Escape'); assert.equal(focus(x), from, when + ': back to the row');
       }
+      // A text that begins below the level of the contents, which are hidden on a phone (P-2673).
+      const bare = await open((await detailed({ text: await w.pb() })).made, '', PHONE); for (const d of bare.doc.querySelectorAll('details')) d.open = true; heard(assert, bare, 'the text alone, on a phone');
       const still = page(made); assert.ok(still.querySelector('html[lang="sv"]') && still.querySelector('noscript').innerHTML.includes('alt='), 'without script the map has words'); assert.ok(Array.from(still.querySelectorAll('.tabell')).every((e) => e.getAttribute('aria-label')), 'a table that can be rolled has a name');
     } finally { await clearAll(); }
   }, 120000);
