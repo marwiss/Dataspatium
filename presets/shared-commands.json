@@ -526,7 +526,7 @@
        "number",
        "null"
       ],
-      "description": "how deep elements may go into each other, null for the program's own (app 0.002, server 0.001)",
+      "description": "how deep elements may go into each other, null for 0.002",
       "minimum": 0
      },
      "clearance": {
