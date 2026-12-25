@@ -5,7 +5,7 @@
  * other way round, the tier of the register is the app's, the examples pass the checks, the lists of values in the schemas are the
  * code's, the old names and the addresses (`table.…`, `model.…`) reach the same command under the same approval, and a step reads in
  * the core's form. What needs no app (the texts, the names, the app's lists of functions) is tools/check_ways.py's. The model is
- * stubbed; nothing touches the net, and no Python starts.
+ * stubbed; nothing touches the net, and Python starts only when its components are there.
  */
 (function () {
   'use strict';
@@ -133,6 +133,62 @@
     } finally { ifcOps.previewChangeset = kept.preview; recipes.apply = kept.apply; }
     return 'ok';
   });
+
+  test("register: the core's reads take a dataset for the model, never start Python and say a refusal in the app's words", async (assert) => {
+    await D.ensure(['engines', 'recipes', 'model-new']);
+    const ifcOps = D.require('data/ifc-ops'); const { bridge } = D.require('data/python-bridge');
+    const make = async (name) => { const m = await datasets.create({ name, columns: [{ name: 'id', type: 'integer' }], rows: [[1]], kind: 'model' }); created.push(m.id); return m; };
+    const a = await make('Registerprov tidigare'); const b = await make('Registerprov senare'); const plain = await table('Registerprov tabell');
+    const real = ifcOps.coreRead; const state = bridge.state; /** @type {any[]} */ const asked = []; /** @type {any} */ let answer = { count: 0, classes: {}, elements: [], more: 0 };
+    ifcOps.coreRead = async (name, ids, args) => { asked.push([name, ids, args]); if (answer instanceof Error) throw answer; return answer; };
+    try {
+      bridge.state = 'idle';
+      const idle = await commands.run('find_elements', { dataset: a.id });
+      assert.ok(!idle.ok && idle.error === t('commands.err.python.read') && !asked.length, idle.error);
+      bridge.state = 'ready';
+      const none = await commands.run('list_rooms', { dataset: plain.id });
+      assert.ok(!none.ok && none.error === t('commands.err.model', { name: plain.name }) && !asked.length, none.error);
+      const found = await commands.run('find_elements', { dataset: a.name, ifc_class: 'IfcDoor', storey: null });
+      assert.ok(found.ok, found.error); assert.deepEqual(asked.pop(), ['find_elements', [a.id], { ifc_class: 'IfcDoor' }]);
+      answer = { by: 'step', unit_scale: { a: 1, b: 1 }, added: [], removed: [], changed: [], replaced: [], truncated: false, unplaced: [], shared: [], same: 1, dangling: [], read: 'whole', why: null };
+      const both = await commands.run('compare_versions', { a: a.id, b: b.name, by_guid: true });
+      assert.ok(both.ok, both.error); assert.deepEqual(asked.pop(), ['compare_versions', [a.id, b.id], { entries: 200, by_guid: true }]);
+      const far = await commands.run('list_rooms', { dataset: a.id, limit: 201 });
+      assert.ok(!far.ok && !asked.length, 'over the most');
+      for (const [said, key, values] of [["there is no storey named Plan 9; the storeys are Plan 1, Plan 2", 'storey', { name: 'Plan 9', list: 'Plan 1, Plan 2' }], ['IfcDor is no class of IFC4', 'schema', { cls: 'IfcDor', schema: 'IFC4' }],
+        ['ifc_class must be an IFC class, such as IfcWall', 'cls', {}], ['IfcOwnerHistory has no GlobalId: ask for a class of IfcRoot, such as IfcWall, IfcSpace or IfcWallType', 'root', { cls: 'IfcOwnerHistory' }],
+        ['IfcPropertySet is no object of the model: give the id of an element, a type or a spatial element', 'object', { cls: 'IfcPropertySet' }], ['limit must be a whole number, 0 or more', 'whole', { name: 'limit' }]]) {
+        answer = new Error('Traceback (most recent call last):\n  File "x"\nifc_model_ops.ModelOpsError: ' + said);
+        const no = await commands.run('find_elements', { dataset: a.id });
+        assert.equal(no.error, t('core.err.read.' + key, values));
+      }
+    } finally { ifcOps.coreRead = real; bridge.state = state; }
+    return 'ok';
+  });
+
+  test("register: the core's reads of two versions of a house in the app's Python", async (assert) => {
+    if (!/[?&]python=1/.test(location.search) && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    await D.ensure(['engines', 'recipes', 'model-new']);
+    const { bridge } = D.require('data/python-bridge'); const text = D.require('tests/fixtures/plan-house').house;
+    const wall = /=IFCWALL\('([^']+)',([^,]*),'([^']*)'/.exec(text); assert.ok(wall, 'the fixture has a wall');
+    const later = text.replace(wall[0], wall[0].slice(0, -wall[3].length - 1) + "Nytt namn'"); /** @type {string[]} */ const ids = [];
+    try {
+      for (const [name, body] of [['Register tidigare', text], ['Register senare', later]]) ids.push((await D.require('io/import').run(new File([body], name + '.ifc'), { format: 'model' }, null, name)).id);
+      await bridge.start();
+      const read = async (name, args) => { const r = await commands.run(name, args); assert.ok(r.ok, name + ': ' + r.error); return r.result; };
+      const walls = await read('find_elements', { dataset: ids[1], ifc_class: 'IfcWall', name: 'nytt namn' });
+      assert.deepEqual([walls.count, walls.elements.map((x) => x.global_id)], [1, [wall[1]]]);
+      assert.equal((await read('read_element', { dataset: ids[1], id: wall[1] })).name, 'Nytt namn');
+      const rooms = await read('list_rooms', { dataset: ids[0], contents: true });
+      assert.ok(rooms.count === rooms.rooms.length && rooms.rooms.every((r) => r.contents), JSON.stringify(rooms).slice(0, 300));
+      assert.ok((await read('suspect_classes', { dataset: ids[0] })).bodies > 0, 'bodies');
+      const diff = await read('compare_versions', { a: ids[0], b: ids[1] });
+      assert.deepEqual([diff.by, diff.added, diff.removed, diff.changed.map((c) => [c.guid, c.attributes.map((x) => [x.path, x.old, x.new])])], ['step', [], [], [[wall[1], [['Name', wall[3], 'Nytt namn']]]]]);
+      const no = await commands.run('find_elements', { dataset: ids[0], storey: 'Plan 99' });
+      assert.ok(!no.ok && no.error.startsWith(t('core.err.read.storey', { name: 'Plan 99', list: '' }).slice(0, 20)), no.error);
+    } finally { for (const id of ids) await datasets.remove(id); }
+    return 'ok';
+  }, 900000);
 
   test('register: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id);
