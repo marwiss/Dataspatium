@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.114.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.115.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -58,6 +58,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_coverings`](#createcoverings) | Cover rooms with a flooring or a ceiling, walls' outer faces with cladding, slabs with insulation or a membrane, or pipes and ducts with insulation (IfcCovering). | creates | one per item listed |
 | [`create_slab_opening`](#createslabopening) | Cut an opening or a recess in a slab or a roof's slab, such as a stairwell (IfcOpeningElement). | creates | one |
 | [`define_type_from_element`](#definetypefromelement) | Make a type of an element, with its shape and material, which the element then takes (Bonsai's convert to type). | creates | one |
+| [`update_type_from_element`](#updatetypefromelement) | Make a type of parts as one of its occurrences is now, and let the other occurrences follow. | changes | – |
 | [`create_separation_line`](#createseparationline) | Draw a room separation line where no wall divides two rooms (IfcVirtualElement). | creates | one |
 | [`create_terrain`](#createterrain) | Make the ground of the site from a grid of heights or from triangles (IfcGeographicElement TERRAIN). | creates | one |
 | [`cut_terrain`](#cutterrain) | Take the ground away under a building's footprint, or lay it flat there, in a terrain (IfcGeographicElement TERRAIN). | changes | – |
@@ -611,7 +612,7 @@ Limits: `text_length` 200 characters, `template_properties` 100.
 
 Set the name, description, long name, object type or tag of objects, each its own, as a table brought back by GlobalId gives them.
 
-Set attributes of elements, types and the spatial structure, each item its own (id, a GlobalId, id or ref), as the rows of a table brought back by GlobalId: name (Name), description (Description), long_name (LongName, which a site, building, storey, space or zone has, such as a room's name), object_type (ObjectType, the name of a user-defined type) and tag (Tag), texts of at most 255 characters. "" clears an attribute, and null or a field left out keeps it. An attribute the object does not have is refused (a space has no Tag: give it a property), and so is clearing the ObjectType of a USERDEFINED PredefinedType. A reference designation goes with set_reference_designation, which checks its form; properties go with set_properties.
+Set attributes of elements, types and the spatial structure, each item its own (id, a GlobalId, id or ref), as the rows of a table brought back by GlobalId: name (Name), description (Description), long_name (LongName, which a site, building, storey, space or zone has, such as a room's name), object_type (ObjectType, the name of a user-defined type) and tag (Tag), texts of at most 255 characters, a description of at most 2000. "" clears an attribute, and null or a field left out keeps it. An attribute the object does not have is refused (a space has no Tag: give it a property), and so is clearing the ObjectType of a USERDEFINED PredefinedType. A reference designation goes with set_reference_designation, which checks its form; properties go with set_properties.
 
 Arguments: `items` (list of object).
 
@@ -676,6 +677,14 @@ Make a type of an element that has none (id: its id, GlobalId or ref), so that m
 Arguments: `id` (whole number | text), `name` (text | null).
 
 Limits: `text_length` 200 characters.
+
+## update_type_from_element
+
+Make a type of parts as one of its occurrences is now, and let the other occurrences follow.
+
+Make the type of a whole that is drawn as parts (define_type_from_element) as one of its occurrences is now (id: the occurrence's id, GlobalId or ref), after its parts were moved, turned, added to it (add_to_assembly), taken away or given another type. The type's parts get the places and types of the occurrence's, and the type's other occurrences follow, part by part, tied by IfcRelDefinesByObject; they keep their GlobalIds, properties and all else they have. What an occurrence has of its own stays: a part that stood elsewhere than the type had it, was of another type or shape or was taken away already, and a part that goes from the type but has properties, a class, a cost, a task or a connection of its own. Notes say how many occurrences follow and which parts are kept. A part's own shape is its type's: edit_type changes it everywhere. For a whole within a whole, such as a plate with its bolts in a steel node, name the plate, and every plate of its type follows. Everything is read before anything is written. Refused: an element without a type, a type that is not made of parts, an occurrence that is as its type already, a part that a type cannot hold (as define_type_from_element says), a type within itself, and a door or window whose parts no longer fill its width and height, since its openings would not fit. It needs IFC4 or later.
+
+Arguments: `id` (whole number | text).
 
 ## create_separation_line
 

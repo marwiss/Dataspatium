@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.114.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.115.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -58,6 +58,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_coverings`](#createcoverings) | Ger rum golvbeläggning eller innertak, väggars utsida fasadbeklädnad eller bjälklag isolering eller tätskikt (IfcCovering). | skapar | en per angiven post |
 | [`create_slab_opening`](#createslabopening) | Tar upp en bjälklagsöppning eller ett urtag i ett bjälklag eller en takplatta, som ett trapphål (IfcOpeningElement). | skapar | en |
 | [`define_type_from_element`](#definetypefromelement) | Gör en typ ur ett element, med dess form och material, som elementet sedan får (Bonsais omvandling till typ). | skapar | en |
+| [`update_type_from_element`](#updatetypefromelement) | Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa. | ändrar | – |
 | [`create_separation_line`](#createseparationline) | Ritar en rumsgränslinje där ingen vägg skiljer två rum åt (IfcVirtualElement). | skapar | en |
 | [`create_terrain`](#createterrain) | Gör tomtens terräng ur ett rutnät av höjder eller ur trianglar (IfcGeographicElement TERRAIN). | skapar | en |
 | [`cut_terrain`](#cutterrain) | Skär bort marken under en byggnads fotavtryck i en terräng, eller lägger den plan där med en slänt eller ett band runt om. | ändrar | – |
@@ -580,6 +581,12 @@ Gör en typ ur ett element, med dess form och material, som elementet sedan får
 Argument: `id` (heltal | text), `name` (text | null).
 
 Gränser: `text_length` 200 tecken.
+
+## update_type_from_element
+
+Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa.
+
+Argument: `id` (heltal | text).
 
 ## create_separation_line
 

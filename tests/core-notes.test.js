@@ -13,6 +13,9 @@
   const { t, formatNumber } = D.require('ui/i18n');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
+    ['type Skylt A is made of 3 parts, of 3 types', 'typeparts.made', { type: 'Skylt A', n: 3, types: 3 }],
+    ['type Knut 1 is made of 2 parts, of 1 types; 2 parts of the same name were numbered', 'typeparts.numbered', { type: 'Knut 1', n: 2, types: 1, same: 2 }],
+    ['type Skylt A is made of 3 parts in the other file, which do not come with it yet, so it has no shape here', 'typeparts.left', { type: 'Skylt A', n: 3 }],
     ["the cost item 'Målning' counts #12 'V1' by the parts that make it up, so that nothing is counted twice", 'cost.parts', { name: 'Målning', elements: "#12 'V1'" }],
     ["the cost item 'Målning' counts #12 'V1' and not the parts of it that are there, since not all that make it up are", 'cost.whole', { name: 'Målning', elements: "#12 'V1'" }],
     ["the volume of #12 'V1' or of its parts is not known, so its parts were taken to be all of it in the cost item 'Målning'", 'cost.unsure', { elements: "#12 'V1'", name: 'Målning' }],

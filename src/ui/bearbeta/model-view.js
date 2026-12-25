@@ -744,7 +744,7 @@
         // The part asked for by the tabs (3D or 2D); Struktur is a section of the object panel (B-155).
         { const want = options.subView ? options.subView() : null; if (want === '3d' || want === '2d' || want === 'both' || want === 'step' || want === 'graph') { s.view = want; wideBoth = false; s.object.open = false; } else if (want === 'object') objectAsked = true; else if (other && !was && options.draw && s.view === '3d' && facts().elements === 0 && !((D.require('data/datasets').openMeta(ds.id) || {}).model || {}).elements && !isDxf() && !isMesh() && facts().geometry !== 'server') s.view = '2d'; const askedPlan = ctx.store.get().openModelPlan; if (askedPlan && askedPlan.datasetId === dataset.id) { ctx.store.set({ openModelPlan: null }); s.view = '2d'; s.object.open = false; if (askedPlan.storey) { s.plan = ''; planAsked = askedPlan.storey; } } const askedStep = ctx.store.get().openModelStep; if (askedStep && askedStep.datasetId === dataset.id && !isDxf()) { ctx.store.set({ openModelStep: null }); s.view = 'step'; s.object.open = false; brokenAt = Number(askedStep.index) || 0; } if (s.view === 'structure') s.view = '3d'; if (isDxf()) s.view = '3d'; if (s.view === 'both' && cramped()) { s.view = s.half; wideBoth = true; } if (s.view !== '2d' && s.view !== 'both') s.plan = ''; }
         if (!isDxf()) { void D.require('ui/kinds/model-whole-note').look(ctx, dataset); await model.whole(dataset); await readStoreysBuilt(dataset); if (my !== seq || !slots) return; }
-        if (modelTypesFor !== dataset.id) { modelTypes = []; pieceTypes = []; modelTerrains = []; modelStairs = []; modelRooms = []; modelBuildings = null; modelExisting = []; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
+        if (modelTypesFor !== dataset.id) { modelTypes = []; pieceTypes = []; shapedTypes = []; modelTerrains = []; modelStairs = []; modelRooms = []; modelBuildings = null; modelExisting = []; storeyBuildings = new Map(); modelTypesFor = dataset.id; }
         typesRead = ''; followStoreys();
         if (modelTools && modelTools.state.tool) { loadModelTypes(); loadModelSite(); } else siteStale = true;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds, { own: ownSteps });
@@ -1414,6 +1414,7 @@
       /** The model's own types (data/type-library), for the modelling tools beside the change set's: a type made and approved stays to choose. */
       let modelTypes = /** @type {any[]} */ ([]);
       let pieceTypes = /** @type {any[]} */ ([]);
+      /** The model's types with a shape or parts, which Placera typ sets out (P-2635). */ let shapedTypes = /** @type {any[]} */ ([]);
       let modelTypesFor = '';
       /** The model's terrains (IfcGeographicElement) and the names of its buildings (IfcBuilding), for the site's tools (K5). */
       let modelStairs = /** @type {Array<{id: number, name: string|null, typ: string}>} */ ([]);
@@ -1493,6 +1494,10 @@
         return home && home.name ? { name: home.name, width: null } : null;
       }
       /** The model whose types have been read. */ let typesRead = '';
+      /** The types that can be set out, the change set's among them, with what they are drawn by (P-2635). @type {any} */ let typePlacing = null;
+      const setsOut = () => typePlacing || (typePlacing = D.require('ui/bearbeta/type-placing').create({ ops: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []), shaped: () => shapedTypes, pieceTypes: () => pieceTypes, schema: () => String(facts().schema || ''),
+        file: () => (ds ? { key: ds.id + ':' + (ds.updatedAt || ''), bytes: async () => { const file = ds ? await model.original(ds.id) : null; return (file && file.bytes) || null; } } : null),
+        read: () => { if (modelTools) modelTools.render(); drawDraft(); }, log: (/** @type {any} */ err) => D.log('type-placing', err) }));
       function loadModelTypes() {
         if (!ds || isDxf() || !D.has('data/type-library')) return undefined;
         const id = ds.id;
@@ -1505,6 +1510,7 @@
           // The types of furniture and fittings with a shape, which Kök och badrum takes again (P-430).
           pieceTypes = list.filter((x) => x.guid && x.name && /^Ifc(Furniture|SanitaryTerminal|ElectricAppliance|Outlet|SwitchingDevice|LightFixture|Sensor|TrackElement)Type$/.test(x.ifcClass) && (x.maps || []).length)
             .map((x) => ({ ref: x.guid, name: x.name, cls: x.ifcClass.replace(/Type$/, ''), predefined: x.predefinedType || null }));
+          shapedTypes = D.require('ui/bearbeta/type-placing').ofModel(list, facts().schema);
           if (key(next) === key(modelTypes)) return;
           modelTypes = next;
           if (modelTools) modelTools.render();
@@ -1529,6 +1535,7 @@
        */
       function typeOfStep(op) {
         if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || (op.layers || []).reduce((/** @type {number} */ sum, /** @type {any} */ l) => sum + (Number(l.thickness) || 0), 0) || null, operation: op.operation || null, profile: op.profile ? op.profile.profile : null, sizes: op.profile || null, predefined: op.predefined_type || null };
+        if (op.tool === 'define_type_from_element') return setsOut().filled(op);
         if (op.tool !== 'append_type' || !op.ref || !D.has('data/type-library')) return null;
         const found = D.require('data/type-library').typeIn(op.library, op.type);
         return found && found.kind ? { ref: op.ref, kind: found.kind === 'roof' ? 'slab' : found.kind, name: found.name || null, width: null, bare: /^(door|window)$/.test(found.kind), drawn: found.opening || found.drawn || null, operation: found.operation || null } : null;
@@ -1672,7 +1679,7 @@
           types: () => typesNow(),
           // Null when the model's types and plans have been read, else what is done when they have.
           modelRead: () => (!ds || isDxf() || (typesRead === ds.id && s.planRead) ? null : Promise.all([typesRead === ds.id ? null : loadModelTypes(), readPlanForSnapping()])),
-          pieceTypes: () => pieceTypes,
+          pieceTypes: () => pieceTypes, placeTypes: () => setsOut().list(), readBlocks: (/** @type {any} */ x) => { void setsOut().blocks(x); },
           // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
           datasetId: () => (ds ? ds.id : null), marked: () => (recordOnly() ? [] : plan ? s.picked.slice() : handle ? (s.picked.some((id) => wholes().isWhole(id) && !handle.meshes.byElement.has(Number(id))) ? s.picked.slice() : handle.marked()) : (s.selected ? [s.selected] : [])), setMarked: keepMarked, remark: () => { if (handle) handle.select(s.picked, { fit: false }); if (plan) plan.select(s.picked); }, onFetch: () => ctx.shell.activate('inhamta'), onShareLibrary: (library) => D.require('ui/share/library-send').send(ctx, library, ds.id),
           overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
@@ -3164,7 +3171,7 @@
           // What the steps make is drawn as solids too, with its doors, windows and roof (P-979).
           const types = typesNow(); const bodies = D.require('viz/draft-bodies'); const refs = new Set(ops.flatMap((x) => [x.ref].concat(x.refs || [])).filter(Boolean).map(String));
           const solid = bodies.bodiesOf(widened(cs.ops, types), { types, plans: modelTools.levels(), frameFor: modelTools.frameFor, fresh: (ref) => !drawnCandidate || (!!ref && refs.has(String(ref))), bent: (w) => !drawnCandidate || ops.some((op) => op.tool === 'edit_element' && op.through && [String(w.id), w.guid].includes(String(op.id))) });
-          marks = Object.assign(modelDraft.marksOf(D.require('data/draft-moves').settled(D.require('data/wall-follow').grounded(widened(cs.ops, types), modelTools.levels()).slice(widened(cs.ops.slice(0, cs.ops.length - ops.length), types).length), pieceTypes), modelTools.frameFor, solid.still), { body: solid.body, fill: solid.fill });
+          marks = Object.assign(modelDraft.marksOf(D.require('data/draft-moves').settled(D.require('data/wall-follow').grounded(widened(cs.ops, types), modelTools.levels()).slice(widened(cs.ops.slice(0, cs.ops.length - ops.length), types).length), setsOut().drawn()), modelTools.frameFor, solid.still), { body: solid.body, fill: solid.fill });
           if (solid.wait) bodies.ready().then(() => drawDraft3d()).catch((err) => D.log('model-view', 'roof draft', err));
         }
         const moves = movesOf(ops); if (moves) marks.moves = moves;
@@ -3215,7 +3222,7 @@
         const analysed = modelTools ? modelTools.analysisDraft(plan.toPlan, levels.some((z) => z < here - 0.01) ? here : -Infinity, Math.min(...levels.filter((z) => z > here + 0.01))) : [];
         // The walls the steps have moved, and those that follow them, lie where the core will put them (G17).
         const read = ops.length ? planStorey(s.planRead, s.plan) : null; const follow = D.require('data/wall-follow'); const others = ((s.planRead && s.planRead.storeys) || []).filter((x) => x !== read);
-        const types = ops.length ? typesNow() : []; const steps = ops.length ? D.require('data/draft-moves').settled(follow.grounded(widened(ops, types), [{ plan: read, on }]), pieceTypes, read, others).map(D.require('data/plan-moves').drawn) : [];
+        const types = ops.length ? typesNow() : []; const steps = ops.length ? D.require('data/draft-moves').settled(follow.grounded(widened(ops, types), [{ plan: read, on }]), setsOut().drawn(), read, others).map(D.require('data/plan-moves').drawn) : [];
         const walls = read && read.guid ? [] : follow.wallsOf(read, ops.length ? widened(ops, types) : [], on, others);
         plan.setShaped(read && !read.guid ? follow.shaped(read, walls, ops) : null);
         plan.setLeaving(modelDraft.goingOf(ops));
@@ -3378,6 +3385,11 @@
       const shownPart = () => (s.object.open ? 'object' : s.view);
       /** From STEP, the graph or both views to one that Objekt can show in. */
       function wideAway() { if (s.view === 'step' || s.view === 'graph') setView('3d'); else if (both()) setView(s.half); }
+      /** The file whose types Objekt has had read: Placera is offered for those that a tool sets out. */ let typesFor = '';
+      function typesHere() {
+        const at = ds ? ds.id + ':' + (ds.updatedAt || '') : ''; if (!at || !s.object.open || typesFor === at) return; typesFor = at;
+        quietly(D.ensure(['ai']).then(loadModelTypes).then(() => { if (!objectView || !s.object.open || typesFor !== at) return; objectView.draw(); return renderInspector(); }));
+      }
       function openObject(/** @type {number} */ id) { if (shell.closeSheets) shell.closeSheets(); wideAway(); quietly(objects().open(id)); }
       function objects() {
         if (!objectView) objectView = D.require('ui/bearbeta/object-view').create({ state: () => s.object, read: structuresRead, load: structuresNow, whole: wholes,
@@ -3385,19 +3397,46 @@
           choose: (ids) => { s.structureOwn = null; s.structureOwnNode = null; return markMany(ids); },
           layers: async (id) => { const src = shownFile(); if (!src || fed.isLinked(id)) return []; const got = await ifcStep.shape(src.key, src.bytes, id); return (got && got.layerRows) || []; },
           drawn: (id) => !!handle && handle.meshes.byElement.has(id),
-          typeShape: (type) => { if (type === null && !typeView) return Promise.resolve([]); if (!typeView) typeView = D.require('ui/bearbeta/object-type').create({ host: () => (handle ? host : null), file: shownFile, guid: (id) => String((structureNodes[id] || {}).g || ''), log: (err) => D.log('object-type', err) }); return typeView.show(type); },
+          typeShape: (type) => { if (type === null && !typeView) return Promise.resolve([]); if (!typeView) typeView = D.require('ui/bearbeta/object-type').create({ host: () => (handle ? host : null), file: shownFile, guid: (id) => String((structureNodes[id] || {}).g || ''), parts: (id) => { const read = structuresRead(); return read ? D.require('data/object-parts').typesWithin(read.typeParts, id) : []; }, log: (err) => D.log('object-type', err) }); return typeView.show(type); },
           clear: () => { if (shell.closeSheets) shell.closeSheets(); },
-          show: () => { const beside = !!alone() && objectView.faint() !== true; if (beside !== byItself) { byItself = beside; if (modelTools) modelTools.render(); } showOnly(shownNow.own, shownNow.opts); quietly(ownPlacement()); if (handle) handle.setOwnColours(alone(), s.object.id); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
+          show: () => { typesHere(); const beside = !!alone() && objectView.faint() !== true; if (beside !== byItself) { byItself = beside; if (modelTools) modelTools.render(); } showOnly(shownNow.own, shownNow.opts); quietly(ownPlacement()); if (handle) handle.setOwnColours(alone(), s.object.id); if (plan) { const ids = alone(); if (ids) plan.setWithin(s.object.id, ids, faintBeside()); else plan.setWithin(wholeMode ? wholeMode.inside() : null, wholeMode ? wholeMode.visible() : null); } },
           fit: () => { const ids = alone(); if (!ids || !ids.length) return; if (onPlan()) quietly(objectInPlan(ids)); else if (handle) handle.fit(ids); },
           flat: () => onPlan(), setFlat: (on) => { if (!on) { void showPlan(''); const own = alone(); if (handle && own && own.length) handle.fit(own); objects().draw(); return; } const ids = alone(); if (ids && ids.length) quietly(objectInPlan(ids)); },
           back: () => objects().leave(), changed: () => { syncTabs(); renderInspector(); }, left: () => { if (options.onLeft) options.onLeft(); },
           busy: () => !!(modelTools && modelTools.state.tool), pane: () => (slots ? slots.center.querySelector('[data-model-pane]') : null), focus: () => { const el = viewEl(); if (el) { if (!el.hasAttribute('tabindex')) el.tabIndex = -1; el.focus({ preventScroll: true }); } },
           // Only what can be used on what is shown: Redigera form on a part without parts of its own, Sammansättning on one that may have them.
           tools: () => (looking() ? [] : [['shape', s.object.id !== null && !wholes().isWhole(s.object.id)], ['assembly', true], ['layerparts', !D.require('ui/bearbeta/form-tools').MISSING.includes('layerparts') && /^IfcWall/.test(String((structureNodes[s.object.id] || {}).c || ''))]].filter(([, may]) => may && modelTools).map(([name]) => modelTools.menuItem(name)).filter((x) => !x.disabled && x.onSelect).map((x) => Object.assign(x, { tip: x.hint })).concat([{ id: 'new-type', label: t('model.typemaker.open'), icon: 'plus', tip: t('model.typemaker.open.tip'), onSelect: () => typeForm(null) }])),
-          editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; }, log: (err) => D.require('ui/overlays').failed(shell, err) });
+          editType: (id) => { const c = String((structureNodes[id] || {}).c || ''); return !looking() && EDITABLE_TYPE.test(c) ? () => typeForm(id) : null; },
+          makeType: (id) => (looking() ? null : makeTypeOf(id)), followType: (id, name) => (looking() ? null : followTypeOf(id, name)), placeType: (id) => (looking() ? null : placeTypeOf(id)), log: (err) => D.require('ui/overlays').failed(shell, err) });
         return objectView;
       }
       /** The classes of types that Redigera typ (ui/bearbeta/type-maker) takes. */ const EDITABLE_TYPE = /^Ifc(Wall|Slab|Roof|Covering|Column|Beam|Member|Footing|PipeSegment|DuctSegment|CableCarrierSegment|CableSegment)Type$/i;
+      /** A tool's fields are in the inspector, but under the view in a narrow window, where the inspector would lie over it and take the first click. */
+      const toolInSight = () => { if (narrow()) shell.closeSheets(); else shell.showInspector(); };
+      /** What Gör till typ makes no type of: places, features and marks; a wall and a slab by themselves keep a shape of their own. */ const NO_TYPE = /^Ifc(Opening\w*|Space|SpatialZone|External\w*|Virtual\w*|Voiding\w*|Projection\w*|Surface\w*|Building|BuildingStorey|Site|Project|Grid|Annotation|\w*Port|Bridge\w*|Road\w*|Railway\w*|Facility\w*|Marine\w*)$/;
+      /** Gör till typ on an object of the model (P-2635): the tool with it taken and its name; `off` says why not. @param {number} id @returns {{run: () => void, off: string}|null} */
+      function makeTypeOf(id) {
+        const node = structureNodes[id]; const cls = String((node || {}).c || ''); if (!node || !node.x || NO_TYPE.test(cls) || (/^Ifc(Wall|Slab)/.test(cls) && !wholes().isWhole(id))) return null;
+        const ref = stepName(id); if (ref === null) return null; const old = /^IFC2X3/i.test(String(facts().schema || '')) && wholes().isWhole(id);
+        return { off: old ? t('object.totype.old') : '', run: () => withTools((tools) => { toolInSight(); tools.typeOf(ref, String(node.n || '')); }, 'model-tool:totype') };
+      }
+      /** Uppdatera typen on an occurrence of a type made of parts (P-2636): what follows is told, and then it is a step. @param {number} id @param {string} name the type's @returns {(() => void)|null} */
+      function followTypeOf(id, name) {
+        const has = D.has('ai/write-tools') ? D.require('ai/write-tools').has('update_type_from_element') : false; const ref = stepName(id); if (!has || !ds || ref === null) return null; const of = ds.id;
+        return () => quietly((async () => {
+          const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
+          if (!(await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, read: () => D.require('data/ifc-ops').typeFollowOf(of, ref, steps) })) || !ds || ds.id !== of) return;
+          const done = await toolAdd('update_type_from_element', { id: ref }); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
+        })());
+      }
+      /** Placera on a type of the model or the change set (P-2635): back in the model, with the tool that sets it out. @param {number} id @returns {(() => void)|null} */
+      function placeTypeOf(id) {
+        const node = structureNodes[id]; if (!node) return null; const ref = stepName(id); const name = typeof ref === 'string' ? ref : String(node.g || ''); const cls = String(node.c || '').replace(/(Type|Style)$/, '');
+        const kind = D.has('data/type-library') ? D.require('data/type-library').kindOf({ ifcClass: String(node.c || ''), predefinedType: node.p || null }) : null;
+        const at = setsOut().list().find((/** @type {any} */ x) => x.ref === name) || modelTypes.concat(typesNow()).find((/** @type {any} */ x) => x.ref === name); if (!at) return null;
+        const type = { ref: name, cls, kind, placed: at.placed === true }; if (!modelTools || !modelTools.placingTool(type)) return null;
+        return () => { objects().leave(); withTools((tools) => { toolInSight(); tools.placeType(type); }, 'model-tool:placetype'); };
+      }
       /** Ny typ, or Redigera typ on the type given, in the inspector; the form names a type by its GlobalId, or by its ref in the change set. @param {number|null} id */
       function typeForm(id) {
         const ref = id === null ? null : stepName(id); const name = id === null ? null : typeof ref === 'string' ? ref : String((structureNodes[id] || {}).g || '');

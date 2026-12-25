@@ -31,7 +31,7 @@
       ['site', ['terrain', 'ground', 'cutterrain', 'propertyline', 'boreholes']],
       ['rebar', ['rebar', 'stirrups']],
       ['lines', ['alignment', 'sweep', 'junction', 'along', 'swept', 'sleepers', 'turnout', 'roadsign', 'splitalong', 'lineredraw', 'roadmark', 'spaceline', 'survey']],
-      ['any', ['anyclass', 'copyin']],
+      ['any', ['anyclass', 'placetype', 'copyin']],
     ];
     /** Ändra: what any element takes, what walls take, what doors and windows take, and the information. */
     const MODIFY = [
@@ -45,7 +45,7 @@
     /** Måttsätt vägg has its button beside Mät, so a wall's own tools leave it out: not twice in Fler alternativ when the bar folds. */
     const MEASURE = [['measure', ['measure', 'walldims']]];
     /** The tools whose elements have a status of their own: the one chosen for what is drawn is said while one of them is on (P-2545). */
-    const MAKING = ['wall', 'door', 'window', 'curtain_wall', 'recess', 'slab', 'roof', 'slabhole', 'dormer', 'stair', 'railing', 'ramp', 'covering', 'trim', 'fitout', 'column', 'beam', 'footing', 'portal', 'pipe', 'fitting', 'devices', 'rebar', 'stirrups', 'roadsign', 'copy', 'array'];
+    const MAKING = ['wall', 'door', 'window', 'curtain_wall', 'recess', 'slab', 'roof', 'slabhole', 'dormer', 'stair', 'railing', 'ramp', 'covering', 'trim', 'fitout', 'column', 'beam', 'footing', 'portal', 'pipe', 'fitting', 'devices', 'rebar', 'stirrups', 'roadsign', 'placetype', 'copy', 'array'];
     const makes = (/** @type {string} */ name) => MAKING.includes(name);
     /** The menus [group, sections], without the tools `missing` names. @param {string[]} missing @returns {Array<[string, Array<[string, string[]]>]>} */
     const menus = (missing) => /** @type {any} */ ([['build', BUILD], ['modify', MODIFY], ['measure', MEASURE]]
@@ -81,7 +81,7 @@
       [/^IfcGeographicElement/, ['ground', 'cutterrain', 'delete'], ['move', 'copy', 'rotate', 'mirror', 'array']],
       [/^IfcBuildingElementProxy/, ['volumeparts', 'move', 'copy', 'rotate', 'delete'], ['mirror', 'array', 'clip', 'totype']],
       [/^IfcCovering/, ['refit', 'move', 'copy', 'delete'], ['rotate', 'mirror', 'array', 'totype']],
-      [/^IfcElementAssembly/, ['assembly', 'move', 'copy', 'rotate', 'delete'], ['mirror', 'array']],
+      [/^IfcElementAssembly/, ['assembly', 'totype', 'move', 'copy', 'rotate', 'delete'], ['mirror', 'array']],
     ];
     /** Several marked: what they share, and for walls, openings and rooms alone their own first. */
     const MANY = [

@@ -338,6 +338,16 @@
       return (await (await bridge()).runIfcBasics(await whole(handle.engine))) || {};
     }
     /**
+     * What update_type_from_element would do with an occurrence, with the steps that wait counted in (python/ `_ifc_type_follow_file`):
+     * {type, occurrences, follow, moved, retyped, removed, added, kept, untied}, or {refused, step?}. Python starts as for basicsOf; the dataset is untouched.
+     * @param {string} datasetId @param {number|string} id @param {any[]} steps the change set's, as the core takes them @returns {Promise<any>}
+     */
+    async function typeFollowOf(datasetId, id, steps) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { id, steps: steps || [] });
+    }
+    /**
      * The model's phases and statuses (the panel Faser; python/ `_ifc_phases_file`, the core's phase_facts): {schedules, phases,
      * elements}, the ids GlobalIds. Python starts as for basicsOf; the dataset is untouched.
      * @param {string} datasetId @returns {Promise<{schedules: any[], phases: any[], elements: Record<string, any>}>}
@@ -489,6 +499,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

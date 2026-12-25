@@ -6865,6 +6865,31 @@ def _ifc_rule_measures_file(in_file, out_file):
     return text
 
 
+def _ifc_type_follow_file(in_file, given_json, out_file):
+    """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
+    {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
+    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
+    from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
+    given = json.loads(given_json)
+    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
+    cs = _ChangeSet(model)
+    out = None
+    if given.get("steps"):
+        try:
+            cs.apply(given["steps"])
+        except ModelOpsError as exc:
+            out = {"refused": str(exc), "step": True}
+    if out is None:
+        try:
+            out = cs.type_update_facts(given["id"])
+        except ModelOpsError as exc:
+            out = {"refused": str(exc)}
+    text = json.dumps(out, ensure_ascii=False, default=str)
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
 def _ifc_phases_file(in_file, out_file):
     """The phases and statuses (the core's phase_facts, catalogue 1.35.0) of the model kept in a dataset file, for the panel Faser in
     Bearbeta: {schedules, phases, elements}. The original IFC is read from the SQLite file, nothing is written back, and the JSON is

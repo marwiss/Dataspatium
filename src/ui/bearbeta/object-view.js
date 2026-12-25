@@ -22,10 +22,10 @@
     /**
      * @param {{state: () => ReturnType<typeof fresh>, read: () => any, load: () => Promise<any>, whole: () => any, chosen: () => number[], choose: (ids: number[]) => any,
      *   layers: (id: number) => Promise<Array<{name: string, thickness: number}>>, typeShape: (type: number|null) => Promise<Array<{name: string, thickness: number}>>, clear: () => void, drawn: (id: number) => boolean, show: () => void, fit: () => void, flat: () => boolean, setFlat: (on: boolean) => void,
-     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, log: (err: any) => void}} host
+     *   back: () => void, changed: () => void, left: () => void, busy: () => boolean, pane: () => HTMLElement|null, focus: () => void, tools: () => any[], editType: (id: number) => (() => void)|null, followType: (id: number, name: string) => (() => void)|null, makeType: (id: number) => {run: () => void, off: string}|null, placeType: (id: number) => (() => void)|null, log: (err: any) => void}} host
      *   read, load: the file's structures, as ui/bearbeta/whole-mode takes them; whole: that mode; layers: an element's material layers, from the file; drawn: whether the 3D view has an element's shape; show: draws what `visible` says; fit: shows all of it;
      *   typeShape: draws a type that has no occurrences by itself and gives its layers, null: draws none; clear: the panels that lie over the view on a narrow screen go;
-     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind
+     *   back: leaves Objekt; changed: the tabs and the inspector follow; left: the object panel does; tools: a menu's items; editType: opens Redigera typ on a type, null when it takes none of its kind; makeType: Gör till typ on an object without a type (P-2635), `off` why it cannot be, null when the object takes none; placeType: Placera on a type, null when no tool sets it out
      */
     function create(host) {
       const quietly = (p) => { Promise.resolve(p).catch(host.log); };
@@ -124,10 +124,10 @@
         if (kept) kept.toggleAttribute('data-object-open', s.open);
         if (!s.open) { replace(bar); return; }
         const tools = host.tools(); const menu = tools.length ? /** @type {any} */ (h('dm-menu-button', { label: t('object.tools'), icon: 'pencil', size: 'sm', variant: 'ghost', title: t('object.tools.tip'), 'data-object-tools': '' })) : null;
-        if (menu) menu.items = () => host.tools().concat(typeItem()).filter(Boolean);
+        if (menu) menu.items = () => typeItems().concat(host.tools()).filter(Boolean);
         const alone = lone();
         if (alone !== null) {
-          replace(bar, h('strong', { 'aria-current': 'location', 'data-object-shown-type': String(alone), text: name(alone) }), h('span', { class: 'dm-muted', 'data-object-unused': '', text: '· ' + t('object.type.unused') }),
+          replace(bar, h('strong', { 'aria-current': 'location', 'data-object-shown-type': String(alone), text: name(alone) }), h('span', { class: 'dm-muted', 'data-object-unused': '', text: '· ' + unused(alone) }), placeButton(alone, 'data-object-place'),
             basic.button({ label: t('object.back'), icon: 'arrow-up', size: 'sm', variant: 'ghost', title: t('object.back.tip'), 'data-object-up': '', onClick: up }), menu);
           return;
         }
@@ -147,11 +147,31 @@
           h('span', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.side') }, side(false, 'bearbeta.tab.model'), side(true, 'model.tab.2d')),
           basic.button({ label: t('object.faint'), icon: 'square-dashed', size: 'sm', variant: 'ghost', pressed: String(s.faint), title: t('object.faint.tip'), 'data-object-faint': '', onClick: () => { s.faint = !s.faint; draw(); host.show(); } }), menu);
       }
+      /** What a type without occurrences is said to be: a part of other types, or not used. @param {number} ty */
+      const unused = (ty) => { const over = parts.typesOver(index(), ty); return over.length ? t('object.type.part', { name: over.map(name).join(', ') }) : t('object.type.unused'); };
       /** What a change of it meets, in the line: the types and objects it is a part of, else how often its type occurs. @param {any} u */
       function hits(u) {
         const n = (v) => i18n.formatNumber(v);
         const text = u.count ? (u.types ? t('object.hits.types', { types: t('object.hits.ntypes', { n: n(u.types) }), objects: t('object.hits.nobjects', { n: n(u.count) }) }) : t('object.hits.objects', { objects: t('object.hits.nobjects', { n: n(u.count) }) })) : u.type && u.type.count > 1 ? t('object.occurrences', { n: n(u.type.count) }) : '';
         return text ? h('span', { class: 'dm-muted', 'data-object-hits': String(u.count), title: t('object.hits.tip'), text: '· ' + text }) : null;
+      }
+      /** The type that the line's and the inspector's buttons are about: that shown, else the one of the object. @returns {number|null} */
+      const typeHere = () => { const s = st(); const x = index(); if (!x) return null; if (lone() !== null) return lone(); const ty = s.id === null ? undefined : x.typeBy.get(s.id); return ty === undefined ? null : ty; };
+      const placeButton = (/** @type {number|null} */ ty, /** @type {string} */ attr) => { const run = ty === null ? null : host.placeType(ty); return run ? basic.button({ label: t('object.place'), icon: 'type-place', size: 'sm', title: t('object.place.tip', { name: name(ty) }), [attr]: String(ty), onClick: run }) : null; };
+      const makeButton = (/** @type {number|null} */ id, /** @type {string} */ attr) => {
+        const got = id === null || index().typeBy.has(id) ? null : host.makeType(id); if (!got) return null;
+        return basic.button({ label: t('object.totype'), icon: 'package', size: 'sm', disabled: got.off ? '' : null, title: got.off || t('object.totype.tip', { name: name(id) }), [attr]: String(id), onClick: got.run });
+      };
+      /** Uppdatera typen for an occurrence of a type made of parts (P-2636). @param {number} id @param {{id: number, name: string}} ty */
+      const followOf = (id, ty) => (parts.madeOf(index(), ty.id).length ? host.followType(id, ty.name) : null);
+      const followButton = (/** @type {number} */ id, /** @type {any} */ ty) => { const run = followOf(id, ty); return run ? basic.button({ label: t('object.follow'), icon: 'refresh-cw', size: 'sm', title: t('object.follow.tip', { name: ty.name }), 'data-object-used-follow': String(id), onClick: run }) : null; };
+      /** Gör till typ for an object without a type, else Placera and Redigera typ for its type. */
+      function typeItems() {
+        const s = st(); const x = index(); if (!x) return []; const ty = typeHere(); const run = ty === null ? null : host.placeType(ty); const got = s.id !== null && ty === null ? host.makeType(s.id) : null;
+        const follow = s.id !== null && ty !== null && x.typeBy.get(s.id) === ty ? followOf(s.id, { id: ty, name: name(ty) }) : null;
+        return [got ? { id: 'to-type', label: t('object.totype'), icon: 'package', tip: got.off || t('object.totype.tip', { name: name(s.id) }), disabled: !!got.off, onSelect: got.off ? undefined : got.run } : null,
+          run ? { id: 'place-type', label: t('object.place.named', { name: name(ty) }), icon: 'type-place', tip: t('object.place.tip', { name: name(ty) }), onSelect: run } : null,
+          follow ? { id: 'follow-type', label: t('object.follow'), icon: 'refresh-cw', tip: t('object.follow.tip', { name: name(ty) }), onSelect: follow } : null, typeItem()].filter(Boolean);
       }
       /** Redigera typ for the type of what is chosen, else of the object shown. */
       function typeItem() {
@@ -210,10 +230,14 @@
             rowAttrs: { 'data-object-part': String(g.id), 'data-object-n': String(g.ids.length) }, trailing: first ? undefined : open1(g), children: all.length ? all : undefined, data: { ids: g.ids, id: g.id, first } };
         };
         const top = /** @type {number} */ (s.id === null ? alone : s.id); const root = rowOf({ ids: [top], id: top, name: name(top), cls: String((x.nodes[top] || {}).c || '') }, [], true);
+        // A type made of parts shows what each occurrence gets, down through the types of the parts (P-2635).
+        const typeRows = (/** @type {number} */ ty, /** @type {number[]} */ over) => (over.includes(ty) ? [] : parts.madeOf(x, ty)).map((g, i) => { const under = g.type === null ? [] : typeRows(g.type, over.concat(ty));
+          return { id: over.concat(ty, i).join('/') + ':t', label: g.n > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.n) }) : g.name, sub: g.name === g.cls ? '' : g.cls, icon: 'box', rowAttrs: { 'data-object-type-part': String(g.type), 'data-object-n': String(g.n) }, children: under.length ? under : undefined, data: { type: g.type } }; });
+        if (alone !== null) { const inside = typeRows(alone, []); if (inside.length) root.children = inside; }
         const view = trees.create({ label: t('object.parts'), nodes: [root], simple: true, guides: true, activeId: root.id,
           // The level one stands in and the one below; the rest as the person folds it out.
           expansion: { isOpen: (id) => (folds.has(id) ? folds.get(id) : id === root.id), setOpen: (id, on) => { folds.set(id, !!on); } },
-          onActivate: (node) => { const d = node.data || {}; if (alone !== null) return false; quietly(host.choose(d.ids ? d.ids.slice() : [d.of])); return true; },
+          onActivate: (node) => { const d = node.data || {}; if (alone !== null) { if (!d.type) return false; quietly(openType(d.type)); return true; } quietly(host.choose(d.ids ? d.ids.slice() : [d.of])); return true; },
           onKey: (ev, node) => { const d = node.data || {}; if (ev.key !== 'Enter' || !ev.shiftKey || d.first || !d.id) return false; go(d.id); return true; } });
         view.el.addEventListener('dblclick', (ev) => { const row = /** @type {HTMLElement} */ (ev.target).closest('[data-object-part]'); const id = row ? Number(row.getAttribute('data-object-part')) : null; if (id !== null && id !== st().id) go(id); });
         replace(partsEl, view.el, root.children || wanted.length ? null : h('p', { class: 'dm-help dm-small', 'data-object-noparts': '', text: t(alone === null ? 'object.parts.empty' : 'object.type.noparts') }));
@@ -224,7 +248,7 @@
         const s = st(); const x = index(); if (!s.open || !x) { replace(typesEl); return; }
         const all = parts.typesOf(x);
         if (!all.length) { replace(typesEl, h('p', { class: 'dm-help dm-small', text: t('object.types.none') })); return; }
-        const nodes = all.map((c) => ({ id: 'cls:' + c.cls, label: c.cls, icon: 'folder', count: c.types.length, children: c.types.map((y) => ({ id: 'type:' + y.id, label: y.name, sub: y.count ? t('object.occurrences', { n: i18n.formatNumber(y.count) }) : t('object.type.unused'), icon: 'shapes', current: y.id === s.type, rowAttrs: { 'data-object-open-type': String(y.id) }, data: y })) }));
+        const nodes = all.map((c) => ({ id: 'cls:' + c.cls, label: c.cls, icon: 'folder', count: c.types.length, children: c.types.map((y) => ({ id: 'type:' + y.id, label: y.name, sub: y.count ? t('object.occurrences', { n: i18n.formatNumber(y.count) }) : unused(y.id), icon: 'shapes', current: y.id === s.type, rowAttrs: { 'data-object-open-type': String(y.id) }, data: y })) }));
         const view = trees.create({ label: t('object.types'), nodes, simple: true, guides: true, filter: search, activeId: s.type === null ? null : 'type:' + s.type, expansion: { isOpen: (id) => (folds.has(id) ? folds.get(id) : all.length === 1), setOpen: (id, on) => { folds.set(id, !!on); } },
           onActivate: (node) => { if (!node.data) return false; quietly(openType(node.data.id)); return true; } });
         const find = /** @type {any} */ (h('dm-input', { type: 'search', 'aria-label': t('object.types.search'), placeholder: t('object.types.search'), 'data-object-types-search': '' })); find.value = search;
@@ -245,13 +269,14 @@
       function used() {
         const s = st(); const x = s.open ? index() : null; const one = subject();
         const alone = lone();
-        if (alone !== null && x) { const run = host.editType(alone); return h('div', { class: 'dm-stack-sm', 'data-object-used': String(alone) }, h('p', { class: 'dm-small', 'data-object-used-type': '', text: t('object.type.unused.long', { name: name(alone) }) }), run ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: run }) : null); }
+        if (alone !== null && x) { const run = host.editType(alone); return h('div', { class: 'dm-stack-sm', 'data-object-used': String(alone) }, h('p', { class: 'dm-small', 'data-object-used-type': '', text: parts.typesOver(x, alone).length ? unused(alone) : t('object.type.unused.long', { name: name(alone) }) }), placeButton(alone, 'data-object-used-place'), run ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: run }) : null); }
         if (!x || one === null || !x.nodes[one]) return null;
         const u = parts.usedIn(x, one); const ty = u.type; const edit = ty ? host.editType(ty.id) : null;
         const line = (key, text) => h('p', { class: 'dm-small', ['data-object-used-' + key]: '', text });
         return h('div', { class: 'dm-stack-sm', 'data-object-used': String(one) },
           ty ? line('type', t('object.used.type', { name: ty.name, n: i18n.formatNumber(ty.count) })) : line('type', t('object.used.untyped')),
-          ty ? h('div', { class: 'dm-row-wrap' }, s.type === ty.id && s.id === s.top ? null : basic.button({ label: t('object.open.type'), icon: 'shapes', size: 'sm', title: t('object.open.type.tip'), 'data-object-used-open': '', onClick: () => quietly(openType(ty.id)) }),
+          ty ? followButton(one, ty) : makeButton(one, 'data-object-used-totype'),
+          ty ? h('div', { class: 'dm-row-wrap' }, s.type === ty.id && s.id === s.top ? null : basic.button({ label: t('object.open.type'), icon: 'shapes', size: 'sm', title: t('object.open.type.tip'), 'data-object-used-open': '', onClick: () => quietly(openType(ty.id)) }), placeButton(ty.id, 'data-object-used-place'),
             edit ? basic.button({ label: t('model.typemaker.edit'), icon: 'pencil', size: 'sm', title: t('model.typemaker.edit.tip'), 'data-object-used-edit': '', onClick: edit }) : null) : null,
           line('wholes', u.count ? t('object.used.wholes', { n: i18n.formatNumber(u.count) }) : t('object.used.nowhole')),
           u.wholes.length ? h('div', { class: 'dm-row-wrap' }, ...u.wholes.slice(0, 20).map((g) => basic.button({ label: g.ids.length > 1 ? t('object.times', { name: g.name, n: i18n.formatNumber(g.ids.length) }) : g.name, size: 'sm', variant: 'ghost', title: t('object.used.open.tip', { name: g.name, cls: g.cls }), 'data-object-used-whole': String(g.id), onClick: () => quietly(open(g.id)) }))) : null);
