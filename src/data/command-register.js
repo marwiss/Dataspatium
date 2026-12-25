@@ -20,7 +20,7 @@
   "form": "dataspatium-commands/1",
   "version": "1.0.0",
   "model_reads": ["get_model_overview", "list_storeys", "query_elements", "get_element", "get_view_context", "get_site_rules", "check_plan", "check_rules", "get_topology", "get_parameters", "search_ifc_class", "get_class_report", "get_class_suspects"],
-  "plan_reads": ["get_plan_overview", "list_areas", "get_area", "list_sections", "get_section", "list_links", "list_provisions", "get_provision", "search_catalogue"],
+  "plan_reads": ["get_plan_overview", "list_areas", "get_area", "list_sections", "get_section", "list_links", "list_provisions", "get_provision", "search_catalogue", "list_objects", "get_object", "list_properties"],
   "layer_reads": ["get_layer_overview", "list_features", "get_feature"],
   "commands": [
     {
@@ -577,11 +577,11 @@
       "writes": false,
       "json": ["arguments"],
       "summary": {"sv": "Läser en plan med ett av läsverktygen.", "en": "Reads a plan with one of the read tools."},
-      "description": "Runs one of the plan's read tools (list_operations with group plan lists them with writes false; for says which kind of plan) on a comprehensive or a Swedish detailed plan and answers its data: its facts, areas, sections and links, or its provisions and the catalogue they come from. arguments is a JSON object as text.",
+      "description": "Runs one of the plan's read tools (list_operations with group plan lists them with writes false; for says which kind of plan) on a comprehensive plan, a Swedish detailed plan or a German plan with its XPlanGML file, and answers its data: its facts, areas, sections and links, its provisions and the catalogue they come from, or a German plan's objects, properties and codes. arguments is a JSON object as text.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "tool": {"type": "string", "description": "a read tool, such as get_plan_overview or list_provisions"}, "arguments": {"type": ["string", "null"], "description": "its arguments as a JSON object, or null"}}, "required": ["dataset", "tool", "arguments"], "additionalProperties": false},
       "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
       "example": {"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}},
-      "covers": ["ai:dp-tools.get_plan_overview", "ai:dp-tools.get_provision", "ai:dp-tools.list_provisions", "ai:dp-tools.search_catalogue", "ai:plan-tools.get_area", "ai:plan-tools.get_plan_overview", "ai:plan-tools.get_section", "ai:plan-tools.list_areas", "ai:plan-tools.list_links", "ai:plan-tools.list_sections"]
+      "covers": ["ai:dp-tools.get_plan_overview", "ai:dp-tools.get_provision", "ai:dp-tools.list_provisions", "ai:dp-tools.search_catalogue", "ai:plan-tools.get_area", "ai:plan-tools.get_plan_overview", "ai:plan-tools.get_section", "ai:plan-tools.list_areas", "ai:plan-tools.list_links", "ai:plan-tools.list_sections", "ai:xplan-tools.get_object", "ai:xplan-tools.get_plan_overview", "ai:xplan-tools.list_objects", "ai:xplan-tools.list_properties"]
     },
     {
       "name": "check_plan_changes",
@@ -591,7 +591,7 @@
       "writes": false,
       "json": ["steps"],
       "summary": {"sv": "Prövar steg i en plan utan att ändra den.", "en": "Tries steps in a plan without changing it."},
-      "description": "Checks steps as change_plan would take them and tries them on a copy, without changing the plan: per step its description and what it makes, or what is wrong with it; preview has the errors of the trial and, for a detailed plan, provisions outside the plan area, uses that overlap and the hectares.",
+      "description": "Checks steps as change_plan would take them and tries them on a copy, without changing the plan: per step its description and what it makes, or what is wrong with it; preview has the errors of the trial and, for a detailed plan, provisions outside the plan area, uses that overlap and the hectares; for a German plan, what the app's own checks of the file find that they did not find before (areas: overlaps and gaps) and what they do not try.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}}, "required": ["dataset", "steps"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["steps", "wrong"], "additionalProperties": false},
       "example": {"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}
@@ -604,11 +604,11 @@
       "writes": true,
       "json": ["steps"],
       "summary": {"sv": "Ändrar en plan med ett eller flera steg som ett ändringsset.", "en": "Changes a plan with one or more steps as one change set."},
-      "description": "Changes a comprehensive plan (areas, sections and links) or a Swedish detailed plan (provisions, uses, shapes and links) as the AI panel's approved change set does: the steps are checked, tried on a copy, and made one step that can be undone (undo), or nothing is changed. What is removed needs confirm true. copy_from also takes a feature of another dataset, as <dataset id or name>#<its row id>. Check the steps with check_plan_changes first.",
+      "description": "Changes a comprehensive plan (areas, sections and links) or a Swedish detailed plan (provisions, uses, shapes and links) as the AI panel's approved change set does: the steps are checked, tried on a copy, and made one step that can be undone (undo), or nothing is changed. What is removed needs confirm true. copy_from also takes a feature of another dataset, as <dataset id or name>#<its row id>. A German plan (Bebauungsplan or Flächennutzungsplan) is changed in its own XPlanGML file, all else in it kept as it is, with the country package for Germany; its operations are for german_plan. Check the steps with check_plan_changes first.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["done", "steps"], "additionalProperties": false},
       "example": {"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"},
-      "covers": ["ai:dp-tools.add_provision", "ai:dp-tools.add_use", "ai:dp-tools.delete_provision", "ai:dp-tools.edit_provision", "ai:dp-tools.set_links", "ai:dp-tools.set_provision_geometry", "ai:plan-tools.add_area", "ai:plan-tools.add_section", "ai:plan-tools.delete_area", "ai:plan-tools.delete_section", "ai:plan-tools.edit_area", "ai:plan-tools.edit_section", "ai:plan-tools.link_areas", "ai:plan-tools.set_area_geometry", "ai:plan-tools.unlink_areas"]
+      "covers": ["ai:dp-tools.add_provision", "ai:dp-tools.add_use", "ai:dp-tools.delete_provision", "ai:dp-tools.edit_provision", "ai:dp-tools.set_links", "ai:dp-tools.set_provision_geometry", "ai:plan-tools.add_area", "ai:plan-tools.add_section", "ai:plan-tools.delete_area", "ai:plan-tools.delete_section", "ai:plan-tools.edit_area", "ai:plan-tools.edit_section", "ai:plan-tools.link_areas", "ai:plan-tools.set_area_geometry", "ai:plan-tools.unlink_areas", "ai:xplan-tools.add_text", "ai:xplan-tools.add_zone", "ai:xplan-tools.delete_object", "ai:xplan-tools.link_text", "ai:xplan-tools.move_corners", "ai:xplan-tools.set_height", "ai:xplan-tools.set_property", "ai:xplan-tools.set_purpose", "ai:xplan-tools.set_shape"]
     },
     {
       "name": "query_layer",

@@ -62,9 +62,9 @@
       else if (gridG.type === 'MultiLineString') out.length_km = round(gridG.coordinates.reduce((s, l) => s + lineLength(l), 0) / 1000, 3);
       return out;
     }
-    /** A geometry in the grid as WKT, to the decimetre. */
-    function wktOf(g) {
-      const p = (c) => `${round(c[0], 1)} ${round(c[1], 1)}`;
+    /** A geometry in the grid as WKT, to the decimetre when no other number of decimals is given. */
+    function wktOf(g, places = 1) {
+      const p = (c) => `${round(c[0], places)} ${round(c[1], places)}`;
       const ring = (r) => '(' + r.map(p).join(', ') + ')';
       const c = g.coordinates;
       switch (g.type) {

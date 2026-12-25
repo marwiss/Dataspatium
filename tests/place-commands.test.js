@@ -64,6 +64,34 @@
     return 'ok';
   }, 90000);
 
+  test('place commands: a German plan is read and changed in its own XPlanGML file, with refs, and what is wrong is told by its step (P-2848)', async (assert) => {
+    await D.ensure(['plan', 'import', 'xplan']); const country = D.require('data/country'); const before = country.choice(); const { E0, N0, make } = D.require('tests/fixtures/xplan-plan'); const importer = D.require('io/import'); const ops = D.require('data/xplan-ops');
+    const p = (/** @type {number} */ x, /** @type {number} */ y) => `${E0 + x} ${N0 + y}`; const wkt = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => `POLYGON ((${[p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h), p(x, y)].join(', ')}))`;
+    try {
+      await country.set('DE'); const d = await importer.run(new File([make('6.0')], 'plan.gml'), {}, null, 'Provplan tysk'); made.push(d.id);
+      const over = await run(assert, 'query_plan', { dataset: d.id, tool: 'get_plan_overview', arguments: null }); assert.deepEqual([over.standard, over.kind, over.plan_id, over.coordinate_system, over.extent, over.changeable, over.parts[0].id], ['XPlanGML 6.0', 'Bebauungsplan', 'p', 'EPSG:25832', [E0, N0, E0 + 200, N0 + 100], true, 'b'], JSON.stringify(over));
+      const list = await run(assert, 'plan.list_objects', { dataset: d.id, class: 'BP_BaugebietsTeilFlaeche' }); assert.deepEqual([list.count, list.objects[0].id, list.objects[0].word, list.objects[0].area_ha], [1, 'wa', 'Baugebiet', 1], JSON.stringify(list));
+      const wa = await run(assert, 'plan.get_object', { dataset: d.id, id: 'wa' }); const prop = (/** @type {any} */ o, /** @type {string} */ name) => o.properties.find((/** @type {any} */ x) => x.name === name);
+      assert.deepEqual([prop(wa, 'GRZ').value, wa.texts, wa.geometry_wkt, wa.other], ['0.40', ['t1'], wkt(0, 0, 100, 100), ['flaechenschluss', 'notiz']], JSON.stringify(wa)); assert.ok(prop(wa, 'besondereArtDerBaulNutzung').meaning, 'a code in words');
+      const may = await run(assert, 'plan.list_properties', { dataset: d.id, class: 'BP_GruenFlaeche' }); assert.ok(may.purpose.several && may.purpose.codes.some((/** @type {any} */ c) => c.code === '1000' && c.meaning) && may.properties.some((/** @type {any} */ x) => x.name === 'rechtscharakter' && x.must && x.codes.length), JSON.stringify(may).slice(0, 500));
+      const n = await steps(d.id); const all = [{ tool: 'set_property', id: 'wa', name: 'GRZ', value: '0,35' }, { tool: 'set_height', id: 'wa', index: null, values: [{ name: 'h', value: '9.5' }, { name: 'bezugspunkt', value: '2000' }] }, { tool: 'set_purpose', id: 'gr', codes: ['1000'] },
+        { tool: 'move_corners', moves: [{ from: [E0 + 100, N0], to: [E0 + 110, N0] }, { from: [E0 + 100, N0 + 100], to: [E0 + 110, N0 + 100] }] }, { tool: 'add_zone', class: 'BP_UeberbaubareGrundstuecksFlaeche', geometry_wkt: wkt(10, 50, 60, 30), values: [{ name: 'Z', value: '2' }] }, { tool: 'add_text', text: 'Nur Gründächer.', key: '3', objects: ['new-1'] }, { tool: 'link_text', id: 'gr', text: 'new-2' }];
+      const tried = await run(assert, 'check_plan_changes', { dataset: d.id, steps: all }); assert.deepEqual([tried.wrong, tried.preview.errors, tried.preview.areas, tried.preview.cover, tried.steps[4].made.ref], [0, [], [], null, 'new-1'], JSON.stringify(tried));
+      assert.ok(tried.steps[0].description.includes('0.40 → 0.35') && tried.preview.not_tried.length, JSON.stringify(tried.steps[0])); assert.equal(await steps(d.id), n, 'nothing is changed by trying');
+      const ask = asker(); const done = await run(assert, 'change_plan', { dataset: d.id, steps: all, note: 'Nach der Auslegung' }, ask); assert.deepEqual([done.done, ask.seen.length, await steps(d.id)], [true, 1, n + 1], JSON.stringify(done));
+      const list2 = await run(assert, 'plan.list_objects', { dataset: d.id, class: 'BP_UeberbaubareGrundstuecksFlaeche' }); const zone = await run(assert, 'plan.get_object', { dataset: d.id, id: list2.objects[1].id }); assert.deepEqual([zone.id === done.steps[4].made.id, prop(zone, 'Z').value, zone.texts.length], [true, '2', 1], JSON.stringify([zone, done.steps[4]]));
+      const after = await run(assert, 'plan.get_object', { dataset: d.id, id: 'wa' }); assert.deepEqual([after.heights[0].values.length, after.area_ha], [2, 1.1], JSON.stringify(after));
+      // Each wrong step is told by itself, and an area left without cover is told, though it stops nothing.
+      const bad = await run(assert, 'check_plan_changes', { dataset: d.id, steps: [{ tool: 'set_property', id: 'nope', name: 'GRZ', value: '1' }, { tool: 'set_property', id: 'wa', name: 'GRZ', value: 'viel' }, { tool: 'set_shape', id: 'wa', geometry_wkt: 'POLYGON ((8.7 50.1, 8.8 50.1, 8.8 50.2, 8.7 50.1))' }, { tool: 'delete_object', id: 'gr' }, { tool: 'add_provision', kind: 'egenskap' }] });
+      assert.deepEqual([bad.wrong, /list_objects/.test(bad.steps[0].error), /EPSG:25832/.test(bad.steps[2].error), /confirm true/.test(bad.steps[3].error), bad.steps[4].error], [5, true, true, true, t('commands.err.place.tool', { name: 'add_provision', group: 'plan' })], JSON.stringify(bad));
+      const gap = await run(assert, 'check_plan_changes', { dataset: d.id, steps: [{ tool: 'delete_object', id: 'gr', confirm: true }] }); assert.deepEqual([gap.wrong, gap.preview.areas.length, gap.preview.errors], [0, 1, []], JSON.stringify(gap));
+      assert.equal(await steps(d.id), n + 1); assert.ok((await ops.fileOf(d.id)).text.includes('<eigen:notiz art="x"><![CDATA[bleibt < so >]]></eigen:notiz>'), 'what the app does not know is kept');
+      const has = async () => (await run(assert, 'list_operations', { group: 'plan' })).operations.some((/** @type {any} */ x) => x.address === 'plan.set_property' && x.for === 'german_plan'); assert.ok(await has(), 'listed with Germany\'s package');
+      await country.set('NO'); assert.ok(!(await has())); const no = await commands.run('change_plan', { dataset: d.id, steps: [all[0]], note: null }, asker()); assert.ok(JSON.stringify(no).includes(t('commands.err.plan.edit', { name: 'Provplan tysk' })), JSON.stringify(no)); await run(assert, 'plan.get_object', { dataset: d.id, id: 'wa' });
+      return 'ok';
+    } finally { await country.set(before); }
+  }, 90000);
+
   test('place commands: a drawing is changed in its own file, and which step cannot be done is told', async (assert) => {
     const text = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '8', 'VÄGG', '10', '0', '20', '0', '11', '4', '21', '0', '0', 'TEXT', '8', '0', '10', '1', '20', '1', '40', '0.25', '1', 'Rum', '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
     const d = await D.ensure(['import'], () => D.require('io/import').run(new File([text], 'plan.dxf'), { format: 'model' }, null, 'Provritning')); made.push(d.id);

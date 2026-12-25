@@ -921,6 +921,7 @@
     { name: 'xplan', needs: ['recipes', 'import'], scripts: [
       'src/data/xplan-doc.js',
       'src/data/xplan-names.js',
+      'src/data/xplan-words.js',
       'src/data/xplan-edit.js',
       'src/data/xplan-check.js',
       'src/ui/bearbeta/xplan-form.js',
@@ -1453,6 +1454,7 @@
       'src/ui/bearbeta/any-class.js',
       'src/ai/plan-tools.js',
       'src/ai/dp-tools.js',
+      'src/ai/xplan-tools.js',
       'src/ai/map-tools.js',
       'src/ui/bearbeta/plan-ai.js',
     ] },
