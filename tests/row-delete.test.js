@@ -25,7 +25,8 @@
       row('Fel').querySelector('.dm-td').click(); assert.ok(!button().disabled, 'marked');
       button().querySelector('button').click();
       await until(async () => (await names()).length === 4, 'the row gone'); assert.deepEqual(await names(), ['Mat', 'Hyra', 'Resa', 'Bok']);
-      assert.ok((await recipes.steps(ds.id)).some((s) => s.op === 'delete_row'), 'a step');
+      // The step is written a moment after the row is gone, before anything is saved.
+      await until(async () => (await recipes.steps(ds.id)).some((s) => s.op === 'delete_row'), 'a step');
       const undo = await until(() => Array.from(document.querySelectorAll('.dm-toast')).filter((x) => x.textContent.includes(t('bearbeta.row.deleted'))).map((x) => x.querySelector('dm-button button')).find(Boolean), 'the message');
       undo.click(); await until(async () => (await names()).length === 5, 'back'); assert.deepEqual(await names(), ['Mat', 'Hyra', 'Fel', 'Resa', 'Bok'], 'in its place');
       // The Delete key, twice in a row: the one marked and then the one after it, never another.

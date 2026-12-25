@@ -779,7 +779,7 @@
       const url = addressIn(connector, path);
       const res = await send(connector, { url, method: 'GET', headers: { Authorization: 'Bearer ' + token, Accept: accept || '*/*' }, retries: 1, rateKey: connector.id, responseType: 'arraybuffer', begun }, { kind: 'binary' });
       if (!res.ok) throw new http.ApiError(`${connector.name}: ${http.describeStatus(res.status)}`, { kind: 'http', status: res.status, url });
-      return { buffer: res.buffer, contentType: (res.contentType || '').split(';')[0].trim() };
+      return { buffer: res.buffer, contentType: (res.contentType || '').split(';')[0].trim(), etag: res.headers && res.headers.get ? String(res.headers.get('ETag') || '') : '' };
     }
     const encode = encodeURIComponent;
     function odata(params) { const q = new URLSearchParams(); for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== '') q.set(k, String(v)); const s = q.toString(); return s ? '?' + s : ''; }
@@ -897,9 +897,12 @@
     /** One of the project's files as a File named as on the server. */
     async function downloadFile(connector, entry) {
       if (!entry.reference) throw new Error(t('opencde.err.noreference'));
-      const got = await binary(connector, entry.reference, '*/*', fits(entry.filename));
-      // A version of an IFC document: the base of the model's later STEP patches.
-      if (entry.documentId && Number(entry.versionIndex) >= 1 && /\.ifc$/i.test(String(entry.filename || ''))) await keepBase(connector, String(entry.documentId), Number(entry.versionIndex), got.buffer);
+      // A version of an IFC document: only what differs from the version kept here comes when the server can say it.
+      const ifc = entry.documentId && Number(entry.versionIndex) >= 1 && /\.ifc$/i.test(String(entry.filename || ''));
+      const less = ifc ? await byPatch(connector, String(entry.documentId), Number(entry.versionIndex)) : null;
+      const got = less ? { buffer: less.buffer, contentType: '' } : await binary(connector, entry.reference, '*/*', fits(entry.filename));
+      // It is the base of the model's later STEP patches.
+      if (ifc) await keepBase(connector, String(entry.documentId), Number(entry.versionIndex), got.buffer);
       return new File([got.buffer], entry.filename, { type: got.contentType || 'application/octet-stream' });
     }
     /**
@@ -1566,6 +1569,8 @@
             finished.alignment = alignmentOf(read);
           }
         } catch (err) { D.log('opencde', 'version metadata after the upload not read', err); }
+        // Taken in after the server's quick check: the whole one still goes on, and may find errors (P-2679).
+        if (read && D.has('data/ifc-validation')) { const said = D.require('data/ifc-validation').fromMetadata(read); if (said && said.status === 'pending') finished.checking = { size: bytes.byteLength }; }
         // The stored file is the one that went when the server neither merged nor renumbered it and its SHA-256 says so: the next base.
         if (read && !finished.merged && !finished.renumbered) {
           const sha = shaOf(read);
@@ -2379,8 +2384,39 @@
      */
     async function baseFile(connector, cde) {
       if (!cde || !cde.documentId || !(Number(cde.versionIndex) >= 1)) throw new Error(t('opencde.err.noreference'));
+      const less = await byPatch(connector, String(cde.documentId), Number(cde.versionIndex));
+      if (less) return less;
       const got = await binary(connector, `${versionPath(String(cde.documentId), Number(cde.versionIndex))}/download`, '*/*');
       return new Uint8Array(got.buffer);
+    }
+    /** The largest patch read, unpacked (the server gives none larger, SA-549). */
+    const PATCH_BYTES = 64 * 1024 * 1024;
+    /**
+     * A version's file made here from another version of the document that is kept, and what the server says differs between them
+     * (Dataregium's `ifc_changes.patch_out`, P-2165). Never trusted by itself: the base must be the one the server compared with, and the
+     * file must have the SHA-256 the server gives for the version. Null for a server without it, without a kept version, when the server
+     * gives no patch (409 no_patch) and for any fault at all: the caller then fetches the whole file.
+     * @param {any} connector @param {string} documentId @param {number} versionIndex @returns {Promise<Uint8Array|null>}
+     */
+    async function byPatch(connector, documentId, versionIndex) {
+      try {
+        const caps = await capabilities(connector);
+        const out = hasExtension(caps, 'ifc_changes') ? caps.extensions.ifc_changes.patch_out : null;
+        if (!out || out.form !== PATCH_FORM || typeof out.url !== 'string' || !(Number(out.max_lines) > 0)) return null;
+        const base = await nearestBase(connector, documentId, versionIndex);
+        if (!base) return null;
+        const path = out.url.replace('{document_id}', encode(documentId)).replace('{version_index}', String(versionIndex)).replace('{from}', String(base.versionIndex));
+        if (!/^\/(?!\/)/.test(path)) return null;
+        const got = await binary(connector, path, 'application/json', (headers) => { if (Number(headers.get('Content-Length')) > PATCH_BYTES) throw new Error('the patch is too large'); });
+        if (got.buffer.byteLength > PATCH_BYTES) throw new Error('the patch is too large');
+        const made = await D.require('data/ifc-patch').applyAnswer(base.bytes, got.buffer, Number(out.max_lines));
+        const from = made.base || {}; const etag = (/"([0-9a-f]{64})"/i.exec(got.etag) || [])[1];
+        if (made.form !== PATCH_FORM || String(from.document_id) !== documentId || Number(from.version_index) !== base.versionIndex || String(from.sha256).toLowerCase() !== base.sha256) throw new Error('the patch is for another base');
+        const sum = await sha256Hex(made.bytes);
+        if (sum !== String(made.result_sha256).toLowerCase() || (etag && etag.toLowerCase() !== sum)) throw new Error('the patched file has another sum');
+        D.log('opencde', `version ${versionIndex} came as a patch from version ${base.versionIndex}: ${got.buffer.byteLength} bytes in place of ${made.bytes.byteLength}`);
+        return made.bytes;
+      } catch (err) { D.log('opencde', 'no patch of the version, the whole file is fetched', (err && err.reason) || err); return null; }
     }
     /** Whether the server takes change proposals (Dataregium's capability `ifc_changes`). @param {any} connector @returns {Promise<boolean>} */
     async function takesChanges(connector) {
@@ -2943,6 +2979,15 @@
       const buffer = await idb.loadBlob(key);
       return buffer ? { bytes: new Uint8Array(buffer), sha256: String(rec.sha256 || '') } : null;
     }
+    /** The kept version of a document closest to another one, to patch from; null when none is kept, or that one itself is. @param {any} connector @param {string} documentId @param {number} versionIndex */
+    async function nearestBase(connector, documentId, versionIndex) {
+      const rec = await D.require('platform/storage/idb').getSetting(baseKey(connector, documentId), null);
+      const kept = rec ? [Number(rec.versionIndex)].concat((rec.beside || []).map(Number)) : [];
+      if (!kept.length || kept.includes(versionIndex)) return null;
+      const from = kept.sort((a, b) => Math.abs(a - versionIndex) - Math.abs(b - versionIndex))[0];
+      const base = await keptBase(connector, documentId, from);
+      return base && base.sha256 ? Object.assign(base, { versionIndex: from }) : null;
+    }
     /** The SHA-256 the server gives for a version's stored file, or null. @param {Array<any>} metadata */
     function shaOf(metadata) {
       const entry = (metadata || []).find((x) => x && x.name === 'sha256');
@@ -3026,7 +3071,9 @@
     /** Download a DocumentVersion's file as a File (named as on the server). */
     async function downloadVersion(connector, version) {
       const name = (version.file_description && version.file_description.name) || version.title || 'document';
-      const buffer = await api(connector, version.links.document_version_download.url, { responseType: 'arraybuffer', headers: { Accept: '*/*' }, begun: fits(name) });
+      const ifc = version.document_id && Number(version.version_index) >= 1 && /\.ifc$/i.test(name);
+      const less = ifc ? await byPatch(connector, String(version.document_id), Number(version.version_index)) : null;
+      const buffer = less ? less.buffer : await api(connector, version.links.document_version_download.url, { responseType: 'arraybuffer', headers: { Accept: '*/*' }, begun: fits(name) });
       return new File([buffer], name, { type: 'application/octet-stream' });
     }
     /** A readable description for a dataset's source. */

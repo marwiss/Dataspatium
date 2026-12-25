@@ -17,13 +17,14 @@
     const PRESS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], [role="treeitem"], .dm-menu-item, label:has(input[type="checkbox"]), label:has(input[type="radio"]), input[type="checkbox"], input[type="radio"], [data-part="main"]';
     /** @returns {Promise<any>} tests/person's person with the pointer */
     async function start() {
-      const p = await person.start();
+      // The sections folded as they are at first: what an earlier test in the browser left folded or open is not this person's.
+      const folds = D.require('ui/tree').asAtFirst(); let p = /** @type {any} */ (null); try { p = await person.start(); } catch (e) { folds(); throw e; }
       // Nothing goes to the network, though the test page has said yes to everything: what would is refused and told.
       // With ?python=1 the pinned files of Python come from their own addresses, as in the other runs with Python.
       const python = new URLSearchParams(location.search).get('python') === '1'; const pinned = (/** @type {string} */ url) => python && /^https:\/\/(cdn\.jsdelivr\.net\/pyodide|files\.pythonhosted\.org|ifcopenshell\.github\.io)\//.test(url);
       const stopped = /** @type {string[]} */ ([]); const real = globalThis.fetch;
       globalThis.fetch = /** @type {any} */ ((/** @type {any} */ input, /** @type {any} */ init) => { const url = String((input && input.url) || input); if (/^(https?|wss?):/i.test(url) && !url.startsWith(location.origin + '/') && !pinned(url)) { stopped.push(url); say('NETWORK refused: ' + url); return Promise.reject(new TypeError('no network in this walk')); } return real(input, init); });
-      const leaveFirst = p.leave; p.leave = async () => { globalThis.fetch = real; return leaveFirst(); };
+      const leaveFirst = p.leave; p.leave = async () => { globalThis.fetch = real; folds(); return leaveFirst(); };
       p.root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:50; background:var(--dm-bg, #fff);`;
       window.dispatchEvent(new Event('resize')); await wait(50);
       const top = () => /** @type {any} */ (Array.from(document.querySelectorAll('dialog[open]')).pop() || null);
@@ -74,16 +75,24 @@
           if (performance.now() - t0 > 5000) return why; await wait(100);
         }
       }
+      /** Tabs that do not fit in a narrow window are in the list Fler flikar beside them: opened when what is looked for is there. @param {string|RegExp} want @param {string} [sel] the part it is in @returns {Promise<boolean>} */
+      async function listed(want, sel) {
+        if (document.querySelector('.dm-menu')) return false;
+        const row = seenNow('dm-tabs').find((x) => (!sel || x.closest(sel) || x.querySelector(sel)) && x.more && shown(x.more) && x.more.items().some((/** @type {any} */ i) => fits(want, squash(i.label))));
+        const door = row && row.more.querySelector('button'); if (!door || await at(door)) return false;
+        say('opened Fler flikar'); await wait(100); return !!document.querySelector('.dm-menu');
+      }
       /** Press what has a name. @param {string|RegExp} want @param {{inside?: string, ms?: number, last?: boolean}} [o] inside: a selector of the part it is in */
       async function press(want, o = {}) {
-        let why = 'not on the screen'; const t0 = performance.now();
+        let why = 'not on the screen'; const t0 = performance.now(); let menu = false;
         for (;;) {
-          const from = o.inside ? all(o.inside).flatMap((x) => (x.matches(PRESS) ? [x] : []).concat(Array.from(x.querySelectorAll(PRESS)))).filter(shown) : all(PRESS);
+          const from = o.inside && !menu ? all(o.inside).flatMap((x) => (x.matches(PRESS) ? [x] : []).concat(Array.from(x.querySelectorAll(PRESS)))).filter(shown) : all(PRESS);
           const hits = from.filter((x) => fits(want, nameOf(x))); const el = o.last ? hits.pop() : hits[0];
           if (el) {
             if (/** @type {any} */ (el).disabled || el.getAttribute('aria-disabled') === 'true') why = 'switched off' + (el.getAttribute('data-tip') ? ': ' + el.getAttribute('data-tip') : '');
             else { why = await at(el); if (!why) { say(`pressed "${nameOf(el)}"`); await wait(30); return el; } }
           }
+          if (!el && !menu && await listed(want, o.inside)) { menu = true; continue; }
           if (!el && performance.now() - t0 > 1000) unfold((panel) => (!o.inside || inside(panel, o.inside).length || panel.closest(o.inside)) && Array.from(panel.querySelectorAll(PRESS)).some((x) => fits(want, nameOf(x))));
           if (performance.now() - t0 > (o.ms || 10000)) { const e = new Error(`"${want}": ${why}. There are: ${names(o.inside && all(o.inside).length ? o.inside : '').join(' | ').slice(0, 1500)}`); /** @type {any} */ (e).why = why; throw e; }
           await wait(60);

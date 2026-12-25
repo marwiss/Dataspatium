@@ -312,7 +312,7 @@
     const steps = () => { const el = j.root.querySelector('dm-collapsible[data-model-inspector-section="changes"]'); return el ? Number(String(el.getAttribute('count') || '0').replace(/\D/g, '')) : 0; };
     const at = async (q) => {
       const el = await until(plan, 10000, 'the plan'); const view = el._dmStorey; view.map.renderSync(); const px = view.pixelOf(q); const r = el.getBoundingClientRect(); const x = r.left + px[0]; const y = r.top + px[1];
-      if (!el.contains(under(x, y))) note(`the point ${q} is under ${under(x, y).className}`);
+      if (!el.contains(under(x, y))) { const u = under(x, y); const c = u.getBoundingClientRect(); note(`the point ${q} at ${Math.round(x)}, ${Math.round(y)} in the plan ${Math.round(r.top)} to ${Math.round(r.bottom)} is under ${u.className} "${squash(u.textContent).slice(0, 80)}" ${Math.round(c.left)}, ${Math.round(c.top)} ${Math.round(c.width)}×${Math.round(c.height)} in ${u.parentElement ? u.parentElement.className : ''}`); }
       await tap(x, y);
       // What the hint line says must not move the plan under the finger.
       if (plan() === el) { const now = view.pixelOf(q); const s = el.getBoundingClientRect(); const moved = Math.hypot(s.left + now[0] - x, s.top + now[1] - y); if (moved > 1.5) throw new Error(`the plan moved ${moved.toFixed(1)} px under the finger at ${q}`); }
@@ -331,8 +331,8 @@
       await at([1, 1]); await at([3, 1]);
       const r = plan().getBoundingClientRect(); await pinch(r.left + r.width / 2, r.top + r.height / 2, 60, 66); await wait(400);
       await rowTool(t('model.edit.undo'));
-      assert.equal(steps(), before, 'a corner taken back, no step');
-      await at([3, 1]); await at([3, 3]); await at([1, 3]); await at([1, 1]);
+      assert.equal(steps(), before, 'a corner taken back, no step'); const high = plan().clientHeight;
+      await at([3, 1]); await at([3, 3]); await at([1, 3]); assert.equal(plan().clientHeight, high, 'the plan as high at the last corner as at the second: a longer hint takes nothing from it'); await at([1, 1]);
       await until(() => steps() === before + 1, 5000, 'the slab as a step');
       await rowTool(t('model.edit.undo')); await until(() => steps() === before, 5000, 'and taken back when nothing is being drawn');
     });

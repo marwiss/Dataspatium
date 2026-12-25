@@ -78,7 +78,7 @@
       // A project's name another dataset has already says nothing (many programs write the same in every new file): the file's own then.
       const datasetName = named !== baseName(f.fileName) && (await D.require('data/datasets').list()).some((d) => d.name === named) ? baseName(f.fileName) : named;
       if (f.ifcx) summary.converted = convertedFacts(f.ifcx); else if (f.form) summary.converted = f.form.facts;
-      if (f.format === 'ifc') summary.heavy = sizes.warning(f.bytes.byteLength);
+      if (f.format === 'ifc') { summary.heavy = sizes.warning(f.bytes.byteLength); summary.bytes = f.bytes.byteLength; }
       return { kind: 'model', format: 'model', model: summary, drawing, place, header: true, columns: ['typ', 'antal'], declaredTypes: ['text', 'integer'], dataRows: rows.slice(0, 100), totalRows: rows.length, datasetName };
     }
     /** The counts per type as a plain table (when someone insists on a table). */

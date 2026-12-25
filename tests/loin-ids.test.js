@@ -50,7 +50,10 @@
     const said = (/** @type {any} */ row) => inModel.stepsOf(row, [1])[0].args.description; assert.ok(said(WALL).split('\n').includes(`${t('loin.matrix.col.ursprung')}: EIR`)); assert.ok(!said({ element: 'IfcWall', syfte: 'x' }).includes(t('loin.matrix.col.ursprung')));
     // The core keeps 200 characters: a longer requirement is known again when it is in the model.
     const long = Object.assign({}, WALL, { syfte: 'Brandskydd '.repeat(30).trim(), standard: 'Husets krav '.repeat(30).trim() }); const steps = inModel.stepsOf(long, [1]); const { args } = steps[0]; assert.ok([args.name, args.description, args.source].every((x) => x.length === 200 && x.endsWith('…')));
-    const there = { name: args.name, source: args.source, text: args.description, aspects: args.metrics.map((/** @type {any} */ m) => ({ value: m.value })) }; assert.ok(inModel.holds([there], steps)); assert.ok(inModel.holds([Object.assign({}, there, { name: inModel.stepsOf(long, [1], false, [args.name])[0].args.name })], steps), 'under a number too'); assert.ok(!inModel.holds([Object.assign({}, there, { source: 'annan' })], steps));
+    const there = { name: args.name, source: args.source, text: args.description, aspects: args.metrics.map((/** @type {any} */ m) => ({ value: m.value })) }; assert.ok(inModel.holds([there], steps)); assert.ok(inModel.holds([Object.assign({}, there, { name: inModel.stepsOf(long, [1], false, [args.name])[0].args.name })], steps), 'under a number too');
+    // A core that keeps longer descriptions knows one written with an earlier, shorter one, with the mark of the cut or without; another text is another.
+    const whole = args.description.slice(0, 199) + 'y och mer därtill'; const longer = [{ tool: steps[0].tool, args: Object.assign({}, args, { description: whole }) }]; assert.deepEqual([args.description, whole.slice(0, 200), whole, 'Annat ' + whole.slice(0, 194), whole.slice(0, 150)].map((text) => inModel.holds([Object.assign({}, there, { text })], longer)), [true, true, true, false, false]);
+    assert.ok(!inModel.holds([Object.assign({}, there, { source: 'annan' })], steps));
   }, 60000);
 
   test('loin to IDS card: the origin chosen in the form, the need chosen, the file made beside the list, and what was left as a table', async (assert) => {

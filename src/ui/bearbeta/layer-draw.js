@@ -151,14 +151,37 @@
         return false;
       }
 
+      /** Whether the pointer is held down on the map, and the redraws that wait for it or for the shape being drawn. */
+      let dragging = false; let waiting = /** @type {(() => void)[]} */ ([]);
+      const wake = () => { const list = waiting; waiting = []; for (const go of list) go(); };
+      /** The map is not taken away from under a pointer held down on it: a change is drawn twice, and the second time may come as the next drag goes on. */
+      function hold() {
+        if (dragging) return;
+        dragging = true;
+        const ENDS = ['pointerup', 'pointercancel', 'blur', 'pointermove'];
+        const end = (/** @type {any} */ e) => {
+          // A move with no button down: the release was outside the window and never came.
+          if (e.type === 'pointermove' && e.buttons) return;
+          for (const x of ENDS) window.removeEventListener(x, end, true);
+          // After OpenLayers' own handling of the release, which keeps what was dragged.
+          setTimeout(() => { dragging = false; wake(); }, 0);
+        };
+        for (const x of ENDS) window.addEventListener(x, end, true);
+      }
+      /** Waited for before a change is drawn: until the drag ends, and the shape being drawn is finished or given up. Another dataset does not wait. */
+      async function settled() { while ((dragging || drawing) && ds() && st.for === ds().id) await new Promise((resolve) => { waiting.push(() => resolve(undefined)); }); }
       /** The map drawn (again): in drawing mode a new feature is chosen, and a shape being edited stays so. @param {any} hd viz/ol-map's handle */
       function mapDrawn(hd) {
+        hd.el.addEventListener('pointerdown', hold);
         // A shape dragged before the map was drawn again stands where it was dragged to.
         if (copy && copy.changed && st.shape && handle) st.shape = Object.assign({}, st.shape, { geometry: geometryOut(copy.feature.getGeometry()), changed: true });
+        // Drawn anew by the person's own choice (a background map): the corners given so far come along.
+        const corners = drawing && handle && !st.again ? half() : null;
         handle = hd; drawing = null; copy = null;
         // A shape or a feature waiting to be chosen belongs to the layer it was made in.
         const id = ds() ? ds().id : '';
-        if (st.for !== id) { st.for = id; st.shape = null; st.pending = 0; st.drawing = false; }
+        if (st.for !== id) { st.for = id; st.shape = null; st.pending = 0; st.drawing = false; } else if (corners) st.again = corners.corners;
+        wake();
         if (!st.editing || !available() || !handle) return;
         if (st.pending) { const sel = featureOf(st.pending); st.pending = 0; if (sel) api.select(sel); }
         if (st.shape) setupShape();
@@ -217,7 +240,11 @@
         draw.on('drawend', (e) => {
           const g = geometryOut(e.feature.getGeometry());
           // After Draw's own handling of the event, so that the source can be left behind.
-          setTimeout(() => { stopDrawing(); onCreate(g).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 })); }, 0);
+          setTimeout(() => {
+            // The shape stays on the map until the map is drawn with it, which waits while the next one is drawn.
+            const on = handle && handle.map; stopDrawing(); if (on) on.addLayer(layer);
+            onCreate(g).catch((err) => { if (on) on.removeLayer(layer); ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); });
+          }, 0);
         });
         const snap = snaps().concat([D.require('ui/bearbeta/draw-lock').enter(ol, { sketch: () => (drawing ? drawing.sketch : null), finish: finishDraw })]);
         handle.map.addLayer(layer);
@@ -237,7 +264,7 @@
       function stopDrawing(gone = false) {
         const was = st.drawing;
         if (drawing && handle) { handle.map.removeInteraction(drawing.draw); for (const x of drawing.snap) handle.map.removeInteraction(x); handle.map.removeLayer(drawing.layer); }
-        drawing = null;
+        drawing = null; wake();
         if (handle) handle.el.removeAttribute('data-layer-drawing');
         st.drawing = false;
         if (!st.shape) setInteractive(true);
@@ -370,8 +397,8 @@
 
       /** Lets go of what is being drawn or changed, for another layer. */
       function release() { stopDrawing(true); dropShape(); }
-      function destroy() { stopDrawing(true); removeCopy(); handle = null; }
-      return { get can() { return available(); }, buttons, barActions, barAttrs, barState, drawTools, hint, escape, release, exactSection, mapDrawn, resnap, inspector, system, read, destroy, begin, start, stop, half, begun, resume, state: st, get editing() { return active(); }, get busy() { return st.drawing || !!st.shape; }, get copy() { return copy; }, get drawing() { return drawing; } };
+      function destroy() { stopDrawing(true); removeCopy(); handle = null; dragging = false; wake(); }
+      return { get can() { return available(); }, settled, buttons, barActions, barAttrs, barState, drawTools, hint, escape, release, exactSection, mapDrawn, resnap, inspector, system, read, destroy, begin, start, stop, half, begun, resume, state: st, get editing() { return active(); }, get busy() { return st.drawing || !!st.shape; }, get copy() { return copy; }, get drawing() { return drawing; } };
     }
     return { create, nearPlane };
   });
