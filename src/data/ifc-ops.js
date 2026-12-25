@@ -329,15 +329,6 @@
       return (await (await bridge()).runIfcNativeReport(await whole(handle.engine))) || {};
     }
     /**
-     * What seems to have the wrong class (the card Misstänkt fel klass, P-2723; the core's `suspect_classes`): {schema, rules, findings, more, steps, room_steps, bodies, unread}.
-     * Python starts as for classSearch. @param {string} datasetId @param {number} [limit] the most findings @returns {Promise<any>}
-     */
-    async function suspectsOf(datasetId, limit = 200) {
-      await modelMeta(datasetId);
-      const handle = await datasets.ensureOpen(datasetId);
-      return (await (await bridge()).runIfcSuspects(await whole(handle.engine), limit)) || {};
-    }
-    /**
      * One of the core's reads (the catalogue's `reads`) of a model, or of two for compare_versions, as the core answers it.
      * Python starts as for classSearch. @param {string} name @param {string[]} ids the datasets @param {any} args @returns {Promise<any>}
      */
@@ -561,6 +552,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, suspectsOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, coreRead, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, typeSolidsOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();
