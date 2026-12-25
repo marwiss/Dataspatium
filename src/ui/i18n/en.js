@@ -7252,6 +7252,8 @@
     'plan.format.kommuneplan-gpkg': 'Kommuneplan (Norway, GeoPackage)',
     'op.xplan_edit': 'German plan changed',
     'op.xplan_edit.changes': 'The changes as a JSON list: [{"do":"set","id":"the gml:id of the plan or the area","name":"GRZ","value":"0.4"}, …]. do is set (id, name, value), purpose (id, codes), height (id, index, values), shape (id, geometry in the file\'s own system), corners (moves), add (class, geometry, values, purpose, bereich, covers), text (values, for), link (id, text, on) or remove (id)',
+    'op.xplan_edit.back': 'The plan as it was before the change (JSON, for Undo)',
+    'op.xplan_edit.rows': 'What was written in the rows that were removed (JSON, for Undo)',
     'op.xplan_edit.note': 'The plan was changed in its own file (XPlanGML) in the app',
     'export.format.plan-xplan': 'The plan with the changes (XPlanGML)',
     'export.format.plan-xplan.archive': 'The archive with the changed plan (XPlanArchiv)',

@@ -204,7 +204,7 @@
       srv.save(s.id, saved, 4096);
       await waitFor(async () => (await datasets.get(ds.id)).rowCount === before.length - 1, 8000, 'the save taken in');
       assert.equal(asked.length, 1);
-      assert.equal(asked[0].title, t('editapp.ask.title', { app: 'QGIS' })); assert.equal(asked[0].help, 'planer#öppna-i-qgis');
+      assert.equal(asked[0].title, t('editapp.ask.title', { app: 'QGIS' })); assert.equal(asked[0].help, 'planer');
       const text = asked[0].body.textContent;
       assert.ok(text.includes(t('editapp.ask.text.geo', { app: 'QGIS', n: 1, size: i18n.formatBytes(saved.length), when: i18n.formatDateTime('2026-11-29T20:01:00'), name: ds.name, after: i18n.formatNumber(before.length - 1), before: i18n.formatNumber(before.length) })), 'with the objects before and after: ' + text);
       assert.ok(asked[0].body.querySelector('[data-edit-warnings]').textContent.includes(t('editapp.warn.wal')), 'changes left in a -wal file are told');
