@@ -92,6 +92,41 @@
     return 'ok';
   });
 
+  /** The German service: three made-up municipalities, one twice, and their districts. @param {URL} u */
+  const bkg = (u) => ({ features: (u.searchParams.get('typeNames') === 'vg250:vg250_krs' ? [{ ars: '06999', gen: 'Musterkreis', bez: 'Landkreis' }, { ars: '07998', gen: 'Probedorf', bez: 'Kreisfreie Stadt' }]
+    : [{ ars: '069990001001', gen: 'Probedorfen', bez: 'Gemeinde', lkz: 'HE', lon_dez: 8.7, lat_dez: 49.9 }, { ars: '069990001001', gen: 'Probedorfen', bez: 'Gemeinde', lkz: 'HE', lon_dez: 8.7, lat_dez: 49.9 },
+      { ars: '069990002002', gen: 'Probedorfstadt', bez: 'Stadt', lkz: 'HE', lon_dez: 8.8, lat_dez: 49.8 }, { ars: '079980000000', gen: 'Probedorf', bez: 'Stadt', lkz: 'RP', lon_dez: 8.1, lat_dez: 49.5 }, { ars: 'x', gen: 'Fel', lon_dez: 1, lat_dez: 1 }, { ars: '079980000001', gen: 'Ingenstans' }]).map((properties) => ({ properties, geometry: null })) });
+
+  test('place search: in Germany only the town is sent to BKG, without street and postal code, and addresses only to Photon when it is turned on (P-2773)', async (assert) => {
+    const search = D.require('api/place-search'); const start = D.require('ui/viz/map-start');
+    await asking('DE', async (w) => {
+      w.answer = bkg;
+      const texts = (/** @type {any} */ s) => s.el.querySelector('[data-map-search-said]').textContent;
+      const s = start.search({ map: () => null, key: 'bkg' }); const field = s.el.querySelector('[data-map-search]');
+      assert.deepEqual([field.getAttribute('label'), texts(s)], [t('mapstart.search'), t('mapstart.search.de.tip')]);
+      field.value = 'Probedorf'; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); assert.equal(w.fetched.length + w.asked.length, 0, 'nothing while typing');
+      const list = await consent.during(() => search.find("Beispielweg 5, 99999 Probe'dorf%"));
+      assert.deepEqual(w.asked.map((q) => [q.purpose, q.host, q.sends]), [['api', 'sgx.geodatenzentrum.de', 'place']], 'one question');
+      assert.equal(w.fetched[0].searchParams.get('cql_filter'), "gen ILIKE 'Probe''dorf%'");
+      assert.ok(!w.fetched.some((u) => /Beispielweg|99999/.test(decodeURIComponent(u.href))), 'the street and the postal code stay here');
+      assert.equal(w.fetched[1].searchParams.get('cql_filter'), "ars IN ('06999','07998')", 'only the districts\' codes');
+      const named = await consent.during(() => search.find('probedorf'));
+      assert.deepEqual(named.map((p) => [p.name, p.detail]), [['Probedorf', 'Stadt, RP'], ['Probedorfstadt', 'Stadt, Landkreis Musterkreis, HE'], ['Probedorfen', 'Gemeinde, Landkreis Musterkreis, HE']], 'the very name, then towns; one of each and only those with a place');
+      assert.deepEqual(await search.extentOf(named[0]), [8.1, 49.5, 8.1, 49.5]);
+      assert.ok(/^© BKG \(20\d\d\) dl-de\/by-2-0$/.test(named[0].credit), named[0].credit);
+      w.fetched.length = 0; assert.deepEqual([await search.find('Beispielweg 5, 99999'), w.fetched.length], [[], 0], 'a postal code alone is nothing to ask');
+      w.answer = () => ({ features: [] }); await s.run('Ingenstans'); assert.equal(texts(s), t('mapstart.search.none.places.de'));
+      w.allow = false; w.fetched.length = 0; await s.run('Probedorf'); assert.equal(w.fetched.length, 0, 'a no sends nothing');
+      // With Photon turned on an address goes there alone, and a town still to the authority.
+      w.allow = true; w.answer = (/** @type {URL} */ u) => (u.host === 'photon.komoot.io' ? { features: [{ geometry: { type: 'Point', coordinates: [8.1, 49.5] }, properties: { type: 'house', street: 'Beispielweg', housenumber: '5', city: 'Probedorf', country: 'Deutschland', countrycode: 'DE' } }] } : bkg(u));
+      D.require('api/place-choice').setPhoton(true); w.fetched.length = 0; w.asked.length = 0;
+      const found = await search.find('Beispielweg 5, Probedorf'); assert.deepEqual([w.fetched.map((u) => u.host).join(), w.asked.map((q) => q.purpose).join(), found[0].detail || ''].slice(0, 2), ['photon.komoot.io', 'geocode']);
+      w.fetched.length = 0; assert.equal((await search.find('Probedorf'))[0].name, 'Probedorf'); assert.ok(w.fetched.length && w.fetched.every((u) => u.host === 'sgx.geodatenzentrum.de'));
+      assert.ok(/BKG/.test(D.require('ui/consent-dialog').serviceOf('sgx.geodatenzentrum.de')));
+    });
+    return 'ok';
+  });
+
   /** What Photon answers: an address abroad, the same twice, one in Sweden, a town with an extent (north before south, as Photon gives it), and rows that say no place. */
   const PHOTON = { type: 'FeatureCollection', features: [
     { geometry: { type: 'Point', coordinates: [12.5, 55.7] }, properties: { type: 'house', street: 'Prøvegade', housenumber: '3', postcode: '0000', city: 'Prøveby', country: 'Danmark', countrycode: 'DK' } },

@@ -29,7 +29,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/norway-check', ['data/plan-check', 'data/norway-boundary', 'data/rulesets'], (planCheck, boundary, rulesets) => {
+  D.define('data/norway-check', ['data/plan-check', 'data/norway-boundary', 'data/rulesets', 'data/georef'], (planCheck, boundary, rulesets, georef) => {
     /** The figures of pbl § 29-4 and of SAK10 § 4-1 (data/rulesets): where no plan says otherwise, and a building without application. */
     const { heights: PBL, exempt: EXEMPT, small: SMALL } = rulesets.valuesOf('no-permit-pbl');
     /** How much an eaves line may rise along a facade and still be one (a gable rises to the ridge). */
@@ -129,7 +129,7 @@
         const height = over(f.edge.mid);
         const needs = height === null ? PBL.distance : r2(Math.max(PBL.distance, height / 2));
         const has = near && !near.why ? near.facades[i] : null;
-        return Object.assign({ bearing: f.bearing, height, needs }, near && !near.why ? { has, status: (height === null || height < 0) && (!has || boundary.judge(has, needs, near.cell) === 'ok') ? 'unknown' : has ? boundary.judge(has, needs, near.cell) : 'ok' } : {});
+        return Object.assign({ bearing: georef.fromTrueNorth(f.bearing, f.from), height, needs }, near && !near.why ? { has, status: (height === null || height < 0) && (!has || boundary.judge(has, needs, near.cell) === 'ok') ? 'unknown' : has ? boundary.judge(has, needs, near.cell) : 'ok' } : {});
       }).filter(Boolean);
       const needs = facades.length ? Math.max(...facades.map((f) => f.needs)) : PBL.distance;
       findings.push(Object.assign({ check: 'distance', rule: 'pbl § 29-4 andre ledd, TEK17 § 6-2 tredje ledd', needs, facades }, near ? judged(near, facades) : { status: 'unknown', assume: ['boundary.none', 'closer'] }));

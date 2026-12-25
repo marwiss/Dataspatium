@@ -220,11 +220,7 @@
         assert.deepEqual([await links.read(ds.id), (await links.places(ds.id))[cloud.id]], [[cloud.id], place]);
         await waitFor(() => card.querySelector('[data-cloud-placed="hand"]'), 30000, 'compared again where it lies');
       } finally { checks.fit = real; }
-      const asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Avvikelser';
-      try { press('[data-cloud-table]'); await waitFor(async () => (await datasets.list()).some((d) => d.name === 'Avvikelser'), 8000, 'the table made'); } finally { shell.ctx.ui.dialog.prompt = asked; }
-      const table = await waitFor(async () => (await datasets.list()).find((d) => d.source && d.source.from === ds.id && d.kind !== 'model'), 8000, 'the table');
-      made.push(table.id);
-      assert.equal(table.rowCount, 3);
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-cloud-table]'), ds, { name: 'Avvikelser', title: D.t('cloudcheck.title'), rows: 3, columns: 15 }); made.push(kept.id); }
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
 })();

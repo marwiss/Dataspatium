@@ -100,11 +100,7 @@
       card.querySelector('[data-drawdiff-list]').dispatchEvent(new CustomEvent('dm-row', { detail: { index: 0 } }));
       assert.ok(view() !== before && layer('marked').querySelector('rect'), 'the object chosen is shown');
       assert.ok(!/drawdiff\./.test(card.textContent), 'every text is there');
-      const asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Skillnader';
-      let table = null;
-      try { press('[data-drawdiff-table]'); table = await waitFor(async () => (await datasets.list()).find((d) => d.source && d.source.from === b.id), 8000, 'the table'); } finally { shell.ctx.ui.dialog.prompt = asked; }
-      made.push(table.id);
-      assert.equal(table.rowCount, 2);
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-drawdiff-table]'), b, { name: 'Skillnader', title: D.t('drawdiff.title'), rows: 2, columns: 15 }); made.push(kept.id); }
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);
 })();

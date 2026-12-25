@@ -5,6 +5,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('maps.overlays');
   const E0 = 480000; const N0 = 5524000;
   const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((p) => p.join(' ')).join(' ');
   const poly = (x, y, w, h) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>${ring(E0 + x, N0 + y, w, h)}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`;
@@ -129,4 +130,70 @@
     assert.equal((await archive.entryHead(new Blob([bomb]), entry, 4)).length, 4);
     return 'ok';
   });
+
+  test('plan-sheets: a world file, the names it may have and a picture\'s size (P-2758)', async (assert) => {
+    await D.ensure(['plan', 'import']); const ps = D.require('data/plan-sheets');
+    assert.deepEqual(ps.world('2.0\r\n0\r\n0\r\n-2.0\r\n101\r\n199\r\n'), [2, 0, 100, 0, -2, 200], 'the centre of the first pixel becomes its corner');
+    assert.deepEqual(ps.world('0,5 0 0 -0,5 10 10'), [0.5, 0, 9.75, 0, -0.5, 10.25], 'decimal commas');
+    assert.deepEqual(['', '1 2 3', 'a b c d e f', '1 0 0 1 0 0', '0 0 0 0 0 0'].map(ps.world), [null, null, null, null, null], 'none, or seen in a mirror');
+    assert.deepEqual(ps.worldNames('karten/blatt 1.jpeg'), ['karten/blatt 1.jgw', 'karten/blatt 1.jpegw', 'karten/blatt 1.jpegw', 'karten/blatt 1.wld']);
+    assert.ok(ps.worldNames('a.tif').includes('a.tfw') && ps.worldNames('a.png').includes('a.pgw') && !ps.worldNames('a').length);
+    for (const type of ['image/png', 'image/jpeg']) assert.deepEqual(ps.sizeOf(await picture(37, 21, type)), [37, 21], type);
+    assert.deepEqual([new Uint8Array([1, 2, 3]), new Uint8Array(0), new Uint8Array([0xff, 0xd8, 0xff, 0xc0])].map(ps.sizeOf), [null, null, null]);
+    return 'ok';
+  });
+
+  /** A picture, red to the left and blue to the right, as a file's bytes. */
+  async function picture(w, h, type = 'image/png') {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, w, h); g.fillStyle = '#00f'; g.fillRect(w / 2, 0, w / 2, h);
+    return new Uint8Array(await (await new Promise((r) => c.toBlob(r, type))).arrayBuffer());
+  }
+  const scan = (url, georef = '') => `<xplan:refScan><xplan:XP_ExterneReferenz>${v('art', 'PlanMitGeoreferenz')}${v('referenzName', 'Plan')}${georef ? v('georefURL', georef) : ''}${v('referenzURL', url)}</xplan:XP_ExterneReferenz></xplan:refScan>`;
+  /** A plan of its boundary alone, 2 000 by 1 000 metres, with its scans. */
+  const scanned = (...scans) => file('6/1', plan() + x('FP_Bereich', 'b1', v('nummer', '1') + scans.join('')));
+  const near = (assert, bounds, want, label) => assert.ok(bounds && bounds.flat().every((n, i) => Math.abs(n - want.flat()[i]) < 2e-4), label + ': ' + JSON.stringify([bounds, want]));
+
+  test('xplan-archive: scanned plan maps with a place are drawn over the plan, and the others are told and kept (P-2758)', async (assert) => {
+    await D.ensure(['plan', 'import', 'kontrollera', 'raster', 'bearbeta']); const importer = D.require('io/import'); const tiff = D.require('tests/fixtures/geotiff'); const datasets = D.require('data/datasets'); const overlays = D.require('ui/viz/map-overlays');
+    const bytes = async (spec) => new Uint8Array(await tiff.file(Object.assign({ width: 100, height: 50 }, spec)).arrayBuffer());
+    const place = { res: 20, east: E0, north: N0 + 1000 }; const ids = [];
+    try {
+      const zip = await zipOf({
+        'p/xplan.gml': scanned(scan('Karten/a.tif'), scan('karten/b.tif', 'karten/lage.tfw'), scan('karten/c.png'), scan('karten/ohne.png'), scan('karten/weg.tif'), scan('karten/kaputt.tif'), scan('karten/plan.pdf'), scan('https://example.org/d.tif')),
+        'p/karten/a.tif': await bytes({ geo: Object.assign({ epsg: 25832 }, place) }), 'p/karten/b.tif': await bytes({}), 'p/karten/lage.tfw': [20, 0, 0, -20, E0 + 10, N0 + 990].join('\n'),
+        'p/karten/c.png': await picture(200, 100), 'p/karten/c.pgw': [10, 0, 0, -10, E0 + 5, N0 + 995].join('\n'), 'p/karten/ohne.png': await picture(20, 10),
+        'p/karten/weg.tif': await bytes({ geo: { epsg: 25832, res: 20, east: E0 + 90000, north: N0 } }), 'p/karten/kaputt.tif': new Uint8Array([1, 2, 3]), 'p/karten/plan.pdf': PDF, 'p/karten/daneben.png': await picture(20, 10),
+      }, 6);
+      const meta = await importer.run(zip, {}, null, null); ids.push(meta.id); const rasters = await overlays.recall(meta.id); ids.push(...rasters);
+      assert.equal(rasters.length, 3, JSON.stringify(meta.plan.leverans.varningar));
+      const got = await Promise.all(rasters.map((id) => datasets.get(id)));
+      assert.deepEqual(got.map((d) => [d.kind, d.name]), ['a.tif', 'b.tif', 'c.png'].map((n) => ['raster', 'FNP Musterstadt: ' + n]));
+      // 2 000 by 1 000 metres from the plan's corner, whichever way the place was said.
+      const edge = D.require('data/geo').toWgs84({ type: 'MultiPoint', coordinates: [[E0, N0], [E0 + 2000, N0], [E0 + 2000, N0 + 1000], [E0, N0 + 1000]] }, 'EPSG:25832').coordinates;
+      const want = [[Math.max(...edge.map((p) => p[1])), Math.min(...edge.map((p) => p[0]))], [Math.min(...edge.map((p) => p[1])), Math.max(...edge.map((p) => p[0]))]];
+      for (const d of got) near(assert, D.require('data/raster').boundsOf(d.raster.files[0]), want, d.name);
+      const why = Object.fromEntries(meta.plan.leverans.varningar.map((w) => [w.slice(0, w.indexOf(': ')), w.slice(w.indexOf(': ') + 2)])); const said = (k) => D.t('plan.xplanarchive.left.sheet.' + k);
+      assert.deepEqual([why['p/karten/ohne.png'], why['p/karten/weg.tif'], why['p/karten/kaputt.tif']], [said('noplace'), said('elsewhere'), said('unread')]);
+      assert.ok(!Object.keys(why).some((k) => /plan\.pdf|daneben/.test(k)), 'a PDF and a picture that is no scan are documents and nothing more');
+      const files = (await D.require('data/dataset-files').list(meta.id)).map((f) => f.name); assert.ok(['a.tif', 'ohne.png', 'weg.tif', 'c.pgw', 'lage.tfw'].every((n) => files.includes('p/karten/' + n)), 'every file is kept with the plan: ' + files);
+      assert.equal(meta.plan.anteckning, D.t('plan.xplan.outline.sheet'));
+      const bare = await importer.run(await zipOf({ 'xplan.gml': scanned(scan('ohne.png')), 'ohne.png': await picture(20, 10) }, 6), {}, null, null); ids.push(bare.id);
+      assert.deepEqual([bare.plan.anteckning, await overlays.recall(bare.id)], [D.t('plan.xplan.outline'), []], 'nothing drawn, nothing said to lie there');
+    } finally { for (const id of ids) await datasets.remove(id); }
+    return 'ok';
+  }, 60000);
+
+  test('xplan-archive: too many or too large scans are not drawn, and the rasters go when the plan cannot be made (P-2758)', async (assert) => {
+    await D.ensure(['plan', 'import', 'raster', 'bearbeta']); const ps = D.require('data/plan-sheets'); const xa = D.require('io/importers/xplan-archive'); const datasets = D.require('data/datasets'); const before = Object.assign({}, ps.LIMITS); const ids = [];
+    const pgw = [10, 0, 0, -10, E0 + 5, N0 + 995].join('\n'); const png = await picture(200, 100); const zip = await zipOf({ 'xplan.gml': scanned(scan('a.png'), scan('b.png')), 'a.png': png, 'a.pgw': pgw, 'b.png': png, 'b.pgw': pgw }, 6);
+    const run = async () => { const m = await xa.importFile(zip); ids.push(m.id, ...await D.require('ui/viz/map-overlays').recall(m.id)); return m.plan.leverans.varningar; };
+    const importer = D.require('io/importers/detaljplan'); const real = importer.createPlanDataset;
+    try {
+      ps.LIMITS.sheets = 1; assert.deepEqual(await run(), ['b.png: ' + D.t('plan.xplanarchive.left.sheet.many')]);
+      Object.assign(ps.LIMITS, before, { pixels: 19999 }); assert.deepEqual(await run(), ['a.png', 'b.png'].map((n) => n + ': ' + D.t('plan.xplanarchive.left.sheet.large')));
+      Object.assign(ps.LIMITS, before); const was = (await datasets.list()).length;
+      importer.createPlanDataset = async () => { throw new Error('full'); }; await assert.throws(() => xa.importFile(zip)); assert.equal((await datasets.list()).length, was, 'no rasters are left behind');
+    } finally { importer.createPlanDataset = real; Object.assign(ps.LIMITS, before); for (const id of ids) await datasets.remove(id); }
+    return 'ok';
+  }, 60000);
 })();

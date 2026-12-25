@@ -142,10 +142,12 @@
           st.error ? h('p', { class: 'dm-error dm-small', 'data-norway-error': '', text: st.error }) : null, consentWay.button(st.error, () => press(true)),
           r ? measuresOf(r.measures) : null, r && r.measures.sunk ? h('p', { class: 'dm-warn dm-small', 'data-norway-sunk': '', text: t('norway.assume.sunk') }) : null,
           r ? h('div', { class: 'dm-stack-sm' }, r.findings.map(findingOf)) : null,
+          r && !(r.plansHere || []).length ? h('p', { class: 'dm-small', 'data-norway-noplan': '', text: t('norway.noplan') }) : null,
           r ? h('p', { class: 'dm-help dm-xs', text: t('norway.support') }) : null);
       }
       draw();
-      const memo = memory.of(el, ds, 'norway-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (r) => memory.counted(r.findings.filter((f) => f.status !== 'ok').length, { tried: r.findings.length }), set: (r) => { if (!st.busy) { st.result = r; draw(); } } });
+      // Without a plan its heights are not tried: the list says so and gives no clean bill.
+      const memo = memory.of(el, ds, 'norway-check', { run: () => press(), get: () => st.result, error: () => st.error, found: (r) => memory.counted(r.findings.filter((f) => f.status !== 'ok').length, { tried: r.findings.length, left: (r.plansHere || []).length ? 0 : 1 }), set: (r) => { if (!st.busy) { st.result = r; draw(); } } });
       return el;
     }
     return { card, run };

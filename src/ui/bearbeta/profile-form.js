@@ -5,6 +5,7 @@
  * written in a table, in millimetres from the line that is swept along, to the left and up, as seen looking along the line. It is
  * given back as the core takes it, in metres. A side may bend as an arc, by how far out its middle lies, and the profile may have holes
  * (core 1.120.0, P-2197). A profile at the other end of a stretch is drawn with as many corners, arcs and holes as the first, `like`.
+ * On a face of a type's form (`plane`, P-2639) it is an outline seen from outside, to the right and up from the face's middle.
  */
 (function () {
   'use strict';
@@ -13,7 +14,7 @@
     const { h, t, i18n, replace } = base;
     const NS = 'http://www.w3.org/2000/svg'; const SIDE = 400;
     /** How far the drawing reaches to each side of the line and up, in mm, and what a click there is rounded to. */
-    const REACH = { 100: 1, 500: 5, 2000: 20 };
+    const REACH = { 100: 1, 500: 5, 2000: 20 }; /** On a face, which may be larger. */ const REACH_PLANE = Object.assign({ 10000: 100 }, REACH);
     /** The most corners of a profile drawn here. */
     const MOST = 64;
     /** The most holes in one, as in the core. */
@@ -81,10 +82,12 @@
 
     /**
      * @param {number[][]|null} outline the profile there is, in metres @param {number[][][]} [holes] its holes @param {any} [like] {outline, holes} of the stretch's other end
+     * @param {{title: string, guide: number[][]}|null} [plane] an outline on a face: guide, the face's own, is drawn under it
      * @returns {{node: HTMLElement, state: {pts: number[][], rings: number[][][], at: number, reach: number}, result: () => number[][], holes: () => number[][][], say: (text: string) => void, click: (x: number, y: number) => void}}
      *   result throws an error to show; click takes a place in the drawing, 0 to 400 from its upper left corner. `pts` are the corners of the ring worked on: `at` 0 the outline, then the holes
      */
-    function create(outline, holes = [], like = null) {
+    function create(outline, holes = [], like = null, plane = null) {
+      const REACHES = /** @type {Record<string, number>} */ (plane ? REACH_PLANE : REACH); const side = plane ? -1 : 1; const under = plane ? read(plane.guide) : [];
       const st = { rings: [outline || [], ...holes].map(read), at: 0, reach: 100, get pts() { return st.rings[st.at]; }, set pts(v) { st.rings[st.at] = v; } };
       /** What is wrong with the whole: its text, '' when nothing. */
       const fault = () => {
@@ -93,31 +96,32 @@
         if (like && !alike(like, { outline: written(st.rings[0]), holes: st.rings.slice(1).map(written) })) return { key: 'like', text: t('profile.err.like') };
         return { key: '', text: '' };
       };
-      const reaches = Object.keys(REACH).map(Number);
-      const fit = () => { const far = Math.max(0, ...st.rings.flat().flatMap((p) => p.slice(0, 2)).map(Math.abs)); st.reach = reaches.find((r) => far <= r) || reaches[reaches.length - 1]; };
+      const reaches = Object.keys(REACHES).map(Number);
+      const fit = () => { const far = Math.max(0, ...st.rings.flat().concat(under).flatMap((p) => p.slice(0, 2)).map(Math.abs)) || (plane ? 500 : 0); st.reach = reaches.find((r) => far <= r) || reaches[reaches.length - 1]; };
       fit();
       const tip = (key) => ({ title: t(`profile.${key}.tip`), 'data-profile': key });
       const svg = document.createElementNS(NS, 'svg'); const tableBox = h('div'); const told = h('p', { class: 'dm-small', role: 'status', 'data-profile-facts': '' });
       const errorEl = h('p', { class: 'dm-error dm-small', role: 'alert', 'data-profile-error': '' }); const tools = h('div', { class: 'dm-row-wrap' });
-      for (const [k, v] of Object.entries({ viewBox: `0 0 ${SIDE} ${SIDE}`, class: 'dm-sketch dm-sketch-pad', role: 'img', 'aria-label': t('profile.sketch') })) svg.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ viewBox: `0 0 ${SIDE} ${SIDE}`, class: 'dm-sketch dm-sketch-pad', role: 'img', 'aria-label': t(plane ? 'solids.outline.sketch' : 'profile.sketch') })) svg.setAttribute(k, v);
       // The line in the middle, what lies to the left of it on the left.
       const scale = () => SIDE / 2 / st.reach;
-      const put = (p) => [SIDE / 2 - p[0] * scale(), SIDE / 2 - p[1] * scale()].map((v) => Number(v.toFixed(1)));
+      const put = (p) => [SIDE / 2 - side * p[0] * scale(), SIDE / 2 - p[1] * scale()].map((v) => Number(v.toFixed(1)));
       const make = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); return el; };
       function draw() {
         svg.replaceChildren();
         for (let i = 0; i <= 20; i++) { const v = SIDE / 20 * i; make('line', { x1: v, y1: 0, x2: v, y2: SIDE, class: 'dm-sketch-edge' }); make('line', { x1: 0, y1: v, x2: SIDE, y2: v, class: 'dm-sketch-edge' }); }
         make('line', { x1: SIDE / 2, y1: 0, x2: SIDE / 2, y2: SIDE, class: 'dm-sketch-axis' }); make('line', { x1: 0, y1: SIDE / 2, x2: SIDE, y2: SIDE / 2, class: 'dm-sketch-axis' });
+        if (under.length) make('polygon', { points: under.map((p) => put(p).join(',')).join(' '), class: 'dm-sketch-body' });
         const good = st.pts.filter((p) => p.every(Number.isFinite)); const whole = st.rings.map((r) => r.filter((p) => p.every(Number.isFinite))).filter((r) => r.length);
         for (const r of whole) make(r.length > 2 ? 'polygon' : 'polyline', { points: (r.length > 2 ? flat(r) : r).map((p) => put(p).join(',')).join(' '), class: 'dm-sketch-line' });
         for (const p of good) { const [cx, cy] = put(p); make('circle', { cx, cy, r: 4, class: 'dm-sketch-node' }); }
         const some = st.rings.some((r) => r.length); const wrong = some ? fault() : { key: '', text: '' }; const size = wrong.key && wrong.key !== 'like' || !some ? [] : sizeOf(curvedOf(st.rings[0]));
-        told.textContent = size.length ? t('profile.size', { width: fmt(size[0]), height: fmt(size[1]), n: st.rings.reduce((n, r) => n + r.length, 0) }) + (st.rings.length > 1 ? `, ${t('profile.holes', { n: st.rings.length - 1 })}` : '') : t('profile.about', { step: fmt(REACH[/** @type {100} */ (st.reach)]) });
+        told.textContent = size.length ? t('profile.size', { width: fmt(size[0]), height: fmt(size[1]), n: st.rings.reduce((n, r) => n + r.length, 0) }) + (st.rings.length > 1 ? `, ${t('profile.holes', { n: st.rings.length - 1 })}` : '') : t('profile.about', { step: fmt(REACHES[st.reach]) });
         say(wrong.key && wrong.key !== 'few' ? wrong.text : '');
       }
       function say(text) { errorEl.textContent = text; }
       function fill() {
-        const HEADS = ['profile.left', 'profile.up', 'profile.arc'];
+        const HEADS = plane ? ['solids.outline.right', 'solids.outline.up', 'profile.arc'] : ['profile.left', 'profile.up', 'profile.arc'];
         const cell = (p, i, k) => {
           const input = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', value: Number.isFinite(p[k]) ? fmt(p[k]) : '', inline: '', 'aria-label': `${t(HEADS[k])}, ${t('profile.corner', { n: i + 1 })}`, title: t(HEADS[k] + '.tip'), 'data-profile-cell': `${i}.${k}` }));
           // An empty arc, or one of 0, is a straight side.
@@ -132,7 +136,7 @@
         replace(tools,
           st.rings.length > 1 ? basic.select(t('profile.ring'), names.map((label, i) => ({ value: String(i), label })), String(st.at), (v) => { st.at = Number(v); all(); }, Object.assign({ inline: '' }, tip('ring'))) : null,
           basic.select(t('profile.start'), [{ value: '', label: t('profile.start.none') }].concat(Object.keys(STARTS).map((v) => ({ value: v, label: t('profile.start.' + v) }))), '', (v) => { if (!v) return; st.pts = STARTS[/** @type {'cove'} */ (v)].map((p) => p.slice()); fit(); all(); }, Object.assign({ inline: '' }, tip('start'))),
-          basic.select(t('profile.reach'), reaches.map((r) => ({ value: String(r), label: t('profile.reach.of', { r: fmt(r), step: fmt(REACH[/** @type {100} */ (r)]) }) })), String(st.reach), (v) => { st.reach = Number(v); draw(); }, Object.assign({ inline: '' }, tip('reach'))),
+          basic.select(t('profile.reach'), reaches.map((r) => ({ value: String(r), label: t('profile.reach.of', { r: fmt(r), step: fmt(REACHES[r]) }) })), String(st.reach), (v) => { st.reach = Number(v); draw(); }, Object.assign({ inline: '' }, tip('reach'))),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('profile.back'), icon: 'undo-2', size: 'sm', disabled: st.pts.length ? null : '', ...tip('back'), onClick: () => { st.pts.pop(); all(); } }),
           basic.button({ label: t('profile.mirror'), icon: 'align-center-vertical', size: 'sm', disabled: st.pts.length ? null : '', ...tip('mirror'), onClick: () => { st.rings = st.rings.map(mirrored); all(); } }),
           basic.button({ label: t('profile.clear'), icon: 'trash-2', size: 'sm', disabled: st.pts.length ? null : '', ...tip('clear'), onClick: () => { st.pts = []; all(); } }),
@@ -150,24 +154,24 @@
       /** A ring on the line's other side, its corners the other way round, so that each arc goes with the side it is on. @param {number[][]} ring */
       const mirrored = (ring) => ring.map((_p, i) => { const p = ring[ring.length - 1 - i]; const side = ring[(2 * ring.length - 2 - i) % ring.length]; return [0 - p[0], p[1]].concat(side[2] ? [side[2]] : []); });
       function click(x, y) {
-        const step = REACH[/** @type {100} */ (st.reach)]; const near = (v) => Math.round(v / scale() / step) * step + 0;
-        const p = [near(SIDE / 2 - x), near(SIDE / 2 - y)];
+        const step = REACHES[st.reach]; const near = (v) => Math.round(v / scale() / step) * step + 0;
+        const p = [near(side * (SIDE / 2 - x)), near(SIDE / 2 - y)];
         // The first corner again closes the profile, which it is all the time.
         if (st.pts.some((q, i) => (i === 0 || i === st.pts.length - 1) && q[0] === p[0] && q[1] === p[1])) return;
         st.pts.push(p); all();
       }
       svg.addEventListener('click', (ev) => { const box = svg.getBoundingClientRect(); if (box.width > 0) click((ev.clientX - box.left) / box.width * SIDE, (ev.clientY - box.top) / box.height * SIDE); });
       all();
-      const node = h('div', { class: 'dm-stack-sm', 'data-profile-form': '' }, h('p', { class: 'dm-help dm-small', text: t('profile.intro') }), tools, h('div', { class: 'dm-sketch-parts' }, h('div', { class: 'dm-stack-sm' }, svg, h('div', { class: 'dm-sketch-said' }, told, errorEl)), tableBox));
+      const node = h('div', { class: 'dm-stack-sm', 'data-profile-form': '' }, h('p', { class: 'dm-help dm-small', text: t(plane ? 'solids.outline.intro' : 'profile.intro') }), tools, h('div', { class: 'dm-sketch-parts' }, h('div', { class: 'dm-stack-sm' }, svg, h('div', { class: 'dm-sketch-said' }, told, errorEl)), tableBox));
       const result = () => { const wrong = fault(); if (wrong.key) throw new Error(wrong.text); return written(st.rings[0]); };
       return { node, state: st, result, holes: () => st.rings.slice(1).map(written), say, click };
     }
 
-    /** Asks for the profile; null when it is left. @param {{outline: number[][]|null, holes?: number[][][]}} now in metres @param {any} [like] the stretch's other end, for the profile at its end @returns {Promise<{outline: number[][], holes: number[][][]}|null>} */
-    async function open(now, like = null) {
-      const f = create(now.outline, now.holes, like);
+    /** Asks for the profile; null when it is left. @param {{outline: number[][]|null, holes?: number[][][]}} now in metres @param {any} [like] the stretch's other end, for the profile at its end @param {{title: string, guide: number[][]}|null} [plane] a face of a type's form, as in create @returns {Promise<{outline: number[][], holes: number[][][]}|null>} */
+    async function open(now, like = null, plane = null) {
+      const f = create(now.outline, now.holes, like, plane);
       const check = () => { try { f.result(); return true; } catch (err) { f.say(String((err && err.message) || err)); return false; } };
-      const ok = await overlays.dialog.open({ title: t(like ? 'profile.title.end' : 'profile.title'), size: 'lg', body: f.node, actions: [{ label: t('common.cancel'), value: false }, { label: t('profile.save'), variant: 'primary', value: true, primary: true, check }] });
+      const ok = await overlays.dialog.open({ title: plane ? plane.title : t(like ? 'profile.title.end' : 'profile.title'), size: 'lg', body: f.node, actions: [{ label: t('common.cancel'), value: false }, { label: t(plane ? 'solids.outline.save' : 'profile.save'), variant: 'primary', value: true, primary: true, check }] });
       return ok ? { outline: f.result(), holes: f.holes() } : null;
     }
     return { create, open, wrongOf, sizeOf, alike, STARTS };

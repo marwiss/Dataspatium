@@ -46,9 +46,9 @@ that have already arrived when you connect again.
   whose names contain what you type, with the bundles and folders they are in, and says when no name matches. With a screen reader each row is read as a button that is expanded or
   collapsed, and *⋯* as a button of its own.
 - **Forward** sends the bundle or file through the phone's share sheet (e-mail, messages, cloud storage).
-- **Send to a computer** queues the bundle: scan the other computer's QR code and it is sent there once the
+- **Send to the computer** queues the bundle: scan the other computer's QR code and it is sent there once the
   connection is up. That is the courier flow computer → phone → computer, also between two networks.
-- The phone can also send its own files (*Send files from the phone*) to a connected computer; they are imported
+- The phone can also send its own files (*Send files to the computer …*) to a connected computer; they are imported
   there as datasets, or opened under *Receive* if they are bundles.
 - Apps on the phone can share files to Dataspatium Mobile through the share sheet when the mobile page is
   installed as an app; the files end up under *Received*.

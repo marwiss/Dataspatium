@@ -21,7 +21,7 @@
    *   `gross`: also the gross area without a rule of height, as the Danish, Finnish and Åland laws count it (data/floor-area-check): `full` to the
    *   outer walls' outside, `tall` the same where the room is at least 1.50 m high (BR18 § 455 stk. 5), `thick` what lies past 250 mm of an outer wall,
    *   with the rooms' lowest `floor` and highest `top` in metres;
-   *   `bands`: each room's floor by its clear height (analysis/living-area): `full` from 2 m, `half` from 1 m, `low` under it, `stair` under a stair
+   *   `bands`: each room's floor by its clear height (analysis/living-area): `full` from 2 m, `half` from 1 m, `low` under it, `stair` under a stair, `post` in columns and chimneys, `niche` in walls and in niches that do not count, `hole` where a stair comes up, with the storey's `posts`, `doors` and `slabs`
    *   that rises more than 0.6 m, which three risers do not, and `whole` without a rule of height
    * @returns {{storeys: Array<{name: string, cell: number, bta: number|null, bra: number, net: number, low: number, uses: Record<string, number>, warm: number, warmLow: number, voids: number}>,
    *   rooms: Array<{id: number, net: number, low: number}>}} m²; `low`: floor that is too low to count; `warmLow`: the part of `warm`
@@ -134,9 +134,49 @@
       if (mineOf.length) {
         var steps = mask();
         st.stairs.forEach(function (s) { var a = Infinity; var z = -Infinity; for (var i = 2; i < s.pos.length; i += 3) { a = Math.min(a, s.pos[i]); z = Math.max(z, s.pos[i]); } if (a < floor + 1.5 && z > floor + 0.6) draw(s.pos, s.ix, function (at) { steps[at] = 1; }); });
+        // What § 3 of Germany's WoFlV leaves out beside the stairs: posts and chimneys, walls that stand in the room, niches, and the hole a stair comes up through.
+        var span = function (b) { var a = Infinity; var z = -Infinity; for (var i = 2; i < b.pos.length; i += 3) { a = Math.min(a, b.pos[i]); z = Math.max(z, b.pos[i]); } return [a, z]; };
+        var plan = function (b) { var sum = 0; for (var t = 0; t + 2 < b.ix.length; t += 3) { var p = b.ix[t] * 3; var q = b.ix[t + 1] * 3; var r = b.ix[t + 2] * 3; sum += Math.abs((b.pos[q] - b.pos[p]) * (b.pos[r + 1] - b.pos[p + 1]) - (b.pos[r] - b.pos[p]) * (b.pos[q + 1] - b.pos[p + 1])); } return sum / 4; };
+        // Only what is higher than 1.50 m, and of columns and chimneys those larger than 0.1 m²: their own size, not the part of it in the room.
+        var tallOne = function (b) { var h = span(b); return h[0] < floor + 1.5 && h[1] - Math.max(h[0], floor) > 1.5; };
+        var posts = mask(); (st.posts || []).forEach(function (b) { if (tallOne(b) && plan(b) > 0.1) draw(b.pos, b.ix, function (at) { posts[at] = 1; }); });
+        // Under each cell of a wall: how low the wall comes there. Over a door or a window only the wall above is met.
+        var wallLow = new Float32Array(N); var within = mask();
+        st.walls.forEach(function (b) { if (!b.post && tallOne(b)) draw(b.pos, b.ix, function (at, h) { if (!within[at] || h < wallLow[at]) wallLow[at] = h; within[at] = 1; }); });
+        var gap = mask(); var doors = mask(); for (var g = 0; g < N; g++) if (within[g] && wallLow[g] > floor + 0.3) gap[g] = 1;
+        (st.doors || []).forEach(function (b) { if (crosses(b)) draw(b.pos, b.ix, function (at) { if (gap[at]) doors[at] = 1; }); });
+        // A niche is a door's when a door stands anywhere in the same opening.
+        var spread = function (seeds, through) { var out = mask(); var list = []; var add = function (at) { if (through[at] && !out[at]) { out[at] = 1; list.push(at); } }; for (var i = 0; i < N; i++) if (seeds[i]) add(i); while (list.length) { var at = list.pop(); var c = at % W; if (c > 0) add(at - 1); if (c < W - 1) add(at + 1); if (at >= W) add(at - W); if (at < N - W) add(at + W); } return out; };
+        doors = spread(doors, gap);
+        // The hole for a stair from below: where the slabs that carry the storey lack a part, and a stair ends in it.
+        var slab = mask(); var slabbed = false; (st.slabs || []).forEach(function (b) { var h = span(b); if (h[1] > floor - 0.4 && h[1] < floor + 0.1) { slabbed = true; draw(b.pos, b.ix, function (at) { slab[at] = 1; }); } });
+        var hole = mask();
+        if (slabbed) {
+          var bare = mask(); var ends = mask(); for (g = 0; g < N; g++) if (room[g] && !slab[g]) bare[g] = 1;
+          st.stairs.forEach(function (b) { var h = span(b); if (h[0] < floor - 1 && h[1] > floor - 0.6) draw(b.pos, b.ix, function (at) { ends[at] = 1; }); });
+          hole = spread(ends, bare);
+        }
+        var clear = mask(); for (g = 0; g < N; g++) if (room[g] && !within[g]) clear[g] = 1;
+        var away = distance(clear, false);
+        // An opening that reaches the floor counts when it goes deeper than 0.13 m past the room beside it.
+        var open = mask(); var far = mask(); for (g = 0; g < N; g++) if (room[g] && gap[g]) { open[g] = 1; if (Math.sqrt(away[g]) * cell > 0.13 + cell / 2) far[g] = 1; }
+        var deep = spread(far, open);
         mineOf.forEach(function (m) {
-          var b = { full: 0, half: 0, low: 0, stair: 0, whole: 0 };
-          m.cells.forEach(function (at) { if (room[at] !== m.n) return; var h = hi[at] - lo[at] + 0.005; b.whole++; if (steps[at]) b.stair++; else if (h >= 2) b.full++; else if (h >= 1) b.half++; else b.low++; });
+          var b = { full: 0, half: 0, low: 0, stair: 0, post: 0, niche: 0, hole: 0, whole: 0 }; var own = Infinity; var floored = 0;
+          m.cells.forEach(function (at) { if (room[at] !== m.n) return; if (lo[at] < own) own = lo[at]; if (slab[at]) floored++; });
+          // A hole is one in a floor: a room without a slab under it has none that says so.
+          var holes = floored > m.cells.length * 0.4;
+          m.cells.forEach(function (at) {
+            if (room[at] !== m.n) return; b.whole++;
+            if (steps[at]) { b.stair++; return; } if (holes && hole[at]) { b.hole++; return; } if (posts[at]) { b.post++; return; }
+            var h = hi[at] - lo[at] + 0.005;
+            if (within[at]) {
+              if (!gap[at] || doors[at] || lo[at] > own + 0.05) { b.niche++; return; }
+              h = Math.min(h, wallLow[at] - lo[at] + 0.005);
+              if (!deep[at]) { b.niche++; return; }
+            }
+            if (h >= 2) b.full++; else if (h >= 1) b.half++; else b.low++;
+          });
           Object.keys(b).forEach(function (k) { b[k] = round(b[k] * m2); }); m.out.bands = b;
         });
       }

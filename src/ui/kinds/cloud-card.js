@@ -41,18 +41,8 @@
         });
         return el;
       });
-      async function table(r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('cloudcheck.title')}` });
-        if (!name) return;
-        try {
-          const out = clouds.tableOf(r);
-          const meta = await datasets.create({ name, columns: out.columns, rows: out.rows, source: { kind: 'derived', from: ds.id },
-            description: t('cloudcheck.table.about', { cloud: r.cloud, ok: mm(r.limits.ok), warn: mm(r.limits.warn), reach: mm(r.limits.reach) }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) });
-          shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
-      }
+      const table = (r) => checkList.saveTable(ctx, ds, { title: t('cloudcheck.title'), ...clouds.tableOf(r),
+        description: t('cloudcheck.table.about', { cloud: r.cloud, ok: mm(r.limits.ok), warn: mm(r.limits.warn), reach: mm(r.limits.reach) }) });
       /** What the fit found, for the person to say yes or no to. @param {any} f analysis/cloud-checks `fit` */
       function said(f) {
         const loose = ['X', 'Y', 'Z', t('cloudcheck.fit.turn')].filter((_x, k) => f.loose[k]);

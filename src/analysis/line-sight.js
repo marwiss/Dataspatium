@@ -187,8 +187,8 @@
     }
     /** Every eye as a row. @param {any} r @returns {{columns: any[], rows: any[][]}} */
     function tableOf(r) {
-      const col = (/** @type {string} */ key, type = 'REAL') => ({ name: D.t('sight.col.' + key), type }); const n = (/** @type {any} */ v, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
-      return { columns: [col('state', 'TEXT'), col('way', 'TEXT'), col('station'), col('d'), col('sight'), col('need'), col('margin'), col('slope'), col('by', 'TEXT'), col('guid', 'TEXT')],
+      const col = (/** @type {string} */ key, type = 'number') => ({ name: D.t('sight.col.' + key), type }); const n = (/** @type {any} */ v, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
+      return { columns: [col('state', 'text'), col('way', 'text'), col('station'), col('d'), col('sight'), col('need'), col('margin'), col('slope'), col('by', 'text'), col('guid', 'text')],
         rows: r.seen.map((x) => [D.t('sight.state.' + x.state), D.t(x.from ? 'sight.at.' + x.from + (x.dir > 0 ? '.ahead' : '.back') : x.dir > 0 ? 'sight.way.ahead' : 'sight.way.back'), n(x.station), n(x.d), n(x.sight), n(x.need, 0), x.need === null ? null : n(x.sight - x.need), r.choices.kind === 'crossing' ? null : n(x.slope, 2), endOf(x), x.by > 0 ? x.who.guid : ''] ) };
     }
     /** The findings as defects, one for each stretch, for ui/share/defect-send. @param {any} r @returns {any[]} */

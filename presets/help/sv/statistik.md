@@ -2,7 +2,7 @@
 
 Fliken **Statistik** i Analysera gör vanliga analyser med formulär. Formuläret skriver koden medan du fyller i det, så du ser
 vad som körs och kan ta med dig koden. **Tidsserieåtgärderna** i Bearbeta förbereder serier från SDMX och PxWeb. En **modell**
-från en regression kan sparas och användas som receptsteget *Prediktion* på nya data.
+från en regression kan sparas och användas som receptsteget *Prediktion från en modell* på nya data.
 
 ## Fliken Statistik
 
