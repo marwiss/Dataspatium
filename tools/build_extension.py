@@ -242,7 +242,7 @@ def check_server(folder, node, version) -> None:
         assert m, page.read_text(encoding="utf-8")
         port = int(m[2])
         assert call("POST", "/pair", {"code": m[3]})[0] == 403 and call("POST", "/pair", {"code": m[3]}, origin="null")[0] == 200
-        assert not page.exists() and (page.parent == ROOT or not page.parent.exists()), "no page left"
+        assert not page.exists() and (page.parent == ROOT.resolve() or not page.parent.exists()), "no page left"
     finally:
         chat.proc.stdin.close()
         chat.proc.wait(timeout=10)

@@ -1918,6 +1918,11 @@ def open_link(link):
     on a Mac it is put beside the app's own page when it may be, and otherwise in a folder of its own."""
     if not link.lower().startswith("file:"):
         return webbrowser.open(link)
+    app = None
+    if sys.platform == "darwin":
+        # Without symbolic links in its path (as /var is one): Safari compares the folders as they really are.
+        app = pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(link).path)).resolve()
+        link = app.as_uri() + "#" + link.partition("#")[2]
     text = '<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(%s)</script>' % json.dumps(link).replace("<", "\\u003c")
 
     def write(file):
@@ -1925,9 +1930,13 @@ def open_link(link):
             out.write(text)
 
     page = None
-    if sys.platform == "darwin":
-        beside = pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(link).path)).parent / (".dataspatium-%s.html" % secrets.token_hex(6))
+    if app:
+        beside = app.parent / ("dataspatium-%s.html" % secrets.token_hex(6))
         try:
+            for old in app.parent.glob("dataspatium-*.html"):
+                # Left by a bridge that was ended without a chance to tidy.
+                if re.fullmatch(r"dataspatium-[0-9a-f]{12}\.html", old.name) and time.time() - old.stat().st_mtime > Pairing.TTL:
+                    old.unlink(missing_ok=True)
             write(beside)
             page = beside
         except OSError:

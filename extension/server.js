@@ -141,11 +141,20 @@ function createBridge(options = {}) {
     state.code = secret(); state.until = Date.now() + CODE_MS; state.token = ''; state.catalog = null; loseRunning();
     let link = `${app.url}#/hantera/bryggan?port=${state.port}&kod=${state.code}`;
     if (app.origin === 'null') {
+      // On a Mac without symbolic links in the path (as /var is one): Safari compares the folders as they really are.
+      let real = ''; if (process.platform === 'darwin') { try { real = fs.realpathSync(fileURLToPath(app.url)); link = pathToFileURL(real).href + link.slice(link.indexOf('#')); } catch (_err) { /* no such file: the browser says so */ } }
       // A system that is handed a file's address drops what stands after #: a page of one line goes there, removed again soon.
       const write = (file) => fs.writeFileSync(file, `<!DOCTYPE html><meta charset="utf-8"><title>Dataspatium</title><script>location.replace(${JSON.stringify(link).replace(/</g, '\\u003c')})</script>`, { mode: 0o600, flag: 'wx' });
       let page = '';
       // Safari lets a page in a folder go only to pages of the same folder, so on a Mac it is put beside the app's own page when it may be.
-      if (process.platform === 'darwin') { const beside = path.join(path.dirname(fileURLToPath(app.url)), `.dataspatium-${crypto.randomBytes(6).toString('hex')}.html`); try { write(beside); page = beside; state.pages.add(page); } catch (_err) { /* a folder nobody may write in */ } }
+      if (real) {
+        const folder = path.dirname(real); const beside = path.join(folder, `dataspatium-${crypto.randomBytes(6).toString('hex')}.html`);
+        try {
+          // Left by one that was ended without a chance to tidy.
+          for (const name of fs.readdirSync(folder)) if (/^dataspatium-[0-9a-f]{12}\.html$/.test(name) && Date.now() - fs.statSync(path.join(folder, name)).mtimeMs > CODE_MS) fs.rmSync(path.join(folder, name), { force: true });
+          write(beside); page = beside; state.pages.add(page);
+        } catch (_err) { /* a folder nobody may write in */ }
+      }
       if (!page) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dataspatium-')); state.pages.add(dir); page = path.join(dir, 'dataspatium.html'); write(page); }
       link = pathToFileURL(page).href;
       setTimeout(removePages, CODE_MS).unref();
