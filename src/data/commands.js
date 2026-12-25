@@ -496,7 +496,7 @@
           if (!python || !(python.state === 'ready' || python.state === 'busy')) throw new Error(t('commands.err.python.read'));
           const rest = Object.assign({}, preset, a); for (const k of given) delete rest[k];
           try { return await D.require('data/ifc-ops').coreRead(name, ids, rest); } catch (err) {
-            throw new Error(await D.ensure(['model-new'], () => D.require('ai/core-words').refusalOf(err)));
+            throw new Error(await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(err)));
           }
         },
       });
