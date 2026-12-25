@@ -38862,5 +38862,12 @@
     'board.missing.climatebr18': 'De danska värdena (BR18, bilaga 2) är inte inlästa. Ta in filerna i Analysera, Klimatpåverkan.',
     'modeldash.values': 'Klimatpåverkan är räknad med {source}.',
     'logbook.values.basis.climate.br18': 'Klimatpåverkan (GWP-total) enligt BR18, bilaga 2 (utgåva {version}), och egna uppgifter, under {years} år.',
+    'import.formats.asciigrid': 'Höjdrutnät (ESRI ASCII Grid, asc med prj bredvid)',
+    'import.recognised.grid': 'Känd igen på innehållet som ett höjdrutnät (ESRI ASCII Grid). Rutnätet läses som ett höjdraster (GeoTIFF), så att det går att mäta i, visa på kartan och använda som terräng.',
+    'asciigrid.err.head': '{name} har ett ofullständigt huvud för ett höjdrutnät. Det behövs ncols, nrows, xllcorner, yllcorner och cellsize.',
+    'asciigrid.err.count': '{name} har {n} höjder, men huvudet anger {total}. Filen är troligen avklippt; hämta eller exportera den igen.',
+    'asciigrid.err.value': '{name} har ett värde som inte är ett tal i rad {row}: {value}.',
+    'asciigrid.err.big': '{name} har {n} rutor, och högst {max} går att läsa. Dela rutnätet eller gör det till en GeoTIFF med översikter.',
+    'asciigrid.err.read': '{name} kunde inte läsas: {message}',
   }));
 })();

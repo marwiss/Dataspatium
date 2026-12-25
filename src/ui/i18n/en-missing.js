@@ -31825,5 +31825,12 @@
     'board.missing.climatebr18': 'The Danish values (BR18, annex 2) have not been taken in. Take the files in under Analyse, Climate impact.',
     'modeldash.values': 'The climate impact is counted with {source}.',
     'logbook.values.basis.climate.br18': 'Climate impact (GWP-total) by BR18, annex 2 (edition {version}), and your own figures, over {years} years.',
+    'import.formats.asciigrid': 'Height grid (ESRI ASCII Grid, asc with prj beside it)',
+    'import.recognised.grid': 'Recognised by its contents as a height grid (ESRI ASCII Grid). The grid is read as a height raster (GeoTIFF), so that it can be measured in, shown on the map and used as terrain.',
+    'asciigrid.err.head': '{name} has an incomplete head for a height grid. It needs ncols, nrows, xllcorner, yllcorner and cellsize.',
+    'asciigrid.err.count': '{name} has {n} heights, but its head says {total}. The file is probably cut off; download or export it again.',
+    'asciigrid.err.value': '{name} has a value that is no number in row {row}: {value}.',
+    'asciigrid.err.big': '{name} has {n} cells, and at most {max} can be read. Split the grid or make it a GeoTIFF with overviews.',
+    'asciigrid.err.read': '{name} could not be read: {message}',
   }));
 })();

@@ -162,6 +162,31 @@
     return 'ok';
   }, 45000);
 
+  test('landxml: a file with nothing but terrain is a 3D model from the start, chosen or sorted, and its map layer when asked for (P-2606)', async (assert) => {
+    const bare = XML.replace(/<CgPoints>[\s\S]*<\/Alignments>/, ''); const file = () => new File([bare], 'terrangyta.xml', { type: 'application/xml' });
+    const p = await importer.preview(file(), {});
+    assert.deepEqual([p.kind, p.modelAble], ['model', { count: 1, only: true }]);
+    assert.equal((await importer.preview(file(), { model: false })).kind, 'landxml', 'the outline is still there to choose');
+    const m = await importer.run(file(), {}, null, 'Bara mark'); created.push(m.id);
+    assert.ok(m.kind === 'model' && (await D.ensure(['bearbeta', 'plan'], () => D.require('data/plan-ground'))).isTerrain(m), 'terrain for the checks');
+    const flat = await importer.run(file(), { model: false }, null, 'Konturen'); created.push(flat.id);
+    assert.ok(!flat.kind || flat.kind === 'table');
+    const waitFor = async (fn, ms, label) => { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 30)); } };
+    const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root); shell.activate('inhamta');
+      const zone = await waitFor(() => root.querySelector('dm-dropzone'), 3000, 'the drop zone');
+      zone.dispatchEvent(new CustomEvent('dm-files', { detail: { files: [file()] }, bubbles: true }));
+      const sw = /** @type {any} */ (await waitFor(() => root.querySelector('[data-import-model]'), 8000, 'the 3D switch'));
+      assert.ok(sw.checked, 'on from the start');
+      sw.checked = false; sw.dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => root.querySelector('[data-import-columns]'), 8000, 'the map layer\'s columns when it is turned off');
+      assert.ok(!/** @type {any} */ (root.querySelector('[data-import-model]')).checked, 'and it stays off');
+    } finally { root.remove(); }
+    return 'ok';
+  }, 45000);
+
   test('landxml: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

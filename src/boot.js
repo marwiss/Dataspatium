@@ -854,6 +854,7 @@
       'src/io/importers/cloud.js',
       'src/io/importers/qgis.js',
       'src/io/sniff.js',
+      'src/io/ascii-grid.js',
       'src/io/datapackage.js',
       'src/io/import-pipeline.js',
       'src/io/file-sense.js',
