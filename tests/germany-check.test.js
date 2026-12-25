@@ -115,6 +115,28 @@
     return 'ok';
   });
 
+  test('germany-check: the houses of one model that stand apart are told from each other and held against each other (P-2769)', async (assert) => {
+    await ready(); const { split } = D.require('data/house-parts'); const g = D.require('data/germany-check'); const planCheck = D.require('data/plan-check');
+    const part = (kind, x, y, z, w, d, h, roof = false) => { const c = [[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z], [x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]]; const q = (a, b, e, f) => [a, b, e, a, e, f];
+      return { id: 1, kind, roof, ceiling: false, storey: 'EG', rise: null, tris: [...q(0, 1, 2, 3), ...q(4, 5, 6, 7), ...q(0, 1, 5, 4), ...q(1, 2, 6, 5), ...q(2, 3, 7, 6), ...q(3, 0, 4, 7)].flatMap((i) => c[i]) }; };
+    // Four walls, a floor, a free wall indoors and a roof half a metre out.
+    const house = (x, roof = true) => [part('IfcWall', x, 0, 0, 10, 0.3, 6), part('IfcWall', x, 7.7, 0, 10, 0.3, 6), part('IfcWall', x, 0, 0, 0.3, 8, 6), part('IfcWall', x + 9.7, 0, 0, 0.3, 8, 6), part('IfcSlab', x, 0, -0.2, 10, 8, 0.2), part('IfcWall', x + 4, 4, 0, 2, 0.1, 2.7)].concat(roof ? [part('IfcSlab', x - 0.5, -0.5, 6, 11, 9, 0.3, true)] : []);
+    const plate = [part('IfcSlab', -1, -1, -0.3, 27, 10, 0.3), part('IfcWall', -1, -1, -3, 27, 0.3, 2.7)]; const sizes = async (parts, o) => { const { houses } = await split(parts, o); return houses && houses.map((h) => h.length); };
+    assert.deepEqual([await sizes(house(0)), await sizes([...house(16), ...house(0)]), await sizes([...house(0), ...house(11)]), await sizes([...house(0), ...house(10.1)])], [[7], [7, 7], [7, 7], [14]], 'eaves that meet join nothing; a house built against another is one with it');
+    assert.deepEqual([await sizes([...house(0), ...house(14), ...plate], { ground: 0 }), await sizes([...house(0, false), ...house(14, false), part('IfcRoof', 0, 0, 6, 24, 8, 0.3, true)])], [[7, 7], [13]], 'a garage under them joins nothing, a roof over both does');
+    assert.deepEqual([(await sizes([...house(0), part('IfcWall', -20, -20, 0, 60, 0.2, 1.5), part('IfcColumn', 30, 3, 0, 0.3, 0.3, 8)])).length, await sizes([part('IfcSlab', 0, 0, 0, 5, 5, 0.2)]), await sizes([...house(0), ...house(9000)])], [1, [], null], 'a fence and a post are no houses; too wide a model is not told apart');
+    // Measured each by itself, 4 and 6 metres between two walls that need 2.50 each.
+    const place = { toTM: (x, y) => [E0 + x, N0 + y], z0: 100 };
+    const apart = async (gap, o = {}) => { const { houses } = await split([...house(0), ...house(10 + gap)]); const list = []; for (const h of houses) list.push(await planCheck.buildingOf(h, place, {})); const r = g.check(await planCheck.buildingOf(houses.flat(), place, {}), Object.assign({ state: 'HE', zone: 'other', houses: list.map((b, i) => ({ name: 'Haus ' + (i + 1), building: b })) }, o)); return [find(r, 'between'), find(r, 'distance')]; };
+    const [near, walls] = await apart(4); const [far] = await apart(6); assert.deepEqual([near.status, near.lines.map((l) => [l.what, l.extra.name, l.extra.other, Math.round(l.extra.distance)]), far.status], ['fail', [['apart', 'Haus 1', 'Haus 2', 4]], 'ok'], JSON.stringify([near, far]));
+    assert.deepEqual(walls.lines.map((l) => l.extra.house).join(), 'Haus 1,Haus 1,Haus 1,Haus 1,Haus 2,Haus 2,Haus 2,Haus 2', 'each house has its own walls');
+    // What the boundary gives is each house's own.
+    const has = (list) => ({ why: null, labels: ['1'], area: 900, least: Math.min(...list), facades: list.map((d) => ({ distance: d, open: false, beside: '' })) }); const { houses } = await split([...house(0), ...house(20)]); const two = []; for (const h of houses) two.push(await planCheck.buildingOf(h, place, {}));
+    const judged = find(g.check(two[0], { state: 'HE', zone: 'other', boundary: has([9, 9, 9, 9]), houses: [{ name: 'Haus 1', building: two[0], near: has([9, 9, 9, 9]) }, { name: 'Haus 2', building: two[1], near: has([9, 9, 1, 9]) }] }), 'distance'); assert.deepEqual(judged.lines.map((l) => l.status).join(), 'ok,ok,ok,ok,ok,ok,fail,ok');
+    const known = D.require('ui/i18n').has; for (const key of ['house', 'houses', 'houses.left', 'houses.wide', 'apart.ok', 'apart.fail', 'apart.unknown']) assert.ok(known('germany.' + key), key);
+    return 'ok';
+  });
+
   test('germany-check: the parcels are asked for by a box in metres and read into the app\'s grid, and the texts are there (P-2737)', async (assert) => {
     await ready(); const p = D.require('api/de-parcels'); const geo = D.require('data/geo'); const consent = D.require('platform/consent'); const g = D.require('data/germany-boundary');
     const wgsAt = geo.tmToWgs84(475050, 5524050, geo.TM_ZONES[25832]); const at = geo.wgs84ToSweref(wgsAt[0], wgsAt[1]); const outline = [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]].map((q) => [at[0] + q[0], at[1] + q[1]]);
@@ -157,6 +179,10 @@
         assert.equal(c.el.querySelector('[data-germany-finding="distance"]').getAttribute('data-status'), 'unknown'); assert.ok(c.el.querySelectorAll('[data-germany-storey]').length === 2);
         assert.equal((await c.kept()).left, 1, 'without a plan the list says that something was not tried');
       } finally { c.el.remove(); }
+      // The same house twice in one model, two metres between them: each measured by itself, and against the other.
+      const again = text.split('\n').filter((l) => /^#\d+=/.test(l) && Number((/^#(\d+)/.exec(l) || [])[1]) >= 14).join('\n').replace(/#(\d+)/g, (all, id) => (Number(id) >= 14 ? '#' + (Number(id) + 50000) : all)).replace(/'0House/g, "'1House").replace(/IFCLOCALPLACEMENT\(\$,/g, 'IFCLOCALPLACEMENT(#40003,');
+      const pair = text.replace('ENDSEC;\nEND-ISO', `#40001=IFCCARTESIANPOINT((10.4,0.,0.));\n#40002=IFCAXIS2PLACEMENT3D(#40001,#2,#3);\n#40003=IFCLOCALPLACEMENT($,#40002);\n${again}\nENDSEC;\nEND-ISO`); const both = await io.run(new File([pair], 'zwei.ifc'), { format: 'model' }, null, 'Zwei'); made.push(both); c = await open(both, []);
+      try { const said = await c.press('[data-germany-run]'); const line = c.el.querySelectorAll('[data-germany-apart]'); assert.ok(line.length === 1 && line[0].getAttribute('data-status') === 'fail' && said.includes(t('germany.houses', { n: 2 })) && c.el.querySelectorAll('[data-germany-facade]').length === 8, said); } finally { c.el.remove(); }
       // Placed at Musterstadt, in a plan for one storey, on a parcel that ends two metres east of the house.
       const ctx = (/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text) || [])[1]; const placed = text.replace('ENDSEC;\nEND-ISO', `#90001=IFCPROJECTEDCRS('EPSG:25832',$,'ETRS89','DHHN2016','UTM','32N',$);\n#90002=IFCMAPCONVERSION(#${ctx},#90001,${E}.,${N}.,110.,1.,0.,1.);\nENDSEC;\nEND-ISO`); assert.ok(placed !== text, text.slice(-120));
       const x = (name, id, inner) => `<gml:featureMember><xplan:${name} gml:id="${id}">${inner}</xplan:${name}></gml:featureMember>`; const v2 = (name, value) => `<xplan:${name}>${value}</xplan:${name}>`;

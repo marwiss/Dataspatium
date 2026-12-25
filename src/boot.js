@@ -1539,6 +1539,7 @@
       'src/data/norway-check.js',
       'src/api/no-parcels.js',
       'src/ui/kinds/norway-check-card.js',
+      'src/data/house-parts.js',
       'src/data/germany-boundary.js',
       'src/data/germany-check.js',
       'src/api/de-parcels.js',
