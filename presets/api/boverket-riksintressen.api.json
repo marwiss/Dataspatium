@@ -1,0 +1,36 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "boverket-riksintressen",
+  "name": "Boverket riksintressen",
+  "publisher": "Boverket",
+  "description": "De riksintressen enligt 3 och 4 kap. miljöbalken som är kartlagda, samlade av Boverket från de myndigheter som svarar för dem. Kartorna kan vara inaktuella.",
+  "docs": "https://www.boverket.se/sv/PBL-kunskapsbanken/riksintressen/kartor/",
+  "license": {
+    "name": "Inte angiven; Boverket är tillfrågat",
+    "url": "https://www.boverket.se/sv/PBL-kunskapsbanken/riksintressen/kartor/"
+  },
+  "held": "licence",
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://gis2.boverket.se/arcgis/rest/services/Riksintressen___Februari_2025_WMS/MapServer",
+  "auth": {
+    "type": "none"
+  },
+  "rateLimit": {
+    "requests": 5,
+    "perSeconds": 1
+  },
+  "family": {
+    "type": "geodata",
+    "kind": "arcgis"
+  },
+  "endpoints": [],
+  "notes": "Lagren hämtas från tjänsten när källan öppnas. Grupperna värmekraft, energidistribution, vattenförsörjning, avfall och elektronisk kommunikation är tomma i tjänsten: inte kartlagda, vilket inte betyder att riksintresse saknas.",
+  "i18n": {
+    "en": {
+      "name": "Boverket national interests",
+      "description": "The national interests under chapters 3 and 4 of the Swedish Environmental Code that are mapped, gathered by Boverket from the authorities responsible for them. The maps may be out of date.",
+      "notes": "The layers are read from the service when the source is opened. The groups thermal power, energy distribution, water supply, waste and electronic communication are empty in the service: not mapped, which does not mean that there is no national interest."
+    }
+  }
+}

@@ -1,0 +1,372 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Overlays: modal dialogs (confirm, prompt, custom) built on <dialog>, toasts and a non-modal floating panel.
+ * Usage:
+ *   const ok = await dialog.confirm('Ta bort datamängden?', {danger: true});
+ *   const name = await dialog.prompt('Nytt namn', {value: 'Befolkning'});
+ *   const result = await dialog.open({title, body: node, actions: [{label, variant, value}]});
+ *   toast.show('Sparat', {kind: 'ok'});
+ *   const panel = floating({onClose}); panel.update({title, meta, body: [nodes], actions: [buttons]});
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  /* loaded only: ui/fields */
+  D.define('ui/overlays', ['ui/base', 'ui/icons', 'ui/basic', 'ui/fields'], (base, icons, basic) => {
+    const { h, t, write, replace, uid } = base;
+
+    /**
+     * The first field of a dialog's body that can be written in or chosen from, as it stands when the dialog opens: none that is
+     * hidden, locked or below what is seen, so that the text above it is not scrolled away.
+     * @param {HTMLElement} body @returns {HTMLElement|null}
+     */
+    function firstField(body) {
+      const end = body.getBoundingClientRect().bottom;
+      for (const el of /** @type {NodeListOf<any>} */ (body.querySelectorAll('input, select, textarea'))) {
+        if (el.disabled || el.readOnly || el.closest('[hidden], details:not([open])') || !el.getClientRects().length || el.getBoundingClientRect().top >= end) continue;
+        return el.type === 'radio' && el.name ? body.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`) || el : el;
+      }
+      return null;
+    }
+
+    /** The browser gives the focus back to what opened a dialog; when that has left the page meanwhile, the workspace takes it instead of nothing. */
+    function keepPlace() {
+      if ((document.activeElement && document.activeElement !== document.body) || document.querySelector('dialog[open]')) return;
+      base.park();
+    }
+
+    /**
+     * A body given as a function receives `done(value)`, which closes the dialog with that value (choices made
+     * inside the body, such as a list of languages). An action's `check` that answers false, or a promise of false, keeps the dialog open.
+     * @param {{title?: string, body?: Node|string|((done: (value?: any) => void) => Node), actions?: Array<{label: string, variant?: string, value?: any, primary?: boolean, close?: boolean, attrs?: Record<string, string>, check?: () => boolean|Promise<boolean>}>, size?: string, closable?: boolean, help?: string}} options
+     * @returns {Promise<any>} resolves with the chosen action's value (undefined when dismissed)
+     */
+    function open(options) {
+      return new Promise((resolve) => {
+        // Every dialog has its own title id, so that a dialog opened from another one is announced by its own title.
+        const titleId = uid('dm-dialog-title');
+        const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { class: 'dm-dialog', 'data-size': options.size || 'md', 'aria-labelledby': titleId }));
+        let settled = false; let checking = false;
+        const finish = (value) => { if (settled) return; settled = true; if (container && dlg.contains(container)) document.body.appendChild(container); dlg.close(); dlg.remove(); keepPlace(); resolve(value); };
+        const actions = options.actions || [{ label: t('common.ok'), variant: 'primary', value: true }];
+        const actionEls = actions.map((a) => basic.button({ title: a.title, label: a.label, variant: a.variant || 'default', ...(a.attrs || {}), onClick: () => {
+          if (!a.check) { finish(a.value); return; }
+          // Pressed twice, the answer waited for is asked for once; one that fails says why, and the dialog is still there.
+          if (checking) return;
+          checking = true; const failed = (/** @type {any} */ err) => { checking = false; D.log('dialog', err); show(String((err && err.message) || err), { kind: 'error' }); };
+          const answered = (/** @type {any} */ v) => { checking = false; if (v) { finish(a.value); return; }
+            // What is wrong is said in the body: seen also when that is below the fold of a long form.
+            const said = dlg.querySelector('[role="alert"]:not(:empty), .dm-error:not(:empty)'); if (said) said.scrollIntoView({ block: 'nearest' }); };
+          try { const ok = /** @type {any} */ (a.check()); if (ok && typeof ok.then === 'function') ok.then(answered).catch(failed); else answered(ok); } catch (err) { failed(err); }
+        } }));
+        dlg.append(
+          h('div', { class: 'dm-dialog-head' },
+            // Named by the menu item that opened it: without the item's dots.
+            h('h2', { id: titleId, text: String(options.title || '').replace(/(\S)…$/, '$1') }),
+            h('div', { class: 'dm-row' },
+              // `help: 'doc#section'` adds a button that opens the handbook (ui/help) at that section.
+              // The handbook is the group 'help' (src/boot.js), loaded on this click; the mobile page has neither.
+              options.help && (D.has('ui/help') || (D.groups && D.groups.has('help'))) ? basic.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-help', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef(options.help)); }).catch((err) => console.error(err)) }) : null,
+              options.closable === false ? null : basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-close', onClick: () => finish(undefined) }))),
+          h('div', { class: 'dm-dialog-body' }, (typeof options.body === 'function' ? options.body(finish) : options.body) || null),
+          h('div', { class: 'dm-dialog-actions' }, actionEls),
+        );
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (options.closable !== false) finish(undefined); });
+        // A press beside the dialog closes it, but not a text marked with the mouse and let go outside, and not once something is written.
+        let began = /** @type {any} */ (dlg); let written = false;
+        dlg.addEventListener('pointerdown', (e) => { began = e.target; });
+        dlg.addEventListener('input', () => { written = true; });
+        dlg.addEventListener('click', (e) => { if (e.target === dlg && began === dlg && !written && options.closable !== false) finish(undefined); });
+        // A dialog closed in any other way still settles its promise.
+        dlg.addEventListener('close', () => finish(undefined));
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        // What was just said, as why a form opens again, lies over the dialog and not behind its backdrop.
+        if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); }
+        const field = firstField(/** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')));
+        if (field) { field.focus({ preventScroll: true }); return; }
+        // Without a field the main button, but never one that takes something away: then the next one, or Stäng.
+        const safe = (i) => actions[i].variant !== 'danger';
+        const primary = actionEls.find((_, i) => safe(i) && (actions[i].primary || actions[i].variant === 'primary'));
+        const button = primary || actionEls.find((_, i) => safe(i)) || /** @type {any} */ (dlg.querySelector('.dm-dialog-close'));
+        if (button) button.focus();
+      });
+    }
+
+    /**
+     * @param {string} message
+     * @param {{title?: string, okLabel?: string, cancelLabel?: string, danger?: boolean}} [opts]
+     * @returns {Promise<boolean>}
+     */
+    async function confirm(message, opts = {}) {
+      const result = await open({
+        title: opts.title || t('dialog.confirm.title'),
+        // Each line of the question is a paragraph of its own.
+        body: h('div', { class: 'dm-stack-xs' }, String(message).split(/\n+/).map((line) => h('p', { text: line }))),
+        actions: [
+          { label: opts.cancelLabel || t('common.cancel'), value: false },
+          { label: opts.okLabel || t('common.ok'), variant: opts.danger ? 'danger' : 'primary', value: true, primary: true },
+        ],
+      });
+      return result === true;
+    }
+
+    /**
+     * @param {string} label
+     * @param {{title?: string, value?: string, placeholder?: string, okLabel?: string, required?: boolean}} [opts] required: an empty answer keeps the dialog open and says so
+     * @returns {Promise<string|null>}
+     */
+    async function prompt(label, opts = {}) {
+      const input = /** @type {any} */ (h('dm-input', { label, placeholder: opts.placeholder || '', value: opts.value || '' }));
+      const p = open({
+        title: opts.title || t('dialog.prompt.title'),
+        body: input,
+        actions: [{ label: t('common.cancel'), value: null }, { label: opts.okLabel || t('common.ok'), variant: 'primary', value: 'ok', primary: true, check: () => { const ok = !opts.required || !!String(input.value || '').trim(); input.error = ok ? '' : t('field.err.required'); if (!ok) input.focus(); return ok; } }],
+      });
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const dlg = input.closest('dialog'); dlg?.querySelector('.dm-dialog-actions dm-button[variant="primary"] button')?.click(); } });
+      const result = await p;
+      return result === 'ok' ? input.value : null;
+    }
+
+    /**
+     * Asks for the passphrase of the saved keys, hidden while it is written; null when the person closes the dialog. A new one
+     * (`fresh`, api/secrets isNew) is written twice, since a slip of the finger would lock the keys for good. Enter goes on to the second
+     * field and then presses OK. What is written is kept nowhere: the fields are emptied when the dialog closes.
+     * @param {string} title @param {{fresh?: boolean, least?: number}} [opts] @returns {Promise<string|null>}
+     */
+    async function passphrase(title, opts = {}) {
+      const field = (/** @type {string} */ label, /** @type {string} */ help, /** @type {string} */ attr) => /** @type {any} */ (h('dm-input', { type: 'password', label, help, autocomplete: 'off', [attr]: '' }));
+      const first = field(t('api.key.passphrase'), t(opts.fresh ? 'api.key.passphrase.help.new' : 'api.key.passphrase.help'), 'data-passphrase');
+      const again = opts.fresh ? field(t('api.key.passphrase.again'), '', 'data-passphrase-again') : null;
+      const check = () => {
+        const short = !!again && String(first.value || '').length < (opts.least || 6); const other = !!again && !short && again.value !== first.value;
+        first.error = short ? t('api.err.passphrase.short') : ''; if (again) again.error = other ? t('api.err.passphrase.differ') : '';
+        if (short) first.focus(); else if (other) again.focus();
+        return !short && !other;
+      };
+      const p = open({ title, body: h('div', { class: 'dm-stack-sm' }, first, again), actions: [{ label: t('common.cancel'), value: null }, { label: t('common.ok'), variant: 'primary', value: 'ok', primary: true, check }] });
+      setTimeout(() => first.focus(), 0);
+      for (const el of [first, again]) if (el) el.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (el === first && again && !again.value) { again.focus(); return; }
+        const dlg = el.closest('dialog'); const ok = dlg && dlg.querySelector('.dm-dialog-actions dm-button[variant="primary"] button'); if (ok) ok.click();
+      });
+      const result = await p; const value = String(first.value || '');
+      first.value = ''; if (again) again.value = '';
+      return result === 'ok' ? value : null;
+    }
+
+    /**
+     * Runs something that may take a while: past `after` ms (a second) a dialog shows how far it has come, with Avbryt. `run` gets a
+     * signal and tells its share, 0 to 1, or in words what is waited for when nobody knows the share (`say`). @template T
+     * @param {{title: string, label: string, after?: number}} options @param {(signal: AbortSignal, onProgress: (share: number) => void, say: (text: string) => void) => Promise<T>} run
+     * @returns {Promise<T|undefined>} what `run` gave; undefined when it was stopped
+     */
+    async function waiting(options, run) {
+      const stop = new AbortController(); let over = false; let close = /** @type {any} */ (null);
+      const bar = /** @type {any} */ (h('dm-progress', { value: '0', label: options.label, 'data-waiting': '' })); const line = h('p', { text: options.label });
+      const timer = setTimeout(() => {
+        open({ title: options.title, size: 'sm', body: (done) => { close = done; return h('div', { class: 'dm-stack-sm' }, line, bar); }, actions: [{ label: t('common.cancel'), value: null }] })
+          .then(() => { if (!over) stop.abort(); });
+      }, options.after === undefined ? 1000 : options.after);
+      try {
+        return await run(stop.signal, (share) => bar.setAttribute('value', String(Math.round(share * 100))), (text) => { line.textContent = text; bar.setAttribute('indeterminate', ''); });
+      } catch (err) {
+        if (stop.signal.aborted) return undefined;
+        throw err;
+      } finally { over = true; clearTimeout(timer); if (close) close(); }
+    }
+
+    // ---- toasts ----
+    let container = null;
+    /** The shell whose inspector the toasts follow. @type {Element|null} */ let watched = null;
+    /** Fields and lines at a view's foot that the toasts stand over. @type {Set<Element>} */ const feet = new Set();
+    /** @type {ResizeObserver|null} */ let feetSizes = null;
+    /** The least room beside a sheet that a toast is put in, in pixels. */
+    const TOAST_ROOM = 280;
+    const ICONS = { info: 'info', ok: 'circle-check', warn: 'triangle-alert', error: 'circle-alert' };
+    /**
+     * @param {string} text
+     * @param {{kind?: 'info'|'ok'|'warn'|'error', timeout?: number, reminder?: boolean, action?: {label: string, onClick: Function}}} [opts] reminder: one that
+     *   goes when the person takes a drawing tool (`clearReminders`); its text stands in the log.
+     */
+    /**
+     * The toasts stand left of the open inspector and of the floating panel, so that they never cover the buttons there (a press
+     * on Ändra under a toast went to the toast, B-168), and left of the inspector as a sheet where a toast has room there (P-42);
+     * on a phone, whose sheet fills the window, at the edge. Where the floating panel leaves too little room beside it they stand over
+     * it (P-1247), and nowhere are they wider than the room there is. Placed again when the inspector opens or closes.
+     */
+    function placeToasts() {
+      if (!container) return;
+      container.style.translate = '';
+      // Over the lines at the view's foot that say what a tool wants next (above), as far as they show; their text may reach up over the view.
+      const tops = Array.from(feet).filter((el) => el.isConnected && el.getClientRects().length).flatMap((el) => [el, el.firstElementChild || el].map((x) => x.getBoundingClientRect().top));
+      const floating = document.querySelector('body > .dm-floating'); const panel = floating && floating.getClientRects().length ? floating.getBoundingClientRect() : null;
+      const over = !!panel && panel.left < TOAST_ROOM;
+      if (panel && over) tops.push(panel.top);
+      container.style.bottom = tops.length ? `calc(${Math.round(innerHeight - Math.min(...tops))}px + var(--dm-s-4))` : '';
+      const right = document.querySelector('.dm-shell:is([data-right="open"], [data-right="sheet"]) > .dm-right');
+      const sheet = !!right && getComputedStyle(right).position === 'absolute';
+      const inspector = right && !(sheet && innerWidth - right.getBoundingClientRect().width < TOAST_ROOM) ? right : null;
+      const w = Math.max(inspector ? inspector.getBoundingClientRect().width : 0, panel && !over ? innerWidth - panel.left : 0);
+      container.style.right = w > 0 ? `calc(${Math.round(w)}px + var(--dm-s-4))` : '';
+      container.style.maxWidth = '';
+      if (w > 0) container.style.maxWidth = `min(${getComputedStyle(container).maxWidth}, calc(${Math.round(innerWidth - w)}px - 2 * var(--dm-s-4)))`;
+      offButtons();
+    }
+    /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
+    /**
+     * The messages lie over no button or field of the work area (P-2516: a page's button at its right edge took no press while one lay there):
+     * where they do they move to its left edge, else up along either edge to the first free place, and where none is they stay.
+     */
+    function offButtons() {
+      const shell = document.querySelector('.dm-shell'); const center = shell && shell.querySelector(':scope > .dm-center');
+      if (!container || container.parentNode !== document.body || !container.childElementCount || !center || container.matches(':hover')) return;
+      const now = container.getBoundingClientRect(); const room = center.getBoundingClientRect(); if (!now.width || !room.width) return;
+      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).map((x) => x.getBoundingClientRect())
+        .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
+      const free = (/** @type {number} */ x, /** @type {number} */ y) => !shown.some((b) => x - CLEAR < b.right && b.left < x + now.width + CLEAR && y - CLEAR < b.bottom && b.top < y + now.height + CLEAR);
+      if (free(now.left, now.top)) return;
+      container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
+      for (let y = home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return; }
+    }
+    /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
+    let looking = false;
+    function follow() {
+      if (looking || !document.querySelector('.dm-shell') || typeof MutationObserver !== 'function') return; looking = true; let waits = 0;
+      const look = () => { if (!waits) waits = window.setTimeout(() => { waits = 0; if (container && container.childElementCount) offButtons(); else stop(); }, 100); };
+      const seen = new MutationObserver(look); const stop = () => { looking = false; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
+      seen.observe(/** @type {Element} */ (document.querySelector('.dm-shell')), { childList: true, subtree: true }); addEventListener('scroll', look, true); addEventListener('resize', look);
+    }
+    /** Keeps the toasts over an element at the foot of a view while it shows (a tool's options in the narrow layout, P-42). @param {Element} el */
+    function above(el) {
+      for (const old of feet) if (!old.isConnected && old !== el) { feet.delete(old); if (feetSizes) feetSizes.unobserve(old); }
+      feet.add(el);
+      if (!feetSizes && typeof ResizeObserver === 'function') feetSizes = new ResizeObserver(placeToasts);
+      if (feetSizes) feetSizes.observe(el);
+    }
+    function show(text, opts = {}) {
+      if (!container) { container = h('div', { class: 'dm-toasts', role: 'status', 'aria-live': 'polite' }); }
+      // Over a modal dialog, whose backdrop would hide them and which alone can be pressed: the toasts stand in it while it is open.
+      const home = Array.from(document.querySelectorAll('dialog.dm-dialog')).filter((d) => /** @type {HTMLDialogElement} */ (d).open).pop() || document.body;
+      if (container.parentNode !== home) home.appendChild(container);
+      container.removeAttribute('data-foot');
+      const shell = document.querySelector('.dm-shell');
+      if (shell && watched !== shell && typeof MutationObserver === 'function') { watched = shell; new MutationObserver(placeToasts).observe(shell, { attributes: true, attributeFilter: ['data-right'] }); }
+      const kind = opts.kind || 'info';
+      const el = h('div', { class: 'dm-toast', 'data-kind': kind, 'data-reminder': opts.reminder ? '' : null, 'data-passing': kind === 'error' || opts.action ? null : '' },
+        icons.icon(ICONS[kind] || 'info', 16),
+        h('div', { class: 'dm-toast-text', text }),
+        opts.action ? basic.button({ title: opts.action.title, label: opts.action.label, size: 'sm', onClick: () => { opts.action.onClick(); el.remove(); } }) : null,
+        basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => el.remove() }));
+      container.appendChild(el);
+      placeToasts(); follow();
+      // What the message speaks of stays in sight: over it, the messages go to the window's foot (the phone's form, J175).
+      if (opts.clearOf) { const a = container.getBoundingClientRect(); const b = opts.clearOf.getBoundingClientRect(); container.toggleAttribute('data-foot', a.top < b.bottom && b.top < a.bottom); } else offFields();
+      const timeout = opts.timeout === undefined ? (kind === 'error' ? 9000 : 4500) : opts.timeout;
+      if (timeout > 0) setTimeout(() => el.remove(), timeout);
+      return el;
+    }
+
+    /**
+     * On the phone, whose messages stand under the head: on a page that is scrolled a field can lie there, and the messages go to the window's
+     * foot when they cover fewer fields and buttons there (P-2091). While something is written they stay up, over the keyboard, unless they would
+     * lie on what is written.
+     */
+    function offFields() {
+      const main = container && document.querySelector('.dm-m-main'); if (!main || !main.getClientRects().length) return;
+      const covered = () => { const a = container.getBoundingClientRect(); return Array.from(main.querySelectorAll('input, textarea, select, button')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; }); };
+      if (container.getBoundingClientRect().top > innerHeight / 2) return;
+      const up = covered(); if (!up.length) return;
+      const at = document.activeElement; const writes = !!at && main.contains(at) && at.matches('input:not([type="checkbox"], [type="radio"]), textarea');
+      if (writes && !up.includes(at)) return;
+      container.toggleAttribute('data-foot', true);
+      if (!writes && covered().length >= up.length) container.removeAttribute('data-foot');
+    }
+    /** On the phone a new screen has other buttons where the messages stand: their place is chosen anew. */
+    function placeAnew() { if (!container || !container.childElementCount) return; container.removeAttribute('data-foot'); offFields(); }
+    /** Takes the messages away that only tell; an error, and one with a button of its own, stands its time (the phone's fields, J157). */
+    function clearPassing() { if (container) for (const el of container.querySelectorAll('[data-passing]')) el.remove(); }
+    /** Takes the reminders away: they lay over the plan where the person draws (B-168). */
+    function clearReminders() { if (container) for (const el of container.querySelectorAll('[data-reminder]')) el.remove(); }
+
+    // ---- floating panel ----
+    /**
+     * The log opens at the window's foot, where a floating panel stands: the panel stands over it while it is open, so that neither
+     * covers the other's buttons (K36). @param {HTMLElement} el the panel @returns {() => void} stops following the log
+     */
+    function overLog(el) {
+      const drawer = document.querySelector('.dm-shell > .dm-drawer');
+      if (!drawer || typeof ResizeObserver !== 'function') return () => {};
+      const sizes = new ResizeObserver(() => {
+        const up = drawer.getClientRects().length ? Math.max(0, Math.round(innerHeight - drawer.getBoundingClientRect().top)) : 0;
+        el.style.bottom = up ? `calc(${up}px + var(--dm-s-4))` : '';
+        el.style.maxHeight = up ? `min(70vh, var(--dm-floating-max-h), calc(100vh - ${up}px - 2 * var(--dm-s-4)))` : '';
+        placeToasts();
+      });
+      sizes.observe(drawer);
+      return () => sizes.disconnect();
+    }
+    /**
+     * Non-modal panel docked at the bottom right (the beginner's course). The page stays usable behind it,
+     * and the panel can be collapsed to its header.
+     * @param {{label?: string, collapseLabel?: string, expandLabel?: string, onClose?: Function}} [options]
+     * @returns {{el: HTMLElement, update: (content: {title?: string, meta?: string, body?: Array<Node|string>, actions?: Node[]}) => void, collapse: (on: boolean) => void, collapsed: () => boolean, focus: () => void, close: () => void}}
+     */
+    function floating(options = {}) {
+      // Every floating panel has its own title id: the course and the AI assistant can be open at once.
+      const titleId = uid('dm-floating-title');
+      const titleEl = h('h2', { class: 'dm-floating-title', id: titleId, tabindex: '-1' });
+      const metaEl = h('span', { class: 'dm-floating-meta' });
+      const body = h('div', { class: 'dm-floating-body' });
+      const actions = h('div', { class: 'dm-floating-actions' });
+      let collapsed = false; let closed = false;
+      const collapseLabel = options.collapseLabel || t('floating.collapse');
+      const toggle = basic.button({ label: collapseLabel, icon: 'chevron-down', 'icon-only': true, variant: 'ghost', size: 'sm', onClick: () => collapse(!collapsed) });
+      const el = h('section', { class: 'dm-floating', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': titleId },
+        h('div', { class: 'dm-floating-head' },
+          h('div', { class: 'dm-floating-titles' }, metaEl, titleEl),
+          toggle,
+          basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, variant: 'ghost', size: 'sm', onClick: () => close() })),
+        body, actions);
+      function update(content) {
+        const at = document.activeElement;
+        const hadFocus = (!!content.body && body.contains(at)) || (!!content.actions && actions.contains(at));
+        if (content.title !== undefined) write(titleEl, content.title);
+        if (content.meta !== undefined) write(metaEl, content.meta);
+        if (content.body) replace(body, content.body);
+        if (content.actions) replace(actions, content.actions);
+        // The next step is read from its title; the button that led there was drawn anew.
+        if (hadFocus) titleEl.focus();
+      }
+      function collapse(on) {
+        collapsed = !!on;
+        el.toggleAttribute('data-collapsed', collapsed);
+        toggle.setAttribute('icon', collapsed ? 'chevron-up' : 'chevron-down');
+        toggle.setAttribute('label', collapsed ? (options.expandLabel || t('floating.expand')) : collapseLabel);
+      }
+      function close() { if (closed) return; closed = true; unfollow(); el.remove(); if (options.onClose) options.onClose(); }
+      document.body.appendChild(el); const unfollow = overLog(el);
+      return { el, update, collapse, collapsed: () => collapsed, focus: () => titleEl.focus(), close };
+    }
+
+    /**
+     * What a press asked for did not go: in the log, and in a toast where it was pressed. A question about the network answered no, and
+     * what the person stopped, are only logged; so is what has been told already, or still stands there (a save tried again and again). `plain` on the
+     * error is an answer in the app's own words, such as why two files are not joined: shown without "something went wrong".
+     * @param {{log: (text: string, kind: string) => void}|null} to the shell, or null for the console @param {any} err an error, or its text @param {string} [who] a word before it, such as the engine's
+     */
+    function failed(to, err, who) {
+      const text = (who ? who + ': ' : '') + String((err && err.message) || err);
+      if (to) to.log(text, 'error'); else D.log('ui', err);
+      if (err && (['ConsentError', 'AbortError'].includes(err.name) || err.kind === 'aborted' || err.told)) return;
+      const said = err && err.plain ? text : t('common.error') + ': ' + text;
+      if (!container || !Array.from(container.querySelectorAll('.dm-toast-text')).some((el) => el.textContent === said || el.textContent === text)) show(said, { kind: 'error' });
+    }
+
+    return { dialog: { open, confirm, prompt, passphrase, waiting }, toast: { show, above, placeAnew, clearReminders, clearPassing }, floating, failed };
+  });
+})();

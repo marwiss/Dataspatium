@@ -1,0 +1,31 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "dibk-planoppstart",
+  "name": "DiBK varslad planläggning (OGC API Features)",
+  "publisher": "Direktoratet for byggkvalitet",
+  "description": "Områden i Norge där det är varslat att en reguleringsplan ska börja tas fram: planområdena med geometri, och planernas namn, slag och kungörelsedag. Begränsa gärna med ett område (bbox). De gällande arealplanerna i Nasjonal arealplanbase är inte öppna data; några kommuner har egna öppna tjänster.",
+  "docs": "https://kartkatalog.geonorge.no/metadata/779a554b-fc3e-48a6-b202-561b07e9d4c2",
+  "license": {
+    "name": "NLOD 2.0",
+    "url": "https://data.norge.no/nlod/no/2.0"
+  },
+  "level": 1,
+  "country": "NO",
+  "baseUrl": "https://plandata.ft.dibk.no/services/rest/planleggingigangsatt",
+  "auth": {
+    "type": "none"
+  },
+  "family": {
+    "type": "geodata",
+    "kind": "ogcapi"
+  },
+  "endpoints": [],
+  "notes": "Lagren hämtas från tjänsten när källan öppnas. Lagret Arealplan saknar geometri; Planområde har den. Svaren är GeoJSON i WGS 84 och öppnas som kartor.",
+  "i18n": {
+    "en": {
+      "name": "DiBK planning under way (OGC API Features)",
+      "description": "Areas in Norway where notice has been given that work on a zoning plan is to start: the plan areas with geometry, and the plans' names, kinds and days of notice. Preferably limit by an area (bbox). The plans in force in the national plan database are not open data; some municipalities have open services of their own.",
+      "notes": "The layers are read from the service when the source is opened. The layer Arealplan has no geometry; Planområde has. The answers are GeoJSON in WGS 84 and open as maps."
+    }
+  }
+}

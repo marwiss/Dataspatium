@@ -1,0 +1,57 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * What a model's records are called, by STEP id or GlobalId: the name, else the type's name, with the class and the storey. The
+ * elements are read from the dataset's rows and the rest (storeys, types, groups, relationships, materials) from its _entities.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/element-names', ['data/model'], (model) => {
+    const GUID = /^[0-3][0-9A-Za-z_$]{21}$/; const AT_ONCE = 400;
+    /** @typedef {{id: number, guid: string, cls: string, name: string, type: string, storey: string}} Fact */
+    /**
+     * @param {string} datasetId @param {Array<number|string>} keys STEP ids and GlobalIds @returns {Promise<Map<number|string, Fact>>}
+     *   those found, by the key asked for
+     */
+    async function read(datasetId, keys) {
+      /** @type {Map<number|string, Fact>} */ const out = new Map();
+      const text = (v) => (typeof v === 'string' ? v.trim() : '');
+      const keep = (fact) => { for (const key of [fact.id, fact.guid]) if (asked.has(key) && !out.has(key)) out.set(key, fact); };
+      const asked = new Set(keys.filter((k) => (typeof k === 'number' ? Number.isInteger(k) : GUID.test(k))));
+      const left = () => Array.from(asked).filter((k) => !out.has(k));
+      const inTurns = async (list, ask) => { for (let i = 0; i < list.length; i += AT_ONCE) await ask(list.slice(i, i + AT_ONCE)); };
+      // The numbers are whole and the texts are GlobalIds, so neither can say more than that in the question.
+      await inTurns(left(), async (some) => {
+        const ids = some.filter((k) => typeof k === 'number'); const guids = some.filter((k) => typeof k === 'string').map((k) => `'${k}'`);
+        for (const r of await model.rowsOf(datasetId, `select id, guid, typ, namn, typnamn, vaning from data where id in (${ids.join(',') || 'null'}) or guid in (${guids.join(',') || 'null'})`)) {
+          keep({ id: Number(r.id), guid: text(r.guid), cls: text(r.typ), name: text(r.namn), type: text(r.typnamn), storey: text(r.vaning) });
+        }
+      });
+      if (left().length) {
+        const { argsOf } = D.require('analysis/schedule');
+        await inTurns(left(), async (some) => {
+          const ids = some.filter((k) => typeof k === 'number'); const guids = some.filter((k) => typeof k === 'string').map((k) => `'''${k}'''`);
+          for (const r of await model.rowsOf(datasetId, `select id, typ, attribut from _entities where id in (${ids.join(',') || 'null'}) or substr(attribut, 1, 24) in (${guids.join(',') || 'null'})`)) {
+            const a = argsOf(String(r.attribut || '')); const rooted = GUID.test(text(a[0]));
+            keep({ id: Number(r.id), guid: rooted ? text(a[0]) : '', cls: text(r.typ), name: text(rooted ? a[2] : a[0]), type: '', storey: '' });
+          }
+        });
+      }
+      // A requirement (IfcObjective, IfcMetric) is not among the rows: it is read from the file, by its name (G480).
+      const rest = left().filter((k) => typeof k === 'number');
+      const own = rest.length ? await model.original(datasetId).catch(() => null) : null;
+      if (own && own.bytes) for (const [id, cls, attributes] of await D.require('data/ifc-step').entities(own.bytes, rest)) {
+        const name = /^IFC(OBJECTIVE|METRIC)$/i.test(cls) ? text(D.require('analysis/schedule').argsOf(attributes)[0]) : ''; if (name) keep({ id, guid: '', cls: /^IFCO/i.test(cls) ? 'IfcObjective' : 'IfcMetric', name, type: '', storey: '' });
+      }
+      return out;
+    }
+    /** The currency of the project's units, '' without one. @param {string} datasetId @returns {Promise<string>} */
+    async function currency(datasetId) {
+      const own = await model.original(datasetId).catch(() => null); if (!own || !own.bytes) return '';
+      const money = (await D.require('data/model-basis').load(own.bytes)).units.find((u) => u.kind === 'MONETARYUNIT');
+      return money ? money.symbol : '';
+    }
+    return { read, currency };
+  });
+})();

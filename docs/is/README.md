@@ -1,0 +1,68 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/banner-is-dark.svg">
+    <img src="../images/banner-is-light.svg" width="100%" alt="Dataspatium. Gögn, skipulag og byggingarlíkön í vafranum þínum. Engin uppsetning. Tengstu netþjóni ef þú vilt vinna með öðrum.">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/marwiss/Dataspatium/releases/latest"><img src="https://img.shields.io/github/v/release/marwiss/Dataspatium?label=%C3%BAtg%C3%A1fa&color=2b6cb0" alt="Nýjasta útgáfan"></a>
+  <a href="https://github.com/marwiss/Dataspatium/actions/workflows/tests.yml"><img src="https://github.com/marwiss/Dataspatium/actions/workflows/tests.yml/badge.svg?branch=main" alt="Staða prófana"></a>
+  <img src="https://img.shields.io/badge/vafri-Edge%20%C2%B7%20Chrome%20%C2%B7%20Firefox-4b5563" alt="Edge, Chrome og Firefox">
+  <img src="https://img.shields.io/badge/IFC-2x3%20%C2%B7%204%20%C2%B7%204.3-4b5563" alt="IFC 2x3, 4 og 4.3">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/leyfi-PolyForm%20Strict-4b5563" alt="Leyfi: PolyForm Strict"></a>
+</p>
+
+<p align="center">
+  <a href="https://marwiss.github.io/Dataspatium/"><b>Prófa í vafranum</b></a> ·
+  <a href="https://github.com/marwiss/Dataspatium/releases/latest"><b>Sækja</b></a> ·
+  <a href="#fyrstu-skrefin"><b>Fyrstu skrefin</b></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">Svenska</a> · <a href="../en/README.md">English</a> · <a href="../da/README.md">Dansk</a> · <a href="../nb/README.md">Norsk bokmål</a> · <a href="../nn/README.md">Norsk nynorsk</a> · <a href="../fi/README.md">Suomi</a> · <b>Íslenska</b> · <a href="../fo/README.md">Føroyskt</a> · <a href="../kl/README.md">Kalaallisut</a>
+</p>
+
+**Opnaðu töflu, skipulagsáætlun eða IFC-líkan í venjulegum vafra. Teiknaðu, athugaðu, greindu og deildu.** Allt gerist í þinni
+eigin tölvu og forritið spyr áður en það notar netið.
+
+![Samsett byggingarlíkan í þrívídd: húsið, vegurinn, brúin og landslagið í tíu tengdum IFC-skrám](../images/readme-en-modell.png)
+
+## Hvað þú getur gert
+
+| | |
+|---|---|
+| **Byggingarlíkön** | Skoðaðu, teiknaðu og breyttu IFC, í þrívídd og á grunnmynd. Athugaðu líkanið miðað við IFC-staðalinn og IDS, finndu árekstra og berðu saman útgáfur. |
+| **Skipulag og kort** | Teiknaðu og farðu yfir sænskt deiliskipulag og aðalskipulag, og settu opin landupplýsingagögn á kortið. |
+| **Gögn og greining** | Sæktu skrár og opnar hagtölur, hreinsaðu og tengdu með hnöppum, eða skrifaðu R, Python og SQL. |
+| **Niðurstöður** | Gerðu myndrit, kort, teikningar og skýrslur á opnum sniðum og deildu þeim þegar farið hefur verið yfir persónuupplýsingar. |
+
+| Deiliskipulag | Kort |
+|---|---|
+| ![Deiliskipulag með íbúðum, skóla, götu og garði](../images/readme-en-plan.png) | ![Mannfjöldi eftir lénum á korti](../images/readme-en-karta.png) |
+
+## Fyrstu skrefin
+
+1. **Sæktu** ZIP-skrána undir *Assets* í [nýjustu útgáfunni](https://github.com/marwiss/Dataspatium/releases/latest) og afþjappaðu hana.
+2. **Opnaðu** `index.html` í Edge, Chrome eða Firefox og veldu tungumál. **Grunnnámskeið** tekur um tíu mínútur.
+3. **Sæktu gögn** í *Sækja*: slepptu skrá og ýttu á *Áfram* og *Flytja inn*, eða veldu *Example data*.
+4. **Haltu áfram** í *Umsjón*, *Leita*, *Draw*, *Vinna*, *Athuga*, *Greina*, *Myndgera*, *Flytja út* og *Deila*.
+
+Vinnan vistast í vafranum. Taktu öryggisafrit undir *Umsjón > Vinnusvæði*. **F1** opnar hjálpina. Það sem ekki hefur enn verið þýtt
+í forritinu birtist á ensku.
+
+## Vinnið saman
+
+Dataspatium er OpenCDE-biðlari. Með netþjóni eins og [Dataregium](https://github.com/marwiss/Dataregium) deilið þið líkönum,
+landupplýsingum, skjölum og málum um opin forritaskil, frá skipulagi til rekstrar. Netþjónninn er valfrjáls.
+Hann getur líka verið í þinni eigin tölvu og séð um líkön sem eru of þung fyrir minni vafrans.
+
+## Öryggi, hjálp og leyfi
+
+- **Öryggi:** ekkert er sent nema þú gerir það sjálf(ur) og samþykkir. Tilkynntu veikleika eins og lýst er í [SECURITY.md](../../SECURITY.md).
+- **Villur og tillögur:** skráðu [mál](https://github.com/marwiss/Dataspatium/issues), án persónuupplýsinga. Forritið er á beta-stigi.
+- **Leyfi:** frjálst til notkunar án hagnaðarskyns og fyrir opinberar stofnanir samkvæmt [PolyForm Strict 1.0.0](../../LICENSE),
+  með þeirri viðbót að ekki má nota gervigreind til að afrita, kortleggja eða þjálfa á forritinu.
+  Hlutar frá þriðja aðila hafa [sín eigin leyfi](../../THIRD_PARTY_LICENSES.md).
+
+<sub>Líkanið á myndinni er Simple-Scene frá buildingSMART, © buildingSMART International Ltd., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mannfjöldi og lénamörk: SCB, CC0. Deiliskipulagið er tilbúið.</sub>

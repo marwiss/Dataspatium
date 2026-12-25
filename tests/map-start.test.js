@@ -1,0 +1,175 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of what an empty map begins with (ui/viz/map-start and api/place-search, F692 a, P-2402): Visa karta and Sök ort. The
+ * services are stand-ins for `fetch` and the tiles are a made-up factory: nothing reaches the network.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const consent = D.require('platform/consent');
+  const country = D.require('data/country');
+  const { t } = D.require('ui/i18n');
+  const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(/** @type {() => any} */ fn, /** @type {string} */ label, ms = 10000) {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(20); }
+  }
+  /** Two made-up localities, the second with the name typed. */
+  const PLACES = [{ kod: '0180TC901', officielltnamn: 'Provbyholm', befolkning: 900 }, { kod: '0685TC902', officielltnamn: 'Provby', befolkning: 300 }];
+  const RING = [[15.0, 57.4], [15.1, 57.4], [15.1, 57.45], [15.0, 57.45], [15.0, 57.4]];
+
+  /**
+   * The consent unanswered, each question written down and answered as `world.allow` says and never remembered, in a country.
+   * @param {string} code @param {(world: any) => Promise<any>} fn
+   */
+  async function asking(code, fn) {
+    await D.ensure(['api', 'bearbeta']);
+    const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const prior = {}; const was = country.current();
+    localStorage.removeItem(key);
+    for (const p of ['api', 'basemaps']) { prior[p] = await consent.state(p); await consent.set(p, null); }
+    const realFetch = globalThis.fetch;
+    const world = { allow: true, asked: /** @type {any[]} */ ([]), fetched: /** @type {URL[]} */ ([]), answer: (/** @type {URL} */ _u) => /** @type {any} */ ({}) };
+    globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {
+      const url = String(input && input.url ? input.url : input);
+      if (!/^https:/.test(url) || new URL(url).host === location.host) return realFetch.call(globalThis, input, init);
+      world.fetched.push(new URL(url));
+      return new Response(JSON.stringify(world.answer(new URL(url))), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    consent.setAsker(async (purpose, info) => { world.asked.push(Object.assign({ purpose }, info)); return { allow: world.allow, remember: false }; });
+    try { if (was !== code) await country.set(code); return await fn(world); } finally {
+      consent.setAsker(null); globalThis.fetch = realFetch;
+      if (was !== code) await country.set(was);
+      for (const p of ['api', 'basemaps']) await consent.set(p, prior[p] === 'granted' || prior[p] === 'denied' ? prior[p] : null);
+      if (override !== null) localStorage.setItem(key, override);
+    }
+  }
+  /** The Swedish service: the names, or the geometry of the one asked for by its code. @param {URL} u */
+  const scb = (u) => (/^kod = /.test(u.searchParams.get('cql_filter') || '') ? { features: [{ properties: {}, geometry: { type: 'MultiPolygon', coordinates: [[RING]] } }] } : { features: PLACES.map((properties) => ({ properties, geometry: null })) });
+
+  test('place search: in Sweden only the locality is sent, once allowed for the whole errand; the very name comes first, and a no sends nothing', async (assert) => {
+    const search = D.require('api/place-search');
+    await asking('SE', async (w) => {
+      w.answer = scb;
+      assert.ok(search.service() && !search.service().addresses, 'localities, no addresses');
+      const [list, box] = await consent.during(async () => { const l = await search.find("Storgatan 5, prov'by%"); return [l, await search.extentOf(l[0])]; });
+      assert.equal(w.asked.length, 1, 'one question for the names and the extent');
+      assert.ok(w.asked[0].purpose === 'api' && w.asked[0].host === 'geodata.scb.se' && w.asked[0].sends === 'place', 'the service and that a place is sent: ' + JSON.stringify(w.asked[0]));
+      assert.equal(w.fetched[0].searchParams.get('cql_filter'), "officielltnamn ILIKE 'prov''by%'", 'the quote doubled and no pattern of the person\'s');
+      assert.ok(!w.fetched.some((u) => /Storgatan/.test(decodeURIComponent(u.href))), 'the street stays here');
+      assert.equal(list.length, 2);
+      assert.deepEqual(box, [15.0, 57.4, 15.1, 57.45], 'the extent of the one chosen');
+      const named = await consent.during(() => search.find('provby'));
+      assert.deepEqual(named.map((p) => p.name), ['Provby', 'Provbyholm'], 'the very name before the larger place');
+      assert.ok(named.every((p) => p.detail) && named[0].detail !== named[1].detail, 'told apart by their municipalities: ' + JSON.stringify(named));
+      w.allow = false; w.fetched.length = 0;
+      await assert.throws(() => consent.during(() => search.find('Provby')));
+      assert.equal(w.fetched.length, 0, 'nothing sent after a no');
+      const words = D.require('ui/consent-dialog').words('api', { host: 'geodata.scb.se', sends: 'place' });
+      assert.ok(words.service === 'SCB' && words.sends === t('consent.sends.api.place') && words.lead === t('consent.lead.api.place'), 'said in the question');
+    });
+    return 'ok';
+  });
+
+  test('place search: in Norway a number means an address first, a settlement comes before a hill, and a country without a service has no field', async (assert) => {
+    const search = D.require('api/place-search');
+    await asking('NO', async (w) => {
+      w.answer = (/** @type {URL} */ u) => (/adresser/.test(u.pathname) ? { adresser: [{ adressetekst: 'Prøveveien 1', postnummer: '0000', poststed: 'PRØVE', representasjonspunkt: { lat: 61.1, lon: 10.4 } }] }
+        : { navn: [{ navneobjekttype: 'Haug', 'skrivemåte': 'Prøve', kommuner: [{ kommunenavn: 'A' }], representasjonspunkt: { nord: 60, 'øst': 9 } }, { navneobjekttype: 'Tettsted', 'skrivemåte': 'Prøve', kommuner: [{ kommunenavn: 'B' }], representasjonspunkt: { nord: 61, 'øst': 10 } }] });
+      const addresses = await search.find('Prøveveien 1');
+      assert.ok(w.fetched.length === 1 && w.fetched[0].host === 'api.kartverket.no' && /adresser/.test(w.fetched[0].pathname), 'the addresses');
+      assert.deepEqual(await search.extentOf(addresses[0]), [10.4, 61.1, 10.4, 61.1]);
+      const names = await search.find('Prøve');
+      assert.ok(/stedsnavn/.test(w.fetched[1].pathname) && names[0].detail === 'Tettsted, B', 'the settlement first: ' + JSON.stringify(names));
+      assert.equal(D.require('ui/consent-dialog').serviceOf('api.kartverket.no'), 'Kartverket');
+    });
+    await asking('DK', async (w) => {
+      assert.ok(search.service() === null && D.require('ui/viz/map-start').search({ map: () => null }) === null, 'no field without a service');
+      assert.equal((await search.find('Prøve')).length + w.asked.length, 0, 'and nothing asked');
+    });
+    return 'ok';
+  });
+
+  test('an empty map in Visualisera: Visa karta and Sök ort are there only while nothing is drawn, and the press is kept in the chart', async (assert) => {
+    await D.ensure(['visualisera']);
+    const mount = document.createElement('div'); mount.style.width = '900px'; document.body.appendChild(mount); let changes = 0;
+    const open = (/** @type {any[]} */ layers) => {
+      const chart = { kind: 'map', name: 'Tom karta', map: { layers, basemap: 'none', view: null, legend: false, height: 300 } };
+      const panel = D.require('ui/viz/map-panel').create({ chart, columns: [], onChange() { changes++; }, log() {}, onInspect() {} });
+      mount.replaceChildren(panel.el); return { chart, panel };
+    };
+    try {
+      await asking('SE', async (w) => {
+        w.allow = false;
+        const { chart, panel } = open([]);
+        const show = () => panel.el.querySelector('[data-map-start-show]');
+        await until(show, 'Visa karta');
+        const field = panel.el.querySelector('[data-map-search]');
+        assert.ok(field.getClientRects().length, 'the search is there'); assert.equal(w.asked.length, 0, 'nothing asked');
+        show().querySelector('button').click();
+        await until(() => w.asked.length === 1 && show(), 'the button after a no');
+        assert.ok(w.asked[0].purpose === 'basemaps' && chart.map.basemap === 'osm' && changes > 0, 'the choice is the chart\'s');
+        const areas = D.require('viz/leaflet').boundaryLayer('lan');
+        const full = open([areas]).panel;
+        await until(() => { const m = full.el.querySelector('.dm-map-preview'); return m && m._dmMap && !m.classList.contains('dm-rendering'); }, 'a map with a layer');
+        assert.ok(!full.el.querySelector('[data-map-start-show]') && !full.el.querySelector('[data-map-search]').getClientRects().length, 'neither over a map with something on it');
+      });
+    } finally { mount.remove(); }
+    return 'ok';
+  });
+
+  test('an empty map: Visa karta in the middle asks only when pressed and keeps the part in view, a no leaves it there, and Sök ort sends nothing while typing', async (assert) => {
+    await D.ensure(['api', 'kontrollera']);
+    const mount = document.createElement('div'); mount.style.width = '700px'; document.body.appendChild(mount);
+    let form = /** @type {any} */ (null);
+    try {
+      await asking('SE', async (w) => {
+        w.answer = (/** @type {URL} */ u) => { const all = scb(u); return all.features[0].geometry ? all : { features: all.features.slice(1) }; };
+        const made = /** @type {string[]} */ ([]);
+        form = D.require('ui/datasets/site-from-map').create({ datasets: () => [], open() {}, tileFactory: (/** @type {string} */ url) => { made.push(url); return {}; } });
+        mount.appendChild(form.el);
+        const show = () => form.el.querySelector('[data-map-start-show]');
+        const map = () => form.el.querySelector('[data-site-from-map-view]')._dmMap;
+        await until(show, 'Visa karta');
+        const box = form.el.querySelector('[data-site-from-map-view]').getBoundingClientRect(); const b = show().getBoundingClientRect();
+        assert.ok(Math.abs((b.left + b.right) / 2 - (box.left + box.right) / 2) < 3 && Math.abs((b.top + b.bottom) / 2 - (box.top + box.bottom) / 2) < 3, 'in the middle of the map');
+        assert.equal(w.asked.length + made.length, 0, 'nothing asked and nothing fetched when the form opens');
+        const field = form.el.querySelector('[data-map-search]');
+        form.el.querySelector('[data-map-search-go] button').click(); await wait(50);
+        assert.equal(form.el.querySelector('[data-map-search-said]').textContent, D.require('ui/i18n').t('mapstart.search.empty'), 'an empty field is told');
+        assert.ok(field.contains(document.activeElement) && w.asked.length + w.fetched.length === 0, 'the focus in the field, and nothing sent');
+        field.value = 'Provby'; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(400);
+        assert.equal(w.asked.length + w.fetched.length, 0, 'nothing while typing');
+        form.el.querySelector('[data-map-search-go] button').click();
+        await until(() => form.el.querySelector('[data-map-search-said]').textContent.includes('SCB (CC0)'), 'the place shown with its source');
+        const ol = /** @type {any} */ (globalThis).ol; const at = () => ol.proj.toLonLat(map().getView().getCenter());
+        assert.ok(Math.abs(at()[0] - 15.05) < 0.01 && Math.abs(at()[1] - 57.425) < 0.01, 'the map over the place: ' + at());
+        assert.equal(w.asked.map((q) => q.purpose).join(), 'api', 'one question');
+        assert.ok(show(), 'the map is still without a background');
+        // A no: no map, and the button is there to be pressed again.
+        w.allow = false; const before = map(); show().querySelector('button').click();
+        await until(() => map() && map() !== before && show(), 'the button after a no');
+        assert.ok(w.asked[1].purpose === 'basemaps' && w.asked[1].host === 'tile.openstreetmap.org', 'asked at the press');
+        // A yes: the tiles, over the same part.
+        w.allow = true; show().querySelector('button').click();
+        await until(() => made.length && form.state.basemap === 'osm' && !show(), 'the map');
+        assert.ok(Math.abs(at()[0] - 15.05) < 0.01 && Math.abs(at()[1] - 57.425) < 0.01, 'the same part of the map: ' + at());
+      });
+    } finally { if (form) form.destroy(); mount.remove(); }
+    return 'ok';
+  });
+
+  test('Sök ort: what was typed and the places found are there when the field is drawn anew, each view with its own, and nothing is sent again', async (assert) => {
+    const { search } = D.require('ui/viz/map-start');
+    await asking('SE', async (w) => {
+      w.answer = scb; const open = (/** @type {string} */ key) => { const s = search({ map: () => null, key }); const field = s.el.querySelector('[data-map-search]'); return { s, field, hits: () => s.el.querySelectorAll('[data-map-search-hit]').length }; };
+      const first = open('prov'); first.field.value = 'Provby'; first.field.dispatchEvent(new Event('input', { bubbles: true }));
+      assert.equal(open('prov').field.value, 'Provby', 'typed and not sent'); assert.equal(open('prov2').field.value, '', 'another view has its own');
+      await first.s.run('Provby'); assert.equal(first.hits(), 2); const sent = w.fetched.length;
+      const again = open('prov'); assert.deepEqual([again.field.value, again.hits(), w.fetched.length], ['Provby', 2, sent], 'the places too'); assert.ok(again.s.el.querySelector('[data-map-search-said]').textContent.includes('SCB'), 'with their source');
+      again.field.value = ''; again.field.dispatchEvent(new Event('input', { bubbles: true })); assert.deepEqual([open('prov').field.value, open('prov').hits()], ['', 0], 'emptied');
+    });
+    return 'ok';
+  });
+})();

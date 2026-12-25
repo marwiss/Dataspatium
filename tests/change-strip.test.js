@@ -1,0 +1,75 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The strip over the view in Rita (P-2395): a change that waits is said there with Godkänn and Ta bort, what fails is said in the same
+ * place, the person's own steps go in with one press and those of others are seen first. Python's part is stood in for; own test data.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { t } = D.require('ui/base');
+
+  test('change strip: a drawn change waits at the view, is refused there, approved there and taken away there (P-2395)', async (assert) => {
+    const person = D.require('tests/person'); const { waitFor } = person; await D.ensure(['bearbeta', 'ai']);
+    const ifcOps = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const datasets = D.require('data/datasets');
+    const real = { preview: ifcOps.previewChangeset, apply: recipes.apply }; const applied = /** @type {any[]} */ ([]); let tried = 0; let wrong = ''; let errors = 0;
+    const p = await person.start(); const store = p.shell.store; let id = '';
+    const q = (/** @type {string} */ sel) => /** @type {any} */ (p.root.querySelector(sel));
+    const strip = () => { const el = q('[data-model-waits]'); return el && !el.hidden ? el : null; };
+    const press = (/** @type {string} */ part) => q(`[data-model-waits-${part}] button`).click();
+    const lay = async (/** @type {number} */ dx, /** @type {string} */ from) => { store.set({ openModelAi: Object.assign({ datasetId: id, mode: 'change', steps: [{ tool: 'transform_elements', args: { ids: [wall], dx, dy: 0, dz: 0 } }] }, from ? { from } : {}) }); return waitFor(strip, 30000, 'the strip'); };
+    let wall = 0;
+    // The view as it stands now: a step given to it draws the page anew, with another element for the view, and the one before has no size any more.
+    const size = () => { const b = q('.dm-model-host:not(.dm-model-plan)'); if (!b || !b.isConnected || !b._dmModel) return ''; const r = b.getBoundingClientRect(); return `${Math.round(r.width)} x ${Math.round(r.height)}`; };
+    /** Its size once it is drawn and has been the same for half a second. */
+    const settled = async (/** @type {string} */ what) => { let was = ''; let since = performance.now(); return waitFor(() => { const now = size(); if (now !== was) { was = now; since = performance.now(); } return now && performance.now() - since > 500 ? now : null; }, 60000, what); };
+    try {
+      const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Remsan'); id = ds.id;
+      const bytes = (await model.original(id)).bytes; wall = Number((await model.rowsOf(id, "select id from data where typ like 'IfcWall%' order by id"))[0].id);
+      ifcOps.previewChangeset = async () => { tried++; if (wrong) throw new Error(wrong); return { bytes: bytes.slice(), report: { created: [], changed: [{ id: wall }], deleted: [], errors, findings: errors ? [{ level: 'error', message: 'fel', ifc_class: 'IfcWall', id: wall }] : [] } }; };
+      recipes.apply = async (/** @type {string} */ to, /** @type {string} */ op) => { applied.push([to, op]); return { report: {} }; };
+      await waitFor(() => store.get().datasets.some((/** @type {any} */ d) => d.id === id), 5000, 'listed');
+      store.set({ selectedId: id }); await p.shell.activate('rita');
+      const before = await settled('the view'); assert.equal(strip(), null, 'nothing waits');
+      const el = await lay(0.5, ''); assert.ok(el.textContent.includes(t('rita.strip', { n: 1 })), el.textContent);
+      assert.equal(q('[data-model-waits-approve]').textContent.trim(), t('ai.change.approve'));
+      assert.equal(await settled('the view with the strip'), before, 'the view keeps its size'); assert.equal(strip(), el, 'the strip still there');
+      // The strip itself takes no room from the view: the same without it, in the same layout.
+      el.hidden = true; const without = size(); el.hidden = false; assert.equal(without, size(), 'the strip lies over the view');
+      const at = el.getBoundingClientRect(); const view = q('[data-model-pane]').getBoundingClientRect(); assert.ok(at.width > 0 && at.left >= view.left && at.right <= view.right && at.top >= view.top, 'inside the view');
+      if (innerWidth < 1100) for (const b of el.querySelectorAll('button')) assert.ok(b.getBoundingClientRect().height >= 43.5, 'room for a finger: ' + b.textContent);
+
+      // Ändringar has the same rule as the strip: one's own steps are approved with one press there too.
+      press('show'); await waitFor(() => q('.dm-right [data-ai-approve]'), 10000, 'Godkänn in Ändringar'); assert.ok(!q('.dm-right [data-ai-approve]').hasAttribute('disabled'), 'not grey for what was drawn'); if (innerWidth < 1100) q('.dm-shell').setAttribute('data-right', 'closed');
+
+      // What the core refuses is said in the strip, and nothing is made.
+      wrong = 'Väggen får inte plats'; press('approve'); await waitFor(() => strip() && q('[data-model-waits-said="error"]') && strip().textContent.includes(wrong), 20000, 'the refusal'); assert.equal(applied.length, 0);
+      // An error in the result stops it too.
+      wrong = ''; errors = 1; press('approve'); await waitFor(() => strip() && strip().textContent.includes(t('ai.change.findings', { n: 1 })), 20000, 'the finding'); assert.equal(applied.length, 0); assert.ok(q('[data-model-waits-approve]').hasAttribute('disabled'));
+      // Away with it, once asked.
+      press('remove'); const yes = await waitFor(() => /** @type {any} */ (document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="danger"] button')), 5000, 'the question'); assert.equal(yes.textContent.trim(), t('rita.strip.remove')); yes.click();
+      await waitFor(() => !strip(), 10000, 'the strip gone with the change');
+
+      // One's own: one press tries it and writes it in.
+      errors = 0; tried = 0; await lay(0.25, ''); press('approve'); await waitFor(() => applied.length === 1 && !strip(), 30000, 'approved'); assert.deepEqual([applied[0], tried], [[id, 'ifc_changeset'], 1]);
+      // Steps read from a file are seen first, and then approved.
+      const inList = () => /** @type {any} */ (q('.dm-right [data-ai-approve]'));
+      await lay(0.75, 'sheet'); if (inList()) assert.ok(inList().hasAttribute('disabled'), 'Ändringar asks for the preview too'); assert.equal(q('[data-model-waits-approve]').textContent.trim(), t('ai.change.preview')); press('approve');
+      await waitFor(() => strip() && q('[data-model-waits-approve]').textContent.trim() === t('ai.change.approve') && !q('[data-model-waits-approve]').hasAttribute('disabled'), 30000, 'shown'); assert.equal(applied.length, 1, 'only shown');
+      press('show'); await waitFor(() => { const r = q('.dm-right [data-model-inspector-section="changes"]'); return r && r.getClientRects().length > 0; }, 10000, 'the steps in the inspector');
+      press('approve'); await waitFor(() => applied.length === 2 && !strip(), 30000, 'approved too');
+
+      // What is pressed is named with its measures in the same corner, and they stand first in the inspector (P-2398).
+      await p.shell.activate('hantera'); store.set({ selectedId: id, openElement: { datasetId: id, id: wall } }); await p.shell.activate('rita');
+      // The length is known at once and the height once the wall's form is read.
+      const height = t('model.shape.measure.height'); const said = await waitFor(() => { const x = q('[data-model-said]'); return x && !x.hidden && x.textContent.includes(height.toLowerCase()) ? x : null; }, 60000, 'the measures at the press'); assert.ok(said.textContent.includes(' · '), said.textContent);
+      await waitFor(() => { const x = q('[data-model-measures]'); return x && x.getAttribute('data-model-measures').includes('height') && x.textContent.includes(height); }, 10000, 'the same first in the inspector');
+    } finally {
+      Object.assign(ifcOps, { previewChangeset: real.preview }); Object.assign(recipes, { apply: real.apply });
+      for (const x of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (x).close();
+      await p.leave(); if (id) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 180000);
+})();

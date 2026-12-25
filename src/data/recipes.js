@@ -1,0 +1,472 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Recipes: applying operations to datasets with undo, logging every step in the dataset's _log so
+ * that the sequence can be replayed on another dataset or exported as SQL or R.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  // data/operations-extra registers more operations in data/operations; it is required here so that they exist.
+  /* loaded only: data/dxf-ops, data/map-changeset, data/table-merge */
+  D.define('data/recipes', ['data/datasets', 'data/operations', 'data/operations-extra', 'data/operations-regex', 'data/code-steps', 'data/operations-timeseries', 'data/operations-kinds', 'data/ifc-ops', 'data/models', 'data/plan-edit', 'data/geo-edit', 'platform/tier', 'data/kinds', 'data/undo-keep', 'platform/storage/idb', 'data/dxf-ops', 'data/map-changeset', 'data/table-merge'], (datasets, ops, _extra, _regex, _code, _timeseries, _kinds, _ifc, _models, _plan, _geo, tier, kinds, undoKeep, idb) => {
+    const UNDO_LIMIT = 10;
+    const UNDO_MAX_BYTES = 80 * 1024 * 1024;
+    /**
+     * Undo entries hold either a full snapshot (`bytes`) or an inverse operation (`inverse`) for cheap,
+     * frequent operations such as cell edits.
+     * @type {Map<string, Array<{bytes?: ArrayBuffer, inverse?: {op: string, params: any}, label: string}>>}
+     */
+    const undoStacks = new Map();
+    // What was undone, to do again (B-129): the step itself where it has an inverse, else the bytes before the undo. A new step
+    // (not a redo) clears it.
+    const redoStacks = new Map();
+
+    // ---- kept beside the file, so that it is there after the page has been read in again (data/undo-keep) ----
+    /** The datasets whose kept lists have been asked for. @type {Map<string, Promise<void>>} */
+    const recalled = new Map();
+    /** A step that hides something (pseudonymising): the copy from before it is not kept beside the file. @param {any} op */
+    const hidesSecret = (op) => ((op && op.params) || []).some((p) => p.secret);
+    /**
+     * How many steps are at work in each dataset, and how many there have been. `mark`: where the log stood after
+     * the last of them (data/undo-keep). @type {Map<string, {busy: number, n: number, late: boolean, last: Promise<void>, mark: any}>} */
+    const works = new Map();
+    const workOf = (id) => { let w = works.get(id); if (!w) { w = { busy: 0, n: 0, late: false, last: Promise.resolve(), mark: null }; works.set(id, w); } return w; };
+    /**
+     * Take up what could be undone when the dataset was last saved; done once, before a step and by who shows Ångra.
+     * @param {string} id @returns {Promise<void>}
+     */
+    function recall(id) {
+      if (!recalled.has(id)) {
+        recalled.set(id, undoKeep.read(id).then((kept) => {
+          if (kept.undo.length && !undoStacks.has(id)) undoStacks.set(id, kept.undo);
+          if (kept.redo.length && !redoStacks.has(id)) redoStacks.set(id, kept.redo);
+          const w = workOf(id); if (kept.mark && !w.mark) w.mark = kept.mark;
+        }).catch((err) => D.log('recipes', 'what could be undone was not read', err)));
+      }
+      return /** @type {Promise<void>} */ (recalled.get(id));
+    }
+    /**
+     * What can be undone belongs to the content it was taken from: when something else than a step has changed that since (a fetch
+     * anew, a restored version, a file received, rows added), the lists are forgotten. @param {string} id
+     */
+    async function check(id) {
+      const w = workOf(id);
+      if (!w.mark || !(undoStacks.has(id) || redoStacks.has(id)) || await undoKeep.fits(await datasets.ensureOpen(id), w.mark)) return;
+      undoStacks.delete(id); redoStacks.delete(id); w.mark = null;
+    }
+    /** Write the lists beside the file just saved, once no step is at work. @param {string} id */
+    function keep(id) {
+      const w = workOf(id);
+      if (w.busy) { w.late = true; return; }
+      const at = w.n;
+      w.last = w.last.then(async () => {
+        if (w.busy || w.n !== at) { w.late = true; return; }
+        await check(id);
+        // Forgotten here meanwhile (another tab wrote the dataset): what is kept is the other's, and is not written over.
+        if (w.n !== at) { w.late = true; return; }
+        await undoKeep.keep(id, undoStacks.get(id) || [], redoStacks.get(id) || [], () => !w.busy && w.n === at);
+      }).catch((err) => {
+        // Closed under the writing (another tab wrote the dataset, or it was put away): the list kept is whole, and says itself what it fits.
+        if (w.n !== at || !datasets.isOpen(id)) return undefined;
+        // Most often the browser's room is full: undoing goes on as before, but not after the page is read in again.
+        D.log('recipes', 'what can be undone was not kept', err);
+        return idb.dropUndo(id).catch(() => {});
+      });
+    }
+    /** The steps under way in each dataset: an undo waits for them (inTurn). @type {Map<string, Set<Promise<any>>>} */
+    const ahead = new Map();
+    /** A step from outside, which an undo or a redo pressed meanwhile waits for. @template T @param {string} id @param {() => Promise<T>} work @returns {Promise<T>} */
+    function step(id, work) {
+      const set = ahead.get(id) || new Set(); ahead.set(id, set);
+      const mine = during(id, work); set.add(mine);
+      const done = () => { set.delete(mine); if (!set.size && ahead.get(id) === set) ahead.delete(id); };
+      mine.then(done, done);
+      return mine;
+    }
+    /** @template T @param {string} id @param {() => Promise<T>} work @returns {Promise<T>} */
+    async function during(id, work) {
+      const w = workOf(id); w.busy += 1; w.n += 1;
+      try {
+        if (w.busy === 1) await check(id);
+        return await work();
+      } finally {
+        if (w.busy === 1) w.mark = await datasets.ensureOpen(id).then(undoKeep.markOf).catch(() => null);
+        w.busy -= 1; if (!w.busy && w.late) { w.late = false; keep(id); }
+      }
+    }
+    datasets.subscribe((type, x) => {
+      const id = x && x.id;
+      if (type === 'saved' && (undoStacks.has(id) || redoStacks.has(id))) keep(id);
+      else if (type === 'deleted') {
+        const w = works.get(id); if (w) w.last.then(() => idb.dropUndo(id)).catch(() => {});
+        for (const m of [undoStacks, redoStacks, recalled, works]) m.delete(id);
+      }
+      // Another tab has changed the dataset: what could be undone here would take its change away.
+      else if (type === 'remote' && id && !x.quiet && !datasets.isOpen(id) && !(works.get(id) || { busy: 0 }).busy) { for (const m of [undoStacks, redoStacks, recalled]) m.delete(id); const w = workOf(id); w.mark = null; w.n += 1; }
+    });
+
+    function pushUndo(id, entry) {
+      let stack = undoStacks.get(id);
+      if (!stack) { stack = []; undoStacks.set(id, stack); }
+      stack.push(entry);
+      const size = () => stack.reduce((s, e) => s + (e.bytes ? e.bytes.byteLength : e.size || 0), 0);
+      while (stack.length > UNDO_LIMIT || (stack.length > 1 && size() > UNDO_MAX_BYTES)) stack.shift();
+    }
+
+    /**
+     * Several things done to a dataset, also those that are no operations (files added), taken back as one, by a copy from before them.
+     * Nothing is left to undo when `fn` fails: what it had done is taken back at once.
+     * @template T @param {string} id @param {string} label what the undo is called @param {() => Promise<T>} fn @returns {Promise<T>}
+     */
+    const together = (id, label, fn) => step(id, async () => {
+      await recall(id);
+      const handle = await datasets.ensureOpen(id); await datasets.dropIndexes(handle); const entry = { bytes: await handle.engine.export(), label };
+      const before = (undoStacks.get(id) || []).slice(); const later = (redoStacks.get(id) || []).slice();
+      try {
+        const out = await fn(); undoStacks.set(id, before); redoStacks.delete(id); pushUndo(id, entry); return out;
+      } catch (err) {
+        undoStacks.set(id, before); redoStacks.set(id, later);
+        await datasets.replaceBytes(id, entry.bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label }) }); throw err;
+      }
+    });
+
+    /** Human-readable step description in the UI language. */
+    const groupText = (params) => (params.group ? D.t('recipe.group', { group: params.group }) : '');
+    const groupsText = (params) => (params.groups && params.groups.length ? D.t('recipe.group', { group: params.groups.join(', ') }) : '');
+    const optText = (name, value) => (value ? D.t(`op.${name}.${value}`).toLowerCase() : '');
+    function describe(opId, params, result) {
+      const cols = (params.columns || (params.column ? [params.column] : [])).join(', ');
+      const n = result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '';
+      // What a step that keeps rows has counted is the rows it took away.
+      const gone = result && typeof result.rows === 'number' ? D.t('recipe.rows.gone', { n: result.rows }) : '';
+      switch (opId) {
+        case 'rename_column': return D.t('recipe.rename_column', { column: params.column, name: params.name });
+        case 'set_label': return D.t('recipe.set_label', { column: params.column, label: params.label, extra: (params.description ? D.t('recipe.set_label.description', { description: params.description }) : '') + (params.unit ? D.t('recipe.set_label.unit', { unit: params.unit }) : '') });
+        case 'drop_columns': return D.t('recipe.drop_columns', { cols });
+        case 'reorder_columns': return D.t('recipe.reorder_columns');
+        case 'set_type': return D.t('recipe.set_type', { column: params.column, type: D.t('type.' + params.type), n: n + (result && result.lost > 0 ? D.t('recipe.set_type.lost', { n: result.lost }) : '') });
+        case 'replace_text': return D.t('recipe.replace_text', { find: params.find, replace: params.replace || '', cols, n });
+        case 'trim': return D.t('recipe.trim', { cols, n });
+        case 'pseudonymize': return D.t('recipe.pseudonymize', { cols, method: D.t('recipe.pseudonymize.' + (params.method === 'mask' ? 'mask' : params.method === 'sequence' ? 'sequence' : 'hash')), n });
+        case 'change_case': return D.t('recipe.change_case', { mode: D.t('opt.mode.' + params.mode), cols, n });
+        case 'fix_encoding': return D.t('recipe.fix_encoding', { cols, n });
+        case 'replace_value': return D.t('recipe.replace_value', { column: params.column, n });
+        case 'fill_missing': return D.t('recipe.fill_missing', { column: params.column, n });
+        case 'edit_cell': return D.t('recipe.edit_cell', { column: params.column, row: params.rowid });
+        case 'delete_rows': return D.t(params.keep ? 'recipe.delete_rows.keep' : 'recipe.delete_rows.drop', { where: params.where, n: gone });
+        case 'remove_duplicates': return D.t('recipe.remove_duplicates', { on: cols ? D.t('recipe.remove_duplicates.on', { cols }) : '', n: gone }) + (result && result.left ? D.t('recipe.remove_duplicates.left', { n: result.left }) : '');
+        case 'add_column': return D.t('recipe.add_column', { name: params.name, expression: params.expression });
+        case 'combine_columns': return D.t('recipe.combine_columns', { cols, name: params.name });
+        case 'split_column': return D.t('recipe.split_column', { column: params.column, delimiter: params.delimiter });
+        case 'pivot_longer': return D.t('recipe.pivot_longer', { cols });
+        case 'pivot_wider': return D.t('recipe.pivot_wider', { names: params.names, values: params.values });
+        case 'sql': return `SQL: ${String(params.statement).slice(0, 80)}`;
+        case 'python_step': return D.t('recipe.python_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
+        case 'r_step': return D.t('recipe.r_step', { n: result && typeof result.rows === 'number' ? D.t('recipe.rows', { n: result.rows }) : '' });
+        case 'geo_centroid': return D.t('recipe.geo_centroid', { column: params.column, lon: params.lonName || 'lon', lat: params.latName || 'lat', n });
+        case 'geo_area': return D.t('recipe.geo_area', { column: params.column, name: params.name || 'area_km2', n });
+        case 'geo_length': return D.t('recipe.geo_length', { column: params.column, name: params.name || 'length_km', n });
+        case 'geo_reproject': return D.t('recipe.geo_reproject', { x: params.xColumn, y: params.yColumn, crs: params.direction === 'to_sweref' ? 'SWEREF 99 TM' : 'WGS 84', n });
+        case 'geo_region': return D.t(params.level === 'lan' ? 'recipe.geo_region.lan' : 'recipe.geo_region.kommun', { lon: params.lonColumn, lat: params.latColumn, n: result && typeof result.matched === 'number' ? D.t('recipe.geo_region.matched', { matched: result.matched, rows: result.rows }) : n });
+        case 'geo_repair': return D.t('op.geo_repair') + D.t('recipe.geo_repair.done', { repaired: result && result.repaired || 0, removed: result && result.removed || 0 });
+        case 'geo_from_system': return D.t('op.geo_from_system') + n;
+        case 'geo_height': return D.t('recipe.geo_height', { lon: params.lonColumn, lat: params.latColumn, name: params.name || 'hojd', matched: result && typeof result.matched === 'number' ? result.matched : '', rows: result && typeof result.rows === 'number' ? result.rows : '' });
+        case 'geo_height_along': return D.t('recipe.geo_height_along', { column: params.column, step: params.step || 10, matched: result && typeof result.matched === 'number' ? result.matched : '', rows: result && typeof result.rows === 'number' ? result.rows : '' });
+        case 'duplicate_column': return D.t('recipe.duplicate_column', { column: params.column, name: params.name });
+        case 'clean_names': return D.t('recipe.clean_names', { count: result && typeof result.columns === 'number' ? result.columns : '' });
+        case 'round_numbers': if (Number(params.decimals) < 0) return D.t('recipe.round_numbers.tens', { cols, step: D.require('ui/i18n').formatNumber(Math.pow(10, -Math.trunc(Number(params.decimals)))), n });
+          return D.t('recipe.round_numbers', { cols, decimals: Number(params.decimals) || 0, n });
+        case 'pad_text': return D.t('recipe.pad_text', { cols, length: params.length, n });
+        case 'clean_chars': return D.t('recipe.clean_chars', { cols, mode: D.t('opt.mode.' + params.mode), n });
+        case 'recode_values': return D.t('recipe.recode_values', { column: params.column, n });
+        case 'remove_empty': return D.t('recipe.remove_empty', { n: gone });
+        case 'sort_rows': return D.t('recipe.sort_rows', { column: params.column, direction: D.t('opt.direction.' + (params.direction === 'desc' ? 'desc' : 'asc')) });
+        case 'keep_top': return D.t('recipe.keep_top', { count: params.count, column: params.column, group: groupText(params), n: gone });
+        case 'sample_rows': return D.t(params.unit === 'percent' ? 'recipe.sample_rows.percent' : 'recipe.sample_rows', { count: params.count, n: gone });
+        case 'substring': return D.t('recipe.substring', { name: params.name, column: params.column });
+        case 'date_part': return D.t('recipe.date_part', { name: params.name, part: D.t('opt.part.' + params.part), column: params.column });
+        case 'date_diff': return D.t('recipe.date_diff', { name: params.name, unit: D.t('opt.unit.' + params.unit), start: params.start, end: params.end || D.t('recipe.today') });
+        case 'bin_numeric': return D.t('recipe.bin_numeric', { name: params.name, column: params.column });
+        case 'share_of_total': return D.t('recipe.share_of_total', { name: params.name, column: params.column, group: groupText(params) });
+        case 'rank_values': return D.t('recipe.rank_values', { name: params.name, column: params.column, group: groupText(params) });
+        case 'running_total': return D.t('recipe.running_total', { name: params.name, column: params.column, group: groupText(params) });
+        case 'change_previous': return D.t('recipe.change_previous', { name: params.name, column: params.column, group: groupText(params) });
+        case 'standardize': return D.t('recipe.standardize', { name: params.name, column: params.column });
+        case 'set_value_labels': return D.t(String(params.labels || '').trim() ? 'recipe.set_value_labels' : 'recipe.set_value_labels.none', { column: params.column });
+        case 'apply_value_labels': return D.t(params.direction === 'codes' ? 'recipe.apply_value_labels.codes' : 'recipe.apply_value_labels', { column: params.column, n });
+        case 'regex_filter': return D.t(params.keep === 'other' ? 'recipe.regex_filter.other' : 'recipe.regex_filter', { pattern: params.pattern, column: params.column, n: params.keep === 'other' ? n : gone });
+        case 'regex_extract': return D.t('recipe.regex_extract', { pattern: params.pattern, column: params.column, names: params.names || '' });
+        case 'regex_flag': return D.t('recipe.regex_flag', { pattern: params.pattern, column: params.column, name: params.name });
+        case 'regex_count': return D.t('recipe.regex_count', { pattern: params.pattern, column: params.column, name: params.name });
+        case 'regex_split': return D.t(String(params.name || '').includes(',') ? 'recipe.regex_split.names' : 'recipe.regex_split', { pattern: params.pattern, column: params.column, name: params.name });
+        case 'ts_period': return D.t('recipe.ts_period', { name: params.name, column: params.column });
+        case 'ts_aggregate': return D.t('recipe.ts_aggregate', { to: optText('ts_aggregate.to', params.to), how: optText('ts_aggregate.how', params.how), cols, group: groupsText(params), n });
+        case 'ts_change': return D.t('recipe.ts_change', { name: params.name, column: params.column, compare: optText('ts_change.compare', params.compare), group: groupsText(params) });
+        case 'ts_index': return D.t('recipe.ts_index', { name: params.name, column: params.column, base: params.base, group: groupsText(params) });
+        case 'ts_moving': return D.t('recipe.ts_moving', { name: params.name, column: params.column, window: params.window, group: groupsText(params) });
+        case 'ts_seasonal': return D.t('recipe.ts_seasonal', { name: params.name, column: params.column, group: groupsText(params) }) + (result && result.lost > 0 ? D.t('recipe.ts_seasonal.lost', { n: result.lost }) : '');
+        case 'predict_model': return D.t('recipe.predict_model', { name: params.name, model: params.model ? params.model.name : '' });
+        // A change set is an AI change only when someone asked the AI for it; one made with the tools, Ändra or a card is a change set.
+        case 'ifc_changeset': {
+          const kind = D.t(_ifc.askedAi(params.provenance) ? 'op.ifc_changeset' : 'op.ifc_changeset.hand'); const what = _ifc.whatOf(params.changes);
+          return what ? D.t('op.ifc_changeset.did', { kind, what }) : kind;
+        }
+        default: {
+          // An operation without its own sentence still reads as its name in the recipe list, never as its id.
+          const title = D.t('op.' + opId);
+          return title === 'op.' + opId ? opId : title;
+        }
+      }
+    }
+
+    /**
+     * Apply an operation to a dataset. An operation the tier in effect hides (platform/tier, the entries `op:<id>`: the heights,
+     * the model's steps) is refused in the notice's words, so a recipe, a flow or a command never runs it; undoing always works.
+     * @param {string} id dataset id
+     * @param {string} opId
+     * @param {Record<string, any>} params
+     * @param {{noUndo?: boolean, noLog?: boolean, logAction?: string, description?: string, ask?: boolean, redo?: boolean, undoLabel?: string, replay?: any}} [options] `replay`: the chain of steps this one is replayed in (replayNow); `undoLabel`: what the undo is called when
+     *   several steps are taken back with it (the ones after the first are applied with noUndo); `ask: false`
+     *   (a flow at start): the operation gets it as `ctx.ask`, and its engines and fetches then ask for nothing
+     */
+    const apply = (id, opId, params, options = {}) => step(id, async () => { await recall(id); return applyNow(id, opId, params, options); });
+    /** @param {string} id @param {string} opId @param {Record<string, any>} params @param {any} options */
+    async function applyNow(id, opId, params, options) {
+      if (options.logAction !== 'undo') tier.guard('op:' + opId);
+      const op = ops.get(opId);
+      // A place is read from two columns: the same one for both gives places that are nowhere.
+      const [x, y] = [params.xColumn || params.lonColumn, params.yColumn || params.latColumn];
+      if (x && x === y) throw new Error(D.t('op.err.same.column', { name: x }));
+      const handle = await datasets.ensureOpen(id);
+      // The rows of a kind that is worked out from something else (an IFC5 model from its layers) are not changed one by one.
+      if (kinds.of(handle.meta).computed) throw new Error(D.t('recipes.err.computed', { name: handle.meta.name }));
+      params = ops.ownNames(op, params, handle.columns);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      ctx.datasetId = id;
+      ctx.ask = options.ask;
+      ctx.replay = options.replay;
+      const guard = D.has('data/protected-columns') ? D.require('data/protected-columns') : null;
+      const guarded = guard ? guard.list(handle.meta, handle.columns) : [];
+      const columnsBefore = handle.columns.map((c) => ({ name: c.name, type: c.type }));
+      // Sort indexes would block column rebuilds (ALTER TABLE DROP COLUMN); they are recreated on the next sort.
+      await datasets.dropIndexes(handle);
+      let undoEntry = null;
+      if (!options.noUndo) {
+        const label = options.undoLabel || describe(opId, params);
+        undoEntry = op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
+        if (hidesSecret(op)) undoEntry.secret = true;
+        pushUndo(id, undoEntry);
+        if (!options.redo) redoStacks.delete(id);
+      }
+      // A step that failed changed nothing, so there is nothing to undo.
+      const forget = () => { const stack = undoStacks.get(id); if (stack && undoEntry && stack[stack.length - 1] === undoEntry) stack.pop(); };
+      // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
+      if (op.prepare) { try { await op.prepare(ctx, params); } catch (err) { forget(); throw err; } }
+      let result;
+      try {
+        await handle.engine.run('savepoint dm_op');
+        result = await op.apply(ctx, params);
+        await handle.engine.run('release dm_op');
+      } catch (err) {
+        try { await handle.engine.run('rollback to dm_op'); await handle.engine.run('release dm_op'); } catch (_e) { /* ignore */ }
+        forget();
+        throw err;
+      }
+      if (ctx.columnsChanged) await datasets.writeColumns(handle, ctx.columns);
+      if (ctx.zones) await datasets.setZones(handle, ctx.zones);
+      const description = options.description || describe(opId, params, result);
+      // A recipe replayed on the same dataset (an API update) is already in its log.
+      if (!options.noLog) await datasets.appendLog(handle, options.logAction || 'op', { op: opId, params: redactSecrets(op, ctx.logged || params), result: result || {}, description });
+      await datasets.refreshCounts(handle);
+      datasets.scheduleSave(id);
+      // What no dialog could foresee (a pivot, a code step, SQL) is told afterwards, with the way back.
+      const gone = guard && guarded.length ? guard.lost(guarded, columnsBefore, handle.columns) : [];
+      if (gone.length && !options.noLog) datasets.notify('protected-lost', { id, columns: gone });
+      return result || {};
+    }
+
+    /** Preview an operation's effect without applying it (if the operation supports it). */
+    async function preview(id, opId, params) {
+      const op = ops.get(opId);
+      if (!op.preview) return null;
+      const handle = await datasets.ensureOpen(id);
+      // The preview's context names the dataset too, as apply's does: steps on models look the dataset up.
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      ctx.datasetId = id;
+      return op.preview(ctx, ops.ownNames(op, params, handle.columns));
+    }
+
+    function canUndo(id) { const s = undoStacks.get(id); return !!(s && s.length); }
+    /** What the last undoable change of a dataset is known by, null without one: whether another change has come since. @param {string} id */
+    function undoMark(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1] : null; }
+    function undoLabel(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
+    function canRedo(id) { const s = redoStacks.get(id); return !!(s && s.length); }
+    function redoLabel(id) { const s = redoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
+
+    /**
+     * A step that also moved where the dataset comes from (a merge with a server's version, data/ifc-merge adopt) has the source
+     * from before it in its undo entry (`source`): it comes back with the content, so that the next comparison is with the version
+     * the content builds on. `back`, the entry for the way back, gets the source of now.
+     * @param {string} id @param {any} entry @param {any} back
+     */
+    async function sourceBack(id, entry, back) {
+      if (!('source' in entry)) return;
+      back.source = (await datasets.get(id)).source;
+      await datasets.updateMeta(id, { source: entry.source }, { quiet: true });
+    }
+
+    /** What is being taken back or done again in each dataset. @type {Map<string, Promise<any>>} */
+    const going = new Map();
+    /**
+     * One at a time in each dataset: the rows are back a while before all that belongs to them is (the log, the file, the way on), and
+     * the next press would otherwise meet a step half done, find nothing to do again, or keep a copy of a file half written. A step under
+     * way is waited for too: a copy taken before it stood in the log would bring its rows back without it, and the recipe lacked it (P-2362).
+     * @template T @param {string} id @param {() => Promise<T>} work @returns {Promise<T>}
+     */
+    function inTurn(id, work) {
+      const run = async () => { await Promise.allSettled(Array.from(ahead.get(id) || [])); return during(id, async () => { await recall(id); return work(); }); };
+      const mine = (going.get(id) || Promise.resolve()).then(run, run);
+      going.set(id, mine);
+      const done = () => { if (going.get(id) === mine) going.delete(id); };
+      mine.then(done, done);
+      return mine;
+    }
+    /** Restore the state before the last operation, after what is being taken back or done again already. @param {string} id @returns {Promise<string>} its label */
+    const undo = (id) => inTurn(id, () => undoNow(id));
+    async function undoNow(id) {
+      const stack = undoStacks.get(id);
+      if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.undo'));
+      const held = stack[stack.length - 1]; const bytes = held.inverse ? null : await undoKeep.bytesOf(id, held);
+      const entry = stack.pop();
+      const redo = redoStacks.get(id) || [];
+      if (entry.inverse) {
+        await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+        if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
+      } else {
+        const now = await (await datasets.ensureOpen(id)).engine.export();
+        const back = /** @type {any} */ ({ bytes: now, label: entry.label });
+        if (entry.secret) back.after = true;
+        await datasets.replaceBytes(id, bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+        await sourceBack(id, entry, back);
+        redo.push(back);
+      }
+      redoStacks.set(id, redo.slice(-UNDO_LIMIT));
+      return entry.label;
+    }
+
+    /** Do again the last step undone (B-129), in the same order: it can be undone once more. @param {string} id @returns {Promise<string>} its label */
+    const redo = (id) => inTurn(id, () => redoNow(id));
+    async function redoNow(id) {
+      const stack = redoStacks.get(id);
+      if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.redo'));
+      const held = stack[stack.length - 1]; const bytes = held.forward ? null : await undoKeep.bytesOf(id, held);
+      const entry = stack.pop();
+      if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+      else {
+        const back = /** @type {any} */ ({ bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
+        if (entry.after) back.secret = true;
+        pushUndo(id, back);
+        await datasets.replaceBytes(id, bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+        await sourceBack(id, entry, back);
+      }
+      return entry.label;
+    }
+
+    /** The log's entries of the steps that stand, the undone ones taken away, with the merges and saves taken in ('refresh') among them. @param {string} id */
+    async function standing(id) {
+      // An undo of a step with an inverse (a cell, a row) is an entry of its own, after the step: the two cancel, and a redo puts
+      // the step back. An undo by snapshot brought the log from before the step back with it, and names no operation.
+      const kept = []; const undone = [];
+      for (const e of await datasets.log(id)) {
+        if (!e.details || !e.details.op) continue;
+        // A merge with a server's version ('refresh') is no step of the recipe, but its undo is its own and takes no step with it.
+        if (e.action === 'op' || e.action === 'refresh') { kept.push(e); undone.length = 0; }
+        else if (e.action === 'undo') { if (kept.length) undone.push(kept.pop()); }
+        else if (e.action === 'redo') kept.push(undone.pop() || e);
+      }
+      return kept;
+    }
+    /** Recipe steps (operations) recorded in the dataset's log; `from` is the dataset, where a replay looks up what an old step named. */
+    async function steps(id) {
+      return (await standing(id)).filter((e) => e.action !== 'refresh').map((e) => ({ from: id, ts: e.ts, op: e.details.op, params: e.details.params, description: e.details.description || describe(e.details.op, e.details.params, e.details.result) }));
+    }
+
+    /** Replay recipe steps on another dataset. Stops at the first failing step. */
+    /** Secret parameters (salts) are never written to the log or the recipe. */
+    function redactSecrets(op, params) {
+      const secret = ((op && op.params) || []).filter((p) => p.secret && params && params[p.name] !== undefined && params[p.name] !== '');
+      if (!secret.length) return params;
+      const out = Object.assign({}, params);
+      for (const p of secret) out[p.name] = '***';
+      return out;
+    }
+
+    /**
+     * The steps on one row of its own (a cell written, a row added or taken away): they point at rows by their place in this
+     * dataset, so on another one, or on a new file, they would change other rows.
+     * @param {{op: string}} step
+     */
+    const onOneRow = (step) => step.op === 'edit_cell' || step.op === 'add_row' || step.op === 'delete_row';
+
+    /** @param {string} targetId @param {any[]} recipeSteps @param {{ask?: boolean}} [options] `ask` as for apply() */
+    const replay = (targetId, recipeSteps, options = {}) => step(targetId, async () => { await recall(targetId); return replayNow(targetId, recipeSteps, options); });
+    /** An error of a step in words a person can act on: the core's own refusal without its traceback (ai/core-words, of the group ai). @param {any} err @returns {Promise<string>} */
+    async function saidOf(err) {
+      const text = (err && err.message) || String(err); if (!/\bModelOpsError: /.test(text)) return text;
+      D.log('recipes', text);
+      try { return await D.ensure(['ai'], () => D.require('ai/core-words').refusalOf(text)); } catch { return String(text).trim().split('\n').pop() || text; }
+    }
+    /** @param {string} targetId @param {any[]} recipeSteps @param {any} options */
+    async function replayNow(targetId, recipeSteps, options) {
+      const done = [];
+      // Several steps are taken back together, by a copy from before the first; one alone has its own way back.
+      const together = recipeSteps.length > 1; let entry = null;
+      const chain = /** @type {any} */ ({ steps: recipeSteps }); // what the steps on a model tell one another (data/ifc-ops toldOf)
+      for (const step of recipeSteps) {
+        try {
+          const op = ops.get(step.op);
+          const missing = ((op && op.params) || []).filter((p) => p.secret && step.params && step.params[p.name] === '***');
+          if (missing.length) throw new Error(D.t('recipe.err.secret', { op: step.op, params: missing.map((p) => p.name).join(', ') }));
+          if (together && !entry) {
+            const handle = await datasets.ensureOpen(targetId);
+            await datasets.dropIndexes(handle);
+            entry = { bytes: await handle.engine.export(), label: '' };
+          }
+          chain.step = step;
+          await apply(targetId, step.op, step.params, { ask: options.ask, noUndo: together, replay: chain }); done.push({ step, ok: true });
+        }
+        catch (err) { done.push({ step, ok: false, error: await saidOf(err) }); break; }
+      }
+      const n = done.filter((x) => x.ok).length;
+      if (entry && n) { entry.label = D.t('recipe.run.label', { n }); if (done.some((x) => x.ok && hidesSecret(ops.get(x.step.op)))) entry.secret = true; pushUndo(targetId, entry); redoStacks.delete(targetId); }
+      return done;
+    }
+
+    async function toSQL(id) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      const lines = [D.t('recipe.sql.header'), ''];
+      for (const s of await steps(id)) { lines.push('-- ' + s.description); for (const l of ops.get(s.op).toSQL(s.params, ctx)) lines.push(l); lines.push(''); }
+      return lines.join('\n');
+    }
+
+    async function toR(id) {
+      const meta = await datasets.get(id);
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      const lines = [D.t('recipe.r.header'), `df <- dm_read(${JSON.stringify(meta ? (meta.shortName || meta.name) : id)})`, ''];
+      for (const s of await steps(id)) { lines.push('# ' + s.description); lines.push(ops.get(s.op).toR(s.params, ctx)); lines.push(''); }
+      lines.push(`dm_write(df, ${JSON.stringify((meta ? meta.name : D.t('datasets.default.name')) + D.t('recipe.r.suffix'))})`);
+      return lines.join('\n');
+    }
+
+    function exportJson(recipeSteps, name) {
+      return JSON.stringify({ app: 'Dataspatium', kind: 'recipe', version: D.version, name: name || D.t('recipe.default.name'), created: new Date().toISOString(), steps: recipeSteps.map((s) => ({ op: s.op, params: s.params, description: s.description })) }, null, 2);
+    }
+
+    /** The copies from before the last steps that Ångra holds, newest first; `bytes` reads one, the whole dataset as a file. @param {string} id @returns {Promise<Array<{label: string, bytes: () => Promise<ArrayBuffer>}>>} */
+    async function copies(id) { await recall(id); return (undoStacks.get(id) || []).filter((x) => !x.inverse).reverse().map((x) => ({ label: String(x.label || ''), bytes: () => undoKeep.bytesOf(id, x) })); }
+    return { apply, together, copies, preview, undo, redo, recall, canUndo, canRedo, undoMark, undoLabel, redoLabel, steps, standing, onOneRow, replay, toSQL, toR, exportJson, describe };
+  });
+})();

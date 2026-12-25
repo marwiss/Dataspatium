@@ -1,0 +1,78 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "helsingborg-detaljplaner",
+  "name": "Helsingborg: gällande och pågående detaljplaner",
+  "publisher": "Helsingborgs stad",
+  "description": "Ytorna för cirka 1 730 områden med gällande detaljplaner i Helsingborg med planens aktbeteckning, och för cirka 65 pågående detaljplaner med namn, syfte, skede och datum. Planernas bestämmelser ingår inte. Ingen nyckel.",
+  "docs": "https://datakatalog.helsingborg.se/store/3/resource/387",
+  "license": {
+    "name": "CC BY 4.0 (Helsingborgs stad)",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://oppnadata.helsingborg.se/sbf/regioner_och_stader",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": false,
+    "web": false
+  },
+  "endpoints": [
+    {
+      "id": "gallande",
+      "name": "Gällande detaljplaner",
+      "description": "Hela kommunen hämtas i ett svar, cirka 2,9 MB.",
+      "method": "GET",
+      "path": "/gallande_detaljplaneomraden/gallande_detaljplaneomraden.geojson",
+      "params": [],
+      "response": {
+        "format": "geojson"
+      },
+      "dataset": {
+        "name": "Helsingborg gällande detaljplaner"
+      }
+    },
+    {
+      "id": "pagaende",
+      "name": "Pågående detaljplaner",
+      "description": "Ytorna är preliminära och kan ändras medan planen tas fram.",
+      "method": "GET",
+      "path": "/pagaende_detaljplaneomraden/pagaende_detaljplaneomraden.geojson",
+      "params": [],
+      "response": {
+        "format": "geojson"
+      },
+      "dataset": {
+        "name": "Helsingborg pågående detaljplaner",
+        "keys": [
+          "Diarienr"
+        ]
+      }
+    }
+  ],
+  "notes": "Tjänsten svarar inte webbläsare på andra adresser (ingen CORS, mätt 2026-12-23), så den nås genom bryggan på datorn.",
+  "i18n": {
+    "en": {
+      "name": "Helsingborg: detailed plans in force and in progress",
+      "publisher": "City of Helsingborg",
+      "description": "About 1,730 areas with detailed plans in force in Helsingborg with the plan's file number, and about 65 detailed plans in progress with name, purpose, stage and dates. The plans' provisions are not included. No key.",
+      "endpoints": {
+        "gallande": {
+          "name": "Detailed plans in force",
+          "description": "The whole municipality is fetched in one answer, about 2.9 MB."
+        },
+        "pagaende": {
+          "name": "Detailed plans in progress",
+          "description": "The areas are preliminary and may change while the plan is drawn up."
+        }
+      },
+      "dataset": {
+        "gallande": "Helsingborg detailed plans in force",
+        "pagaende": "Helsingborg detailed plans in progress"
+      },
+      "notes": "The service does not answer browsers at other addresses (no CORS, measured 2026-12-23), so it is reached through the bridge on the computer."
+    }
+  }
+}

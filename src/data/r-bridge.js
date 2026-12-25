@@ -1,0 +1,392 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Bridge between the workspace and the R session.
+ *
+ * Datasets are mirrored into webR's virtual filesystem as SQLite files (/data/<id>.sqlite) plus an
+ * index (/data/index.json) that r/dataspatium.R reads. Before each command the datasets referenced with
+ * dm_read("…") are mirrored (if changed), the command runs through captureR, plots drawn on the canvas
+ * device are collected and recorded for export, and files written by dm_write() in /data/out are
+ * imported back as new datasets.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/r-bridge', ['engines/r', 'engines/r/packages', 'data/datasets', 'engines/r/remote-packages', 'data/selected-frame'], (rmod, packages, datasets, remote, selectedFrame) => {
+    const DATA_DIR = '/data';
+    const OUT_DIR = '/data/out';
+    const MIRROR_LIMIT = 50 * 1024 * 1024;
+
+    class RBridge {
+      constructor() {
+        /** @type {any} */ this.engine = null;
+        /** @type {Promise<void>|null} */ this.ready = null;
+        /** @type {'idle'|'starting'|'ready'|'busy'|'error'} */ this.state = 'idle';
+        /** The big asset loading right now ({name, size, count}) or null; R's first start decodes about 50 MB. */
+        this.progress = null;
+        this.unsubProgress = null;
+        this.error = null;
+        this.version = '';
+        this.startupMs = 0;
+        /** @type {Map<string, string>} dataset id -> its version mirrored */ this.mirrored = new Map();
+        /**
+         * Images of the current run, one array per device page. webR's canvas device sends one
+         * incremental ImageBitmap (transparent except for the newly drawn marks) per drawing batch and a
+         * canvasNewPage event between pages, so a page is the composite of all its images.
+         * @type {ImageBitmap[][]}
+         */
+        this.pages = [[]];
+        this.plotSeq = 0;
+        this.listeners = new Set();
+      }
+
+      on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+      emit(type, payload) { for (const fn of Array.from(this.listeners)) { try { fn(type, payload); } catch (err) { console.error(err); } } }
+      setState(state) { this.state = state; this.emit('state', { state }); }
+
+      /** Start R and load the Dataspatium helpers (idempotent). */
+      start() {
+        if (this.ready) return this.ready;
+        this.setState('starting');
+        if (!this.unsubProgress && D.assets && D.assets.onProgress) {
+          this.unsubProgress = D.assets.onProgress((info, active) => {
+            const big = active.filter((x) => /^webr\//.test(x.name) || x.name === 'r/dataspatium.R');
+            this.progress = big.length ? { name: big[big.length - 1].name, size: big.reduce((a, x) => a + (x.size || 0), 0), count: big.length } : null;
+            this.emit('progress', this.progress);
+          });
+        }
+        this.ready = (async () => {
+          try {
+            const t0 = performance.now();
+            this.engine = new rmod.REngine();
+            this.engine.on('canvasImage', (img) => this.onImage(img));
+            this.engine.on('canvasNewPage', () => this.onNewPage());
+            this.engine.on('stdout', (text) => this.emit('stream', { kind: 'stdout', text }));
+            this.engine.on('stderr', (text) => this.emit('stream', { kind: 'stderr', text }));
+            // A session that was closed to start anew says so late, when the new one has begun: only the session of now has ended.
+            const own = this.engine;
+            own.on('closed', () => { if (this.engine !== own) return; this.error = D.t('r.err.closed'); this.setState('error'); });
+            await this.engine.start();
+            const src = await D.assets.loadText('r/dataspatium.R');
+            await this.engine.mkdir(DATA_DIR);
+            await this.engine.mkdir(OUT_DIR);
+            await this.engine.writeFile('/home/web_user/dataspatium.R', new TextEncoder().encode(src));
+            // User-facing R messages follow the app's language (see .dm_msg in r/dataspatium.R).
+            await this.engine.evalRVoid('source("/home/web_user/dataspatium.R"); dm_setup(lang = "' + D.require('ui/i18n').language() + '")');
+            await this.mirrorAll();
+            this.version = await this.engine.evalRString('R.version.string');
+            this.startupMs = performance.now() - t0;
+            this.setState('ready');
+            // Loading the RSQLite namespace takes a few seconds in WebAssembly; do it now, while the user
+            // is still typing, so the first dm_read() is quick. Commands wait for it in run().
+            this.warmup = this.engine.evalRVoid('suppressMessages(suppressWarnings(requireNamespace("RSQLite", quietly = TRUE)))').catch((err) => D.log('r', 'warmup failed', err));
+          } catch (err) {
+            this.error = (err && err.message) || String(err);
+            this.setState('error');
+            // A failed start is not replayed forever: the next start() tries again with a fresh engine.
+            const failed = this.engine;
+            this.engine = null; this.ready = null; this.mirrored.clear();
+            if (failed) { try { await failed.close(); } catch (_err) { /* already gone */ } }
+            throw err;
+          }
+        })();
+        return this.ready;
+      }
+
+      onImage(image) {
+        // A browser whose graphics card gives no canvas hands over nothing: said once per run, and the rest of the code goes on.
+        if (!image) { this.lostPicture = true; return; }
+        const page = this.pages[this.pages.length - 1];
+        page.push(image);
+        if (this.state !== 'busy') this.emit('plot', { canvas: compositePage(page), key: null });
+      }
+      onNewPage() {
+        if (this.pages[this.pages.length - 1].length) this.pages.push([]);
+      }
+
+      /** Write the dataset index and the given datasets into /data. */
+      async mirror(ids, options = {}) {
+        const list = await datasets.list();
+        let labelled = false;
+        for (const id of ids) {
+          const meta = list.find((d) => d.id === id);
+          if (!meta) continue;
+          // dm_read() turns columns with value labels into haven::labelled, reading the labels with jsonlite.
+          if (!labelled) { try { labelled = (await datasets.columns(id)).some((c) => c.valueLabels); } catch (_err) { /* not open */ } }
+          // As it stands now: an edit reaches `updatedAt` first when it is saved, a moment later.
+          const at = (await datasets.version(id)).replace(/#0$/, ''); if (this.mirrored.get(id) === at) continue;
+          let bytes;
+          try { bytes = await datasets.exportBytes(id); }
+          catch (err) {
+            // Removed between list() and here (a batch delete, another tab): leave it out instead of failing the run. At the start nobody has
+            // asked for it, and one that is on its way out, or cannot be read, must not keep the engine from starting (P-2498).
+            if (options.start || !(await datasets.get(id))) { this.mirrored.delete(id); D.log('r', 'mirror skipped a dataset', id, err); continue; }
+            throw err;
+          }
+          await this.engine.writeFile(`${DATA_DIR}/${id}.sqlite`, bytes);
+          this.mirrored.set(id, at);
+        }
+        if (labelled) await this.engine.ensurePackages(['haven', 'jsonlite']);
+        const index = list.map((m) => ({ id: m.id, name: m.name, shortName: m.shortName || '', folder: m.folder || '', file: `${DATA_DIR}/${m.id}.sqlite`, rowCount: m.rowCount || 0, columnCount: m.columnCount || 0, updatedAt: m.updatedAt, mirrored: this.mirrored.has(m.id) }));
+        // Tab-separated so that r/dataspatium.R can read it with base R only.
+        const clean = (v) => String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ');
+        const lines = ['id\tname\tshortName\tfolder\tfile\trowCount\tcolumnCount\tupdatedAt\tmirrored'];
+        for (const m of index) lines.push([m.id, m.name, m.shortName, m.folder, m.file, m.rowCount, m.columnCount, m.updatedAt, m.mirrored ? 'TRUE' : 'FALSE'].map(clean).join('\t'));
+        await this.engine.writeFile(`${DATA_DIR}/index.tsv`, new TextEncoder().encode(lines.join('\n') + '\n'));
+        return index;
+      }
+
+      /** Mirror every dataset below the size limit, as the engine starts. */
+      async mirrorAll() {
+        const list = await datasets.list();
+        return this.mirror(list.filter((m) => (m.byteSize || 0) <= MIRROR_LIMIT).map((m) => m.id), { start: true });
+      }
+
+      /** Dataset names referenced with dm_read("…") in a piece of code. */
+      referencedNames(code) {
+        const names = [];
+        const re = /dm_read(?:_edges|_nodes|_properties|_quantities)?\(\s*(["'])([^"']+)\1/g;
+        let m;
+        while ((m = re.exec(code))) names.push(m[2]);
+        return names;
+      }
+
+      /**
+       * Packages that are not bundled come from webR's repository after consent and are shipped together with the
+       * extended package index. A refusal or a network error only leaves R to report the missing package. With
+       * `ask: false` (a flow at start) only a consent already kept lets them be fetched, and a package it may not fetch
+       * fails the command with that ConsentError before any code runs, so the flow's log says why. A package that fails its
+       * pinned sum, or that the app cannot check, fails the command the same way, also with someone at the keyboard.
+       * @param {string[]} names @param {{ask?: boolean}} [options]
+       */
+      async ensureRemote(names, options = {}) {
+        if (!remote.missing(names).length) return;
+        // A session started again has none of the packages the one before it was given.
+        if (this.remoteFor !== this.engine) { if (this.remoteFor) remote.again(); this.remoteFor = this.engine; }
+        try {
+          const res = await remote.ensure(names, { ask: options.ask });
+          if (res.assets.length) {
+            this.emit('stream', { kind: 'stderr', text: D.t('r.remote.packages', { names: res.packages.join(', ') }) + '\n' });
+            await this.engine.shipAssets(res.assets);
+            if (res.indexAsset) await this.engine.shipAssets([res.indexAsset, res.indexAsset + '.gz'], { force: true });
+            // R keeps the package index it has read (available.packages, an hour), without the packages just added to it.
+            await this.engine.evalRVoid('unlink(list.files(tempdir(), "^repos_.*[.]rds$", full.names = TRUE))');
+          }
+        } catch (err) {
+          D.log('r-bridge', err && err.name === 'ConsentError' ? 'remote packages not allowed' : 'remote packages failed', err);
+          if (err && err.integrity) throw err;
+          if (options.ask === false && err && err.name === 'ConsentError') throw err;
+        }
+      }
+
+      resolveIds(names, list) {
+        const ids = [];
+        for (const n of names) {
+          const lower = n.toLowerCase();
+          // "Mapp/Namn" and "mapp/kortnamn" address a dataset through its folder.
+          const qualified = (d) => ((d.folder ? d.folder + '/' : '') + d.name).toLowerCase();
+          const qualifiedShort = (d) => (d.folder ? d.folder.toLowerCase() + '/' : '') + (d.shortName || '');
+          const exact = list.find((d) => d.id === n || d.name === n || d.shortName === lower || qualified(d) === lower || qualifiedShort(d) === lower);
+          const ci = list.filter((d) => d.name.toLowerCase() === lower);
+          const prefix = list.filter((d) => d.name.toLowerCase().startsWith(lower));
+          const hit = exact || (ci.length === 1 ? ci[0] : null) || (prefix.length === 1 ? prefix[0] : null);
+          if (hit) ids.push(hit.id);
+        }
+        return ids;
+      }
+
+      /**
+       * Run user code. Resolves with the console entries to display. `ask: false` (a flow at start): packages from webR's
+       * repository come only with a consent already kept. `frame`: the dataset chosen, which code that uses `df` without making it
+       * gets as df (data/selected-frame).
+       * @param {string} code @param {{ask?: boolean, frame?: {id: string, name: string}|null}} [options]
+       * @returns {Promise<{entries: any[], ms: number}>}
+       */
+      async run(code, options = {}) {
+        await this.start();
+        if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
+        this.setState('busy');
+        const t0 = performance.now();
+        this.pages = [[]]; this.lostPicture = false;
+        const entries = [{ kind: 'input', text: code }];
+        const installed = [];
+        this.interrupted = false;
+        try {
+          if (this.warmup) { await this.warmup; this.warmup = null; }
+          const list = await datasets.list();
+          const ids = this.resolveIds(this.referencedNames(code), list);
+          const frame = options.frame && selectedFrame.wants(code) ? options.frame : null;
+          if (frame) ids.push(frame.id);
+          await this.mirror(ids);
+          // Ship bundled packages the code mentions before R asks for them; packages that are not bundled come
+          // from webR's repository after consent (a refusal just leaves R to report the missing package).
+          const referenced = packages.referenced(code);
+          await this.engine.ensurePackages(referenced);
+          await this.ensureRemote(referenced, options);
+          if (frame && (await this.engine.evalRString(`.dm_offer_df(${JSON.stringify(frame.id)})`)) === 'given') entries.push({ kind: 'meta', text: D.t('analysera.df.given', { name: frame.name }) });
+          const res = await this.engine.capture(code, { captureConditions: false });
+          for (const o of res.output) {
+            const text = String(o.data);
+            if (o.type === 'stderr') {
+              // library() installs bundled packages on first use; collapse the progress lines.
+              const dl = /^Downloading webR package: (\S+)/.exec(text);
+              if (dl) { installed.push(dl[1]); continue; }
+              if (!text.trim()) continue;
+              // With captureConditions off, R prints errors to stderr ("Error in …: …"); show those as errors.
+              entries.push({ kind: /^(Error|Fel)\b/.test(text) ? 'error' : 'stderr', text });
+            } else {
+              entries.push({ kind: 'stdout', text });
+            }
+          }
+        } catch (err) {
+          entries.push({ kind: 'error', text: this.interrupted ? D.t('r.interrupted') : cleanError(err) });
+        }
+        if (this.interrupted && !entries.some((e) => e.kind === 'error')) entries.push({ kind: 'error', text: D.t('r.interrupted') });
+        if (installed.length) entries.splice(1, 0, { kind: 'packages', names: installed });
+        try {
+          await this.collectPages(entries);
+          for (const meta of await this.collectOutputs()) entries.push({ kind: 'dataset', meta });
+        } finally { this.setState('ready'); } // whatever the pictures and the files came to, the next command is let in
+        return { entries, ms: performance.now() - t0 };
+      }
+
+      /** The plots of a run, one entry per page. @param {any[]} entries */
+      async collectPages(entries) {
+        // Canvas images arrive through the message pump; give them a moment to flush.
+        await new Promise((r) => setTimeout(r, 80));
+        const pages = this.pages.filter((p) => p.length);
+        if (pages.length) {
+          const key = ++this.plotSeq;
+          try { await this.engine.evalRVoid(`dm_plot_record(${key})`); } catch (err) { D.log('r', 'recordPlot failed', err); }
+          pages.forEach((images, i) => {
+            const canvas = compositePage(images);
+            // Only the last page is still in the device's display list, so only it can be exported.
+            entries.push({ kind: 'plot', canvas, width: canvas.width, height: canvas.height, key: i === pages.length - 1 ? key : null });
+          });
+          this.pages = [[]];
+        }
+        if (this.lostPicture) entries.push({ kind: 'error', text: D.t('r.err.picture') });
+      }
+
+      /**
+       * A code step in a recipe: run `function(df) {...}` on the dataset bytes (a SQLite file) and return the resulting
+       * file. Used by data/code-steps; an R error is thrown with its message. `ask: false`: a recipe replayed by a flow at start,
+       * which asks for nothing (see ensureRemote()).
+       * @param {string} code @param {ArrayBuffer|Uint8Array} bytes @param {{limit?: number, name?: string, ask?: boolean}} [options]
+       * @returns {Promise<{bytes: ArrayBuffer, log: string[]}>}
+       */
+      async runStep(code, bytes, options = {}) {
+        await this.start();
+        if (this.state === 'busy') throw new Error(D.t('r.err.busy'));
+        this.setState('busy');
+        try {
+          if (this.warmup) { await this.warmup; this.warmup = null; }
+          await this.engine.mkdir('/data/step');
+          await this.engine.writeFile('/data/step/in.sqlite', bytes);
+          const referenced = packages.referenced(code);
+          await this.engine.ensurePackages(referenced);
+          await this.ensureRemote(referenced, options);
+          const q = (s) => JSON.stringify(String(s));
+          const res = await this.engine.capture(`.dm_run_step(${q(code)}, "/data/step/in.sqlite", "/data/step/out.sqlite", ${options.limit ? Number(options.limit) : 'NULL'}, ${q(options.name || '')})`, { captureConditions: false });
+          const isError = (o) => o.type === 'stderr' && /^(Error|Fel)\b/.test(String(o.data));
+          const failed = res.output.find(isError);
+          if (failed) throw new Error(cleanError(String(failed.data)));
+          const out = await this.engine.readFile('/data/step/out.sqlite');
+          for (const p of ['/data/step/in.sqlite', '/data/step/out.sqlite']) await this.removeFile(p);
+          return { bytes: await D.require('platform/turns').own(out), log: res.output.filter((o) => !isError(o)).map((o) => String(o.data)) };
+        } finally {
+          if (this.state === 'busy') this.setState('ready');
+        }
+      }
+
+      /** Import SQLite files written by dm_write() and remove them from the virtual filesystem. */
+      async collectOutputs() {
+        let node;
+        try { node = await this.engine.webR.FS.lookupPath(OUT_DIR); } catch (_err) { return []; }
+        const names = Object.keys((node && node.contents) || {}).filter((n) => n.endsWith('.sqlite'));
+        const created = [];
+        for (const name of names) {
+          const path = `${OUT_DIR}/${name}`;
+          try {
+            const bytes = await this.engine.readFile(path);
+            const meta = await datasets.importBytes(bytes);
+            created.push(meta);
+          } catch (err) { D.log('r', 'import from R failed', err); }
+          try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ }
+        }
+        return created;
+      }
+
+      /**
+       * Export a recorded plot.
+       * @param {number} key @param {'svg'|'png'|'pdf'} format
+       * @returns {Promise<Blob>}
+       */
+      async exportPlot(key, format, options = {}) {
+        const file = `/tmp/dataspatium-plot-${key}.${format}`;
+        const width = Number(options.width) || 7; const height = Number(options.height) || 5; const dpi = Number(options.dpi) || 150;
+        if (format === 'svg') await this.engine.ensurePackages(['svglite']);
+        await this.engine.evalRVoid(`dm_plot_export(${Number(key)}, "${format}", "${file}", width = ${width}, height = ${height}, dpi = ${dpi})`);
+        const bytes = await this.engine.readFile(file);
+        const type = format === 'svg' ? 'image/svg+xml' : format === 'png' ? 'image/png' : 'application/pdf';
+        return new Blob([bytes], { type });
+      }
+
+      /** File helpers on the R session's virtual filesystem (used by R-based importers and exporters). */
+      async writeFile(path, bytes) { await this.start(); const dir = path.slice(0, path.lastIndexOf('/')); if (dir) await this.engine.mkdir(dir); await this.engine.writeFile(path, bytes); }
+      async readFile(path) { await this.start(); return this.engine.readFile(path); }
+      async mkdir(path) { await this.start(); await this.engine.mkdir(path); }
+      async removeFile(path) { try { await this.engine.webR.FS.unlink(path); } catch (_err) { /* ignore */ } }
+
+      async installedPackages() {
+        const res = await this.engine.capture('cat(sort(rownames(installed.packages())), sep = "\\n")');
+        return res.text.split('\n').map((s) => s.trim()).filter(Boolean);
+      }
+
+      /** Whether running code can be stopped with interrupt() (the page is cross-origin isolated, see src/boot.js). */
+      get canInterrupt() { return !!(D.capabilities && D.capabilities.sharedArrayBuffer); }
+
+      /** Stop the code that is running; the session and its objects stay. */
+      interrupt() {
+        if (!this.engine || this.state !== 'busy' || !this.canInterrupt) return false;
+        this.interrupted = true;
+        this.engine.interrupt();
+        return true;
+      }
+
+      /** Stop and start a fresh session. */
+      async restart() {
+        const old = this.engine;
+        this.engine = null; this.ready = null; this.mirrored.clear(); this.pages = [[]]; this.error = null; this.warmup = null;
+        if (old) { try { await old.close(); } catch (_err) { /* ignore */ } }
+        this.setState('idle');
+        return this.start();
+      }
+    }
+
+    /** Draw a page's incremental images onto one white canvas. @param {ImageBitmap[]} images */
+    function compositePage(images) {
+      const canvas = document.createElement('canvas');
+      canvas.width = images[0].width;
+      canvas.height = images[0].height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        for (const img of images) ctx.drawImage(img, 0, 0);
+      }
+      return canvas;
+    }
+
+    function cleanError(err) {
+      let msg = String((err && err.message) || err);
+      msg = msg.replace(/^Error:\s*/, '');
+      // What Safari's worker says when it cannot hand over the picture R has drawn; it has nothing to do with the memory (P-1974).
+      if (/unknown transient reason/.test(msg)) return D.t('r.err.picture.stopped');
+      return msg;
+    }
+
+    const bridge = new RBridge();
+    return { bridge, RBridge };
+  });
+})();

@@ -1,0 +1,154 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Settings cards for the workspace view in Hantera: Internetåtkomst (one consent per purpose, the hosts answered per host,
+ * and the network calls of this session) and Komponenter (what has been fetched on demand, with sizes, and removal; under Fler
+ * alternativ the IFC engine, web-ifc or IFClite, while both are in the app, F561 a).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/settings/network', ['ui/base', 'platform/consent', 'platform/components', 'platform/storage/idb'], (base, consent, components, idb) => {
+    const { h, t, i18n, replace } = base;
+    const STATES = ['ask', 'granted', 'denied'];
+
+    /** @param {any} ctx @param {() => void} rerender */
+    async function networkCard(ctx, rerender) {
+      const { ui, shell } = ctx;
+      const states = await consent.all();
+      const rows = consent.PURPOSES.map((p) => {
+        const sel = /** @type {any} */ (h('dm-select', { label: t('consent.purpose.' + p), help: t('consent.purpose.' + p + '.body'), disabled: consent.override() ? true : null }));
+        // A purpose asked per host (python) is never allowed for every host at once: it asks per host, or is denied.
+        const perHost = consent.PER_HOST.has(p);
+        sel.options = STATES.filter((s) => !perHost || s !== 'granted').map((s) => ({ value: s, label: t(perHost && s === 'ask' ? 'consent.state.perhost' : 'consent.state.' + s) }));
+        sel.value = perHost && states[p] === 'granted' ? 'ask' : states[p] || 'ask';
+        sel.addEventListener('change', async () => {
+          try { await consent.set(p, sel.value === 'ask' ? null : sel.value); shell.log(t('consent.changed', { purpose: t('consent.purpose.' + p), state: t('consent.state.' + sel.value) }), 'ok'); }
+          catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+        return sel;
+      });
+      // The hosts answered per host (F102 a, F103 a), per purpose, each removable so that the next request asks again.
+      const hostRows = [];
+      for (const p of consent.PURPOSES) {
+        for (const x of await consent.hosts(p)) {
+          hostRows.push(h('div', { class: 'dm-row', 'data-consent-host': p + ' ' + x.host },
+            h('span', { class: 'dm-grow dm-truncate' }, h('strong', { text: x.host }), h('span', { class: 'dm-help', text: ' · ' + t('consent.purpose.' + p) + ' · ' + t('consent.state.' + x.state) })),
+            ui.button({ label: t('consent.hosts.remove', { host: x.host }), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: async () => {
+              try { await consent.setHost(p, x.host, null); shell.log(t('consent.hosts.removed', { host: x.host, purpose: t('consent.purpose.' + p) }), 'ok'); rerender(); }
+              catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+            } })));
+        }
+      }
+      const logEl = h('div', { class: 'dm-stack-sm' });
+      const fillLog = () => {
+        const entries = (D.net && D.net.log ? D.net.log() : []).slice(-15).reverse();
+        if (!entries.length) { replace(logEl, h('p', { class: 'dm-help', text: t('consent.log.empty') })); return; }
+        replace(logEl, h('table', { class: 'dm-columns-table' },
+          h('thead', null, h('tr', null, h('th', { text: t('consent.log.time') }), h('th', { text: t('consent.log.request') }), h('th', { class: 'dm-num', text: t('consent.log.status') }), h('th', { class: 'dm-num', text: 'ms' }))),
+          h('tbody', null, entries.map((e) => h('tr', null,
+            h('td', { text: new Date(e.at).toTimeString().slice(0, 8) }),
+            h('td', { class: 'dm-truncate', title: e.url, text: `${e.method} ${e.url.length > 70 ? e.url.slice(0, 67) + '…' : e.url}` }),
+            h('td', { class: 'dm-num', text: e.status === null ? '…' : String(e.status) }),
+            h('td', { class: 'dm-num', text: e.ms === null ? '' : i18n.formatNumber(e.ms) }))))));
+      };
+      fillLog();
+      // The bridge as a go-between (F14.1): off until the user turns it on; the bridge decides which hosts it reaches.
+      const bridge = D.require('api/bridge');
+      const relay = /** @type {any} */ (h('dm-switch', { label: t('bridge.relay'), title: t('bridge.relay.hint'), 'data-bridge-relay': '' }));
+      relay.checked = await bridge.relayEnabled();
+      relay.addEventListener('change', async () => {
+        await bridge.setRelay(!!relay.checked);
+        shell.log(t(relay.checked ? 'bridge.relay.on' : 'bridge.relay.off'), 'ok');
+      });
+      // Styrning utifrån (F30 a): programs on the computer run the app's commands through the bridge; off at every start.
+      const remote = D.require('api/remote');
+      const rs = remote.status();
+      const remoteSw = /** @type {any} */ (h('dm-switch', { label: t('remote.switch'), title: t('remote.switch.hint'), 'data-remote': '' }));
+      remoteSw.checked = rs.on;
+      remoteSw.addEventListener('change', async () => {
+        const before = remote.status().on;
+        const on = await remote.setOn(!!remoteSw.checked);
+        remoteSw.checked = on;
+        if (on !== before) shell.log(t(on ? 'remote.on' : 'remote.off'), 'ok');
+        rerender();
+      });
+      const remoteText = (s) => (!s.on ? t(s.reason === 'denied' ? 'remote.state.denied' : 'remote.state.off') : s.connected ? t('remote.state.connected', { n: i18n.formatNumber(s.count) }) : s.reason === 'bridge' ? t('remote.state.bridge') : s.reason === 'flag' ? t('remote.state.flag') : s.reason === 'error' ? t('remote.state.error', { error: s.error }) : t('remote.state.waiting'));
+      const remoteState = h('p', { class: 'dm-help dm-small' });
+      // The switch and its line follow the steering while the card stands: a no to the internet question turns it off (J174).
+      const showRemote = (/** @type {any} */ s) => {
+        remoteSw.checked = s.on; remoteState.textContent = remoteText(s);
+        remoteState.setAttribute('data-remote-state', !s.on ? (s.reason === 'denied' ? 'denied' : 'off') : s.connected ? 'connected' : s.reason || 'waiting');
+      };
+      showRemote(rs);
+      const made = performance.now(); // a card is in the page soon after it is made; one that is not any more has been drawn anew
+      const unfollow = remote.subscribe((s) => { if (!remoteState.isConnected && performance.now() - made > 5000) unfollow(); else showRemote(s); });
+      return h('div', { class: 'dm-card dm-stack', 'data-settings': 'network' },
+        h('h3', null, ui.icon('wifi', 18), ' ', t('consent.settings.title')),
+        h('p', { class: 'dm-help', text: t('consent.settings.hint') }),
+        consent.override() ? h('p', { class: 'dm-warn dm-small', text: t('consent.override') }) : null,
+        h('div', { class: 'dm-form-grid' }, rows),
+        h('h4', { text: t('consent.hosts.title') }),
+        h('p', { class: 'dm-help dm-small', text: t('consent.hosts.hint') }),
+        hostRows.length ? h('div', { class: 'dm-stack-sm', 'data-consent-hosts': '' }, hostRows) : h('p', { class: 'dm-help', 'data-consent-hosts': '', text: t('consent.hosts.empty') }),
+        h('div', { class: 'dm-stack-sm' }, relay, h('p', { class: 'dm-help dm-small', text: t('bridge.relay.help') })),
+        h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState, h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
+        h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', text: t('consent.log.title') }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', onClick: fillLog })),
+        logEl);
+    }
+
+    /** @param {any} ctx @param {() => void} rerender */
+    async function componentsCard(ctx, rerender) {
+      const { ui, shell } = ctx;
+      const list = await components.list();
+      const total = list.reduce((n, m) => n + (m.size || 0), 0);
+      const rows = list.map((m) => h('div', { class: 'dm-row', 'data-component': m.id },
+        h('span', { class: 'dm-grow dm-truncate' }, h('strong', { text: m.label || m.id }), m.version && !String(m.label || m.id).includes(m.version) ? ' ' + m.version : '', h('span', { class: 'dm-help', text: ' · ' + i18n.formatBytes(m.size || 0) + ' · ' + t('components.fetched', { when: i18n.formatDateTime(m.fetchedAt), host: consent.hostOf(m.source) }) })),
+        ui.button({ label: t('components.remove'), title: t('tip.component.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: async () => {
+          try { await components.remove(m.id); shell.log(t('components.removed', { label: m.label || m.id }), 'ok'); rerender(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        } })));
+      // The IFC engine (F561 a, F569 b): IFClite by default, web-ifc a choice; the engine module is in the draw group, loaded when
+      // the choice is made.
+      let saved = 'ifclite';
+      try { saved = (await idb.getSetting('ifc.engine', null)) || 'ifclite'; } catch (_e) { /* the default */ }
+      const engineSel = /** @type {any} */ (h('dm-select', { label: t('ifc.engine.label'), help: t('ifc.engine.help'), 'data-ifc-engine': '' }));
+      engineSel.options = [{ value: 'ifclite', label: t('ifc.engine.ifclite') }, { value: 'web-ifc', label: 'web-ifc' }];
+      engineSel.value = saved;
+      engineSel.addEventListener('change', async () => {
+        const want = engineSel.value;
+        try {
+          const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+          await ifc.setEngine(want);
+          saved = want;
+          shell.log(t('ifc.engine.changed', { engine: want === 'ifclite' ? 'IFClite' : 'web-ifc' }), 'ok');
+          rerender();
+        } catch (err) { engineSel.value = saved; ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+      });
+      // IFClite's detail of curved surfaces (PLAN 14 d), shown while IFClite is the engine.
+      let level = '';
+      try { level = (await idb.getSetting('ifc.lite.detail', '')) || ''; } catch (_e) { /* the default */ }
+      const detailSel = saved === 'ifclite' ? /** @type {any} */ (h('dm-select', { label: t('ifc.detail.label'), help: t('ifc.detail.help'), 'data-ifc-detail': '' })) : null;
+      if (detailSel) {
+        detailSel.options = [{ value: '', label: t('ifc.detail.normal') }, { value: 'low', label: t('ifc.detail.low') }];
+        detailSel.value = level;
+        detailSel.addEventListener('change', async () => {
+          const want = detailSel.value;
+          try {
+            const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+            await ifc.setDetail(want);
+            level = want;
+            shell.log(t('ifc.detail.changed', { level: t(want ? 'ifc.detail.' + want : 'ifc.detail.normal') }), 'ok');
+          } catch (err) { detailSel.value = level; ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
+      return h('div', { class: 'dm-card dm-stack', 'data-settings': 'components' },
+        h('h3', null, ui.icon('package', 18), ' ', t('components.title')),
+        h('p', { class: 'dm-help', text: t('components.hint') }),
+        rows.length ? h('div', { class: 'dm-stack-sm' }, rows) : h('p', { class: 'dm-help', text: t('components.empty') }),
+        rows.length ? h('p', { class: 'dm-help', text: t('components.total', { size: i18n.formatBytes(total) }) }) : null,
+        h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, engineSel, detailSel)));
+    }
+
+    return { networkCard, componentsCard };
+  });
+})();

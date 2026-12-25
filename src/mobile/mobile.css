@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 */
+/* Dataspatium Mobil: one column, large touch targets, the same tokens and components as the desktop app. */
+
+.dm-m { display: flex; flex-direction: column; min-height: 100dvh; background: var(--dm-bg); color: var(--dm-text); font-family: var(--dm-font-sans); }
+.dm-m-head { display: flex; align-items: center; gap: var(--dm-s-2); min-height: 52px; padding: 0 var(--dm-s-3); padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--dm-border); position: sticky; top: 0; background: var(--dm-surface); z-index: 2; }
+.dm-m-head dm-button > button { min-width: 44px; min-height: 44px; }
+.dm-m-logo { display: inline-flex; color: var(--dm-accent); }
+/* The version on every screen, so that a picture always tells it. */
+.dm-m-version { flex: 0 0 auto; color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
+.dm-m-title { flex: 1; min-width: 0; margin: 0; font-size: var(--dm-text-lg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-m-main { flex: 1; width: 100%; max-width: 720px; margin: 0 auto; padding: var(--dm-s-3); padding-bottom: calc(var(--dm-s-6) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--dm-s-3); box-sizing: border-box; }
+.dm-m-card { background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); padding: var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-m-card h2 { margin: 0; font-size: var(--dm-text-md); font-weight: 600; }
+.dm-m-actions { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-m-actions dm-button, .dm-m-actions dm-button > button { width: 100%; }
+.dm-m-actions dm-button > button { min-height: 48px; justify-content: center; font-size: var(--dm-text-md); }
+.dm-m-code { font-family: var(--dm-font-mono); font-size: 2rem; letter-spacing: 0.15em; text-align: center; font-weight: 600; }
+.dm-m-verify { display: flex; flex-direction: column; align-items: center; gap: var(--dm-s-1); padding: var(--dm-s-2) 0; }
+.dm-m-identity { font-family: var(--dm-font-mono); font-size: var(--dm-text-md); word-break: break-all; text-align: center; line-height: 1.6; margin: 0; }
+.dm-m-status { font-weight: 500; margin: 0; }
+.dm-m-status[data-state="connected"] { color: var(--dm-ok); }
+.dm-m-status[data-state="failed"] { color: var(--dm-error); }
+.dm-m-queue { margin: 0; padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-m-qr { display: flex; justify-content: center; padding: var(--dm-s-3); background: var(--dm-qr-bg); border-radius: var(--dm-radius-md); align-self: center; }
+.dm-m-list { display: flex; flex-direction: column; }
+.dm-m-item { display: flex; align-items: center; gap: var(--dm-s-2); width: 100%; min-height: 48px; padding: var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.dm-m-item:hover, .dm-m-item:focus-visible { background: var(--dm-surface-hover); }
+.dm-m-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* A name is read whole: a control point's or an element's is often told apart by its end. */
+.dm-m-item-name { font-weight: 500; overflow-wrap: anywhere; }
+.dm-m-item-sub { color: var(--dm-text-muted); font-size: var(--dm-text-sm); }
+/* What the phone holds (ui/tree in the simple mode): rows of 48 px with the text of the list above and the second line kept
+   on narrow screens, toggles of 44 px as in the app's narrow layouts at any width, and the row's ⋯ as wide as the row is high. */
+.dm-tree.dm-m-tree { --dm-tree-row-h: var(--dm-s-12); --dm-tree-indent: var(--dm-s-4); --dm-tree-toggle-w: 44px; --dm-tree-lead: calc(-1 * (var(--dm-s-1) + var(--dm-s-1))); }
+.dm-m-tree .dm-tree-toggle, .dm-m-tree .dm-tree-spacer { min-width: 44px; min-height: 44px; }
+.dm-m-tree .dm-tree-main { font-size: var(--dm-text-md); }
+.dm-tree.dm-m-tree .dm-list-sub { display: block; font-size: var(--dm-text-sm); }
+.dm-m-tree dm-menu-button > button { min-width: var(--dm-s-12); min-height: var(--dm-s-12); justify-content: center; }
+.dm-m-video { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--dm-radius-md); background: var(--dm-n-900); }
+.dm-m-progress { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-m-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); }
+.dm-m-pager dm-button > button { min-width: 48px; min-height: 48px; }
+.dm-m-table-wrap { overflow: auto; max-height: 70dvh; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); -webkit-overflow-scrolling: touch; }
+.dm-m-table { border-collapse: separate; border-spacing: 0; font-size: var(--dm-text-sm); min-width: 100%; }
+.dm-m-table th, .dm-m-table td { padding: 6px 10px; border-bottom: 1px solid var(--dm-border); white-space: nowrap; text-align: left; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+/* A long text is wrapped and read whole; the others keep to a line. */
+.dm-m-table td[data-long] { white-space: normal; min-width: 50vw; overflow-wrap: anywhere; }
+.dm-m-table th { position: sticky; top: 0; background: var(--dm-surface-2); z-index: 1; font-weight: 600; }
+/* The first column stays while the table scrolls sideways. */
+.dm-m-table th:first-child, .dm-m-table td:first-child { position: sticky; left: 0; background: var(--dm-surface); z-index: 2; }
+.dm-m-table th:first-child { background: var(--dm-surface-2); z-index: 3; }
+.dm-m-table td.dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Collecting in the field: fingers need room, and the page has no shell.css of its own. */
+:is(.dm-m, .dm-dialog) .dm-field { min-height: 44px; }
+.dm-m-queue dm-button > button, .dm-dialog dm-button > button { min-height: 48px; }
+.dm-dialog dm-button[icon-only] > button { min-width: 48px; }
+.dm-dialog dm-switch > label { min-height: 44px; }
+.dm-dialog .dm-dialog-body { max-height: 60dvh; }
+.dm-menu .dm-menu-item { min-height: 48px; }
+.dm-m-link { display: inline-flex; align-items: center; gap: var(--dm-s-2); min-height: 44px; color: var(--dm-accent); text-decoration: underline; }
+/* What the app says stands under the page's head: at the foot it lay over Spara, or under the keyboard. A finger reaches what is
+   beneath it; only its own buttons take the press. A finger on a field takes away what only tells (mobile/app):
+   room made for it moved the page under the finger, and put fields behind the keyboard. */
+.dm-toasts { top: calc(52px + env(safe-area-inset-top) + var(--dm-s-2)); bottom: auto; left: var(--dm-s-3); right: var(--dm-s-3); max-width: none; pointer-events: none; }
+/* Unless it would lie on the field it speaks of (ui/overlays clearOf), which at the top of a form no scrolling can move. */
+.dm-toasts[data-foot] { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--dm-s-3)); }
+.dm-toast { align-items: center; }
+.dm-toast dm-button { pointer-events: auto; }
+.dm-toast dm-button > button { min-width: 44px; min-height: 44px; }
+.dm-m .dm-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dm-accent); font-size: var(--dm-text-sm); }
+.dm-m-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--dm-s-2); }
+.dm-m-photos:empty { display: none; }
+.dm-m-photo { position: relative; }
+.dm-m-photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--dm-radius-sm); }
+.dm-m-photo dm-button { position: absolute; top: 0; right: 0; }
+.dm-m-photo dm-button > button { min-width: 44px; min-height: 44px; }
+/* A photo's place on a storey's drawing (mobile/photo): the drawing takes the finger, so the page does not scroll under a drag. */
+.dm-m-plan { display: block; width: 100%; height: auto; max-height: 70dvh; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-plan-paper, var(--dm-surface-2)); touch-action: none; cursor: crosshair; }
+.dm-m-plan:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-m-plan-room { fill: var(--dm-accent); fill-opacity: 0.1; }
+.dm-m-plan-outline { fill: none; stroke: var(--dm-text-muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dm-m-plan-wall { fill: none; stroke: var(--dm-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.dm-m-plan-name { fill: var(--dm-text-muted); text-anchor: middle; dominant-baseline: middle; font-family: var(--dm-font-sans); pointer-events: none; }
+.dm-m-plan-cone { fill: var(--dm-accent); fill-opacity: 0.25; stroke: var(--dm-accent); vector-effect: non-scaling-stroke; }
+.dm-m-plan-arrow { stroke: var(--dm-accent); stroke-width: 3; fill: none; vector-effect: non-scaling-stroke; }
+.dm-m-plan-spot { fill: var(--dm-accent); stroke: var(--dm-surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-m-plan-north path { stroke: var(--dm-text-muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-m-plan-north text { fill: var(--dm-text-muted); text-anchor: middle; dominant-baseline: middle; font-family: var(--dm-font-sans); font-weight: 600; }
+.dm-m-plan-tools { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); }
+.dm-m-plan-tools dm-button > button { min-height: 48px; min-width: 48px; }
+.dm-m-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dm-s-12) * 2), 1fr)); gap: var(--dm-s-2); margin-block: var(--dm-s-3); }
+.dm-m-picture { margin: 0; min-width: 0; }
+.dm-m-picture img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--dm-radius-sm); }
+.dm-m-reading { margin-block: var(--dm-s-3); }
+.dm-m-plot { display: block; width: 100%; height: auto; margin-block: var(--dm-s-3); background: var(--dm-surface-2); border-radius: var(--dm-radius-sm); }
+.dm-m-plot circle { fill: var(--dm-accent); }
+.dm-m-nodes { list-style: none; margin: var(--dm-s-3) 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-2); }

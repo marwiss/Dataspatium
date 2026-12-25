@@ -1,0 +1,330 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 */
+/*
+ * Dataspatium design tokens: the single source of truth for colour, type, spacing and shape.
+ * Components and views only ever reference these variables. See the style guide: components never hard-code colours, sizes or type.
+ */
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --dm-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --dm-plan-font: "Liberation Sans", Arial, Helvetica, sans-serif;
+  --dm-font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --dm-text-xs: 0.75rem;
+  --dm-text-sm: 0.8125rem;
+  --dm-text-md: 0.9375rem;
+  --dm-text-lg: 1.0625rem;
+  --dm-text-xl: 1.25rem;
+  --dm-text-2xl: 1.5rem;
+  /* What is typed in a field; 16 px on touch screens, below (P-581). */
+  --dm-text-field: var(--dm-text-sm);
+  --dm-leading: 1.45;
+  --dm-weight-regular: 400;
+  --dm-weight-medium: 500;
+  --dm-weight-semibold: 600;
+
+  /* Spacing, 4 px scale */
+  --dm-s-1: 4px;
+  --dm-s-2: 8px;
+  --dm-s-3: 12px;
+  --dm-s-4: 16px;
+  --dm-s-5: 20px;
+  --dm-s-6: 24px;
+  --dm-s-8: 32px;
+  --dm-s-10: 40px;
+  --dm-s-12: 48px;
+
+  /* Shape and elevation */
+  --dm-radius-sm: 6px;
+  --dm-radius-md: 10px;
+  --dm-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.1);
+  --dm-shadow-lg: 0 12px 32px rgb(16 24 40 / 0.18);
+  --dm-backdrop: rgb(16 24 40 / 0.35);
+  --dm-transition: 120ms ease;
+
+  /* Neutral scale */
+  /* The light theme's neutrals are a warm grey toward yellow, never pink, and never pure white: easy on the eyes over long use
+     (B-157). Text steps (350 and darker) keep their contrast. */
+  --dm-n-0: #f7f6f2;
+  /* QR codes stay white on every theme, so that cameras read them. */
+  --dm-qr-bg: #ffffff;
+  /* A plan map's paper (BFS 2020:6: black ink on white), under its symbols in the list of provisions; black in the dark theme,
+     where the ink turns white and the colours dark (B-118). */
+  --dm-plan-paper: #ffffff;
+  /* A street map under a plan: as it is, and darkened in the dark theme so that the plan's white lines and text show on it. */
+  --dm-plan-map-filter: none;
+  /* A background map chosen for the person, toned down in grey under a detailed plan as on the plan sheet (F512 a). */
+  --dm-plan-map-tone: grayscale(1) opacity(0.5);
+  /* A drawing under a storey in plan (K5): a DXF's lines in a colour of the palette that the model's own lines never have, and
+     the paper a PDF page is drawn on, white in both themes as it is printed. */
+  --dm-underlay-line: var(--dm-cat-6);
+  --dm-underlay-paper: #ffffff;
+  --dm-n-50: #eeede8;
+  --dm-n-100: #e6e4de;
+  --dm-n-200: #d9d6ce;
+  --dm-n-300: #c6c2b9;
+  --dm-n-350: #808894;
+  --dm-n-400: #5d6672;
+  --dm-n-500: #545c69;
+  --dm-n-600: #4b5563;
+  --dm-n-700: #343c48;
+  --dm-n-800: #1f252e;
+  --dm-n-900: #12161c;
+
+  /* Semantic surfaces and text */
+  --dm-bg: var(--dm-n-50);
+  --dm-surface: var(--dm-n-0);
+  --dm-surface-2: var(--dm-n-100);
+  --dm-surface-hover: var(--dm-n-100);
+  --dm-border: var(--dm-n-200);
+  --dm-border-strong: var(--dm-n-300);
+  /* Borders of form fields and switches: at least 3:1 against every surface (WCAG 1.4.11). */
+  --dm-border-input: var(--dm-n-350);
+  /* Text tokens reach at least 4.5:1 on bg, surface and surface-2 (WCAG 1.4.3); checked by tests/a11y.test.js. */
+  --dm-text: var(--dm-n-800);
+  --dm-text-muted: var(--dm-n-500);
+  --dm-text-faint: var(--dm-n-400);
+  --dm-selection: #dbe7f6;
+
+  /* Accent (one hue for the whole app) */
+  --dm-accent: #2b6cb0;
+  --dm-accent-hover: #245c96;
+  --dm-accent-soft: #e6effa;
+  --dm-on-accent: #ffffff;
+  --dm-focus: #7fb0ea;
+
+  /* Status */
+  --dm-ok: #16703f;
+  --dm-ok-soft: #e4f4ea;
+  --dm-warn: #8f5a0b;
+  --dm-warn-soft: #fbf1dd;
+  --dm-error: #c0392b;
+  --dm-error-soft: #fbe6e3;
+  --dm-info: var(--dm-accent);
+  --dm-info-soft: var(--dm-accent-soft);
+
+  /* The change colours (B-183, UL-130): the chosen, added, removed, changed and in conflict, the same in 3D, 2D, Tabell and STEP-kod,
+     so that the views never drift apart; each with a soft background for a line or a row. They alias the accent, the status colours
+     and the data palette, and follow the theme with them. */
+  --dm-change-selection: var(--dm-accent);
+  --dm-change-added: var(--dm-ok);
+  --dm-change-removed: var(--dm-error);
+  --dm-change-changed: var(--dm-warn);
+  --dm-change-conflict: var(--dm-cat-6);
+  /* Changed only as nearly all the others are (Jämför versioner, P-1842). */
+  --dm-change-shared: var(--dm-cat-5);
+  --dm-change-selection-soft: var(--dm-accent-soft);
+  --dm-change-added-soft: var(--dm-ok-soft);
+  --dm-change-removed-soft: var(--dm-error-soft);
+  --dm-change-changed-soft: var(--dm-warn-soft);
+  --dm-change-conflict-soft: #f6e6ef;
+  /* The bar at the start of a coloured line (STEP-kod). */
+  --dm-change-bar-w: 3px;
+
+  /* Data palette: Okabe-Ito, colour-blind safe; shared with ggplot2, Vega and D3 */
+  --dm-cat-1: #0072b2;
+  --dm-cat-2: #e69f00;
+  --dm-cat-3: #009e73;
+  --dm-cat-4: #d55e00;
+  --dm-cat-5: #56b4e9;
+  --dm-cat-6: #cc79a7;
+  --dm-cat-7: #f0e442;
+  --dm-cat-8: #7f7f7f;
+  --dm-seq-start: #dbe9f6;
+  --dm-seq-end: #08306b;
+  --dm-div-neg: #b2182b;
+  --dm-div-mid: #f7f7f7;
+  --dm-div-pos: #2166ac;
+  --dm-grid: var(--dm-n-100);
+  /* A model's drawings on paper (viz/model-sheets), the same in every theme since the paper is white: the ink, what is new
+     (Pset_*Common.Status NEW, red as on Swedish permit drawings) and what is to be demolished (DEMOLISH, yellow and dashed) */
+  --dm-drawing-ink: #000000;
+  --dm-drawing-new: #c0392b;
+  --dm-drawing-demolish: #e69f00;
+  --dm-drawing-linked: #8a8a8a; /* a linked model shown thin beside it */
+  /* The installations' systems on a plan (viz/sheet-services), each with a dash of its own beside its ink */
+  --dm-drawing-system-1: #0072b2;
+  --dm-drawing-system-2: #c44f00;
+  --dm-drawing-system-3: #00785a;
+  --dm-drawing-system-4: #a0437a;
+  --dm-drawing-system-5: #5a4fb0;
+  --dm-drawing-system-6: #6b5b00;
+
+  /* Layout */
+  --dm-topbar-h: 48px;
+  --dm-panel-w: 280px;
+  --dm-inspector-w: 320px;
+  --dm-drawer-h: 220px;
+  --dm-drawer-min-h: 96px;
+  --dm-drawer-max-h: 560px;
+  --dm-floating-w: 400px;
+  /* The table floating over a view in Bearbeta (Lossa, F506 a). */
+  --dm-floating-table-w: 720px;
+  /* The tool row at the bottom (F588 a): what toasts and floating panels keep free above the window's bottom. */
+  --dm-toolrow-h: 44px;
+  /* A button's and a field's least height, and a small button's; 44 px in the narrow layouts and for a finger, below. */
+  --dm-control-h: 32px;
+  --dm-control-h-sm: 26px;
+  --dm-sheet-w: 360px;
+  --dm-panel-min-w: 200px;
+  --dm-panel-max-w: 560px;
+  /* A split work area (the plan's map and text): the second pane's width and the least either pane keeps. */
+  --dm-split-w: 380px;
+  --dm-split-min-w: 260px;
+  /* A small picture in a list: the picture an AI tool drew, in the AI panel's steps. */
+  --dm-thumb-w: 200px;
+  /* A library's types (ui/bearbeta/type-gallery): the least width of a type's picture in the grid, and the live view's height. */
+  --dm-type-thumb-w: 96px;
+  --dm-type-view-h: 220px;
+  /* The modelling tools (ui/bearbeta/model-tools): the least width of a number field and of a select or text field in the options row,
+     and the status card's width at most. */
+  --dm-tool-field-min-w: 80px;
+  --dm-tool-select-min-w: 136px;
+  /* The model view's tool options in the inspector and over the bar under 1100 px (F585 d): the labels' column and the panel's height. */
+  --dm-tool-label-w: 112px;
+  --dm-tool-dock-max-h: 40%;
+  /* A view's head (the model view's): the least width of the title beside the tabs and the actions before the head takes two rows. */
+  --dm-view-title-min-w: 160px;
+  /* Tidplan and Kostnader under the model view (ui/bearbeta/schedule-view, costs-view): the strip's height and the least it can be dragged to, a row of the Gantt chart,
+     its names' column, a bar, and the day's slider. */
+  --dm-strip-h: 300px;
+  --dm-strip-min-h: 120px;
+  --dm-gantt-row-h: 28px;
+  --dm-gantt-name-w: 240px;
+  --dm-gantt-fold-w: var(--dm-s-6);
+  --dm-gantt-bar-h: 14px;
+  --dm-gantt-slider-w: 200px;
+  /* STEP-kod's search field in the view bar (ui/bearbeta/step-view). */
+  --dm-step-search-w: 200px;
+  /* Graf's search field in the view bar and the card of the node chosen (ui/bearbeta/model-graph). */
+  --dm-graph-search-w: 180px;
+  --dm-graph-card-w: 300px;
+  /* STEP-kod's box that changes an attribute (ui/bearbeta/step-edit), at most this wide under its line. */
+  --dm-step-edit-w: 640px;
+  --dm-z-sheet: 40;
+  --dm-floating-max-h: 640px;
+  --dm-z-drawer: 10;
+  --dm-z-floating: 50;
+  --dm-z-dialog: 100;
+  --dm-z-toast: 140;
+  --dm-z-tooltip: 200;
+  /* Menus (ui/menu) and a row dragged with a finger (ui/tree): above sheets, floating panels and toasts, whose message would hide the items. */
+  --dm-z-menu: 150;
+  /* Trees (ui/tree): one row height for folders and items (two lines of text), and the indent of a level. */
+  --dm-tree-row-h: 40px;
+  /* A table's column heads, which are buttons that sort (ui/components/table). */
+  --dm-table-head-h: 34px;
+  --dm-tree-indent: var(--dm-s-3);
+  /* Long lists in the work area (.dm-fill): at least the least height, and in the work area up to the window's height less the
+     reserve (the top bar, the status bar and a view's head above the list). */
+  --dm-fill-min-h: 300px;
+  --dm-fill-reserve-h: 400px;
+  /* Handles at the ends of an element chosen in the 3D view (G7, viz/model-handles): the square drawn, its edge, and the area
+     round it that takes the pointer (ten pixels each way, as the plan's handles). */
+  --dm-handle-size: 10px;
+  --dm-handle-border: 2px;
+  --dm-handle-hit: 20px;
+  --dm-handle-fill: var(--dm-surface);
+  --dm-handle-stroke: var(--dm-accent);
+}
+/* Touch targets of at least 44 px in the narrow layouts. */
+@media (max-width: 1099px) {
+  :root { --dm-handle-hit: 44px; --dm-gantt-name-w: 200px; --dm-strip-h: 420px; }
+}
+@media (max-width: 1099px), (pointer: coarse) {
+  :root { --dm-control-h: 44px; --dm-control-h-sm: 44px; }
+}
+/* The trees, the tables' heads and Tidplan also on a wide screen that has a touch screen beside its mouse (B-98). */
+@media (max-width: 1099px), (any-pointer: coarse) {
+  :root { --dm-tree-row-h: 44px; --dm-table-head-h: 44px; --dm-gantt-row-h: 44px; --dm-gantt-fold-w: 44px; }
+}
+/* There the toggles of the tree and of Tidplan are wider as well, and the names get that width back. */
+@media (min-width: 1100px) and (any-pointer: coarse) {
+  :root { --dm-panel-w: 320px; --dm-gantt-name-w: 260px; }
+}
+
+/* The text size chosen beside the theme (ui/theme): every text is in rem, and the rows of a fixed height that hold two lines of
+   text grow with it. */
+:root[data-text="large"] { font-size: 18px; --dm-tree-row-h: 46px; --dm-tool-label-w: 128px; }
+:root[data-text="largest"] { font-size: 20px; --dm-tree-row-h: 52px; --dm-tool-label-w: 144px; }
+
+/* Dark theme: explicit choice ... */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --dm-plan-paper: #000000;
+  --dm-plan-map-filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+  --dm-bg: #000000;
+  --dm-surface: #000000;
+  --dm-surface-2: #111418;
+  --dm-surface-hover: #1a1e24;
+  --dm-border: #262b33;
+  --dm-border-strong: #353c47;
+  --dm-border-input: #6b7583;
+  --dm-text: #e6e9ee;
+  --dm-text-muted: #a9b1bd;
+  --dm-text-faint: #8c95a2;
+  --dm-selection: #1f3550;
+  --dm-accent: #63a4ff;
+  --dm-accent-hover: #7fb5ff;
+  --dm-accent-soft: #1b2a40;
+  --dm-on-accent: #0b1b33;
+  --dm-focus: #4d8ee6;
+  --dm-ok: #4cc38a;
+  --dm-ok-soft: #15301f;
+  --dm-warn: #e0a94c;
+  --dm-warn-soft: #3a2c12;
+  --dm-error: #ff7b6b;
+  --dm-error-soft: #3b1c18;
+  --dm-change-conflict-soft: #3a1f30;
+  --dm-seq-start: #1b2a40;
+  --dm-seq-end: #9ecae1;
+  --dm-div-mid: #111418;
+  --dm-grid: #262b33;
+  --dm-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.5);
+  --dm-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
+  --dm-backdrop: rgb(0 0 0 / 0.6);
+}
+
+/* ... or following the system when no explicit choice has been made. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --dm-plan-paper: #000000;
+    --dm-plan-map-filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+    --dm-bg: #000000;
+    --dm-surface: #000000;
+    --dm-surface-2: #111418;
+    --dm-surface-hover: #1a1e24;
+    --dm-border: #262b33;
+    --dm-border-strong: #353c47;
+    --dm-border-input: #6b7583;
+    --dm-text: #e6e9ee;
+    --dm-text-muted: #a9b1bd;
+    --dm-text-faint: #8c95a2;
+    --dm-selection: #1f3550;
+    --dm-accent: #63a4ff;
+    --dm-accent-hover: #7fb5ff;
+    --dm-accent-soft: #1b2a40;
+    --dm-on-accent: #0b1b33;
+    --dm-focus: #4d8ee6;
+    --dm-ok: #4cc38a;
+    --dm-ok-soft: #15301f;
+    --dm-warn: #e0a94c;
+    --dm-warn-soft: #3a2c12;
+    --dm-error: #ff7b6b;
+    --dm-error-soft: #3b1c18;
+    --dm-change-conflict-soft: #3a1f30;
+    --dm-seq-start: #1b2a40;
+    --dm-seq-end: #9ecae1;
+    --dm-div-mid: #111418;
+    --dm-grid: #262b33;
+    --dm-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.5);
+    --dm-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.6);
+    --dm-backdrop: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Safari on iPhone zooms the page in on a field whose text is smaller than 16 px, and stays there. */
+@media (pointer: coarse) {
+  :root { --dm-text-field: 1rem; }
+}

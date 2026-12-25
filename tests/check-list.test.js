@@ -1,0 +1,181 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A model's checks in Kontrollera as one list (ui/modes/model-checks, P-1231) with what each found last and of which version of the
+ * model (data/ifc-validation, ui/kinds/check-memory, P-1255), and the control plan's points as a table changed several at once
+ * (ui/kinds/control-plan, P-1257). No network, no Python.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness'); const t = D.require('ui/i18n').t;
+  const datasets = D.require('data/datasets'); const { start, waitFor } = D.require('tests/person'); const { step } = D.require('tests/open-check');
+  const made = [];
+  const model = async (name, o = {}) => { const ds = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile(Object.assign({ walls: 2 }, o)), { format: 'model' }, null, name); made.push(ds.id); return ds; };
+  const clean = async () => { for (const id of made.splice(0)) await datasets.remove(id).catch(() => {}); };
+
+  test('check list: a result per IDS file with the sum of the model it was made of, and a card\'s own among them (P-1255)', async (assert) => {
+    await D.ensure(['kontrollera']); const validation = D.require('data/ifc-validation');
+    try {
+      const ds = await model('Minneshuset'); const told = []; const off = validation.subscribe((id, check) => told.push([id === ds.id, check]));
+      // Two at a time, as when several end together: both stand.
+      await Promise.all([validation.record(ds.id, 'ids', { file: 'a.ids', checks: 2, pass: 2, fail: 0, failures: ['long'] }), validation.record(ds.id, 'ids', { file: 'b.ids', checks: 2, pass: 1, fail: 1 }), validation.record(ds.id, 'topology', { state: 'ok', count: 0 })]); off();
+      const all = await validation.results(ds.id); const sum = await validation.fileSum(ds.id);
+      assert.deepEqual(validation.idsFilesOf(all).map((r) => r.file).sort(), ['a.ids', 'b.ids']); assert.ok(all.ids.file === 'b.ids' && !('failures' in all.idsFiles['a.ids']), 'the latest at its old place');
+      assert.ok(validation.latestOf(all, 'topology').state === 'ok' && !('topology' in all) && validation.latestOf(all, 'rules') === null); assert.deepEqual(told, [[true, 'ids'], [true, 'ids'], [true, 'topology']]);
+      assert.ok(/^[0-9a-f]{64}$/.test(sum) && validation.latestOf(all, 'ids').sum === sum && !validation.isOld(all.ids, sum) && validation.isOld(all.ids, 'another'), 'of this version, not of another');
+      assert.ok(validation.isOld({ at: '2026-01-01T00:00:00Z' }, sum, '2026-02-01T00:00:00Z') && !validation.isOld({ at: '2026-02-02T00:00:00Z' }, sum, '2026-02-01T00:00:00Z'), 'by the day where there is no sum');
+      const rows = (await D.require('docgen/model-quality').summary(ds.id)).rows; assert.deepEqual(rows.filter((r) => /[ab]\.ids/.test(r.name)).map((r) => r.state).sort(), ['ok', 'warn'], 'a row per IDS file in Kvalitetsrapport');
+      // The answer: shown again by a card made anew while the model is the same, only told of once it is another.
+      const memory = D.require('ui/kinds/check-memory'); const card = (answer) => { const s = { v: answer }; const el = document.createElement('div'); return { s, memo: memory.of(el, ds, 'classes', { run: () => null, get: () => s.v, set: (v) => { s.v = v; }, found: (v) => memory.counted(v.n) }) }; };
+      const one = card(null); await one.memo.ready; assert.equal(one.s.v, null, 'nothing kept yet'); one.s.v = { n: 3 }; await one.memo.keep();
+      const two = card(null); await two.memo.ready; assert.deepEqual(two.s.v, { n: 3 });
+      const failed = { v: null, error: '' }; const late = memory.of(document.createElement('div'), ds, 'classes', { run: () => null, get: () => failed.v, set: (v) => { failed.v = v; }, found: () => ({ state: 'ok', count: 0 }), error: () => failed.error });
+      failed.error = 'no'; await late.ready; assert.equal(failed.v, null, 'an older answer is not put beside the error of a run that failed meanwhile');
+      const ops = await datasets.ensureOpen(ds.id); const changed = new TextEncoder().encode(D.require('tests/fixtures/ifc').ifcText({ walls: 3 }));
+      await D.require('data/model').replaceOriginal({ engine: ops.engine, datasetId: ds.id }, changed, 'testhus.ifc'); await datasets.save(ds.id);
+      const three = card(null); await three.memo.ready; assert.equal(three.s.v, null, 'an older version\'s answer is not shown'); const now = await validation.fileSum(ds.id); assert.ok(validation.isOld(validation.latestOf(await validation.results(ds.id), 'classes'), now), 'but told of as older');
+    } finally { await clean(); }
+    return 'ok';
+  }, 60000);
+
+  test('check list: an IDS file has one row and one result, whether it is run by its name in the workspace or by its file\'s (J142)', async (assert) => {
+    await D.ensure(['kontrollera']); const validation = D.require('data/ifc-validation'); const { idsRows } = D.require('ui/modes/model-checks');
+    try {
+      const ds = await model('Kravhuset'); const file = { id: 'k', kind: 'ids', name: 'Provkrav', source: { fileName: 'hus.ids' } }; const result = { checks: 1, pass: 1, fail: 0 };
+      const before = await validation.record(ds.id, 'ids', { file: 'hus.ids', ...result }); const rows = idsRows(before, [file]);
+      assert.deepEqual([rows.length, rows[0].id, rows[0].result && rows[0].result.file], [1, 'ids:k', 'hus.ids'], 'one kept earlier under the file\'s name is its result');
+      const after = await validation.record(ds.id, 'ids', { file: 'Provkrav', fileName: 'hus.ids', ...result });
+      assert.deepEqual(validation.idsFilesOf(after).map((r) => r.file), ['Provkrav'], 'and gives way to the one under the dataset\'s'); assert.equal(idsRows(after, [file]).length, 1);
+      const quality = (await D.require('docgen/model-quality').summary(ds.id)).rows.filter((r) => r.id === 'ids'); assert.equal(quality.length, 1, 'counted once in Kvalitetsrapport');
+    } finally { await clean(); }
+    return 'ok';
+  }, 60000);
+
+  test('check list: three plain questions over the list, answered by their checks in words, with the check\'s number last (P-2400)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const { outcome } = D.require('docgen/model-quality');
+    try {
+      const five = outcome('rules', { state: 'warn', count: 1, unknown: 0, met: 5, of: 6 }); assert.ok(five.state === 'warn' && five.text.startsWith(t('rulelib.met', { n: 5, of: 6 })), 'how many are met comes first: ' + five.text);
+      assert.equal(outcome('rules', { state: 'ok', count: 0, met: 6, of: 6 }).text, t('rulelib.met', { n: 6, of: 6 }) + '.');
+      const ds = await model('Frågehuset'); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      const said = (id) => p.see(`[data-check-asked="${id}"]`);
+      await waitFor(() => said('file'), 20000, 'the questions');
+      assert.deepEqual(Array.from(p.see('[data-check-asks]').querySelectorAll('[data-check-ask]')).map((x) => x.getAttribute('data-check-ask')), ['rules', 'file', 'clash']);
+      assert.ok(p.see('[data-check-asks]').compareDocumentPosition(p.see('[data-checks-every]')) & 4 && p.see('[data-checks-every] [data-check-row="health"]'), 'the whole list under them');
+      assert.ok(said('file').textContent.includes(t('checks.ask.none')), said('file').textContent);
+      // One press: the check is shown, run, and answers beside the question too.
+      await p.press('[data-check-ask="file"]'); await waitFor(() => said('file').getAttribute('data-check-answer'), 60000, 'the answer');
+      const state = said('file').getAttribute('data-check-answer'); assert.ok(['ok', 'warn'].includes(state) && said('file').textContent.includes(t('checks.ask.file.' + state)), said('file').textContent);
+      const card = await waitFor(() => p.see('.dm-right [data-card="health"] [data-health-counts]') && p.see('.dm-right [data-card="health"]'), 10000, 'its card');
+      for (const x of card.querySelectorAll('[data-health-check] .dm-collapsible-title')) assert.ok(/\(H\d\d\)$/.test(x.textContent), 'the number last: ' + x.textContent);
+      assert.ok(card.querySelector('[data-health-check]'), 'something is told of');
+      // What has no card that runs opens its tool.
+      if (shell.closeSheets) shell.closeSheets();
+      await p.press('[data-check-ask="clash"]'); await waitFor(() => p.see('[data-model-checks]'), 30000, 'the tool Krockar');
+      // The tool reads the model while it opens: it is left before the model is taken away.
+      await shell.activate('hantera'); await new Promise((r) => setTimeout(r, 500));
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 120000);
+
+  test('check list: the checks in groups with state and day, those chosen run in order, and the place in the list is kept (P-1231)', async (assert) => {
+    await D.ensure(['kontrollera']); const p = await start(); const { shell } = p; const row = (id) => p.see(`[data-check-row="${id}"]`); const state = (id) => row(id) && row(id).getAttribute('data-check-state');
+    try {
+      const ds = await model('Listhuset'); const rule = '<?xml version="1.0"?><ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS"><ids:info><ids:title>Krav</ids:title></ids:info><ids:specifications><ids:specification name="Väggar bär" ifcVersion="IFC4"><ids:applicability minOccurs="1"><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability><ids:requirements><ids:property cardinality="required"><ids:propertySet><ids:simpleValue>Pset_WallCommon</ids:simpleValue></ids:propertySet><ids:baseName><ids:simpleValue>LoadBearing</ids:simpleValue></ids:baseName></ids:property></ids:requirements></ids:specification></ids:specifications></ids:ids>';
+      const ids = await D.require('io/import').run(new File([rule], 'listkrav.ids'), { format: 'ids' }, null, 'Listkrav'); made.push(ids.id);
+      await waitFor(() => [ds.id, ids.id].every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'the datasets'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      await waitFor(() => row('health') && row('ids:' + ids.id), 20000, 'the list'); assert.deepEqual([state('health'), state('design'), state('ids:' + ids.id)], ['', '', ''], 'nothing tried yet');
+      assert.ok(row('clash').textContent.includes(t('modelquality.state.none')) && row('clash').getAttribute('data-check-state') === '', 'the clashes too, in a row of their own (G497)');
+      assert.ok(p.see('.dm-right [data-card="defects"]') && p.see('[data-checks-run] button').disabled, 'Brister beside the list, and nothing to run before a choice');
+      for (const id of ['health', 'design', 'ids:' + ids.id]) row(id).querySelector('[data-part="box"]').click();
+      await waitFor(() => !p.see('[data-checks-run] button').disabled, 3000, 'the choice'); assert.ok(p.see('[data-checks-run]').textContent.includes('3'), p.see('[data-checks-run]').textContent);
+      await p.press('[data-checks-run]'); await waitFor(() => p.see('[data-checks-done]'), 90000, 'all run');
+      await waitFor(() => ['health', 'design', 'ids:' + ids.id].every((id) => state(id)), 10000, 'their states'); assert.ok(state('ids:' + ids.id) === 'ok' && !['failed', ''].includes(state('health')), row('health').textContent);
+      assert.ok(row('health').textContent.includes(t('checks.tried', { date: '' }).trim().split(' ')[0]) && !row('health').hasAttribute('data-check-old'), 'with its day: ' + row('health').textContent); assert.equal(state('rooms'), '', 'the others are as they were');
+      // The check chosen fills the inspector, with its answer; a wide one takes the work area and leads back.
+      const health = await waitFor(() => step(p.root || document, 'health'), 5000, 'the card'); assert.ok(health.closest('.dm-right') && health.querySelector('[data-health-counts]'), health.textContent); assert.equal(p.see('[data-check-kept]').getAttribute('data-check-kept'), 'health');
+      await p.press(`[data-check-open="ids:${ids.id}"]`); assert.ok(p.see('.dm-right [data-card="ids-file"] [data-ids-file-spec="Väggar bär"]'), 'the IDS file\'s specifications');
+      await p.press('[data-check-open="compare"]'); assert.ok(p.see('.dm-center [data-card="compare"]') && p.see('[data-kontrollera-model]').hidden); assert.ok(p.see('.dm-center [data-check-title="compare"]') && p.see('.dm-right [data-check-about="compare"]') && p.see('.dm-right h3').textContent === t('compare.title'), 'named on its page and told of in the inspector (J140)'); await p.press('[data-check-back]'); assert.ok(!p.see('[data-kontrollera-model]').hidden && !p.see('[data-card="compare"]') && !p.see('[data-check-about]'), 'back in the list');
+      // Away and back: the same check, the same choice.
+      await p.press('[data-check-open="health"]'); await shell.activate('hantera'); await shell.activate('kontrollera');
+      await waitFor(() => p.see('.dm-right [data-card="health"] [data-health-counts]'), 10000, 'the same check with its answer'); assert.ok(p.see('[data-checks-run]').textContent.includes('3'), 'the same choice');
+      // The process guide's way in.
+      shell.store.set({ openCheck: { datasetId: ds.id, check: 'design' } }); await waitFor(() => p.see('.dm-right [data-card="design"]') && !shell.store.get().openCheck, 5000, 'the check asked for');
+      // One far down the list comes into view, also when its group was folded (G516).
+      const seen = (id) => { const r = row(id); const pane = p.see('.dm-center'); if (!r) return false; const a = r.getBoundingClientRect(); const b = pane.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+      p.see('.dm-center').scrollTop = 0; const far = 'photo'; assert.ok(!seen(far), 'below the edge at first');
+      shell.store.set({ openCheck: { datasetId: ds.id, check: far } }); await waitFor(() => seen(far), 5000, 'the row in view'); assert.ok(row(far).querySelector('[aria-current], [aria-selected="true"]') || /current|active/.test(row(far).outerHTML.slice(0, 600)), row(far).outerHTML.slice(0, 600));
+      await shell.activate('hantera'); shell.store.set({ openCheck: { datasetId: ds.id, check: 'as-built' } }); await shell.activate('kontrollera'); await waitFor(() => p.see('.dm-right [data-card="as-built"]') && seen('as-built'), 10000, 'and when Kontrollera is opened with it');
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 180000);
+
+  test('check list: Brister runs after the others chosen, and native IFC tried from it stands in its own row and is counted the next time', async (assert) => {
+    await D.ensure(['kontrollera', 'draw']); const p = await start(); const { shell } = p; const validation = D.require('data/ifc-validation'); const defects = D.require('analysis/defects');
+    const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops')); const real = ops.nativeReportOf; const told = []; let off = () => {};
+    try {
+      const ds = await model('Bristhuset');
+      // A model without furniture and doors is no model without findings (G499), in the list too.
+      const bare = D.require('ui/kinds/furniture-card').create({ ui: { button: D.require('ui/basic').button, toast: { show() {} } }, store: { set() {} }, shell: { log() {}, activate() {} } }, ds); await bare.el.check.run();
+      assert.ok(!bare.el.querySelector('dm-badge[kind="ok"]') && validation.latestOf(await validation.results(ds.id), 'furniture').tried === 0, bare.el.textContent);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera');
+      const box = (id) => p.see(`[data-check-row="${id}"] [data-part="box"]`); await waitFor(() => box('defects') && box('design'), 20000, 'the list');
+      const empty = await waitFor(() => p.see('[data-check-row="furniture"][data-check-state="empty"]'), 5000, 'the furniture\'s row'); assert.ok(empty.textContent.includes(t('modelquality.state.empty')) && !empty.querySelector('dm-badge[kind="ok"]'), empty.textContent); box('defects').click(); box('design').click();
+      await waitFor(() => !p.see('[data-checks-run] button').disabled, 3000, 'the choice'); off = validation.subscribe((id, check) => told.push(check)); await p.press('[data-checks-run]'); await waitFor(() => p.see('[data-checks-done]'), 120000, 'both run');
+      // An answer is kept, and told of, before the run is said to be done (P-1873).
+      assert.ok(told.includes('design') && told[told.length - 1] === 'defects', 'Brister last: ' + told.join());
+      ops.nativeReportOf = async () => ({ status: { count: 1, examples: [] }, people: { count: 2, personal: 1, examples: [] }, names: { count: 0 }, steps: [] });
+      const first = await defects.gather(ds.id); assert.ok(first.never.includes('native'), 'not tried yet');
+      const more = await defects.withNative(ds.id, first); const kept = validation.latestOf(await validation.results(ds.id), 'native');
+      assert.ok(!more.never.includes('native') && kept && kept.count === 2 && kept.state === 'warn', 'kept as the check\'s own result: ' + JSON.stringify(kept)); assert.ok(await defects.latest(ds.id), 'and the list still holds');
+      const again = await defects.gather(ds.id); assert.ok(!again.never.includes('native') && again.all.filter((d) => d.source === 'native').length === 2, 'counted without being tried anew');
+      await waitFor(() => p.see('[data-check-row="native"]').getAttribute('data-check-state') === 'warn', 5000, 'its row');
+      await p.press('[data-check-open="native"]'); await waitFor(() => p.see('.dm-right [data-card="native"] [data-native-check="status"][data-native-count="1"]'), 5000, 'the answer in its own card');
+    } finally { ops.nativeReportOf = real; off(); await p.leave(); await clean(); }
+    return 'ok';
+  }, 240000);
+
+  test('check list: rules without a measure to try are told of as unknown, neither findings nor clean', (assert) => {
+    const { outcome } = D.require('docgen/model-quality');
+    assert.deepEqual(outcome('rules', { state: 'ok', count: 0, unknown: 1 }), { state: 'unknown', text: t('modelquality.unknown', { n: '1' }) });
+    assert.deepEqual(outcome('rules', { state: 'warn', count: 2, unknown: 1 }), { state: 'warn', text: t('modelquality.findings', { n: '2' }) + ' ' + t('modelquality.unknown', { n: '1' }) });
+    assert.equal(outcome('rules', { state: 'ok', count: 0, unknown: 0 }).state, 'ok');
+    // Nothing to try is no clean bill either, and what was left is told of beside a clean rest and beside findings (G499).
+    const { counted } = D.require('ui/kinds/check-memory'); const list = D.require('data/ifc-validation'); const quality = D.require('docgen/model-quality'); const left = t('modelquality.left', { n: '2' });
+    assert.deepEqual([counted(0), counted(0, { tried: 3 }), counted(0, { tried: 0 }), counted(2, { tried: 0, left: 1 })].map((r) => r.state), ['ok', 'ok', 'empty', 'warn']);
+    const said = [counted(0, { tried: 3 }), counted(0, { tried: 0, left: 2 }), counted(0, { tried: 3, left: 2 }), counted(1, { tried: 3, left: 2 }), { checks: [], tried: 0, left: 3 }, { checks: [], tried: 1, left: 2 }, { checks: [{ id: 'M01', severity: 'info', count: 1 }], tried: 1, left: 2 }, { checks: [{ id: 'M01', severity: 'major', count: 1 }], tried: 1, left: 2 }, { checks: [] }].map((r) => outcome('furniture', r));
+    assert.deepEqual(said.map((x) => x.state), ['ok', 'empty', 'partly', 'warn', 'empty', 'partly', 'partly', 'warn', 'ok']); assert.ok([2, 3, 5, 6, 7].every((i) => said[i].text.endsWith(left)), JSON.stringify(said)); assert.equal(said[1].text, t('modelquality.empty'));
+    const statuses = (/** @type {string[]} */ ...s) => ({ checks: s.map((status, i) => ({ id: 'C' + i, status, count: 0 })) }); assert.deepEqual([list.triedOf(statuses('unread', 'unread')), list.triedOf(Object.assign(statuses('pass', 'info', 'off', 'unread'), { unread: [{ why: 'x', checks: ['C0', 'C3'] }] }))], [{ tried: 0, left: 2 }, { tried: 2, left: 2 }]);
+    const line = quality.summaryLine({ rows: ['ok', 'partly', 'empty', 'none'].map((state) => ({ state })) }); assert.ok(line.includes(t('modelquality.summary.partly', { n: '1' })) && line.includes(t('modelquality.summary.empty', { n: '1' })), line);
+    // An IDS file: nothing it is about in the model, some of it, an element asked for that is not there, one that must not be there and is not, and what only Python can try (P-2066).
+    const spec = (/** @type {any} */ o) => Object.assign({ name: 'S', status: true, applicable: 0, version: true, cardinality: 'optional' }, o); const none = spec({ name: 'N', skipped: true }); const good = spec({ name: 'G', applicable: 2 }); const COLS = ['specifikation', 'krav', 'status'].map((name) => ({ name }));
+    const ids = (/** @type {any[]} */ specs, checks = 0, python = 0) => outcome('ids', list.localResult('ids', { columns: COLS, rows: checks ? [['G', 'x', 'godkänd']] : [], summary: { specifications: specs.length, checks, checks_pass: checks, checks_fail: 0, python, specs } }, { file: 'krav.ids' }));
+    const told = [ids([none, none]), ids([good, none], 2), ids([good], 2), ids([good, spec({ name: 'R', status: false, cardinality: 'required' })], 2), ids([spec({ name: 'P', cardinality: 'prohibited' })]), ids([spec({ name: 'Y', status: null, skipped: true, python: true })], 0, 1)];
+    assert.deepEqual(told.map((x) => x.state), ['empty', 'partly', 'ok', 'warn', 'ok', 'untried'], JSON.stringify(told)); assert.ok(told[0].text === t('modelquality.untried.none', { file: 'krav.ids' }) && told[3].text.includes(t('modelquality.ids.failed', { n: '1' })), JSON.stringify(told));
+    assert.equal(outcome('ids', { file: 'a.ids', specs: 2, checks: 0, pass: 0, fail: 0, untested: 2 }).state, 'empty', 'kept before this');
+    // No clash among what was tried is no clean bill for what was not (G497).
+    const clashes = [{ count: 0, setA: 3, setB: 3 }, { count: 0, missing: 2, setA: 3, setB: 3 }, { count: 0, setA: 0, setB: 3 }, { count: 0, setA: 0, setB: 0, server: true }, { count: 1, missing: 2, setA: 3, setB: 3 }].map((r) => outcome('clash', r));
+    assert.deepEqual(clashes.map((x) => x.state), ['ok', 'unknown', 'unknown', 'ok', 'warn']); assert.ok(clashes[1].text.includes(t('clash.missing', { n: '2' })) && clashes[4].text.includes(t('clash.missing', { n: '2' })));
+    return 'ok';
+  });
+
+  test('control plan: the points in a table, several changed at once, and what they lack as marks in the row (P-1257)', async (assert) => {
+    await D.ensure(['kontrollera']); const plan = D.require('data/control-plan'); const rules = D.require('data/rule-library'); const p = await start(); const { shell } = p;
+    try {
+      const ds = await model('Tabellhuset'); const point = [];
+      for (const title of ['Grund', 'Stomme', 'Tak']) point.push(await plan.add(ds.id, Object.assign({ title, properties: [1], method: 'visual', documentation: 'self' }, title === 'Tak' ? { requirementRef: rules.requirementOf(rules.RULES.find((r) => !r.bare && !r.foreign)) } : {}))); const notice = await plan.add(ds.id, { kind: 'notice', title: 'Start' });
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the model'); shell.store.set({ selectedId: ds.id }); await shell.activate('kontrollera'); await waitFor(() => step(document, 'control-plan'), 20000, 'the check');
+      const at = (x, rest = '') => p.see(`[data-control-point="${x.guid}"] ${rest}`.trim()); await waitFor(() => at(point[2]), 15000, 'the rows');
+      assert.ok(at(point[0], '[data-control-check="who"]') && at(point[0], '[data-control-check="requirement"]'), 'who and requirement lack: ' + at(point[0]).textContent); assert.ok(at(point[0], '[data-control-more]').hidden && p.see('[data-control-several] button').disabled);
+      await p.press(`[data-control-open="${point[0].guid}"]`); assert.ok(!at(point[0], '[data-control-more]').hidden && at(point[1], '[data-control-more]').hidden, 'one unfolded');
+      const wide = p.see('.dm-control-scroll').getBoundingClientRect(); const out = at(point[0], '[data-control-more] > td > div').getBoundingClientRect(); assert.ok(out.right <= wide.right + 1 && at(point[0], '[data-control-open]').getBoundingClientRect().right <= wide.right + 1, `what is folded out and its button within the card: ${out.right} ${wide.right}`);
+      await p.press(`[data-control-open="${point[2].guid}"]`); const source = at(point[2], '[data-bfs-source]').textContent; assert.ok(source.includes(t('bfs.version.inforce', { day: '' }).trim()) && !source.includes('–'), 'a section of the app\'s own rules says only what is known: ' + source);
+      for (const x of [point[0], point[1], notice]) at(x, '[data-control-mark]').click();
+      await p.press('[data-control-several]'); await p.write('[data-control-field="who"]', 'EE'); await p.choose('[data-control-field="role"]', 'contractor'); await p.write('[data-control-field="requirement"]', 'Ritningen'); await p.press(p.named(t('common.save'), ''), 'Spara');
+      await waitFor(async () => (await plan.list(ds.id)).filter((x) => x.who === 'EE').length === 3, 10000, 'the three changed'); const list = await plan.list(ds.id); const of = (x) => list.find((y) => y.guid === x.guid);
+      assert.deepEqual([of(point[0]).requirement, of(point[1]).requirement, of(point[2]).requirement || '', of(notice).requirement || ''], ['Ritningen', 'Ritningen', '', ''], 'the third untouched, and a notice has no requirement'); assert.equal(of(point[0]).method, 'visual', 'what was left empty stays');
+      await waitFor(() => at(point[0]) && !at(point[0], '[data-control-check="who"]') && at(point[2], '[data-control-check="who"]'), 10000, 'the marks follow'); assert.ok(p.see('[data-control-several] button').disabled, 'the choice is spent');
+    } finally { await p.leave(); await clean(); }
+    return 'ok';
+  }, 120000);
+})();

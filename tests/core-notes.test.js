@@ -1,0 +1,88 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The core's notes in the app's language (ai/core-words, noteOf): notes as the core writes them, with what it puts together inside
+ * them, say the same in Swedish and English with nothing of the core's own wording left. That the list has every note the pinned
+ * core can give is held by tools/check_core_notes.py.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const words = D.require('ai/core-words');
+  const { t, formatNumber } = D.require('ui/i18n');
+  /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
+  const NOTES = [
+    ["the volume of #12 'V1' could not be counted: the faces that IfcOpenShell makes of its body do not close", 'volume.open', { element: "#12 'V1'" }],
+    ["#9 'Lager' was drawn anew under a surface of 36 m² seen from above", 'layer.drawn', { element: "#9 'Lager'", area: 36 }],
+    ["walls #12 'V1' and new-1 'V2' were joined as drawn: their faces do not meet where their ends do", 'joint.faces', { a: "#12 'V1'", b: "new-1 'V2'" }],
+    ["the frame follows the body of #12 'V1' as it is joined, from 0.1 to 6.1 m along the wall; its line runs from 0 to 6 m", 'framing.joined', { wall: "#12 'V1'", from: 0.1, to: 6.1 }],
+    ["12 parts of #9 'Stomme' are turned to lie as their mirror images would; their own shapes are not mirrored", 'mirror.parts', { n: '12', element: "#9 'Stomme'" }],
+    ["the annotation 'Höjder' has 2 points, in site 'Tomt'", 'annotation', { name: 'Höjder', n: '2', place: () => t('core.part.site') + "'Tomt'" }], ["the annotation 'Höjd' has 1 point, in site 'Tomt'", 'annotation', { name: 'Höjd', n: '1', place: () => t('core.part.site') + "'Tomt'" }],
+    ["the annotation 'Körspår' has an area of 41.2 m², in site 'Tomt'", 'annotation.area', { name: 'Körspår', area: 41.2, place: () => t('core.part.site') + "'Tomt'" }],
+    ["the sharp corner of walls #12 'V1' and #14 'V2' keeps its point: a cut across it would cut the curved wall elsewhere too", 'corner.point', { a: "#12 'V1'", b: "#14 'V2'" }],
+    ["the mitred end of wall #12 'V1' moved and is square now; join_walls mitres it with the wall it meets", 'joint.bevel', { wall: "#12 'V1'", what: ['end'] }],
+    ["opening #30 'Ö1' would no longer go through #12 'V1', 0.25 m off its axis now that the wall is joined; move it with edit_element (offset, width), or ask the person", 'joint.openings', { element: "#30 'Ö1'", why: ['through', { wall: "#12 'V1'", gap: 0.25 }] }],
+    ["the wall finish of #5 'Kök' covers 2 openings whose body is not one upright box", 'cover.finish', { space: "#5 'Kök'", n: '2' }],
+    ["the ceiling of #5 'Kök' reaches 2.7 m above its floor, past the slab above at 2.5 m", 'cover.past', { space: "#5 'Kök'", height: 2.7, what: ['above'], at: 2.5 }],
+    ["IfcElementAssembly 'Stolpar' has 6 elements now in 2 rows of 3", 'array', { cls: 'IfcElementAssembly', name: 'Stolpar', n: '6', what: ['rows', { m: '2', n: '3' }] }],
+    ["storey 'Loft' (2.4 m above) was merged into 'Plan 2' with 3 elements and spaces", 'storey.merged', { name: 'Loft', where: ['level.above', { gap: 2.4 }], to: 'Plan 2', n: '3', what: '' }],
+    ["storey 'Plan 1' is at 0.5 m; its placement was at 0 m and its Elevation not given; what it holds went along", 'storey.level', { name: 'Plan 1', value: 0.5, was: '0', what: ['notgiven'], more: ['along'] }],
+    ["left as they were: #4 'D1' (it has no shape), #6 'D2' (it does not stand in IfcWall #12 'V1')", 'left.as.were', { why: () => `#4 'D1' ${t('core.part.w.shapeless')}, #6 'D2' ${t('core.part.w.outside', { element: "IfcWall #12 'V1'" })}` }],
+    ["the base quantities could not be made: AttributeError: 'NoneType' object has no attribute 'Name'", 'failed', { what: ['f.quantities'], why: 'AttributeError', error: "'NoneType' object has no attribute 'Name'" }],
+    ["#12 'V1' has no PredefinedType in IFC2X3, so SOLIDWALL was left out", 'predefined.none', { element: "#12 'V1'", schema: 'IFC2X3', value: 'SOLIDWALL' }],
+    ["IfcWindow #7 'F1' left its type 'Karm' and no longer has its sets Pset_WindowCommon", 'type.left', { cls: 'IfcWindow', element: "#7 'F1'", type: 'Karm', what: 'Pset_WindowCommon' }],
+    ["IfcDoor #7 'D1' left IfcElementAssembly #9 'Vägg' and is contained in IfcBuildingStorey #3 'Plan 1'", 'left', { element: "IfcDoor #7 'D1'", what: "IfcElementAssembly #9 'Vägg'", more: ['contained', { where: "IfcBuildingStorey #3 'Plan 1'" }] }],
+    ["slab Platta på mark falls to 2 drains 0.05 to 0.08 m below its edges, 1.2 % at the least and 2.5 % at the most", 'slab.falls', { name: 'Platta', what: () => `på mark ${t('core.part.falls.range', { n: '2', depth: formatNumber(0.05), to: formatNumber(0.08), low: formatNumber(1.2), high: formatNumber(2.5) })}` }],
+    ['remove_psets took Pset_A off 3 objects and types and removed 1 sets that nothing else had', 'sets.off', { what: 'Pset_A', holders: ['objects', { n: '3' }], n: '1' }],
+    ["taken out: 4 repeated points, 1 empty representations", 'repaired', { what: () => `${t('core.part.points', { n: '4' })}, ${t('core.part.representations', { n: '1' })}` }],
+    ["IfcWall #3 'V': IfcFacetedBrep with 12 corners is now an extrusion of an outline of 6 corners with 1 holes, 3 m deep; volume 1.5 m³ before and 1.5 after; 2 other occurrences of its type follow", 'shape.rebuilt', { cls: 'IfcWall', name: 'V', what: () => `IfcFacetedBrep${t('core.part.extruded', { n: '12', form: t('core.part.outline', { n: '6' }) + t('core.part.holes', { n: '1' }), depth: '3' })}`, was: 1.5, now: 1.5, more: ['occurrences', { n: '2' }] }],
+    ['set_quantities wrote Areor (SS 21054:2020) on 3 objects', 'quantities.set', { name: 'Areor', method: 'SS 21054:2020', n: '3' }],
+    ["IfcColumn #47 'Pelare nedre' now stands 6 m high for the 2 elements merged; deleted: #55 'Pelare övre' (3abc); it is referenced in 'Plan 2'", 'stacked', { element: "IfcColumn #47 'Pelare nedre'", height: '6', n: '2', what: "#55 'Pelare övre' (3abc)", more: ['referenced', { what: "'Plan 2'" }] }],
+    ["slab #3 'B' was split: it keeps 7.75 m² and the new slab new-1 has 7.13 m²", 'split', { slab: "#3 'B'", kept: 7.75, area: 7.13 }],
+    ["IfcWall #12 'V1' is already referenced in IfcBuildingStorey #3 'Plan 2'", 'further.same', { element: "IfcWall #12 'V1'", storey: "IfcBuildingStorey #3 'Plan 2'" }],
+    ["#30 'Igensättning' has LoadBearing true from its type; give load_bearing if that does not go for it", 'piece.bears', { piece: "#30 'Igensättning'", bears: () => t('rebuild.bears.yes') }],
+    ["the piece of wall #30 'Igensättning' keeps its shape: its opening or its wall can no longer be read", 'piece.shape', { piece: "#30 'Igensättning'" }],
+    ["opening #21 'Hål' had no status and got DEMOLISH, since the piece of wall in it is NEW", 'piece.hole', { opening: "#21 'Hål'", stands: () => t('model.edit.props.status.DEMOLISH') }],
+    ["opening #21 'Hål' keeps its status EXISTING, while a piece of wall that is NEW goes with an opening that is DEMOLISH; change it with set_status if the piece is right", 'piece.hole.keeps', { opening: "#21 'Hål'", stands: () => t('model.edit.props.status.EXISTING'), stood: () => t('model.edit.props.status.DEMOLISH') }],
+    ['no GlobalId was changed: the elements have their earlier ones already', 'guid.same', {}],
+  ];
+  const part = (value) => (typeof value === 'function' ? value() : Array.isArray(value) ? t('core.part.' + value[0], said(value[1] || {})) : typeof value === 'number' ? formatNumber(value, { maximumFractionDigits: 4 }) : value);
+  const said = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, part(v)]));
+
+  test('core notes: a note of the core\'s and what it puts together inside it are said in the app\'s language', (assert) => {
+    for (const [text, key, values] of NOTES) {
+      const got = words.noteOf(text);
+      assert.equal(got, t('core.note.' + key, said(values)), key);
+      assert.ok(!/\{\w+[|}]|core\.(note|part)/.test(got), 'every value is given: ' + got);
+    }
+  });
+  test('core notes: what Beklädnad and Plansymboler are refused for is said in the app\'s language (G434, G446)', (assert) => {
+    for (const [text, key, element] of [["IfcSlab #9 'B' is not a space: FLOORING and CEILING cover spaces (IfcSpace), CLADDING covers walls and the walls of a space", 'cover.space', "IfcSlab #9 'B'"],
+      ["IfcBeam #1228 'Balk' is no door, window or type of them", 'symbols.not', "IfcBeam #1228 'Balk'"], ['the model has no doors or windows', 'symbols.none', '']]) assert.equal(words.wordsOf(text), t('core.err.' + key, { element }), key);
+  });
+  test('core notes: two notes in one are both said, a grid\'s axes are counted, and what is unknown stands as it was', (assert) => {
+    const two = words.noteOf("the wall finish of #5 'Kök' covers 1 opening whose body is not one upright box; #12 'V1' is cut under a roof, which the wall finish of #5 'Kök' does not follow: give top where they are lower than the room");
+    assert.equal(two, `${t('core.note.cover.finish', { space: "#5 'Kök'", n: '1' })} ${t('core.note.cover.finish.roof', { space: "#5 'Kök'", elements: "#12 'V1'" })}`);
+    const grid = words.noteOf("grid 'G': 2 moved, 1 added; it has 4 U axes (A to D) and 1 V axis (1)");
+    assert.ok(grid.includes('(A–D)') && !/; it has|A to D/.test(grid), grid);
+    assert.equal(words.noteOf('something the core has never said; not even this'), 'something the core has never said; not even this');
+  });
+
+  /** What the steps share says is wrong: found by name, fields, classes and kinds (G544). @type {Array<[string, string, Record<string, any>]>} */
+  const SHARED = [
+    ["no spatial element named 'Plan 9'; they are 'Tomt' (IfcSite), 'Plan 1' (IfcBuildingStorey), and the project is null or \"project\"", 'spatial.none', { name: 'Plan 9', list: "'Tomt' (IfcSite), 'Plan 1' (IfcBuildingStorey)" }],
+    ["IfcBuildingStorey #13, IfcBuildingStorey #14 are all named 'Plan 1'; give the parent by its GlobalId (a, b), or a storey as building/storey", 'spatial.many', { places: 'IfcBuildingStorey #13, IfcBuildingStorey #14', name: 'Plan 1' }],
+    ['parent must name the project or a spatial element (a site, a building, a storey, a space ...), not IfcWall #12', 'spatial.not', {}],
+    ["type: no IfcWallType named 'V9'; the model has 'V1', 'V2'", 'named.none', { cls: 'IfcWallType', name: 'V9', list: "'V1', 'V2'" }],
+    ['width must be a number (metres)', 'field.number', { field: 'width' }], ['height must be greater than zero', 'field.positive', { field: 'height' }], ['name is at most 255 characters', 'field.long', { field: 'name', n: '255' }],
+    ['an outline needs at least three different corners', 'outline.corners', {}], ['IfcElement is abstract in IFC4; use one of IfcWall, IfcSlab', 'class.abstract', { cls: 'IfcElement', schema: 'IFC4', list: 'IfcWall, IfcSlab' }],
+    ['IfcRoad is not an entity of IFC4', 'class.unknown', { cls: 'IfcRoad', schema: 'IFC4' }], ['the placement of IfcSlab #20 cannot be followed; place it with an IfcLocalPlacement', 'placement.unread', { element: 'IfcSlab #20' }],
+    ["axes: grid 'R1' has no axis tagged 'Q'; its axes are A, B", 'axis.none', { grid: 'R1', name: 'Q', list: 'A, B' }], ['an element is named twice in ids', 'ids.twice', {}],
+  ];
+  test('core errors: what every step shares is said in the app\'s language, also from the preview\'s traceback (G544)', async (assert) => {
+    for (const [said, key, values] of SHARED) assert.equal(words.wordsOf(said), t('core.err.' + key, values), said);
+    assert.equal(words.refusalOf(`Traceback (most recent call last):\nifc_model_ops.DataspatiumError: step 2 (create_spatial): ${SHARED[0][0]}`), t('core.err.spatial.none', SHARED[0][2]));
+    return 'ok';
+  });
+})();

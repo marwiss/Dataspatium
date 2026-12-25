@@ -1,0 +1,153 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/** Tests for dashboards (model, shared filters, live view, HTML/JSON/PowerPoint export) and the workspace files. */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const datasets = D.require('data/datasets');
+  const importer = D.require('io/import');
+  const charts = D.require('viz/charts');
+  const dashboards = D.require('viz/dashboards');
+  const dashboardView = D.require('ui/viz/dashboard-view');
+  const builder = D.require('viz/vega-builder');
+  const render = D.require('viz/render');
+  const workspace = D.require('data/workspace');
+  const zip = D.require('platform/storage/zip');
+  const created = []; const chartIds = []; const dashIds = [];
+  function waitFor(fn, ms, what) {
+    const t0 = performance.now();
+    return new Promise((resolve, reject) => {
+      (function tick() { let v; try { v = fn(); } catch (_e) { v = null; } if (v) return resolve(v); if (performance.now() - t0 > ms) return reject(new Error('timeout: ' + what)); setTimeout(tick, 100); })();
+    });
+  }
+
+  test('dashboards: charts, shared filters, live view, exports and workspace files', async (assert) => {
+    const csv = 'kommun;lan;ar;befolkning\nStockholm;Stockholms län;2023;980000\nStockholm;Stockholms län;2024;984748\nMalmö;Skåne län;2023;360000\nMalmö;Skåne län;2024;362133\nLund;Skåne län;2023;128000\nLund;Skåne län;2024;130000\n';
+    const meta = await importer.run(new File([csv], 'dash.csv', { type: 'text/csv' }), {}, null, 'Dashboardtest');
+    created.push(meta.id);
+    const columns = await datasets.columns(meta.id);
+    const c1 = charts.create('vega', meta, 'Befolkning per kommun'); c1.vega.state = builder.defaultState('bar', columns);
+    const c2 = charts.create('vega', meta, 'Befolkning per år'); c2.vega.state = builder.defaultState('line', columns);
+    const s1 = await charts.save(c1); const s2 = await charts.save(c2);
+    chartIds.push(s1.id, s2.id);
+    let dash = await dashboards.save(Object.assign(dashboards.create('Testpanel'), { items: [{ chartId: s1.id, span: 2 }, { chartId: s2.id, span: 1 }], filters: [{ column: 'lan' }] }));
+    dashIds.push(dash.id);
+    assert.equal(dash.columns, 2);
+    assert.ok((await dashboards.list()).some((d) => d.id === dash.id), 'listed');
+    const shared = await dashboards.sharedColumns(dash);
+    assert.ok(shared.some((c) => c.name === 'lan') && shared.some((c) => c.name === 'kommun') && shared.some((c) => c.name === 'ar'), JSON.stringify(shared));
+    assert.deepEqual(dashboards.toExtraFilters({ lan: 'Skåne län', kommun: '' }), [{ field: 'lan', op: '=', value: 'Skåne län' }]);
+
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; width:1200px;';
+    document.body.appendChild(host);
+    const view = dashboardView.create({ dashboard: dash, onOpenChart: () => {}, onDeleted: () => {}, log: () => {} });
+    host.appendChild(view.el);
+    try {
+      await view.start();
+      await waitFor(() => view.rendered() === 2, 20000, 'two charts rendered');
+      assert.equal(host.querySelectorAll('.dm-dashboard-filters dm-select').length, 1, 'one filter select');
+      assert.equal(host.querySelectorAll('.dm-dashboard-grid article').length, 2);
+      view.setFilter('lan', 'Skåne län');
+      await waitFor(() => view.rendered() === 2, 20000, 're-rendered with the filter');
+      assert.deepEqual(view.filters(), [{ field: 'lan', op: '=', value: 'Skåne län' }]);
+      const prep = await render.prepareVega(s1, { extraFilters: view.filters() });
+      assert.equal(prep.data.rows.length, 4, 'only the four Skåne rows reach the chart: ' + JSON.stringify(prep.data.rows));
+      assert.ok(prep.data.rows.every((r) => r.kommun === 'Malmö' || r.kommun === 'Lund'), 'filter applied to the rows');
+      // A wider chart is saved even though the grid is drawn again at once.
+      const spanOf = async () => (await dashboards.get(dash.id)).items[0].span; const before = await spanOf();
+      host.querySelector('.dm-dashboard-grid article dm-button').click();
+      let after = before; for (let i = 0; i < 100 && after === before; i++) { await new Promise((r) => setTimeout(r, 50)); after = await spanOf(); }
+      assert.ok(after !== before, 'the width is saved');
+      host.querySelector('.dm-dashboard-grid article dm-button').click();
+      // A choice in one chart is seen there, and a chart it leaves without rows says so (L33).
+      const marked = await render.prepareVega(s1, { marked: { column: 'kommun', value: 'Lund' } });
+      assert.equal(marked.spec.encoding.opacity.condition.test, 'datum["kommun"] === "Lund"');
+      view.setFilter('lan', 'Finns inte');
+      await waitFor(() => Array.from(host.querySelectorAll('.dm-chart-preview .dm-help')).filter((el) => el.textContent === D.require('ui/i18n').t('viz.err.norows')).length === 2, 20000, 'said in both charts');
+      view.setFilter('lan', 'Skåne län');
+      const right = view.inspector();
+      assert.ok(right.length === 1 && right[0].content.length === 4 && !right[0].title, 'the inspector\'s one part, without a heading (F589)');
+    } finally { view.destroy(); host.remove(); }
+
+    const html = await (await dashboards.toHtml(dash, { extraFilters: [{ field: 'lan', op: '=', value: 'Skåne län' }], generatedText: 'Test', filtersLabel: 'Filter:' })).text();
+    assert.ok(html.includes('<title>Testpanel</title>'), 'title');
+    assert.equal((html.match(/<svg/g) || []).length, 2, 'two inline svgs');
+    assert.ok(html.includes('Filter: lan = Skåne län'), 'filters in the meta line');
+
+    const json = await dashboards.exportJson(dash);
+    const parsed = JSON.parse(json);
+    assert.equal(parsed.format, 'dataspatium-dash/1');
+    assert.equal(parsed.items.length, 2);
+    assert.equal(parsed.items[0].chart.format, 'dataspatium-viz/1');
+    await charts.remove(s2.id); chartIds.splice(chartIds.indexOf(s2.id), 1);
+    const imported = await dashboards.importJson(json);
+    dashIds.push(imported.id);
+    assert.equal(imported.items.length, 2);
+    const recreated = (await charts.list()).find((c) => c.name === 'Befolkning per år');
+    assert.ok(recreated, 'the missing chart is recreated from the file');
+    chartIds.push(recreated.id);
+    assert.equal(imported.items[0].chartId, s1.id, 'the existing chart is matched by name');
+
+    const deck = await dashboards.toPptx(imported, {});
+    assert.equal(deck.count, 2);
+    assert.ok(deck.blob.size > 10000, 'pptx size ' + deck.blob.size);
+    const entries = await zip.readZip(deck.blob);
+    const slides = Object.keys(entries).filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p));
+    assert.equal(slides.length, 3, 'title slide + two charts: ' + slides.join(','));
+    assert.ok(Object.keys(entries).some((p) => /^ppt\/media\/image/.test(p)), 'images embedded');
+    assert.ok(Object.keys(entries).includes('[Content_Types].xml'));
+
+    const { files } = await workspace.collect({ datasetIds: [] });
+    assert.ok(files[`dashboards/${imported.id}.dash.json`], 'dashboard file in the workspace');
+    return `${slides.length} slides, ${deck.blob.size} bytes`;
+  }, 120000);
+
+  test('dashboards: a picture collection is a chart of its own: thumbnails in a grid, newest first, filtered with the dashboard, and embedded in the exports', async (assert) => {
+    const dsFiles = D.require('data/dataset-files');
+    const images = D.require('io/importers/images');
+    const png = async (color) => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 40, 30); return new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer()); };
+    const names = images.COLUMNS.map((c) => c.name);
+    const row = (fil, datum, kamera, beskrivning) => names.map((n) => ({ fil, datum, kamera, beskrivning, typ: 'image/png' }[n] === undefined ? null : { fil, datum, kamera, beskrivning, typ: 'image/png' }[n]));
+    const list = [['a.png', '2026-05-01T10:00:00', 'Telefon 1', 'Fasad <norr>'], ['b.png', '2026-05-03T10:00:00', 'Telefon 2', 'Tak'], ['c.png', '2026-05-02T10:00:00', 'Telefon 1', 'Grund']];
+    const files = [];
+    for (const [i, [fil]] of list.entries()) files.push({ name: fil, kind: 'thumb', type: 'image/png', bytes: await png(['#c00', '#0c0', '#00c'][i]) });
+    const meta = await dsFiles.createDataset({ name: 'Besiktningsbilder', kind: 'images', columns: images.COLUMNS, rows: list.map((x) => row(...x)), files, meta: { images: { count: 3 } } });
+    created.push(meta.id);
+    assert.equal(D.require('data/kinds').of(meta).chart, 'pictures', 'the chart a picture collection suggests');
+    const chart = charts.create('pictures', meta, 'Senaste bilderna');
+    chart.pictures.caption = 'beskrivning';
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    try {
+      const hd = await render.renderInto(chart, box, {});
+      const figs = Array.from(box.querySelectorAll('.dm-pictures-item'));
+      assert.deepEqual(figs.map((f) => f.getAttribute('data-picture')), ['b.png', 'c.png', 'a.png'], 'newest first');
+      assert.deepEqual(figs.map((f) => f.querySelector('figcaption').textContent), ['Tak', 'Grund', 'Fasad <norr>'], 'the captions as text');
+      assert.ok(figs.every((f) => /^blob:/.test(f.querySelector('img').src)), 'the thumbnails from the dataset');
+      hd.finalize();
+      // The dashboard's filter applies to its rows; the exports carry the pictures themselves.
+      const one = await render.renderInto(chart, box, { extraFilters: [{ field: 'kamera', op: '=', value: 'Telefon 1' }] });
+      assert.equal(box.querySelectorAll('.dm-pictures-item').length, 2, 'filtered');
+      one.finalize();
+      const svg = await (await render.toBlob(chart, 'svg', { width: 600 })).text();
+      assert.ok((svg.match(/<image href="data:image\/png;base64,/g) || []).length === 3 && svg.includes('Fasad &lt;norr&gt;'), 'SVG with the pictures and escaped captions');
+      const saved = await charts.save(chart); chartIds.push(saved.id);
+      const dash = await dashboards.save(Object.assign(dashboards.create('Bilder'), { items: [{ chartId: saved.id, span: 2 }] }));
+      dashIds.push(dash.id);
+      const html = await (await dashboards.toHtml(dash, { extraFilters: [{ field: 'kamera', op: '=', value: 'Telefon 2' }] })).text();
+      assert.ok(/class="dm-pictures-html"/.test(html) && (html.match(/<img src="data:image\/png;base64,/g) || []).length === 1 && html.includes('Tak') && !html.includes('Grund'), 'the published page with the filtered picture');
+      const again = await charts.importJson(charts.exportJson(saved)); chartIds.push(again.id);
+      assert.deepEqual(again.pictures, saved.pictures, 'the settings go along in the chart file');
+    } finally { box.remove(); }
+    return 'ok';
+  }, 60000);
+
+  test('dashboards: cleanup', async (assert) => {
+    for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
+    for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }
+    for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
+    assert.ok(true);
+  });
+})();

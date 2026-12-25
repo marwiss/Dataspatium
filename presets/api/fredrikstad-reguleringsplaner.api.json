@@ -1,0 +1,36 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "fredrikstad-reguleringsplaner",
+  "name": "Fredrikstad: gällande reguleringsplaner",
+  "publisher": "Fredrikstad kommune",
+  "description": "De vedtatta reguleringsplanerna i Fredrikstad (Norge) med bestämmelserna som områden: arealformål, bestemmelsesområden, hensynssoner, linjer och reglerade höjder, i skilda lager för under, på och över marken. Hämta en hel plan med dess planid eller namn, eller ett lager som karta. Ingen nyckel.",
+  "docs": "https://kartkatalog.geonorge.no/metadata/38bebafc-6667-40aa-b642-884a4714fdd1",
+  "license": {
+    "name": "Ingen vilkår (åpne data)",
+    "url": "http://inspire.ec.europa.eu/metadata-codelist/ConditionsApplyingToAccessAndUse/noConditionsApply"
+  },
+  "level": 1,
+  "country": "NO",
+  "baseUrl": "https://arcgis.fredrikstad.kommune.no/server/rest/services/Plan/ReguleringsplanNivaaer/MapServer",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": true,
+    "web": true
+  },
+  "family": {
+    "type": "geodata",
+    "kind": "arcgis",
+    "plans": "sosi"
+  },
+  "endpoints": [],
+  "notes": "Omkring 1 060 planområden. Geonorge anger öppna data utan villkor för tillgång och användning. Den juridiskt gällande planen är den som kommunen har vedtatt, med plankarta och bestemmelser. CORS från file:// och webben verifierat 2026-12-23.",
+  "i18n": {
+    "en": {
+      "name": "Fredrikstad: detailed zoning plans in force",
+      "description": "The adopted reguleringsplaner of Fredrikstad (Norway) with their provisions as areas: land-use purposes, provision areas, consideration zones, lines and regulated heights, in separate layers for under, on and over the ground. Fetch a whole plan by its plan id or name, or a layer as a map. No key.",
+      "notes": "About 1 060 plan areas. Geonorge states open data with no conditions on access and use. The legally binding plan is the one the municipality adopted, with its plan map and provisions. CORS from file:// and the web verified on 2026-12-23."
+    }
+  }
+}

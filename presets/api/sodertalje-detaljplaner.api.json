@@ -1,0 +1,56 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "sodertalje-detaljplaner",
+  "name": "Södertälje: gällande planer",
+  "publisher": "Södertälje kommun",
+  "description": "Ytorna för cirka 2 150 gällande planer i Södertälje (detaljplaner, stadsplaner, byggnadsplaner, tomtindelningar med flera) med plantyp, namn och aktbeteckning. Planernas bestämmelser ingår inte. Ingen nyckel.",
+  "docs": "https://catalog.sodertalje.se/store/15/resource/121",
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://static-content.sodertalje.se/opendata",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": false,
+    "web": false
+  },
+  "endpoints": [
+    {
+      "id": "gallande",
+      "name": "Gällande planer",
+      "description": "Hela kommunen hämtas i ett svar, cirka 4,5 MB.",
+      "method": "GET",
+      "path": "/gallande_planer.json",
+      "params": [],
+      "response": {
+        "format": "geojson"
+      },
+      "dataset": {
+        "name": "Södertälje gällande planer"
+      }
+    }
+  ],
+  "notes": "Tjänsten svarar inte webbläsare på andra adresser (ingen CORS, mätt 2026-12-23), så den nås genom bryggan på datorn. Filen var senast ändrad 2026-06-24.",
+  "i18n": {
+    "en": {
+      "name": "Södertälje: plans in force",
+      "publisher": "Södertälje municipality",
+      "description": "The areas of about 2,150 plans in force in Södertälje (detailed plans, older town and building plans, plot divisions and others) with plan type, name and file number. The plans' provisions are not included. No key.",
+      "endpoints": {
+        "gallande": {
+          "name": "Plans in force",
+          "description": "The whole municipality is fetched in one answer, about 4.5 MB."
+        }
+      },
+      "dataset": {
+        "gallande": "Södertälje plans in force"
+      },
+      "notes": "The service does not answer browsers at other addresses (no CORS, measured 2026-12-23), so it is reached through the bridge on the computer. The file was last changed on 2026-06-24."
+    }
+  }
+}

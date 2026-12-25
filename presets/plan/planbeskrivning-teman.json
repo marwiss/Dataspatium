@@ -1,0 +1,895 @@
+{
+ "id": "planbeskrivning-teman",
+ "name": "Planbeskrivningens teman, grupper och undergrupper (BFS 2020:8, bilagan)",
+ "source": "Boverket",
+ "license": "Boverkets öppna data: får kopieras, distribueras och bearbetas; Boverket anges som källa",
+ "url": "https://www.boverket.se/contentassets/cfdb7878427d4c03bd84ecd9ef7d4b89/beskrivning-av-bilagan.xlsx",
+ "page": "https://www.boverket.se/sv/om-boverket/oppna-data/",
+ "reworked": "Arbetsbokens blad är sammanförda till ett träd; texterna är oförändrade",
+ "teman": [
+  {
+   "namn": "Detaljplanens syfte",
+   "beskrivning": "I planbeskrivningen ska kommunen redovisa detaljplanens syfte. Detaljplanens syfte ska kortfattat uttrycka vad detaljplanen ska möjliggöra samt vilka värden på platsen eller i omgivningen som detaljplanen ska förhålla sig till.",
+   "grupper": [
+    {
+     "namn": "Syfte",
+     "beskrivning": "Till denna grupp hör detaljplanens syfte enligt 2 kap. 1 § Boverkets föreskrifter och allmänna råd om planbeskrivning.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Beskrivning av detaljplanen",
+   "beskrivning": "För att skapa bättre förståelse för detaljplanen ska planbeskrivningen innehålla en redovisning av detaljplanens huvuddrag samt de överväganden som legat till grund för detaljplanens utformning. Även prövningar enligt annan lagstiftning som genomförts under detaljplaneprocessen ska redovisas.",
+   "grupper": [
+    {
+     "namn": "Hela detaljplanen",
+     "beskrivning": "Hit hör sådant som handlar om detaljplanen som helhet. Det kan vara hur den generella bebyggelsestrukturen ser ut eller visionsbeskrivningar men även exempelvis hur många nya bostäder som detaljplanen förväntas möjliggöra. Hit hör även om detaljplanen avviker från översiktsplanen.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Genomförandetid",
+     "beskrivning": "Till denna grupp hör information om detaljplanens genomförandetid. Till exempel när den startar för hela eller delar av planen samt hur lång den är.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Allmän plats",
+     "beskrivning": "Hit hör information som beskriver allmänna platser inom detaljplanen. Det kan gälla allt från användningar och egenskapsbestämmelser till vilka intentioner som finns kring till exempel utformning och funktion.",
+     "undergrupper": [
+      {
+       "namn": "Huvudmannaskap",
+       "beskrivning": "I denna undergrupp beskrivs vem som avses vara huvudman för allmän plats. Om huvudmannaskapet är enskilt hör också de särskilda skälen för detta till denna undergrupp."
+      }
+     ]
+    },
+    {
+     "namn": "Kvartersmark",
+     "beskrivning": "Till gruppen kvartersmark hör sådant som beskriver kvartersmark. Allt från användning till hur tanken är att kvartersmarken ska se ut när detaljplanen är genomförd.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Vattenområde",
+     "beskrivning": "Här beskrivs användningstypen vattenområde och hur den är avsedd att användas efter ett genomförande av detaljplanen.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Befintligt",
+     "beskrivning": "Till gruppen befintligt hör sådant som beskriver hur planområdet ser ut idag och ger en bakgrund till förståelsen av detaljplanen. Det kan handla om sådant som avses vara kvar även i framtiden, till exempel befintliga gator eller träd som är viktiga för hur tanken är att planområdet ska se ut efter ett genomförande.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Varför ändring av detaljplan valts",
+     "beskrivning": "När kommunen väljer att ändra en detaljplan istället för att upphäva planen eller upprätta en ny behöver kommunen motivera varför enligt 2 kap. 15 § i Boverkets föreskrifter och allmänna råd om planbeskrivning. Den motiveringen hör hemma här.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Ärendeinformation",
+     "beskrivning": "Här hör information om detaljplanen hemma enligt 2 kap. 14 § Boverkets föreskrifter och allmänna råd om planbeskrivning.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Annat",
+     "beskrivning": "Hit hör sådant som sorterats till temat Beskrivning av detaljplanen men som inte passar i någon av de övriga namngivna grupperna.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Motiv till detaljplanens regleringar",
+   "beskrivning": "I planbeskrivningen ska kommunen redovisa motiven till de enskilda regleringarna i detaljplanen. Redovisningen ska göras utifrån detaljplanens syfte och andra kapitlet plan- och bygglagen.",
+   "grupper": [
+    {
+     "namn": "Motiv till reglering",
+     "beskrivning": "Hit hör de motiv till regleringar som avses i 2 kap. 3 § i Boverkets föreskrifter och allmänna råd om planbeskrivning.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Genomförandefrågor",
+   "beskrivning": "Information som handlar om hur detaljplanen ska genomföras ska sorteras till detta tema. I planbeskrivningen ska kommunen redovisa de organisatoriska, tekniska, ekonomiska och fastighetsrättsliga åtgärder som behövs för att planen ska kunna genomföras på ett samordnat och ändamålsenligt sätt. Det ska förutom en beskrivning av hur genomförandet ska gå till även framgå vilka konsekvenser som detaljplanens genomförande medför för de berörda fastighetsägarna och andra som berörs av planen.",
+   "grupper": [
+    {
+     "namn": "Mark- och utrymmesförvärv",
+     "beskrivning": "Hit hör sådant som rör förvärv av mark och andra utrymmen som behöver göras för att detaljplanen ska gå att genomföra. Utöver de angivna undergrupperna som rör inlösen kan det exempelvis handla om markköp och markbyten.",
+     "undergrupper": [
+      {
+       "namn": "Skyldighet inlösen, huvudman",
+       "beskrivning": "Den som ska vara huvudman för allmän plats kan vara skyldig att lösa in mark eller utrymme enligt 14 kap. 14-15 §§ PBL. Till denna undergrupp hör information som rör sådan inlösenskyldighet."
+      },
+      {
+       "namn": "Skyldighet inlösen, stat",
+       "beskrivning": "Hit hör information som berör statens skyldighet att lösa in mark eller utrymme enligt 14 kap. 16 § PBL."
+      },
+      {
+       "namn": "Rätt till inlösen, huvudman",
+       "beskrivning": "Enligt 6 kap. 13-15 §§ PBL har kommunen rätt att lösa in mark under vissa specifika omständigheter, till exempel för att genomföra allmän plats med kommunalt huvudmannaskap. Till denna undergrupp hör information som rör sådan rätt till inlösen."
+      },
+      {
+       "namn": "Rätt till inlösen av rättighet, kommun",
+       "beskrivning": "När kommunen har rätt att lösa in en rättighet enligt 6 kap. 16 § PBL ska det sorteras till denna undergrupp. Det kan exempelvis handla om förvärv av en ledningsrätt på mark som kommunen ska överta huvudmannaskapet för."
+      }
+     ]
+    },
+    {
+     "namn": "Fastighetsrättsliga frågor",
+     "beskrivning": "Till gruppen sorteras sådant som berör fastighetsrättsliga frågor, i första hand fastighetsindelning och rättigheter så som servitut och ledningsrätter.",
+     "undergrupper": [
+      {
+       "namn": "Fastighetsindelningsbestämmelser",
+       "beskrivning": "Till denna grupp hör en beskrivning av om planen innehåller fastighetsindelningsbestämmelser och vad dessa innebär."
+      },
+      {
+       "namn": "Förändrad fastighetsindelning",
+       "beskrivning": "Här beskrivs hur fastighetsindelningen avses förändras. Det kan till exempel handla om kartor eller textbeskrivningar som rör vilka delar av fastigheter som behöver regleras till en annan, hur en avstyckning som inte styrs genom fastighetsindelningsbestämmelser är tänkt att genomföras och liknande."
+      },
+      {
+       "namn": "Rättigheter",
+       "beskrivning": "Avser rättigheter som kan komma att behöva bildas antingen genom en lantmäteriförrättning eller genom avtal. Exempelvis ledningsrätter, rätt att disponera mark för gemensamhetsanläggning, infartsservitut med mera."
+      }
+     ]
+    },
+    {
+     "namn": "Tekniska frågor",
+     "beskrivning": "Till gruppen hör de delar av genomförandet av detaljplanen som avser anläggningar och infrastruktur av teknisk karaktär inklusive projektering av exempelvis allmän plats.",
+     "undergrupper": [
+      {
+       "namn": "Tekniska åtgärder",
+       "beskrivning": "Bland tekniska åtgärder finns sådant som bullerskydd, dagvattenanläggningar och andra tekniska åtgärder som behövs för att säkerställa markens lämplighet."
+      },
+      {
+       "namn": "Utbyggnad allmän plats",
+       "beskrivning": "Till denna undergrupp hör information och beskrivningar av hur den allmänna platsen är avsedd att genomföras. Det kan exempelvis handla om tidplan och utbyggnadsordning."
+      },
+      {
+       "namn": "Utbyggnad vatten och avlopp",
+       "beskrivning": "Undergruppen avser beskrivningar av hur utbyggnad av vatten och avlopp är avsedd att ske. Det kan exempelvis handla om tidplan och utbyggnadsordning men även information om specifika tekniska lösningar för vatten och avlopp som avses att användas vid utbyggnaden."
+      }
+     ]
+    },
+    {
+     "namn": "Ekonomiska frågor",
+     "beskrivning": "Gruppen avser frågor av ekonomisk karaktär som har inverkan på genomförandet av detaljplanen och dess fortsatta förvaltning. Här hör även beskrivning av ekonomiskt ansvar för olika delar av genomförandet.",
+     "undergrupper": [
+      {
+       "namn": "Planekonomisk bedömning",
+       "beskrivning": "Hit hör en redovisning av de ekonomiska åtgärder som behövs för att planen ska kunna genomföras. Syftet med redovisningen är att det ska bli tydligt för alla berörda vad ett genomförande av planen kommer att kosta och vilka samhällsvinster det kommer att leda till."
+      },
+      {
+       "namn": "Planavgift",
+       "beskrivning": "Hit hör information om kommunen avser att ta ut planavgift eller inte."
+      },
+      {
+       "namn": "Ersättningsanspråk",
+       "beskrivning": "Undergruppen avser information om detaljplanen kan innebära att fastighetsägare inom detaljplanen kan ha rätt till ersättning enligt 14 kap. PBL. Det kan exempelvis vara till följd av rivningsförbud, bevarandebestämmelser eller liknande."
+      },
+      {
+       "namn": "Inlösen",
+       "beskrivning": "Innehåller sådant som handlar om inlösen av mark till följd av detaljplanens genomförande. Det kan exempelvis handla om mark som behöver lösas in för att genomföra allmän plats eller för infrastruktur."
+      },
+      {
+       "namn": "Gemensamhetsanläggningar",
+       "beskrivning": "Avser information i planbeskrivningen som relaterar till ekonomiska frågor som rör gemensamhetsanläggningar."
+      },
+      {
+       "namn": "Drift allmän plats",
+       "beskrivning": "Undergruppen avser ekonomiska frågor som relaterar till framtida drift av allmän plats som bestämts i planen."
+      },
+      {
+       "namn": "Drift vatten och avlopp",
+       "beskrivning": "Avser information om ekonomi och ekonomiskt ansvar för drift av vatten och avlopp inom planområdet."
+      },
+      {
+       "namn": "Gatukostnader",
+       "beskrivning": "Undergruppen avser hur gatorna i planområdet ska finansieras. Exempelvis om kommunen avser att ta ut gatukostnadsersättning."
+      }
+     ]
+    },
+    {
+     "namn": "Organisatoriska frågor",
+     "beskrivning": "Denna grupp avser hur genomförandet av detaljplanen är organiserat. Det kan exempelvis handla om frågor kring ansvar för genomförandet, avtal och tidsramar.",
+     "undergrupper": [
+      {
+       "namn": "Exploateringsavtal",
+       "beskrivning": "Denna undergrupp inkluderar information om kommunen avser att ingå exploateringsavtal, dess huvudsakliga innehåll och all övrig information relaterad till exploateringsavtal."
+      },
+      {
+       "namn": "Markanvisning",
+       "beskrivning": "Till denna undergrupp hör redovisning om kommunen avser att genomföra markanvisningar, dess huvudsakliga innehåll och all övrig information relaterad till markanvisningar."
+      },
+      {
+       "namn": "Tidplan",
+       "beskrivning": "Hit hör beskrivningar av under vilken tidsperiod och i vilken ordning kommunen avser att genomföra detaljplanen."
+      }
+     ]
+    },
+    {
+     "namn": "Kulturvärden",
+     "beskrivning": "Hit hör beskrivningar av hur kulturvärden hanteras när planen genomförs.",
+     "undergrupper": [
+      {
+       "namn": "Rivningsförbud",
+       "beskrivning": "Här beskrivs vad ett rivningsförbud betyder för genomförandet av detaljplanen."
+      },
+      {
+       "namn": "Bevarandekrav",
+       "beskrivning": "Här beskrivs vad ett bevarandekrav betyder för genomförandet av detaljplanen."
+      }
+     ]
+    },
+    {
+     "namn": "Prövning enligt annan lagstiftning",
+     "beskrivning": "Beskrivningar av prövningar som har genomförts eller kommer behöva genomföras enligt andra lagstiftningar än plan- och bygglagen hör hemma under denna grupp. Det kan till exempel handla om prövning av vattenverksamhet enligt miljöbalken.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Upplysningar",
+     "beskrivning": "Här hör upplysningar som är viktiga i genomförandeskedet, exempelvis för bygglovsprövningen.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Annat",
+     "beskrivning": "Hit hör sådant som sorterats under temat Genomförandefrågor men som inte passar in under någon av de angivna grupperna.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Planeringsunderlag",
+   "beskrivning": "I planbeskrivningen ska kommunen redovisa en sammanställning av de planeringsunderlag som legat till grund för detaljplanens omfattning och utformning. I praktiken är detta en referenslista över de underlag som använts vid framtagandet av detaljplanen. Varje planeringsunderlag bör listas med namn, datum och lagringsplats. Lagringsplatsen kan antingen vara ett fysiskt arkiv, digitalt arkiv eller en åtkomstplats på internet. För framtida användning av planeringsunderlaget i till exempel en närliggande detaljplan eller om uppgifterna i utredningen av någon anledning behöver refereras är det viktigt att angiven lagringsplats förväntas vara stabil.",
+   "grupper": [
+    {
+     "namn": "Kommunala",
+     "beskrivning": "Till de kommunala planeringsunderlagen hör sådana underlag som är framtagna och/eller beslutade av kommunen.",
+     "undergrupper": [
+      {
+       "namn": "Detaljplan",
+       "beskrivning": "Avser referens till detaljplaner som hänvisats till i planbeskrivningen. Det kan till exempel handla om detaljplaner som ersätts av den nya detaljplanen eller detaljplaner i närområdet som varit viktiga för hur man valt att reglera i detaljplanen."
+      },
+      {
+       "namn": "Planprogram",
+       "beskrivning": "Avser referens till planprogram. Det kan både handla om program till den aktuella planen och andra program som varit relevanta för detaljplaneringen."
+      },
+      {
+       "namn": "Grundkarta",
+       "beskrivning": "Avser referens till den eller de grundkartor som har använts för att ta fram detaljplanen."
+      },
+      {
+       "namn": "Översiktsplan",
+       "beskrivning": "Avser referenser till översiktsplanen eller fördjupningar av denna som är relevanta för detaljplanen."
+      },
+      {
+       "namn": "Undersökning enligt 6 kap. 6 § plan- och bygglagen (2010:900)",
+       "beskrivning": "Undergruppen har fått en felaktig rubricering i föreskriften och ska inte användas. Om egen undergrupp används rekommenderas rubriceringen Undersökning enligt 6 kap. 6 § miljöbalken (1998:808)."
+      },
+      {
+       "namn": "Miljökonsekvensbeskrivning",
+       "beskrivning": "Avser referens till miljökonsekvensbeskrivningen."
+      },
+      {
+       "namn": "Särskilt beslut om betydande miljöpåverkan",
+       "beskrivning": "Avser referens till beslutet om huruvida detaljplanen kan antas innebära en betydande miljöpåverkan."
+      }
+     ]
+    },
+    {
+     "namn": "Utredningar",
+     "beskrivning": "Hit hör de utredningar som genomförts i samband med eller som har använts som underlag i planarbetet.",
+     "undergrupper": [
+      {
+       "namn": "Dagsljus och skugga",
+       "beskrivning": "Avser referens till utredningar som handlar om ljusinstrålning, till exempel in i bostäder, och skuggning från till exempel tillkommande bebyggelse."
+      },
+      {
+       "namn": "Dagvattenutredning",
+       "beskrivning": "Avser referens tillutredningar som visar både på problembilden för dagvatten och hur dagvattnet ska hanteras."
+      },
+      {
+       "namn": "Handelsutredning",
+       "beskrivning": "I de fall detaljplanen begränsar vilken typ av handel som tillåts ska det föregås av en handelsutredning (4 kap. 37 § PBL). Här hör referensen till den utredningen hemma."
+      },
+      {
+       "namn": "Naturinventering",
+       "beskrivning": "Avser referens till för detaljplanen aktuella naturinventeringar avseende både flora och fauna."
+      },
+      {
+       "namn": "Geoteknisk utredning",
+       "beskrivning": "Här refereras för detaljplanen relevanta geotekniska utredningar."
+      },
+      {
+       "namn": "Markmiljöutredning",
+       "beskrivning": "Här refereras för detaljplanen relevanta markmiljöutredningar."
+      },
+      {
+       "namn": "Bullerutredning",
+       "beskrivning": "Avser referens till alla utredningar som har med buller att göra. Omgivningsbuller såväl som industribuller eller andra typer av buller."
+      },
+      {
+       "namn": "Förprojektering",
+       "beskrivning": "Avser referens till förprojektering till exempel för att beräkna ungefärliga kostnader för ett genomförande eller för att ta reda på om det behövs någon särskild bestämmelse om till exempel höjdsättning för att säkerställa markens lämplighet."
+      },
+      {
+       "namn": "Riskutredning",
+       "beskrivning": "Avser referens till utredningar som handlar om risk i relation till hälsa och säkerhet."
+      },
+      {
+       "namn": "Trafikutredning",
+       "beskrivning": "Avser referens till utredning som avser trafikflöden eller andra aspekter av trafik inklusive parkering."
+      },
+      {
+       "namn": "Barnkonsekvensanalys",
+       "beskrivning": "Avser referens till utredning av konsekvenser för barn."
+      },
+      {
+       "namn": "Kulturmiljöutredning",
+       "beskrivning": "Avser referens till utredningar som rör kulturmiljö."
+      }
+     ]
+    },
+    {
+     "namn": "Regionala",
+     "beskrivning": "Avser planeringsunderlag som är upprättade på regional nivå.",
+     "undergrupper": [
+      {
+       "namn": "Regionplan",
+       "beskrivning": "Hit hör regionplaner. Regionen är ansvarig för regionplaner."
+      }
+     ]
+    },
+    {
+     "namn": "Annat",
+     "beskrivning": "Till denna grupp hör planeringsunderlag som inte passar in bland de övriga grupperna.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Planeringsförutsättningar",
+   "beskrivning": "Planbeskrivningen ska innehålla en redovisning av planeringsförutsättningarna, det vill säga de förutsättningar på platsen och i omgivningarna som har haft betydelse för planens utformning och omfattning. Kommunen ska alltså beskriva vilka värden och karaktärsdrag som kan ha betydelse för planen men också vilka risker och utmaningar som behöver hanteras i planarbetet. Redovisningen ska också innehålla en sammanfattning av innehållet i de planeringsunderlag som använts och vilka slutsatser som varit relevanta för detaljplanens utformning och omfattning.",
+   "grupper": [
+    {
+     "namn": "Kommunala",
+     "beskrivning": "Till de kommunala planeringsförutsättningarna hör ställningstaganden i kommunala planeringsunderlag och beslut.",
+     "undergrupper": [
+      {
+       "namn": "Detaljplan",
+       "beskrivning": "Här hör förutsättningar som rör andra detaljplaner. Det kan vara detaljplaner inom planområdet som ska ersättas såväl som närliggande planer. Det kan handla om höjdreglering, användningsbestämmelser eller andra regleringar som sätter detaljplanen i en större kontext."
+      },
+      {
+       "namn": "Områdesbestämmelser",
+       "beskrivning": "Hit hör förutsättningar från områdesbestämmelser. Det kan handla om bestämmelser om kulturvärden eller andra bestämmelser som sätter detaljplanen i en större kontext."
+      },
+      {
+       "namn": "Förhandsbesked",
+       "beskrivning": "Till gruppen hör information om positiva eller negativa förhandsbesked inom planområdet."
+      },
+      {
+       "namn": "Planeringsbesked",
+       "beskrivning": "Information om länsstyrelsens ställningstagande i ett planeringsbesked enligt 5 kap. 10 f § PBL hör hemma i denna undergrupp."
+      },
+      {
+       "namn": "Planbesked",
+       "beskrivning": "Till undergruppen hör information om kommunen lämnat planbesked för detaljplanen. Det kan också avse planbesked för närliggande detaljplaner som är relevanta för ärendet."
+      },
+      {
+       "namn": "Planprogram",
+       "beskrivning": "Till undergruppen planprogram sorteras information och beskrivningar av vilka ställningstaganden som gjorts i ett planprogram för detaljplanen. Hit kan även sorteras information från planprogram som inte längre gäller eller relevanta planprogram för andra planer i närområdet."
+      },
+      {
+       "namn": "Översiktsplan",
+       "beskrivning": "Hit sorteras information och beskrivningar om förutsättningar för detaljplanen som kommer från gällande översiktsplan. Hit hör också information om detaljplanen avviker från översiktsplanen."
+      }
+     ]
+    },
+    {
+     "namn": "Regionala",
+     "beskrivning": "Till gruppen hör information och beskrivningar av förutsättningar som har sitt ursprung i regionala planeringsunderlag.",
+     "undergrupper": [
+      {
+       "namn": "Regionplan",
+       "beskrivning": "Till denna undergrupp sorteras beskrivningar och information om planeringsförutsättningar som kommer från en regionplan."
+      }
+     ]
+    },
+    {
+     "namn": "Riksintressen",
+     "beskrivning": "Hit sorteras planeringsförutsättningar som relaterar till riksintressen.",
+     "undergrupper": [
+      {
+       "namn": "Rennäring",
+       "beskrivning": "Här hör förutsättningar som rör riksintresse för rennäring enligt 3 kap. 5 § miljöbalken hemma."
+      },
+      {
+       "namn": "Yrkesfiske",
+       "beskrivning": "Till undergruppen sorteras förutsättningar som rör riksintresse för yrkesfiske enligt 3 kap. 5 § miljöbalken."
+      },
+      {
+       "namn": "Naturvård",
+       "beskrivning": "Hit sorteras förutsättningar som handlar om riksintresse för naturvård enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Friluftsliv",
+       "beskrivning": "Till undergruppen sorteras planeringsförutsättningar som relaterar till riksintresse för friluftsliv enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Kulturmiljövård",
+       "beskrivning": "Till undergruppen sorteras förutsättningar relaterade till riksintresse för kulturmiljövården enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Fyndigheter av ämnen och material",
+       "beskrivning": "Till undergruppen sorteras planeringsförutsättningar relaterade till riksintresse för värdefulla ämnen eller material enligt 3 kap. 7 § miljöbalken."
+      },
+      {
+       "namn": "Industriell produktion",
+       "beskrivning": "Hit hör planeringsförutsättningar som relaterar till riksintresse för industriell produktion enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Energiproduktion och energidistribution",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för energiproduktion och energidistribution enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Slutförvaring av kärnbränsle och kärnavfall",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för slutförvar av kärnbränsle och kärnavfall enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Elektronisk kommunikation",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för elektronisk kommunikation enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Trafikkommunikation",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för trafikkommunikation enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Avfallshantering",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för avfallshantering enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Vattenförsörjning",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för vattenförsörjning enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Totalförsvar",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för totalförsvar enligt 3 kap. 9 § miljöbalken."
+      },
+      {
+       "namn": "Rörligt friluftsliv",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för rörligt friluftsliv enligt 4 kap. 2 § miljöbalken."
+      },
+      {
+       "namn": "Obruten kust",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för obruten kust enligt 4 kap. 3 § miljöbalken."
+      },
+      {
+       "namn": "Högexploaterad kust",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för högexploaterad kust enligt 4 kap. 4 § miljöbalken."
+      },
+      {
+       "namn": "Obrutet fjäll",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för obrutet fjäll enligt 4 kap. 5 § miljöbalken."
+      },
+      {
+       "namn": "Skyddade vattendrag",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för skyddade vattendrag enligt 4 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Nationalstadspark",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till riksintresse för nationalstadspark enligt 4 kap. 7 § miljöbalken."
+      },
+      {
+       "namn": "Natura 2000",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till Natura 2000-områden som är av riksintresse enligt 4 kap. 1 och 8 §§ miljöbalken."
+      },
+      {
+       "namn": "Områden för geologisk lagring av koldioxid",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar som relaterar till områden för geologisk lagring av koldioxid enligt 4 kap. 9 § miljöbalken."
+      }
+     ]
+    },
+    {
+     "namn": "Hushållningsbestämmelser enligt 3 kap. miljöbalken",
+     "beskrivning": "Planeringsförutsättningar som rör tillämpningen av hushållningsbestämmelserna i 3 kap. miljöbalken hör hemma i denna grupp.",
+     "undergrupper": [
+      {
+       "namn": "Jordbruksmark",
+       "beskrivning": "Till denna undergrupp sorteras planeringsförutsättningar som relaterar till hushållning med jordbruksmark."
+      },
+      {
+       "namn": "Skogsbruk",
+       "beskrivning": "Till denna undergrupp sorteras planeringsförutsättningar som relaterar till hushållning med mark för skogsbruk."
+      },
+      {
+       "namn": "Oexploaterade områden",
+       "beskrivning": "Till denna undergrupp sorteras planeringsförutsättningar som relaterar till hushållning med oexploaterade områden."
+      },
+      {
+       "namn": "Ekologiskt särskilt känsliga områden",
+       "beskrivning": "Till denna undergrupp sorteras planeringsförutsättningar som relaterar till hushållning med ekologiskt särskilt känsliga områden."
+      }
+     ]
+    },
+    {
+     "namn": "Miljökvalitetsnormer",
+     "beskrivning": "Till denna grupp hör planeringsförutsättningar som rör miljökvalitetsnormer enligt 5 kap. miljöbalken.",
+     "undergrupper": [
+      {
+       "namn": "Luft",
+       "beskrivning": "Hit sorteras information om planeringsförutsättningar som rör miljökvalitetsnormer för luft."
+      },
+      {
+       "namn": "Vatten",
+       "beskrivning": "Hit sorteras information om planeringsförutsättningar som rör miljökvalitetsnormer för vatten."
+      },
+      {
+       "namn": "Buller",
+       "beskrivning": "Till denna undergrupp hör planeringsförutsättningar som rör miljökvalitetsnormer för buller."
+      }
+     ]
+    },
+    {
+     "namn": "Mellankommunala intressen",
+     "beskrivning": "Till denna grupp sorteras planeringsförutsättningar som berör en eller flera kommuner utöver den planläggande kommunen. Det kan exempelvis handla om gemensamma trafikkommunikationer.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Miljö",
+     "beskrivning": "Gruppen miljö avser sådana planeringsförutsättningar som omfattar strandskydd och dagvatten med mera. Även förutsättningar som rör natur hör hit.",
+     "undergrupper": [
+      {
+       "namn": "Strandskydd",
+       "beskrivning": "Förutsättningar som rör strandskydd. Exempelvis vilka delar av området som omfattas av strandskydd innan planen antas eller vilka värden som finns inom det strandskyddade området."
+      },
+      {
+       "namn": "Dagvatten",
+       "beskrivning": "Till gruppen hör befintliga förutsättningar som rör dagvatten som exempelvis befintliga förhållanden, hantering och avledning som rör dagvatten."
+      }
+     ]
+    },
+    {
+     "namn": "Hälsa och säkerhet",
+     "beskrivning": "Gruppen hälsa och säkerhet avser sådana planeringsförutsättningar som rör risker för människors hälsa och säkerhet.",
+     "undergrupper": [
+      {
+       "namn": "Omgivningsbuller",
+       "beskrivning": "Avser planeringsförutsättningar som rör omgivningsbuller."
+      },
+      {
+       "namn": "Risk för olyckor",
+       "beskrivning": "Till undergruppen hör planeringsförutsättningar relaterade till risk för olyckor. Det kan exempelvis handla om kemikaliespill, obevakade järnvägsövergångar med mera."
+      },
+      {
+       "namn": "Risk för översvämning",
+       "beskrivning": "Hit hör planeringsförutsättningar som rör risker kopplade till översvämning. Hit hör planeringsförutsättningar som berör översvämning både från hav, vattendrag och skyfall."
+      },
+      {
+       "namn": "Risk för erosion",
+       "beskrivning": "Hit hör planeringsförutsättningar som rör risker kopplade till erosion."
+      },
+      {
+       "namn": "Risk för skred",
+       "beskrivning": "Hit hör planeringsförutsättningar som rör risker kopplade till skred."
+      },
+      {
+       "namn": "Risk för ras",
+       "beskrivning": "Hit hör planeringsförutsättningar som rör risker kopplade till ras."
+      }
+     ]
+    },
+    {
+     "namn": "Geotekniska förhållanden",
+     "beskrivning": "Hit hör sådant som beskriver geotekniska förhållanden, till exempel förutsättningar för grundläggning, infiltrationsförmåga med mera.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Hydrologiska förhållanden",
+     "beskrivning": "Hit sorteras planeringsförutsättningar som berör vattnets kretslopp, exempelvis ytavrinning, infiltration, grundvatten med mera.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Kulturmiljö",
+     "beskrivning": "Till kulturmiljö hör kulturhistoriskt viktiga lämningar, byggnader och byggd miljö men även sådant som till exempel kulturlandskap och kulturhistoriskt viktiga anläggningar så som parker och trädgårdar.",
+     "undergrupper": [
+      {
+       "namn": "Fornlämningar",
+       "beskrivning": "Hit hör förutsättningar för detaljplanen som har med fornlämningar att göra."
+      },
+      {
+       "namn": "Byggnadsminnen",
+       "beskrivning": "Till undergruppen hör förutsättningar för detaljplanen som relaterar till byggnadsminnen enligt kulturmiljölagen."
+      },
+      {
+       "namn": "Kyrkligt kulturarv",
+       "beskrivning": "Här under sorteras planeringsförutsättningar som berör det kyrkliga kulturarvet. Det kan handla om både kyrkobyggnader och byggnader samt anläggningar med anknytning till dessa."
+      }
+     ]
+    },
+    {
+     "namn": "Fysisk miljö",
+     "beskrivning": "Till gruppen sorteras planeringsförutsättningar som handlar om den fysiska miljön i eller i anslutning till planområdet. Det kan vara en beskrivning av den anlagda miljön, till exempel byggnader, lekplatser eller parker.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Sociala",
+     "beskrivning": "Till gruppen hör planeringsförutsättningar som handlar om de sociala förutsättningarna i området. Det kan vara allt från demografi och sysselsättning till trygghetsaspekter.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Teknik",
+     "beskrivning": "Till gruppen sorteras sådant som rör befintliga tekniska förutsättningar som är relevanta för detaljplanen. Det kan till exempel handla om va-teknik eller teknisk infrastruktur.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Service",
+     "beskrivning": "Hit sorteras sådant som handlar om befintlig samhällsservice som är relevant för detaljplanen. Exempelvis tillgång till vård, skola och omsorg.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Trafik",
+     "beskrivning": "Till gruppen hör planeringsförutsättningar som relaterar till befintlig trafiksituation och trafikinfrastruktur. Det kan handla om sådant som befintliga gator och vägar, trafikvolymer och kända trafikproblem.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Annat",
+     "beskrivning": "Till gruppen hör sådant som sorterats under temat Planeringsförutsättningar men som inte passar i övriga grupper.",
+     "undergrupper": []
+    }
+   ]
+  },
+  {
+   "namn": "Konsekvenser",
+   "beskrivning": "I planbeskrivningen ska kommunen redovisa detaljplanens konsekvenser. Konsekvenserna kan redovisas i ett eget avsnitt av planbeskrivningen eller i anslutning till en viss fråga. Till detta tema hör framför allt konsekvenser som beskrivits i ett eget avsnitt.",
+   "grupper": [
+    {
+     "namn": "Fastigheter och rättigheter",
+     "beskrivning": "Hit hör konsekvenser för fastigheter och rättigheter. Det kan vara ändringar av fastighetsindelning, frågor om inlösen av fastighet eller om påverkan på rättigheter, till exempel servitut.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Natur",
+     "beskrivning": "Till gruppen Natur hör beskrivningar av konsekvenser av detaljplanen relaterade till landskap, djurliv och grönska.",
+     "undergrupper": [
+      {
+       "namn": "Grönområde",
+       "beskrivning": "Till denna undergrupp hör konsekvenser som berör både anlagda och naturliga grönområden av olika slag som naturområden, parker eller liknande."
+      },
+      {
+       "namn": "Landskapsbild",
+       "beskrivning": "Hit hör beskrivningar som rör detaljplanens påverkan på landskapsbilden."
+      },
+      {
+       "namn": "Naturreservat",
+       "beskrivning": "Till undergruppen hör beskrivningar av konsekvenser för naturreservat."
+      }
+     ]
+    },
+    {
+     "namn": "Miljö",
+     "beskrivning": "Konsekvenser avseende miljöfrågor hör hemma i denna grupp. Hit hör bland annat miljökonsekvensbeskrivning och strandskydd.",
+     "undergrupper": [
+      {
+       "namn": "Miljökonsekvensbeskrivning",
+       "beskrivning": "Till undergruppen hör såväl miljökonsekvensbeskrivningen i sig som beskrivningar av konsekvenser som relaterar till en miljökonsekvensbeskrivning."
+      },
+      {
+       "namn": "Miljöbedömning",
+       "beskrivning": "Undergruppen avser konsekvenser som har bedömts i en miljöbedömning. Miljöbedömning avser både den strategiska miljöbedömning som genomförs för planer och program och i förekommande fall de specifika miljöbedömningar som genomförs för så kallade MKB-projekt."
+      },
+      {
+       "namn": "Ställningstagande 4 kap. 33 b § plan- och bygglagen (2010:900)",
+       "beskrivning": "Om kommunen bedömer att betydande miljöpåverkan inte kan antas så ska skälen för detta anges i planbeskrivningen. Information om detta ställningstagande hör till denna undergrupp."
+      },
+      {
+       "namn": "Strandskydd",
+       "beskrivning": "Till undergruppen hör konsekvenser som rör strandskydd. Det kan vara konsekvenser av att strandskyddet återinträder när planen antas, eller av att strandskyddet upphävs."
+      },
+      {
+       "namn": "Dagvatten",
+       "beskrivning": "Till denna undergrupp hör sådant som beskriver konsekvenser som rör dagvatten och dagvattenhantering."
+      }
+     ]
+    },
+    {
+     "namn": "Miljökvalitetsnormer",
+     "beskrivning": "Till gruppen hör beskrivningar av hur detaljplanen och dess genomförande förväntas påverka möjligheten att följa miljökvalitetsnormer.",
+     "undergrupper": [
+      {
+       "namn": "Luft",
+       "beskrivning": "Till undergruppen hör konsekvenser för möjligheten att följa miljökvalitetsnormer för luft."
+      },
+      {
+       "namn": "Vatten",
+       "beskrivning": "Till undergruppen hör konsekvenser för möjligheten att följa miljökvalitetsnormer för vatten."
+      },
+      {
+       "namn": "Buller",
+       "beskrivning": "Till undergruppen hör konsekvenser för möjligheten att följa miljökvalitetsnormer för buller."
+      }
+     ]
+    },
+    {
+     "namn": "Hälsa och säkerhet",
+     "beskrivning": "Gruppen avser konsekvenser för människors hälsa och säkerhet till följd av detaljplanen och dess genomförande.",
+     "undergrupper": [
+      {
+       "namn": "Beräkning av omgivningsbuller",
+       "beskrivning": "De beräknade bullervärdena enligt 4 kap. 33a § PBL sorteras till denna undergrupp."
+      },
+      {
+       "namn": "Översvämning",
+       "beskrivning": "Undergruppen avser konsekvenser som rör risker kopplade till översvämning."
+      },
+      {
+       "namn": "Olyckor",
+       "beskrivning": "Undergruppen avser konsekvenser som rör risk för olyckor."
+      },
+      {
+       "namn": "Erosion",
+       "beskrivning": "Undergruppen avser konsekvenser avseende risk för erosion."
+      },
+      {
+       "namn": "Skred",
+       "beskrivning": "Undergruppen avser konsekvenser avseende risk för skred."
+      },
+      {
+       "namn": "Ras",
+       "beskrivning": "Undergruppen avser konsekvenser avseende risk för ras."
+      }
+     ]
+    },
+    {
+     "namn": "Sociala",
+     "beskrivning": "Till gruppen hör sociala konsekvenser till följd av detaljplanen och dess genomförande.",
+     "undergrupper": [
+      {
+       "namn": "Barn",
+       "beskrivning": "Till undergruppen sorteras detaljplanens konsekvenser för barn."
+      },
+      {
+       "namn": "Jämlikhet",
+       "beskrivning": "Undergruppen avser detaljplanens konsekvenser avseende jämlikhet mellan olika grupper i samhället."
+      }
+     ]
+    },
+    {
+     "namn": "Riksintressen",
+     "beskrivning": "Gruppen avser hur riksintressen enligt 3 och 4 kap. miljöbalken påverkas av detaljplanen.",
+     "undergrupper": [
+      {
+       "namn": "Rennäring",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för rennäring enligt 3 kap. 5 § miljöbalken."
+      },
+      {
+       "namn": "Yrkesfiske",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för yrkesfiske enligt 3 kap. 5 § miljöbalken."
+      },
+      {
+       "namn": "Naturvård",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för naturvård enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Friluftsliv",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för friluftsliv enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Kulturmiljövård",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för kulturmiljövård enligt 3 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Fyndigheter av ämnen och material",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för fyndigheter av ämnen och material enligt 3 kap. 7 § miljöbalken."
+      },
+      {
+       "namn": "Industriell produktion",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för industriell produktion enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Energiproduktion och energidistribution",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för energiproduktion och energidistribution enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Slutförvaring av kärnbränsle och kärnavfall",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för slutförvaring av kärnbränsle och kärnavfall enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Elektronisk kommunikation",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för elektronisk kommunikation enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Trafikkommunikation",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för trafikkommunikation enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Avfallshantering",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för avfallshantering enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Vattenförsörjning",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för vattenförsörjning enligt 3 kap. 8 § miljöbalken."
+      },
+      {
+       "namn": "Totalförsvar",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för totalförsvarenligt enligt 3 kap. 9 § miljöbalken."
+      },
+      {
+       "namn": "Rörligt friluftsliv",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för rörligt friluftsliv enligt 4 kap. 2 § miljöbalken."
+      },
+      {
+       "namn": "Obruten kust",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för obruten kust enligt 4 kap. 3 § miljöbalken."
+      },
+      {
+       "namn": "Högexploaterad kust",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för högexploaterad kust enligt 4 kap. 4 § miljöbalken."
+      },
+      {
+       "namn": "Obrutet fjäll",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för obrutet fjäll enligt 4 kap. 5 § miljöbalken."
+      },
+      {
+       "namn": "Skyddade vattendrag",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för skyddade vattendrag enligt 4 kap. 6 § miljöbalken."
+      },
+      {
+       "namn": "Nationalstadspark",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för nationalstadspark enligt 4 kap. 7 § miljöbalken."
+      },
+      {
+       "namn": "Natura 2000",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör riksintresse för Natura 2000 enligt 4 kap. 1 och 8 §§ miljöbalken."
+      },
+      {
+       "namn": "Områden för geologisk lagring av koldioxid",
+       "beskrivning": "Till undergruppen sorteras konsekvenser som rör områden för geologisk lagring av koldioxid enligt 4 kap. 9 § miljöbalken."
+      }
+     ]
+    },
+    {
+     "namn": "Hushållningsbestämmelser 3 kap. miljöbalken",
+     "beskrivning": "Till gruppen sorteras konsekvenser som rör hushållningsbestämmelserna enligt 3 kap. miljöbalken.",
+     "undergrupper": [
+      {
+       "namn": "Jordbruksmark",
+       "beskrivning": "Undergruppen avser konsekvenser som rör hushållning med jordbruksmark enligt 3 kap. 4 § miljöbalken."
+      },
+      {
+       "namn": "Skogsbruk",
+       "beskrivning": "Undergruppen avser konsekvenser som rör hushållning med mark för skogsbruk enligt 3 kap. 4 § miljöbalken."
+      },
+      {
+       "namn": "Oexploaterade områden",
+       "beskrivning": "Undergruppen avser konsekvenser av åtgärder som påtagligt kan påverka områden som inte alls eller endast obetydligt är påverkade av exploateringsföretag eller andra ingrepp i miljön enligt 3 kap. 2 § miljöbalken."
+      },
+      {
+       "namn": "Ekologiskt särskilt känsliga områden",
+       "beskrivning": "Undergruppen avser konsekvenser som rör hushållning med mark som är särskilt känsliga från ekologisk synpunkt enligt 3 kap. 3 § miljöbalken."
+      }
+     ]
+    },
+    {
+     "namn": "Trafik",
+     "beskrivning": "Gruppen avser konsekvenser som rör trafik. Det kan vara trafikvolymer, säkerhet, förbättrande åtgärder eller potentiella problem med mera.",
+     "undergrupper": [
+      {
+       "namn": "Motortrafik",
+       "beskrivning": "Till denna undergrupp sorteras konsekvenser för motortrafik till följd av detaljplanen."
+      },
+      {
+       "namn": "Gång- och cykeltrafik",
+       "beskrivning": "Till denna undergrupp sorteras konsekvenser för gång- och cykeltrafik till följd av detaljplanen."
+      }
+     ]
+    },
+    {
+     "namn": "Mellankommunala frågor",
+     "beskrivning": "Gruppen avser konsekvenser som berör andra kommuner än kommunen som upprättar detaljplanen.",
+     "undergrupper": []
+    },
+    {
+     "namn": "Annat",
+     "beskrivning": "Hit hör sådant som sorterats under temat Konsekvenser men som inte hör hemma under övriga grupper.",
+     "undergrupper": []
+    }
+   ]
+  }
+ ]
+}

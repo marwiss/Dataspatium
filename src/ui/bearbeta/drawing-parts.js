@@ -1,0 +1,518 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * *Bygg delar* on an underlay in plan (P-448 to P-452; a PDF page and a scanned drawing P-429): the drawing's lines as walls, openings with doors and windows, columns,
+ * slabs, spaces and a grid. The dialog asks which layers and blocks (proposed by their names), or lines pointed at in the plan, become
+ * what, on which storey and with which heights; data/drawing-parts finds the parts in a worker; the finds are drawn over the drawing
+ * and listed under the underlay, the uncertain ones marked with the reason, each to be left out in the list or by a click in the
+ * plan. *Lägg i Ändringar* puts those kept in the change set as steps, to be previewed and approved there as any others: nothing else
+ * is written, neither to the model nor to its `_meta`. What is read out of a page or a picture can be marked as not verified, IFC's own
+ * way: an approval (IfcApproval) with that status, which Godkännanden and *Färga efter godkännande* find afterwards. The choices are remembered per drawing while the app runs.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/drawing-parts', ['ui/base', 'ui/basic', 'ui/collapsible', 'ui/overlays', 'data/drawing-parts', 'data/drawings-apart', 'data/underlays', 'data/underlay-drawing', 'viz/ol', 'viz/ol-storey', 'viz/theme', 'ai/model-ops'], (base, basic, collapsible, overlays, parts, apart, underlays, underlayDrawing, olMod, olStorey, theme, catalogue) => {
+    const { h, t, i18n, replace } = base;
+    const say = (key, params) => t('model.plan.parts.' + key, params);
+    /** How near (pixels) a click takes a line or a find. */
+    const REACH = 8;
+    /** How many finds of a kind are listed before Visa alla. */
+    const LISTED = 25;
+    /** A change set holds this many steps. */
+    const MAX_STEPS = catalogue.LIMITS.max_steps;
+    /** Finer than this (metres per pixel) the finds have their labels in the plan. */
+    const LABELLED = 0.06;
+    /** The groups of finds in the list, in their order, and which of the finds they are taken from. */
+    const GROUPS = [
+      { id: 'wall', from: 'walls' }, { id: 'door', from: 'openings' }, { id: 'window', from: 'openings' }, { id: 'opening', from: 'openings' },
+      { id: 'column', from: 'columns' }, { id: 'slab', from: 'slabs' }, { id: 'hole', from: 'holes' }, { id: 'space', from: 'spaces' }, { id: 'axis', from: 'grid' },
+    ];
+    /** What a click takes first where finds lie on each other. */
+    const RANK = { door: 0, window: 0, opening: 0, column: 1, wall: 2, axis: 3, space: 4, hole: 5, slab: 6 };
+    /** The measures, with the roles that need them and the values they start with (metres). */
+    const MEASURES = { wallHeight: { roles: ['wall', 'column'], value: 3 }, doorHeight: { roles: ['wall', 'door'], value: 2.1 }, windowHeight: { roles: ['window'], value: 1.2 }, sill: { roles: ['window'], value: 0.9 }, slabThickness: { roles: ['slab'], value: 0.25 } };
+    /** The choices made for a drawing, while the app runs. @type {Map<string, any>} */
+    const remembered = new Map();
+    /** The texts read of a scanned underlay, by the underlay, as long as the app is open: another dataset or the dialog again does not ask for the reading anew (G537). @type {Map<string, {items: any[], scale: any}>} */
+    const textsRead = new Map();
+    const copy = (x) => JSON.parse(JSON.stringify(x));
+    const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/\s/g, '').replace(',', '.'); return /^\d*\.?\d+$/.test(x) ? Number(x) : NaN; };
+    const count = (n) => i18n.formatNumber(n);
+    const mm = (v) => i18n.formatNumber(Math.round(v * 1000));
+    const metres = (v) => i18n.formatNumber(Math.round(v * 100) / 100);
+
+    /**
+     * What the storey has already, so that a drawing built twice gives nothing twice: its walls with their thickness, and its other
+     * parts' outlines, with those the change set has drafted on it.
+     * @param {any} plan the storey of data/ifc-step's `plan` @param {any[]} ops the change set's steps @param {string} storey
+     * @param {(p: number[]) => number[]} back from the storey's plane to the one shown
+     */
+    function existingOf(plan, ops, storey, back) {
+      const out = { walls: /** @type {any[]} */ ([]), columns: /** @type {any[]} */ ([]), slabs: /** @type {any[]} */ ([]), spaces: /** @type {any[]} */ ([]), tags: /** @type {string[]} */ ([]), openings: /** @type {any[]} */ ([]) };
+      const rings = new Map();
+      for (const x of (plan && plan.outlines) || []) {
+        const ring = x.rings && x.rings[0]; if (!ring) continue;
+        if (/Wall/.test(x.type)) { if (!rings.has(x.id)) rings.set(x.id, []); rings.get(x.id).push(...ring); }
+        const list = /Column/.test(x.type) ? out.columns : /Slab/.test(x.type) ? out.slabs : /Space/.test(x.type) ? out.spaces : null;
+        if (list) list.push(ring.map(back));
+      }
+      for (const x of (plan && plan.axes) || []) {
+        if (!/Wall/.test(x.type) || !x.pts || x.pts.length < 2) continue;
+        const a = x.pts[0]; const b = x.pts[x.pts.length - 1]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const off = (rings.get(x.id) || []).map((p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l);
+        out.walls.push({ id: x.id, pts: x.pts.map(back), t: off.length ? Math.max(...off) - Math.min(...off) : 0.2 });
+      }
+      for (const x of (plan && plan.grids) || []) if (x.tag) out.tags.push(String(x.tag));
+      const middle = (a, u, w) => back([a[0] + u[0] * w / 2, a[1] + u[1] * w / 2]);
+      for (const x of (plan && plan.fills) || []) if (x.origin) out.openings.push({ at: middle(x.origin, [Math.cos(x.angle || 0), Math.sin(x.angle || 0)], x.width || 0) });
+      const box = (p, r) => [[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]].map(back);
+      const drafted = new Map();
+      for (const op of D.require('ai/many-steps').each(ops)) {
+        if (op.tool === 'create_grid' && op.container === storey) for (const x of (op.u_axes || []).concat(op.v_axes || [])) out.tags.push(String(x.tag));
+        if (op.tool === 'create_opening' && drafted.has(op.wall_id)) {
+          const w = drafted.get(op.wall_id); const l = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) || 1; const u = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
+          out.openings.push({ at: middle([w.start[0] + u[0] * op.offset, w.start[1] + u[1] * op.offset], u, Number(op.width || op.diameter) || 0.9) });
+        }
+        if (op.storey !== storey) continue;
+        if (op.tool === 'create_wall' && op.start && op.end) { drafted.set(op.ref, op); out.walls.push({ id: op.ref, pts: parts.axisOf(op).map(back), t: op.thickness || 0.2 }); }
+        if (op.tool === 'create_slab' && op.outline) out.slabs.push(D.require('data/arc-outline').chords(op.outline).map(back));
+        if (op.tool === 'create_element' && op.ifc_class === 'IfcColumn') { const o = op.shape && op.shape.outline; if (op.at) out.columns.push(box(op.at, 0.05)); else if (o) out.columns.push(o.map(back)); }
+        if (op.tool === 'create_spaces') for (const x of op.rooms || []) if (x.at) out.spaces.push(box(x.at, 0.05));
+      }
+      return out;
+    }
+
+    /**
+     * @param {any} ctx the shell's context (ui)
+     * @param {{view: any, item: any, name: string, storey: string, host: any, done: () => void, placed?: () => void, laid?: () => boolean}} o the plan's handle, the underlay with its
+     *   name, the storey shown, what the model view gives (`storeys`, `planOf`, `types`, `ops`, `load`, `add`), `done`, called when closed,
+     *   `placed`, called when the underlay has got another scale here, and `laid`, whether a person has given it one
+     */
+    function create(ctx, o) {
+      const view = o.view;
+      const el = h('div', { class: 'dm-stack-sm dm-parts', 'data-plan-parts': '' });
+      const s = {
+        /** read, choose, point, find, finds or error */ step: 'read', error: '',
+        /** dxf, pdf or scan, and the scale the page says it has. */ from: 'dxf', scale: /** @type {{own: number|null, said: number[], labels?: Record<string, string>}} */ ({ own: null, said: [] }), grain: 0,
+        /** A scan's lines, kept so that its texts can be read when asked for, and how many were. */ source: /** @type {any} */ (null), /** Those lines as they were before the letters were taken out. */ lines: /** @type {any[]|null} */ (null), read: -1,
+        session: /** @type {any} */ (null), summary: /** @type {any} */ (null), finds: /** @type {any} */ (null), choice: /** @type {any} */ (null),
+        /** The finds left out. */ off: /** @type {Set<string>} */ (new Set()),
+        /** The lines pointed at, and the first corner of a box. */ picked: /** @type {Map<number, number[][][]>} */ (new Map()), box: /** @type {number[]|null} */ (null),
+        /** The groups unfolded, and those listed whole. */ open: /** @type {Set<string>} */ (new Set()), all: /** @type {Set<string>} */ (new Set()),
+      };
+      const memo = [o.item.dataset, o.item.file || '', o.item.page || ''].join('|'); const reading = new AbortController();
+      let alive = true; let seq = 0; let layer = /** @type {any} */ (null); let ol = /** @type {any} */ (null);
+      let pointer = /** @type {any} */ (null); let before = null;
+      const toast = (text, kind) => ctx.ui.toast.show(text, { kind });
+      const fail = (err) => { D.log('drawing-parts', err); if (!alive) return; s.step = 'error'; s.error = String((err && err.message) || err); render(); };
+      const tr = () => underlays.transformOf(o.item);
+
+      // ---- the storey the parts go to, and its plane against the one shown
+      function planes(key) {
+        const plan = o.host.planOf(key);
+        if (key === o.storey || !plan) return { plan, map: undefined, back: (p) => p, turn: 0 };
+        const there = olStorey.frameOf(plan);
+        return { plan, map: (p) => olStorey.toPlan(there, view.toWorld(p)), back: (p) => view.toPlan(olStorey.toWorld(there, p)), turn: (view.frame.angle - there.angle) * 180 / Math.PI };
+      }
+      /** The storey's height to the next one above, when that is a storey's height; else 3 m. */
+      function storeyHeight(key) {
+        const z = (k) => { const p = o.host.planOf(k); return p && p.elevation !== null && p.elevation !== undefined ? Number(p.elevation) : NaN; };
+        const own = z(key); const up = o.host.storeys().map(z).filter((v) => v > own + 0.5).sort((a, b) => a - b)[0] - own;
+        return up >= 2 && up <= 8 ? Math.round(up * 100) / 100 : MEASURES.wallHeight.value;
+      }
+      function startChoice() {
+        const kept = copy(remembered.get(memo) || {});
+        const guesses = (list) => Object.fromEntries(list.map((x) => [x.name, x.guess || '']));
+        const c = Object.assign({ from: 'layers', role: 'wall', typed: {}, types: {}, thin: parts.DEFAULTS.minThickness, thick: parts.DEFAULTS.maxThickness, gap: parts.DEFAULTS.outlineGap, mark: s.from !== 'dxf' }, kept, {
+          scale: proposedScale(),
+          storey: o.storey, layers: Object.assign(guesses(s.summary.layers), kept.layers), blocks: Object.assign(guesses(s.summary.blocks), kept.blocks),
+          measures: Object.assign(Object.fromEntries(Object.entries(MEASURES).map(([k, m]) => [k, m.value])), kept.measures) });
+        // The drawing chosen by hand stays the storey's; another storey begins with its own plan.
+        if (c.typed.drawing !== c.storey) { c.typed = Object.assign({}, c.typed, { drawing: '' }); c.drawing = apart.forStorey(s.summary.drawings, c.storey); }
+        if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(c.storey);
+        return c;
+      }
+      /** Which of the file's drawings lies where the model has it, in the underlay as it is: noted when it was moved here, else the plan nearest the storey's parts. */
+      function lying() {
+        const list = s.summary.drawings || []; if (list[o.item.drawing] && list[o.item.drawing].offset) return o.item.drawing;
+        const plan = o.host.planOf(o.storey); const pts = ((plan && plan.outlines) || []).flatMap((x) => (x.rings && x.rings[0]) || []);
+        let best = -1; let near = Infinity;
+        const mid = [0, 1].map((k) => { let lo = Infinity; let hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return (lo + hi) / 2; });
+        list.forEach((d, i) => {
+          if (!d.offset || d.kind === 'other') return;
+          const at = tr().to([(d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2]); const far = pts.length ? Math.hypot(at[0] - mid[0], at[1] - mid[1]) : Math.hypot(d.offset[0], d.offset[1]);
+          if (far < near) { near = far; best = i; }
+        });
+        return best;
+      }
+      /** Moves the underlay so that a drawing of the file lies where the model has it. @param {number} i @returns {boolean} whether it moved */
+      function lay(i) {
+        const d = (s.summary.drawings || [])[i]; const was = d && d.offset ? lying() : -1;
+        if (was < 0) return false;
+        const { to } = tr(); const a = to(s.summary.drawings[was].offset); const b = to(d.offset); const by = [a[0] - b[0], a[1] - b[1]];
+        o.item.drawing = i;
+        if (Math.hypot(by[0], by[1]) < 1e-6) return false;
+        o.item.origin = [o.item.origin[0] + by[0], o.item.origin[1] + by[1]];
+        return true;
+      }
+      /** The scale to begin with: the page's own where nobody has given the underlay another, else the one it lies in. */
+      const proposedScale = () => (s.scale.own && !(o.laid && o.laid()) ? s.scale.own : o.item.scale);
+      const ratio = (n) => '1:' + i18n.formatNumber(n, { maximumFractionDigits: n < 20 ? 2 : 0 });
+      /** A scale in words: a picture's by the sheet it is of, since a pixel has no size of its own. */
+      const scaleName = (n) => (s.scale.labels || {})[n] || (o.item.kind === 'image' ? '' : ratio(n));
+      const remember = () => remembered.set(memo, copy(s.choice));
+      /** The roles chosen, by what they are taken from. @param {any} c */
+      const rolesOf = (c) => new Set((c.from === 'lines' ? [c.role] : Object.values(c.layers)).concat(Object.values(c.blocks)).filter(Boolean));
+
+      // ---- the dialog
+      const roleOptions = (list) => [{ value: '', label: say('role.none') }].concat(list.map((r) => ({ value: r, label: say('role.' + r) })));
+      /** What a layer or a block holds, in words. */
+      const holds = (x) => (x.count !== undefined ? [say('has.inserts', { n: count(x.count) }), x.size ? `${mm(x.size[0])} × ${mm(x.size[1])} mm` : '']
+        : ['lines', 'closed', 'blocks', 'texts'].map((k) => (x[k] ? say('has.' + k, { n: count(x[k]) }) : ''))).filter(Boolean).join(', ');
+      /** Asks what the lines become. */
+      async function choose() {
+        if (!s.summary) return;
+        stopPointing();
+        const c = copy(s.choice);
+        const source = h('div', { class: 'dm-stack-sm' }); const measures = h('div', { class: 'dm-row-wrap dm-parts-measures' }); const none = h('p', { class: 'dm-small dm-parts-why', role: 'status' });
+        // What has a role proposed or chosen comes first, so that a drawing with many layers shows what will be built.
+        const table = (kind, roles) => h('div', { class: 'dm-parts-table', ['data-plan-parts-' + kind]: '' }, s.summary[kind].slice().sort((a, b) => Number(!s.choice[kind][a.name]) - Number(!s.choice[kind][b.name])).map((x) => h('div', { class: 'dm-parts-row' },
+          h('div', { class: 'dm-parts-what' }, h('span', { text: x.name }), h('span', { class: 'dm-help dm-xs', text: holds(x) })),
+          basic.select('', roleOptions(roles), c[kind][x.name], (v) => { c[kind][x.name] = v; drawMeasures(); }, { 'aria-label': say('role.of', { name: x.name }), 'data-plan-parts-role': x.name }))));
+        const layers = table('layers', parts.ROLES); const blocks = s.summary.blocks.length ? [h('strong', { class: 'dm-small', text: say('blocks') }), table('blocks', parts.BLOCK_ROLES)] : [];
+        const drawSource = () => replace(source, c.from === 'layers' ? [h('strong', { class: 'dm-small', text: say('layers') }), layers]
+          : basic.select(say('lines.role'), roleOptions(parts.ROLES.filter((r) => r !== 'label')).slice(1), c.role, (v) => { c.role = v; drawMeasures(); }, { help: say('lines.help'), 'data-plan-parts-lines-role': '' }), blocks);
+        const field = (id, value, onValue, attrs) => {
+          const input = /** @type {any} */ (h('dm-input', Object.assign({ label: say('m.' + id), value: metres(value), inputmode: 'decimal', 'data-plan-parts-measure': id }, attrs)));
+          input.addEventListener('input', () => { const v = numberOf(input.value); const ok = v > 0 && v <= 100; if (ok) { input.removeAttribute('error'); onValue(v); } else input.setAttribute('error', say('m.bad')); });
+          return input;
+        };
+        const drawMeasures = () => {
+          const roles = rolesOf(c);
+          none.textContent = roles.size ? '' : say('none');
+          replace(measures, Object.entries(MEASURES).filter(([, m]) => m.roles.some((r) => roles.has(r))).map(([k]) => field(k, c.measures[k], (v) => { c.measures[k] = v; c.typed[k] = true; })));
+        };
+        drawSource(); drawMeasures();
+        const mark = /** @type {any} */ (h('dm-switch', { label: say('mark'), title: say('mark.tip'), 'data-plan-parts-mark': '' }));
+        mark.checked = !!c.mark; mark.addEventListener('change', () => { c.mark = !!mark.checked; });
+        // A page's lines are as large as its scale says: chosen here among what the page says, or measured with Kalibrera.
+        const exact = h('p', { class: 'dm-help dm-small', 'data-plan-parts-exact': '' });
+        const tellExact = () => { exact.textContent = say(s.from === 'pdf' ? 'exact.pdf' : 'exact.scan', { mm: count(Math.max(1, Math.round(s.grain * (underlays.UNITS[o.item.units] || 1) * c.scale * 1000))) }); };
+        const scales = Array.from(new Set([c.scale, o.item.scale].concat(s.scale.own || [], s.scale.said))).sort((a, b) => a - b);
+        let done = /** @type {(value: any) => void} */ (() => {}); const image = o.item.kind === 'image'; const scaleText = s.scale.own ? 'scale.said' : o.laid && o.laid() ? (image ? '' : 'scale.laid') : image ? 'scale.image' : 'scale.unknown';
+        const scaleRow = s.from === 'dxf' ? null : h('div', { class: 'dm-stack-sm' },
+          scales.length > 1 ? basic.select(say('scale'), scales.map((n) => ({ value: String(n), label: [scaleName(n), n === s.scale.own ? say('scale.own') : n === o.item.scale ? say('scale.now') : ''].filter(Boolean).join(', ') || ratio(n) })), String(c.scale), (v) => { c.scale = Number(v); tellExact(); }, { title: say('scale.tip'), 'data-plan-parts-scale': '' }) : null,
+          scaleText ? h('p', { class: 'dm-help dm-small', 'data-plan-parts-scale-text': '', text: say(scaleText, { n: scaleName(s.scale.own || o.item.scale) }) }) : null, exact,
+          // A picture's letters are no texts until they are read: the reading asks before it fetches anything.
+          s.source ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: say('texts'), icon: 'scan-line', size: 'sm', title: say('texts.tip'), 'data-plan-parts-texts': '', onClick: () => done('texts') }), s.read >= 0 ? h('span', { class: 'dm-help dm-small', role: 'status', text: say('texts.n', { n: count(s.read) }) }) : null) : null);
+        if (scaleRow) tellExact();
+        // Several drawings beside each other in the file: the one to read.
+        const drawings = s.summary.drawings || []; const where = h('p', { class: 'dm-help dm-small', role: 'status', 'data-plan-parts-drawing-text': '' });
+        const which = /** @type {any} */ (basic.select(say('drawing'), [{ value: '', label: say('drawing.all') }].concat(drawings.map((x, i) => ({ value: String(i), label: x.name || say('drawing.n', { n: i + 1 }) }))), '',
+          (v) => { c.drawing = v === '' ? -1 : Number(v); c.typed = Object.assign({}, c.typed, { drawing: c.storey }); tellWhich(); }, { title: say('drawing.tip'), 'data-plan-parts-drawing': '' }));
+        const tellWhich = () => {
+          const d = drawings[c.drawing]; const side = (k) => metres((d.box[k + 2] - d.box[k]) * tr().factor);
+          which.value = d ? String(c.drawing) : '';
+          where.textContent = !d ? say('drawing.all.help') : !d.offset ? say('drawing.stays', { x: side(0), y: side(1) }) : lying() !== c.drawing ? say('drawing.moves') : say('drawing.lies');
+        };
+        if (drawings.length) tellWhich();
+        const body = h('div', { class: 'dm-stack', 'data-plan-parts-dialog': '' },
+          h('p', { class: 'dm-help dm-small', text: say(s.from === 'pdf' ? 'help.pdf' : s.from === 'scan' ? 'help.scan' : 'help') }),
+          scaleRow,
+          drawings.length ? h('div', { class: 'dm-stack-sm' }, which, where) : null,
+          s.summary.cut ? h('p', { class: 'dm-error dm-small', text: say('cut') }) : null,
+          h('div', { class: 'dm-row-wrap dm-parts-measures' },
+            basic.select(say('from'), ['layers', 'lines'].map((v) => ({ value: v, label: say('from.' + v) })), c.from, (v) => { c.from = v; drawSource(); drawMeasures(); }, { title: say('from.tip'), 'data-plan-parts-from': '' }),
+            basic.select(say('storey'), o.host.storeys().map((k) => ({ value: k, label: k })), c.storey, (v) => { c.storey = v; if (!c.typed.drawing) { c.drawing = apart.forStorey(drawings, v); if (drawings.length) tellWhich(); } if (!c.typed.wallHeight) c.measures.wallHeight = storeyHeight(v); drawMeasures(); }, { title: say('storey.tip'), 'data-plan-parts-storey': '' })),
+          source, none, measures, mark,
+          collapsible.create({ heading: say('more'), closed: true, attrs: { 'data-plan-parts-more': '' } }, h('p', { class: 'dm-help dm-xs', text: say('more.help') }),
+            h('div', { class: 'dm-row-wrap dm-parts-measures' }, field('thin', c.thin, (v) => { c.thin = v; }), field('thick', c.thick, (v) => { c.thick = v; }), field('gap', c.gap, (v) => { c.gap = v; }))));
+        const ok = await overlays.dialog.open({ title: say('title', { name: o.name }), size: 'lg', body: (finish) => { done = finish; return body; }, actions: [{ label: t('common.cancel'), value: false }, { label: say('go'), variant: 'primary', value: true, primary: true }] });
+        if (!alive) return;
+        if (ok === 'texts') { s.choice = c; await readTexts(); if (alive) await choose(); return; }
+        if (!ok) { if (s.finds) startToggling(); else if (s.step === 'point') startPointing(); else close(); return; }
+        s.choice = c; remember();
+        const laid = lay(c.drawing); const scaled = c.scale !== o.item.scale; o.item.scale = c.scale;
+        if ((laid || scaled) && o.placed) o.placed();
+        if (!rolesOf(c).size) { toast(say('none'), 'warn'); close(); return; }
+        if (c.from === 'lines') { s.step = 'point'; s.finds = null; startPointing(); draw(); render(); return; }
+        await find();
+      }
+
+      /** A scan's texts, read by the app's text reading after its own questions (the language, and the component's consent), among the drawing's. */
+      async function readTexts() {
+        const ocr = D.require('engines/ocr');
+        const got = await D.require('ui/kinds/ocr-dialog').open({ ui: { dialog: overlays.dialog, button: basic.button, toast: ctx.ui.toast } }, { title: say('texts'), lead: say('texts.lead'), progress: () => t('ocr.running'),
+          run: (how) => underlayDrawing.texts(o.item, (picture) => ocr.read(picture, { language: how.language, words: true, sparse: true }), reading.signal) });
+        if (!got || !alive) return;
+        textsRead.set(memo, got); takeTexts(got);
+        if (got.scale.said.length) s.choice.scale = proposedScale();
+        const session = await parts.open(s.source, tr().factor / o.item.scale * s.choice.scale);
+        if (!alive) { session.close(); return; }
+        s.session.close(); s.session = session; s.summary = session.summary;
+        for (const x of s.summary.layers) if (!(x.name in s.choice.layers) || (x.guess === 'label' && !s.choice.layers[x.name])) s.choice.layers[x.name] = x.guess || '';
+      }
+      /** The texts read put among the drawing's lines, in place of the strokes they are made of. @param {{items: any[], scale: any}} got */
+      function takeTexts(got) {
+        s.lines = s.lines || s.source.items; const items = D.require('data/scan-lines').withoutLetters(s.lines, got.items); let id = s.lines.reduce((m, x) => Math.max(m, x.id), 0);
+        for (const x of got.items) items.push(Object.assign({}, x, { id: ++id }));
+        s.source.items = items; s.read = got.items.length;
+        if (got.scale.said.length) s.scale = got.scale;
+      }
+
+      // ---- lines pointed at
+      const reach = () => REACH * (view.map.getView().getResolution() || 1);
+      function use(tool) { if (!pointer) before = view.tool(); pointer = tool; view.setTool(tool); }
+      function stopPointing() { if (pointer && view.tool() === pointer) view.setTool(before); pointer = null; before = null; }
+      const onEscape = (fn) => (ev) => { if (ev.key === 'Escape') { if (ev.preventDefault) ev.preventDefault(); fn(); } };
+      function startPointing() {
+        s.box = null;
+        use({ click: (x, y) => { point(view.map.getCoordinateFromPixel([x, y])).catch(fail); }, key: onEscape(() => { if (s.box) { s.box = null; draw(); render(); } else close(); }) });
+      }
+      /** A click on a line takes it or lets it go; one beside every line starts a box, and the next ends it. @param {number[]} q */
+      async function point(q) {
+        const { from, to, factor } = tr();
+        if (s.box) {
+          const a = s.box; s.box = null;
+          const [x0, x1, y0, y1] = [Math.min(a[0], q[0]), Math.max(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[1], q[1])];
+          // The box is the plan's, and the drawing may lie turned under it: a box around it there, then what is truly in this one.
+          const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(from); const xs = c.map((p) => p[0]); const ys = c.map((p) => p[1]);
+          const got = await s.session.pick({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+          for (const x of got) if (x.lines.every((l) => l.map(to).every((p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1))) s.picked.set(x.id, x.lines);
+        } else {
+          const got = await s.session.pick({ at: from(q), reach: reach() / factor });
+          if (!got.length) s.box = q.slice(0, 2);
+          for (const x of got) if (s.picked.has(x.id)) s.picked.delete(x.id); else s.picked.set(x.id, x.lines);
+        }
+        if (alive) { draw(); render(); }
+      }
+
+      // ---- the finds
+      const sizesOf = () => (s.finds ? parts.sizesOf(s.finds) : { walls: [], fills: [] });
+      // A type the change set makes has a ref of its own there, which other steps handed over at once cannot name.
+      const typesOf = (kind) => o.host.types().filter((x) => x.kind === kind && x.ref && !/^new-/.test(String(x.ref)));
+      const typeName = (x) => say('type.name.' + x.kind, { w: String(Math.round(x.width * 1000)), h: String(Math.round((x.height || s.choice.measures[x.kind + 'Height']) * 1000)) }) + (x.operation ? ', ' + say('op.' + x.operation) : '');
+      /** The type of each size: the one chosen before, the model's own that fits, and for a door or a window without one a new. */
+      function chosenTypes() {
+        const out = {}; const sizes = sizesOf();
+        for (const x of sizes.walls.concat(sizes.fills)) {
+          const list = typesOf(x.kind); const kept = s.choice.types[x.key];
+          if (kept === '' || kept === 'new' || list.some((y) => y.ref === kept)) { out[x.key] = kept; continue; }
+          const named = x.kind === 'wall' ? null : list.find((y) => y.name === typeName(x));
+          out[x.key] = named ? named.ref : parts.typeFor(x, list) || (x.kind === 'wall' ? '' : 'new');
+        }
+        return out;
+      }
+      /** An opening in a wall the change set has drafted waits until the wall is approved. */
+      const drafted = (x) => !!x.wall && typeof x.wall.model === 'string';
+      const free = (x) => !x.exists && !drafted(x);
+      const listOf = (g) => (g.id === 'axis' ? (s.finds.grid ? s.finds.grid.axes : []) : s.finds[g.from].filter((x) => x.kind === g.id));
+      const allOf = () => (s.finds ? GROUPS.flatMap(listOf) : []);
+      const isKept = (x) => free(x) && !s.off.has(x.id) && (!x.wall || !x.wall.find || !s.off.has(x.wall.find)) && (!x.slab || !s.off.has(x.slab));
+      async function find() {
+        const my = ++seq; const c = s.choice; const it = o.item;
+        s.step = 'find'; s.finds = null; draw(); render();
+        try {
+          await o.host.load();
+          const p = planes(c.storey);
+          const finds = await s.session.recognise({ place: { origin: it.origin, factor: tr().factor, angle: (Number(it.rotation) || 0) * Math.PI / 180, swapped: !!it.swapped }, layers: c.layers, blocks: c.blocks, area: c.from !== 'lines' && s.summary.drawings[c.drawing] ? apart.areaOf(s.summary.drawings[c.drawing], tr().factor) : null,
+            picked: c.from === 'lines' ? { ids: Array.from(s.picked.keys()), role: c.role } : null, tolerances: { minThickness: c.thin, maxThickness: Math.max(c.thick, c.thin), outlineGap: c.gap }, existing: existingOf(p.plan, o.host.ops(), c.storey, p.back) });
+          if (!alive || my !== seq) return;
+          s.finds = finds; s.step = 'finds'; s.all.clear(); s.open.clear();
+          s.off = new Set(allOf().filter((x) => x.off).map((x) => x.id));
+          startToggling(); draw(); render(); lookAt();
+        } catch (err) { if (my === seq) fail(err); }
+      }
+      /** The plan goes to where all the finds are seen, when some lie outside it: an underlay beside the house has its own there (G556). */
+      function lookAt() {
+        const ext = layer && layer.getSource().getExtent(); const map = view.map; const now = map.getView(); const size = map.getSize();
+        if (!ext || ol.extent.isEmpty(ext) || !size || ol.extent.containsExtent(now.calculateExtent(size), ext)) return;
+        now.fit(ol.extent.buffer(ext, 1), { size, padding: [24, 24, 24, 24] });
+      }
+      /** While the finds show, a click on one in the plan leaves it out or takes it back. */
+      function startToggling() {
+        use({ click: (x, y) => { const f = findAt(view.map.getCoordinateFromPixel([x, y])); if (f) toggle(f.id); }, key: onEscape(close) });
+      }
+      function findAt(q) {
+        const r = reach(); let best = null;
+        for (const ft of layer ? layer.getSource().getFeaturesInExtent([q[0] - r, q[1] - r, q[0] + r, q[1] + r]) : []) {
+          const x = ft.get('dmFind'); if (!x) continue;
+          const g = ft.getGeometry(); const near = g.getClosestPoint(q);
+          if (!g.intersectsCoordinate(q) && Math.hypot(near[0] - q[0], near[1] - q[1]) > r) continue;
+          if (!best || RANK[x.kind] < RANK[best.kind]) best = x;
+        }
+        return best;
+      }
+      /** Leaves a find out or takes it back. @param {string} id @param {boolean} [on] */
+      function toggle(id, on) {
+        const x = allOf().find((y) => y.id === id); if (!x || !free(x)) return;
+        if (on === undefined ? s.off.has(id) : on) s.off.delete(id); else s.off.add(id);
+        draw(); render();
+      }
+      const reasons = (x) => (x.exists ? ['exists'] : drafted(x) ? ['drafted'] : x.why).map((w) => say('why.' + w));
+      function labelOf(x) {
+        const op = x.operation ? ', ' + say('op.' + x.operation) : '';
+        switch (x.kind) {
+          case 'wall': return say(x.through ? 'find.wall.bent' : 'find.wall', { t: mm(x.t), l: metres(x.length) });
+          case 'column': return say('find.column.' + x.profile, { x: mm(x.x || 0), y: mm(x.y || 0), d: mm(2 * (x.radius || 0)) });
+          case 'axis': return say('find.axis', { tag: x.tag });
+          case 'space': return `${[x.number, x.name].filter(Boolean).join(' ') || t('model.edit.space.name.default')}, ${metres(x.area)} m²`;
+          case 'slab': case 'hole': return `${say('find.' + x.kind)}, ${metres(parts.areaOf(x.ring))} m²`;
+          default: return say('find.' + x.kind, { w: mm(x.width) }) + op;
+        }
+      }
+      /** The approval that says that nobody has verified the parts yet: found and changed in Godkännanden once somebody has. */
+      const markOf = () => { const d = new Date(); const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); return { name: say('mark.name', { name: o.name }), status: say('mark.status'), description: say('mark.why.' + s.from, { name: o.name, scale: ratio(o.item.scale) }), date: day }; };
+      /** The finds kept as steps, as many as the change set has room for. */
+      function stepsNow() {
+        const c = s.choice; const p = planes(c.storey);
+        return parts.steps(s.finds, Object.assign({ keep: isKept, storey: c.storey, map: p.map, turn: p.turn, room: Math.max(0, MAX_STEPS - o.host.ops().length), types: chosenTypes(), newTypes: o.host.types(),
+          existingWalls: existingOf(p.plan, o.host.ops(), c.storey, p.back).walls.map((w) => w.pts), gridName: say('grid.name'), spaceName: t('model.edit.space.name.default'), typeName, spaceHeight: null, mark: c.mark ? markOf() : null }, c.measures));
+      }
+      /** Puts the finds kept in the change set: whole or not at all; what had no room is looked for again. */
+      function add() {
+        const got = stepsNow();
+        if (!got.steps.length) return null;
+        const out = o.host.add(got.steps);
+        if (out.refused) { toast(say('refused', { error: out.refused.error }), 'error'); return out; }
+        toast(say('added', { n: count(out.added) }), 'ok');
+        if (got.rest || got.leftOut.open) find(); else close();
+        return out;
+      }
+
+      // ---- drawn over the plan
+      let tk = /** @type {any} */ (null); let tkOf = ''; const styles = new Map();
+      const stateOf = (x) => (!free(x) ? 'exists' : !isKept(x) ? 'off' : x.sure ? 'sure' : 'unsure');
+      function styleOf(ft, resolution) {
+        // The colours of the theme shown: another chosen meanwhile draws the parts anew.
+        const shown = D.require('ui/theme').effective(); if (shown !== tkOf) { tkOf = shown; tk = null; styles.clear(); }
+        const x = ft.get('dmFind'); const state = x ? stateOf(x) : 'picked'; const opening = !!x && RANK[x.kind] === 0; const outline = !!x && (x.kind === 'slab' || x.kind === 'hole');
+        const near = x && resolution < LABELLED && state !== 'off' && state !== 'exists';
+        const tag = near ? (x.kind === 'axis' ? x.tag : x.kind === 'space' ? [x.number, x.name].filter(Boolean).join(' ') : '') : '';
+        const label = tag + (near && state === 'unsure' ? (tag ? ' ?' : '?') : '');
+        const key = [state, opening, outline, x && x.kind === 'space', label].join('|');
+        if (styles.has(key)) return styles.get(key);
+        if (!tk) tk = theme.tokens();
+        const quiet = state === 'off' || state === 'exists'; const color = state === 'unsure' ? tk.warn : quiet ? tk.faint : tk.accent;
+        const made = new ol.style.Style({ zIndex: x ? 10 - RANK[x.kind] : 1,
+          stroke: new ol.style.Stroke({ color, width: quiet ? 1 : 2, lineDash: state === 'unsure' ? [6, 4] : state === 'off' ? [2, 4] : undefined }),
+          fill: new ol.style.Fill({ color: opening && !quiet ? tk.background : olMod.rgba(color, state === 'off' ? 0 : outline ? 0.06 : 0.25) }),
+          image: new ol.style.Circle({ radius: 4, stroke: new ol.style.Stroke({ color, width: 2 }), fill: new ol.style.Fill({ color: quiet ? tk.background : color }) }),
+          text: label ? new ol.style.Text({ text: label, font: `600 12px ${tk.font}`, overflow: true, offsetY: x.kind === 'space' ? -12 : 0, fill: new ol.style.Fill({ color: state === 'unsure' ? tk.warn : tk.text }), stroke: new ol.style.Stroke({ color: tk.background, width: 3 }) }) : undefined });
+        styles.set(key, made);
+        return made;
+      }
+      /** The band of a wall or an opening: its axis with its thickness. */
+      function band(a, b, w) {
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; const n = [-(b[1] - a[1]) / l * w / 2, (b[0] - a[0]) / l * w / 2];
+        const p = (q, k) => [q[0] + k * n[0], q[1] + k * n[1]];
+        return new ol.geom.Polygon([[p(a, 1), p(b, 1), p(b, -1), p(a, -1), p(a, 1)]]);
+      }
+      /** The band of a curved wall: along the points of its line, across each by the bisector there. */
+      function bow(pts, w) {
+        const side = (k) => pts.map((p, i) => { const [a, b] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - k * (b[1] - a[1]) / l * w / 2, p[1] + k * (b[0] - a[0]) / l * w / 2]; });
+        const ring = side(1).concat(side(-1).reverse()); return new ol.geom.Polygon([ring.concat([ring[0]])]);
+      }
+      const shapeOf = (x) => (x.kind === 'wall' ? (x.through ? bow(parts.axisOf(x), x.t) : band(x.start, x.end, x.t)) : x.through ? bow(parts.axisOf({ start: x.pts[0], through: x.through, end: x.pts[1] }), x.t) : x.pts ? band(x.pts[0], x.pts[1], x.t) : x.kind === 'axis' ? new ol.geom.LineString([x.start, x.end])
+        : x.kind === 'space' ? new ol.geom.Point(x.at) : new ol.geom.Polygon([x.ring.concat([x.ring[0]])]));
+      /** The plan's own layer of this panel: the lines pointed at, or the finds. */
+      function draw() {
+        if (!layer) return;
+        const out = [];
+        if (s.step === 'point') {
+          const { to } = tr();
+          for (const lines of s.picked.values()) for (const l of lines) out.push(new ol.Feature(l.length > 1 ? new ol.geom.LineString(l.map(to)) : new ol.geom.Point(to(l[0]))));
+          if (s.box) out.push(new ol.Feature(new ol.geom.Point(s.box)));
+        } else for (const x of allOf()) { const ft = new ol.Feature(shapeOf(x)); ft.set('dmFind', x, true); out.push(ft); }
+        layer.getSource().clear(true); layer.getSource().addFeatures(out);
+      }
+      /** The plan moves to a find. */
+      function goTo(x) { const v = view.map.getView(); v.setCenter(ol.extent.getCenter(shapeOf(x).getExtent())); if ((v.getResolution() || 0) > 0.02) v.setResolution(0.015); }
+
+      // ---- the panel under the underlay
+      const order = (x) => (!free(x) ? 2 : x.sure ? 1 : 0);
+      function row(x) {
+        const sw = /** @type {any} */ (h('dm-switch', { label: labelOf(x), disabled: free(x) ? null : '', 'data-plan-parts-find': x.id }));
+        sw.checked = isKept(x);
+        sw.addEventListener('change', () => toggle(x.id, !!sw.checked));
+        const why = reasons(x);
+        return h('li', { class: 'dm-parts-row' }, h('div', { class: 'dm-parts-what' }, sw, why.length ? h('span', { class: free(x) ? 'dm-xs dm-parts-why' : 'dm-help dm-xs', text: why.join(' ') }) : null),
+          basic.button({ label: say('show', { name: labelOf(x) }), icon: 'map-pin', 'icon-only': true, size: 'sm', variant: 'ghost', title: say('show.tip'), onClick: () => goTo(x) }));
+      }
+      function group(g, types, sizes) {
+        const list = listOf(g).sort((a, b) => order(a) - order(b)); if (!list.length) return null;
+        const open = list.filter(free); const on = open.filter(isKept).length; const unsure = open.filter((x) => !x.sure).length;
+        const all = /** @type {any} */ (h('dm-switch', { label: say('take'), title: say('take.tip'), disabled: open.length ? null : '', 'data-plan-parts-group': g.id }));
+        all.checked = on > 0;
+        all.addEventListener('change', () => { for (const x of open) if (all.checked) s.off.delete(x.id); else s.off.add(x.id); draw(); render(); });
+        const own = sizes.walls.concat(sizes.fills).filter((x) => x.kind === g.id);
+        const shown = s.all.has(g.id) ? list : list.slice(0, LISTED);
+        const section = collapsible.create({ heading: say('group.' + g.id), closed: !s.open.has(g.id), count: say('group.n', { on: count(on), n: count(list.length) }), tip: say('group.tip'), attrs: { 'data-plan-parts-kind': g.id },
+          actions: [unsure ? h('dm-badge', { kind: 'warn', text: say('unsure', { n: count(unsure) }) }) : null, all] },
+        own.length ? h('div', { class: 'dm-row-wrap dm-parts-measures' }, own.map((x) => basic.select(say('type.for', { size: mm(x.width) + (x.operation ? ' mm, ' + say('op.' + x.operation) : ' mm') }),
+          [{ value: '', label: say(x.kind === 'wall' ? 'type.none.wall' : 'type.none') }].concat(x.kind === 'wall' ? [] : [{ value: 'new', label: say('type.new', { name: typeName(x) }) }], typesOf(x.kind).map((y) => ({ value: String(y.ref), label: y.name || say('type.unnamed') }))),
+          types[x.key], (v) => { s.choice.types[x.key] = v; remember(); render(); }, { title: say('type.tip'), 'data-plan-parts-type': x.key }))) : null,
+        h('ul', { class: 'dm-list dm-parts-finds' }, shown.map(row)),
+        list.length > shown.length ? basic.button({ label: say('all', { n: count(list.length) }), size: 'sm', variant: 'ghost', title: say('all.tip'), 'data-plan-parts-all': g.id, onClick: () => { s.all.add(g.id); render(); } }) : null);
+        section.addEventListener('dm-toggle', (e) => { if (/** @type {any} */ (e).detail.open) s.open.add(g.id); else s.open.delete(g.id); });
+        return section;
+      }
+      const btn = (key, onClick, attrs = {}) => basic.button(Object.assign({ label: say(key), size: 'sm', variant: 'ghost', title: say(key + '.tip'), 'data-plan-parts-do': key, onClick }, attrs));
+      const changeBtn = () => btn('change', () => { choose().catch(fail); });
+      const closeBtn = () => btn('close', () => close());
+      const warn = (key, n, attr) => h('p', { class: 'dm-small dm-parts-why', [attr]: String(n), text: say(key, { n: count(n), max: count(MAX_STEPS) }) });
+      function render() {
+        if (!alive) return;
+        if (s.step === 'read' || s.step === 'find') { replace(el, h('dm-progress', { indeterminate: true, label: say(s.step === 'read' ? 'reading' : 'finding') })); return; }
+        if (s.step === 'choose') { replace(el); return; }
+        if (s.step === 'error') { replace(el, h('p', { class: 'dm-error dm-small', role: 'alert', text: say('failed', { error: s.error }) }), h('div', { class: 'dm-row-wrap' }, s.summary ? changeBtn() : null, closeBtn())); return; }
+        if (s.step === 'point') {
+          replace(el, h('p', { class: 'dm-small', text: say(s.box ? 'point.box' : 'point.help') }), h('p', { class: 'dm-small', role: 'status', 'data-plan-parts-picked': String(s.picked.size), text: say('point.n', { n: count(s.picked.size), role: say('role.' + s.choice.role) }) }),
+            h('div', { class: 'dm-row-wrap' }, btn('go', () => { find().catch(fail); }, { variant: 'primary', disabled: s.picked.size ? null : '' }), s.picked.size ? btn('clear', () => { s.picked.clear(); draw(); render(); }) : null, changeBtn(), closeBtn()));
+          return;
+        }
+        const list = allOf(); const open = list.filter(free); const on = open.filter(isKept).length; const unsure = open.filter((x) => !x.sure).length; const had = list.length - open.length;
+        const left = Object.entries(s.finds.left).filter(([, n]) => n > 0); const got = on ? stepsNow() : null; const n = got ? got.steps.length : 0;
+        const types = chosenTypes(); const sizes = sizesOf();
+        replace(el,
+          h('p', { class: 'dm-small', role: 'status', 'data-plan-parts-sum': String(list.length), text: list.length ? [say('sum', { n: count(list.length), on: count(on) }), unsure ? say('sum.unsure', { n: count(unsure) }) : '', had ? say('sum.exists', { n: count(had) }) : ''].filter(Boolean).join(' ') : say('sum.none') }),
+          left.length ? h('p', { class: 'dm-help dm-xs', 'data-plan-parts-left': '', text: say('left', { list: left.map(([k, m]) => say('left.' + k, { n: count(m) })).join(', ') }) }) : null,
+          got && got.rest ? warn('rest', got.rest, 'data-plan-parts-rest') : null,
+          got && got.leftOut.open ? warn('unwalled', got.leftOut.open, 'data-plan-parts-unwalled') : null,
+          h('div', { class: 'dm-row-wrap' }, btn('add', () => { try { add(); } catch (err) { fail(err); } }, { variant: 'primary', icon: 'check', disabled: n ? null : '' }), n ? h('span', { class: 'dm-help dm-xs', text: say('steps', { n: count(n) }) }) : null, changeBtn(), closeBtn()),
+          list.length ? h('p', { class: 'dm-help dm-xs', text: say('hint') }) : null,
+          GROUPS.map((g) => group(g, types, sizes)));
+      }
+
+      function destroy() {
+        if (!alive) return;
+        alive = false; reading.abort(); stopPointing();
+        if (layer) view.map.removeLayer(layer);
+        if (s.session) s.session.close();
+      }
+      function close() { if (alive) { destroy(); o.done(); } }
+      /** The underlay was placed anew: the finds are looked for again. */
+      function moved() { if (s.step === 'finds' || s.step === 'find') find().catch(fail); else draw(); }
+
+      render();
+      const ready = (async () => {
+        try {
+          const got = await underlayDrawing.read(o.item, { signal: reading.signal });
+          ol = await olMod.ensure();
+          if (!alive) return;
+          s.from = got.from; s.scale = got.scale; s.grain = Number(got.source.grain) || 0; s.source = got.from === 'scan' ? got.source : null;
+          const had = s.source && textsRead.get(memo); if (had) takeTexts(had);
+          const session = await parts.open(got.source, tr().factor / o.item.scale * proposedScale());
+          if (!alive) { session.close(); return; }
+          layer = new ol.layer.Vector({ source: new ol.source.Vector(), zIndex: 3, style: styleOf });
+          view.map.addLayer(layer);
+          s.session = session; s.summary = session.summary; s.choice = startChoice(); s.step = 'choose'; render();
+        } catch (err) { fail(err); }
+      })();
+      ready.then(() => { if (alive && s.step === 'choose') choose().catch(fail); });
+      return { el, state: s, ready, choose, find, toggle, add, moved, point, startPointing, allOf, stepsNow, layer: () => layer, close, destroy };
+    }
+    return { create, existingOf, MEASURES, forget: () => { remembered.clear(); textsRead.clear(); } };
+  });
+})();

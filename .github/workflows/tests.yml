@@ -1,0 +1,687 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+# The test suite in parallel parts. A branch prov/<name> runs the suite at 1400 wide in Edge, so that several branches run
+# beside each other (20 jobs at once is the limit); prov/samlad, the merged work before it goes to main, runs every part, as
+# the gate does. main itself is not run: only a commit that prov/samlad has passed goes there. A commit message with [perf] adds
+# the measurements of the table (tests/perf-table.js) in Edge; one with [files=a,b] runs only those test files in Edge (with Python too when it also has [python]), to look for a
+# fault, where lazy is tests/lazy.html, which also runs there when it or its tests are not as on main; one with [768] too runs them also at 768 x 1024, and with [firefox] too also in Firefox; one with [touch] adds the journey with a finger at 768 x 1024 and 600 x 1024 (tests/journey-touch.test.js, tests/journey-mobile.test.js), as prov/samlad does; one with [perf=<full hash>] times the table at that commit and now; one with [perf-model] times the heavy steps of a large model (tests/perf-model.js); one with [perf-services] the installation drawings with two real models and a large one (tests/perf-services.js); one with [start=<full hash>] times the start and the first groups in turn at that commit and now (P-440). One with [webkit]
+# runs the suite in Safari on a Mac instead (tools/safari_tests.py; with [files=a,b] only those files); with [firefox], [768], [touch] or
+# [python] too, the parts these ask for run beside it, and the job "plan" says what was dropped (tools/plan_run.py). So does a run started by
+# hand with its box ticked. It is no part of an ordinary run but of every release (P-588): prov/samlad has it too while the app's version
+# has no tag yet, and a pushed tag v* starts the parts of it that its commit has not passed (tools/check_webkit.py). There it informs and stops nothing.
+# A tag's run does nothing again that is green for the same commit: "checks" is there all the same, and green, for the server's release
+# asks for it. It is done before Safari begins, so a run stopped then keeps it, and a later push does not stop a tag's run (P-1427). One with [bilder] takes pictures of the app's views instead
+# (tests/scenes.js, tools/take_pictures.py), and [bilder=a,b] only of the scenes whose names begin so; the pictures and what was measured
+# in them are the run's artifacts for three days. Not on prov/samlad. One with [pdfa] also has the PDF files of the tests judged by
+# veraPDF (GPL-3.0-or-later or MPL-2.0-or-later), which is only a tool there: nothing of it is in the repository or the app. One with
+# [databaser] also tries the database bridges and the app's readers against real databases in containers on Linux
+# (tools/check_databases.py), with passwords made in the run; one with [dataregium] tries the app against the released OpenCDE server in
+# containers the same way (tools/check_dataregium.py), in tier 2 with PostgreSQL alone and with people and passwords made in the run; one with
+# [dataregium-graph] tries what belongs to tier 3 against a server with Neo4j too, and both words both. [dataregium-large] has models of 300 and 500 MB
+# changed and checked by that server, and says what it took (P-2108). One with [startfil] installs that server with its own start file on
+# a Windows and a Linux machine and tries Anslut there in their browsers (tools/check_startfile.py). One with [program] has the app's files opened in other programs on Linux
+# (tools/check_programs.py): FreeCAD, LibreCAD (GPL-2.0), GDAL (MIT), Blender with Bonsai (GPL-3.0) and the formats' own validators, which too are
+# only run there, and so does a pushed tag v*, with walls whose volumes are known, edits in Bonsai and an answered BCF file (P-1458); at a tag
+# it informs and stops nothing. The programs' archives are kept in GitHub's cache, which the job "kept" fills on main every fifth day.
+# One with [icdd] has the app's linked container opened by the reader of IIB.ICDD (MIT; tools/check_icdd.py), built there from its pinned source;
+# nothing of it or of ISO's ontologies is kept.
+# One with [ocr] reads real letters with the text reader (tests/ocr.test.js with ?ocr=1), which is fetched from its
+# pinned addresses, and with [firefox] too also in Firefox. One with [perf-large] reads facility models of 290 and 740 MB, one machine
+# for each size, and [perf-large=change-300,mb-400] only these (tests/perf-large.js); [perf-large=linked=150] only that size, and with +trace what holds the page.
+# One with [zip] makes the release's ZIP of the commit (tools/release_zip.py), unpacks it and runs the whole suite out of it from file:// in both
+# browsers; the archive is the run's artifact and its SHA-256 is in the log (P-2340). No secrets are used, and no course files.
+name: Tests
+on:
+  push:
+    branches: ['prov/**']
+    tags: ['v*']
+  # Every fifth day: a cache that nobody has used for a week is thrown away, and one made on main is the only one every branch can read.
+  schedule:
+    - cron: '23 3 */5 * *'
+  workflow_dispatch:
+    inputs:
+      programs:
+        description: Only fetch the archives of the other programs into the cache
+        type: boolean
+        default: false
+      webkit:
+        description: Only the suite in Safari on a Mac
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+defaults:
+  run:
+    shell: powershell
+jobs:
+  checks:
+    if: github.event_name != 'schedule' && !inputs.programs
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: passed
+        name: Whether a tag's commit has passed this already
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/check_webkit.py --green checks | tr -d '\r' | tee -a "$GITHUB_OUTPUT"
+      - name: Licence lines, icons and script groups
+        if: steps.passed.outputs.green != 'true'
+        run: |
+          python -I tools/check_controls.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_spdx.py .
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_icons.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_texts.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_twins.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_names.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_core_notes.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_tips.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_signin.py
+          if ($LASTEXITCODE) { exit 1 }
+          # A report to read, never a failure: counts whose plural has no singular form.
+          python -I tools/check_counts.py
+          python -I tools/check_groups.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/ifc_names.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/shared_glossary.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/model_ops.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/take_pictures.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/plan_run.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/release_zip.py --check
+          exit $LASTEXITCODE
+      # The checkout has one commit, so the files are read as they are, not the lines a push adds; the list of names is not here.
+      - name: Secrets, identity, mail addresses, conflict markers, syntax and written files
+        if: steps.passed.outputs.green != 'true'
+        run: |
+          python -I tools/check_push.py --tree
+          exit $LASTEXITCODE
+  plan:
+    if: github.event_name != 'schedule' && !inputs.programs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+      webkit: ${{ steps.parts.outputs.webkit }}
+      release: ${{ steps.release.outputs.due }}
+      pictures: ${{ steps.parts.outputs.pictures }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: release
+        name: Whether this run tries a release in Safari
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/check_webkit.py --due | tee -a "$GITHUB_OUTPUT"
+          exit "${PIPESTATUS[0]}"
+      - id: parts
+        shell: bash
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          WEBKIT: ${{ inputs.webkit }}
+          LEFT: ${{ steps.release.outputs.left }}
+        run: |
+          # tests/lazy.html is a page of its own: a run of chosen files has it too when it or its tests are not as on main (P-1868).
+          LAZY=unknown
+          if git fetch -q --depth 1 origin main; then LAZY=$(git diff --name-only FETCH_HEAD HEAD -- tests/lazy.html tests/lazy.test.js); fi
+          export LAZY
+          python3 -I tools/plan_run.py
+  suite:
+    needs: plan
+    if: needs.plan.outputs.parts != '[]'
+    name: ${{ matrix.part }} ${{ matrix.browser }} ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        env:
+          PART: ${{ matrix.part }}
+          BROWSER: ${{ matrix.browser }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if ($env:PART -eq 'perf-since') {
+            # The table's measurements three times each in turn on the same machine, the older commit and this one.
+            git fetch -q --depth 1 origin $env:SHARD
+            if ($LASTEXITCODE) { exit 1 }
+            git worktree add -q --detach ../before $env:SHARD
+            if ($LASTEXITCODE) { exit 1 }
+            $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }
+            foreach ($i in 1..3) {
+              foreach ($tree in $trees.Keys) {
+                $out = & "$($trees[$tree])/tools/run-tests.ps1" -Url 'tests/perf.html?part=table&rows=300000' -Browsers $env:BROWSER -TimeoutSec 900
+                if ($LASTEXITCODE) { $code = 1 }
+                $lines += @($out | Select-String -Pattern 'perf:|DATASPATIUM-TESTS' | ForEach-Object { "$tree $($_.Line.Trim())" })
+              }
+            }
+            $lines | Out-Host
+            (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+            exit $code
+          }
+          if ($env:PART -eq 'start') {
+            # Five of each in turn on the same machine, the older commit and this one, without the loading ahead on idle time.
+            git fetch -q --depth 1 origin $env:SHARD
+            if ($LASTEXITCODE) { exit 1 }
+            git worktree add -q --detach ../before $env:SHARD
+            if ($LASTEXITCODE) { exit 1 }
+            $code = 0; $lines = @(); $trees = [ordered]@{ before = (Resolve-Path ../before).Path; now = (Get-Location).Path }
+            foreach ($dir in $trees.Values) {
+              $app = [IO.File]::ReadAllText("$dir/src/app.js"); $off = $app.Replace('D.groups.prefetch(PREFETCH[shell.store.get().mode] || [])', 'D.groups.prefetch([])')
+              if ($off -eq $app) { Write-Host 'the loading ahead was not found'; exit 1 }
+              [IO.File]::WriteAllText("$dir/src/app.js", $off)
+            }
+            foreach ($i in 1..5) {
+              foreach ($group in 'cards', 'import', 'families', 'bearbeta') {
+                foreach ($tree in $trees.Keys) {
+                  $out = & "$($trees[$tree])/tools/run-tests.ps1" -Url "index.html?lang=sv&profil=start&profil-ensure=$group&profil-exit=1" -Browsers $env:BROWSER -TimeoutSec 120
+                  if ($LASTEXITCODE) { $code = 1; $out | Out-Host }
+                  $lines += @($out | Select-String -Pattern 'profil (start|ensure|error)' | ForEach-Object { "$tree $($_.Line.Trim())" })
+                }
+              }
+            }
+            $lines | Out-Host
+            (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+            exit $code
+          }
+          if ($env:PART -eq 'perf-large') {
+            # A machine and a page for each size, which the shard names (tests/perf-large.js): one that the browser gives up says where it was.
+            Start-Process python -ArgumentList '-I', 'tools/profiled_server.py', '8137' -WindowStyle Hidden
+            Start-Sleep 3
+            if ($env:SHARD -like 'linked*') { python -I tools/fetch_service_models.py; if ($LASTEXITCODE) { exit 1 } }
+            # What the browser's processes hold together, every other second: the most in each minute is written afterwards.
+            $watch = Start-Job { while ($true) { "{0:HH:mm} {1:N1}" -f (Get-Date).ToUniversalTime(), ((Get-Process msedge -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB); Start-Sleep 2 } }
+            $port = 0
+            if ($env:SHARD -like '*trace=1') { $port = 9333; Start-Process node -ArgumentList 'tools/trace_layout.mjs', '9333' -WindowStyle Hidden -RedirectStandardOutput "$env:RUNNER_TEMP\trace.txt" -RedirectStandardError "$env:RUNNER_TEMP\trace-err.txt" }
+            & tools/run-tests.ps1 -Url "http://127.0.0.1:8137/tests/perf.html?part=large&python=1&$env:SHARD" -Browsers $env:BROWSER -TimeoutSec 3300 -Width 1400 -Height 1000 -DebugPort $port | Out-Host
+            $code = $LASTEXITCODE; Stop-Job $watch
+            if ($port) { Get-Content -Encoding utf8 "$env:RUNNER_TEMP\trace.txt", "$env:RUNNER_TEMP\trace-err.txt" | Out-Host }
+            Receive-Job $watch | Group-Object { $_.Split(' ')[0] } | ForEach-Object { "perf: minne $($_.Name) UTC $(($_.Group | ForEach-Object { [double]$_.Split(' ')[1] } | Measure-Object -Maximum).Maximum) GB" } | Out-Host
+            exit $code
+          }
+          $page = 'tests/index.html'
+          $size = @{ Width = 1400; Height = 1000 }
+          $query = @()
+          if ($env:PART -like 'files*' -or $env:PART -like 'touch*') { $query += "files=$env:SHARD" } elseif ($env:SHARD) { $query += "shard=$env:SHARD" }
+          switch ($env:PART) {
+            { $_ -in '768', 'files-768' } { $size = @{ Width = 768; Height = 1024 } }
+            'touch' { $size = @{ Width = 768; Height = 1024; Touch = $true }; $query += 'touch=1', 'python=1' }
+            # Under 760 px, where the object panel is a sheet too.
+            'touch-600' { $size = @{ Width = 600; Height = 1024; Touch = $true }; $query += 'touch=1' }
+            'touch-wide' { $size = @{ Width = 1400; Height = 1000; Touch = $true } }
+            'lazy' { $page = 'tests/lazy.html' }
+            'perf' { $page = 'tests/perf.html'; $query += 'part=table' }
+            'perf-model' {
+              # Over localhost the browser names the scripts of a long task, which it does not from file://.
+              Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
+              Start-Sleep 3
+              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=model' }
+            # Jämför versioner with two real models, over localhost, with both IFC engines (tests/perf-compare.js).
+            'perf-compare' {
+              python -I tools/fetch_service_models.py
+              if ($LASTEXITCODE) { exit 1 }
+              Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
+              Start-Sleep 3
+              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=compare' }
+            'perf-services' {
+              python -I tools/fetch_service_models.py
+              if ($LASTEXITCODE) { exit 1 }
+              Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
+              Start-Sleep 3
+              $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=services', 'pictures=1', 'python=1' }
+            'ocr' { $query += 'files=ocr', 'ocr=1'
+            }
+            # As one who has downloaded the release: the archive of this commit, unpacked, and its own test page from file://.
+            'zip' {
+              $said = @(python -I tools/release_zip.py make "$env:RUNNER_TEMP\zip")
+              if ($LASTEXITCODE) { exit 1 }
+              $said | Out-Host
+              (@('```') + $said + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+              if ($env:SHARD -eq 'lazy') { $page = 'tests/lazy.html'; $query = @() }
+              $page = 'file:///' + $said[-1].Replace('\', '/') + '/' + $page
+            }
+            { $_ -in 'python', 'files-python' } { $query += 'python=1' }
+            'localhost' {
+              Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
+              Start-Sleep 3
+              $page = 'http://127.0.0.1:8137/tests/index.html'
+            }
+          }
+          if ($query.Count) { $page += '?' + ($query -join '&') }
+          & tools/run-tests.ps1 -Url $page -Browsers $env:BROWSER -TimeoutSec 3600 -SoftwareGl @size | Tee-Object -FilePath "$env:RUNNER_TEMP\result.txt"
+          $code = $LASTEXITCODE
+          $lines = @(Select-String -Path "$env:RUNNER_TEMP\result.txt" -Pattern 'DATASPATIUM-TESTS|perf:|FAIL \||TIMEOUT|=====' | ForEach-Object { $_.Line })
+          if ($env:PART -in 'perf-model', 'perf-compare', 'perf-services') {
+            # Again with a trace, which slows the page: what is laid out, how much and who asked for it (tools/trace_layout.mjs).
+            Start-Process node -ArgumentList 'tools/trace_layout.mjs', '9333' -WindowStyle Hidden -RedirectStandardOutput "$env:RUNNER_TEMP\trace.txt" -RedirectStandardError "$env:RUNNER_TEMP\trace-err.txt"
+            & tools/run-tests.ps1 -Url "$($page -replace '&(pictures|python)=1')&trace=1" -Browsers $env:BROWSER -TimeoutSec 1200 -DebugPort 9333 @size | Out-Host
+            Get-Content -Encoding utf8 "$env:RUNNER_TEMP\trace.txt", "$env:RUNNER_TEMP\trace-err.txt" | Out-Host
+          }
+          (@('```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.part == 'zip' && matrix.browser == 'edge' && matrix.shard == '1/3'
+        with:
+          name: release-zip
+          path: ${{ runner.temp }}/zip/*.zip
+          retention-days: 14
+          if-no-files-found: error
+  databases:
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[databaser]')
+    name: databases in containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The bridge's drivers as its own text says to install them, and the ODBC drivers that the PowerShell bridge goes through.
+      - name: Drivers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drivers"
+          "$RUNNER_TEMP/drivers/bin/pip" install --quiet --only-binary :all: pymysql==1.2.4 pg8000==1.31.8 pymongo==4.20.3 pyodbc==5.5.0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unixodbc odbcinst odbc-postgresql odbc-mariadb libsqliteodbc > /dev/null
+          odbcinst -q -d
+      # Chrome, not the machine's bare Chromium: Ubuntu 24.04 stops that one's sandbox. The page is the repository's own.
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+        run: |
+          code=0
+          "$RUNNER_TEMP/drivers/bin/python" -I tools/check_databases.py > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||PASS \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-600 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+  # SQL Server in the LocalDB that GitHub's Windows machines have already; the check says so and ends when it is not there.
+  sqlserver:
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[databaser]')
+    name: SQL Server on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        run: |
+          python -m venv "$env:RUNNER_TEMP\drivers"
+          & "$env:RUNNER_TEMP\drivers\Scripts\pip.exe" install --quiet --only-binary :all: pyodbc==5.5.0
+          & "$env:RUNNER_TEMP\drivers\Scripts\python.exe" -I tools/check_databases.py --sqlserver
+          exit $LASTEXITCODE
+  dataregium:
+    if: startsWith(github.ref, 'refs/heads/prov/') && (contains(github.event.head_commit.message, '[dataregium]') || contains(github.event.head_commit.message, '[dataregium-graph]'))
+    name: a real Dataregium in containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # httpx plays the person at the server's own pages, websocket-client the one at the sign-in's popup.
+      - name: Drivers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drivers"
+          "$RUNNER_TEMP/drivers/bin/pip" install --quiet --only-binary :all: httpx==0.28.1 websocket-client==1.8.0
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+          PLAIN: ${{ contains(github.event.head_commit.message, '[dataregium]') }}
+          GRAPH: ${{ contains(github.event.head_commit.message, '[dataregium-graph]') }}
+        run: |
+          code=0
+          # The name of the second server, which the app is to take for one on the net (P-2333).
+          echo '127.0.0.1 delad.test' | sudo tee -a /etc/hosts > /dev/null
+          {
+            [ "$PLAIN" != true ] || "$RUNNER_TEMP/drivers/bin/python" -I tools/check_dataregium.py || code=$?
+            [ "$GRAPH" != true ] || "$RUNNER_TEMP/drivers/bin/python" -I tools/check_dataregium.py --graph || code=$?
+          } > >(tee "$RUNNER_TEMP/result.txt")
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL)|DATASPATIUM-TESTS|FAIL \||OK \||PASS \||cdetasks|cdehomes|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+  # How large a model the server changes and checks (P-2108), a machine for each size.
+  dataregium-large:
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[dataregium-large]')
+    name: a model of ${{ matrix.mb }} MB on a real Dataregium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        mb: [300, 500]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Drivers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/drivers"
+          "$RUNNER_TEMP/drivers/bin/pip" install --quiet --only-binary :all: httpx==0.28.1 websocket-client==1.8.0
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+          MB: ${{ matrix.mb }}
+        run: |
+          code=0
+          "$RUNNER_TEMP/drivers/bin/python" -I tools/check_dataregium.py --large "$MB" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL)|FAIL \||cdetasks|=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+  startfile:
+    # Dataregium's own start file installs the server on the machine, as it does for a person, and the app connects to it (P-2303).
+    if: startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[startfil]')
+    name: the start file and Anslut on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        run: |
+          code=0
+          mkdir -p "$RUNNER_TEMP/startfile"
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The app's own address leads to this machine, so that the browsers treat the page as the one on the net.
+            printf '\r\n127.0.0.1 client.opencdeserver.org\r\n' >> /c/Windows/System32/drivers/etc/hosts
+            python -I tools/check_startfile.py --out "$RUNNER_TEMP/startfile" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          else
+            xvfb-run -a -s "-screen 0 1600x1200x24" python3 -I tools/check_startfile.py --out "$RUNNER_TEMP/startfile" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          fi
+          sleep 1
+          { echo '```'; cut -c1-900 "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: startfile-${{ matrix.os }}
+          path: ${{ runner.temp }}/startfile
+          retention-days: 3
+          if-no-files-found: warn
+  webkit:
+    # After "checks", which a run that is stopped while Safari is at it then has (P-1427); what they say does not matter here.
+    needs: [plan, checks]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.webkit != '[]' }}
+    name: webkit safari ${{ matrix.query }}
+    # Asked for by a commit or by hand, Safari's failures are the run's; for a release they are told (tools/check_webkit.py) and stop nothing.
+    continue-on-error: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        query: ${{ fromJSON(needs.plan.outputs.webkit) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run
+        id: suite
+        shell: bash
+        env:
+          QUERY: ${{ matrix.query }}
+        run: |
+          sudo safaridriver --enable
+          code=0
+          python3 -I tools/safari_tests.py "tests/index.html?$QUERY" --timeout 4200 > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          if grep -q 'THIS RUN USES THE SOFTWARE CANVAS' "$RUNNER_TEMP/result.txt"; then echo 'software=true' >> "$GITHUB_OUTPUT"; fi
+          { echo '```'; grep -E 'DATASPATIUM-TESTS|about:|machine:|canvas|crash report|NOT RUN|FAIL \||TIMEOUT|ERROR|=====' "$RUNNER_TEMP/result.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      # Its name is read by tools/check_webkit.py: such a run is no answer about the canvases of a real Safari (P-1673).
+      - name: only the software canvas
+        if: ${{ !cancelled() && steps.suite.outputs.software == 'true' }}
+        run: echo "This Mac's Safari gives no canvas on the graphics card, so the tests had them in memory."
+  pictures:
+    needs: plan
+    if: needs.plan.outputs.pictures != '[]'
+    name: pictures ${{ matrix.scenes }} ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.pictures) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the pictures
+        env:
+          SCENES: ${{ matrix.scenes }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python -I tools/take_pictures.py --out "$env:RUNNER_TEMP\pictures" "--scenes=$env:SCENES" "--shard=$env:SHARD" | Tee-Object -FilePath "$env:RUNNER_TEMP\pictures.txt"
+          $code = $LASTEXITCODE
+          (@('```') + @(Get-Content "$env:RUNNER_TEMP\pictures.txt") + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 3
+          if-no-files-found: warn
+  verapdf:
+    if: contains(github.event.head_commit.message, '[pdfa]') && github.ref_name != 'prov/samlad'
+    name: veraPDF of the app's PDF files
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the PDF files in Edge
+        run: |
+          & tools/run-tests.ps1 -Url 'tests/index.html?files=pdfa,docgen,viz,plan-sheet,op-view,model-sheets,drawing-sets,element-labels,schedule-files,control-plan,findings-report,notebooks,adapt7,plan-extra,sheet-cells,takeoff&pdfa=1' -Browsers edge -TimeoutSec 1500 -SoftwareGl
+          # A failing test is the suite's matter; the files that were made are judged all the same.
+          @'
+          import base64, glob, os, re, sys
+          files = {}
+          for log in glob.glob(os.path.join(os.environ['TEMP'], 'dm-tests-*', '*', 'edge', 'edge.log')):
+              for no, part, parts, data in re.findall(r'DATASPATIUM-PDF: (\d+) (\d+)/(\d+) ([A-Za-z0-9+/=]+)', open(log, encoding='utf-8', errors='replace').read()):
+                  files.setdefault(int(no), (int(parts), {}))[1][int(part)] = data
+          os.makedirs('pdfs'); os.makedirs('pdfs-ua')
+          for no, (parts, got) in sorted(files.items()):
+              if len(got) != parts:
+                  sys.exit(f'PDF {no} has {len(got)} of {parts} parts in the log')
+              pdf = base64.b64decode(''.join(got[i] for i in range(1, parts + 1)))
+              for folder in ['pdfs'] + ['pdfs-ua'] * (b'<pdfuaid:part>' in pdf):
+                  open(f'{folder}/{no:03}.pdf', 'wb').write(pdf)
+          print(len(files), 'PDF files')
+          sys.exit(0 if files else 1)
+          '@ | Out-File -Encoding ascii "$env:RUNNER_TEMP\pdfs.py"
+          python -I "$env:RUNNER_TEMP\pdfs.py"
+          exit $LASTEXITCODE
+      - name: Judge them with veraPDF 1.30.4
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          $dir = "$env:RUNNER_TEMP\verapdf"; New-Item -ItemType Directory $dir | Out-Null
+          Invoke-WebRequest -UseBasicParsing 'https://software.verapdf.org/rel/1.30/verapdf-greenfield-1.30.4-installer.zip' -OutFile "$dir\installer.zip"
+          $sum = (Get-FileHash -Algorithm SHA256 "$dir\installer.zip").Hash
+          if ($sum -ne '04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23') { throw "veraPDF: SHA-256 $sum is not the pinned one" }
+          Expand-Archive "$dir\installer.zip" "$dir\installer"
+          @"
+          <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+          <AutomatedInstallation langpack="eng">
+          <com.izforge.izpack.panels.htmlhello.HTMLHelloPanel id="welcome"/>
+          <com.izforge.izpack.panels.target.TargetPanel id="install_dir"><installpath>$dir\app</installpath></com.izforge.izpack.panels.target.TargetPanel>
+          <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select"><pack index="0" name="veraPDF GUI" selected="true"/><pack index="1" name="veraPDF CLI" selected="true"/><pack index="2" name="veraPDF Documentation" selected="false"/><pack index="3" name="veraPDF Sample Plugins" selected="false"/></com.izforge.izpack.panels.packs.PacksPanel>
+          <com.izforge.izpack.panels.install.InstallPanel id="install"/>
+          <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>
+          </AutomatedInstallation>
+          "@.Trim() | Out-File -Encoding ascii "$dir\auto.xml"
+          $ErrorActionPreference = 'Continue'
+          java -jar "$dir\installer\verapdf-greenfield-1.30.4\verapdf-izpack-installer-1.30.4.jar" "$dir\auto.xml"
+          # Every file as PDF/A-2b, and the tagged documents and reports as PDF/UA-1 too (its rules that a program can judge).
+          $code = 0
+          foreach ($part in @('2b', 'pdfs', 'PDF/A-2b'), @('ua1', 'pdfs-ua', 'PDF/UA-1')) {
+            & "$dir\app\verapdf.bat" --flavour $part[0] --format text -v $part[1] | Tee-Object -FilePath "$dir\result.txt"
+            $lines = @(Get-Content "$dir\result.txt")
+            $made = @(Get-ChildItem $part[1] -Filter *.pdf).Count; $passed = @($lines | Where-Object { $_ -match '^PASS' }).Count
+            $said = "veraPDF: $passed of $made are $($part[2])"
+            Write-Output $said
+            (@($said, '```') + $lines + '```') | Out-File -Encoding utf8 -Append $env:GITHUB_STEP_SUMMARY
+            if (-not $made -or $passed -ne $made) { $code = 1 }
+          }
+          exit $code
+  # The programs' archives, whole and compared with their sums, in the cache of main: what a site refuses one day is then there already.
+  kept:
+    if: github.event_name == 'schedule' || inputs.programs
+    name: the other programs' archives in the cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Which archives, and their sums
+        shell: bash
+        run: python3 -I tools/check_programs.py --pins | tee -a "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/programs/fetched
+          key: ${{ steps.pins.outputs.key }}
+          restore-keys: programs-
+      # What the cache lacks is fetched, and all of it is compared with its sum, also what came out of the cache.
+      - id: fetched
+        name: The archives
+        shell: bash
+        run: python3 -I tools/check_programs.py --fetch --work "$RUNNER_TEMP/programs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.kept.outputs.cache-hit != 'true' && steps.fetched.outputs.whole == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/programs/fetched
+          key: ${{ steps.pins.outputs.key }}
+  programs:
+    if: github.event_name == 'push' && (github.ref_type == 'tag' || contains(github.event.head_commit.message, '[program]') && github.ref_name != 'prov/samlad')
+    name: the app's files in other programs
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Which archives, and their sums
+        shell: bash
+        run: python3 -I tools/check_programs.py --pins | tee -a "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/programs/fetched
+          key: ${{ steps.pins.outputs.key }}
+          restore-keys: programs-
+      # What the cache lacks is fetched, and all of it is compared with its sum, also what came out of the cache.
+      - id: fetched
+        name: The archives
+        shell: bash
+        run: python3 -I tools/check_programs.py --fetch --work "$RUNNER_TEMP/programs" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.kept.outputs.cache-hit != 'true' && steps.fetched.outputs.whole == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/programs/fetched
+          key: ${{ steps.pins.outputs.key }}
+      # A screen that is not there, what the programs' windows lean on, and the validators.
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin xvfb xauth libgl1 libegl1 libopengl0 libglx-mesa0 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libxi6 libxxf86vm1 libxfixes3 libxrender1 \
+            libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libfontconfig1 libdbus-1-3 libssl-dev pkg-config > /dev/null
+          # pytest is what IfcOpenShell's EXPRESS rules import.
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet --only-binary :all: ezdxf==1.4.5 cjio==0.10.1 ifcopenshell==0.9.0.post1 pytest==9.2.0
+          cargo install cjval --version 0.10.0 --locked --features build-binary --quiet
+      # Chrome, not the machine's bare Chromium: Ubuntu 24.04 stops that one's sandbox. The page is the repository's own.
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+        run: |
+          code=0
+          "$RUNNER_TEMP/tools/bin/python" -I tools/check_programs.py --work "$RUNNER_TEMP/programs" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL|told)|DATASPATIUM-(TESTS|PROGRAMS)|FAIL \||=====' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+  icdd:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/prov/') && contains(github.event.head_commit.message, '[icdd]')
+    name: the linked container in another program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the result is kept: no artifacts and no cache.
+      - name: Run
+        env:
+          CHROME: /usr/bin/google-chrome
+          DATASPATIUM_CHROME_FLAGS: --no-sandbox
+        run: |
+          code=0
+          python3 -I tools/check_icdd.py --work "$RUNNER_TEMP" > >(tee "$RUNNER_TEMP/result.txt") || code=$?
+          sleep 1
+          { echo '```'; grep -E '^  (ok|FAIL|told)|DATASPATIUM-(TESTS|ICDD)|FAIL \|' "$RUNNER_TEMP/result.txt" | cut -c1-900 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code

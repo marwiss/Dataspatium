@@ -1,0 +1,1477 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 */
+/*
+ * Application shell: the same skeleton in every mode. Top bar with the mode switcher and the status at its right end (F587 a),
+ * object panel on the left, workspace in the centre, inspector on the right, the log drawer and under it the tool row in the
+ * window's full width (F588 a).
+ * Below 1100 px the inspector is a sheet over the workspace, below 760 px the object panel too.
+ */
+.dm-shell {
+  display: grid;
+  height: 100vh;
+  height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the bottom */
+  grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) var(--dm-inspector-w);
+  grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto auto;
+  grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "tools tools tools";
+  background: var(--dm-bg);
+  position: relative; /* the sheets lie in its grid (below) */
+}
+.dm-shell[data-left="closed"] { grid-template-columns: 0 minmax(0, 1fr) var(--dm-inspector-w); }
+.dm-shell[data-right="closed"] { grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) 0; }
+.dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.dm-shell[data-left="closed"] .dm-left, .dm-shell[data-right="closed"] .dm-right { display: none; }
+
+.dm-topbar { grid-area: top; display: flex; align-items: center; gap: var(--dm-s-2); padding: 0 var(--dm-s-3); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); min-width: 0; }
+.dm-brand { display: flex; align-items: center; gap: var(--dm-s-2); font-weight: var(--dm-weight-semibold); padding-right: var(--dm-s-3); margin-right: var(--dm-s-1); border-right: 1px solid var(--dm-border); color: var(--dm-text); white-space: nowrap; }
+.dm-brand dm-icon { color: var(--dm-accent); }
+/* The version beside the name, at every width: a picture of the app always tells which one it is. */
+.dm-brand-version { color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-regular); font-variant-numeric: tabular-nums; }
+.dm-modes-frame { position: relative; display: flex; min-width: 0; }
+.dm-modes { display: flex; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-padding-inline: var(--dm-s-6); }
+.dm-modes::-webkit-scrollbar { display: none; }
+/* More modes to the side (shell markMore): the row fades at that edge, with an arrow; what lies under it is still pressed. */
+.dm-modes-more { position: absolute; top: 0; bottom: 0; width: var(--dm-s-6); display: none; align-items: center; color: var(--dm-text); pointer-events: none; }
+.dm-modes-more[data-side="start"] { left: 0; justify-content: flex-start; background: linear-gradient(to right, var(--dm-surface) 50%, transparent); }
+.dm-modes-more[data-side="end"] { right: 0; justify-content: flex-end; background: linear-gradient(to left, var(--dm-surface) 50%, transparent); }
+.dm-modes-frame[data-more-start] > [data-side="start"], .dm-modes-frame[data-more-end] > [data-side="end"] { display: flex; }
+.dm-mode-btn {
+  display: inline-flex; align-items: center; gap: var(--dm-s-2); height: 32px; padding: 0 var(--dm-s-3); border-radius: var(--dm-radius-sm);
+  border: 0; background: none; color: var(--dm-text-muted); font-size: var(--dm-text-sm); font-weight: var(--dm-weight-medium); cursor: pointer; white-space: nowrap;
+}
+/* The modes are cut off at their row: a ring round one lies inside it. */
+.dm-modes .dm-mode-btn:is(:focus-visible, .dm-course-target) { outline-offset: -2px; }
+.dm-mode-btn:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
+.dm-mode-btn[aria-current="page"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--dm-s-1); flex: 0 0 auto; }
+/* The top bar's right end (F587 a): the save state, the activity with the network's own mark, the notices, the assistant, the
+   panel buttons and the global controls, all symbols with tips. Under 1100 px the palette, language, theme and help are one menu. */
+.dm-topbar-right { gap: var(--dm-s-1); }
+.dm-tb-narrow { display: none; }
+/* Fitted to the width a step at a time (shell fitTopbar): 1 language and theme into Fler alternativ, 2 the name gives way to the
+   symbol, 3 palette and help into the menu too, 4 the modes closer, 5 their names alone (a wide window), 6 the modes as icons
+   with the text on the active one, 7 that one its text alone, 8 the assistant into the menu, so that a long name shows as a short one does (P-2387), 9 its
+   icon alone, 10 no symbol and no lines between the buttons, so that a notice at 768 px does not
+   push the last mode out of sight. */
+.dm-topbar.dm-fit-1 .dm-tb-fit1, .dm-topbar.dm-fit-3 .dm-tb-fit3 { display: none; }
+.dm-topbar.dm-fit-1 .dm-tb-narrow { display: inline-flex; }
+.dm-topbar.dm-fit-2 .dm-brand-name { display: none; }
+.dm-topbar.dm-fit-4 .dm-mode-btn { padding: 0 var(--dm-s-2); gap: var(--dm-s-1); }
+@media (min-width: 1100px) { .dm-topbar.dm-fit-5:not(.dm-fit-6) .dm-mode-btn dm-icon { display: none; } }
+.dm-topbar.dm-fit-6 .dm-mode-btn:not([aria-current="page"]) span, .dm-topbar.dm-fit-7:not(.dm-fit-9) .dm-mode-btn[aria-current="page"] dm-icon { display: none; }
+/* No room beside the icon: the active mode's name stands small under it, and may reach over its neighbours' edges but not
+   to their icons, so it grows with the text size only as far as that allows (P-2387). */
+.dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] { position: relative; z-index: 1; height: 44px; padding-bottom: calc(var(--dm-text-xs) + var(--dm-s-1)); }
+.dm-topbar.dm-fit-9 .dm-mode-btn[aria-current="page"] span { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: min(var(--dm-text-xs), calc(44px * 0.27)); line-height: 1.1; white-space: nowrap; pointer-events: none; }
+/* A phone has its modes in a row of their own (599 px and less), so there the assistant stays. */
+@media (min-width: 600px) { .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } }
+.dm-topbar.dm-fit-10 :is(.dm-brand dm-icon, .dm-tb-sep) { display: none; }
+.dm-topbar.dm-fit-10 .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
+.dm-tb-sep { width: 1px; height: var(--dm-s-5); background: var(--dm-border); flex: 0 0 auto; margin: 0 var(--dm-s-1); }
+.dm-tb-save { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--dm-ok); flex: 0 0 auto; }
+.dm-tb-save[data-state="saving"] { color: var(--dm-accent); }
+.dm-tb-save[data-state="saving"] dm-icon { animation: dm-spin 0.9s linear infinite; }
+.dm-tb-save[data-state="unsaved"] { color: var(--dm-warn); }
+.dm-tb-save[data-state="error"] { color: var(--dm-error); }
+.dm-tb-pop { position: relative; display: inline-flex; flex: 0 0 auto; }
+.dm-tb-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 32px; height: 32px; padding: 0 var(--dm-s-1); border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text-muted); font: inherit; cursor: pointer; }
+.dm-tb-btn[hidden] { display: none; }
+.dm-tb-btn:hover, .dm-tb-btn[aria-expanded="true"] { background: var(--dm-surface-hover); color: var(--dm-text); }
+.dm-tb-btn:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+/* The network's mark: faint at rest, the accent and a pulse while requests are in flight. */
+.dm-tb-net { display: inline-flex; color: var(--dm-text-faint); }
+.dm-tb-net[data-net="active"] { color: var(--dm-accent); animation: dm-pulse 1.2s ease-in-out infinite; }
+.dm-tb-dot { position: absolute; top: 4px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--dm-warn); box-shadow: 0 0 0 2px var(--dm-surface); display: none; }
+.dm-tb-activity[data-activity="busy"] .dm-tb-dot { display: block; animation: dm-pulse 1.2s ease-in-out infinite; }
+.dm-tb-activity[data-activity="error"] .dm-tb-dot { display: block; background: var(--dm-error); }
+.dm-tb-count { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: var(--dm-accent); color: var(--dm-on-accent); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); line-height: 16px; text-align: center; }
+@keyframes dm-pulse { 50% { opacity: 0.4; } }
+/* The panels under the activity and the notices (ui/menu popover): rows of live state and actions. */
+.dm-tb-panel { right: 0; }
+.dm-pop-row { display: flex; align-items: center; gap: var(--dm-s-2); width: 100%; min-height: 32px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text); font: inherit; font-size: var(--dm-text-sm); text-align: left; white-space: nowrap; }
+.dm-pop-row[hidden] { display: none; }
+button.dm-pop-row { cursor: pointer; }
+button.dm-pop-row:hover, button.dm-pop-row:focus-visible { background: var(--dm-surface-hover); outline: none; }
+button.dm-pop-row:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-pop-row > span:not(.dm-tb-dot-inline) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dm-pop-info { color: var(--dm-text-muted); }
+.dm-pop-info[data-net="active"] { color: var(--dm-accent); }
+.dm-pop-loading dm-progress { width: 4rem; flex: 0 0 auto; }
+.dm-pop-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
+.dm-tb-dot-inline { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--dm-text-faint); flex: 0 0 auto; }
+.dm-pop-row[data-engine="ready"] .dm-tb-dot-inline { background: var(--dm-ok); }
+.dm-pop-row[data-engine="starting"] .dm-tb-dot-inline, .dm-pop-row[data-engine="busy"] .dm-tb-dot-inline { background: var(--dm-warn); }
+.dm-pop-row[data-engine="error"] .dm-tb-dot-inline { background: var(--dm-error); }
+.dm-tb-flow, .dm-tb-comments, .dm-tb-watch, .dm-tb-due, .dm-tb-remote { color: var(--dm-accent); }
+.dm-tb-remote-off { color: var(--dm-text-muted); }
+/* Urval in a slim foot under the object panel, there only while something is selected (B-152). */
+.dm-pane-foot { flex: 0 0 auto; display: flex; align-items: center; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); }
+.dm-pane-foot[hidden] { display: none; }
+.dm-pane-selection { display: inline-flex; align-items: center; gap: var(--dm-s-1); height: 26px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: inherit; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); cursor: pointer; white-space: nowrap; }
+.dm-pane-selection[hidden] { display: none; }
+.dm-pane-selection:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+
+/* The tool row (F588 a, ui/tool-row): the active view's bar in the window's full width, under the log drawer; empty, it takes no
+   room. Its grip detaches it into a panel floating over the work area (B-149), which Docka puts back. */
+.dm-toolrow { grid-area: tools; display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; padding: 0 var(--dm-s-2); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
+.dm-toolrow[data-empty], .dm-toolrow:not(:has(> .dm-toolrow-slot > :not([hidden]))) { display: none; }
+.dm-toolrow-slot { flex: 1 1 auto; min-width: 0; display: flex; }
+.dm-toolrow-slot > dm-view-bar { flex: 1 1 auto; min-width: 0; padding: var(--dm-s-1) 0; border: 0; background: none; }
+.dm-toolrow-grip { flex: 0 0 auto; cursor: grab; touch-action: none; }
+.dm-toolrow-grip > button { cursor: inherit; }
+.dm-toolrow[data-toolrow="docked"] .dm-toolrow-dock { display: none; }
+.dm-toolrow[data-toolrow="floating"] { position: fixed; z-index: var(--dm-z-floating); max-width: calc(100vw - 2 * var(--dm-s-2)); padding: 0 var(--dm-s-1); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg); }
+.dm-toolrow[data-toolrow="floating"] .dm-toolrow-grip { cursor: move; }
+.dm-toolrow[data-toolrow="floating"] .dm-toolrow-slot > dm-view-bar { flex-wrap: wrap; }
+
+.dm-left, .dm-right { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--dm-surface); overflow: hidden; }
+/* Splitters sit on the panels' inner edges; the shell persists the widths they set */
+dm-splitter { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; touch-action: none; }
+dm-splitter[for="left"] { right: 0; }
+dm-splitter[for="right"] { left: 0; }
+dm-splitter[for="drawer"] { top: 0; bottom: auto; left: 0; right: 0; width: auto; height: 6px; cursor: row-resize; }
+dm-splitter[for="strip"] { position: sticky; top: 0; bottom: auto; flex: 0 0 6px; width: auto; cursor: row-resize; z-index: 4; background: var(--dm-surface); }
+dm-splitter:hover, dm-splitter[data-active] { background: var(--dm-accent-soft); }
+dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-accent); }
+.dm-left { grid-area: left; border-right: 1px solid var(--dm-border); }
+.dm-right { grid-area: right; border-left: 1px solid var(--dm-border); }
+/* The side panels have no heads (B-152). As sheets they get a close button in their top corner, for touch. */
+.dm-sheet-close { display: none; }
+.dm-shell[data-left="sheet"] .dm-left > .dm-sheet-close, .dm-shell[data-right="sheet"] .dm-right > .dm-sheet-close { display: inline-flex; flex: 0 0 auto; align-self: flex-end; margin: var(--dm-s-1) var(--dm-s-1) 0 0; }
+.dm-sheet-close > button { min-width: 44px; min-height: 44px; }
+.dm-pane-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-3); }
+
+.dm-center { grid-area: center; min-width: 0; min-height: 0; overflow: auto; padding: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-4); }
+/* The work area takes the focus from code, so that the keys go on from it; it is no control, and its ring would show as a stray line at its top. */
+.dm-center:focus-visible { outline: none; }
+/* A view of text, cards or fields in its frame (a dataset's page, a document, a gallery, requirements, a chart): it scrolls between
+   the head and the bar, with the work area's own padding. */
+.dm-view-frame > .dm-view-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-4); }
+/* A dataset's page goes back to its place when it is drawn again; the room its picture gives up afterwards must not move it. */
+.dm-view-frame:is([data-dataset-page], [data-page]) > .dm-view-body { overflow-anchor: none; }
+.dm-center-fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-3); }
+/* A long list scrolls by itself: in the work area it takes the window's height when its content needs it, in a
+   dialog or a panel the least height. */
+.dm-fill { max-height: var(--dm-fill-min-h); overflow: auto; }
+.dm-center .dm-fill { max-height: max(var(--dm-fill-min-h), calc(100vh - var(--dm-fill-reserve-h))); max-height: max(var(--dm-fill-min-h), calc(100dvh - var(--dm-fill-reserve-h))); }
+/* A column that fills the work area (or the column it sits in): its parts keep their height, and the part marked .dm-fill-rest
+   takes what is left and is the only one that scrolls, so that a long list never makes the work area scroll too (F137 c). Every
+   part keeps flex-shrink 0, since one that may shrink and hides its overflow shrinks to nothing (LD-93). */
+.dm-fill-column { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-fill-column > * { flex-shrink: 0; }
+.dm-fill-column > .dm-fill-column { flex: 1 1 0; }
+.dm-fill-column > .dm-fill-rest { flex: 1 1 0; min-height: calc(var(--dm-fill-min-h) / 2); overflow: auto; }
+
+.dm-drawer { position: relative; grid-area: drawer; display: flex; flex-direction: column; background: var(--dm-surface); border-top: 1px solid var(--dm-border); min-height: 0; }
+.dm-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); height: 40px; padding: 0 var(--dm-s-4); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--dm-text-muted); border-bottom: 1px solid var(--dm-border); flex: 0 0 auto; }
+.dm-drawer .dm-log { height: var(--dm-drawer-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-4); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); }
+.dm-shell[data-drawer="closed"] .dm-drawer { display: none; }
+.dm-log:empty::before { content: attr(data-empty); color: var(--dm-text-muted); font-family: var(--dm-font-sans); }
+.dm-log li { display: flex; gap: var(--dm-s-3); padding: 1px 0; }
+.dm-log time { color: var(--dm-text-faint); flex: 0 0 auto; }
+.dm-log li[data-kind="error"] { color: var(--dm-error); }
+.dm-log li[data-kind="warn"] { color: var(--dm-warn); }
+.dm-log li[data-kind="ok"] { color: var(--dm-ok); }
+
+/* Page scaffolding inside the centre area */
+.dm-page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-3); flex-wrap: wrap; }
+.dm-page-head h1 { font-size: var(--dm-text-xl); display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.dm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--dm-s-3) var(--dm-s-4); }
+.dm-form-grid > dm-button { align-self: center; }
+.dm-import-values { margin-bottom: var(--dm-s-4); }
+.dm-two-col { display: grid; grid-template-columns: clamp(200px, 30%, 320px) minmax(0, 1fr); gap: var(--dm-s-4); min-height: 0; flex: 1 1 auto; }
+.dm-table-wrap { min-height: 320px; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+.dm-toolbar { display: flex; align-items: center; gap: var(--dm-s-3); flex-wrap: wrap; }
+.dm-toolbar dm-input { min-width: 240px; }
+.dm-columns-table { width: 100%; font-size: var(--dm-text-sm); border-collapse: collapse; }
+.dm-columns-table th { text-align: left; font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); font-size: var(--dm-text-xs); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--dm-s-2); border-bottom: 1px solid var(--dm-border); }
+.dm-columns-table td { padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); vertical-align: middle; }
+.dm-columns-table dm-input, .dm-columns-table dm-select { min-width: 120px; }
+.dm-columns-table .dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* The coordination matrix of the clash check: as wide as its files or disciplines need, their names as they are written. */
+.dm-clash-matrix { flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
+.dm-clash-matrix .dm-columns-table { width: auto; }
+.dm-clash-matrix .dm-columns-table th { text-transform: none; letter-spacing: normal; }
+.dm-clash-group { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-clash-part dm-switch { justify-content: center; min-height: var(--dm-s-8); }
+@media (max-width: 1099px), (any-pointer: coarse) {
+  .dm-clash-part :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+  .dm-clash-part .dm-field, .dm-clash-part .dm-check, .dm-clash-part dm-switch { min-height: 44px; }
+}
+.dm-success { display: flex; flex-direction: column; gap: var(--dm-s-3); align-items: flex-start; padding: var(--dm-s-5); background: var(--dm-ok-soft); border: 1px solid var(--dm-ok); border-radius: var(--dm-radius-md); }
+.dm-stat { display: flex; flex-direction: column; gap: 2px; }
+.dm-stat .dm-stat-value { font-size: var(--dm-text-lg); font-weight: var(--dm-weight-semibold); font-variant-numeric: tabular-nums; }
+.dm-stat .dm-stat-label { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--dm-s-3); }
+/* The cards of a model's Instrumentpanel: as many beside each other as there is room for. */
+.dm-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--dm-s-3); align-items: start; min-height: 0; overflow-y: auto; }
+.dm-top-values li { display: flex; justify-content: space-between; gap: var(--dm-s-2); font-size: var(--dm-text-sm); padding: 2px 0; }
+
+/* Tablets and narrow windows: the inspector is a sheet from the right edge (data-right="sheet"), the mode buttons
+   show icons only (text on the active one), and touch targets grow. */
+@media (max-width: 1099px) {
+  .dm-shell, .dm-shell[data-right="closed"], .dm-shell[data-right="sheet"] { grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) 0; }
+  .dm-shell[data-left="closed"], .dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
+  .dm-shell { overflow: clip; } /* a closed sheet beside the window is never scrolled to */
+  /* A sheet lies in the grid's rows between the top bar and the tool row (P-284), so that it never covers the row's end. */
+  .dm-shell .dm-right { display: flex; position: absolute; grid-column: 1 / -1; grid-row: 2 / 4; top: 0; bottom: 0; right: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
+  .dm-shell[data-right="sheet"] .dm-right { transform: none; }
+  .dm-right dm-splitter { display: none; }
+  .dm-mode-btn span { display: none; }
+  .dm-mode-btn[aria-current="page"] span { display: inline; }
+  .dm-mode-btn, .dm-topbar-right :is(dm-button, dm-menu-button) > button { min-height: 44px; }
+  .dm-mode-btn { min-width: 44px; justify-content: center; padding: 0 var(--dm-s-2); }
+  .dm-modes { gap: 0; }
+  .dm-mode-btn { flex: 0 0 auto; min-width: 44px; justify-content: center; } /* never narrower than its text, or fitTopbar sees nothing to fit */
+  .dm-topbar-right :is(dm-button, dm-menu-button)[icon-only] > button, .dm-tb-btn, .dm-tb-save { min-width: 44px; height: 44px; }
+  .dm-topbar-right { gap: 0; }
+  .dm-brand-name { display: none; }
+  .dm-tb-wide { display: none; }
+  .dm-tb-narrow { display: inline-flex; }
+  .dm-pop-row { min-height: 44px; }
+  .dm-pane-selection { min-height: 44px; }
+  .dm-toolrow :is(.dm-toolrow-grip, .dm-toolrow-dock) > button { min-width: 44px; min-height: 44px; }
+  .dm-center, .dm-view-frame > .dm-view-body { padding: var(--dm-s-4); }
+}
+/* A tablet held upright: the bar gives its air to the ten modes, 44 px each. */
+@media (max-width: 899px) {
+  .dm-topbar { gap: var(--dm-s-1); padding: 0 var(--dm-s-1); }
+  .dm-modes { gap: 0; }
+  .dm-brand dm-icon, .dm-tb-sep { display: none; }
+  .dm-brand { border-right: 0; padding-right: 0; margin-right: 0; }
+  .dm-topbar.dm-fit-8 .dm-tb-assistant { display: none; } /* in Fler alternativ, so that the help keeps its place */
+}
+/* Phones and portrait tablets: the object panel is a sheet too (data-left="sheet"), the modes scroll sideways when they do not
+   fit, and the tool row never floats (ui/tool-row). */
+@media (max-width: 759px) {
+  .dm-shell, .dm-shell[data-left="closed"], .dm-shell[data-left="sheet"], .dm-shell[data-right="closed"], .dm-shell[data-left="closed"][data-right="closed"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
+  .dm-shell .dm-left { display: flex; position: absolute; grid-column: 1 / -1; grid-row: 2 / 4; top: 0; bottom: 0; left: 0; width: min(var(--dm-sheet-w), 90vw); transform: translateX(-100%); box-shadow: var(--dm-shadow-lg); z-index: var(--dm-z-sheet); transition: transform 0.15s ease; }
+  .dm-shell[data-left="sheet"] .dm-left { transform: none; }
+  .dm-left dm-splitter { display: none; }
+  .dm-drawer dm-splitter { display: none; }
+  .dm-center, .dm-view-frame > .dm-view-body { padding: var(--dm-s-3); }
+  .dm-tb-sep { display: none; }
+  .dm-toolrow-grip { display: none; }
+}
+/* A phone held upright: beside the bar's buttons there was room for one or two modes, so they have a row of their own under them (P-1647). */
+@media (max-width: 599px) {
+  .dm-shell { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .dm-topbar { flex-wrap: wrap; row-gap: 0; }
+  .dm-modes-frame { order: 1; flex: 1 1 100%; }
+  .dm-mode-btn { flex: 1 0 auto; height: 44px; }
+}
+
+/* R console (Analysera) */
+.dm-editor-wrap { flex: 0 0 auto; }
+.dm-console { flex: 1 1 auto; min-height: 200px; overflow: auto; padding: var(--dm-s-3) var(--dm-s-4); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-console pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What code prints keeps its columns: a table wider than the panel is scrolled, not broken. */
+.dm-console pre.dm-console-stdout, .dm-nb-output pre.dm-console-stdout { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.dm-console-input { color: var(--dm-accent); border-left: 3px solid var(--dm-accent); padding-left: var(--dm-s-3); margin-top: var(--dm-s-2) !important; }
+.dm-console-stderr { color: var(--dm-text-muted); }
+.dm-console-error { color: var(--dm-error); background: var(--dm-error-soft); padding: var(--dm-s-2) var(--dm-s-3); border-radius: var(--dm-radius-sm); }
+.dm-console-meta { color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
+.dm-console-figure { margin: var(--dm-s-2) 0; display: flex; flex-direction: column; gap: var(--dm-s-2); align-items: flex-start; }
+.dm-console-plot { width: 672px; max-width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: white; }
+/* A title block's logotype in the drawings' form, on the paper's white */
+.dm-drawing-logo { max-width: 100%; max-height: var(--dm-s-12); object-fit: contain; align-self: flex-start; background: white; }
+/* The plan sheet as it will be exported (ui/viz/plan-sheet-form): the paper is white in every theme */
+/* Nothing drawn yet, or nothing to draw: no picture, instead of the browser's mark for a broken one. */
+.dm-sheet-preview:not([src]) { display: none; }
+.dm-sheet-preview { width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: white; }
+/* A model's drawing (ui/viz/drawing-parts): places clicked in it, the area between two of them, and the lists of its texts */
+.dm-sheet-pick { position: relative; }
+/* The frame a drawing is enlarged in: it scrolls, and is dragged, inside its own height. */
+.dm-sheet-frame { overflow: auto; }
+.dm-sheet-frame[data-zoomed] { cursor: grab; }
+.dm-sheet-pick .dm-picking { cursor: crosshair; outline: 2px solid var(--dm-accent); }
+.dm-sheet-band { position: absolute; pointer-events: none; border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.5; }
+.dm-sheet-line { position: absolute; pointer-events: none; border-top: 2px dashed var(--dm-accent); transform-origin: 0 0; }
+.dm-drawing-rows { max-height: 30vh; overflow: auto; }
+.dm-drawing-rows .dm-grow { min-width: 0; overflow-wrap: anywhere; }
+/* plotly figures (drawn by plotly.js into a div) fill their holder; the holder's height is set per figure. */
+.dm-plotly { width: 100%; max-width: 100%; }
+.dm-console-plot.dm-plotly { width: 672px; }
+.dm-console-dataset { display: flex; align-items: center; gap: var(--dm-s-2); font-family: var(--dm-font-sans); color: var(--dm-ok); }
+
+/* Regex tab (Analysera): values with their matches marked, the syntax summary and code snippets */
+.dm-regex-preview { flex: 1 1 auto; min-height: 200px; overflow: auto; background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-regex-preview .dm-columns-table td { font-variant-numeric: tabular-nums; vertical-align: top; }
+.dm-regex-preview .dm-columns-table .dm-num { text-align: right; }
+.dm-regex-value { font-family: var(--dm-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-regex-hit { background: var(--dm-warn-soft); color: var(--dm-text); box-shadow: inset 0 -2px 0 var(--dm-warn); border-radius: 2px; }
+.dm-regex-syntax { display: grid; grid-template-columns: auto 1fr; gap: var(--dm-s-1) var(--dm-s-3); margin: 0; font-size: var(--dm-text-sm); }
+.dm-regex-syntax dt { font-family: var(--dm-font-mono); color: var(--dm-accent); }
+.dm-regex-syntax dd { margin: 0; color: var(--dm-text-muted); }
+.dm-regex-snippet { margin: 0; padding: var(--dm-s-2); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--dm-surface-2); border-radius: var(--dm-radius-sm); }
+.dm-console-empty { font-family: var(--dm-font-sans); }
+
+/* Bearbeta: operations palette, previews, cell editing */
+.dm-op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--dm-s-2); }
+.dm-op-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--dm-s-3); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); text-align: left; cursor: pointer; font: inherit; }
+.dm-op-tile:hover { border-color: var(--dm-accent); background: var(--dm-accent-soft); }
+.dm-op-tile:disabled { cursor: not-allowed; opacity: 0.6; border-color: var(--dm-border); background: none; }
+.dm-op-tile .dm-help { font-size: var(--dm-text-xs); }
+/* Inhämta with an empty workspace (ui/modes/inhamta emptyPage): what the app is good for and the ways to begin */
+.dm-first { display: flex; flex-direction: column; gap: var(--dm-s-4); }
+.dm-first-lead { margin: 0; font-size: var(--dm-text-lg); }
+/* A question over the ways on (Dela, Kontrollera) */
+.dm-who-title { margin: 0; font-size: var(--dm-text-lg); }
+/* The four ways one, two or four in a row, never three and one. */
+.dm-asks { container-type: inline-size; }
+.dm-asks > .dm-draw-start-ways { grid-template-columns: 1fr; }
+@container (min-width: 600px) { .dm-asks > .dm-draw-start-ways { grid-template-columns: repeat(3, 1fr); } }
+.dm-first { container-type: inline-size; }
+.dm-first .dm-draw-start-ways { grid-template-columns: 1fr; }
+@container (min-width: 520px) { .dm-first .dm-draw-start-ways { grid-template-columns: repeat(2, 1fr); } }
+@container (min-width: 1040px) { .dm-first .dm-draw-start-ways { grid-template-columns: repeat(4, 1fr); } }
+/* Rita with nothing to draw in (ui/bearbeta/draw-start): the question, its four ways and the rest under Fler alternativ */
+.dm-draw-start { display: flex; flex-direction: column; align-items: center; gap: var(--dm-s-4); width: 100%; max-width: 640px; margin: 0 auto; padding: var(--dm-s-8) var(--dm-s-4); }
+.dm-draw-start-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--dm-s-3); width: 100%; }
+.dm-draw-start-ways .dm-op-tile { gap: var(--dm-s-1); padding: var(--dm-s-4); }
+.dm-draw-start-ways .dm-op-tile .dm-help { font-size: var(--dm-text-sm); }
+.dm-draw-start-ways dm-icon { color: var(--dm-accent); }
+.dm-draw-start-none { justify-content: center; }
+.dm-draw-start-none p { margin: 0; }
+.dm-draw-start-more { width: 100%; }
+.dm-columns-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--dm-s-1) var(--dm-s-3); max-height: 240px; overflow: auto; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-op-preview { min-height: 1.5em; min-width: 0; }
+.dm-op-preview .dm-table-wrap { min-height: 0; overflow-x: auto; }
+.dm-op-samples { display: flex; flex-direction: column; gap: 2px; margin-top: var(--dm-s-1); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); }
+.dm-recipe-steps { padding-left: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
+dm-table .dm-td-active { outline: 2px solid var(--dm-accent); outline-offset: -2px; }
+dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(--dm-s-2); border: 2px solid var(--dm-accent); border-radius: 3px; font: inherit; background: var(--dm-surface); color: var(--dm-text); box-sizing: border-box; }
+
+/* The dataset list in the object panel (ui/dataset-list): the heading with Välj, filter and sort, the tools above the tree on one
+   line (icons; what does not fit is under Fler alternativ), the move picker, and under the tree how many are checked and what is
+   on the clipboard. Välj, for touch screens, stands on the filter's row; the heading holds it only while there
+   is no such row, and otherwise takes no room, so that the filter lies right at the panel's top (B-81.3, B-152). The tree itself is ui/tree (components.css). */
+.dm-tree-panel { display: contents; }
+.dm-list-head { display: none; align-items: center; justify-content: space-between; gap: var(--dm-s-2); min-height: var(--dm-s-6); border-radius: var(--dm-radius-sm); }
+@media (pointer: coarse) { .dm-list-head:has(> .dm-tree-select) { display: flex; justify-content: flex-end; } }
+.dm-list-head.dm-drop-target { outline: 2px dashed var(--dm-accent); outline-offset: -2px; background: var(--dm-accent-soft); }
+.dm-list-status { display: flex; flex-wrap: wrap; gap: var(--dm-s-1) var(--dm-s-3); margin: 0; }
+.dm-list-tools { display: flex; gap: var(--dm-s-2); align-items: center; border-radius: var(--dm-radius-sm); }
+/* In a section of the panel the parts lie without the panel's own gap. */
+.dm-pane-section-host .dm-list-tools { margin-bottom: var(--dm-s-2); }
+.dm-list-tools.dm-drop-target { outline: 2px dashed var(--dm-accent); outline-offset: 2px; }
+.dm-list-tools dm-input { flex: 1 1 auto; }
+.dm-list-tools .dm-field, .dm-tree-move .dm-field { height: 30px; }
+/* The tools keep their height: the panel scrolls when the tree is long (overflow: hidden would let the column squeeze them). */
+.dm-tree-toolbar { display: flex; flex-wrap: nowrap; flex-shrink: 0; align-items: center; gap: var(--dm-s-1); min-width: 0; overflow: hidden; padding-bottom: var(--dm-s-1); border-bottom: 1px solid var(--dm-border); }
+.dm-tree-toolbar > dm-button, .dm-tree-toolbar > dm-menu-button { flex: 0 0 auto; }
+/* The tools are icons: the name stays for screen readers and the tip shows it. Ny datamängd at the start has its name written out. */
+.dm-tree-toolbar > dm-button > button, .dm-tree-toolbar > dm-menu-button[icon-only] > button { width: 32px; min-height: 32px; padding: 0; }
+.dm-tree-toolbar > dm-button .dm-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dm-tree-toolbar > dm-menu-button:not([icon-only]) > button { min-height: 32px; white-space: nowrap; }
+.dm-tree-toolbar > .dm-tree-more { margin-left: auto; }
+.dm-tree-move { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-tree-move dm-select { flex: 1 1 auto; min-width: 0; }
+/* Välj is for touch screens, where the check boxes show only while it is on. */
+.dm-tree-select { display: none; }
+@media (pointer: coarse) {
+  .dm-tree-select { display: inline-flex; flex: 0 0 auto; }
+}
+@media (max-width: 1099px), (any-pointer: coarse) {
+  .dm-list-tools .dm-field, .dm-tree-move .dm-field { height: 44px; }
+  .dm-list-tools > :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+  .dm-tree-toolbar > dm-button > button, .dm-tree-toolbar > dm-menu-button > button, .dm-tree-move dm-button > button, .dm-list-head dm-button > button { min-height: 44px; }
+  .dm-tree-toolbar > dm-button > button, .dm-tree-toolbar > dm-menu-button[icon-only] > button { width: 44px; }
+}
+/* A source with a button beside it (Inhämta: added sources with Ta bort, the catalogue with Lägg till). */
+.dm-list-row { display: flex; align-items: center; gap: var(--dm-s-1); }
+.dm-list-row > .dm-list-item { flex: 1 1 auto; min-width: 0; }
+/* What is checked and what can be done with it, in sight at the panel's lower edge also under a long tree. */
+.dm-list-foot { position: sticky; bottom: calc(-1 * var(--dm-s-3)); z-index: 2; padding: var(--dm-s-2) 0 var(--dm-s-3); display: flex; flex-direction: column; gap: var(--dm-s-2); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-list-actions { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); align-items: center; }
+/* The version Versioner was opened at from the tree. */
+.dm-columns-table tr[aria-current="true"] > td { background: var(--dm-accent-soft); }
+.dm-columns-table tr[aria-current="true"] > td:first-child { box-shadow: inset var(--dm-s-1) 0 0 var(--dm-accent); }
+.dm-chip-static { cursor: default; margin-right: var(--dm-s-1); }
+
+/* Dela, Enheter: the QR code on a white field, the verification code and the device code */
+.dm-devices-qr { display: flex; justify-content: center; padding: var(--dm-s-3); background: var(--dm-qr-bg); border-radius: var(--dm-radius-md); width: fit-content; }
+.dm-devices-qr svg { display: block; width: 240px; height: 240px; }
+.dm-devices-code { font-family: var(--dm-font-mono); font-size: var(--dm-text-2xl); letter-spacing: 0.2em; font-weight: 600; }
+.dm-devices-identity { font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); word-break: break-all; max-width: 100%; }
+.dm-devices-status { font-weight: 500; }
+.dm-devices-status[data-state="connected"] { color: var(--dm-ok); }
+.dm-devices-status[data-state="failed"] { color: var(--dm-error); }
+
+/* Söka, Fråga: rows of the visual query and the generated SQL */
+.dm-fraga-row, .dm-fraga-join .dm-row-wrap { align-items: flex-end; }
+.dm-fraga-ref { font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); flex: 0 1 26ch; min-width: 0; overflow-wrap: anywhere; line-height: var(--dm-control-h); }
+/* Under 1100 px a column or a condition is a card (P-1209): what it is about and its cross on the first line, its fields under it. */
+@media (max-width: 1099px) {
+  .dm-fraga-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--dm-s-2); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
+  .dm-fraga-card > :first-child { grid-column: 1 / 3; }
+  .dm-fraga-card > dm-button:last-child { grid-column: 3; grid-row: 1; }
+  .dm-fraga-card > * { min-width: 0; }
+}
+.dm-fraga-group { padding: var(--dm-s-2) var(--dm-s-3); border-left: 3px solid var(--dm-border-strong); }
+.dm-fraga-join { padding: var(--dm-s-2) var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-error { color: var(--dm-error); margin: 0; }
+.dm-fraga-sql { margin: 0; padding: var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); white-space: pre-wrap; word-break: break-word; }
+
+/* Analysera: the script's name keeps its width beside the hint, however long that is. */
+.dm-script-name { flex: 0 0 26ch; }
+
+/* Söka: results per dataset with facets and a table of hits */
+.dm-search-result { display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-search-head { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; }
+.dm-search-head h3 { margin: 0; }
+/* As high as its rows (--dm-rows, set with the data) with the head, the foot and the scrollbar, and no higher than nine rows or so. */
+.dm-search-table { height: min(280px, calc((3 + var(--dm-rows, 9)) * var(--dm-control-h))); min-height: 0; }
+.dm-facet { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; font-size: var(--dm-text-sm); }
+.dm-facet-label { color: var(--dm-text-muted); flex: 0 0 auto; }
+.dm-facet .dm-chips { margin: 0; }
+
+/* SQL console (Analysera) */
+.dm-sql-result { display: flex; flex-direction: column; gap: var(--dm-s-2); min-height: 240px; }
+.dm-sql-result .dm-table-wrap { min-height: 240px; }
+
+/* API sources (Inhämta) */
+.dm-api-view .dm-api-fields { align-items: start; }
+.dm-api-save { align-items: flex-end; }
+.dm-api-save dm-input, .dm-api-save dm-select { min-width: 220px; flex: 1 1 220px; }
+/* Plans: designation labels on the plan map, the legend and the provision lists in the inspector. */
+.dm-plan-label-wrap { background: transparent; border: 0; }
+.dm-plan-label { display: inline-block; transform: translate(-50%, -50%); font: 600 var(--dm-text-xs) var(--dm-font-sans); color: var(--dm-text); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); padding: 0 var(--dm-s-1); white-space: nowrap; pointer-events: none; opacity: 0.92; }
+.dm-plan-label-use { font-size: var(--dm-text-sm); background: transparent; border-color: transparent; text-shadow: 0 0 3px var(--dm-surface), 0 0 3px var(--dm-surface); }
+.dm-plan-legend .dm-plan-legend-text { display: flex; gap: var(--dm-s-1); min-width: 0; align-items: baseline; }
+.dm-plan-provisions { margin: 0; padding-left: var(--dm-s-4); font-size: var(--dm-text-sm); display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-plan-provisions li { cursor: pointer; }
+.dm-plan-provisions li:hover { color: var(--dm-accent); }
+/* A level's heading in Utpekade och markerade (the plan view's inspector). */
+.dm-plan-stack-level { margin: 0; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); }
+.dm-plan-layers dm-switch { display: block; }
+/* A delivered plan's map and description side by side (ui/bearbeta/plan-sections), with a splitter between them whose width
+   is kept (--dm-split-w); the description has its sections as text and the tab Filer. Stacked in the narrow layouts. */
+.dm-plan-split { flex: 1 1 auto; min-height: 0; display: flex; }
+.dm-plan-split > .dm-plan-view { flex: 1 1 auto; min-width: 0; }
+.dm-plan-split > dm-splitter[for="pane"] { position: relative; flex: 0 0 auto; margin: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); }
+/* An older plan's map sheet beside the plan's map (ui/bearbeta/plan-scan), half each; over each other in the narrow layouts. */
+.dm-plan-pair { gap: var(--dm-s-2); }
+.dm-plan-split.dm-plan-pair > * { flex: 1 1 50%; min-width: 0; min-height: 0; }
+.dm-plan-sheet-pane { display: flex; flex-direction: column; gap: var(--dm-s-2); min-height: 0; }
+.dm-plan-sheet-bar { flex: 0 0 auto; padding: var(--dm-s-1) var(--dm-s-2) 0; }
+.dm-map-view.dm-plan-sheet { position: relative; min-height: 0; background: var(--dm-surface-2); }
+.dm-plan-sheet[data-plan-scan-pointing], .dm-plan-view[data-plan-scan-pick], .dm-plan-view[data-plan-proposals-pick] { cursor: crosshair; }
+/* A page of the plan's documents, or a piece of it, in the review of an older plan (ui/bearbeta/plan-review). */
+.dm-plan-page-host { max-height: 60vh; overflow: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-plan-page { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.dm-plan-page[data-planreview-page] { cursor: crosshair; touch-action: none; }
+.dm-plandig-body { padding-left: var(--dm-s-3); }
+.dm-plan-side { flex: 0 0 var(--dm-split-w); width: var(--dm-split-w); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-plan-side > dm-tabs { flex: 0 0 auto; }
+.dm-plan-text, .dm-plan-files { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--dm-s-4); }
+.dm-plan-view[data-plan-box-mode] { cursor: crosshair; }
+.dm-plan-text h3 { font-size: var(--dm-text-md); }
+.dm-plan-section { display: flex; flex-direction: column; gap: var(--dm-s-1); padding: var(--dm-s-3); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
+.dm-plan-section-current { border-color: var(--dm-accent); box-shadow: 0 0 0 1px var(--dm-accent); }
+.dm-plan-section-head { display: flex; align-items: baseline; gap: var(--dm-s-2); flex-wrap: wrap; }
+.dm-plan-section-head h4 { margin: 0; font-size: var(--dm-text-md); }
+.dm-plan-section-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: var(--dm-leading); }
+.dm-plan-object-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-plan-object-sections li { display: flex; flex-direction: column; gap: var(--dm-s-1); align-items: flex-start; }
+.dm-plan-filelist, .dm-plan-warnings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-plan-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-1) 0; border-bottom: 1px solid var(--dm-border); font-size: var(--dm-text-sm); }
+/* The name has a row of its own beside its icon, whole on as many lines as it needs: the column is narrow beside the map. */
+.dm-plan-file-head { flex: 1 1 100%; min-width: 0; display: flex; align-items: flex-start; gap: var(--dm-s-2); }
+.dm-plan-file-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dm-plan-file-size { color: var(--dm-text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 1099px) {
+  .dm-plan-split { flex-direction: column; gap: var(--dm-s-3); }
+  .dm-plan-split > dm-splitter[for="pane"] { display: none; }
+  .dm-plan-split > .dm-plan-view { flex: 1 1 55%; }
+  .dm-plan-side { flex: 1 1 45%; width: auto; min-height: var(--dm-split-min-w); }
+  .dm-plan-body dm-tabs [role="tab"], .dm-plan-text dm-button > button, .dm-plan-files dm-button > button, .dm-plan-object-sections dm-button > button, [data-plan-chosen] dm-button > button, [data-plan-picked] dm-button > button { min-height: 44px; }
+}
+/* The ready-made geodata services in the dialog Lägg till geodatakälla. */
+.dm-geodata-ready-list { border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); padding: var(--dm-s-1); }
+.dm-geodata-ready-item { align-items: center; }
+.dm-geodata-ready-item .dm-list-main { white-space: normal; }
+.dm-geodata-ready-item .dm-list-sub { white-space: normal; }
+/* Geodata sources (ui/api/geodata-view): the mode switch, the search box, Valfritt lager and the list of layers or plans that takes
+   the rest of the work area, the map preview of an answer and the catalogue cards. */
+.dm-geo-head { align-items: flex-end; }
+.dm-geo-head dm-input { flex: 1 1 240px; min-width: 200px; }
+.dm-geo-head .dm-label { white-space: nowrap; }
+.dm-geo-list, .dm-geo-generic { border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); padding: var(--dm-s-1); }
+.dm-geo-list .dm-list-item:focus-visible, .dm-geo-generic .dm-list-item:focus-visible { outline-offset: -2px; }
+.dm-geo-empty { padding: var(--dm-s-2) var(--dm-s-3); }
+@media (max-width: 1099px) {
+  .dm-geo-list .dm-list-item, .dm-geo-generic .dm-list-item, .dm-geo-modes [role="tab"] { min-height: 44px; }
+}
+.dm-api-map { border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); overflow: hidden; max-width: 640px; }
+.dm-api-map svg { display: block; width: 100%; height: auto; }
+.dm-sense-head { display: flex; align-items: center; gap: var(--dm-s-2); }
+.dm-bundle-files { display: flex; align-items: center; gap: var(--dm-s-2); padding-inline-start: var(--dm-s-6); }
+.dm-suggest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dm-s-12) * 4), 1fr)); gap: var(--dm-s-3); }
+.dm-suggest { display: flex; flex-direction: column; gap: var(--dm-s-1); padding: var(--dm-s-2); text-align: left; cursor: pointer; background: var(--dm-surface); color: inherit; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-suggest:hover { background: var(--dm-surface-hover); }
+.dm-suggest:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-suggest-picture { display: flex; align-items: center; justify-content: center; min-height: calc(var(--dm-s-12) * 3); overflow: hidden; }
+.dm-suggest-picture .dm-sketch { max-height: calc(var(--dm-s-12) * 3); object-fit: contain; }
+.dm-cross-filter { display: inline-flex; align-items: center; gap: var(--dm-s-2); }
+.dm-sort-row { display: flex; align-items: center; gap: var(--dm-s-3); }
+.dm-sort-row > .dm-list-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.dm-sort-row .dm-list-sub { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-import-photos { margin-bottom: var(--dm-s-3); }
+.dm-import-photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--dm-radius-sm); }
+.dm-ds-picture:empty { display: none; }
+.dm-ds-picture { display: flex; justify-content: center; align-items: center; padding: var(--dm-s-3); margin-bottom: var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-ds-figure { margin: 0; width: 100%; max-width: calc(var(--dm-s-12) * 12); }
+.dm-sketch { display: block; width: 100%; max-width: calc(var(--dm-s-12) * 12); height: auto; }
+.dm-ds-picture > img.dm-sketch { max-height: calc(var(--dm-s-12) * 7); object-fit: contain; }
+.dm-sketch-edge { stroke: var(--dm-border); stroke-width: 1; }
+.dm-sketch-axis { stroke: var(--dm-text-muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.dm-sketch-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dm-s-12) * 8)), 1fr)); align-items: start; gap: var(--dm-s-3); }
+.dm-sketch-parts > :empty { display: none; }
+/* Three measures and what is done with a corner stand beside the drawing. */
+[data-profile-form] .dm-columns-table dm-input, [data-line-form] .dm-columns-table dm-input { min-width: calc(var(--dm-s-12) * 1.5); }
+/* What is said under the drawing has its room whether it is said or not, so that a word that goes never moves the buttons (G431). */
+.dm-sketch-said { min-height: 5lh; }
+.dm-sketch-tick { fill: var(--dm-text-muted); font-size: var(--dm-text-md); }
+.dm-sketch-tick.is-up { text-anchor: end; dominant-baseline: central; }
+.dm-sketch-short { fill: var(--dm-warn); opacity: 0.25; }
+.dm-sketch-pad { cursor: crosshair; border: 1px solid var(--dm-border); max-width: calc(var(--dm-s-12) * 8); }
+.dm-sketch-node { fill: var(--dm-accent); }
+.dm-sketch-line { fill: none; stroke: var(--dm-accent); stroke-width: 2; }
+.dm-sketch-small { max-width: calc(var(--dm-s-12) * 7); }
+.dm-sketch-wide { max-width: 100%; touch-action: none; }
+.dm-sketch-body { fill: var(--dm-surface-2); stroke: var(--dm-border); stroke-width: 1; }
+.dm-sketch-made { fill: var(--dm-accent-soft); stroke: var(--dm-accent); stroke-width: 1; }
+.dm-sketch-island { fill: var(--dm-surface); stroke: var(--dm-accent); stroke-width: 2; }
+[data-swept-group] > .dm-row-wrap { align-items: flex-end; }
+.dm-sketch-vehicle { fill: none; stroke: var(--dm-text-muted); stroke-width: 1; }
+.dm-sketch-hole { fill: var(--dm-surface); stroke: var(--dm-accent); stroke-width: 1.5; cursor: move; }
+.dm-sketch-hole.is-recess { fill: var(--dm-surface-2); stroke-dasharray: 6 4; }
+.dm-sketch-hole.is-chosen { stroke-width: 3; }
+.dm-sketch-pull { stroke-width: 5; cursor: ns-resize; }
+.dm-sketch-text { fill: var(--dm-text); font-size: var(--dm-text-md); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.dm-sketch-bars { display: flex; flex-direction: column; gap: var(--dm-s-1); width: 100%; max-width: calc(var(--dm-s-12) * 12); }
+.dm-sketch-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: center; gap: var(--dm-s-2); }
+.dm-sketch-track { display: block; height: var(--dm-s-2); background: var(--dm-surface-2); border-radius: var(--dm-radius-sm); overflow: hidden; }
+.dm-sketch-fill { display: block; height: 100%; background: var(--dm-accent); }
+.dm-ds-page { display: block; max-width: calc(var(--dm-s-12) * 5); box-shadow: var(--dm-shadow); background: var(--dm-surface); }
+.dm-ds-page-text { padding: var(--dm-s-4); font-size: var(--dm-text-xs); overflow: hidden; max-height: calc(var(--dm-s-12) * 6); }
+.dm-geoportal-search { align-items: flex-end; }
+.dm-geoportal-search dm-input { flex: 1 1 320px; min-width: 200px; }
+
+.dm-geoportal-links { margin: 0; padding-left: var(--dm-s-4); font-size: var(--dm-text-xs); display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-geoportal-map { border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); overflow: hidden; width: 100%; max-width: 640px; }
+.dm-geoportal-feed { border-left: 2px solid var(--dm-border); padding-left: var(--dm-s-3); }
+
+.dm-api-requests { display: flex; flex-direction: column; gap: var(--dm-s-2); font-size: var(--dm-text-xs); }
+.dm-api-requests li { display: flex; flex-direction: column; gap: 2px; }
+.dm-break { overflow-wrap: anywhere; word-break: break-all; }
+.dm-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1); font-size: var(--dm-text-sm); }
+.dm-crumb { border: 0; background: none; color: var(--dm-accent); cursor: pointer; font: inherit; padding: 2px var(--dm-s-1); border-radius: var(--dm-radius-sm); }
+.dm-crumb:hover { background: var(--dm-accent-soft); }
+.dm-crumb[aria-current="page"] { color: var(--dm-text); font-weight: var(--dm-weight-medium); }
+.dm-crumb-sep { color: var(--dm-text-faint); }
+.dm-picker-card { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-picker-head { display: flex; justify-content: space-between; gap: var(--dm-s-2); align-items: center; flex-wrap: wrap; }
+.dm-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px var(--dm-s-3); max-height: 260px; overflow: auto; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-bg); }
+.dm-check { display: flex; align-items: center; gap: var(--dm-s-2); font-size: var(--dm-text-sm); padding: 2px 0; cursor: pointer; min-width: 0; }
+.dm-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A row that is approved is read whole: its words break over as many lines as they need, the box at the first. */
+.dm-check-whole { align-items: flex-start; }
+.dm-check-whole span { overflow: visible; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+fieldset > .dm-check span { white-space: normal; }
+.dm-check input { accent-color: var(--dm-accent); margin: 0; flex: 0 0 auto; }
+.dm-more > summary { cursor: pointer; font-size: var(--dm-text-sm); color: var(--dm-accent); list-style: none; }
+.dm-more > summary::before { content: "\25B8  "; }
+.dm-more[open] > summary::before { content: "\25BE  "; }
+.dm-more > div { margin-top: var(--dm-s-2); }
+.dm-auth-panel { border-left: 3px solid var(--dm-warn); }
+
+/* Visualisera: builder layout, previews, gallery */
+.dm-viz-layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--dm-s-4); align-items: start; }
+.dm-viz-side { display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px); overflow: auto; padding-right: var(--dm-s-1); }
+/* The settings in the inspector (P-1124): the chart has the whole workspace, a map, a graph and a model all of its height. */
+.dm-viz-layout:not(:has(> .dm-viz-side)) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1 0 auto; align-items: stretch; }
+.dm-viz-layout:not(:has(> .dm-viz-side)) > .dm-viz-main { position: static; }
+.dm-viz-layout:not(:has(> .dm-viz-side)) > .dm-viz-main > :is(.dm-map-preview, .dm-graph-preview, .dm-model-preview:not(.dm-sheet-host)) { flex: 1 1 420px; height: auto; }
+.dm-pane-section-host .dm-viz-side, dm-collapsible .dm-viz-side { max-height: none; overflow: visible; padding-right: 0; }
+.dm-viz-main { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; position: sticky; top: 0; }
+.dm-chart-preview { min-height: 240px; padding: var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); overflow: auto; }
+/* The view bar under a map, graph or model in Visualisera (PLAN 19): one box with the view above it. */
+.dm-viz-main > .dm-chart-preview:has(+ dm-view-bar:not([hidden])) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.dm-viz-main > dm-view-bar { margin-top: calc(-1 * var(--dm-s-2)); border: 1px solid var(--dm-border); border-top: 0; border-radius: 0 0 var(--dm-radius-md) var(--dm-radius-md); }
+.dm-viz-main > .dm-chart-preview:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-chart-preview.dm-rendering { opacity: 0.6; }
+.dm-chart-preview canvas, .dm-chart-preview svg { max-width: 100%; }
+.dm-chart-preview.vega-embed canvas, .dm-chart-preview .vega-embed canvas { height: auto !important; }
+.dm-chart-preview .vega-embed { width: 100%; }
+.dm-chart-preview .vega-embed details { display: none; }
+.dm-viz-types { display: flex; flex-wrap: wrap; gap: var(--dm-s-1); }
+.dm-viz-type { display: inline-flex; align-items: center; gap: var(--dm-s-1); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); font: inherit; font-size: var(--dm-text-sm); cursor: pointer; }
+.dm-viz-type:hover { border-color: var(--dm-accent); color: var(--dm-text); }
+.dm-viz-type[aria-checked="true"] { background: var(--dm-accent-soft); border-color: var(--dm-accent); color: var(--dm-accent); font-weight: var(--dm-weight-medium); }
+.dm-viz-channel-opts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dm-viz-filter dm-select, .dm-viz-filter dm-input { flex: 1 1 120px; min-width: 0; }
+.dm-viz-spec { max-height: 360px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); white-space: pre-wrap; }
+.dm-viz-r-output { max-height: 200px; overflow: auto; font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); }
+.dm-r-preview { display: flex; justify-content: center; }
+.dm-gallery { display: grid; gap: var(--dm-s-4); }
+.dm-gallery-card { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
+.dm-gallery-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--dm-s-2); align-items: flex-start; min-width: 0; }
+.dm-gallery-head .dm-stack-sm { min-width: 0; flex: 1 1 8rem; }
+.dm-gallery-body { min-height: 120px; }
+.dm-gallery-thumb { display: block; width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
+.dm-gallery-placeholder { display: flex; align-items: center; justify-content: center; height: 160px; color: var(--dm-text-faint); }
+.dm-page-head h1 dm-input { min-width: 260px; font-size: var(--dm-text-md); font-weight: var(--dm-weight-regular); }
+@media (max-width: 1100px) { .dm-viz-layout { grid-template-columns: 1fr; } .dm-viz-side { max-height: none; } .dm-viz-main { position: static; } }
+
+/* Documents (Exportera) */
+.dm-doc-layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: var(--dm-s-4); align-items: start; }
+.dm-doc-editor textarea { min-height: 420px; font-size: var(--dm-text-field); line-height: 1.45; }
+.dm-doc-preview { max-height: 70vh; overflow: auto; padding: var(--dm-s-4); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-doc-preview.dm-rendering { opacity: 0.6; }
+.dm-doc { font-size: var(--dm-text-sm); line-height: 1.55; color: var(--dm-text); }
+.dm-doc h1 { font-size: var(--dm-text-xl); margin: 0 0 var(--dm-s-3); } .dm-doc h2 { font-size: var(--dm-text-lg); margin: var(--dm-s-5) 0 var(--dm-s-2); } .dm-doc h3 { font-size: var(--dm-text-base); margin: var(--dm-s-4) 0 var(--dm-s-1); } .dm-doc h4 { font-size: var(--dm-text-sm); margin: var(--dm-s-3) 0 var(--dm-s-1); }
+.dm-doc p { margin: 0 0 var(--dm-s-3); } .dm-doc ul, .dm-doc ol { margin: 0 0 var(--dm-s-3); padding-left: var(--dm-s-5); }
+.dm-doc table { border-collapse: collapse; width: 100%; margin: var(--dm-s-2) 0 var(--dm-s-4); font-size: var(--dm-text-xs); }
+.dm-doc th, .dm-doc td { border: 1px solid var(--dm-border); padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
+.dm-doc th { background: var(--dm-surface-2); font-weight: var(--dm-weight-semibold); } .dm-doc td.num, .dm-doc th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-doc caption, .dm-doc figcaption { caption-side: bottom; text-align: left; color: var(--dm-text-muted); font-size: var(--dm-text-xs); padding: var(--dm-s-1) 0; }
+.dm-doc figure { margin: var(--dm-s-3) 0 var(--dm-s-4); } .dm-doc img { max-width: 100%; height: auto; display: block; }
+.dm-doc hr { border: 0; border-top: 1px solid var(--dm-border); margin: var(--dm-s-4) 0; }
+.dm-doc .pagebreak { border-top: 1px dashed var(--dm-border); margin: var(--dm-s-4) 0; }
+.dm-doc code { font-family: var(--dm-font-mono); font-size: 0.92em; background: var(--dm-surface-2); padding: 1px 4px; border-radius: 3px; }
+/* Below the work area's padding, so that nothing shows under the row while the template scrolls. */
+.dm-doc-actions { align-items: flex-end; bottom: calc(-1 * var(--dm-s-5)); padding-bottom: var(--dm-s-5); margin-bottom: calc(-1 * var(--dm-s-5)); background: var(--dm-bg); }
+.dm-doc-actions dm-select { min-width: 260px; }
+.dm-doc-help li { font-size: var(--dm-text-xs); }
+.dm-doc-help-pre { font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); background: var(--dm-bg); padding: var(--dm-s-2); border-radius: var(--dm-radius-sm); white-space: pre-wrap; margin: 0 0 var(--dm-s-2); }
+@media (max-width: 1100px) { .dm-doc-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* Command palette (Ctrl+K) */
+dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; padding: 0; }
+.dm-palette-head { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-bottom: 1px solid var(--dm-border); color: var(--dm-text-muted); }
+.dm-palette-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dm-text); font: inherit; }
+@media (pointer: coarse) { .dm-palette-input, dm-table .dm-cell-editor { font-size: var(--dm-text-field); } }
+.dm-palette-list { list-style: none; margin: 0; padding: var(--dm-s-2); max-height: 50vh; overflow: auto; }
+.dm-palette-item { display: flex; align-items: center; gap: var(--dm-s-3); padding: var(--dm-s-2) var(--dm-s-3); border-radius: var(--dm-radius-sm); cursor: pointer; color: var(--dm-text); }
+.dm-palette-item .dm-list-sub { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-palette-item[aria-disabled="true"] { color: var(--dm-text-faint); cursor: default; }
+.dm-palette-item[aria-disabled="true"][aria-selected="true"] { background: var(--dm-surface-2); color: var(--dm-text-muted); }
+.dm-palette-item[aria-selected="true"]:not([aria-disabled="true"]) { background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-palette-item .dm-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dm-palette-group { font-size: var(--dm-text-xs); color: var(--dm-text-faint); white-space: nowrap; }
+.dm-palette-empty { padding: var(--dm-s-3); color: var(--dm-text-muted); }
+.dm-palette-hint { margin: 0; padding: var(--dm-s-2) var(--dm-s-4) var(--dm-s-3); font-size: var(--dm-text-xs); color: var(--dm-text-faint); border-top: 1px solid var(--dm-border); }
+
+/* Dashboards */
+.dm-dashboard-filters { align-items: flex-end; padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-dashboard-filters[hidden] { display: none; }
+.dm-dashboard-grid .dm-chart-preview { min-height: 200px; }
+
+/* Notebooks */
+.dm-nb-cells { display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-nb-cell { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-3); }
+/* A cell is as high as its code, up to about twenty-five lines; two lines do not take a whole console. */
+.dm-nb-cell dm-code .CodeMirror { height: auto; min-height: 0; resize: none; }
+.dm-nb-cell dm-code .CodeMirror-scroll { max-height: 60vh; }
+.dm-nb-cell-head { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; }
+.dm-nb-cell-head .dm-grow { flex: 1; }
+.dm-nb-cell[data-running="true"] { opacity: 0.7; }
+.dm-nb-cell dm-code .CodeMirror { min-height: 72px; }
+.dm-nb-output { display: flex; flex-direction: column; gap: var(--dm-s-2); font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); }
+.dm-nb-output pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-nb-output .dm-table-wrap { min-height: 0; overflow-x: auto; }
+.dm-nb-output:empty { display: none; }
+.dm-nb-table { width: 100%; border-collapse: collapse; font-size: var(--dm-text-sm); font-family: var(--dm-font-sans); }
+.dm-nb-table th, .dm-nb-table td { border: 1px solid var(--dm-border); padding: var(--dm-s-1) var(--dm-s-2); text-align: left; }
+.dm-nb-table th { background: var(--dm-bg); font-weight: var(--dm-weight-medium); }
+.dm-nb-table td.num, .dm-nb-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-nb-plot { max-width: 100%; width: 560px; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: white; }
+.dm-nb-md { padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-bg); border-radius: var(--dm-radius-sm); }
+.dm-nb-md > *:first-child { margin-top: 0; }
+.dm-nb-md > *:last-child { margin-bottom: 0; }
+
+/* Accessibility: skip link and reduced motion */
+.dm-skip { position: absolute; left: -9999px; top: var(--dm-s-2); z-index: 100; padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); color: var(--dm-accent); border: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); text-decoration: none; }
+.dm-skip:focus { left: var(--dm-s-2); outline: none; }
+@media (prefers-reduced-motion: reduce) { .dm-shell *, .dm-shell *::before, .dm-shell *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
+/* Handbook (ui/help): search above, table of contents left, document right, version and links below. */
+.dm-help-panel { display: flex; flex-direction: column; gap: var(--dm-s-3); min-height: 0; }
+.dm-help-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--dm-s-4); height: min(56vh, 640px); min-height: 0; }
+.dm-help-nav { overflow: auto; border-right: 1px solid var(--dm-border); padding-right: var(--dm-s-2); }
+.dm-help-content { overflow: auto; max-width: none; padding-right: var(--dm-s-2); }
+.dm-help-content.dm-prose { gap: var(--dm-s-3); }
+.dm-help-content > .dm-help-back { position: sticky; top: 0; z-index: 1; margin: 0; background: var(--dm-surface); }
+.dm-help-content > .dm-help-back ~ .dm-help-heading { scroll-margin-top: var(--dm-s-10); }
+.dm-help-content .dm-help-heading { margin: var(--dm-s-2) 0 0; scroll-margin-top: var(--dm-s-2); }
+.dm-help-content h2.dm-help-heading { font-size: var(--dm-text-xl); margin-top: 0; }
+.dm-help-content h3.dm-help-heading { font-size: var(--dm-text-lg); }
+.dm-help-content h4.dm-help-heading, .dm-help-content h5.dm-help-heading { font-size: var(--dm-text-md); }
+.dm-help-content ul, .dm-help-content ol { margin: 0; padding-left: var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-help-content img { max-width: 100%; height: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-help-figure { margin: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-help-figure figcaption { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-help-code { padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); white-space: pre; overflow-x: auto; }
+.dm-help-table { overflow-x: auto; }
+.dm-help-table table { border-collapse: collapse; font-size: var(--dm-text-sm); }
+.dm-help-table th, .dm-help-table td { text-align: left; padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); vertical-align: top; }
+.dm-help-table th { color: var(--dm-text-muted); font-weight: 600; }
+.dm-help-table .dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-control-list { list-style: none; margin: 0; padding: 0; }
+.dm-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-help-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-help-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: inherit; font: inherit; cursor: pointer; }
+.dm-help-hit:hover { background: var(--dm-surface-hover); }
+.dm-help-hit span { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-help-foot { font-size: var(--dm-text-xs); }
+@media (max-width: 759px) {
+  .dm-help-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .dm-help-nav { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--dm-border); padding-right: 0; }
+}
+
+/* Presentation mode (ui/viz/present): the dashboard fills the window; a thin bar on top, the charts below. */
+body.dm-presenting { overflow: hidden; }
+.dm-present { position: fixed; inset: 0; z-index: var(--dm-z-dialog); display: flex; flex-direction: column; background: var(--dm-bg); outline: none; }
+.dm-present-bar { display: flex; align-items: center; gap: var(--dm-s-3); padding: var(--dm-s-2) var(--dm-s-4); border-bottom: 1px solid var(--dm-border); background: var(--dm-surface); min-height: 48px; }
+.dm-present-titles { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; }
+.dm-present-step { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-present-filters { flex: 1 1 auto; justify-content: center; }
+.dm-present-filters[hidden] { display: none; }
+.dm-present-steps { margin-left: auto; }
+.dm-present-fs:empty { display: none; }
+.dm-present-stage { flex: 1 1 auto; min-height: 0; display: grid; gap: var(--dm-s-4); padding: var(--dm-s-4); overflow: auto; align-content: stretch; }
+.dm-present-card { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; min-height: 0; background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); padding: var(--dm-s-3); }
+.dm-present-card h2 { flex: none; margin: 0; font-size: var(--dm-text-lg); }
+.dm-present-chart.dm-chart-preview { flex: 1 1 auto; min-height: 0; border: 0; padding: 0; background: transparent; overflow: hidden; display: flex; align-items: safe center; justify-content: center; }
+.dm-present:fullscreen { background: var(--dm-bg); }
+@media (max-width: 759px) {
+  .dm-present-bar { flex-wrap: wrap; }
+  .dm-present-filters { order: 3; flex-basis: 100%; justify-content: flex-start; }
+}
+
+/* Document view (Bearbeta): one page of a document as text, or the rendered PDF page */
+.dm-document { overflow: auto; padding: var(--dm-s-4); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-view-frame > .dm-document { border: 0; border-radius: 0; outline: none; }
+.dm-view-frame > .dm-document:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-provenance-graph { height: 360px; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-bg); overflow: hidden; }
+.dm-document-page-input { width: 5em; }
+.dm-document-text { max-width: 72ch; margin: 0 auto; font-size: var(--dm-text-md); line-height: 1.6; }
+.dm-document-text h3 { margin: var(--dm-s-5) 0 var(--dm-s-2); font-size: var(--dm-text-lg); }
+.dm-document-text p { margin: 0 0 var(--dm-s-3); }
+.dm-document-text [tabindex] { border-radius: var(--dm-radius-sm); padding: 0 var(--dm-s-1); margin-left: calc(-1 * var(--dm-s-1)); margin-right: calc(-1 * var(--dm-s-1)); cursor: default; }
+.dm-document-text [tabindex]:hover { background: var(--dm-surface-hover); }
+.dm-document-text [tabindex]:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+.dm-document-text [aria-current="true"] { background: var(--dm-accent-soft); box-shadow: inset 3px 0 0 var(--dm-accent); }
+.dm-document-table { font-family: var(--dm-font-mono); font-size: var(--dm-text-sm); white-space: pre-wrap; }
+.dm-document-canvas { display: block; margin: 0 auto; max-width: 100%; box-shadow: var(--dm-shadow); background: white; }
+.dm-document-sheet { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.dm-document-found { position: absolute; background: var(--dm-warn); opacity: 0.35; border-radius: var(--dm-radius-sm); pointer-events: none; }
+.dm-document-kwic { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-document-kwic mark { background: var(--dm-warn-soft); color: var(--dm-text); border-radius: 2px; }
+.dm-document-page-marker { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-5) 0 var(--dm-s-3); color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
+.dm-document-page-marker::before, .dm-document-page-marker::after { content: ''; flex: 1 1 auto; border-top: 1px solid var(--dm-border); }
+.dm-document-whole { padding-bottom: var(--dm-s-8); }
+
+/* Gallery view (Bearbeta): thumbnails in a grid, a larger preview in the inspector and in a dialog */
+.dm-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--dm-s-3); align-content: start; overflow: auto; padding: var(--dm-s-2); }
+.dm-photos-item { display: flex; flex-direction: column; gap: var(--dm-s-1); padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dm-photos-item:hover { background: var(--dm-surface-hover); }
+.dm-photos-item:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-photos-item[aria-current="true"] { border-color: var(--dm-accent); box-shadow: 0 0 0 1px var(--dm-accent); }
+.dm-photos-thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-photos-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.dm-photos-missing { color: var(--dm-text-faint); }
+.dm-photos-caption { display: flex; flex-direction: column; min-width: 0; font-size: var(--dm-text-sm); }
+.dm-photos > dm-empty-state { grid-column: 1 / -1; }
+.dm-photos-more { grid-column: 1 / -1; display: flex; justify-content: center; padding: var(--dm-s-3); }
+.dm-type-gallery { grid-template-columns: repeat(auto-fill, minmax(var(--dm-type-thumb-w), 1fr)); gap: var(--dm-s-2); padding: 0; max-height: var(--dm-floating-max-h); }
+.dm-type-gallery-view { position: relative; height: var(--dm-type-view-h); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface-2); overflow: hidden; }
+.dm-type-gallery-view > .dm-help { padding: var(--dm-s-3); }
+/* Hantera's overview: the first pictures of a collection, smaller and without scrolling */
+.dm-photos-preview-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); overflow: visible; padding: 0; }
+.dm-photos-preview img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; }
+.dm-photos-inspector-preview { display: block; width: 100%; padding: 0; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface-2); cursor: zoom-in; overflow: hidden; }
+.dm-photos-inspector-preview img { display: block; width: 100%; height: auto; }
+
+/* Foto i modellen (Kontrollera): the storey's plan with the rooms and the camera's cone, and the photo beside, over or apart from the model */
+.dm-photo-place { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--dm-s-4); align-items: start; }
+.dm-photo-plan { position: relative; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-plan-paper); cursor: crosshair; touch-action: none; overflow: hidden; }
+.dm-photo-plan:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-photo-plan::before { content: ''; position: absolute; inset: 0; background: var(--dm-surface); opacity: 0.6; }
+.dm-photo-plan img { position: absolute; width: 100%; height: 100%; max-width: none; opacity: 0.6; }
+.dm-photo-plan svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.dm-photo-room { fill: var(--dm-accent); fill-opacity: 0.1; }
+.dm-photo-room-name { fill: var(--dm-text-muted); text-anchor: middle; dominant-baseline: middle; font-family: var(--dm-font-sans); }
+.dm-photo-cone { fill: var(--dm-accent); fill-opacity: 0.25; stroke: var(--dm-accent); vector-effect: non-scaling-stroke; }
+.dm-photo-rough { fill: none; stroke: var(--dm-accent); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.dm-photo-plan img[hidden] { display: none; }
+.dm-photo-arrow { stroke: var(--dm-accent); fill: none; }
+.dm-photo-spot { fill: var(--dm-accent); stroke: var(--dm-surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-photo-compare { display: grid; gap: var(--dm-s-3); align-items: start; }
+.dm-photo-compare[data-form="side"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dm-photo-compare[data-form="overlay"] > .dm-photo-figure { grid-area: 1 / 1; }
+.dm-photo-compare[data-form="overlay"] .dm-photo-drawn { opacity: var(--dm-photo-opacity, 0.5); }
+.dm-photo-compare[data-form="overlay"] figcaption { display: none; }
+.dm-photo-figure { margin: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); min-width: 0; }
+.dm-photo-frame { position: relative; overflow: hidden; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-photo-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.dm-photo-model { position: absolute; inset: 0; }
+/* The corners marked in the photo and in the model (ui/kinds/photo-fit). */
+.dm-photo-marks { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.dm-photo-mark { position: absolute; transform: translate(-50%, -50%); min-width: var(--dm-s-5); padding: 0 var(--dm-s-1); border: 2px solid var(--dm-accent); border-radius: var(--dm-radius-md); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-xs); text-align: center; opacity: 0.85; pointer-events: none; }
+.dm-photo-mark[data-open] { border-style: dashed; }
+/* Inspektionsfoton (ui/kinds/inspection-photos): each photo beside what is written about it, under each other where it is narrow. */
+.dm-inspection-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--dm-s-3); }
+.dm-inspection-photo { display: grid; grid-template-columns: var(--dm-thumb-w) minmax(0, 1fr); gap: var(--dm-s-3); align-items: start; padding-top: var(--dm-s-3); border-top: 1px solid var(--dm-border); }
+.dm-inspection-photo > img { display: block; width: 100%; height: auto; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+@media (max-width: 760px) { .dm-inspection-photo { grid-template-columns: minmax(0, 1fr); } }
+.dm-inspection-compared { padding-top: var(--dm-s-3); border-top: 1px solid var(--dm-border); }
+.dm-inspection-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dm-s-3); align-items: start; }
+.dm-inspection-side { margin: 0; overflow-wrap: anywhere; }
+.dm-inspection-side > img { display: block; width: 100%; height: auto; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-photo-model canvas { display: block; pointer-events: none; }
+
+/* A saved graph in the gallery, a dashboard and the presentation. */
+.dm-graph-box { position: relative; width: 100%; height: 360px; overflow: hidden; }
+.dm-present-chart > .dm-graph-box { height: 100%; }
+/* Maps (viz/ol-map in OpenLayers; the rules of .dm-ol below) in Bearbeta, Visualisera, dashboards and the presentation */
+.dm-map-view { flex: 1 1 auto; min-height: 320px; }
+.dm-map-preview { padding: 0; min-height: 420px; height: 520px; overflow: hidden; }
+.dm-map-preview { position: relative; }
+.dm-map-preview .dm-map { position: absolute; inset: 0; border-radius: 0; }
+.dm-map-layer summary { display: flex; align-items: center; gap: var(--dm-s-2); cursor: pointer; }
+.dm-map-layer-swatch, .dm-map-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--dm-border); flex: 0 0 auto; }
+.dm-map-legend-block { margin: 0 0 var(--dm-s-3); }
+.dm-map-legend-list { list-style: none; margin: var(--dm-s-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--dm-text-sm); }
+.dm-map-legend-list li { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; }
+
+/* Import wizard: the files of a collection */
+
+
+/* Text and image tools (Analysera): settings above, the result below; duplicate groups as rows of thumbnails */
+.dm-tool-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--dm-s-3); }
+.dm-tool-result { flex: 1 1 auto; min-height: 240px; display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-tool-result .dm-table-wrap { flex: 1 1 auto; min-height: 200px; }
+/* The climate declaration has cards under its table: the table keeps some rows in sight. */
+[data-climate-result="declaration"] ~ .dm-table-wrap { min-height: var(--dm-fill-min-h); }
+/* A row whose text has its states under it: the text gives way before the controls go to a line of their own. */
+.dm-state-row > .dm-grow { flex: 1 1 var(--dm-panel-min-w); }
+/* A long state goes on to a second line in its column, and never in under the controls beside it. */
+.dm-state-row > .dm-grow dm-badge { white-space: normal; border-radius: var(--dm-radius-md); }
+.dm-dup-group { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-dup-item { display: flex; flex-direction: column; align-items: center; gap: var(--dm-s-1); width: 120px; font-size: var(--dm-text-xs); text-align: center; }
+.dm-dup-item img { width: 120px; height: 90px; object-fit: cover; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+
+/* Graph view (Bearbeta) and graph tools: the drawing fills the centre; groups and legend in the inspector.
+   isolation: the groups' own canvas (z-index 999) stays under the messages, the menus and the sheets. */
+:is(.dm-graph-view, .dm-graph-canvas) { isolation: isolate; }
+.dm-graph-view { position: relative; flex: 1 1 auto; min-height: 320px; background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius); overflow: hidden; }
+.dm-graph-canvas { position: absolute; inset: 0; }
+.dm-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dm-text-muted); padding: var(--dm-s-4); text-align: center; }
+.dm-graph-legend li { display: flex; align-items: center; gap: var(--dm-s-2); }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-graph-legend .dm-link { min-height: 44px; } }
+.dm-graph-swatch { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; border: 1px solid var(--dm-border); }
+.dm-graph-sql { font: var(--dm-text-xs) var(--dm-font-mono); white-space: pre-wrap; word-break: break-word; background: var(--dm-surface-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); padding: var(--dm-s-2); max-height: 200px; overflow: auto; margin: 0; }
+.dm-graph-path { display: flex; flex-wrap: wrap; gap: var(--dm-s-1); align-items: center; }
+
+.dm-graph-preview { min-height: 420px; }
+/* A server's graph in Inhämta, in a card that scrolls with the page. */
+.dm-graph-live { flex: none; height: min(560px, 75vh); }
+
+/* Building models and drawings (ui/bearbeta/model-view): the drawing, with the table as a tab beside it (F506 a) */
+.dm-model-issues-list { max-height: 40vh; overflow: auto; }
+.dm-model-issue-snapshot { max-width: 100%; border-radius: var(--dm-radius-sm); }
+.dm-opencde-file { align-items: center; gap: var(--dm-s-2); }
+.dm-model-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-model-host { position: relative; flex: 2 1 0; min-height: 280px; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
+/* The model's view with the view bar under it (dm-view-bar, F146), bordered together. */
+.dm-model-pane { flex: 2 1 0; min-height: 280px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
+/* isolation: the marks over the drawing (stations, measures, handles) stay under the tool's line and fields, which lie over the view's foot. */
+.dm-model-pane > .dm-model-host, .dm-model-halves > .dm-model-host { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; isolation: isolate; }
+/* The 3D view and the storey in plan (P-814): one of them, or both with a bar between them and a line over the one worked in. */
+.dm-model-halves { flex: 1 1 auto; min-height: 0; display: flex; --dm-split-w: 50%; }
+.dm-model-halves:not(:has(> .dm-model-host:not([hidden]))) { display: none; }
+.dm-model-halves > .dm-model-host { min-width: 0; }
+.dm-model-halves > dm-splitter[for="pane"] { position: relative; flex: 0 0 auto; background: var(--dm-border); }
+.dm-model-halves[data-model-halves=""] > dm-splitter { display: none; }
+.dm-model-halves:not([data-model-halves=""]) > .dm-model-host { flex: 1 1 0; }
+.dm-model-halves:not([data-model-halves=""]) > .dm-model-plan { flex: 0 0 auto; width: calc(var(--dm-split-w) - 3px); max-width: calc(100% - var(--dm-split-min-w)); }
+.dm-model-host[data-model-worked]::after { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--dm-accent); pointer-events: none; z-index: 1; }
+/* Tidplan and Kostnader (P-80, P-81): a strip between the view and its bar, a head of controls over a list that scrolls. */
+/* --dm-strip-own-h is the height the person has given it (dm-splitter for="strip"), which goes before what its content asks for. */
+.dm-model-strip { flex: 0 1 var(--dm-strip-own-h, var(--dm-strip-h)); min-height: 0; max-height: max(60%, min(var(--dm-strip-own-h, 0px), 100% - var(--dm-strip-min-h))); overflow-y: auto; display: flex; flex-direction: column; border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+/* With a form open the strip takes the height it may, so that the form and what it is about are both seen. */
+.dm-model-strip:has(> .dm-model-strip-form:not([hidden]), > [data-schedule4d-task]) { flex-basis: var(--dm-strip-own-h, 60%); }
+/* The chosen task's fields, here only where the inspector is not in sight. */
+.dm-model-strip > [data-schedule4d-task] { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-model-strip-form:not([hidden]) ~ .dm-model-strip-body { flex-basis: 0; }
+.dm-model-strip-head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-4); padding: var(--dm-s-2) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-model-strip-head:empty { display: none; }
+.dm-model-strip-form { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+/* A form of fields has the height it needs, with its button in sight: the strip scrolls when the list has no room beside it. */
+.dm-model-strip-form:not([hidden]):has(> :is([data-op-form], [data-cost-item-form], [data-resource-form])) { flex-shrink: 0; max-height: none; }
+/* What is about to move, under the head: a few tasks with their days. */
+.dm-model-strip-moves { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-model-strip-moves > ul { margin: var(--dm-s-1) 0 0; padding-left: var(--dm-s-4); }
+.dm-model-strip:has(> .dm-model-strip-moves:not([hidden])) { flex-basis: var(--dm-strip-own-h, 60%); }
+/* Kostnad över tid takes the list's place, as its charts need the height. */
+.dm-model-strip[data-whole] .dm-model-strip-form { flex: 1 1 auto; max-height: none; border-bottom: 0; }
+.dm-model-strip[data-whole] .dm-model-strip-body { display: none; }
+/* A film just recorded, small enough to leave its form in sight. */
+.dm-film { max-width: 100%; max-height: var(--dm-strip-h); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-cost-chart { width: 100%; min-width: 0; }
+.dm-model-strip-head > :first-child { flex: 1 0 100%; min-width: 0; }
+/* Tidplan's days on a row of their own: the steps, the slider over the width left, the date and the scale. */
+.dm-model-strip-time { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-2); }
+.dm-model-strip-time [data-schedule4d-slider] { flex: 1 1 calc(var(--dm-gantt-slider-w) / 2); min-width: 0; }
+/* The width it asks for before it folds is small, so that the close button after it never stands on a row of its own. */
+.dm-model-strip-end { flex: 1 1 var(--dm-gantt-slider-w); margin-left: auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--dm-s-1); }
+/* Narrow: the close button stays beside the title, and the other actions get the row under it to themselves. */
+@media (max-width: 1099px) {
+  .dm-model-strip-head > :first-child > .dm-model-strip-end { order: 1; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; gap: 0; }
+  .dm-model-strip-head [data-strip-close] { margin-left: auto; }
+  /* What is about to move goes with the chart as one that scrolls, and the days' slider leaves it its place while a task's days are changed. */
+  .dm-model-strip:has(> .dm-model-strip-moves:not([hidden])) { overflow: auto; }
+  .dm-model-strip-moves, .dm-model-strip-moves:not([hidden]) ~ .dm-model-strip-body { flex: 0 0 auto; max-height: none; }
+  .dm-model-strip:has(> .dm-model-strip-moves:not([hidden]) [data-schedule-moves-gaps]) .dm-model-strip-time { display: none; }
+  /* Resurser and Mål och krav need the height more than the days do. */
+  .dm-model-strip:has(> .dm-model-strip-form:not([hidden]) [data-resource-form]) :is(.dm-model-strip-time, [data-schedule4d-task]) { display: none; }
+}
+/* The scale and three rows always have their height: what is above them gives way first, and then the strip scrolls. */
+.dm-model-strip-body { flex: 1 1 auto; min-height: calc(4 * var(--dm-gantt-row-h)); overflow: auto; }
+.dm-model-strip-body > :is(p, dm-progress) { margin: var(--dm-s-3); }
+/* The logbook's sections are text, tables and charts in turn: as far from the edge as the strip's head, and each heading clear of what it is over. */
+[data-logbook] > .dm-model-strip-body { padding: var(--dm-s-3); }
+/* A table there is as high as its rows, and wider than the strip it scrolls by itself. */
+.dm-model-strip-body .dm-table-wrap { min-height: 0; flex: none; overflow-x: auto; }
+[data-op-form="log-consumption"] [data-op-field="rows"] { grid-column: 1 / -1; }
+/* Each field of its forms has its label over it, so that a day shows whole; how often a thing is done is a sentence and has the row to itself. */
+[data-logbook] .dm-field-grid { align-items: end; }
+[data-logbook] .dm-field-grid > :is(dm-input, dm-select)[inline] { grid-template-columns: minmax(0, 1fr); }
+[data-op-form="log-upkeep-move"] [data-op-field="unit"], [data-op-form="log-waste-done"] [data-op-field="treatment"] { grid-column: 1 / -1; }
+/* Narrow, the controls wrap to many rows: the strip scrolls as a whole, and the scale with three rows of the list always has its height. */
+@media (max-width: 1099px) {
+  .dm-model-strip { overflow-y: auto; }
+  .dm-model-strip-form:not([hidden]) { flex-shrink: 0; }
+  .dm-model-strip > .dm-model-strip-body { flex: 1 0 calc(4 * var(--dm-gantt-row-h)); }
+  .dm-model-strip-body .dm-columns-table :is(th, td) { padding-inline: var(--dm-s-1); }
+}
+/* On a phone the strip has the height it needs. */
+@media (max-width: 759px) {
+  .dm-model-strip { --dm-strip-own-h: initial !important; }
+  .dm-model-strip > dm-splitter { display: none; }
+}
+/* The Gantt chart: a row per task, its name in a column that stays, its bar along the time. */
+.dm-gantt { position: relative; width: 100%; font-size: var(--dm-text-sm); }
+.dm-gantt-row { display: flex; align-items: stretch; height: var(--dm-gantt-row-h); border-bottom: 1px solid var(--dm-border); }
+.dm-gantt-row[aria-current='true'] .dm-gantt-name, .dm-gantt-row[aria-current='true'] .dm-gantt-track, .dm-costs tr[aria-current='true'] > td { background: var(--dm-accent-soft); }
+.dm-gantt-axis { position: sticky; top: 0; z-index: 3; background: var(--dm-surface); color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
+.dm-gantt-name { position: sticky; left: 0; z-index: 2; flex: 0 0 var(--dm-gantt-name-w); min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: var(--dm-s-1); padding-right: var(--dm-s-2); background: var(--dm-surface); border-right: 1px solid var(--dm-border); }
+.dm-gantt-track { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.dm-gantt-tick { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--dm-s-1); border-left: 1px solid var(--dm-border); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dm-gantt-fold { flex: 0 0 var(--dm-gantt-fold-w); height: var(--dm-gantt-fold-w); display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--dm-radius-sm); background: transparent; color: var(--dm-text-muted); font: inherit; }
+button.dm-gantt-fold, .dm-gantt-label { cursor: pointer; }
+.dm-gantt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: transparent; color: var(--dm-text); font: inherit; text-align: left; }
+.dm-gantt-label:hover { text-decoration: underline; }
+/* A row's name in the narrow inspector wraps instead of pushing the figures out of sight. */
+[data-heavy] .dm-gantt-label { white-space: normal; overflow-wrap: anywhere; }
+:is(.dm-gantt-label, .dm-gantt-fold, .dm-model-strip-body):focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-gantt-bar { position: absolute; top: calc((var(--dm-gantt-row-h) - var(--dm-gantt-bar-h)) / 2); height: var(--dm-gantt-bar-h); min-width: 3px; box-sizing: border-box; overflow: hidden; border-radius: var(--dm-radius-sm); background: var(--dm-change-added); cursor: pointer; }
+.dm-gantt-bar[data-work='take'], .dm-gantt-key[data-state='take']::before { background: var(--dm-change-removed); }
+.dm-gantt-bar[data-work='work'], .dm-gantt-key[data-state='work']::before { background: var(--dm-change-changed); }
+.dm-gantt-bar[data-summary] { height: calc(var(--dm-gantt-bar-h) / 2); background: var(--dm-text-muted); }
+.dm-gantt-bar[data-critical] { box-shadow: inset 0 0 0 2px var(--dm-text); }
+.dm-gantt-bar[data-milestone] { width: var(--dm-gantt-bar-h); transform: translateX(-50%) rotate(45deg); border-radius: 0; }
+.dm-gantt-done { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--dm-text); }
+/* Planerat mot verkligt: the planned bar above, what has happened below, and the days late beside the name. */
+.dm-gantt[data-follow] .dm-gantt-bar { top: var(--dm-s-1); height: calc(var(--dm-gantt-bar-h) * 0.6); opacity: 0.55; }
+.dm-gantt[data-follow] .dm-gantt-bar[data-milestone] { width: calc(var(--dm-gantt-bar-h) * 0.6); }
+.dm-gantt-actual { position: absolute; bottom: var(--dm-s-1); height: calc(var(--dm-gantt-bar-h) * 0.6); min-width: 3px; box-sizing: border-box; border-radius: var(--dm-radius-sm); background: var(--dm-accent); cursor: pointer; }
+/* The plan compared with lies under the bars, and the days a task can wait after its bar. */
+.dm-gantt[data-base] .dm-gantt-bar { top: var(--dm-s-1); height: calc(var(--dm-gantt-bar-h) * 0.6); }
+.dm-gantt[data-base] .dm-gantt-bar[data-milestone] { width: calc(var(--dm-gantt-bar-h) * 0.6); }
+.dm-gantt-base { position: absolute; bottom: var(--dm-s-1); height: calc(var(--dm-gantt-bar-h) * 0.4); min-width: 3px; box-sizing: border-box; border-radius: var(--dm-radius-sm); background: var(--dm-text-muted); }
+.dm-gantt-float { position: absolute; top: calc(var(--dm-gantt-row-h) / 2); height: 2px; background: var(--dm-text-muted); }
+/* The days a task is about to get, outlined; dotted when it moves earlier. */
+.dm-gantt-coming { position: absolute; top: var(--dm-s-1); bottom: var(--dm-s-1); min-width: 3px; box-sizing: border-box; border: 2px dashed var(--dm-accent); border-radius: var(--dm-radius-sm); pointer-events: none; }
+.dm-gantt-coming[data-earlier] { border-style: dotted; border-color: var(--dm-warn); }
+.dm-gantt-actual[data-gantt-actual='done'], .dm-gantt-key[data-state='done']::before { background: var(--dm-ok); }
+.dm-gantt-actual[data-late], .dm-gantt-key[data-state='late']::before { background: var(--dm-error); }
+.dm-gantt-key[data-state='going']::before { background: var(--dm-accent); }
+.dm-gantt-late { flex: 0 0 auto; margin-left: auto; color: var(--dm-error); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); font-variant-numeric: tabular-nums; }
+.dm-gantt-over { position: absolute; inset: var(--dm-gantt-row-h) 0 0 0; display: flex; pointer-events: none; }
+.dm-gantt-over > .dm-gantt-name { visibility: hidden; }
+.dm-gantt-links { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dm-gantt-links path { fill: none; stroke: var(--dm-text-faint); stroke-width: 1; }
+.dm-gantt-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--dm-accent); }
+.dm-gantt-now[hidden] { display: none; }
+.dm-gantt-key { display: inline-flex; align-items: center; gap: var(--dm-s-1); }
+.dm-gantt-key::before { content: ''; width: var(--dm-s-3); height: var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-change-added); }
+/* The cost items: their names indented by their depth, their numbers in line. */
+.dm-costs th { position: sticky; top: 0; z-index: 1; background: var(--dm-surface); }
+.dm-costs th.dm-num { text-align: right; }
+.dm-costs-name { display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; }
+.dm-costs tr[data-sum] { font-weight: var(--dm-weight-semibold); }
+.dm-costs td.dm-num > * { vertical-align: middle; }
+@media (max-width: 1099px), (any-pointer: coarse) {
+  .dm-gantt-label, .dm-model-strip :is(dm-button, dm-menu-button) > button { min-height: 44px; }
+  .dm-model-strip dm-button[icon-only] > button, .dm-columns-table .dm-gantt-label { min-width: 44px; }
+  .dm-costs td { padding-block: 0; }
+  .dm-costs td > .dm-link { min-height: 44px; }
+  .dm-more > summary { display: flex; align-items: center; min-height: 44px; white-space: pre-wrap; }
+  /* Steps folded together in Ändringar: a list item still, for its triangle, and 44 px high with one line (P-2465). */
+  [data-ai-steps-run] > details > summary { padding-block: calc((44px - 1lh) / 2); }
+}
+/* The narrow layouts: the import's settings above its preview; a cost item's number before its name, and no count of elements, so that the sums are in view without scrolling. */
+@media (max-width: 1099px) {
+  .dm-two-col { grid-template-columns: minmax(0, 1fr); }
+  .dm-costs[data-costs5d-rows] :is(th, td):is(:first-child, :last-child) { display: none; }
+  .dm-costs .dm-gantt-label { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+  .dm-costs [data-number]::before { content: attr(data-number) " "; color: var(--dm-text-muted); }
+}
+/* What is pressed beside a view, in the sheets and dialogs of the narrow layouts: at least 44 px (B-98). */
+@media (max-width: 1099px) {
+  :is(.dm-right, .dm-left, .dm-shell .dm-center, .dm-floating, .dm-toast, .dm-toolrow, dialog) :is(.dm-field, .dm-check, :is(dm-button, dm-menu-button) > button) { min-height: 44px; }
+  :is(.dm-right, .dm-left, .dm-shell .dm-center, .dm-floating, .dm-toast, .dm-toolrow, dialog) :is(dm-button, dm-menu-button)[icon-only] > button { min-width: 44px; }
+  :is(.dm-right, .dm-left, .dm-center, .dm-floating, .dm-toast, dialog) dm-button > button { min-width: 44px; }
+  .dm-list-item:not(.dm-list-item-static) { min-height: 44px; }
+  dm-table .dm-th { height: 44px; }
+}
+/* The snap's mark over the model view (ui/bearbeta/model-tools, B-139): a sign of the kind at the point and its name beside it. */
+.dm-model-pane { position: relative; }
+/* What waits for Godkänn, over the view's corner opposite the cube (P-2395): a strip that took room would move the drawing under the pointer. */
+.dm-model-over { position: absolute; top: var(--dm-s-2); left: var(--dm-s-2); z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: var(--dm-s-1); max-width: min(640px, calc(100% - var(--dm-s-12) - 2 * var(--dm-s-8))); pointer-events: none; }
+.dm-model-over > * { pointer-events: auto; }
+/* What was pressed and its measures: read only, so a press on it goes to the view. */
+.dm-model-over > .dm-model-said { pointer-events: none; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); font-size: var(--dm-text-sm); overflow-wrap: anywhere; }
+.dm-model-said[hidden] { display: none; }
+.dm-model-waits { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); max-width: 100%; padding: var(--dm-s-1) var(--dm-s-2) var(--dm-s-1) var(--dm-s-3); border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); font-size: var(--dm-text-sm); }
+.dm-model-waits[hidden] { display: none; }
+.dm-model-waits > span { min-width: 0; overflow-wrap: anywhere; }
+.dm-snap-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%); }
+.dm-snap-mark[hidden] { display: none; }
+/* Handles at the ends of the element chosen in 3D (G7, viz/model-handles): a square over the canvas, in an area that takes the
+   pointer; unseen while dragged, when the tools' sketch draws the ends. */
+.dm-model-handles { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.dm-model-handles[data-dragging] { visibility: hidden; }
+/* With the storeys drawn apart the elements' own handles would stand where the file has them; the section's follow the picture. */
+[data-model-apart] > .dm-model-handles:not([data-model-section-handles]) { display: none; }
+.dm-model-handle { position: absolute; width: var(--dm-handle-hit); height: var(--dm-handle-hit); margin: 0; padding: 0; border: 0; background: transparent; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none; cursor: move; }
+.dm-model-handle[hidden] { display: none; }
+.dm-model-handle::before { content: ''; position: absolute; left: 50%; top: 50%; width: var(--dm-handle-size); height: var(--dm-handle-size); box-sizing: border-box; transform: translate(-50%, -50%); background: var(--dm-handle-fill); border: var(--dm-handle-border) solid var(--dm-handle-stroke); }
+.dm-model-handle:hover::before, .dm-model-handle:focus-visible::before { background: var(--dm-handle-stroke); }
+.dm-model-handle:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 0; border-radius: var(--dm-radius-sm); }
+.dm-model-handle[data-mid]::before { border-radius: 50%; }
+/* Marks where the checks' findings sit (P-918, viz/finding-marks): a ring with their number, in the colour of the gravest. */
+.dm-finding-marks { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+[data-model-apart] > .dm-finding-marks { display: none; }
+.dm-finding-mark { position: absolute; display: grid; place-items: center; min-width: max(var(--dm-s-6), var(--dm-handle-hit)); min-height: max(var(--dm-s-6), var(--dm-handle-hit)); margin: 0; padding: 0; border: 0; background: transparent; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; }
+.dm-finding-mark[hidden] { display: none; }
+.dm-finding-mark > span { box-sizing: border-box; min-width: var(--dm-s-6); height: var(--dm-s-6); padding: 0 var(--dm-s-1); border: 2px solid var(--dm-accent); border-radius: var(--dm-s-3); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); line-height: calc(var(--dm-s-6) - 4px); text-align: center; }
+.dm-finding-mark[data-severity="critical"] > span { border-color: var(--dm-error); }
+.dm-finding-mark[data-severity="major"] > span { border-color: var(--dm-warn); }
+.dm-finding-mark:hover > span { background: var(--dm-surface-2); }
+.dm-finding-mark:focus-visible { outline: none; }
+.dm-finding-mark:focus-visible > span { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+/* The exact measure of a handle, typed (P-72, viz/shape-handles). */
+.dm-shape-field { position: absolute; display: flex; gap: var(--dm-s-2); margin: 0; padding: var(--dm-s-2); pointer-events: auto; background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); box-shadow: var(--dm-shadow); }
+.dm-shape-field label { display: grid; gap: var(--dm-s-1); font-size: var(--dm-text-xs); }
+.dm-shape-field .dm-field { width: var(--dm-tool-field-min-w); }
+/* The measures of the element chosen, written in the view (P-910, ui/bearbeta/gap-marks): a line and its figure, whose area takes a finger. */
+.dm-gap-line { position: absolute; height: 0; border-top: 1px solid var(--dm-accent); transform-origin: 0 0; }
+.dm-gap-line[hidden], .dm-gap-mark[hidden] { display: none; }
+.dm-gap-mark { position: absolute; display: grid; place-items: center; min-width: var(--dm-handle-hit); min-height: var(--dm-handle-hit); margin: 0; padding: 0; border: 0; background: transparent; transform: translate(-50%, -50%); pointer-events: auto; touch-action: manipulation; cursor: text; }
+.dm-gap-mark > span { white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-accent); border: 1px solid var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
+.dm-gap-mark:hover > span { background: var(--dm-accent-soft); }
+.dm-gap-mark:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 0; border-radius: var(--dm-radius-sm); }
+.dm-snap-mark-sign { display: block; position: relative; width: 12px; height: 12px; box-sizing: border-box; color: var(--dm-accent); }
+.dm-snap-mark-name { position: absolute; left: calc(100% + var(--dm-s-2)); top: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-regular) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-sans); box-shadow: var(--dm-shadow); }
+.dm-snap-mark-dim { position: absolute; left: calc(100% + var(--dm-s-2)); bottom: calc(100% + var(--dm-s-1)); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); box-shadow: var(--dm-shadow); }
+.dm-snap-mark-dim[hidden] { display: none; }
+.dm-snap-mark[data-left] > :is(.dm-snap-mark-name, .dm-snap-mark-dim) { left: auto; right: calc(100% + var(--dm-s-2)); }
+.dm-snap-mark[data-up] > .dm-snap-mark-name { top: auto; bottom: calc(100% + var(--dm-s-1)); }
+.dm-snap-mark[data-up]:has(> .dm-snap-mark-dim:not([hidden])) > .dm-snap-mark-name { bottom: calc(100% + 2 * var(--dm-s-1) + 2em); }
+.dm-snap-mark-dim[data-model-snap-typed='true'] { border-color: var(--dm-accent); color: var(--dm-accent); }
+.dm-snap-mark-dim[data-model-snap-typed='locked']:not([hidden]) { display: inline-flex; align-items: center; gap: 2px; border-color: var(--dm-accent); background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-snap-mark[data-model-snap-mark='locked'] .dm-snap-mark-sign { border: 2px solid currentColor; border-radius: var(--dm-radius-sm); }
+.dm-snap-mark[data-model-snap-mark='end'] .dm-snap-mark-sign, .dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='point'] .dm-snap-mark-sign { border-radius: 50%; }
+.dm-snap-mark[data-model-snap-mark='mid'] .dm-snap-mark-sign { background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%, 50% 0, 50% 30%, 22% 82%, 78% 82%, 50% 30%); }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::before, .dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::after,
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::before, .dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 50%; top: -2px; width: 2px; height: 16px; margin-left: -1px; background: currentColor; }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::before { transform: rotate(45deg); }
+.dm-snap-mark[data-model-snap-mark='cross'] .dm-snap-mark-sign::after { transform: rotate(-45deg); }
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign { color: var(--dm-text-muted); }
+.dm-snap-mark[data-model-snap-mark='grid'] .dm-snap-mark-sign::after { transform: rotate(90deg); }
+.dm-snap-mark[data-model-snap-mark='perp'] .dm-snap-mark-sign { border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='perp'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 2px; bottom: 2px; width: 4px; height: 4px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='on'] .dm-snap-mark-sign { border: 2px solid currentColor; transform: rotate(45deg) scale(0.8); }
+.dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign, .dm-snap-mark[data-model-snap-mark='rail'] .dm-snap-mark-sign { border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='ext'] .dm-snap-mark-sign, .dm-snap-mark[data-model-snap-mark='track'] .dm-snap-mark-sign { border: 2px dashed currentColor; border-radius: 50%; }
+.dm-snap-mark[data-model-snap-mark='centre'] .dm-snap-mark-sign { border: 2px solid currentColor; border-radius: 50%; background: currentColor; background-clip: content-box; padding: 3px; }
+.dm-snap-mark[data-model-snap-mark='ortho'] .dm-snap-mark-sign { border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.dm-snap-mark[data-model-snap-mark='angle'] .dm-snap-mark-sign::after { content: ''; position: absolute; left: 0; bottom: 0; width: 14px; height: 2px; background: currentColor; transform-origin: 0 50%; transform: rotate(-45deg); }
+.dm-snap-mark[data-model-snap-mark='free'] .dm-snap-mark-sign { width: 6px; height: 6px; border-radius: 50%; background: var(--dm-text-muted); }
+/* A storey in plan (viz/ol-storey) instead of the 3D view, with a note under it of what it could not draw */
+.dm-model-plan { display: flex; flex-direction: column; }
+.dm-model-plan-map { flex: 1 1 auto; min-height: 0; }
+.dm-model-plan-note:empty { display: none; }
+.dm-model-plan-note { margin: 0; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); }
+.dm-model-plan-empty { margin: 0; padding: var(--dm-s-4); }
+/* The underlays under a storey (K5): the panel scrolls by itself, so that the plan keeps most of the height. */
+.dm-model-plan-underlays { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow: auto; }
+/* Bygg delar under it: the plan where the parts are pointed out has most of the height until the person draws the edge. */
+.dm-model-plan-underlays:has(> dm-splitter) { max-height: var(--dm-strip-own-h, 35%); padding-top: 0; }
+.dm-model-plan-underlay { padding-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
+/* Bygg delar (ui/bearbeta/drawing-parts): the finds under the drawing they come from, and in the dialog the layers with what each
+   becomes, in a list that scrolls by itself. */
+.dm-parts { padding: var(--dm-s-2) 0; }
+.dm-parts p { margin: 0; }
+.dm-parts-why { color: var(--dm-warn); }
+.dm-parts-what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.dm-parts-row { display: flex; align-items: center; gap: var(--dm-s-2); }
+.dm-parts-row > dm-select { flex: 0 1 50%; min-width: 0; }
+.dm-parts-measures { align-items: flex-start; }
+.dm-parts-measures > * { flex: 1 1 calc(var(--dm-s-8) * 5); min-width: 0; }
+.dm-parts-table { max-height: 34vh; overflow: auto; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); }
+.dm-parts-table > .dm-parts-row { padding: var(--dm-s-1) var(--dm-s-3); }
+.dm-parts-table > .dm-parts-row + .dm-parts-row { border-top: 1px solid var(--dm-border); }
+/* STEP-kod (ui/bearbeta/step-view, B-183): the file's records in the editor, which fills the pane and scrolls by itself; a line
+   chosen, added, removed, changed or in conflict has its change colour as a soft background and a bar at its start. */
+.dm-step-host { display: flex; flex-direction: column; }
+.dm-step-note { margin: 0; padding: var(--dm-s-1) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-row-wrap.dm-step-broken { flex-wrap: nowrap; }
+[data-dangling] .dm-list { gap: var(--dm-s-2); }
+.dm-step-broken { padding: var(--dm-s-1) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); background: var(--dm-change-conflict-soft); }
+.dm-step-host > dm-code.dm-step-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dm-step-host > dm-code.dm-step-code .CodeMirror { flex: 1 1 auto; height: auto; min-height: 0; resize: none; border: 0; border-radius: 0; }
+.dm-step-code .cm-s-default .cm-link { color: var(--dm-accent); text-decoration: underline; cursor: pointer; }
+.dm-step-code .cm-s-default .cm-def { color: var(--dm-text-muted); }
+.dm-step-code .dm-step-added { background: var(--dm-change-added-soft); box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change-added); }
+.dm-step-code .dm-step-removed { background: var(--dm-change-removed-soft); box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change-removed); }
+.dm-step-code .dm-step-changed { background: var(--dm-change-changed-soft); box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change-changed); }
+.dm-step-code .dm-step-conflict { background: var(--dm-change-conflict-soft); box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change-conflict); }
+/* The chosen wins over a change colour on the same line. */
+.dm-step-code .dm-step-chosen.dm-step-chosen { background: var(--dm-change-selection-soft); box-shadow: inset var(--dm-change-bar-w) 0 0 var(--dm-change-selection); }
+.dm-step-code .dm-step-hit { background: var(--dm-change-changed-soft); outline: 1px solid var(--dm-change-changed); }
+/* Ändra attribut (ui/bearbeta/step-edit, F612 a): the attribute being changed is outlined on its line, and its box opens under the
+   line in the editor, in the app's own font, with the error under the field. */
+.dm-step-code .dm-step-attr { outline: 1px solid var(--dm-accent); border-radius: var(--dm-radius-sm); }
+.dm-step-code.dm-step-editing .CodeMirror-lines { cursor: pointer; }
+.dm-step-edit { display: flex; flex-direction: column; gap: var(--dm-s-2); margin: var(--dm-s-1) var(--dm-s-3) var(--dm-s-2); padding: var(--dm-s-2) var(--dm-s-3);
+  max-width: var(--dm-step-edit-w); background: var(--dm-surface); border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow);
+  font-family: var(--dm-font-sans); white-space: normal; }
+.dm-step-edit-head { display: flex; align-items: baseline; gap: var(--dm-s-2); flex-wrap: wrap; }
+.dm-step-edit-row { display: flex; align-items: center; gap: var(--dm-s-3); flex-wrap: wrap; }
+.dm-step-edit-row > dm-input, .dm-step-edit-row > dm-select { flex: 1 1 240px; min-width: 0; }
+.dm-step-edit-error { margin: 0; color: var(--dm-error); }
+.dm-step-rules { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--dm-s-2); }
+.dm-step-rules code { display: block; font-size: var(--dm-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-step-edit-actions { display: flex; gap: var(--dm-s-2); }
+.dm-step-tools { display: flex; align-items: center; gap: var(--dm-s-1); }
+.dm-step-search { width: var(--dm-step-search-w); }
+.dm-step-count { white-space: nowrap; }
+/* Graf in the model view (ui/bearbeta/model-graph): the drawing under its note, the card of the node chosen over its lower left corner. */
+.dm-graph-host { display: flex; flex-direction: column; }
+.dm-graph-note { margin: 0; padding: var(--dm-s-1) var(--dm-s-3); border-bottom: 1px solid var(--dm-border); }
+.dm-graph-canvas { position: relative; flex: 1 1 auto; min-height: 0; }
+.dm-graph-host > .dm-graph-canvas:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-graph-card { position: absolute; left: var(--dm-s-3); bottom: var(--dm-s-3); width: min(var(--dm-graph-card-w), calc(100% - 2 * var(--dm-s-3))); max-height: 60%; overflow: auto; display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg); z-index: 1; }
+.dm-graph-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); }
+.dm-graph-card-facts { display: grid; grid-template-columns: auto 1fr; gap: var(--dm-s-1) var(--dm-s-2); margin: 0; font-size: var(--dm-text-xs); }
+.dm-graph-card-facts dt { color: var(--dm-text-muted); }
+.dm-graph-card-facts dd { margin: 0; overflow-wrap: anywhere; }
+.dm-graph-search { width: var(--dm-graph-search-w); }
+.dm-graph-count { white-space: nowrap; }
+/* Under the tools' floating prompt (B-139) the message of a storey without a plan starts below it, so the two never overlap. */
+.dm-model-canvas { position: absolute; inset: 0; display: block; max-width: none; touch-action: none; }
+.dm-model-canvas:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+/* Mät's dimensions over the 3D view: a stretch's length at its middle, the chain's sum at its end (edged in the accent). */
+.dm-model-dims { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.dm-model-dim { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); font: var(--dm-weight-semibold) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-sans); }
+/* The chain's sum below and to the left of its end, where the snap mark's name (below and to the right) does not cover it. */
+.dm-model-dim[data-total] { color: var(--dm-accent); border-color: var(--dm-accent); transform: translate(calc(-100% - var(--dm-s-2)), var(--dm-s-2)); }
+.dm-model-dim[hidden] { display: none; }
+/* Åk längs linje (P-1946): what is chosen for the ride under the strip's head, and the station over the picture. */
+/* A film of views has one action, which has room beside its title, and what is seen a row of its own, so that nothing jumps as it changes. */
+@media (max-width: 1099px) {
+  .dm-model-strip[data-viewfilm] .dm-model-strip-head > :first-child > .dm-model-strip-end { order: 0; flex: 1 1 0; justify-content: flex-end; }
+  .dm-model-strip[data-viewfilm] .dm-model-strip-time [data-viewfilm-at] { flex: 1 0 100%; }
+}
+/* What is ridden past and filmed keeps the larger half of the view (G693). */
+.dm-model-strip:is([data-linedrive], [data-viewfilm]) { flex: 0 1 auto; max-height: max(45%, min(var(--dm-strip-own-h, 0px), 100% - var(--dm-strip-min-h))); }
+.dm-line-drive { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-3); }
+.dm-line-drive > :last-child { margin-bottom: 0; }
+.dm-view-film-rows { margin: 0; padding: 0; list-style: none; }
+.dm-model-strip-time :is([data-linedrive-slider], [data-viewfilm-slider]) { flex: 1 1 calc(var(--dm-gantt-slider-w) / 2); min-width: 0; }
+.dm-model-strip-time [data-viewfilm-at] { flex: 0 0 40%; min-width: 0; }
+.dm-line-drive-at { position: absolute; left: 50%; top: var(--dm-s-4); transform: translateX(-50%); z-index: 4; pointer-events: none; white-space: nowrap; padding: var(--dm-s-1) var(--dm-s-3); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font: var(--dm-weight-semibold) var(--dm-text-sm) / var(--dm-leading) var(--dm-font-sans); font-variant-numeric: tabular-nums; }
+/* A grid axis's tag in its bubble at each end (Rutnät in 3D, PLAN 27 d), as the plan draws it. */
+.dm-model-grid-tag { position: absolute; transform: translate(-50%, -50%); min-width: var(--dm-s-5); height: var(--dm-s-5); padding: 0 var(--dm-s-1); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--dm-s-5); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-text-muted); font: var(--dm-weight-semibold) var(--dm-text-xs) / 1 var(--dm-font-sans); }
+.dm-model-grid-tag[hidden] { display: none; }
+/* Markera med rektangel over the 3D view, as over the plan map. */
+/* The buttons for walking and flying in the 3D view (P-439), 44 px for the fingers. */
+.dm-model-pad { position: absolute; left: var(--dm-s-4); bottom: calc(var(--dm-s-4) + var(--dm-hint-over, 0px)); z-index: 5; display: grid; gap: var(--dm-s-1); grid-template-columns: repeat(4, auto); grid-template-areas: '. ahead . rise' 'left back right sink'; touch-action: none; user-select: none; }
+.dm-model-pad dm-button > button { width: 44px; height: 44px; touch-action: none; }
+.dm-model-sides { position: absolute; left: var(--dm-s-4); top: var(--dm-s-4); z-index: 1; display: flex; flex-flow: column wrap; gap: var(--dm-s-2); max-height: calc(100% - 2 * var(--dm-s-4)); overflow: hidden; }
+.dm-model-side { position: relative; width: calc(var(--dm-thumb-w) * 0.8); aspect-ratio: 3 / 2; padding: 0; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); overflow: hidden; cursor: pointer; }
+.dm-model-side:hover { border-color: var(--dm-accent); }
+.dm-model-side:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-model-side canvas { display: block; width: 100%; height: 100%; }
+.dm-model-side span { position: absolute; left: var(--dm-s-1); bottom: var(--dm-s-1); padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-xs); }
+@media (max-width: 760px) { .dm-model-sides, .dm-right dm-switch[data-model-sides] { display: none; } }
+.dm-model-pad-ahead { grid-area: ahead; }
+.dm-model-pad-left { grid-area: left; }
+.dm-model-pad-back { grid-area: back; }
+.dm-model-pad-right { grid-area: right; }
+.dm-model-pad-rise { grid-area: rise; }
+.dm-model-pad-sink { grid-area: sink; }
+.dm-model-dragbox { position: absolute; pointer-events: none; border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.6; }
+.dm-model-loading, .dm-model-stopped { padding: var(--dm-s-4); }
+/* The picture before, kept while the next drawing of the model is made (P-41), with what is done at its foot. */
+.dm-model-still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dm-model-still ~ .dm-model-loading { position: absolute; left: var(--dm-s-3); bottom: var(--dm-s-3); z-index: 1; padding: var(--dm-s-2) var(--dm-s-3); max-width: calc(100% - 2 * var(--dm-s-3)); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); }
+.dm-model-preview { min-height: 420px; height: 520px; flex: none; }
+/* A drawing's sheet in place of the model: the box follows the sheet, and wide it stands over its settings (Större). */
+.dm-model-preview.dm-sheet-host { min-height: 0; height: auto; overflow: visible; }
+.dm-viz-wide { grid-template-columns: minmax(0, 1fr); }
+.dm-viz-wide > .dm-viz-side { max-height: none; }
+.dm-viz-wide > .dm-viz-main { order: -1; position: static; }
+.dm-model-picture { display: block; width: 100%; height: auto; }
+/* A picture collection as a chart (viz/pictures): thumbnails in a grid with their captions. */
+.dm-pictures { display: grid; grid-template-columns: repeat(var(--dm-pictures-columns, 4), minmax(0, 1fr)); gap: var(--dm-s-2); }
+.dm-pictures-item { margin: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); min-width: 0; }
+.dm-pictures-item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-pictures-item figcaption { font-size: var(--dm-text-xs); color: var(--dm-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-dxf-host { cursor: grab; touch-action: none; color: var(--dm-text); }
+.dm-dxf-svg { display: block; width: 100%; height: 100%; max-width: none; }
+.dm-dxf-selected, .dm-dxf-selected * { stroke: var(--dm-accent) !important; }
+.dm-dxf-draft { stroke: var(--dm-accent); fill: none; stroke-width: 2; pointer-events: none; }
+.dm-dxf-selected text { fill: var(--dm-accent) !important; stroke: none !important; }
+
+/* Flows and watches (ui/flows/flows-view) */
+.dm-flow-add, .dm-lists-head { align-items: flex-end; }
+.dm-flow-add-in { align-items: flex-end; }
+.dm-flow-branch { border-inline-start: 1px solid var(--dm-border-strong); padding-inline-start: var(--dm-s-3); margin-inline-start: var(--dm-s-1); }
+.dm-flow-branch-title { font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); margin: 0; }
+.dm-flow-log { list-style: none; padding: 0; margin: 0; font-size: var(--dm-text-sm); }
+
+/* The Statistik tab (ui/analysis/stats-panel) */
+.dm-stats-code .CodeMirror { height: 180px; }
+/* As high as what is in it, since the code stands under it. */
+.dm-tool-result.dm-stats-result { flex: none; min-height: 0; }
+.dm-stats-result > .dm-table-wrap.dm-stats-table { flex: none; height: 240px; }
+.dm-stats-say { font-weight: var(--dm-weight-semibold); }
+
+/* Issue colours in the model view: a legend of swatches (the colours are the status tokens, set from the panel). */
+.dm-model-issues-legend { list-style: none; margin: 0; padding: 0; gap: var(--dm-s-1) var(--dm-s-3); }
+.dm-model-issues-legend li { display: inline-flex; align-items: center; gap: var(--dm-s-1); }
+.dm-legend-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: var(--dm-radius-sm); border: 1px solid var(--dm-border); }
+
+/* The CDE log card: narrow columns, wrapped bodies with a ceiling. */
+.dm-cde-log-table td.dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-cde-log-table tr[data-cde-log-row] { cursor: pointer; }
+.dm-cde-log-table tr.dm-selected td { background: var(--dm-accent-soft); }
+.dm-cde-log-pre { white-space: pre-wrap; word-break: break-all; max-height: 16em; overflow: auto; margin: 0; }
+
+
+/* An AI run (ui/bearbeta/ai-run, B-83): the status line above the conversation, the question that waits for the person, and the
+   notice of a run that proposed nothing. */
+.dm-ai-run { display: flex; flex-direction: column; gap: var(--dm-s-1); padding: var(--dm-s-2) var(--dm-s-3); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-ai-run-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dm-s-2); font-size: var(--dm-text-sm); }
+.dm-ai-run:not(.dm-ai-run-waiting) .dm-ai-run-line dm-icon { animation: dm-spin 0.9s linear infinite; color: var(--dm-accent); }
+.dm-ai-run-waiting { border-color: var(--dm-accent); background: var(--dm-accent-soft); }
+.dm-ai-run-phase { font-weight: var(--dm-weight-medium); min-width: 0; overflow-wrap: anywhere; }
+.dm-ai-run-meta { color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-variant-numeric: tabular-nums; }
+.dm-ai-run-live { margin: 0; color: var(--dm-text-muted); font-size: var(--dm-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 6em; overflow: hidden; }
+.dm-ask-pending { border-color: var(--dm-accent); box-shadow: inset 3px 0 0 var(--dm-accent); }
+.dm-ask-pending:focus { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-ask-waiting { margin: 0; color: var(--dm-accent); font-weight: var(--dm-weight-medium); }
+.dm-ai-none { border-color: var(--dm-warn); background: var(--dm-warn-soft); }
+.dm-ai-none-answer { padding-inline-start: var(--dm-s-3); border-inline-start: 2px solid var(--dm-border-strong); }
+.dm-ai-model-row { align-items: flex-end; }
+.dm-ai-picture { display: block; width: var(--dm-thumb-w); max-width: 100%; margin-top: var(--dm-s-1); padding: 0; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); cursor: zoom-in; overflow: hidden; }
+.dm-ai-picture img { display: block; width: 100%; height: auto; }
+/* A detailed plan's list of provisions in the inspector (ui/bearbeta/plan-provisions): a swatch from the map's own symbols beside
+   the wording; a provision chooses its areas on the map. */
+.dm-plan-provision { display: grid; grid-template-columns: minmax(calc(var(--dm-s-12) + var(--dm-s-3)), max-content) minmax(0, 1fr); align-items: center; gap: var(--dm-s-2); width: 100%; padding: var(--dm-s-1); border: 0; border-radius: var(--dm-radius-sm); background: transparent; color: var(--dm-text); font: inherit; font-size: var(--dm-text-sm); text-align: left; cursor: pointer; }
+.dm-plan-provision:hover { background: var(--dm-surface-hover); }
+.dm-plan-provision:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+.dm-plan-provision.is-chosen { background: var(--dm-accent-soft); box-shadow: inset 3px 0 0 var(--dm-accent); }
+.dm-plan-provision-swatch { display: flex; justify-content: center; align-items: center; }
+.dm-plan-provision-text { min-width: 0; overflow-wrap: anywhere; }
+.dm-plan-swatch { display: block; background: var(--dm-plan-paper); }
+.dm-ol[data-plan-street-map] .dm-ol-basemap { filter: var(--dm-plan-map-filter); }
+.dm-ol[data-plan-basemap-tone] .dm-ol-basemap { filter: var(--dm-plan-map-tone); }
+.dm-ol[data-plan-street-map][data-plan-basemap-tone] .dm-ol-basemap { filter: var(--dm-plan-map-filter) var(--dm-plan-map-tone); }
+@media (max-width: 1099px) { .dm-plan-provision { min-height: 44px; } }
+/* A comprehensive plan's legend (ui/bearbeta/op-legend) and its ställningstaganden under their themes beside the map (B-95): the
+   swatches are the map's own symbols on paper. */
+.dm-op-statements { margin-top: var(--dm-s-1); }
+/* A category: its eye and the category itself, two targets side by side (B-96); a hidden one dimmed as a disabled button, a marked
+   one in the accent's soft colour. Fingers get 44 px targets in every width. */
+.dm-op-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--dm-s-1); }
+.dm-op-entry-off > .dm-plan-provision { opacity: 0.55; cursor: default; }
+.dm-op-entry > .dm-plan-provision[aria-pressed="true"] { background: var(--dm-accent-soft); box-shadow: inset 3px 0 0 var(--dm-accent); }
+.dm-op-entry > dm-button[pressed="false"] > button, .dm-op-entry-off > dm-button[pressed] > button { color: var(--dm-text-faint); }
+@media (max-width: 1099px), (any-pointer: coarse) {
+  .dm-op-entry > .dm-plan-provision, .dm-op-statements > .dm-plan-provision { min-height: 44px; }
+  .dm-op-entry > dm-button > button { min-width: 44px; min-height: 44px; }
+}
+/* A long press on the plan map chooses: no text selection and no callout under the finger. */
+.dm-plan-view .ol-viewport { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.dm-plan-theme-head { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-2) 0 0; color: var(--dm-text); font-weight: var(--dm-weight-semibold); }
+/* The plan view (ui/bearbeta/plan-view, PLAN 19) and the graph view (.dm-view-frame): a head with the title and the actions, the
+   map or graph filling the area below without margins, and the view bar at the bottom, both bars bordered as the panels; the
+   work area's padding gives way to it. */
+.dm-center:has(> .dm-plan-frame), .dm-center:has(> .dm-view-frame) { padding: 0; gap: 0; overflow: hidden; }
+.dm-plan-frame, .dm-view-frame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dm-view-frame > .dm-graph-view { flex: 1 1 auto; min-height: 240px; border: 0; border-radius: 0; outline: none; }
+.dm-view-frame > .dm-graph-view:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-view-frame > .dm-map-view { flex: 1 1 auto; min-height: 240px; }
+/* The model's frame (PLAN 19): the 3D view or the drawing with its bar, edge to edge. */
+.dm-view-frame > .dm-model-layout { gap: 0; }
+.dm-view-frame > .dm-model-layout > .dm-model-pane { border: 0; border-radius: 0; }
+.dm-graph-live-pane { display: flex; flex-direction: column; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); overflow: hidden; }
+.dm-graph-live-pane > .dm-graph-view { border: 0; border-radius: 0; }
+.dm-graph-live-pane > .dm-graph-view:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-plan-head, .dm-view-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+.dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
+.dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
+/* A head's actions kept on one line beside the title (G8): what does not fit goes under Fler alternativ (ui/menu overflow). */
+.dm-view-actions.dm-view-actions-fit { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+/* The model view's head (B-144): the tabs always whole; the title takes the room up to its whole width (its count first to go, then
+   an ellipsis) and the actions the rest, at least their compact width (ui/menu overflow keepMin); below the title's least width the
+   head takes two rows, the title on the first. */
+.dm-model-head > .dm-view-title { flex: 100 1 var(--dm-view-title-min-w); max-width: max-content; }
+.dm-model-head > .dm-view-title > dm-badge { flex: 0 0 auto; }
+.dm-model-head > .dm-view-tabs-wrap { flex: 0 0 auto; }
+.dm-model-head > .dm-view-actions { flex: 0 0 auto; }
+/* With a main action (Ritningar in 2D), a narrow head has it beside the name and the tabs on the second row, not the action on a third. */
+.dm-model-head:has(> .dm-view-actions:not(:empty)) { container-type: inline-size; }
+/* Beside a main action the title gives a little more, so that the tabs stay where they are when 2D brings Ritningar. */
+.dm-model-head:has(> .dm-view-actions:not(:empty)) > .dm-view-title { flex-basis: calc(var(--dm-view-title-min-w) * 0.75); }
+@container (max-width: 710px) { .dm-model-head > .dm-view-tabs-wrap { order: 1; flex: 1 1 100%; } }
+/* The model view's filters and controls, a row of their own between the head and the view. */
+/* The model view's head and its row under it in the narrowest layout: touch targets of 44 px (G8). */
+@media (max-width: 759px) {
+  .dm-model-head :is(dm-button, dm-menu-button) > button { min-width: 44px; min-height: 44px; }
+}
+/* The model's pane; Struktur's tree is a section of the object panel (B-155). */
+.dm-model-split { flex-direction: row; min-height: 0; }
+.dm-model-split > .dm-model-pane { flex: 1 1 auto; min-width: 0; }
+.dm-model-structure-tree { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.dm-plan-view-switch:empty { display: none; }
+.dm-plan-view-switch { gap: var(--dm-s-1); }
+/* The plan in 3D (viz/plan-3d, F148 a): the canvas fills the map's place; a note on the flat ground at the bottom left, the
+   background map's attribution at the bottom right. */
+.dm-plan-3d { position: relative; isolation: isolate; overflow: hidden; background: var(--dm-surface); }
+.dm-plan-3d-note { position: absolute; left: var(--dm-s-2); bottom: calc(var(--dm-s-2) + var(--dm-hint-over, 0px)); max-width: min(60ch, calc(100% - 2 * var(--dm-s-2))); padding: var(--dm-s-1) var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); box-shadow: var(--dm-shadow); font-size: var(--dm-text-xs); pointer-events: none; z-index: 1; }
+.dm-block { display: block; }
+/* Beside the buttons for walking, not under them. */
+:has(> .dm-model-pad) > .dm-plan-3d-note { left: calc(var(--dm-s-4) + 4 * (44px + var(--dm-s-1)) + var(--dm-s-2)); max-width: calc(100% - 4 * (44px + var(--dm-s-1)) - var(--dm-s-4) - 2 * var(--dm-s-2)); }
+.dm-plan-3d-note .dm-block:has(dm-button) { margin: var(--dm-s-1) 0; }
+/* The note lets the pointer through to the view, but its buttons take it. */
+.dm-plan-3d-note dm-button, .dm-plan-3d-note dm-select { pointer-events: auto; }
+/* What is asked for at the same place goes before what could not be drawn. */
+:has(> [data-model-site-note]) > [data-model-missed-note] { display: none; }
+/* Mät i 3D's height profile (PLAN 9 b): the line in the accent, a recessive baseline, the pointer's place as a thin line and a dot. */
+.dm-measure3d-chart { display: block; width: 100%; height: auto; touch-action: none; }
+.dm-measure3d-line { fill: none; stroke: var(--dm-accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.dm-measure3d-axis { stroke: var(--dm-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dm-measure3d-cursor { stroke: var(--dm-border-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dm-measure3d-dot { fill: var(--dm-accent); stroke: var(--dm-surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-plan-3d-dragbox { position: absolute; border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.6; pointer-events: none; z-index: 1; }
+.dm-plan-view[data-plan-box-mode] .dm-plan-3d canvas { cursor: crosshair; }
+.dm-plan-3d-attribution { position: absolute; right: 0; bottom: var(--dm-hint-over, 0px); padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm) 0 0 0; background: var(--dm-surface); color: var(--dm-text-muted); font-size: var(--dm-text-xs); z-index: 1; }
+@media (max-width: 1099px) { .dm-plan-view-switch dm-button > button { min-height: 44px; } }
+.dm-plan-frame > .dm-plan-edit, .dm-view-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+.dm-plan-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dm-plan-body > .dm-plan-view, .dm-plan-body > .dm-plan-split { flex: 1 1 auto; min-height: 0; }
+.dm-plan-body .dm-plan-side { padding: var(--dm-s-3); }
+/* OpenLayers' controls with the app's tokens (the build has no ol.css, LD-104). */
+/* isolation: the map's layers and controls stay under the floating panels (the AI assistant, the course), the sheets and the drawers. */
+.dm-ol { position: relative; isolation: isolate; background: var(--dm-plan-paper); outline: none; }
+.dm-ol:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-ol .ol-viewport { touch-action: none; }
+/* OpenLayers sizes its canvases in device pixels and scales them down with a transform: the base rule's max-width would shrink
+   them first, so on a screen with more than one pixel per point (tablets, phones) the map filled only part of its place. */
+.dm-ol .ol-viewport canvas { max-width: none; }
+.dm-ol .ol-control { position: absolute; display: flex; flex-direction: column; gap: 1px; background: var(--dm-border); border-radius: var(--dm-radius-sm); box-shadow: var(--dm-shadow); overflow: hidden; }
+.dm-ol .ol-control button { display: flex; align-items: center; justify-content: center; width: var(--dm-s-8); height: var(--dm-s-8); padding: 0; border: 0; background: var(--dm-surface); color: var(--dm-text); font: var(--dm-weight-semibold) var(--dm-text-lg) var(--dm-font-sans); cursor: pointer; }
+.dm-ol .ol-control button:hover { background: var(--dm-surface-hover); color: var(--dm-accent); }
+.dm-ol .ol-control button:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-ol .ol-control button svg { width: var(--dm-s-4); height: var(--dm-s-4); }
+.dm-ol .ol-zoom { top: var(--dm-s-2); left: var(--dm-s-2); }
+.dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + var(--dm-s-8) * 2 + 1px); left: var(--dm-s-2); }
+.dm-ol .dm-ol-north-wrap { top: var(--dm-s-2); right: var(--dm-s-2); background: transparent; box-shadow: none; }
+.dm-ol .dm-ol-north { width: var(--dm-s-8); height: var(--dm-s-10); background: transparent; color: var(--dm-text); transition: transform var(--dm-transition); }
+.dm-ol .ol-control .dm-ol-north[aria-disabled="true"] { color: var(--dm-text); cursor: default; }
+.dm-ol .dm-ol-north svg { width: var(--dm-s-5); height: var(--dm-s-8); filter: drop-shadow(0 0 2px var(--dm-plan-paper)); }
+.dm-ol .ol-scale-line { position: absolute; bottom: calc(var(--dm-s-2) + var(--dm-hint-over, 0px)); left: var(--dm-s-2); padding: var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-surface); }
+.dm-ol .ol-scale-line-inner { border: 1px solid var(--dm-text-muted); border-top: 0; color: var(--dm-text); font-size: var(--dm-text-xs); text-align: center; }
+.dm-ol .ol-attribution { position: absolute; bottom: var(--dm-hint-over, 0px); right: 0; border-radius: var(--dm-radius-sm) 0 0 0; background: var(--dm-surface); box-shadow: none; padding: 0 var(--dm-s-1); font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+.dm-ol .ol-attribution ul { display: flex; gap: var(--dm-s-2); margin: 0; padding: 0; list-style: none; }
+.dm-ol .ol-attribution button { display: none; }
+.dm-ol .ol-attribution a { color: var(--dm-text-muted); }
+.dm-ol .dm-ol-dragbox { border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.6; }
+.dm-ol .ol-hidden { display: none; }
+.dm-ol-message { position: absolute; left: 50%; bottom: calc(var(--dm-s-8) + var(--dm-hint-over, 0px)); transform: translateX(-50%); padding: var(--dm-s-1) var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow); font-size: var(--dm-text-sm); pointer-events: none; z-index: 1; }
+.dm-ol-message[hidden] { display: none; }
+.dm-map-start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
+.dm-map-start > * { pointer-events: auto; }
+/* The maps of geodata in OpenLayers (viz/ol-map) lie on the surface, not on the plan's paper, and show a feature's label as a tip. */
+.dm-ol.dm-ol-map { background: var(--dm-surface-2); font-family: var(--dm-font-sans); }
+.dm-ol-tooltip { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - var(--dm-s-2))); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-sm); box-shadow: var(--dm-shadow); white-space: nowrap; }
+.dm-ol-tooltip[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .dm-ol .dm-ol-north { transition: none; } }
+@media (max-width: 1099px) {
+  .dm-ol .ol-control button { width: 44px; height: 44px; }
+  .dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + 88px + 1px); }
+  .dm-plan-head, .dm-view-head { padding-left: var(--dm-s-3); padding-right: var(--dm-s-3); }
+  .dm-plan-head, .dm-view-head { padding-top: var(--dm-s-2); padding-bottom: var(--dm-s-2); }
+}
+/* IDS files in Bearbeta (ui/bearbeta/ids-view): a facet per line, the specification asked for from Söka marked. */
+.dm-ids-facets { margin: 0; padding-left: var(--dm-s-5); }
+.dm-ids-spec[aria-current="true"] { border-color: var(--dm-accent); }
+/* A small action within a line of text (ui/bearbeta/model-issues), and the camera while a code is read (ui/share/qr-scan). */
+.dm-link { padding: 0; border: 0; background: transparent; color: var(--dm-accent); font: inherit; cursor: pointer; }
+.dm-link:hover { text-decoration: underline; }
+.dm-link:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-qr-video { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+/* The layers of Platsmodell ur kartan (ui/datasets/site-parts-form): the choices in line under each other, no label broken. */
+[data-site-from-map] .dm-row-wrap > [inline] > .dm-label { white-space: nowrap; }
+[data-site-parts] > .dm-row-wrap > dm-select { display: grid; grid-template-columns: calc(var(--dm-tool-label-w) * 1.4) minmax(0, calc(var(--dm-tool-label-w) * 2)); }
+/* Modell ur foton (ui/bearbeta/photo-model): two pictures side by side with their marks, and the steps beside them. */
+.dm-pm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(calc(var(--dm-s-12) * 6), calc(var(--dm-s-12) * 8)); gap: var(--dm-s-4); height: 66vh; min-height: 0; }
+.dm-pm-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dm-s-3); min-height: 0; }
+.dm-pm-pane { display: flex; flex-direction: column; gap: var(--dm-s-2); min-height: 0; min-width: 0; }
+.dm-pm-bar > dm-select { flex: 1 1 calc(var(--dm-s-12) * 2); min-width: 0; }
+.dm-pm-bar > .dm-help { flex: 1 1 100%; }
+.dm-pm-board { flex: 1 1 0; min-height: calc(var(--dm-s-12) * 4); width: 100%; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); cursor: crosshair; touch-action: none; user-select: none; }
+.dm-pm-board:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-pm-empty { flex: 1 1 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--dm-s-4); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-pm-side { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-3); }
+.dm-pm-mark :is(circle, path) { fill: none; stroke: var(--dm-accent); }
+.dm-pm-mark text { fill: var(--dm-text); stroke: var(--dm-surface); paint-order: stroke; font-family: var(--dm-font-sans); }
+.dm-pm-seen circle { stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.dm-pm-on :is(circle, path) { stroke: var(--dm-warn); }
+.dm-pm-chosen circle { fill: var(--dm-accent); fill-opacity: 0.5; }
+.dm-pm-worst :is(circle, path), .dm-pm-miss { stroke: var(--dm-error); fill: none; }
+.dm-pm-offer { stroke: var(--dm-ok); fill: var(--dm-ok); fill-opacity: 0.2; }
+.dm-pm-unsure { stroke: var(--dm-warn); fill: var(--dm-warn); }
+.dm-pm-offer.dm-pm-on { fill-opacity: 0; }
+.dm-pm-offer-name { fill: var(--dm-text); stroke: var(--dm-surface); paint-order: stroke; font-family: var(--dm-font-sans); }
+.dm-pm-crops { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dm-s-12) * 1.5), 1fr)); gap: var(--dm-s-2); }
+.dm-pm-crop { padding: 0; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); overflow: hidden; cursor: pointer; aspect-ratio: 1; }
+.dm-pm-crop:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+.dm-pm-crop svg { display: block; width: 100%; height: 100%; }
+.dm-pm-trail { stroke: var(--dm-warn); fill: none; }
+.dm-pm-wall { stroke: var(--dm-ok); fill: none; }
+.dm-pm-warn { color: var(--dm-warn); }
+.dm-pm-part + .dm-pm-part { border-top: 1px solid var(--dm-border); }
+.dm-pm-part .dm-list-item { flex: 1 1 0; min-width: 0; }
+.dm-pm-fields > * { flex: 1 1 calc(var(--dm-s-12) * 2); min-width: 0; }
+.dm-pm-fields > dm-select { flex-basis: calc(var(--dm-s-12) * 3); }
+@media (max-width: 1099px) { .dm-pm { grid-template-columns: minmax(0, 1fr); height: auto; } .dm-pm-pictures { height: 50vh; } .dm-pm-side { overflow: visible; } }
+@media (max-width: 759px) { .dm-pm-pictures { grid-template-columns: minmax(0, 1fr); height: auto; } }

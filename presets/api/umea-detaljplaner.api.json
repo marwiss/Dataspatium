@@ -1,0 +1,93 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "umea-detaljplaner",
+  "name": "Umeå: gällande och pågående detaljplaner",
+  "publisher": "Umeå kommun",
+  "description": "Ytorna för cirka 2 000 gällande planer i Umeå (detaljplaner, områdesbestämmelser, stadsplaner och byggnadsplaner) med aktbeteckning, namn, datum och slag, och för cirka 150 pågående detaljplaner med skede, syfte och länk till projektsidan. Planernas bestämmelser ingår inte. Ingen nyckel.",
+  "docs": "https://opendata.umea.se/explore/dataset/gallande-detaljplaner/",
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://opendata.umea.se/api/explore/v2.1/catalog/datasets",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": true,
+    "web": true
+  },
+  "rateLimit": {
+    "requests": 2,
+    "perSeconds": 1
+  },
+  "endpoints": [
+    {
+      "id": "gallande",
+      "name": "Gällande detaljplaner",
+      "description": "Planernas ytor med aktbeteckning, namn, datum och slag; hela kommunen hämtas i ett svar, cirka 3,4 MB.",
+      "method": "GET",
+      "path": "/gallande-detaljplaner/exports/geojson",
+      "params": [],
+      "response": {
+        "format": "geojson",
+        "drop": [
+          "geo_point_2d.lon",
+          "geo_point_2d.lat"
+        ]
+      },
+      "dataset": {
+        "name": "Umeå gällande detaljplaner",
+        "keys": [
+          "aktbet"
+        ]
+      }
+    },
+    {
+      "id": "pagaende",
+      "name": "Pågående detaljplaner",
+      "description": "Ytorna är preliminära och kan ändras medan planen tas fram; skedet, syftet och projektsidan följer med.",
+      "method": "GET",
+      "path": "/pagaende-detaljplaner0/exports/geojson",
+      "params": [],
+      "response": {
+        "format": "geojson",
+        "drop": [
+          "geo_point_2d.lon",
+          "geo_point_2d.lat"
+        ]
+      },
+      "dataset": {
+        "name": "Umeå pågående detaljplaner",
+        "keys": [
+          "diarienr"
+        ]
+      }
+    }
+  ],
+  "notes": "Kommunens portal tillåter 1 000 anrop per dag utan nyckel. CORS från file:// och webben verifierat 2026-12-23.",
+  "i18n": {
+    "en": {
+      "name": "Umeå: detailed plans in force and in progress",
+      "publisher": "Umeå municipality",
+      "description": "The areas of about 2,000 plans in force in Umeå (detailed plans, area regulations and older town and building plans) with their file number, name, date and kind, and of about 150 detailed plans in progress with their stage, purpose and a link to the project page. The plans' provisions are not included. No key.",
+      "endpoints": {
+        "gallande": {
+          "name": "Detailed plans in force",
+          "description": "The plans' areas with file number, name, date and kind; the whole municipality is fetched in one answer, about 3.4 MB."
+        },
+        "pagaende": {
+          "name": "Detailed plans in progress",
+          "description": "The areas are preliminary and may change while the plan is drawn up; the stage, the purpose and the project page come along."
+        }
+      },
+      "dataset": {
+        "gallande": "Umeå detailed plans in force",
+        "pagaende": "Umeå detailed plans in progress"
+      },
+      "notes": "The municipality's portal allows 1,000 calls a day without a key. CORS from file:// and the web verified on 2026-12-23."
+    }
+  }
+}

@@ -1,0 +1,68 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/** Before the boot loader: the tests assert Swedish messages and drive the shell themselves (language, course, consent). */
+try { localStorage.setItem('dataspatium.lang', 'sv'); localStorage.setItem('dataspatium.course', '{"status":"closed","step":0}'); localStorage.setItem('dataspatium.consent', 'granted'); } catch (e) { /* storage may be unavailable */ }
+// The tests reach every module directly, so the boot loader loads every group of scripts at start (src/boot.js GROUPS); the page
+// tests/lazy.html (data-groups="start" on this script) loads only the start list, as the app does, and tries what waits for a group.
+if (!(document.currentScript && document.currentScript.getAttribute('data-groups') === 'start')) /** @type {any} */ (globalThis).DATASPATIUM_PROFILE = 'all';
+// ?canvas=software: this machine's browser gives no canvas on the graphics card, also to a page without the app (P-1673), so every canvas
+// of the tests is asked for in memory: here, in the workers and in the pages whose scripts are made from text. The app never does this.
+if (/[?&]canvas=software/.test(location.search)) {
+  const inMemory = function () {
+    const root = /** @type {any} */ (globalThis); if (root.DATASPATIUM_CANVAS_IN_MEMORY) return; root.DATASPATIUM_CANVAS_IN_MEMORY = true;
+    [root.HTMLCanvasElement, root.OffscreenCanvas].forEach(function (Canvas) {
+      if (!Canvas) return; const own = Canvas.prototype.getContext;
+      Canvas.prototype.getContext = function (/** @type {string} */ kind, /** @type {any} */ options) { return kind === '2d' ? own.call(this, kind, Object.assign({}, options, { willReadFrequently: true })) : own.apply(this, arguments); };
+    });
+    // A picture made from bare pixels, from a file or from an OffscreenCanvas comes out empty there as well, without an error. It is made from a
+    // canvas in memory instead, and a page gets that canvas itself, drawn as a picture is: a bitmap that came out right has lost its pixels 0.3 s later there (P-793).
+    const bitmap = root.createImageBitmap;
+    if (bitmap && root.OffscreenCanvas) root.createImageBitmap = function (/** @type {any} */ from) {
+      const given = arguments; const rest = Array.prototype.slice.call(given, 1); const page = typeof document !== 'undefined'; const plain = function () { return bitmap.apply(root, given); };
+      const canvas = function (/** @type {number} */ w, /** @type {number} */ h) { if (!page) return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+      const drawn = function (/** @type {any} */ x, /** @type {number} */ w, /** @type {number} */ h) { const c = canvas(w, h); /** @type {any} */ (c.getContext('2d')).drawImage(x, 0, 0); return c; };
+      const empty = function (/** @type {any} */ x) { const g = /** @type {any} */ (canvas(24, 24).getContext('2d')); g.drawImage(x, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true; };
+      /** The part asked for, in the size asked for, as a canvas with a picture's close(). */
+      const stand = function (/** @type {any} */ c) {
+        const o = rest.find(function (x) { return x && typeof x === 'object'; }) || {}; const cut = typeof rest[0] === 'number' ? rest.slice(0, 4) : [0, 0, c.width, c.height];
+        const w = o.resizeWidth || (o.resizeHeight ? Math.round((cut[2] * o.resizeHeight) / cut[3]) : cut[2]); const h = o.resizeHeight || Math.round((cut[3] * w) / cut[2]); const out = /** @type {any} */ (canvas(w, h)); const g = out.getContext('2d');
+        if (o.imageOrientation === 'flipY') { g.translate(0, h); g.scale(1, -1); } g.drawImage(c, cut[0], cut[1], cut[2], cut[3], 0, 0, w, h); out.close = function () { out.width = 0; }; return out;
+      };
+      const make = function (/** @type {any} */ c) { const own = page ? stand(c) : null; return own && !empty(own) ? Promise.resolve(own) : bitmap.apply(root, [c].concat(rest)); };
+      if (from instanceof ImageData) { const c = canvas(from.width, from.height); /** @type {any} */ (c.getContext('2d')).putImageData(from, 0, 0); return make(c); }
+      if (!page) return plain();
+      if (from instanceof OffscreenCanvas || from instanceof HTMLCanvasElement) {
+        const g = /** @type {any} */ (from.width && from.height ? from.getContext('2d') : null); if (!g) return plain();
+        const c = canvas(from.width, from.height); /** @type {any} */ (c.getContext('2d')).putImageData(g.getImageData(0, 0, from.width, from.height), 0, 0); return make(c);
+      }
+      if (!(from instanceof root.Blob)) return plain();
+      const url = URL.createObjectURL(from); const img = new Image();
+      return new Promise(function (resolve, reject) { img.onload = resolve; img.onerror = reject; img.src = url; }).then(function () { return make(drawn(img, img.naturalWidth, img.naturalHeight)); }, plain).finally(function () { URL.revokeObjectURL(url); });
+    };
+  };
+  inMemory();
+  const first = '(' + inMemory.toString() + ')();\n';
+  globalThis.Blob = new Proxy(Blob, { construct(target, args, made) {
+    const script = args[1] && args[1].type === 'text/javascript' && Array.isArray(args[0]);
+    return Reflect.construct(target, script ? [[first, ...args[0]], args[1]] : args, made);
+  } });
+}
+// ?lines=1 keeps the lines of the run where a driver can read them: Safari shows its console to nobody (tools/safari_tests.py).
+if (/[?&]lines=1/.test(location.search)) {
+  const lines = /** @type {any} */ (globalThis).DATASPATIUM_LINES = [];
+  const log = console.log;
+  // Whether a canvas can be read before anything of the app has run (P-1673): the harness looks again before the first test.
+  let works = 'yes';
+  try { const c = document.createElement('canvas'); c.width = 10; c.height = 10; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 10, 10); if (g.getImageData(5, 5, 1, 1).data[0] !== 255) works = 'blank'; } catch (e) { works = String(e && e.name); }
+  lines.push('DATASPATIUM-LOG: canvas | works: ' + works + ' before the first script of the page');
+  // Why the page came anew: a page that was left says so itself, one whose process ended does not, and a loader that lost its mark in
+  // the session's storage would load the page again and again.
+  let left = 'the first'; let mark = 'none';
+  try { left = localStorage.getItem('dataspatium.tests.left') || left; mark = String(sessionStorage.getItem('dataspatium.isolation.reload')); localStorage.setItem('dataspatium.tests.left', 'the page before ended without a word'); } catch (_e) { /* no storage */ }
+  addEventListener('pagehide', () => { try { localStorage.setItem('dataspatium.tests.left', 'the page before was left after ' + Math.round(performance.now()) + ' ms'); } catch (_e) { /* no storage */ } });
+  const entry = /** @type {any} */ (performance.getEntriesByType('navigation')[0]);
+  lines.push('DATASPATIUM-LOG: load | ' + (entry ? entry.type : '?') + ', ' + left + ', isolation mark ' + mark + ', worker ' + !!(navigator.serviceWorker && navigator.serviceWorker.controller));
+  console.log = function (...args) { if (/^DATASPATIUM-/.test(String(args[0]))) lines.push(String(args[0])); log.apply(console, args); };
+}
+// Every breach of the content policy is written to the log, so that the whole suite shows what the policy stops.
+document.addEventListener('securitypolicyviolation', function (e) { console.log('DATASPATIUM-LOG: CSP | ' + e.violatedDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sourceFile || '') + ':' + (e.lineNumber || 0)); });

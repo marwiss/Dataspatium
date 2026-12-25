@@ -1,0 +1,709 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 */
+/*
+ * Styles for the dm-* component library (light DOM custom elements). Only tokens are used.
+ */
+
+/* Icon */
+dm-icon { display: inline-flex; width: var(--dm-icon-size, 16px); height: var(--dm-icon-size, 16px); flex: 0 0 auto; color: inherit; vertical-align: middle; }
+dm-icon svg { width: 100%; height: 100%; stroke: currentColor; }
+
+/* Button */
+:is(dm-button, dm-menu-button) { display: inline-flex; }
+:is(dm-button, dm-menu-button) > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--dm-s-2);
+  min-height: var(--dm-control-h); padding: 0 var(--dm-s-3); border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border-strong); background: var(--dm-surface); color: var(--dm-text);
+  font-size: var(--dm-text-sm); font-weight: var(--dm-weight-medium); line-height: 1; cursor: pointer; white-space: nowrap;
+  transition: background var(--dm-transition), border-color var(--dm-transition), color var(--dm-transition);
+}
+:is(dm-button, dm-menu-button) > button:hover { background: var(--dm-surface-hover); }
+:is(dm-button, dm-menu-button) > button:active { transform: translateY(0.5px); }
+:is(dm-button, dm-menu-button) > button:is(:disabled, [aria-disabled="true"]) { opacity: 0.55; cursor: default; transform: none; }
+:is(dm-button, dm-menu-button)[variant="primary"] > button { background: var(--dm-accent); border-color: var(--dm-accent); color: var(--dm-on-accent); }
+:is(dm-button, dm-menu-button)[variant="primary"] > button:hover { background: var(--dm-accent-hover); border-color: var(--dm-accent-hover); }
+:is(dm-button, dm-menu-button)[variant="ghost"] > button { background: transparent; border-color: transparent; color: var(--dm-text-muted); }
+:is(dm-button, dm-menu-button)[variant="ghost"] > button:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
+dm-button[variant="ghost"] > button[aria-disabled="true"]:hover { background: transparent; color: var(--dm-text-muted); }
+:is(dm-button, dm-menu-button)[variant="danger"] > button { color: var(--dm-error); border-color: var(--dm-border-strong); }
+:is(dm-button, dm-menu-button)[variant="danger"] > button:hover { background: var(--dm-error-soft); border-color: var(--dm-error); }
+:is(dm-button, dm-menu-button)[size="sm"] > button { min-height: var(--dm-control-h-sm); padding: 0 var(--dm-s-2); font-size: var(--dm-text-xs); }
+:is(dm-button, dm-menu-button)[icon-only] > button { padding: 0; width: var(--dm-control-h); }
+:is(dm-button, dm-menu-button)[icon-only][size="sm"] > button { width: var(--dm-control-h-sm); }
+:is(dm-button, dm-menu-button)[active] > button { background: var(--dm-accent-soft); color: var(--dm-accent); border-color: transparent; }
+:is(dm-button, dm-menu-button)[loading] > button dm-icon { animation: dm-spin 0.9s linear infinite; }
+:is(dm-button, dm-menu-button)[block] { display: flex; }
+:is(dm-button, dm-menu-button)[block] > button { width: 100%; }
+@keyframes dm-spin { to { transform: rotate(360deg); } }
+
+/* Fields */
+dm-input, dm-select, dm-switch { display: flex; flex-direction: column; gap: var(--dm-s-1); min-width: 0; }
+dm-input[inline], dm-select[inline] { flex-direction: row; align-items: center; gap: var(--dm-s-2); }
+/* The label takes its width before the field shrinks it, up to half the line; in a column of labels it wraps in its column. */
+:is(dm-input, dm-select)[inline] > .dm-label { flex-shrink: 0; max-width: 50%; }
+:is(.dm-model-tool-fields, .dm-field-rows .dm-row-wrap, .dm-field-grid, [data-site-parts] > .dm-row-wrap) > :is(dm-input, dm-select)[inline] > .dm-label { max-width: none; }
+.dm-label { font-size: var(--dm-text-sm); font-weight: var(--dm-weight-medium); color: var(--dm-text); }
+.dm-label-unit { white-space: nowrap; }
+.dm-field {
+  min-height: var(--dm-control-h); padding: 0 var(--dm-s-3); border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border-input); background: var(--dm-surface); color: var(--dm-text);
+  font-size: var(--dm-text-field); width: 100%;
+}
+/* The colour fills its field: a text field's padding leaves a line of it. */
+.dm-field[type="color"] { width: calc(2 * var(--dm-control-h)); padding: var(--dm-s-1); cursor: pointer; }
+.dm-field:focus { outline: 2px solid var(--dm-focus); outline-offset: -1px; border-color: var(--dm-accent); }
+.dm-field::placeholder { color: var(--dm-text-faint); }
+textarea.dm-field { min-height: 96px; padding: var(--dm-s-2) var(--dm-s-3); font-size: var(--dm-text-field); resize: vertical; }
+select.dm-field { appearance: auto; padding-right: var(--dm-s-2); }
+/* Safari alone knows this font. Its own list button keeps a height of its own, too little for a finger: there the field is drawn as the others, with an arrow. */
+@supports (font: -apple-system-body) {
+  select.dm-field:not([multiple], [size]) {
+    appearance: none; -webkit-appearance: none; padding-right: calc(var(--dm-s-3) + var(--dm-s-4)); text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, var(--dm-text-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--dm-text-muted) 50%);
+    background-size: var(--dm-s-1) var(--dm-s-1); background-repeat: no-repeat;
+    background-position: right calc(var(--dm-s-2) + var(--dm-s-1)) center, right var(--dm-s-2) center;
+  }
+}
+dm-input[error] .dm-field { border-color: var(--dm-error); }
+.dm-field-error { font-size: var(--dm-text-xs); color: var(--dm-error); }
+/* A form's line of what is wrong while a press that left a field lasts (ui/components/fields holdLines): the button under it stays. */
+[data-held="out"] { display: none !important; }
+[data-held="gone"], [data-held="in"] { display: block !important; box-sizing: border-box; height: var(--dm-held) !important; overflow: hidden; }
+[data-held="gone"] { visibility: hidden; }
+/* A field with an error under it keeps its row: the fields line up on their labels, the buttons on the fields. */
+.dm-row-wrap.dm-lists-head { align-items: flex-start; }
+.dm-lists-head > dm-button { margin-top: calc(var(--dm-text-sm) * var(--dm-leading) + var(--dm-s-1)); }
+/* The answer opened under its call takes the table's width and never widens it. */
+.dm-cde-log-open > td { max-width: 0; white-space: normal; }
+@media (max-width: 1099px), (pointer: coarse) { dm-switch > label { min-height: var(--dm-control-h); } }
+dm-switch > label { display: inline-flex; align-items: center; gap: var(--dm-s-2); cursor: pointer; font-size: var(--dm-text-sm); }
+dm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+dm-switch .dm-switch-track { width: 32px; height: 18px; border-radius: 9px; background: var(--dm-border-input); position: relative; transition: background var(--dm-transition); flex: 0 0 auto; }
+dm-switch .dm-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--dm-surface); transition: transform var(--dm-transition); box-shadow: var(--dm-shadow); }
+dm-switch input:checked + .dm-switch-track { background: var(--dm-accent); }
+dm-switch input:checked + .dm-switch-track::after { transform: translateX(14px); }
+dm-switch input:focus-visible + .dm-switch-track { outline: 2px solid var(--dm-focus); outline-offset: 2px; }
+
+/* Tabs */
+dm-tabs { display: block; }
+dm-tabs [role="tablist"] { display: flex; gap: var(--dm-s-1); border-bottom: 1px solid var(--dm-border); }
+/* Tabs in a work area or a panel go on to another row; the heads of the views have their own rules. */
+dm-tabs:not(.dm-view-tabs) > [role="tablist"] { flex-wrap: wrap; }
+dm-tabs.dm-tabs-tight [role="tab"] dm-icon { display: none; }
+/* In a narrow window the tabs that do not fit are in a list at the end of the row. */
+dm-tabs.dm-tabs-listed { display: flex; }
+dm-tabs.dm-tabs-listed > [role="tablist"] { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+dm-tabs.dm-tabs-listed [role="tab"] { flex: 0 0 auto; white-space: nowrap; }
+dm-tabs.dm-tabs-listed > dm-menu-button { flex: 0 0 auto; align-items: center; border-bottom: 1px solid var(--dm-border); }
+dm-tabs [role="tab"] {
+  display: inline-flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-2) var(--dm-s-3); margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dm-text-muted); cursor: pointer;
+  font-size: var(--dm-text-sm); font-weight: var(--dm-weight-medium);
+}
+dm-tabs [role="tab"]:hover { color: var(--dm-text); }
+dm-tabs [role="tab"][aria-selected="true"] { color: var(--dm-accent); border-bottom-color: var(--dm-accent); }
+/* The view and the table as tabs in the head of a view in Bearbeta (F506 a), next to the title, with Lossa beside them; the actions
+   keep the right. Lossa (the table floating over the view) is not offered under 1100 px, where the inspector is a sheet. */
+.dm-view-tabs-wrap { display: inline-flex; align-items: center; gap: var(--dm-s-1); margin-right: auto; min-width: 0; }
+.dm-view-tabs [role="tablist"] { border-bottom: 0; }
+.dm-view-head:not(.dm-plan-head, .dm-model-head) > .dm-view-tabs-wrap [role="tablist"] { flex-wrap: wrap; }
+.dm-view-head > .dm-view-actions:empty { display: none; }
+/* Where the views take a row of their own, the main action stays beside the name. */
+@media (max-width: 1099px) { .dm-view-head:not(.dm-plan-head, .dm-model-head) > .dm-view-tabs-wrap { order: 1; flex: 1 1 auto; } }
+/* A head of many tabs (Hantera) asks the head's own width, since the side panels take from it in a wide window too. */
+.dm-view-head:not(.dm-plan-head, .dm-model-head):has(> .dm-view-tabs-wrap [role="tab"]:nth-of-type(5)) { container-type: inline-size; }
+@container (max-width: 1040px) { .dm-view-head:not(.dm-model-head) > .dm-view-tabs-wrap:has([role="tab"]:nth-of-type(5)) { order: 1; flex: 1 1 100%; } }
+@media (max-width: 1099px) { .dm-view-tabs-wrap [data-table-loose] { display: none; } }
+
+/* Panel */
+dm-panel { display: flex; flex-direction: column; min-height: 0; }
+dm-panel > .dm-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); padding: var(--dm-s-2) 0; }
+dm-panel > .dm-panel-head h3 { font-size: var(--dm-text-sm); font-weight: var(--dm-weight-semibold); }
+dm-panel > .dm-panel-body { display: flex; flex-direction: column; gap: var(--dm-s-3); min-height: 0; }
+dm-panel[card] { background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); padding: var(--dm-s-3) var(--dm-s-4) var(--dm-s-4); }
+
+/* Dialog */
+dialog.dm-dialog {
+  border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); color: var(--dm-text);
+  padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: var(--dm-shadow-lg);
+}
+dialog.dm-dialog[data-size="lg"] { width: min(900px, calc(100vw - 32px)); }
+dialog.dm-dialog[data-size="xl"] { width: calc(100vw - 32px); max-width: none; }
+dialog.dm-dialog::backdrop { background: var(--dm-backdrop); }
+dialog.dm-dialog .dm-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: var(--dm-s-4) var(--dm-s-5) 0; }
+/* Placed, so that a hidden element far down in the body scrolls with it and not the whole dialog, its title with it. */
+dialog.dm-dialog .dm-dialog-body { position: relative; padding: var(--dm-s-3) var(--dm-s-5); display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: 70vh; overflow: auto; }
+/* A photo of the building's diary (ui/bearbeta/log-timeline). */
+.dm-log-picture { align-self: center; max-width: 100%; height: auto; }
+dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-5) var(--dm-s-5); }
+
+/* Toasts */
+.dm-toasts { position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); display: flex; flex-direction: column; gap: var(--dm-s-2); z-index: var(--dm-z-toast); max-width: 420px; }
+.dm-toast {
+  display: flex; align-items: flex-start; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4);
+  background: var(--dm-surface); border: 1px solid var(--dm-border); border-left: 3px solid var(--dm-info); border-radius: var(--dm-radius-md);
+  box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-sm);
+}
+.dm-toast[data-kind="ok"] { border-left-color: var(--dm-ok); }
+.dm-toast[data-kind="warn"] { border-left-color: var(--dm-warn); }
+.dm-toast[data-kind="error"] { border-left-color: var(--dm-error); }
+.dm-toast .dm-toast-text { flex: 1 1 auto; }
+
+/* Tooltip: one floating element for the page (ui/tooltip), above sheets and inside dialogs */
+.dm-tooltip { position: fixed; z-index: var(--dm-z-tooltip); max-width: 280px; padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-xs); line-height: 1.4; pointer-events: none; white-space: normal; }
+.dm-tooltip[hidden] { display: none; }
+
+/* Floating panel: non-modal, docked bottom right above the tool row (the beginner's course) */
+.dm-floating {
+  position: fixed; right: var(--dm-s-4); bottom: calc(var(--dm-toolrow-h) + var(--dm-s-4)); z-index: var(--dm-z-floating);
+  width: min(var(--dm-floating-w), calc(100vw - 2 * var(--dm-s-4))); max-height: min(70vh, var(--dm-floating-max-h)); display: flex; flex-direction: column;
+  background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg);
+}
+.dm-floating-head { display: flex; align-items: flex-start; gap: var(--dm-s-1); padding: var(--dm-s-3) var(--dm-s-3) var(--dm-s-2) var(--dm-s-4); }
+.dm-floating-titles { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--dm-s-1); min-width: 0; }
+.dm-floating-meta { font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); color: var(--dm-text-muted); }
+.dm-floating-title { margin: 0; font-size: var(--dm-text-lg); font-weight: var(--dm-weight-semibold); }
+.dm-floating-title:focus { outline: none; }
+.dm-floating:focus-within { border-color: var(--dm-focus); }
+.dm-floating-body { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: 0 var(--dm-s-4) var(--dm-s-3); overflow: auto; font-size: var(--dm-text-sm); }
+.dm-floating-body p { margin: 0; }
+/* The table loosened from Bearbeta's tabs (Lossa, F506 a): wider and taller than the course, the table filling the body. */
+.dm-floating.dm-floating-table { width: min(var(--dm-floating-table-w), calc(100vw - 2 * var(--dm-s-4))); height: min(60vh, var(--dm-floating-max-h)); }
+.dm-floating-table .dm-floating-body { flex: 1 1 auto; min-height: 0; }
+.dm-floating-table .dm-table-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* The same table in a window of its own (P-243): it fills the window. */
+.dm-loose-window { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-3); font-size: var(--dm-text-sm); }
+.dm-floating-actions { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
+.dm-floating-actions:empty { display: none; }
+.dm-floating-actions > :first-child { margin-right: auto; }
+.dm-floating[data-collapsed] .dm-floating-body, .dm-floating[data-collapsed] .dm-floating-actions { display: none; }
+/* While the panel is open, toasts appear to its left instead of on top of it. */
+@media (min-width: 1100px) { body:has(> .dm-floating) .dm-toasts { right: calc(var(--dm-floating-w) + 2 * var(--dm-s-4)); } }
+
+/* Beginner's course: task box, code to type, done line and the highlighted control */
+.dm-course-task { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-3); background: var(--dm-surface-2); border-left: 3px solid var(--dm-accent); border-radius: var(--dm-radius-sm); }
+.dm-course-task[data-done] { border-left-color: var(--dm-ok); }
+.dm-course-task h4 { margin: 0; font-size: var(--dm-text-xs); }
+.dm-course-code { padding: var(--dm-s-2) var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); font-size: var(--dm-text-xs); white-space: pre; overflow-x: auto; }
+.dm-course-done { display: flex; align-items: flex-start; gap: var(--dm-s-2); color: var(--dm-ok); }
+.dm-course-done > span { color: var(--dm-text); }
+.dm-course-target { outline: 2px solid var(--dm-accent); outline-offset: 2px; border-radius: var(--dm-radius-sm); }
+
+/* Badge */
+dm-badge { display: inline-flex; align-items: center; padding: 1px var(--dm-s-2); border-radius: 999px; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); background: var(--dm-surface-2); color: var(--dm-text-muted); white-space: nowrap; }
+dm-badge[kind="accent"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
+dm-badge[kind="ok"] { background: var(--dm-ok-soft); color: var(--dm-ok); }
+dm-badge[kind="warn"] { background: var(--dm-warn-soft); color: var(--dm-warn); }
+dm-badge[kind="error"] { background: var(--dm-error-soft); color: var(--dm-error); }
+
+/* Chips: a row of toggles (the country filter in Inhämta); aria-pressed carries the state */
+.dm-chips { display: flex; flex-wrap: wrap; gap: var(--dm-s-1); margin-bottom: var(--dm-s-2); }
+.dm-chip { display: inline-flex; align-items: center; gap: var(--dm-s-1); padding: 1px var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: 999px; background: var(--dm-surface); color: var(--dm-text-muted); font: inherit; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); line-height: 1.5; cursor: pointer; transition: background var(--dm-transition), color var(--dm-transition); }
+.dm-chip:hover { border-color: var(--dm-border-strong); color: var(--dm-text); }
+.dm-chip[aria-pressed="true"] { background: var(--dm-accent-soft); color: var(--dm-accent); border-color: transparent; }
+/* A dm-button that toggles a mode (Markera område in the plan view) shows that it is on through aria-pressed */
+:is(dm-button, dm-menu-button) > button[aria-pressed="true"] { background: var(--dm-accent-soft); color: var(--dm-accent); border-color: var(--dm-accent); }
+.dm-chip:focus-visible { outline: 2px solid var(--dm-accent); outline-offset: 1px; }
+
+/* Progress */
+dm-progress { display: block; height: 6px; border-radius: 3px; background: var(--dm-surface-2); overflow: hidden; }
+dm-progress > span { display: block; height: 100%; background: var(--dm-accent); border-radius: 3px; transition: width var(--dm-transition); }
+dm-progress[indeterminate] > span { width: 30% !important; animation: dm-indeterminate 1.2s ease-in-out infinite; }
+/* Alone where a tool's result comes, and where it is asked to (`said`), the bar shows its label: what is waited for. */
+.dm-tool-result > dm-progress[label], dm-progress[said][label] { height: auto; border-radius: 0; background: none; }
+.dm-tool-result > dm-progress[label]::before, dm-progress[said][label]::before { content: attr(label); display: block; margin-bottom: var(--dm-s-2); color: var(--dm-text-muted); font-size: var(--dm-text-sm); }
+.dm-tool-result > dm-progress[label] > span, dm-progress[said][label] > span { height: 6px; }
+@keyframes dm-indeterminate { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+
+/* Empty state */
+dm-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--dm-s-3); padding: var(--dm-s-12) var(--dm-s-6); color: var(--dm-text-muted); height: 100%; }
+dm-empty-state > dm-icon { color: var(--dm-text-faint); }
+dm-empty-state h2 { color: var(--dm-text); font-size: var(--dm-text-lg); }
+dm-empty-state p { max-width: 46ch; }
+dm-empty-state .dm-empty-actions { display: flex; align-items: center; gap: var(--dm-s-2); flex-wrap: wrap; justify-content: center; }
+
+/* Stepper */
+/* The steps go on to a second row on a phone, so that the page is no wider than the screen (P-2386). */
+dm-stepper { display: flex; flex-wrap: wrap; min-width: 0; gap: var(--dm-s-2); align-items: center; font-size: var(--dm-text-sm); }
+dm-stepper .dm-step { display: inline-flex; align-items: center; gap: var(--dm-s-2); color: var(--dm-text-muted); }
+dm-stepper .dm-step-index { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--dm-border-strong); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); }
+dm-stepper .dm-step[aria-current="step"] { color: var(--dm-text); font-weight: var(--dm-weight-medium); }
+dm-stepper .dm-step[aria-current="step"] .dm-step-index { background: var(--dm-accent); border-color: var(--dm-accent); color: var(--dm-on-accent); }
+dm-stepper .dm-step[data-done] .dm-step-index { background: var(--dm-ok-soft); border-color: var(--dm-ok); color: var(--dm-ok); }
+dm-stepper .dm-step-sep { width: 24px; height: 1px; background: var(--dm-border-strong); }
+
+/* Drop zone */
+dm-dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--dm-s-2); padding: var(--dm-s-8); border: 2px dashed var(--dm-border-strong); border-radius: var(--dm-radius-md); color: var(--dm-text-muted); text-align: center; cursor: pointer; background: var(--dm-surface); transition: border-color var(--dm-transition), background var(--dm-transition); }
+dm-dropzone:hover, dm-dropzone[dragover] { border-color: var(--dm-accent); background: var(--dm-accent-soft); color: var(--dm-text); }
+dm-dropzone dm-icon { color: var(--dm-accent); }
+dm-dropzone input[type="file"] { display: none; }
+
+/* Key-value list */
+dm-kv { display: grid; grid-template-columns: minmax(min(calc(var(--dm-tool-label-w) * 1.15), 45%), 40%) minmax(0, 1fr); gap: var(--dm-s-1) var(--dm-s-3); font-size: var(--dm-text-sm); }
+/* The largest text (F692 a) lets the names take the width they need, up to a little more than half, so that a long word is not broken. */
+:root[data-text="largest"] dm-kv { grid-template-columns: fit-content(56%) minmax(0, 1fr); }
+dm-kv dt { color: var(--dm-text-muted); min-width: 0; overflow-wrap: anywhere; }
+dm-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+dm-kv.dm-kv-lines dd { white-space: pre-line; }
+
+/* Out of sight and of reach, with its room kept: what comes in its place moves nothing. */
+.dm-unseen { visibility: hidden; }
+
+/* List items (object panel) */
+.dm-list { display: flex; flex-direction: column; gap: 2px; }
+.dm-wrap-anywhere { overflow-wrap: anywhere; min-width: 0; }
+/* A long list in a panel (a document's history) scrolls inside itself. */
+/* A small button after the words of a row: it does not make the line taller. */
+/* As much under the line as the rows stand apart: a taller button than the line never lies over the next row's (P-2341). */
+.dm-list li > dm-button[icon-only] { vertical-align: middle; margin-block: -1px; }
+.dm-list-scroll { max-height: var(--dm-floating-max-h); overflow-y: auto; }
+.dm-list-item {
+  display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-2) var(--dm-s-3); border-radius: var(--dm-radius-sm);
+  border: 0; background: none; color: var(--dm-text); text-align: left; cursor: pointer; width: 100%; font-size: var(--dm-text-sm);
+}
+.dm-list-item:hover { background: var(--dm-surface-hover); }
+.dm-list-item-static, .dm-list-item-static:hover { cursor: default; background: transparent; }
+.dm-list-code { font-family: var(--dm-font-mono); font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+dm-table.dm-table-tall { height: 360px; }
+dm-table.dm-table-preview { min-height: 320px; }
+.dm-list-item[aria-current="true"] { background: var(--dm-accent-soft); color: var(--dm-accent); }
+.dm-list-item:disabled, .dm-list-item:disabled:hover { opacity: 0.55; cursor: default; background: transparent; }
+.dm-list-item .dm-list-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.dm-object-comments .dm-list-item { flex-wrap: wrap; row-gap: var(--dm-s-1); }
+.dm-object-comments .dm-list-item .dm-list-main { flex-basis: calc(100% - var(--dm-s-6)); overflow-wrap: anywhere; }
+.dm-list-item .dm-list-sub { font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+
+/* Virtualised table */
+dm-table { display: flex; flex-direction: column; min-height: 0; height: 100%; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); overflow: hidden; font-size: var(--dm-text-sm); }
+dm-table .dm-table-scroll { position: relative; flex: 1 1 auto; overflow: auto; }
+dm-table .dm-table-head { position: sticky; top: 0; z-index: 2; display: flex; background: var(--dm-surface-2); border-bottom: 1px solid var(--dm-border); min-width: max-content; }
+dm-table .dm-th {
+  display: flex; align-items: center; gap: var(--dm-s-1); padding: 0 var(--dm-s-3); height: var(--dm-table-head-h); border-right: 1px solid var(--dm-border);
+  font-weight: var(--dm-weight-semibold); color: var(--dm-text); background: none; border-top: 0; border-left: 0; border-bottom: 0; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden;
+}
+dm-table .dm-th:hover { background: var(--dm-surface-hover); }
+dm-table .dm-th[aria-sort] { color: var(--dm-accent); }
+dm-table .dm-th .dm-th-label { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
+dm-table .dm-th .dm-th-type { font-size: var(--dm-text-xs); color: var(--dm-text-faint); font-weight: var(--dm-weight-regular); }
+dm-table .dm-table-body { position: relative; min-width: max-content; }
+dm-table .dm-tr { position: absolute; left: 0; display: flex; height: 30px; border-bottom: 1px solid var(--dm-border); min-width: max-content; }
+dm-table .dm-tr:hover { background: var(--dm-surface-hover); }
+dm-table .dm-tr[aria-selected="true"] { background: var(--dm-selection); }
+dm-table .dm-tr[data-readonly] { color: var(--dm-text-muted); font-style: italic; }
+dm-table .dm-td { padding: 0 var(--dm-s-3); line-height: 30px; border-right: 1px solid var(--dm-border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dm-table .dm-td.dm-num { font-variant-numeric: tabular-nums; text-align: right; }
+dm-table .dm-td.dm-null::before { content: attr(data-empty); color: var(--dm-text-faint); font-style: italic; font-size: var(--dm-text-xs); }
+dm-table .dm-td.dm-rownum { color: var(--dm-text-faint); background: var(--dm-surface-2); text-align: right; font-variant-numeric: tabular-nums; position: sticky; left: 0; z-index: 1; }
+dm-table .dm-th.dm-rownum { position: sticky; left: 0; z-index: 3; cursor: default; background: var(--dm-surface-2); }
+dm-table .dm-table-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2); padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface-2); font-size: var(--dm-text-xs); color: var(--dm-text-muted); }
+dm-table .dm-table-empty { position: sticky; left: 0; box-sizing: border-box; padding: var(--dm-s-8); text-align: center; color: var(--dm-text-muted); }
+
+/* Code editor: CodeMirror 5 restyled with the design tokens */
+dm-code { display: block; }
+dm-code .CodeMirror { height: 240px; min-height: 120px; resize: vertical; overflow: hidden; font-family: var(--dm-font-mono); font-size: var(--dm-text-field); line-height: 1.5; background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-sm); }
+dm-code .CodeMirror-focused { outline: 2px solid var(--dm-focus); outline-offset: -1px; }
+/* CodeMirror fills the corner between its scrollbars white. */
+dm-code .CodeMirror-scrollbar-filler, dm-code .CodeMirror-gutter-filler { background: var(--dm-surface-2); }
+dm-code .CodeMirror-gutters { background: var(--dm-surface-2); border-right: 1px solid var(--dm-border); }
+dm-code .CodeMirror-linenumber { color: var(--dm-text-faint); }
+dm-code .CodeMirror-cursor { border-left: 2px solid var(--dm-text); }
+dm-code .CodeMirror-selected, dm-code .CodeMirror-focused .CodeMirror-selected { background: var(--dm-selection); }
+dm-code .CodeMirror-activeline-background { background: var(--dm-surface-2); }
+dm-code .CodeMirror-matchingbracket { color: var(--dm-accent) !important; font-weight: var(--dm-weight-semibold); text-decoration: none; }
+dm-code .CodeMirror-placeholder { color: var(--dm-text-faint) !important; }
+dm-code .cm-s-default .cm-keyword { color: var(--dm-accent); font-weight: var(--dm-weight-semibold); }
+dm-code .cm-s-default .cm-string, dm-code .cm-s-default .cm-string-2 { color: var(--dm-ok); }
+dm-code .cm-s-default .cm-number, dm-code .cm-s-default .cm-atom { color: var(--dm-warn); }
+dm-code .cm-s-default .cm-comment { color: var(--dm-text-faint); }
+dm-code .cm-s-default .cm-variable, dm-code .cm-s-default .cm-variable-2, dm-code .cm-s-default .cm-variable-3, dm-code .cm-s-default .cm-property { color: var(--dm-text); }
+dm-code .cm-s-default .cm-def, dm-code .cm-s-default .cm-builtin { color: var(--dm-cat-6); }
+dm-code .cm-s-default .cm-operator, dm-code .cm-s-default .cm-semicolon { color: var(--dm-text-muted); }
+
+/* dm-viewcube: the cube in a corner of the 3D view that turns with the camera and takes it to a standard view */
+/* The turned cube reaches outside its box, up to 0.4 of its size: the distances keep all of it in the view and off the button. */
+dm-viewcube { position: absolute; top: var(--dm-s-5); right: var(--dm-s-4); z-index: 1; display: flex; flex-direction: column; align-items: center; gap: var(--dm-s-5); --dm-viewcube-size: var(--dm-s-12); --dm-viewcube-half: calc(var(--dm-s-12) / 2); }
+.dm-viewcube-stage { width: var(--dm-viewcube-size); height: var(--dm-viewcube-size); perspective: calc(var(--dm-viewcube-size) * 5); }
+/* For a finger: the presses beside the cube go to the nearest face, within the distances kept round it. */
+@media (max-width: 1099px), (pointer: coarse) { dm-viewcube { top: calc(var(--dm-s-6) + var(--dm-s-1)); right: var(--dm-s-6); } .dm-viewcube-stage { position: relative; } .dm-viewcube-stage::before { content: ''; position: absolute; inset: calc(-1 * (var(--dm-s-6) + var(--dm-s-1))) calc(-1 * var(--dm-s-6)) calc(-1 * var(--dm-s-5)); } }
+.dm-viewcube-cube { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.dm-viewcube-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px solid var(--dm-border-strong); background: var(--dm-surface-2); color: var(--dm-text); font-family: var(--dm-font-sans); font-size: var(--dm-text-xs); font-weight: var(--dm-weight-medium); backface-visibility: hidden; cursor: pointer; }
+.dm-viewcube-face:hover { background: var(--dm-surface-hover); color: var(--dm-accent); }
+.dm-viewcube-face:focus-visible, .dm-viewcube-iso:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+.dm-viewcube-iso { display: inline-flex; align-items: center; justify-content: center; width: var(--dm-s-8); height: var(--dm-s-8); padding: 0; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); cursor: pointer; }
+.dm-viewcube-iso:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
+@media (max-width: 1099px) { .dm-viewcube-iso { width: 44px; height: 44px; } }
+/* A tab named with a letter (R) is as wide as a finger too (P-1631). */
+@media (max-width: 1099px), (any-pointer: coarse) { dm-tabs [role="tab"] { min-width: 44px; min-height: 44px; justify-content: center; } }
+dm-input input[type="range"].dm-field { padding: 0; border: none; background: none; box-shadow: none; accent-color: var(--dm-accent); min-height: var(--dm-s-6); }
+
+/* The layers of a map with many of them, and their legend (ui/viz/layer-list): per file, then per layer with its swatch,
+   switch, count and Visa bara detta; touch targets grow in the narrow layouts. */
+.dm-layer-list, .dm-layer-groups { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
+.dm-layer-group-head { display: flex; align-items: center; gap: var(--dm-s-1); min-width: 0; }
+.dm-layer-group-head h5, .dm-layer-legend h5 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--dm-text-xs); font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); }
+.dm-layer-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
+.dm-layer-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--dm-s-2); min-height: var(--dm-s-8); }
+.dm-layer-item dm-switch, .dm-layer-item dm-switch > label { min-width: 0; }
+/* The whole name, on two lines when it must, never under the count (G567). */
+.dm-layer-item dm-switch > label { max-width: 100%; }
+.dm-layer-item dm-switch > label > span:last-child { overflow-wrap: anywhere; }
+.dm-layer-count { font-size: var(--dm-text-xs); color: var(--dm-text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.dm-layer-swatch { display: inline-block; width: var(--dm-s-4); height: var(--dm-s-4); flex: 0 0 auto; }
+.dm-layer-marker { background: transparent; border: 0; }
+.dm-layer-marker svg { display: block; }
+.dm-layer-legend .dm-map-legend-list li { align-items: flex-start; }
+.dm-layer-legend-text { display: flex; flex-direction: column; min-width: 0; }
+.dm-layer-legend-categories { margin-top: var(--dm-s-1); font-size: var(--dm-text-xs); }
+@media (max-width: 1099px) {
+  .dm-layer-item { min-height: 44px; }
+  .dm-layer-list dm-button > button { min-height: 44px; }
+  .dm-layer-list dm-button[icon-only] > button { width: 44px; }
+}
+/* Visa i kartan beside a dataset in the list while Bearbeta shows a map (ui/viz/map-overlays): the eye is in the accent colour
+   while the dataset shows. */
+.dm-overlay-toggle { flex: 0 0 auto; }
+.dm-overlay-toggle > button[aria-pressed="true"] { color: var(--dm-accent); }
+.dm-map-overlays .dm-layer-list { margin-bottom: var(--dm-s-2); }
+@media (max-width: 1099px) {
+  dm-button.dm-overlay-toggle > button { min-height: 44px; }
+  dm-button[icon-only].dm-overlay-toggle > button { width: 44px; }
+}
+
+/* Tree (ui/tree): one row height for folders and items, the same background, the focus ring inside the row, and hover, checked,
+   current and drop target from the tokens. Large trees place their rows absolutely (only the rows in view are drawn). */
+.dm-tree { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.dm-tree.dm-tree-virtual { display: block; }
+.dm-tree-row, .dm-tree-folder-row {
+  display: flex; align-items: center; gap: var(--dm-s-1); height: var(--dm-tree-row-h); min-width: 0; box-sizing: border-box;
+  border-radius: var(--dm-radius-sm); background: transparent;
+}
+.dm-tree-virtual > .dm-tree-row, .dm-tree-virtual > .dm-tree-folder-row { position: absolute; left: 0; right: 0; }
+.dm-tree-row:hover, .dm-tree-folder-row:hover { background: var(--dm-surface-hover); }
+/* The one that is open has a bar at the row's edge and its name in bold beside its colour; those checked say so with their box alone. */
+.dm-tree-row.dm-tree-current, .dm-tree-folder-row.dm-tree-current, .dm-tree-row.dm-tree-marked, .dm-tree-folder-row.dm-tree-marked { background: var(--dm-accent-soft); box-shadow: inset var(--dm-tree-mark-w) 0 0 var(--dm-accent); }
+.dm-tree-current .dm-tree-label { font-weight: var(--dm-weight-semibold); }
+.dm-tree-row.dm-drop-target, .dm-tree-folder-row.dm-drop-target, .dm-tree.dm-drop-target { outline: 2px dashed var(--dm-accent); outline-offset: -2px; background: var(--dm-accent-soft); }
+.dm-tree .dm-tree-main {
+  flex: 1 1 auto; min-width: 0; align-self: stretch; height: auto; padding: 0 var(--dm-s-2) 0 var(--dm-s-1); background: transparent;
+  margin-left: calc(var(--dm-depth, 0) * var(--dm-tree-indent) + var(--dm-tree-lead));
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.dm-tree .dm-tree-main:hover, .dm-tree .dm-tree-main[aria-current="true"] { background: transparent; }
+.dm-tree .dm-tree-main[aria-current="true"], .dm-tree-marked .dm-tree-main { color: var(--dm-accent); }
+.dm-tree .dm-tree-main:focus { outline: none; }
+.dm-tree .dm-tree-main:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-tree .dm-tree-main.dm-tree-pressed { background: var(--dm-surface-hover); }
+.dm-tree .dm-list-main { line-height: 1.25; }
+.dm-tree-label { min-width: 0; }
+/* Texts to be read in the tree (findings): on several lines, the row as high as they need. */
+.dm-tree-wrap:not(.dm-tree-virtual) > :is(.dm-tree-row, .dm-tree-folder-row) { height: auto; min-height: var(--dm-tree-row-h); }
+.dm-tree-wrap:not(.dm-tree-virtual) .dm-tree-main { padding-top: var(--dm-s-1); padding-bottom: var(--dm-s-1); }
+.dm-tree-wrap:not(.dm-tree-virtual) :is(.dm-tree-label, .dm-list-sub) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.dm-tree-folder-row .dm-tree-label { font-weight: var(--dm-weight-medium); }
+.dm-tree-count { margin-left: auto; padding-left: var(--dm-s-2); color: var(--dm-text-faint); font-size: var(--dm-text-xs); font-variant-numeric: tabular-nums; }
+.dm-tree .dm-tree-main dm-badge { flex: 0 0 auto; }
+.dm-tree-check { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; align-self: stretch; width: var(--dm-s-6); cursor: pointer; }
+.dm-tree-check > input[type="checkbox"] { margin: 0; accent-color: var(--dm-accent); cursor: pointer; }
+/* The toggles stand in a column of their own at the left edge whatever the depth, outside the guide lines (P-1137); the indent
+   begins after them. The check boxes keep one column at the right, after the row's trailing part. */
+/* A dataset's version is never checked: its name has the column's room. */
+.dm-tree-version > .dm-tree-check { display: none; }
+.dm-tree-toggle, .dm-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--dm-s-5); height: var(--dm-s-5); padding: 0; }
+.dm-tree-toggle { position: relative; z-index: 1; border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text-muted); cursor: pointer; }
+.dm-tree-toggle:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
+.dm-tree-row > :last-child:not(.dm-tree-main), .dm-tree-folder-row > :last-child:not(.dm-tree-main) { flex: 0 0 auto; }
+.dm-tree-edit { flex: 1 1 auto; min-width: 0; }
+.dm-tree-edit .dm-field { height: 30px; }
+.dm-tree-placeholder .dm-tree-main { color: var(--dm-text-muted); }
+/* Klipp ut: what will move when pasted is shown faded until then. */
+.dm-tree-cut > .dm-tree-main { opacity: 0.55; }
+/* Inhämta's groups of sources (B-81): each group a heading like the panel's h4, with room above it; a note in place of a source. */
+.dm-source-tree > .dm-tree-folder-row:not(:first-child) { margin-top: var(--dm-s-2); }
+.dm-tree .dm-tree-heading .dm-tree-label { font-size: var(--dm-text-sm); font-weight: var(--dm-weight-semibold); color: var(--dm-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.dm-tree .dm-tree-note { color: var(--dm-text-muted); font-size: var(--dm-text-xs); }
+.dm-tree[data-dragging] { cursor: grabbing; }
+.dm-tree-ghost {
+  position: fixed; z-index: var(--dm-z-menu); display: flex; align-items: center; gap: var(--dm-s-2); max-width: var(--dm-panel-w);
+  padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface);
+  color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-sm); pointer-events: none;
+}
+/* Guide lines (option guides): a column under each ancestor's icon, at the icon's centre; the lead moves the rows' content toward
+   the toggles, where these are wider than their arrow (touch). A pipe runs through the row, a tee branches to it, an elbow ends at it.
+   The lines are as bright as the names and icons, and every branch turns in a rounded corner, which the wider indent makes room for. */
+.dm-tree { --dm-tree-toggle-w: var(--dm-s-5); --dm-tree-lead: 0px; --dm-tree-icon-w: var(--dm-s-4); --dm-tree-mark-w: 3px; }
+.dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-row, .dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-folder-row { position: relative; }
+.dm-tree-guide {
+  position: absolute; top: 0; bottom: 0; pointer-events: none;
+  left: calc(var(--dm-tree-toggle-w) + var(--dm-tree-lead) + 2 * var(--dm-s-1) + var(--dm-guide) * var(--dm-tree-indent) + var(--dm-tree-icon-w) / 2 - 0.5px);
+  width: max(0px, calc(var(--dm-tree-indent) - var(--dm-tree-icon-w) / 2 - 0.5px));
+}
+.dm-tree-guides { --dm-tree-indent: var(--dm-s-4); }
+.dm-tree-guide::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--dm-text); }
+.dm-tree-guide[data-guide="elbow"]::before { display: none; }
+.dm-tree-guide[data-guide="stem"]::before { top: calc(50% + var(--dm-s-2)); }
+.dm-tree-guide[data-guide="tee"]::after, .dm-tree-guide[data-guide="elbow"]::after {
+  content: ""; position: absolute; box-sizing: border-box; left: 0; right: 0; top: 0; height: 50%;
+  border: solid var(--dm-text); border-width: 0 0 1px 1px; border-bottom-left-radius: var(--dm-radius-sm);
+}
+/* Touch screens: the check boxes show only in Välj, and while something is checked. Narrow screens, and any with a touch screen: wide targets; the second line goes
+   under 760 px. */
+@media (pointer: coarse) {
+  .dm-tree:not([data-selecting], [data-checked]) .dm-tree-check { display: none; }
+}
+@media (max-width: 1099px), (any-pointer: coarse) {
+  .dm-tree-toggle, .dm-tree-spacer, .dm-tree-check, .dm-tree dm-button > button { min-width: 44px; min-height: 44px; }
+  /* The rows' content begins right after the target, so that a tap on an icon is never a tap on the arrow (P-1195). */
+  .dm-tree { --dm-tree-toggle-w: 44px; --dm-tree-lead: calc(-1 * (var(--dm-s-1) + var(--dm-s-1))); }
+  /* The wide target lies over the free space after the name, so that the name keeps it. */
+  .dm-tree-check { margin-left: calc(-1 * (var(--dm-s-1) + var(--dm-s-2))); }
+}
+@media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } .dm-tree .dm-tree-version .dm-list-sub { display: block; } }
+
+/* Menu (ui/menu): the tree's snabbmeny and Fler alternativ */
+.dm-menu {
+  position: fixed; z-index: var(--dm-z-menu); display: flex; flex-direction: column; min-width: 200px; max-width: min(420px, calc(100vw - 2 * var(--dm-s-2)));
+  max-height: calc(100vh - 2 * var(--dm-s-2)); max-height: calc(100dvh - 2 * var(--dm-s-2)); overflow-y: auto; padding: var(--dm-s-1); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md);
+  background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg);
+}
+.dm-menu:focus { outline: none; }
+/* A panel that a button opens under itself (ui/menu popover): not modal, live rows; it lies in the button's positioned parent. */
+.dm-popover { position: absolute; top: calc(100% + var(--dm-s-1)); right: 0; z-index: var(--dm-z-menu); min-width: 260px; max-width: min(360px, calc(100vw - 2 * var(--dm-s-2))); padding: var(--dm-s-1); background: var(--dm-surface); color: var(--dm-text); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); box-shadow: var(--dm-shadow-lg); display: flex; flex-direction: column; }
+.dm-popover[hidden] { display: none; }
+.dm-menu-item {
+  display: flex; align-items: center; gap: var(--dm-s-2); min-height: 32px; padding: 0 var(--dm-s-2); border: 0; border-radius: var(--dm-radius-sm);
+  background: none; color: var(--dm-text); font: inherit; font-size: var(--dm-text-sm); text-align: left; cursor: pointer;
+}
+.dm-menu-item:hover, .dm-menu-item:focus { background: var(--dm-surface-hover); outline: none; }
+.dm-menu-item:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-menu-item[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.dm-menu-danger { color: var(--dm-error); }
+.dm-menu-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dm-menu-hint { color: var(--dm-text-faint); font-size: var(--dm-text-xs); }
+/* A menu longer than the window scrolls rather than squeezing its rows, and a row's hint goes on a line of its own under its label
+   (Modellera's menus, B-139): squeezed rows let a hint lie over the next row, which then took the press (K3 through the interface). */
+.dm-menu > * { flex-shrink: 0; }
+.dm-menu-item:has(.dm-menu-hint) { flex-wrap: wrap; row-gap: 0; padding-block: var(--dm-s-1); }
+.dm-menu-item:has(.dm-menu-hint) .dm-menu-hint { flex: 1 0 100%; padding-left: calc(16px + var(--dm-s-2)); line-height: 1.3; }
+/* The tick stays on the name's line; the hint has the line below to itself. */
+.dm-menu-item:has(.dm-menu-hint) .dm-menu-label { flex-basis: 0; }
+.dm-menu-item:has(.dm-menu-hint) .dm-menu-check { order: 1; }
+.dm-menu-item:has(.dm-menu-hint) .dm-menu-hint { order: 2; }
+.dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
+.dm-menu-check { display: inline-flex; width: 16px; flex: 0 0 auto; color: var(--dm-accent); }
+.dm-menu-find {
+  position: sticky; top: 0; z-index: 1; min-height: var(--dm-control-h); padding: var(--dm-s-1) var(--dm-s-2); margin-bottom: var(--dm-s-1);
+  border: 1px solid var(--dm-border-strong); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font: inherit;
+}
+.dm-menu-find:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+.dm-menu-none { margin: 0; padding: var(--dm-s-2); color: var(--dm-text-muted); font-size: var(--dm-text-sm); }
+.dm-menu-none:empty { display: none; }
+.dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
+.dm-menu-heading { padding: var(--dm-s-2) var(--dm-s-2) var(--dm-s-1); color: var(--dm-text-muted); font-size: var(--dm-text-xs); font-weight: 600; }
+.dm-menu-heading:not(:first-child) { margin-top: var(--dm-s-1); border-top: 1px solid var(--dm-border); }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-menu-item { min-height: 44px; } }
+
+/* dm-collapsible (ui/collapsible): a section folded under its heading; level 1 a plan map's heading, 2 a category in italics. In a
+   heading of several lines the chevron, the count and the buttons stand level with its first line. */
+dm-collapsible { --dm-collapsible-head-h: calc(var(--dm-text-sm) * var(--dm-leading) + 2 * var(--dm-s-1)); display: block; min-width: 0; }
+.dm-collapsible-head { display: flex; align-items: flex-start; gap: var(--dm-s-1); cursor: pointer; list-style: none; line-height: var(--dm-leading); padding: calc((var(--dm-collapsible-head-h) - 1em * var(--dm-leading)) / 2) 0; color: var(--dm-text); font-size: var(--dm-text-sm); font-weight: var(--dm-weight-semibold); border-radius: var(--dm-radius-sm); }
+.dm-collapsible-head::-webkit-details-marker { display: none; }
+.dm-collapsible-head::marker { content: ""; }
+.dm-collapsible-head:hover { color: var(--dm-accent); }
+.dm-collapsible-head:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+.dm-collapsible-chevron { display: inline-flex; align-items: center; height: calc(1em * var(--dm-leading)); flex: 0 0 auto; color: var(--dm-text-muted); transition: transform var(--dm-transition); }
+.dm-collapsible-details[open] > .dm-collapsible-head .dm-collapsible-chevron { transform: rotate(90deg); }
+.dm-collapsible-title { min-width: 0; }
+.dm-collapsible-count { color: var(--dm-text-muted); font-weight: var(--dm-weight-regular); }
+.dm-collapsible-body { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-1) 0 var(--dm-s-2) var(--dm-s-5); min-width: 0; }
+/* Buttons at the end of the heading's row (Ny, a filter): beside the summary, not inside it, so that they stay buttons of their own. */
+dm-collapsible[data-actions] { position: relative; }
+/* With the largest text the button beside a heading gives up its icon before the heading's word is covered. */
+:root[data-text="largest"] .dm-collapsible-actions > dm-button:not([icon-only]) > button > dm-icon { display: none; }
+.dm-collapsible-actions { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: var(--dm-s-1); height: var(--dm-collapsible-head-h); }
+dm-collapsible[data-actions] > details > .dm-collapsible-head { padding-right: calc(var(--dm-collapsible-actions-w, var(--dm-s-8)) + var(--dm-s-1)); }
+dm-collapsible[data-level="0"] { --dm-collapsible-head-h: calc(var(--dm-text-md) * var(--dm-leading) + 2 * var(--dm-s-2)); border-bottom: 1px solid var(--dm-border); }
+dm-collapsible[data-level="0"] > details > .dm-collapsible-head { font-size: var(--dm-text-md); }
+dm-collapsible[data-level="0"] > details > .dm-collapsible-body { padding-left: 0; }
+dm-collapsible[data-level="1"] > details > .dm-collapsible-head .dm-collapsible-title { text-transform: uppercase; letter-spacing: 0.03em; font-size: var(--dm-text-xs); line-height: calc(var(--dm-text-sm) * var(--dm-leading)); }
+dm-collapsible[data-level="1"] > details > .dm-collapsible-body { padding-left: var(--dm-s-2); }
+dm-collapsible[data-level="2"] > details > .dm-collapsible-head { font-weight: var(--dm-weight-regular); font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .dm-collapsible-chevron { transition: none; } }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-collapsible-head { min-height: 44px; } dm-collapsible { --dm-collapsible-head-h: 44px; } dm-collapsible[data-level="0"] { --dm-collapsible-head-h: 44px; } }
+
+/* dm-view-bar (ui/view-bar): the slim bar under a map, model or graph with navigation and choice, bordered as the panels. */
+dm-view-bar { display: flex; align-items: center; gap: var(--dm-s-1); flex-wrap: wrap; flex: 0 0 auto; padding: var(--dm-s-1) var(--dm-s-3); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
+dm-view-bar[hidden] { display: none; }
+.dm-view-bar-sep { width: 1px; align-self: stretch; margin: var(--dm-s-1); background: var(--dm-border); }
+/* any-pointer: also a laptop with a touch screen, whose primary pointer is the mouse (B-98). */
+@media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar dm-button > button { min-width: 44px; min-height: 44px; } }
+/* A view's own tools at the bar's start and its menus at its end, the navigation between them, on one line (F585 d). */
+dm-view-bar[data-sides] { flex-wrap: nowrap; }
+.dm-view-bar-lead, .dm-view-bar-trail, .dm-view-bar-nav { display: flex; align-items: center; gap: var(--dm-s-1); flex: none; }
+.dm-view-bar-lead { margin-inline-end: auto; }
+.dm-view-bar-trail { margin-inline-start: auto; }
+dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar[data-sides] :is(dm-button, dm-menu-button)[size] > button { min-width: 44px; min-height: 44px; } dm-view-bar dm-menu-button > button { min-width: 44px; min-height: 44px; } }
+
+/* The model view (ui/bearbeta/model-view, F585 d): the tools in the bar, the line over it, the tool's options in the inspector. */
+.dm-model-tools-strip, .dm-model-tools-group { display: flex; align-items: center; gap: var(--dm-s-1); }
+.dm-model-tools-group > [data-model-wall-gap] { flex: 0 0 auto; margin-left: var(--dm-s-2); white-space: nowrap; }
+.dm-model-tools-group > [data-model-wall-gap] .dm-field { width: var(--dm-tool-field-min-w); }
+.dm-model-tools-group + .dm-model-tools-group { margin-left: var(--dm-s-1); padding-left: var(--dm-s-2); border-left: 1px solid var(--dm-border); }
+.dm-model-hint-line, .dm-view-hint-line { flex: none; min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); font-size: var(--dm-text-xs); }
+.dm-model-hint-line[hidden], .dm-view-hint-line[hidden] { display: none; }
+/* Inside a whole (ui/bearbeta/whole-mode): the levels as links, one level up at the end of the line. */
+.dm-whole-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--dm-s-1); min-width: 0; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); font-size: var(--dm-text-sm); }
+.dm-whole-bar[hidden] { display: none; }
+.dm-whole-bar > [data-whole-up] { margin-inline-start: auto; }
+.dm-model-hint, .dm-view-hint { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; white-space: nowrap; overflow: hidden; }
+.dm-model-hint > span, .dm-view-hint > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dm-model-hint > span:empty, .dm-view-hint > span:empty { display: none; }
+/* What went wrong is read whole, on more lines than one if need be; the keys give way. */
+.dm-model-hint:has(> .dm-error) { white-space: normal; }
+.dm-model-hint:has(> .dm-error) > [data-model-tools-keys] { display: none; }
+.dm-model-hint-tool, .dm-view-hint-tool { display: inline-flex; align-items: center; gap: var(--dm-s-1); flex: none; }
+.dm-model-hint-step, .dm-view-hint-step { color: var(--dm-text); }
+/* What to do now is read before the keys, which give way first; where both the step and an error are long they stand on two lines. */
+.dm-model-hint > .dm-help { flex: 1 1 0; }
+/* Narrow, the step wraps instead of being cut, and the keyboard's keys give way to it. */
+@media (max-width: 1099px) { .dm-model-hint, .dm-view-hint { flex-wrap: wrap; white-space: normal; } .dm-model-hint > [data-model-tools-keys] { display: none; } }
+/* The line keeps two rows whatever it says, and a longer text grows up over the view: a map that changed its height with the text would
+   move under the finger between the press and the lifting. What stands at the view's foot rises with it (--dm-hint-over, ui/view-bar). */
+@media (max-width: 1099px) {
+  .dm-model-hint-line, .dm-view-hint-line { position: relative; z-index: 1; height: calc(2lh + 2 * var(--dm-s-1)); padding: 0; }
+  .dm-model-hint, .dm-view-hint { position: absolute; inset: auto 0 0; box-sizing: border-box; min-height: 100%; padding: var(--dm-s-1) var(--dm-s-3); row-gap: 0; align-content: center; background: var(--dm-surface); }
+}
+/* Over the 3D view the line takes no room at any width: a view that grew lower with a tool would draw the model in another size (P-1020). Beside a plan it does take room, or it would lie over the plan's own rows. */
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-hint-line { position: relative; z-index: 1; height: 0; padding: 0; border-top: 0; }
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-hint-line > .dm-model-hint { position: absolute; inset: auto 0 var(--dm-dock-over, 0px); box-sizing: border-box; padding: var(--dm-s-1) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-view-hint-measure { color: var(--dm-accent); }
+.dm-model-hint-snap { margin-left: auto; flex: none; color: var(--dm-accent); }
+.dm-model-hint-lock { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm); background: var(--dm-accent-soft); color: var(--dm-accent); font: var(--dm-weight-medium) var(--dm-text-xs) / var(--dm-leading) var(--dm-font-mono); }
+.dm-model-tool-heading { margin: 0; font-size: var(--dm-text-xs); }
+.dm-model-tool-options[hidden] { display: none; }
+.dm-model-tool-fields { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+.dm-model-tool-fields > :is(dm-input, dm-select)[inline] { display: grid; grid-template-columns: minmax(var(--dm-tool-label-w), min-content) minmax(0, 1fr); }
+.dm-model-tool-fields > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
+/* A field whose value is long by its nature has its name above it and the whole width (P-2328). */
+.dm-model-tool-fields > dm-input[inline][data-above] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+.dm-model-tool-fields > .dm-row-wrap { flex-wrap: wrap; }
+/* A form of wrapping rows (Ändra elementet): each field on a line of its own, its label in the same column; buttons still wrap. */
+.dm-field-rows .dm-row-wrap > :is(dm-input, dm-select)[inline] { flex: 1 1 100%; display: grid; grid-template-columns: minmax(var(--dm-tool-label-w), min-content) minmax(0, 1fr); }
+.dm-field-rows .dm-row-wrap > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
+/* A form in a wide strip (Resurser, Mål och krav, Ändra posten): as many columns of fields as there is room for, the labels of each in one line. */
+.dm-field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--dm-tool-label-w) * 1.9)), 1fr)); align-items: center; gap: var(--dm-s-1) var(--dm-s-4); }
+.dm-field-grid > :is(dm-input, dm-select)[inline] { display: grid; grid-template-columns: minmax(var(--dm-tool-label-w), min-content) minmax(0, 1fr); }
+.dm-field-grid > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field), .dm-field-grid > :is(p, div) { grid-column: 1 / -1; }
+.dm-field-grid > dm-button { justify-self: start; }
+/* In a narrow window the label stands over its field, so that a choice shows whole. */
+@media (max-width: 1099px) { .dm-field-grid { align-items: end; } .dm-field-grid > :is(dm-input, dm-select)[inline] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; } }
+/* A line with a choice of its own: the choices stand in one column, below the line where it is narrow. */
+.dm-choice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--dm-s-1) var(--dm-s-3); }
+@media (max-width: 759px) { .dm-choice-row { grid-template-columns: minmax(0, 1fr); } }
+/* What an IFC5 graph lacks: long lines, so each has its mark. */
+[data-ifc5-lost] li { display: list-item; list-style: disc outside; margin-inline-start: var(--dm-s-4); }
+/* Ändringar's steps are numbered: a later step names an earlier one by its number. */
+[data-ai-changes] li[value] { display: list-item; list-style: decimal inside; }
+[data-ai-changes] li[value]::marker { color: var(--dm-text-muted); }
+/* Many alike folded together: the triangle is their mark, and each has its number within. */
+[data-ai-changes] li[data-ai-steps-run] { list-style: none; }
+/* Fields that belong together, with their removal beside the first: a line each, in the same column. */
+.dm-row-wrap.dm-field-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--dm-s-1) var(--dm-s-2); }
+.dm-row-wrap.dm-field-set > :is(dm-input, dm-select)[inline] { grid-column: 1; display: grid; grid-template-columns: minmax(var(--dm-tool-label-w), min-content) minmax(0, 1fr); }
+.dm-row-wrap.dm-field-set > :is(dm-input, dm-select)[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
+.dm-row-wrap.dm-field-set > dm-button { grid-column: 2; }
+/* Two short fields that belong together on one row, as a move along x and y. */
+.dm-field-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dm-s-2); --dm-tool-field-min-w: 0; --dm-tool-select-min-w: 0; }
+.dm-field-pair > dm-input[inline] { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.dm-field-pair > dm-input[inline] > .dm-label { max-width: none; white-space: nowrap; }
+.dm-field-pair > dm-input[inline] > .dm-field { min-width: 0; }
+.dm-field-pair > dm-input[inline] > :not(.dm-label):not(.dm-field) { grid-column: 1 / -1; }
+.dm-model-tool-options :is(dm-input, dm-select)[inline] .dm-field { min-width: var(--dm-tool-field-min-w); }
+.dm-model-tool-options :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
+.dm-model-tool-dock, .dm-view-tool-dock { flex: none; max-height: var(--dm-tool-dock-max-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
+.dm-model-tool-dock[hidden], .dm-view-tool-dock[hidden] { display: none; }
+/* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
+.dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; }
+/* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */
+.dm-model-tool-dock .dm-model-tool-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dm-tool-select-min-w), 1fr)); align-items: end; column-gap: var(--dm-s-4); row-gap: var(--dm-s-1); }
+/* A field with an error is taller: the others keep to the row's top. */
+.dm-model-tool-dock .dm-model-tool-fields:has(> [error]) { align-items: start; }
+.dm-model-tool-dock .dm-model-tool-fields > :is(dm-input, dm-select)[inline] { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+.dm-model-tool-dock .dm-model-tool-fields > :is(dm-input, dm-select)[inline] > .dm-field { min-width: 0; }
+/* A choice in long words has the row to itself. */
+.dm-model-tool-dock .dm-model-tool-fields > [data-long] { grid-column: 1 / -1; }
+.dm-model-tool-dock .dm-model-tool-fields > :not(dm-input, dm-select, dm-button, dm-menu-button, dm-switch) { grid-column: 1 / -1; }
+/* A button with a longer text than its column breaks it, so that it does not lie over the next one. */
+.dm-model-tool-dock .dm-model-tool-fields > dm-button { min-width: 0; }
+.dm-model-tool-dock .dm-model-tool-fields > dm-button > button { max-width: 100%; height: auto; white-space: normal; text-align: start; }
+.dm-model-tool-dock .dm-model-tool-heading { margin: 0; }
+.dm-model-tool-dock [data-model-tools-creates] { display: none; }
+@media (max-width: 759px), (any-pointer: coarse) { .dm-model-tool-dock :is(dm-button, dm-menu-button) > button, .dm-model-tool-dock .dm-field, .dm-view-tool-dock :is(dm-button, dm-menu-button) > button, .dm-view-tool-dock .dm-field { min-height: 44px; } }
+/* The inspector's sections (B-154): a card that heads itself shows its heading as the section's, not again inside. */
+[data-inspector-card] [data-headed] > :is(h3, h4):first-child { display: none; }
+.dm-inspector-alone { display: flex; flex-direction: column; gap: var(--dm-s-2); }
+/* The plan map's head (F586 a): the name gives way to the views and Redigera planen, which stay on its one line. */
+.dm-view-head.dm-plan-head { flex-wrap: nowrap; }
+.dm-view-head.dm-plan-head > .dm-view-title { flex: 0 1 auto; min-width: 0; }
+.dm-view-head.dm-plan-head > :not(.dm-view-title) { flex: none; }
+.dm-view-head.dm-plan-head > .dm-view-actions { margin-left: auto; }
+/* The plan map's tool options in the small panel over the bar: the edit bar's fields side by side (F585 d). */
+.dm-view-tool-dock .dm-plan-edit .dm-toolbar { flex-wrap: wrap; }
+/* The 3D view while a modelling tool takes the clicks (ui/bearbeta/model-tools). */
+canvas[data-drawing] { cursor: crosshair; }
+/* Vattnets väg: the ground from above, pressed where the water is asked about. */
+.dm-runoff-map { display: block; max-width: 100%; max-height: 70vh; align-self: flex-start; cursor: crosshair; }
+/* Struktur in the object panel (B-155): the choice of structure and the search over the tree. */
+.dm-model-structure-pane { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; }
+
+/* Two issues of a drawing on each other (ui/kinds/drawing-diff-card): the later's own lines, the earlier's dashed, the rest faint. */
+.dm-drawdiff-host { height: 420px; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); overflow: hidden; touch-action: none; cursor: grab; }
+.dm-drawdiff-svg { width: 100%; height: 100%; max-width: none; font-family: var(--dm-font-sans); }
+.dm-drawdiff-svg path, .dm-drawdiff-svg rect { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.dm-drawdiff-svg text { fill: currentColor; stroke: none; }
+.dm-drawdiff-svg [data-drawdiff-layer="same"] { color: var(--dm-text-muted); opacity: 0.45; }
+.dm-drawdiff-svg [data-drawdiff-layer="same"] path { stroke-width: 1; }
+.dm-drawdiff-svg [data-drawdiff-layer="gone"] { color: var(--dm-change-removed); }
+.dm-drawdiff-svg [data-drawdiff-layer="gone"] path { stroke-dasharray: 5 3; }
+.dm-drawdiff-svg [data-drawdiff-layer="new"] { color: var(--dm-change-added); }
+.dm-drawdiff-svg [data-drawdiff-layer="marked"] { color: var(--dm-change-selection); }
+.dm-drawdiff-legend { list-style: none; margin: 0; padding: 0; }
+.dm-drawdiff-legend li { display: inline-flex; align-items: center; gap: var(--dm-s-1); }
+.dm-drawdiff-legend li::before { content: ''; width: var(--dm-s-6); border-top: 2px solid var(--dm-text-muted); }
+.dm-drawdiff-legend [data-drawdiff-key="new"]::before { border-color: var(--dm-change-added); }
+.dm-drawdiff-legend [data-drawdiff-key="gone"]::before { border-top-style: dashed; border-color: var(--dm-change-removed); }
+.dm-drawdiff-list { height: 260px; }
+
+/* Jämför versioner's kinds of change (ui/bearbeta/model-compare): a dot of the colour each is drawn in, before its name. */
+[data-compare-kind] > button::before { content: ''; display: inline-block; width: var(--dm-s-2); height: var(--dm-s-2); border-radius: 50%; margin-right: var(--dm-s-1); }
+[data-compare-kind="removed"] > button::before { background: var(--dm-error); }
+[data-compare-kind="changed"] > button::before { background: var(--dm-warn); }
+[data-compare-kind="added"] > button::before { background: var(--dm-ok); }
+[data-compare-kind="shared"] > button::before { background: var(--dm-change-shared); }
+/* A table cell's tone by its value (dm-table column `tones`): a dot of the colour before the text. */
+.dm-td[data-tone]::before { content: ''; display: inline-block; width: var(--dm-s-2); height: var(--dm-s-2); border-radius: 50%; margin-right: var(--dm-s-1); flex: 0 0 auto; }
+.dm-td[data-tone="error"]::before { background: var(--dm-error); }
+.dm-td[data-tone="warn"]::before { background: var(--dm-warn); }
+.dm-td[data-tone="ok"]::before { background: var(--dm-ok); }
+
+/* The control plan's points as a table (P-1257): it scrolls within its card, and a point's details stand under its row without a line between. */
+.dm-control-scroll { overflow-x: auto; container-type: inline-size; }
+.dm-control-table { width: 100%; }
+.dm-control-table :is(th, td) { padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
+.dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }
+/* What a long card has just said: at the lower edge of the view while the card's end is below it. */
+.dm-card-said { position: sticky; bottom: 0; z-index: 1; padding: var(--dm-s-2) 0; background: var(--dm-surface); }
+.dm-control-table tbody { border-top: 1px solid var(--dm-border); }
+/* A table wider than its card: the row's buttons stay in sight, and what is folded out keeps to the card's width. */
+.dm-control-table tr:not([data-control-more]) > :last-child { position: sticky; right: 0; background: var(--dm-surface); }
+.dm-control-table [data-control-more] > td > div { position: sticky; left: var(--dm-s-2); width: calc(100cqw - var(--dm-s-12) - var(--dm-s-8)); }
+@media (max-width: 1099px), (pointer: coarse) { :is(.dm-control-table, .dm-check-table) input[type="checkbox"] { width: 24px; height: 24px; margin: var(--dm-s-2); } }
+
+/* A chart of colours to choose from (ui/color-chart). */
+.dm-color-row { display: flex; flex-wrap: wrap; }
+.dm-color-cell { width: var(--dm-s-6); height: var(--dm-s-6); padding: 0; border: 1px solid var(--dm-border); cursor: pointer; }
+.dm-color-cell[aria-pressed="true"] { outline: 2px solid var(--dm-text); outline-offset: -4px; }
+.dm-color-cell:focus-visible { outline: 3px solid var(--dm-focus); outline-offset: 1px; position: relative; }
+@media (max-width: 1099px), (any-pointer: coarse) { .dm-color-cell { width: 44px; height: 44px; } }
+
+/* A table's own buttons and fields keep its rows' height, also where the others are 44 px. */
+dm-table { --dm-control-h: 32px; --dm-control-h-sm: 26px; }

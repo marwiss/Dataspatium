@@ -1,0 +1,1828 @@
+{
+  "$comment": "Pinned third-party components. Maintainer workflow: python tools/fetch_vendor.py && python tools/wrap_assets.py. Encodings: text (JS string), base64 (already compressed binaries), gzip (gzip+base64), auto (by extension), false (copied as-is and loaded with <script src>).",
+  "libraries": {
+    "webr": {
+      "version": "0.5.9",
+      "npm": "webr",
+      "license": "MIT",
+      "homepage": "https://docs.r-wasm.org/webr/latest/",
+      "licenseUrl": "https://raw.githubusercontent.com/r-wasm/webr/v0.5.9/LICENSE.md",
+      "notes": "Pinned to the 0.5.x series (R 4.5): with webR 0.6.0 and the R 4.6 repository, compiled packages such as RSQLite, jsonlite, nanoparquet and fastmap fail to load (dynamic linking TypeError), verified against the official CDN on 2026-11-02. The R runtime (R.wasm, libRblas.so, libRlapack.so and the virtual filesystem) is GNU R, licensed GPL-2 | GPL-3. Source: https://github.com/r-wasm/webr and https://cran.r-project.org/sources.html",
+      "files": [
+        {
+          "path": "dist/webr.js",
+          "as": "webr.mjs",
+          "wrap": "text"
+        },
+        {
+          "path": "dist/webr-worker.js",
+          "as": "webr-worker.js",
+          "wrap": "text"
+        },
+        {
+          "path": "dist/R.js",
+          "as": "R.js",
+          "wrap": "text"
+        },
+        {
+          "path": "dist/R.wasm",
+          "as": "R.wasm",
+          "wrap": "gzip"
+        },
+        {
+          "path": "dist/libRblas.so",
+          "as": "libRblas.so",
+          "wrap": "gzip"
+        },
+        {
+          "path": "dist/libRlapack.so",
+          "as": "libRlapack.so",
+          "wrap": "gzip"
+        },
+        {
+          "glob": "dist/vfs/**",
+          "strip": "dist/",
+          "wrap": "auto",
+          "bundle": "vfs"
+        }
+      ]
+    },
+    "webr-repo": {
+      "type": "r-repo",
+      "repo": "https://repo.r-wasm.org",
+      "rVersion": "4.5",
+      "license": "Various (per package, see PACKAGES); R packages are mostly GPL-2, GPL-3 or MIT",
+      "homepage": "https://repo.r-wasm.org/",
+      "packages": [
+        "ggplot2",
+        "dplyr",
+        "tidyr",
+        "readr",
+        "stringr",
+        "lubridate",
+        "forcats",
+        "data.table",
+        "haven",
+        "readxl",
+        "writexl",
+        "nanoparquet",
+        "svglite",
+        "jsonlite",
+        "RSQLite",
+        "DBI",
+        "knitr",
+        "pxR"
+      ]
+    },
+    "sqljs": {
+      "version": "1.15.2",
+      "npm": "sql.js",
+      "license": "MIT",
+      "homepage": "https://sql.js.org/",
+      "files": [
+        {
+          "path": "dist/sql-wasm.js",
+          "as": "sql-wasm.js",
+          "wrap": "text"
+        },
+        {
+          "path": "dist/sql-wasm.wasm",
+          "as": "sql-wasm.wasm",
+          "wrap": "gzip"
+        }
+      ]
+    },
+    "dexie": {
+      "version": "4.4.7",
+      "npm": "dexie",
+      "license": "Apache-2.0",
+      "homepage": "https://dexie.org/",
+      "files": [
+        {
+          "path": "dist/dexie.min.js",
+          "as": "dexie.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "papaparse": {
+      "version": "5.7.0",
+      "npm": "papaparse",
+      "license": "MIT",
+      "homepage": "https://www.papaparse.com/",
+      "files": [
+        {
+          "path": "papaparse.min.js",
+          "as": "papaparse.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "sheetjs": {
+      "version": "0.20.3",
+      "license": "Apache-2.0",
+      "homepage": "https://sheetjs.com/",
+      "licenseUrl": "https://cdn.sheetjs.com/xlsx-0.20.3/package/LICENSE",
+      "notes": "SheetJS Community Edition, distributed from cdn.sheetjs.com.",
+      "files": [
+        {
+          "url": "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+          "as": "xlsx.full.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "geotiff": {
+      "version": "2.1.3",
+      "npm": "geotiff",
+      "license": "MIT",
+      "homepage": "https://github.com/geotiffjs/geotiff.js",
+      "licenseUrl": "https://raw.githubusercontent.com/geotiffjs/geotiff.js/v2.1.3/LICENSE",
+      "notes": "Reads Lantmäteriet's cloud-optimised GeoTIFF files with range requests. The browser build is a classic script with the global GeoTIFF: loaded on the page for the terrain model's heights (small windows), and the same file wrapped as text for the app's own Blob worker that decodes the orthophotos (api/orthophoto-cog) and the app's raster worker (engines/raster) for imported GeoTIFF files and GeoTIFF export. Its own worker pool is never used.",
+      "files": [
+        { "path": "dist-browser/geotiff.js", "as": "geotiff.js", "wrap": false },
+        { "path": "dist-browser/geotiff.js", "as": "worker/geotiff.js", "wrap": "text" }
+      ]
+    },
+    "fflate": {
+      "version": "0.8.3",
+      "npm": "fflate",
+      "license": "MIT",
+      "homepage": "https://github.com/101arrowz/fflate",
+      "files": [
+        {
+          "path": "umd/index.js",
+          "as": "fflate.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "fonts": {
+      "version": "5.3.0",
+      "npm": "@fontsource/inter",
+      "license": "OFL-1.1",
+      "homepage": "https://rsms.me/inter/",
+      "notes": "Inter by Rasmus Andersson, SIL Open Font License 1.1, packaged by Fontsource. Loaded with the FontFace API because file:// pages cannot load fonts through CSS.",
+      "files": [
+        {
+          "path": "files/inter-latin-400-normal.woff2",
+          "as": "inter-latin-400-normal.woff2",
+          "wrap": "base64"
+        },
+        {
+          "path": "files/inter-latin-500-normal.woff2",
+          "as": "inter-latin-500-normal.woff2",
+          "wrap": "base64"
+        },
+        {
+          "path": "files/inter-latin-600-normal.woff2",
+          "as": "inter-latin-600-normal.woff2",
+          "wrap": "base64"
+        }
+      ]
+    },
+    "lucide": {
+      "version": "1.66.0",
+      "npm": "lucide-static",
+      "license": "ISC",
+      "homepage": "https://lucide.dev/",
+      "files": [
+        {
+          "path": "icons/download.svg",
+          "as": "icons/download.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/layout-grid.svg",
+          "as": "icons/layout-grid.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/trending-up.svg",
+          "as": "icons/trending-up.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-line.svg",
+          "as": "icons/chart-line.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-area.svg",
+          "as": "icons/chart-area.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-scatter.svg",
+          "as": "icons/chart-scatter.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-pie.svg",
+          "as": "icons/chart-pie.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/map-pin.svg",
+          "as": "icons/map-pin.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/languages.svg",
+          "as": "icons/languages.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/graduation-cap.svg",
+          "as": "icons/graduation-cap.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/regex.svg",
+          "as": "icons/regex.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/text-search.svg",
+          "as": "icons/text-search.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/share-2.svg",
+          "as": "icons/share-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/folder-plus.svg",
+          "as": "icons/folder-plus.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/tag.svg",
+          "as": "icons/tag.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/tags.svg",
+          "as": "icons/tags.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/activity.svg",
+          "as": "icons/activity.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/list-checks.svg",
+          "as": "icons/list-checks.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square-check-big.svg",
+          "as": "icons/square-check-big.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square-check.svg",
+          "as": "icons/square-check.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/circle-dot.svg",
+          "as": "icons/circle-dot.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/logs.svg",
+          "as": "icons/logs.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/map.svg",
+          "as": "icons/map.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/network.svg",
+          "as": "icons/network.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/code.svg",
+          "as": "icons/code.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/cpu.svg",
+          "as": "icons/cpu.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/wifi.svg",
+          "as": "icons/wifi.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/wifi-off.svg",
+          "as": "icons/wifi-off.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/arrow-right-left.svg",
+          "as": "icons/arrow-right-left.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/smartphone.svg",
+          "as": "icons/smartphone.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/qr-code.svg",
+          "as": "icons/qr-code.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/scan-line.svg",
+          "as": "icons/scan-line.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/monitor.svg",
+          "as": "icons/monitor.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/message-square.svg",
+          "as": "icons/message-square.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/git-branch.svg",
+          "as": "icons/git-branch.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/grid-2x2.svg",
+          "as": "icons/grid-2x2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-candlestick.svg",
+          "as": "icons/chart-candlestick.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-bar-big.svg",
+          "as": "icons/chart-bar-big.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/list-ordered.svg",
+          "as": "icons/list-ordered.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/align-center-vertical.svg",
+          "as": "icons/align-center-vertical.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/upload.svg",
+          "as": "icons/upload.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/database.svg",
+          "as": "icons/database.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/table.svg",
+          "as": "icons/table.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/pencil.svg",
+          "as": "icons/pencil.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/wand-sparkles.svg",
+          "as": "icons/wand-sparkles.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chart-column.svg",
+          "as": "icons/chart-column.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/file-output.svg",
+          "as": "icons/file-output.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/settings.svg",
+          "as": "icons/settings.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/search.svg",
+          "as": "icons/search.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/plus.svg",
+          "as": "icons/plus.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/trash-2.svg",
+          "as": "icons/trash-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/x.svg",
+          "as": "icons/x.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/check.svg",
+          "as": "icons/check.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chevron-down.svg",
+          "as": "icons/chevron-down.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chevron-right.svg",
+          "as": "icons/chevron-right.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chevron-left.svg",
+          "as": "icons/chevron-left.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/chevron-up.svg",
+          "as": "icons/chevron-up.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/panel-left.svg",
+          "as": "icons/panel-left.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/panel-right.svg",
+          "as": "icons/panel-right.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/panel-bottom.svg",
+          "as": "icons/panel-bottom.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/terminal.svg",
+          "as": "icons/terminal.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/play.svg",
+          "as": "icons/play.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/repeat.svg",
+          "as": "icons/repeat.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/octagon-x.svg",
+          "as": "icons/octagon-x.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square.svg",
+          "as": "icons/square.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/refresh-cw.svg",
+          "as": "icons/refresh-cw.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/minus.svg",
+          "as": "icons/minus.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/rotate-cw.svg",
+          "as": "icons/rotate-cw.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/rotate-ccw.svg",
+          "as": "icons/rotate-ccw.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/mouse-pointer-2.svg",
+          "as": "icons/mouse-pointer-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square-dashed.svg",
+          "as": "icons/square-dashed.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/save.svg",
+          "as": "icons/save.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/folder.svg",
+          "as": "icons/folder.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/folder-open.svg",
+          "as": "icons/folder-open.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/file.svg",
+          "as": "icons/file.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/file-spreadsheet.svg",
+          "as": "icons/file-spreadsheet.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/file-json.svg",
+          "as": "icons/file-json.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/file-text.svg",
+          "as": "icons/file-text.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/braces.svg",
+          "as": "icons/braces.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/filter.svg",
+          "as": "icons/filter.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/arrow-up-down.svg",
+          "as": "icons/arrow-up-down.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/arrow-up.svg",
+          "as": "icons/arrow-up.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/arrow-down.svg",
+          "as": "icons/arrow-down.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/info.svg",
+          "as": "icons/info.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/triangle-alert.svg",
+          "as": "icons/triangle-alert.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/circle-alert.svg",
+          "as": "icons/circle-alert.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/circle-check.svg",
+          "as": "icons/circle-check.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/loader-circle.svg",
+          "as": "icons/loader-circle.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/moon.svg",
+          "as": "icons/moon.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/sun.svg",
+          "as": "icons/sun.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/copy.svg",
+          "as": "icons/copy.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/external-link.svg",
+          "as": "icons/external-link.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/eye.svg",
+          "as": "icons/eye.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/eye-off.svg",
+          "as": "icons/eye-off.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/key-round.svg",
+          "as": "icons/key-round.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/lock.svg",
+          "as": "icons/lock.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/history.svg",
+          "as": "icons/history.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/layers.svg",
+          "as": "icons/layers.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/columns-3.svg",
+          "as": "icons/columns-3.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/rows-3.svg",
+          "as": "icons/rows-3.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/list.svg",
+          "as": "icons/list.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/grip-vertical.svg",
+          "as": "icons/grip-vertical.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/unfold-horizontal.svg",
+          "as": "icons/unfold-horizontal.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/house.svg",
+          "as": "icons/house.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/shapes.svg",
+          "as": "icons/shapes.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square-pen.svg",
+          "as": "icons/square-pen.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/video.svg",
+          "as": "icons/video.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/calendar-days.svg",
+          "as": "icons/calendar-days.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/door-open.svg",
+          "as": "icons/door-open.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/log-in.svg",
+          "as": "icons/log-in.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/paint-roller.svg",
+          "as": "icons/paint-roller.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/more-horizontal.svg",
+          "as": "icons/more-horizontal.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/sparkles.svg",
+          "as": "icons/sparkles.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/package.svg",
+          "as": "icons/package.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/globe.svg",
+          "as": "icons/globe.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/link.svg",
+          "as": "icons/link.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/hard-drive.svg",
+          "as": "icons/hard-drive.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/clipboard-paste.svg",
+          "as": "icons/clipboard-paste.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/circle-help.svg",
+          "as": "icons/circle-help.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/image.svg",
+          "as": "icons/image.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/images.svg",
+          "as": "icons/images.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/book-open.svg",
+          "as": "icons/book-open.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/box.svg",
+          "as": "icons/box.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/ruler.svg",
+          "as": "icons/ruler.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/building-2.svg",
+          "as": "icons/building-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/scissors.svg",
+          "as": "icons/scissors.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/folder-input.svg",
+          "as": "icons/folder-input.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/pen-tool.svg",
+          "as": "icons/pen-tool.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/move.svg",
+          "as": "icons/move.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/combine.svg",
+          "as": "icons/combine.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/paint-bucket.svg",
+          "as": "icons/paint-bucket.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/magnet.svg",
+          "as": "icons/magnet.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/undo-2.svg",
+          "as": "icons/undo-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/redo-2.svg",
+          "as": "icons/redo-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/route.svg",
+          "as": "icons/route.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/spline.svg",
+          "as": "icons/spline.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/move-horizontal.svg",
+          "as": "icons/move-horizontal.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        }
+      ]
+    },
+    "pdfjs": {
+      "version": "3.11.174",
+      "npm": "pdfjs-dist",
+      "license": "Apache-2.0",
+      "homepage": "https://mozilla.github.io/pdf.js/",
+      "notes": "pdf.js 3.11 is the last release shipped as classic scripts (4.x is ES modules with a module worker, which Edge blocks under file://). The display layer runs on the main thread; the worker build is imported into Dataspatium's shimmed Blob worker and attached through GlobalWorkerOptions.workerPort (src/engines/pdf). The 14 standard fonts are embedded: Foxit fonts under BSD-3-Clause and Liberation Sans under SIL OFL 1.1 (LICENSE-foxit-fonts.txt, LICENSE-liberation-fonts.txt).",
+      "files": [
+        {
+          "path": "build/pdf.min.js",
+          "as": "pdf.min.js",
+          "wrap": false
+        },
+        {
+          "path": "build/pdf.worker.min.js",
+          "as": "pdf.worker.min.js",
+          "wrap": "text"
+        },
+        {
+          "path": "standard_fonts/FoxitDingbats.pfb",
+          "as": "standard_fonts/FoxitDingbats.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitFixed.pfb",
+          "as": "standard_fonts/FoxitFixed.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitFixedBold.pfb",
+          "as": "standard_fonts/FoxitFixedBold.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitFixedBoldItalic.pfb",
+          "as": "standard_fonts/FoxitFixedBoldItalic.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitFixedItalic.pfb",
+          "as": "standard_fonts/FoxitFixedItalic.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitSerif.pfb",
+          "as": "standard_fonts/FoxitSerif.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitSerifBold.pfb",
+          "as": "standard_fonts/FoxitSerifBold.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitSerifBoldItalic.pfb",
+          "as": "standard_fonts/FoxitSerifBoldItalic.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitSerifItalic.pfb",
+          "as": "standard_fonts/FoxitSerifItalic.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/FoxitSymbol.pfb",
+          "as": "standard_fonts/FoxitSymbol.pfb",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/LiberationSans-Bold.ttf",
+          "as": "standard_fonts/LiberationSans-Bold.ttf",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/LiberationSans-BoldItalic.ttf",
+          "as": "standard_fonts/LiberationSans-BoldItalic.ttf",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/LiberationSans-Italic.ttf",
+          "as": "standard_fonts/LiberationSans-Italic.ttf",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/LiberationSans-Regular.ttf",
+          "as": "standard_fonts/LiberationSans-Regular.ttf",
+          "bundle": "standard_fonts"
+        },
+        {
+          "path": "standard_fonts/LICENSE_FOXIT",
+          "as": "LICENSE-foxit-fonts.txt",
+          "wrap": false
+        },
+        {
+          "path": "standard_fonts/LICENSE_LIBERATION",
+          "as": "LICENSE-liberation-fonts.txt",
+          "wrap": false
+        }
+      ]
+    },
+    "d3": {
+      "version": "7.9.0",
+      "npm": "d3",
+      "license": "ISC",
+      "homepage": "https://d3js.org/",
+      "files": [
+        {
+          "path": "dist/d3.min.js",
+          "as": "d3.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "jspdf": {
+      "version": "4.2.1",
+      "npm": "jspdf",
+      "license": "MIT",
+      "homepage": "https://github.com/parallax/jsPDF",
+      "notes": "PDF export of charts (with svg2pdf.js) and documents. The text is set in embedded Liberation Sans and Mono (src/viz/pdfa.js).",
+      "files": [
+        {
+          "path": "dist/jspdf.umd.min.js",
+          "as": "jspdf.umd.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "svg2pdf.js": {
+      "version": "2.9.0",
+      "npm": "svg2pdf.js",
+      "license": "MIT",
+      "homepage": "https://github.com/yWorks/svg2pdf.js",
+      "files": [
+        {
+          "path": "dist/svg2pdf.umd.min.js",
+          "as": "svg2pdf.umd.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "pptxgenjs": {
+      "version": "4.0.1",
+      "npm": "pptxgenjs",
+      "license": "MIT",
+      "homepage": "https://gitbrent.github.io/PptxGenJS/",
+      "notes": "PowerPoint export of charts and dashboards (one chart per slide). The browser bundle includes JSZip (MIT).",
+      "files": [
+        {
+          "path": "dist/pptxgen.bundle.js",
+          "as": "pptxgen.bundle.js",
+          "wrap": false
+        }
+      ]
+    },
+    "liberation-mono": {
+      "version": "2.1.5",
+      "license": "OFL-1.1",
+      "homepage": "https://github.com/liberationfonts/liberation-fonts",
+      "licenseUrl": "https://raw.githubusercontent.com/liberationfonts/liberation-fonts/2.1.5/LICENSE",
+      "notes": "Liberation Mono Regular, embedded in the app's PDF files for code (PDF/A allows no standard font; the text beside it is set in pdf.js's Liberation Sans). The file is byte for byte the one in the project's release liberation-fonts-ttf-2.1.5.tar.gz.",
+      "files": [
+        {
+          "url": "https://cdn.jsdelivr.net/npm/@docx-editor.dev/fonts@2.46.0/assets/LiberationMono-Regular.ttf",
+          "as": "LiberationMono-Regular.ttf",
+          "wrap": "gzip",
+          "sha256": "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1"
+        }
+      ]
+    },
+    "icc-srgb": {
+      "version": "bdd8466 (2023-06-07)",
+      "license": "CC0-1.0",
+      "homepage": "https://github.com/saucecontrol/Compact-ICC-Profiles",
+      "licenseUrl": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/license",
+      "notes": "The sRGB colour profile of Compact ICC Profiles (736 bytes, public domain), the output intent of the app's PDF/A files.",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sRGB-v2-magic.icc",
+          "as": "sRGB-v2-magic.icc",
+          "wrap": "base64",
+          "sha256": "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+        }
+      ]
+    },
+    "jspdf-autotable": {
+      "version": "5.0.9",
+      "npm": "jspdf-autotable",
+      "license": "MIT",
+      "homepage": "https://github.com/simonbengtsson/jsPDF-AutoTable",
+      "notes": "Tables in PDF documents; registers autoTable on jsPDF when loaded after jspdf.",
+      "files": [
+        {
+          "path": "dist/jspdf.plugin.autotable.min.js",
+          "as": "jspdf.plugin.autotable.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "mustache": {
+      "version": "4.2.0",
+      "npm": "mustache",
+      "license": "MIT",
+      "homepage": "https://github.com/janl/mustache.js",
+      "notes": "Template engine for document templates (src/docgen).",
+      "files": [
+        {
+          "path": "mustache.min.js",
+          "as": "mustache.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "vega": {
+      "version": "6.4.0",
+      "npm": "vega",
+      "license": "BSD-3-Clause",
+      "homepage": "https://vega.github.io/vega/",
+      "files": [
+        {
+          "path": "build/vega.min.js",
+          "as": "vega.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "vega-lite": {
+      "version": "6.5.0",
+      "npm": "vega-lite",
+      "license": "BSD-3-Clause",
+      "homepage": "https://vega.github.io/vega-lite/",
+      "files": [
+        {
+          "path": "build/vega-lite.min.js",
+          "as": "vega-lite.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "vega-embed": {
+      "version": "7.3.0",
+      "npm": "vega-embed",
+      "license": "BSD-3-Clause",
+      "homepage": "https://github.com/vega/vega-embed",
+      "files": [
+        {
+          "path": "build/vega-embed.min.js",
+          "as": "vega-embed.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "docx": {
+      "version": "9.15.1",
+      "npm": "docx",
+      "license": "MIT",
+      "homepage": "https://docx.js.org/",
+      "files": [
+        {
+          "path": "dist/index.iife.js",
+          "as": "docx.iife.js",
+          "wrap": false
+        }
+      ]
+    },
+    "codemirror5": {
+      "version": "5.65.21",
+      "npm": "codemirror",
+      "license": "MIT",
+      "homepage": "https://codemirror.net/5/",
+      "notes": "CodeMirror 5 is used instead of 6 because it ships as classic scripts with ready-made R, SQL and LaTeX modes; CodeMirror 6 would need a bundler to combine its packages.",
+      "files": [
+        {
+          "path": "lib/codemirror.js",
+          "as": "lib/codemirror.js",
+          "wrap": false
+        },
+        {
+          "path": "lib/codemirror.css",
+          "as": "lib/codemirror.css",
+          "wrap": false
+        },
+        {
+          "path": "mode/r/r.js",
+          "as": "mode/r/r.js",
+          "wrap": false
+        },
+        {
+          "path": "mode/python/python.js",
+          "as": "mode/python/python.js",
+          "wrap": false
+        },
+        {
+          "path": "mode/sql/sql.js",
+          "as": "mode/sql/sql.js",
+          "wrap": false
+        },
+        {
+          "path": "mode/stex/stex.js",
+          "as": "mode/stex/stex.js",
+          "wrap": false
+        },
+        {
+          "path": "mode/javascript/javascript.js",
+          "as": "mode/javascript/javascript.js",
+          "wrap": false
+        },
+        {
+          "path": "addon/edit/matchbrackets.js",
+          "as": "addon/edit/matchbrackets.js",
+          "wrap": false
+        },
+        {
+          "path": "addon/edit/closebrackets.js",
+          "as": "addon/edit/closebrackets.js",
+          "wrap": false
+        },
+        {
+          "path": "addon/display/placeholder.js",
+          "as": "addon/display/placeholder.js",
+          "wrap": false
+        },
+        {
+          "path": "addon/selection/active-line.js",
+          "as": "addon/selection/active-line.js",
+          "wrap": false
+        },
+        {
+          "path": "addon/comment/comment.js",
+          "as": "addon/comment/comment.js",
+          "wrap": false
+        }
+      ]
+    },
+    "qrcode-generator": {
+      "version": "1.4.4",
+      "npm": "qrcode-generator",
+      "license": "MIT",
+      "homepage": "https://github.com/kazuhikoarase/qrcode-generator",
+      "licenseUrl": "https://raw.githubusercontent.com/kazuhikoarase/qrcode-generator/master/LICENSE",
+      "notes": "QR codes in the app. The same file as gzipped text (qrcode-inline.js) goes with a building's website, whose page draws the code of its own address.",
+      "files": [
+        {
+          "path": "qrcode.js",
+          "as": "qrcode.js",
+          "wrap": false
+        },
+        {
+          "path": "qrcode.js",
+          "as": "qrcode-inline.js",
+          "wrap": "gzip"
+        }
+      ]
+    },
+    "jsqr": {
+      "version": "1.4.0",
+      "npm": "jsqr",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/cozmo/jsQR",
+      "licenseUrl": "https://raw.githubusercontent.com/cozmo/jsQR/1.4.0/LICENSE",
+      "notes": "QR code reader (UMD, global `jsQR`) for reading a pairing code with the computer's camera in Dela's Enheter (ui/share/qr-scan) where the browser has no BarcodeDetector. Loaded on first use with <script>.",
+      "files": [
+        {
+          "path": "dist/jsQR.js",
+          "as": "jsQR.js",
+          "wrap": false
+        }
+      ]
+    },
+    "proj4": {
+      "version": "2.22.0",
+      "npm": "proj4",
+      "license": "MIT",
+      "homepage": "https://github.com/proj4js/proj4js",
+      "licenseUrl": "https://raw.githubusercontent.com/proj4js/proj4js/v2.22.0/LICENSE.md",
+      "notes": "Coordinate projections for maps drawn in a grid of their own (viz/ol with ol.proj.proj4): SWEREF 99 TM, the local SWEREF 99 zones and the other Nordic grids the app reads. The browser build is UMD with the global proj4; loaded on first use with <script>.",
+      "files": [
+        {
+          "path": "dist/proj4.js",
+          "as": "proj4.js",
+          "wrap": false
+        }
+      ]
+    },
+    "turf": {
+      "version": "7.4.0",
+      "npm": "@turf/turf",
+      "license": "MIT",
+      "homepage": "https://turfjs.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/Turfjs/turf/v7.4.0/LICENSE",
+      "notes": "Turf's browser bundle (UMD, global `turf`) does the geometry work of the Geo tools in Analysera (analysis/geo): area, length, centroids, buffers, point-in-polygon, nearest, intersection, difference, union and simplification. Loaded on first use with <script>; not needed for drawing maps.",
+      "files": [
+        {
+          "path": "turf.min.js",
+          "as": "turf.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "mdb-reader": {
+      "type": "esm-graph",
+      "version": "3.2.0",
+      "npm": "mdb-reader",
+      "host": "https://esm.sh",
+      "entry": "/mdb-reader@3.2.0/es2022/mdb-reader.mjs",
+      "license": "MIT",
+      "homepage": "https://github.com/andipaetzold/mdb-reader",
+      "licenseUrl": "https://raw.githubusercontent.com/andipaetzold/mdb-reader/main/LICENSE",
+      "notes": "Reads Microsoft Access files (.mdb, .accdb) in the browser (io/importers/access). Fetched as an ES module graph from esm.sh together with its dependencies (Node polyfills by esm.sh, sha.js, browserify-aes, pako, fast-xml-parser, readable-stream and small helpers; MIT, ISC and BSD-2-Clause, see the licences below). tools/fetch_vendor.py inlines re-export barrels and turns the main module's import of its own ColumnTypes into a local alias, so that the graph loads without import maps."
+    },
+    "cytoscape": {
+      "version": "3.34.4",
+      "npm": "cytoscape",
+      "license": "MIT",
+      "homepage": "https://js.cytoscape.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/cytoscape/cytoscape.js/v3.34.4/LICENSE",
+      "notes": "Graph drawing and interaction (UMD, global `cytoscape`) for the graph view in Bearbeta (ui/bearbeta/graph-view): the current view of a graph dataset, never more than a few thousand elements at a time. Loaded on first use with <script>.",
+      "files": [
+        {
+          "path": "dist/cytoscape.min.js",
+          "as": "cytoscape.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "layout-base": {
+      "version": "2.0.1",
+      "npm": "layout-base",
+      "license": "MIT",
+      "homepage": "https://github.com/iVis-at-Bilkent/layout-base",
+      "licenseUrl": "https://raw.githubusercontent.com/iVis-at-Bilkent/layout-base/master/LICENSE",
+      "notes": "Base classes of the i-Vis layouts (global `layoutBase`), needed by cose-base and cytoscape-fcose.",
+      "files": [
+        {
+          "path": "layout-base.js",
+          "as": "layout-base.js",
+          "wrap": false
+        }
+      ]
+    },
+    "cose-base": {
+      "version": "2.2.0",
+      "npm": "cose-base",
+      "license": "MIT",
+      "homepage": "https://github.com/iVis-at-Bilkent/cose-base",
+      "licenseUrl": "https://raw.githubusercontent.com/iVis-at-Bilkent/cose-base/master/LICENSE",
+      "notes": "CoSE layout core (global `coseBase`), needed by cytoscape-fcose.",
+      "files": [
+        {
+          "path": "cose-base.js",
+          "as": "cose-base.js",
+          "wrap": false
+        }
+      ]
+    },
+    "cytoscape-fcose": {
+      "version": "2.2.0",
+      "npm": "cytoscape-fcose",
+      "license": "MIT",
+      "homepage": "https://github.com/iVis-at-Bilkent/cytoscape.js-fcose",
+      "licenseUrl": "https://raw.githubusercontent.com/iVis-at-Bilkent/cytoscape.js-fcose/master/LICENSE",
+      "notes": "The fCoSE force-directed layout for Cytoscape (global `cytoscapeFcose`), the default layout of the graph view.",
+      "files": [
+        {
+          "path": "cytoscape-fcose.js",
+          "as": "cytoscape-fcose.js",
+          "wrap": false
+        }
+      ]
+    },
+    "cytoscape-dagre": {
+      "version": "4.0.1",
+      "npm": "cytoscape-dagre",
+      "license": "MIT",
+      "homepage": "https://github.com/cytoscape/cytoscape.js-dagre",
+      "licenseUrl": "https://raw.githubusercontent.com/cytoscape/cytoscape.js-dagre/master/LICENSE",
+      "notes": "Layered (hierarchical) layout for Cytoscape (global `cytoscapeDagre`); version 4 bundles dagre, so no separate dagre build is needed.",
+      "files": [
+        {
+          "path": "dist/cytoscape-dagre.js",
+          "as": "cytoscape-dagre.js",
+          "wrap": false
+        }
+      ]
+    },
+    "cytoscape-expand-collapse": {
+      "version": "4.1.1",
+      "npm": "cytoscape-expand-collapse",
+      "license": "MIT",
+      "homepage": "https://github.com/iVis-at-Bilkent/cytoscape.js-expand-collapse",
+      "licenseUrl": "https://raw.githubusercontent.com/iVis-at-Bilkent/cytoscape.js-expand-collapse/master/LICENSE",
+      "notes": "Collapses and expands compound nodes (global `cytoscapeExpandCollapse`): the graph view groups nodes by label and opens a group on double-click.",
+      "files": [
+        {
+          "path": "cytoscape-expand-collapse.js",
+          "as": "cytoscape-expand-collapse.js",
+          "wrap": false
+        }
+      ]
+    },
+    "graphology": {
+      "version": "0.26.0",
+      "npm": "graphology",
+      "license": "MIT",
+      "homepage": "https://graphology.github.io/",
+      "licenseUrl": "https://raw.githubusercontent.com/graphology/graphology/master/LICENSE.txt",
+      "notes": "Graph data structure in JavaScript (UMD, global `graphology`), the model sigma draws from. Loaded with sigma for the whole-graph view.",
+      "files": [
+        {
+          "path": "dist/graphology.umd.min.js",
+          "as": "graphology.umd.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "sigma": {
+      "version": "3.0.2",
+      "npm": "sigma",
+      "license": "MIT",
+      "homepage": "https://www.sigmajs.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/jacomyal/sigma.js/v3.0.2/LICENSE.txt",
+      "notes": "WebGL drawing of whole graphs with tens to hundreds of thousands of elements (UMD, global `Sigma`); 3.0.2 is the last series with a browser bundle (4.x ships ES modules only). Labels appear when zoomed in; positions come from the dataset's `_layout` table.",
+      "files": [
+        {
+          "path": "dist/sigma.min.js",
+          "as": "sigma.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "ol": {
+      "version": "10.11.0",
+      "npm": "ol",
+      "license": "BSD-2-Clause",
+      "homepage": "https://openlayers.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/openlayers/openlayers/v10.11.0/LICENSE.md",
+      "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens. The same file as gzipped text (ol-inline.js) is inlined in published HTML with a map (B-122), which replaced Leaflet there.",
+      "files": [
+        {
+          "path": "dist/ol.js",
+          "as": "ol.js",
+          "wrap": false
+        },
+        {
+          "path": "dist/ol.js",
+          "as": "ol-inline.js",
+          "wrap": "gzip"
+        }
+      ]
+    },
+    "neo4j-driver-lite": {
+      "version": "6.3.0",
+      "npm": "neo4j-driver-lite",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/neo4j/neo4j-javascript-driver",
+      "licenseUrl": "https://raw.githubusercontent.com/neo4j/neo4j-javascript-driver/6.0/LICENSE",
+      "notes": "Neo4j's lite driver for browsers (UMD, global `neo4j`): Bolt over WebSocket to Neo4j Aura or an own server from the Neo4j source in Inh\u00e4mta (api/families/neo4j). Loaded on first use with <script>; the connection needs the user's consent (purpose neo4j) and credentials live in api/secrets.",
+      "files": [
+        {
+          "path": "lib/browser/neo4j-lite-web.min.js",
+          "as": "neo4j-lite-web.min.js",
+          "wrap": false
+        }
+      ]
+    },
+    "web-ifc": {
+      "version": "0.0.81",
+      "npm": "web-ifc",
+      "license": "MPL-2.0",
+      "homepage": "https://github.com/ThatOpen/engine_web-ifc",
+      "licenseUrl": "https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/LICENSE.md",
+      "notes": "Unchanged files from the npm package under MPL-2.0: the classic IIFE build of the API and the single-threaded WebAssembly build. They turn an IFC file's geometry into triangle meshes in Dataspatium's shimmed Blob worker (engines/ifc); the source is at the homepage. The tables (entities, properties, quantities) come from the app's own STEP reader (data/ifc-step).",
+      "files": [
+        {
+          "path": "web-ifc-api-iife.js",
+          "as": "web-ifc-api-iife.js",
+          "wrap": "gzip"
+        },
+        {
+          "path": "web-ifc.wasm",
+          "as": "web-ifc.wasm",
+          "wrap": "gzip"
+        }
+      ]
+    },
+    "ifc-lite": {
+      "version": "19.0.0",
+      "npm": "@ifc-lite/wasm",
+      "license": "MPL-2.0",
+      "homepage": "https://github.com/LTplus-AG/ifc-lite",
+      "notes": "IFClite's geometry engine, the default since F569 b, with web-ifc beside it as a choice (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 7.0 MB, pinned by SHA-256) is in the folder unchanged, gzip-wrapped like web-ifc's, so that the default engine works without a network (F569 b). The Rust crates compiled into it are listed, with their licence texts, in THIRD_PARTY_NOTICES.txt, which lies unchanged beside the engine in vendor/ifc-lite/ (it covers the other builds in the npm package too). Source: the homepage.",
+      "files": [
+        {
+          "path": "pkg-core/ifc-lite.js",
+          "as": "src/ifc-lite.js",
+          "wrap": "module"
+        },
+        {
+          "path": "pkg-core/snippets/ifc-lite-wasm-656b65a479fb4c3a/inline0.js",
+          "as": "src/snippets/ifc-lite-wasm-656b65a479fb4c3a/inline0.js",
+          "wrap": "module"
+        },
+        {
+          "path": "pkg-core/ifc-lite_bg.wasm",
+          "as": "ifc-lite_bg.wasm",
+          "wrap": "gzip",
+          "sha256": "23af39d62494ab99bae8fe9a6c79771a79b3ce1f6bb27cb2d1eb26b79eb10ccb"
+        },
+        {
+          "path": "THIRD_PARTY_NOTICES.txt",
+          "as": "THIRD_PARTY_NOTICES.txt",
+          "wrap": false,
+          "sha256": "645a9b37978cf3340d189545736bb746bb23d6680711dcd24746eaa7c5f3a31f"
+        }
+      ],
+      "classic": [
+        {
+          "entry": "src/ifc-lite.js",
+          "as": "ifc-lite.js",
+          "global": "IfcLiteWasm",
+          "from": "@ifc-lite/wasm 19.0.0 (pkg-core/ifc-lite.js and its snippet)"
+        }
+      ]
+    },
+    "ifc-lite-ifcx": {
+      "version": "4.8.1",
+      "npm": "@ifc-lite/ifcx",
+      "license": "MPL-2.0 (IFClite's packages), MIT (@noble/hashes)",
+      "homepage": "https://github.com/LTplus-AG/ifc-lite",
+      "notes": "IFClite's reader of IFC5 files (IFCX), with the parts of IFClite's data, encoding and point cloud packages and of @noble/hashes it imports. The packages ship only as ES modules, so tools/wrap_assets.py makes them one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The EPSG index and areas of use of IFClite's data package (4.8 MB), which only its own search functions load on demand and the IFCX reader never calls, are left out (`omit`). The script is not in the release ZIP (F562 b): it is a component on demand, fetched after consent from the app's own address on GitHub Pages and checked against the SHA-256 that vendor/manifest.js records for it. The packages come from npm, checked against the integrity pinned here. Source: the homepage and https://github.com/paulmillr/noble-hashes.",
+      "files": [
+        {
+          "tarball": "@ifc-lite/ifcx@4.8.1",
+          "integrity": "sha512-XqVhlk3Qz7GYxJmygQmclBrJYPvAwN7z08fNAi+5+r5X5Jb6QvsbDfAAUe6qRAGh+ZWoOAPN/3VLbyjUWoLKWA==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/data@7.2.1",
+          "integrity": "sha512-CDsAap96Z3B03haRx/K94InRVA8poMdDFf07EU1xDGnDUDfHCfqG/ER/r/CkXVr/vA9VP0XfbLto21albrCiww==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/encoding@2.5.1",
+          "integrity": "sha512-JTJlf5hnYK4xIQmtWMHdA6Iywu8LrmzNqM4dFAfKxn0T6PDxuRDlARQPljEMwA+/eclsi6mpdsdXMLgM41M5Xw==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/pointcloud@0.16.0",
+          "integrity": "sha512-fkOQ2YJWqbb71XHe2/hYeNNfQx6rzwlHn6323j9nCTpjqHcWPNCK5ZzVWRlKvS4cBFM0Lb/DPUoeUcoZXaoSVQ==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@noble/hashes@2.5.0",
+          "integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
+          "wrap": "module"
+        }
+      ],
+      "classic": [
+        {
+          "entry": "@ifc-lite/ifcx",
+          "packages": "node_modules",
+          "as": "ifcx.js",
+          "global": "IfcLiteIfcx",
+          "component": true,
+          "omit": [
+            "node_modules/@ifc-lite/data/dist/generated/epsg-index.generated.js",
+            "node_modules/@ifc-lite/data/dist/generated/epsg-extents.generated.js"
+          ],
+          "from": "@ifc-lite/ifcx 4.8.1, @ifc-lite/data 7.2.1, @ifc-lite/encoding 2.5.1, @ifc-lite/pointcloud 0.16.0 and @noble/hashes 2.5.0"
+        }
+      ]
+    },
+    "ifc-lite-validate": {
+      "version": "0.2.0",
+      "npm": "@ifc-lite/validate",
+      "license": "MPL-2.0",
+      "homepage": "https://github.com/LTplus-AG/ifc-lite",
+      "notes": "IFClite's validation of IFC files against the EXPRESS schemas of IFC2X3, IFC4 and IFC 4.3 (every WHERE, UNIQUE, INVERSE and global rule compiled to JavaScript by IFClite), and the schema tables it carries: every entity with its supertype, its attributes in order and its inverse attributes. data/ifc-step uses validateStepText for the schema check without Python, and the tables (loadSchema(release).meta) for the IFC graph in the browser. The package and its one dependency at run time, @ifc-lite/encoding (the STEP string decoding), ship as ES modules, so tools/wrap_assets.py makes the package's root, with what it imports, one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The zod schemas for authoring are not imported by the root and are left out. Both packages come from npm, checked against the integrity pinned here. Source: the homepage.",
+      "files": [
+        {
+          "tarball": "@ifc-lite/validate@0.2.0",
+          "integrity": "sha512-ixR08Uu0nuFJq38WgT594zlitWweGr2q16mnYcavn3JYoSwmNKSSx5NmziZMBey/BEKeyAvo46TmZ1sJqS4ECg==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/encoding@2.6.0",
+          "integrity": "sha512-oqlCvrhc9mmsTQ9HMyysLPN8OjGExkF11uGJ5x0ZnWyEjIbACJaBBVVk/+qoHxUQScnQ2QqLWIPws79a4eI2OA==",
+          "wrap": "module"
+        }
+      ],
+      "classic": [
+        {
+          "entry": "@ifc-lite/validate",
+          "packages": "node_modules",
+          "as": "validate.js",
+          "global": "IfcLiteValidate",
+          "from": "@ifc-lite/validate 0.2.0 (dist/index.js and the modules it imports) and @ifc-lite/encoding 2.6.0"
+        }
+      ]
+    },
+    "three": {
+      "type": "esm-graph",
+      "version": "0.187.0",
+      "npm": "three",
+      "host": "https://esm.sh",
+      "entry": "/three@0.187.0/es2022/examples/jsm/controls/OrbitControls.mjs",
+      "license": "MIT",
+      "homepage": "https://threejs.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/mrdoob/three.js/r187/LICENSE",
+      "notes": "3D drawing of IFC models (viz/model-draw). three.js ships only as ES modules, so it is fetched as a module graph from esm.sh with OrbitControls as the entry, and imported through blob: URLs with assets.importGraph on first use."
+    },
+    "three-usd": {
+      "version": "0.187.0",
+      "npm": "three",
+      "license": "MIT",
+      "homepage": "https://threejs.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/mrdoob/three.js/r187/LICENSE",
+      "notes": "three.js' two readers of USD files, the text form (USDA) and the binary one (USDC). They import nothing and give the file's prims and attributes as plain objects; the app puts the meshes together itself (io/importers/usd-worker). They ship only as ES modules, so tools/wrap_assets.py makes each a classic script for a Blob worker (F557 a); nothing else is changed.",
+      "files": [
+        {
+          "path": "examples/jsm/loaders/usd/USDAParser.js",
+          "as": "src/USDAParser.js",
+          "wrap": "module",
+          "sha256": "3e5e8064b51b6ba46572dff547c167174bb18fcfa4530e3183239ec4f0a544ef"
+        },
+        {
+          "path": "examples/jsm/loaders/usd/USDCParser.js",
+          "as": "src/USDCParser.js",
+          "wrap": "module",
+          "sha256": "636747f63b4e118d67f0b6336cb0986cee616e87951e368b1c14948018d5df8e"
+        }
+      ],
+      "classic": [
+        {
+          "entry": "src/USDAParser.js",
+          "as": "usda.js",
+          "global": "ThreeUsda",
+          "from": "three 0.187.0 (examples/jsm/loaders/usd/USDAParser.js)"
+        },
+        {
+          "entry": "src/USDCParser.js",
+          "as": "usdc.js",
+          "global": "ThreeUsdc",
+          "from": "three 0.187.0 (examples/jsm/loaders/usd/USDCParser.js)"
+        }
+      ]
+    },
+    "dxf-parser": {
+      "version": "1.1.2",
+      "npm": "dxf-parser",
+      "license": "MIT",
+      "homepage": "https://github.com/gdsestimating/dxf-parser",
+      "licenseUrl": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/master/LICENSE",
+      "notes": "Reads DXF files to JSON (UMD, global DxfParser) in a shimmed Blob worker (engines/dxf); the SVG drawing is the app's own (data/dxf).",
+      "files": [
+        {
+          "path": "dist/dxf-parser.js",
+          "as": "dxf-parser.js",
+          "wrap": "text"
+        }
+      ]
+    },
+  "elementpath": {
+    "version": "5.1.4",
+    "license": "MIT",
+    "homepage": "https://github.com/sissaschool/elementpath",
+    "licenseUrl": "https://raw.githubusercontent.com/sissaschool/elementpath/v5.1.4/LICENSE",
+    "notes": "XPath for xmlschema (a dependency of ifctester). A pure-Python wheel from PyPI, unchanged, loaded into Pyodide when the IDS tool is used.",
+    "files": [
+      {
+        "url": "https://files.pythonhosted.org/packages/42/b0/b709cc33ccb0288f41f2d92dfd754d2ccf925cb9277a66effbc132cd004c/elementpath-5.1.4-py3-none-any.whl",
+        "as": "elementpath-5.1.4-py3-none-any.whl",
+        "wrap": "base64",
+        "sha256": "5ec8d7bb44b16c98414a6a95e20cb150f3cbfc3cac65edc14773288c7a937376"
+      }
+    ]
+  },
+  "xmlschema": {
+    "version": "4.3.2",
+    "license": "MIT",
+    "homepage": "https://github.com/sissaschool/xmlschema",
+    "licenseUrl": "https://raw.githubusercontent.com/sissaschool/xmlschema/v4.3.2/LICENSE",
+    "notes": "XML Schema validation and decoding, used by ifctester to read IDS files. A pure-Python wheel from PyPI, unchanged, loaded into Pyodide when the IDS tool is used.",
+    "files": [
+      {
+        "url": "https://files.pythonhosted.org/packages/5c/fb/8be39dc47b0ed9bbc80f384906eed87fa974c9b377a7a430118c3b405550/xmlschema-4.3.2-py3-none-any.whl",
+        "as": "xmlschema-4.3.2-py3-none-any.whl",
+        "wrap": "base64",
+        "sha256": "cf5c970a30f6ebcb3da35260e694704cc0b6794d8ace46125bb2a95e38ed9307"
+      }
+    ]
+  },
+  "ifctester": {
+    "version": "0.9.0",
+    "license": "LGPL-3.0",
+    "homepage": "https://ifcopenshell.org",
+    "licenseUrl": "https://raw.githubusercontent.com/IfcOpenShell/IfcOpenShell/v0.9.0/COPYING.LESSER",
+    "notes": "IfcOpenShell's checker for IDS (buildingSMART Information Delivery Specification), loaded into Pyodide when the IDS tool in Analysera is used. The wheel from PyPI (25 MB) carries IfcOpenShell's own IDS web app with a bundled Pyodide and wheels under ifctester/webapp; tools/fetch_vendor.py removes that directory and rewrites RECORD (strip), leaving the checker itself (31 kB). This is a modification of an LGPL-3.0 work, made by Dataspatium on 2026-11-06: the licence texts follow (LICENSE = COPYING.LESSER, LICENSE-GPL-3.0.txt = COPYING), the change is stated here and in docs/licenser.md, and the source is the Python files in the wheel and https://github.com/IfcOpenShell/IfcOpenShell/tree/v0.9.0/src/ifctester. The original wheel's SHA-256 is recorded as sourceSha256 in vendor-src/ifctester/files.json.",
+    "files": [
+      {
+        "url": "https://files.pythonhosted.org/packages/e2/2e/c731c6a784c28b6f28a03c02d3796667c8617128febac83c6df7266fd742/ifctester-0.9.0-py3-none-any.whl",
+        "as": "ifctester-0.9.0-py3-none-any.whl",
+        "wrap": "base64",
+        "sha256": "f7e57615d9c07b616510e55d8adf3cb05df872956ce0e0d46a907101a9968004",
+        "strip": [
+          "ifctester/webapp/"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/IfcOpenShell/IfcOpenShell/v0.9.0/COPYING",
+        "as": "LICENSE-GPL-3.0.txt",
+        "wrap": false
+      }
+    ]
+  }
+  }
+}

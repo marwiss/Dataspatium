@@ -1,0 +1,68 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "lantmateriet-geodata",
+  "name": "Lantmäteriet öppna geodata (katalog)",
+  "publisher": "Lantmäteriet",
+  "description": "Katalog (STAC) över Lantmäteriets öppna vektordata: ortnamn, administrativ indelning, topografi med mera, med nedladdningslänkar. Filerna laddas ned i webbläsaren och importeras sedan som filer.",
+  "docs": "https://www.lantmateriet.se/sv/geodata/vara-produkter/oppna-data/",
+  "license": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" },
+  "attribution": "© Lantmäteriet",
+  "licenses": { "param": "collection", "values": {
+    "byggnader": {"attribution": "Byggnader © Lantmäteriet"},
+    "marktacke": {"attribution": "Marktäcke © Lantmäteriet"},
+    "ortnamn": {"attribution": "Ortnamn © Lantmäteriet"},
+    "kommun-lan-rike": {"attribution": "Kommun, län och rike © Lantmäteriet"},
+    "fastighetsindelning": {"attribution": "Fastighetsindelning © Lantmäteriet"},
+    "belagenhetsadresser": {"attribution": "Belägenhetsadresser © Lantmäteriet"},
+    "regsoscb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Regionalt statistikområde (RegSO), Statistiska centralbyrån"},
+    "desoscb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Demografiskt statistikområde (DeSO), Statistiska centralbyrån"},
+    "statistisksmaortscb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Statistisk småort, Statistiska centralbyrån"},
+    "statistisktatortscb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Statistisk tätort, Statistiska centralbyrån"},
+    "statistisktverksamhetsomradescb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Statistiskt verksamhetsområde, Statistiska centralbyrån"},
+    "statistiskthandelsomradescb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Statistiskt handelsområde, Statistiska centralbyrån"},
+    "statistisktfritidshusomradescb": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Statistiskt fritidshusområde, Statistiska centralbyrån"},
+    "skordeomradesjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Skördeområde, Jordbruksverket"},
+    "naturligtjordbruksomradesjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Naturligt jordbruksområde, Jordbruksverket"},
+    "produktionsomrade8sjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Jordbruksstatistiskt produktionsområde 8, Jordbruksverket"},
+    "produktionsomrade18sjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Jordbruksstatistiskt produktionsområde 18, Jordbruksverket"},
+    "riksomradejsosjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Jordbruksstatistiskt riksområde, Jordbruksverket"},
+    "regionjsosjv": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Jordbruksstatistisk region, Jordbruksverket"},
+    "landskapraa": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Landskap, Riksantikvarieämbetet"},
+    "Polisregion": {"name": "CC0 1.0", "url": "https://creativecommons.org/publicdomain/zero/1.0/", "attribution": "Polisregion, Riksantikvarieämbetet"}
+  } },
+  "notes": "Licensen följer samlingen: CC BY 4.0 för Lantmäteriets egna, CC0 för SCB:s, Jordbruksverkets och Riksantikvarieämbetets (läst i katalogen 2026-12-25). Vid CC BY 4.0 anges produktnamnet, © Lantmäteriet, licensen och att uppgifterna har bearbetats, om de har det: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf",
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://api.lantmateriet.se/stac-vektor/v1",
+  "auth": { "type": "none" },
+  "endpoints": [
+    {
+      "id": "collections",
+      "name": "Produkter (samlingar)",
+      "method": "GET",
+      "path": "/collections",
+      "response": { "format": "json", "path": "collections", "drop": ["links", "stac_version", "stac_extensions", "type"], "rename": { "id": "produkt", "title": "titel", "description": "beskrivning", "license": "licens" } },
+      "dataset": { "name": "Lantmäteriet produkter" }
+    },
+    {
+      "id": "items",
+      "name": "Filer i en produkt",
+      "method": "GET",
+      "path": "/collections/{collection}/items",
+      "params": [
+        { "name": "collection", "in": "path", "label": "Produkt", "type": "string", "required": true, "optionsFrom": { "endpoint": "collections", "value": "produkt", "label": "titel" } },
+        { "name": "limit", "in": "query", "type": "number", "default": 100, "hidden": true }
+      ],
+      "pagination": { "type": "link-rel", "path": "links", "rel": "next", "maxPages": 20 },
+      "response": { "format": "geojson", "options": { "geometry": false }, "drop": ["links", "stac_version", "stac_extensions", "collection", "type"] },
+      "dataset": { "name": "Lantmäteriet {collection} filer" }
+    }
+  ],
+  "i18n": {
+    "en": {"name": "Lantmäteriet open geodata (catalogue)", "notes": "The licence follows the collection: CC BY 4.0 for Lantmäteriet’s own, CC0 for those of Statistics Sweden, the Board of Agriculture and the National Heritage Board (read in the catalogue 2026-12-25). Under CC BY 4.0 the product name, © Lantmäteriet, the licence and that the data has been processed, if it has, are stated: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor_for_vardefulla_datamangder.pdf", "description": "Catalogue (STAC) of Lantmäteriet's open vector data for Sweden: place names, administrative divisions, topography and more, with download links. The files are downloaded in the browser and then imported as files.", "endpoints": {"collections": {"name": "Products (collections)"}, "items": {"name": "Files in a product", "params": {"collection": {"label": "Product"}}}}, "dataset": {"collections": "Lantmäteriet products", "items": "Lantmäteriet {collection} files"}},
+    "da": {"name": "Lantmäteriet åbne geodata (katalog)", "description": "Katalog (STAC) over Lantmäteriets åbne vektordata for Sverige: stednavne, administrativ inddeling, topografi med mere, med downloadlinks. Filerne downloades i browseren og importeres derefter som filer.", "endpoints": {"collections": {"name": "Produkter (samlinger)"}, "items": {"name": "Filer i et produkt", "params": {"collection": {"label": "Produkt"}}}}, "dataset": {"collections": "Lantmäteriet produkter", "items": "Lantmäteriet {collection} filer"}},
+    "nb": {"name": "Lantmäteriet åpne geodata (katalog)", "description": "Katalog (STAC) over Lantmäteriets åpne vektordata for Sverige: stedsnavn, administrativ inndeling, topografi med mer, med nedlastingslenker. Filene lastes ned i nettleseren og importeres deretter som filer.", "endpoints": {"collections": {"name": "Produkter (samlinger)"}, "items": {"name": "Filer i et produkt", "params": {"collection": {"label": "Produkt"}}}}, "dataset": {"collections": "Lantmäteriet produkter", "items": "Lantmäteriet {collection} filer"}},
+    "fi": {"name": "Lantmäteriet: avoin paikkatieto (luettelo)", "description": "Luettelo (STAC) Lantmäterietin avoimesta vektoridatasta Ruotsista: paikannimet, hallinnollinen jako, topografia ja muuta latauslinkkeineen. Tiedostot ladataan selaimessa ja tuodaan sitten tiedostoina.", "endpoints": {"collections": {"name": "Tuotteet (kokoelmat)"}, "items": {"name": "Tuotteen tiedostot", "params": {"collection": {"label": "Tuote"}}}}, "dataset": {"collections": "Lantmäteriet tuotteet", "items": "Lantmäteriet {collection} tiedostot"}},
+    "is": {"name": "Lantmäteriet: opin landupplýsingagögn (skrá)", "description": "Skrá (STAC) yfir opin vigurgögn Lantmäteriet fyrir Svíþjóð: örnefni, stjórnsýsluskiptingu, landslag og fleira, með niðurhalstenglum. Skrárnar eru sóttar í vafranum og síðan fluttar inn sem skrár.", "endpoints": {"collections": {"name": "Vörur (söfn)"}, "items": {"name": "Skrár í vöru", "params": {"collection": {"label": "Vara"}}}}, "dataset": {"collections": "Lantmäteriet vörur", "items": "Lantmäteriet {collection} skrár"}}
+  }
+}

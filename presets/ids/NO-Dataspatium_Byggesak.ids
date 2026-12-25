@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own requirements on a model for a Norwegian building application (P-388), in the app's own words and with its own
+     choice of requirements. Where each fact stands in IFC (which attribute or property) follows ByggesaksBIM, the exchange requirement
+     of the project P13 eByggesak (buildingSMART Norge and Direktoratet for byggkvalitet), read 2026-12-23 at
+     https://test-bimvalbygg.dibk.no/Home/PdfActionResult; that document has no open licence, and none of its text, tables or files is
+     copied here. It comes from a test server and may be a draft, so this file is a help and no official requirement. The specifications
+     whose name begins with "Anbefalt" are the advisory ones. Statsbygg's SIMBA is not included: its files state no open licence. -->
+<ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <info>
+    <title>NO-Dataspatium_Byggesak</title>
+    <copyright>Dataspatium</copyright>
+    <version>1.0</version>
+    <description>Krav til en modell som underlag for en byggesøknad i Norge: matrikkelnummer, bygningstype, arealer for bygning, etasje og bruksenhet, og anbefalte opplysninger. Appens egne krav, ikke et offisielt kravsett.</description>
+    <date>2026-12-23</date>
+    <purpose>Byggesak</purpose>
+  </info>
+  <specifications>
+    <specification name="Modellen oppgir kartets koordinatsystem" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B01" description="IfcProjectedCRS.Name er en EPSG-kode." instructions="Plasser modellen på kartet.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPROJECTEDCRS</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>Name</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="(EPSG:)?[0-9]{4,5}"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Tomten har et matrikkelnummer" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B02" description="IfcSite.LandTitleNumber skrives som kommunenummer-gårdsnummer/bruksnummer/festenummer/seksjonsnummer, med 0 for det som ikke er i bruk." instructions="Fyll inn matrikkelnummeret på IfcSite, for eksempel 1234-56/7/0/0.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSITE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>LandTitleNumber</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="[0-9]{4}-[1-9][0-9]*/[1-9][0-9]*/(0|[1-9][0-9]*)/(0|[1-9][0-9]*)"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Bygningen har et bebygd areal" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B03" description="Pset_BuildingCommon.GrossPlannedArea er bygningens bebygde areal (BYA)." instructions="Fyll inn arealet på IfcBuilding.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCAREAMEASURE" cardinality="required"><propertySet><simpleValue>Pset_BuildingCommon</simpleValue></propertySet><baseName><simpleValue>GrossPlannedArea</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Bygningen har en bygningstype" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B04" description="Pset_BuildingCommon.OccupancyType er den tresifrede koden for bygningstypen i matrikkelen." instructions="Fyll inn koden på IfcBuilding.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLABEL" cardinality="required"><propertySet><simpleValue>Pset_BuildingCommon</simpleValue></propertySet><baseName><simpleValue>OccupancyType</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:pattern value="[1-9][0-9]{2}"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="Etasjen har et bruttoareal" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B05" description="Pset_BuildingStoreyCommon.GrossPlannedArea er etasjens bruttoareal (BTA)." instructions="Fyll inn arealet på hver etasje.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCAREAMEASURE" cardinality="required"><propertySet><simpleValue>Pset_BuildingStoreyCommon</simpleValue></propertySet><baseName><simpleValue>GrossPlannedArea</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Etasjen har et bruksareal" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B06" description="Pset_BuildingStoreyCommon.NetPlannedArea er etasjens bruksareal (BRA)." instructions="Fyll inn arealet på hver etasje.">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCAREAMEASURE" cardinality="required"><propertySet><simpleValue>Pset_BuildingStoreyCommon</simpleValue></propertySet><baseName><simpleValue>NetPlannedArea</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Bruksenheten har et bruksareal" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B07" description="En IfcZone med Pset_ZoneCommon.Reference lik Bruksenhet har enhetens bruksareal (BRA) i Pset_ZoneCommon.NetPlannedArea." instructions="Fyll inn arealet på sonen.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCZONE</simpleValue></name></entity>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ZoneCommon</simpleValue></propertySet><baseName><simpleValue>Reference</simpleValue></baseName><value><simpleValue>Bruksenhet</simpleValue></value></property>
+      </applicability>
+      <requirements>
+        <property dataType="IFCAREAMEASURE" cardinality="required"><propertySet><simpleValue>Pset_ZoneCommon</simpleValue></propertySet><baseName><simpleValue>NetPlannedArea</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Heisen og andre transportanlegg har en type" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B08" description="IfcTransportElement.PredefinedType sier hva anlegget er." instructions="Velg typen, for eksempel ELEVATOR.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCTRANSPORTELEMENT</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>PredefinedType</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="[^NU].*|N([^O].*)?|NO([^T].*)?|NOT([^D].*)?|NOTD([^E].*)?|NOTDE([^F].*)?|NOTDEF([^I].*)?|NOTDEFI([^N].*)?|NOTDEFIN([^E].*)?|NOTDEFINE([^D].*)?|NOTDEFINED.+|U([^S].*)?|US([^E].*)?|USE([^R].*)?|USER([^D].*)?|USERD([^E].*)?|USERDE([^F].*)?|USERDEF([^I].*)?|USERDEFI([^N].*)?|USERDEFIN([^E].*)?|USERDEFINE([^D].*)?|USERDEFINED.+"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: etasjen har et etasjenummer" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B21" description="IfcBuildingStorey.LongName er bokstaven for etasjeplanet (H, U, K eller L) og to sifre." instructions="Fyll inn for eksempel H01.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>LongName</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="[HUKL][0-9]{2}"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: bruksenheten har et bruksenhetsnummer" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B22" description="IfcZone.LongName er bokstaven for etasjeplanet (H, U, K eller L) og fire sifre." instructions="Fyll inn for eksempel H0101.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCZONE</simpleValue></name></entity>
+        <property dataType="IFCIDENTIFIER"><propertySet><simpleValue>Pset_ZoneCommon</simpleValue></propertySet><baseName><simpleValue>Reference</simpleValue></baseName><value><simpleValue>Bruksenhet</simpleValue></value></property>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>LongName</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="[HUKL][0-9]{4}"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: bygningen har et bygningsnummer" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B23" description="Pset_BuildingCommon.BuildingID er bygningens nummer i matrikkelen når det finnes." instructions="Fyll inn nummeret på IfcBuilding.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER" cardinality="required"><propertySet><simpleValue>Pset_BuildingCommon</simpleValue></propertySet><baseName><simpleValue>BuildingID</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: tomten har en høyde" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B24" description="IfcSite.RefElevation er referansepunktets høyde over havet." instructions="Fyll inn høyden på IfcSite.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSITE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>RefElevation</simpleValue></name></attribute>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: veggen er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B25" description="Pset_WallCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALL</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: veggen er bærende eller ikke" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B26" description="Pset_WallCommon.LoadBearing er satt." instructions="Fyll inn LoadBearing.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALL</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>LoadBearing</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: dekket er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B27" description="Pset_SlabCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSLAB</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_SlabCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: dekket er bærende eller ikke" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B28" description="Pset_SlabCommon.LoadBearing er satt." instructions="Fyll inn LoadBearing.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSLAB</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_SlabCommon</simpleValue></propertySet><baseName><simpleValue>LoadBearing</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: taket er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B29" description="Pset_RoofCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCROOF</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_RoofCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: vinduet er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B30" description="Pset_WindowCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWINDOW</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_WindowCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: døren er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B31" description="Pset_DoorCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCDOOR</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_DoorCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: søylen er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B32" description="Pset_ColumnCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCCOLUMN</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_ColumnCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: søylen er bærende eller ikke" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B33" description="Pset_ColumnCommon.LoadBearing er satt." instructions="Fyll inn LoadBearing.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCCOLUMN</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_ColumnCommon</simpleValue></propertySet><baseName><simpleValue>LoadBearing</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: bjelken er bærende eller ikke" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B34" description="Pset_BeamCommon.LoadBearing er satt." instructions="Fyll inn LoadBearing.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBEAM</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_BeamCommon</simpleValue></propertySet><baseName><simpleValue>LoadBearing</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Anbefalt: glassfasaden er utvendig eller innvendig" ifcVersion="IFC4 IFC4X3_ADD2" identifier="B35" description="Pset_CurtainWallCommon.IsExternal er satt." instructions="Fyll inn IsExternal.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCCURTAINWALL</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_CurtainWallCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+  </specifications>
+</ids>

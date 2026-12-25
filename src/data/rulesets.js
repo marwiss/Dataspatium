@@ -1,0 +1,410 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The register of rule sets (P-1501, F664): every law, regulation, standard and classification system the app rests on, by country and
+ * subject, with its edition, the days it holds between, where it is read, whether its text may be shipped, and the figures it carries.
+ * Checks and calculations take their limits from here, so that a figure stands in one place with its source; data/ruleset-choice says
+ * which set the workspace uses, and data/country which country. A new edition is a new entry and the old one stays, so that an older
+ * case is still tried by its own rules.
+ *
+ * What a set is:
+ * - `id`, unique; `key`, the edition's short name within its country and subject; `country`, a scope of data/country (INT: everywhere);
+ * - `subject`, one of SUBJECTS; `name`, the edition as it is cited; `from` the first day it holds and `before` the day from which a
+ *   case that comes in may no longer use it (YYYY-MM-DD; absent: no such day);
+ * - `terms`: 'act' (an act's text is free to use), 'name' (a licensed standard or system: only its name and edition stand in the app)
+ *   'figures' (an authority's requirements: their numbers and figures stand in the app, never their text or drawings, B-316) or 'app' (the app's own assumption, no rule);
+ * - `acts`: the acts it consists of, as the statute book's service names them, with the day each came into force and its address;
+ * - `read`: the day the text was last read in the original for the app; absent, nobody has noted that it was;
+ * - `values`: the figures checks ask for. A set without them is known by name only: `has` is false and nothing is tried against it.
+ * - `coming`: rules on their way that replace the set, in words (rulesets.coming.<id>);
+ * - `cases`: which cases may use an older edition, in words (rulesets.cases.<id>); `together`: the sets that are only used together;
+ * - `measured`: the measures the app takes by a licensed standard whose text does not stand here (SS 21054, B-290); no new ones are added.
+ * The larger tables a set needs (Fgeo per municipality) and the words of its sections stay beside what reads them (presets/energi,
+ * data/rule-library, data/floor-area-check). Where each figure was read is told in the module that uses it. The inventory behind the
+ * register: every subject and what the other countries have. Pure: reads and fetches nothing.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/rulesets', [], () => {
+    /** The subjects, in the order they are listed. */
+    const SUBJECTS = ['area', 'permit', 'application', 'access', 'safety', 'fire', 'daylight', 'air', 'workair', 'guard', 'acoustics', 'energy', 'climate', 'lifecycle', 'waste', 'control', 'ventilation', 'classification', 'heights', 'road', 'rail'];
+    const bfs = (/** @type {string} */ no, /** @type {string} */ from) => ({ id: 'BFS' + no.replace(':', '-'), name: 'BFS ' + no, from, url: `https://rinfo.boverket.se/BFS${no.replace(':', '-')}/pdf/BFS${no.replace(':', '-')}.pdf` });
+    /** Boverket's rules of 2025 and the older ones that may still be used for a case from before 2026-07-01 (BFS 2024:14 points 1–3). */
+    const NEW = '2025-07-01'; const OLD = '2026-07-01';
+    const bbr = (/** @type {string} */ subject, /** @type {string} */ part, /** @type {Record<string, any>} */ values) => ({ id: `se-${subject}-bbr`, key: 'bbr', country: 'SE', subject, name: `BBR 30 avsnitt ${part}`, before: OLD, cases: 'bbr', together: 'bbr', terms: 'act', read: '2026-12-23',
+      acts: [{ id: 'BFS2011-6', name: 'BFS 2011:6', from: '', url: 'https://rinfo.boverket.se/BFS2011-6/pdf/BFS2024-5.pdf', amended: 'BFS 2024:5', amendedFrom: '2025-01-01' }], values });
+    const PBL = { id: 'SFS2010-900', name: 'PBL (2010:900)', from: '', url: 'https://data.riksdagen.se/dokument/sfs-2010-900.text' };
+    const PBF = { id: 'SFS2011-338', name: 'PBF (2011:338)', from: '', url: 'https://data.riksdagen.se/dokument/sfs-2011-338.text' };
+    const RETS = 'https://www.retsinformation.dk/eli/lta/';
+    const AX = 'https://www.regeringen.ax/alandsk-lagstiftning/alex/';
+    // The acts of the other countries that carry rules in several subjects (P-1504); `short`: what a section is cited by.
+    const TEK17 = { id: 'FOR-2017-06-19-840', name: 'TEK17 (FOR-2017-06-19-840)', short: 'TEK17', from: '2017-07-01', url: 'https://lovdata.no/forskrift/2017-06-19-840' };
+    const BR18 = [{ id: 'BEK2019-1399', name: 'BEK nr 1399 af 12/12/2019', short: 'BR18', from: '2020-01-01', url: RETS + '2019/1399' }, { id: 'BR18', name: 'bygningsreglementet.dk', from: '', url: 'https://www.bygningsreglementet.dk/' }];
+    const finlex = (/** @type {string} */ no) => { const [n, year] = no.split('/'); return { id: `FI${year}-${n}`, name: no, from: '2018-01-01', url: `https://www.finlex.fi/fi/lainsaadanto/${year}/${n}` }; };
+    const IS112 = { id: 'IS2012-112', name: 'Byggingarreglugerð nr. 112/2012', from: '', url: 'https://island.is/reglugerdir/nr/0112-2012' };
+    // Guidance that goes with an act: another solution may do, and its text is not free to give again (`guide`, P-1534).
+    const DIBK = 'https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/';
+    const VTEK = { id: 'NO-VTEK17', name: 'Veiledning til TEK17', from: '2017-07-01', url: DIBK + '11/iv/11-13' };
+    const DKFIRE = { id: 'DK-BR18-5-VEJL', name: 'Vejledning til BR18 kap. 5, kapitel 2 (08.02.2021)', from: '2021-02-08', url: 'https://www.bygningsreglementet.dk/tekniske-bestemmelser/05/vejledninger/generel_brand/kapitel-2/' };
+    const BK17 = { id: 'FO2016-72', name: 'Kunngerð nr. 72 frá 27. juni 2016', short: 'BK17', from: '2017-01-01', url: 'https://logir.fo/kunngerd/72-fra-27-06-2016-um-um-bygningskunngerd-2017' };
+    const BR06 = { id: 'GL2006-13', name: 'Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006', short: 'BR06', from: '2006-09-01', url: 'https://nalunaarutit.gl/groenlandsk-lovgivning/2006/bkg-13-2006?sc_lang=da' };
+    const YM413 = [{ id: 'FI-YM-4-13', name: 'YMa 4/13', from: '2013-06-01', url: 'https://www.finlex.fi/fi/viranomaiset/maarayskokoelmat/ymparistoministerio/2013/40799' }, { id: 'FI-YM-2-17', name: 'YMa 2/17', from: '2017-06-01', url: 'https://www.finlex.fi/fi/viranomaiset/maarayskokoelmat/ymparistoministerio/2017/43242' }];
+    const AXBBS = { id: 'AX2015-5', name: 'LF 2015:5', from: '', url: AX + '20155', amended: '2025/55', amendedFrom: '2025-09-01' };
+    /** One of a country's sets with figures. @param {string} country @param {string} subject @param {string} key @param {string} name @param {any[]} acts @param {Record<string, any>} values @param {string} [from] */
+    const set = (country, subject, key, name, acts, values, from) => Object.assign({ id: `${country.toLowerCase()}-${subject}-${key}`, key, country, subject, name, terms: 'act', read: '2026-12-23', acts, values }, from ? { from } : {});
+    // An energy frame's kinds (analysis/energy-frame): one figure each, and Finland's by the order of its classes.
+    const flat = (/** @type {Record<string, number>} */ by) => Object.fromEntries(Object.entries(by).map(([k, base]) => [k, [{ base }]]));
+    const every = (/** @type {string[]} */ kinds, /** @type {any} */ v) => Object.fromEntries(kinds.map((k) => [k, v]));
+    const evalue = (/** @type {string} */ source, /** @type {string} */ weighed, /** @type {number[]} */ w, /** @type {any[]} */ l, /** @type {number} */ more) => {
+      const rest = ['row', 'flats', 'office', 'trade', 'lodging', 'school', 'sport', 'hospital'];
+      return { source, weighed, weights: { el: w[0], heat: w[1], cool: w[2], bio: w[3], fossil: w[4] },
+        kinds: Object.assign({ house: [{ from: 50, least: true, to: 150, base: l[0][0], times: l[0][1] }, { from: 150, to: 600, base: l[1][0], times: l[1][1] }, { from: 600, base: l[2] }] }, flat(Object.fromEntries(rest.map((k, i) => [k, l[3 + i]]))), { none: [] }),
+        // A school of at most 1 000 m²; then the share for solid timber, of a house to 150 m² and over; then row houses with a heating network of three buildings or more.
+        adds: [{ id: 'little', to: 1000, kinds: { school: more } }, { id: 'timber', ask: true, share: true, split: 150, kinds: Object.assign({ house: [0.2, 0.15] }, every(rest, 0.1)) }, { id: 'net', ask: true, kinds: { row: more } }] };
+    };
+    // Finland's reference values for the heat loss (analysis/heat-loss), the same in both decrees: warm spaces, half-warm ones and movable buildings, and holiday homes; `timber`: solid timber of 180 mm (130 in a holiday home).
+    // `leak`: x of the leaking air by the storeys; `glass`: the windows' share of the floor area over ground and at most of the facade; `share`: of the reference, what the loss may be.
+    const heatloss = (/** @type {string} */ source, /** @type {string} */ structuralSource, /** @type {number} */ share) => ({ source, structuralSource, share, q50: 2, back: 0.55, glass: { share: 0.15, facade: 0.5 }, leak: { 1: 35, 2: 24, 3: 20, 5: 15 },
+      ref: { warm: { wall: 0.17, timber: 0.4, roof: 0.09, crawl: 0.17, ground: 0.16, opening: 1 }, half: { wall: 0.26, timber: 0.6, roof: 0.14, crawl: 0.26, ground: 0.24, opening: 1.4 }, cabin: { wall: 0.24, timber: 0.8, roof: 0.15, crawl: 0.19, ground: 0.24, opening: 1.4 } },
+      structural: { wall: { house: 0.12, flats: 0.14 }, roof: 0.07, ground: 0.1, opening: 0.7, q50: 0.6, back: 0.65, sfp: 1.5 } });
+    // 868/2026 6 §: kg CO₂e/m² heated net area a year, by the classes of the E-value, with the shares it adds in its own order.
+    const emission = (/** @type {any} */ frame) => ({ source: '868/2026 6 §', kinds: Object.assign({ house: [{ from: 50, least: true, to: 150, base: 19.15, times: -0.057 }, { from: 150, to: 600, base: 11.204, times: -0.004 }, { from: 600, base: 8.8 }], none: [] },
+      flat({ row: 10.1, flats: 7, office: 7.2, trade: 9, lodging: 13.7, school: 8.1, sport: 8.1, hospital: 25.2 })),
+      adds: frame.adds.map((/** @type {any} */ a) => (a.id === 'timber' ? a : Object.assign({}, a, { share: true, kinds: every(Object.keys(a.kinds), 0.05) }))) });
+    // 4/13 5 § as amended by 2/17, and 869/2026 5 §: what a renewed system must reach. The yearly heat recovery and the fans' power are the decrees' own; the rest is the same in both.
+    const systems = (/** @type {string} */ source, /** @type {number} */ back, /** @type {number} */ supply, /** @type {number} */ exhaust, /** @type {number} */ air) => ({ source, back, supply, exhaust, air, ratio: 0.8, least: 0.73, pump: 2.4, aid: 2.5 });
+    // 1010/2017 28 § and 868/2026 32 §: U of what parts a cooled cold room, or a half-warm one, from the rest.
+    const between = (/** @type {string} */ source, /** @type {number} */ heated) => Object.assign({ source, cold: { part: 0.27, door: 1.4 }, half: { part: 0.6, opening: 2.8 } }, heated ? { heated } : {});
+    const names = (/** @type {string} */ country, /** @type {string} */ subject, /** @type {string[]} */ list) => list.map((name) => ({ id: `${country}-${subject}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'), key: name, country, subject, name, terms: 'name' }));
+
+    // The line of a road by its reference speed (data/road-rules): the first of a pair is asked of a new road, the second holds when one is rebuilt, or for the transition curves with the client's approval. `bus`: the crest where a bus decides, the only figures that differ between the editions.
+    const byVr = (/** @type {string} */ rule, /** @type {any[]} */ rows) => ({ rule, by: Object.fromEntries([120, 110, 100, 90, 80, 70, 60, 50, 40, 30].map((vr, i) => [vr, rows[i]]).filter(([, x]) => x)) });
+    // Markings (P-2173): the same figures in both editions, compared. Lines as [width, dash, gap], whole without the last two; the measures of the symbols as they stand in the
+    // figures, for data/road-symbols to reckon the outlines from. TSFS 2010:171 (Transportstyrelsen; its first form, no amendments in its register 2026-12-24) gives the lines across and how much of the triangle is filled.
+    // `warning` is M3, whose dash and width the regulation gives and whose gap neither it nor VGU does: the gap is left out, for the one who paints to say.
+    const markedLines = (/** @type {string} */ road, /** @type {string} */ rule, /** @type {any} */ lines) => ({ road, rule, lines }); const whole = (/** @type {number} */ w) => [w, null, null]; const own = { warning: 'TSFS 2010:171 2 kap. 8 §, K237689' };
+    const warned = (/** @type {string} */ road, /** @type {string} */ rule, /** @type {any} */ lines) => ({ road, rule, lines: Object.assign({}, lines, { warning: [lines.centre[0], 9, null] }), rules: own });
+    const MARKING = {
+      lines: [
+        markedLines('motorway', 'K237669, K237675', { edge: whole(0.3), lane: [0.15, 3, 9], ramp: [0.3, 3, 3] }), markedLines('divided', 'K237669', { edgeLeft: whole(0.3), edgeRight: whole(0.2), lane: [0.15, 3, 9], ramp: [0.3, 3, 3] }),
+        warned('rural', 'K237669', { edge: [0.15, 1, 2], centre: [0.15, 3, 9], ramp: [0.3, 3, 3] }), warned('ruralQuiet', 'K237669', { edge: [0.1, 1, 2], centre: [0.1, 3, 9], ramp: [0.3, 3, 3] }),
+        warned('urbanFast', 'K237675', { edge: [0.1, 1, 2], centre: [0.1, 3, 9], ramp: [0.2, 3, 3] }), warned('urbanSlow', 'K237675', { edge: [0.1, 1, 2], centre: [0.1, 3, 3], ramp: [0.2, 3, 3] }),
+      ],
+      symbols: {
+        ahead: { rule: 'K237772', apart: { rule: 'K237770', by: { 5: 20, 7.5: 25 } }, by: { 5: { shaft: 0.2, wing: 0.3, stem: 3, tip: 2 }, 7.5: { shaft: 0.2, wing: 0.3, stem: 5.5, tip: 2 } } },
+        turn: { rule: 'K237772', apart: { rule: 'K237770', by: { 5: 20, 7.5: 25 } }, by: { 5: { shaft: 0.2, reach: 0.5, wing: 0.3, stem: 2.7, rise: 0.8, low: 0.5, foot: 0.7, top: 0.8 }, 7.5: { shaft: 0.2, reach: 0.5, wing: 0.3, stem: 4.7, rise: 0.8, low: 0.5, foot: 1.2, top: 1.3 } } },
+        change: { rule: 'K237777', rows: { rule: 'K237776', by: { 70: [20, 40, 60], 90: [25, 50, 75, 100] } }, by: { 7.5: { length: 7.5, shaft: 0.3, straight: 2.4, radius: 7.5, off: 1.05, head: 2, base: 1.5, angle: 70 } } },
+        yield: { rule: 'K237763, TSFS 2010:171 4 kap. 1 §', by: { 3: { length: 3, base: 2, side: 0.1, fill: 0.5 }, 6: { length: 6, base: 2, side: 0.1, fill: 1 } } },
+        stopline: { rule: 'TSFS 2010:171 3 kap. 4 §', wide: 0.4 }, giveway: { rule: 'TSFS 2010:171 3 kap. 7 §', height: 0.7, base: 0.5, gap: 0.5 }, crossing: { rule: 'TSFS 2010:171 3 kap. 9 §, K237749', wide: 0.5, gap: 0.5, least: 2.5, leastFast: 4 },
+      },
+      // M9: the slant is `lean` along the road for one across it, and past `long` metres outside a town the stripes lie `far` apart.
+      hatch: { rule: 'K237725', lean: 2, clear: 0.2, long: 100, by: { town: { apart: 3, far: null, wide: 0.2, tip: 1, border: 0.2 }, road: { apart: 3, far: 6, wide: 0.4, tip: 1.5, border: 0.3 }, motorway: { apart: 3, far: 6, wide: 0.4, tip: 2, border: 0.3 } } },
+    };
+    const vgu = (/** @type {number[]} */ bus) => ({ marking: MARKING, line: {
+      tilted: byVr('K236231', [[1200, 1200], [900, 700], [700, 550], [550, 400], [400, 300], [300, 250], [250, 150], [150, 100], [100, 60], [60, 30]]),
+      level: byVr('K236233', [[5400], [4600], [3900], [3200], [2600], [2100], [1600], [1200]]),
+      transition: byVr('K236255', [[1300], [1160, 1020], [1020, 660], [660, 570], [570, 480], [480, 390], [390, 300], [300, 210], [140, 90], [70, 40]]),
+      clothoid: byVr('K236256', [[325], [290, 255], [255, 220], [220, 190], [190, 160], [160, 130], [130, 100], [100, 70], [70, 45], [45, 25]]),
+      crestLong: byVr('K236342', [[12000], [8300], [5600, 4700], [4800, 3900], [3100, 2300], [1900, 1300], [1100, 700], [600, 400], [400, 300], [400, 300]]),
+      crestShort: byVr('K236342', [[2700], [2300], [1900, 1600], [1600, 1300], [1300, 1000], [1000, 800], [800, 600], [600, 400], [400, 250], [400, 250]]),
+      sagDark: byVr('K236342', [[4500], [4500], [4500, 4400], [3800, 3300], [2900, 2400], [2200, 1700], [1500, 1100], [1000, 600], [600], [600]]),
+      sagLit: byVr('K236342', [[2700], [2300], [1900, 1600], [1600, 1300], [1300, 1000], [1000, 800], [800, 600], [600, 400], [400, 250], [400, 250]]),
+      bus: { rule: 'K236342', by: { 100: bus[0], 90: bus[0], 80: bus[1], 70: bus[2], 60: bus[3] } },
+      kinds: { rule: 'K236223' }, compound: { rule: 'K236236', steps: [{ over: 1000, most: 2 }, { over: 500, most: 1.7 }, { over: 0, most: 1.5 }] }, reverse: { rule: 'K236237', radius: 2500 }, grade: { rule: 'K236356', most: [0.06, 0.08] },
+    } });
+
+    // The line of a track by its speed (data/rail-rules), heights in millimetres. The tables by the trains' category (1 to 10) and by the highest speed they hold for; of a pair the first is the normal figure and the second the exceptional one.
+    const ten = (/** @type {Array<number|null>} */ first, /** @type {number|null} */ rest) => Array.from({ length: 10 }, (_x, i) => (i < first.length ? first[i] : rest));
+    const TRACK = {
+      balance: { rule: 'K30512', factor: 11.8 }, radius: { rule: 'K30495, K30501', least: 150, most: 99000 }, applied: { rule: 'K30514–K30523', least: 20, most: 160, step: 5, tight: { radius: 290, less: 50, by: 1.5 } },
+      deficiency: { rule: 'K30530', steps: [[250, [100, 130, 153, 165, 180, 210, 225, 245, 275, 300]], [300, ten([null, null, 130, 130, 130], 153)], [360, ten([null, null], 100)]], spike: [80, 100] }, excess: { rule: 'K30537', most: 100 },
+      transition: { rule: 'K30547–K30549' }, length: { rampRule: 'K242467, K30555', curveRule: 'K30561, K30566', margin: 1.3, twist: 2.5, qa: ten([6, 5, 5, 5, 4.78], 4), qb: ten([6, 5, 5, 5, 4], 3.5) },
+      between: { rule: 'K30570, K165459', least: 20, by: 4 }, jump: { rule: 'K30574, K30577', main: [[230, 25], [360, 20]], side: [[100, 100], [230, 85], [360, 20]] },
+      grade: { rule: 'K30591', freight: [0.01, 0.0125], passenger: [0.025], parking: [0.002] },
+      vertical: { rule: 'K30600, K30602, K30605', by: [0.3, 0.175], main: [3000, 2000], side: [600, 900], ramp: 5000, freeRule: 'K30597, K30598', free: [[40, 0.002], [160, 0.001], [360, 0.0005]], length: 20 },
+    };
+
+    /**
+     * @typedef {{id: string, key: string, country: string, subject: string, name: string, from?: string, before?: string, terms: string, read?: string, measured?: boolean, cases?: string, coming?: string, together?: string,
+     *   acts?: Array<{id: string, name: string, from: string, url: string, amended?: string, amendedFrom?: string}>, values?: Record<string, any>}} RuleSet
+     */
+    /** The sets of a country and subject stand oldest first. @type {RuleSet[]} */
+    const SETS = [
+      // ---- Sweden ----
+      { id: 'se-area-ss21054', key: 'ss21054', country: 'SE', subject: 'area', name: 'SS 21054:2020', terms: 'name',
+        // The app measures by these (B-290). A floor counts where the room is `high` over at least `wide`, and as far past that line; `wall`: into a thick inner wall from each side.
+        // Building area (6.3.1, 6.4.2): a part whose underside is over `cantilever` does not count, unless it is under `overhangTop` and reaches more than `overhangReach` out; an eave to `eave`; parts under `low`.
+        measured: { high: 1.9, wide: 0.6, wall: 0.15, cantilever: 3, eave: 0.5, overhangTop: 5, overhangReach: 1.5, low: 0.6 } },
+      { id: 'se-permit-2025', key: '2025', country: 'SE', subject: 'permit', name: 'PBL 9 kap. (2025:974)', from: '2025-12-01', terms: 'act', read: '2026-12-23', acts: [PBL, PBF],
+        values: {
+          // 4–5 §§: a complementary building without a permit, its area, ridge and the plot's sum, in a detailed plan and outside one.
+          complement: { plan: { area: 30, ridge: 4, total: 45 }, outside: { area: 50, ridge: 4.5, total: 65 } },
+          // 99 and 99 a §§, PBF 6 kap. 5 §: the weeks to decide in and the most they may be extended by.
+          weeks: { usual: { weeks: 10, more: 10 }, solar: { weeks: 10, more: 2 }, heat: { weeks: 4, more: 0 }, notification: { weeks: 4, more: 4 } },
+        } },
+      { id: 'se-application-2026-712', key: 'sfs2026-712', country: 'SE', subject: 'application', name: 'PBL 9 kap. 86 § (2026:712)', before: '2027-03-01', terms: 'act', read: '2026-12-23', acts: [PBL] },
+      { id: 'se-application-2026-2154', key: 'sfs2026-2154', country: 'SE', subject: 'application', name: 'PBL 9 kap. 86–88 §§ (2026:2154)', from: '2027-03-01', terms: 'act', read: '2026-12-23', acts: [PBL] },
+      bbr('access', '3', { rules: true }),
+      { id: 'se-access-bfs2024', key: 'bfs2024', country: 'SE', subject: 'access', name: 'BFS 2024:12, 2024:13', from: NEW, terms: 'act', read: '2026-12-23', acts: [bfs('2024:12', NEW), bfs('2024:13', NEW), bfs('2026:4', '2026-07-01')],
+        values: { rules: true } },
+      bbr('safety', '8', { rules: true, headroom: 2 }),
+      { id: 'se-safety-bfs2024', key: 'bfs2024', country: 'SE', subject: 'safety', name: 'BFS 2024:9', from: NEW, terms: 'act', read: '2026-12-23', acts: [bfs('2024:9', NEW)], values: { rules: true, headroom: 2 } },
+      // Table 5:331 and the advice under it. 5:22: the storeys above which class 0 is due, the building area, and the people in an assembly hall in and over the ground storey that ask for class 0.
+      bbr('fire', '5', { rules: true, escape: { 1: 45, 3: 45, '5B': 45, '2A': 30, '2B': 30, 4: 30, '5A': 30, '5C': 30, '2C': 15 }, sprinkler: { any: 4 / 3, '2C': 2 }, level: 4,
+        classArea: 200, classStoreys: 16, classPeople: { '2B': { upper: 1000 }, '2C': { ground: 600, upper: 300 } } }),
+      { id: 'se-fire-bfs2024', key: 'bfs2024', country: 'SE', subject: 'fire', name: 'BFS 2024:7', from: NEW, terms: 'act', read: '2026-12-23', acts: [Object.assign(bfs('2024:7', NEW), { amended: 'BFS 2025:10', amendedFrom: '2025-12-01' })],
+        values: {
+          rules: true,
+          // 7 kap. 19, 21 and 22 §§: the longest way to an exit by occupancy class, what sprinklers lengthen it by, and what a metre of level counts as.
+          escape: { 1: 45, 3: 45, '5B': 45, '2A': 30, '2B': 30, 4: 30, '5A': 30, '5C': 30, '2C': 15 }, sprinkler: { any: 4 / 3, '2C': 2 }, level: 4,
+          // 2 kap. 7 and 8 §§: the building area above which two storeys make class 2.
+          classArea: 200,
+        } },
+      // One per cent at a point of the room that a licensed standard says where to take: no share of the room's area to hold against.
+      bbr('daylight', '6:322', { factor: 1 }),
+      { id: 'se-daylight-bfs2024', key: 'bfs2024', country: 'SE', subject: 'daylight', name: 'BFS 2024:8', from: NEW, terms: 'act', read: '2026-12-23', acts: [bfs('2024:8', NEW)], values: { factor: 1, share: 0.5 } },
+      bbr('air', '6:25', { area: 0.35 }),
+      { id: 'se-air-bfs2024', key: 'bfs2024', country: 'SE', subject: 'air', name: 'BFS 2024:8', from: NEW, terms: 'act', read: '2026-12-23', acts: [bfs('2024:8', NEW)], values: { area: 0.35, person: 4 } },
+      { id: 'se-workair-afs2023', key: 'afs2023', country: 'SE', subject: 'workair', name: 'AFS 2023:12', terms: 'act', read: '2026-12-23', values: { area: 0.35, person: 7 } },
+      // Table 7:21d, of apartment buildings' stairwells and corridors only; for premises BBR points to a licensed standard.
+      bbr('acoustics', '7', { stairwell: 1.5, corridor: 1 }),
+      { id: 'se-acoustics-bfs2024', key: 'bfs2024', country: 'SE', subject: 'acoustics', name: 'BFS 2024:10', from: NEW, terms: 'act', read: '2026-12-23', acts: [bfs('2024:10', NEW)], values: { reverberation: 0.5 } },
+      { id: 'se-energy-bbr29', key: 'bbr29', country: 'SE', subject: 'energy', name: 'BBR 29', before: '2027-10-01', cases: 'bbr29', terms: 'act', read: '2026-12-20', acts: [{ id: 'BFS2020-4', name: 'BFS 2020:4', from: '', url: '' }],
+        // Tables 9:2a (Um by kind of building) and 9:92 (U per part of an alteration).
+        values: { um: { house1: 0.30, house2: 0.30, multi: 0.40, premises: 0.50, small: 0.33 }, alter: { roof: 0.13, wall: 0.18, floor: 0.15, window: 1.2, door: 1.2 } } },
+      { id: 'se-energy-bfs2026', key: 'bfs2026', country: 'SE', subject: 'energy', name: 'BFS 2026:9', from: '2026-10-01', terms: 'act', read: '2026-12-20', acts: [bfs('2026:9', '2026-10-01'), bfs('2026:13', '2027-01-01')],
+        values: {
+          // 2 kap. 10 § (BFS 2026:13): solar technology in a new building whose premises have more than so many m² of temperature-controlled area; `must`: the day from which no case may leave it out.
+          solar: { area: 1500, from: '2027-01-01', must: '2027-10-01' },
+          // Annex 2, tables 4 and 6.
+          um: { house1: 0.30, house2: 0.40, multi: 0.40, premises: 0.50, small: null }, alter: { roof: 0.13, wall: 0.18, floor: 0.15, window: 1.1, door: 1.1 },
+          // 1 kap. 3 §: the least area the rules hold for, m²; 1 kap. 5 §: a space heated to more than so many °C is part of Atemp; annex 1 table 1: the weights per carrier.
+          smallest: 50, warm: 10, weights: { el: 1.8, heat: 0.7, cool: 0.6, bio: 0.6, fossil: 1.8 },
+          // Annex 2, tables 1–3: Etal's limit a + b · Fgeo; a house's three rows are under 90 m², under 130 m² and larger.
+          etal: {
+            1: { house: [[20, 80], [19, 76], [18, 72]], multi: [40, 35], office: [29, 46], education: [38, 44], hospital: [78, 45], lodging: [72, 30], sport: [42, 48], retail: [58, 41], other: [16, 28] },
+            2: { house: [[18, 72], [18, 68], [17, 64]], multi: [39, 29], office: [27, 41], education: [36, 38], hospital: [74, 37], lodging: [70, 22], sport: [40, 41], retail: [55, 34], other: [15, 25] },
+            3: { house: [[23, 96], [21, 89], [20, 80]], multi: [41, 42], office: [34, 59], education: [42, 59], hospital: [81, 50], lodging: [78, 53], sport: [46, 68], retail: [62, 49], other: [22, 55] },
+          },
+          // Annex 2, table 5: Pel's limit a + b · Fgeo; a house under 130 m² has b · 130/Atemp.
+          pel: { house: [11, 18], multi: [13, 10], office: [1, 12], education: [4, 17], hospital: [9, 13], lodging: [13, 10], sport: [9, 15], retail: [5, 14], other: [3, 7] },
+        } },
+      { id: 'se-climate-bfs2021', key: 'bfs2021', country: 'SE', subject: 'climate', name: 'BFS 2021:7', terms: 'act', read: '2026-12-23', acts: [bfs('2021:7', '')], values: { declaration: true } },
+      { id: 'se-waste-pbl', key: 'pbl', country: 'SE', subject: 'waste', name: 'PBL 10 kap. 8 a §', from: '2026-07-01', terms: 'act', read: '2026-12-23', acts: [PBL], values: { inventory: true } },
+      { id: 'se-control-pbl', key: 'pbl', country: 'SE', subject: 'control', name: 'PBL 10 kap. 6 §', terms: 'act', read: '2026-12-23', acts: [PBL], values: { plan: true } },
+      { id: 'se-ventilation-ovk', key: 'ovk', country: 'SE', subject: 'ventilation', name: 'BFS 2011:16 (BFS 2025:6)', terms: 'act', read: '2026-12-23', acts: [PBL, PBF], 
+        // 3 § table 1: the years between the controls of care and schools, of fans for supply and exhaust air, and of the rest.
+        values: { years: { care: 3, fans: 3, exhaust: 6 } } },
+      ...names('SE', 'classification', ['CoClass', 'BSAB 96']),
+      ...names('SE', 'heights', ['RH 2000']),
+      { id: 'se-road-vgu1', key: 'vgu1', country: 'SE', subject: 'road', name: 'VGU, TRVINFRA-00396 version 1.0', from: '2024-11-01', terms: 'figures', read: '2026-12-24', cases: 'vgu', values: vgu([9200, 5200, 2800, 1500]) },
+      { id: 'se-road-vgu2', key: 'vgu2', country: 'SE', subject: 'road', name: 'VGU, TRVINFRA-00396 version 2.0', from: '2027-01-01', terms: 'figures', read: '2026-12-24', values: vgu([7900, 5150, 3100, 1850]) },
+      { id: 'se-rail-banutformning3', key: 'banutformning3', country: 'SE', subject: 'rail', name: 'Banutformning, TRVINFRA-00398 version 3.0', from: '2026-01-01', terms: 'figures', read: '2026-12-24', values: { track: TRACK } },
+      // ---- Norway ----
+      { id: 'no-area-ns3940', key: 'ns3940-2012', country: 'NO', subject: 'area', name: 'NS 3940:2012', terms: 'name' },
+      { id: 'no-permit-pbl', key: 'pbl', country: 'NO', subject: 'permit', name: 'pbl § 29-4, SAK10 § 4-1', terms: 'act', read: '2026-12-15', acts: [{ id: 'LOV-2008-06-27-71', name: 'pbl', from: '', url: 'https://lovdata.no/lov/2008-06-27-71' }, { id: 'FOR-2010-03-26-488', name: 'SAK10', from: '', url: 'https://lovdata.no/forskrift/2010-03-26-488' }],
+        // pbl § 29-4 første og andre ledd: the heights where no plan says otherwise, and the least distance to the boundary; SAK10
+        // § 4-1 første ledd bokstav a: a free-standing building without application.
+        values: { heights: { eaves: 8, ridge: 9, distance: 4 }, exempt: { area: 50, ridge: 4, eaves: 3, boundary: 1 } } },
+      set('NO', 'access', 'tek17', 'TEK17 kap. 8, 12', [TEK17], { rules: true }),
+      set('NO', 'safety', 'tek17', 'TEK17 kap. 12', [TEK17, Object.assign({}, VTEK, { id: 'NO-VTEK17-12-14', url: DIBK + '12/iii/12-14' })], { rules: true }),
+      // The guidance to § 11-13, table 1: the longest way in a fire cell to the nearest exit by risk class (class 4 has none), here along the way, and the escape windows.
+      set('NO', 'fire', 'vtek17', 'Veiledning til TEK17 § 11-13', [VTEK], { rules: true, guide: true, escape: { NO1: 50, NO2: 50, NO3: 30, NO5: 30, NO6: 25 }, level: 1 }),
+      // The guidance to § 13-7: the mean daylight factor of a room, and for dwellings glass of at least 0.07 of the floor over the glass's transmittance.
+      set('NO', 'daylight', 'vtek17', 'Veiledning til TEK17 § 13-7', [Object.assign({}, VTEK, { id: 'NO-VTEK17-13', url: DIBK + '13/v/13-7' })], { guide: true, mean: 2, clear: 0.07 }),
+      // §§ 13-2 and 13-3: 1.2 and 2.5 m³/h per m², 26 m³/h per bed and per person; here in litres per second.
+      set('NO', 'air', 'tek17', 'TEK17 § 13-2', [TEK17], { area: 1.2 / 3.6, person: 26 / 3.6 }),
+      set('NO', 'workair', 'tek17', 'TEK17 § 13-3', [TEK17], { area: 2.5 / 3.6, person: 26 / 3.6 }),
+      // § 14-3 første ledd bokstav a: the least level of every part. § 14-2 (analysis/energy-frame): the net energy need, kWh/m² heated BRA a year, a zone
+      // for each category; in brackets in the act where the heat of the exhaust air cannot be used; § 14-5 femte ledd: 10 more with renewable electricity.
+      set('NO', 'energy', 'tek17', 'TEK17 §§ 14-2–14-5', [TEK17], { um: {}, supply: { source: 'TEK17 § 14-4', over: 1000, share: 60, cabin: { none: 70, small: 150 } }, alter: { wall: 0.22, roof: 0.18, floor: 0.18, window: 1.2, door: 1.2 },
+        frame: { source: 'TEK17 § 14-2', kinds: Object.assign({ small: [{ base: 100, per: 1600 }], cabin: [{ from: 150, base: 100, per: 1600 }] }, flat({ flats: 95, kindergarten: 135, office: 115, school: 110, university: 125, hospital: 225, nursing: 195, hotel: 170, sport: 145, shop: 180, culture: 130, workshop: 140 })),
+          adds: [{ id: 'risk', ask: true, set: true, kinds: { hospital: 265, nursing: 230, workshop: 160 } }, { id: 'sun', ask: true, kinds: every(['small', 'cabin', 'flats', 'kindergarten', 'office', 'school', 'university', 'hospital', 'nursing', 'hotel', 'sport', 'shop', 'culture', 'workshop'], 10) }] },
+        // § 14-2 annet ledd's measures for dwellings, § 14-5 fjerde ledd's for walls of log (over and up to 150 m²), and § 14-3's least level; § 14-5 andre and tredje ledd: a cabin up to 70 m² has none and one up to 150 m² only the least.
+        measures: { source: 'TEK17 § 14-2 (2)', laftSource: 'TEK17 § 14-5 (4)', leastSource: 'TEK17 § 14-3', table: { wall: 0.18, roof: 0.13, floor: 0.1, opening: 0.8, share: 25, back: 80, sfp: 1.5, leak: 0.6 }, bridge: { small: 0.05, flats: 0.07, cabin: 0.05 },
+          laft: { log: 8, roof: 0.13, floor: 0.1, opening: 0.8, leak: 4 }, laftCabin: { log: 8, roof: 0.13, floor: 0.15, opening: 1.2, leak: 4.5 }, least: { wall: 0.22, roof: 0.18, floor: 0.18, opening: 1.2, leak: 1.5 }, leastLaft: { log: 6, roof: 0.18, floor: 0.18, opening: 1.2, leak: 6 }, cabin: { none: 70, small: 150 } } }),
+      ...names('NO', 'classification', ['NS 3451', 'TFM']),
+      ...names('NO', 'heights', ['NN2000']),
+      // ---- Denmark ----
+      { id: 'dk-area-br18', key: 'br18', country: 'DK', subject: 'area', name: 'BR18 § 455', from: '2024-01-01', terms: 'act', read: '2026-12-23',
+        acts: [{ id: 'BEK2019-1399', name: 'BEK nr 1399 af 12/12/2019', short: 'BR18', from: '2020-01-01', url: RETS + '2019/1399' }, { id: 'BEK2023-1673', name: 'BEK nr 1673 af 11/12/2023', from: '2024-01-01', url: RETS + '2023/1673' }],
+        values: {
+          // § 170 stk. 2 nr. 1–5: the ratio up to which the municipality cannot refuse, by the building's kind.
+          ratios: { etage: 60, row: 40, semi: 40, detached: 30, summer: 15, other: 45 },
+          // § 455 stk. 4: garages, sheds and the like left out, m² per dwelling, or a share of the other area; stk. 3 nr. 1: a
+          // basement counts where the ground lies at least this far under its ceiling, metres.
+          small: { etage: 20, row: 20, semi: 50, detached: 50, summer: 50, other: null }, smallShare: 0.25, basement: 1.25,
+        } },
+      set('DK', 'access', 'br18', 'BR18 kap. 2, 9, 10', BR18, { rules: true }),
+      set('DK', 'safety', 'br18', 'BR18 kap. 2', BR18, { rules: true }),
+      // The guidance's chapter on evacuation, 2.3.2: 30 m, 45 m in offices, and 60 m in offices with an alarm or sprinklers, a warning system and the top floor at most 22 m up (annex 3, table 2.3.1); a part that leads one
+      // way only counts one and a half times. The act itself gives no way.
+      set('DK', 'fire', 'vejl-5', 'Vejledning til BR18 kap. 5, evakuering', [DKFIRE], { rules: true, guide: true, escape: { DK30: 30, DK45: 45, DK60: 60 }, level: 1, way: { common: 1.5, guide: true } }),
+      // § 379 stk. 2: glass of a tenth of the floor.
+      set('DK', 'daylight', 'br18', 'BR18 § 379', BR18, { glass: 0.1 }),
+      set('DK', 'air', 'br18', 'BR18 § 443', BR18, { area: 0.3 }),
+      // Annex 2 table 1 as of BEK 1673/2023 (a door with a function requirement may have 1.4); windows by their energy balance (§ 258), which is no U-value.
+      set('DK', 'energy', 'br18', 'BR18 §§ 257–264, bilag 2', [BR18[0], ...[['2020', '1872', '07/12/2020', '2021-01-01'], ['2021', '1282', '11/06/2021', '2021-06-30'], ['2023', '1673', '11/12/2023', '2024-01-01']].map(([year, no, day, from]) => ({ id: `BEK${year}-${no}`, name: `BEK nr ${no} af ${day}`, from, url: RETS + `${year}/${no}` })), BR18[1]], { um: {}, alter: { wall: 0.3, roof: 0.2, floor: 0.2, door: 1 },
+        // § 258 as of BEK 1872/2020 and 1282/2021: the balance of the reference window over the heating season, kWh/m². §§ 252, 259–262: the energy frame, and the share from which one use is taken for all.
+        windows: { facade: { g: 196.4, u: 90.36, least: 0 }, roof: { g: 345, u: 90.36, least: 10 }, panel: 0.6 },
+        // § 264: the design loss, W/m² of heated floor, by the number of storeys and the floor, with more for high rooms; § 263: the leak at 50 Pa, by the floor or, where the envelope is more than 3 times the floor, by the envelope.
+        transmission: { source: 'BR18 § 264', by: 'floor', base: 12, storey: 6, per: 300, high: 4, above: 1, basement: 0.4, leak: { source: 'BR18 § 263', floor: 1, envelope: 0.3, over: 3, round: true } },
+        frame: { source: 'BR18 §§ 259–262', weighed: 'BR18 § 252', weights: { el: 1.9, heat: 0.85, other: 1 }, whole: true, main: 0.8, kinds: { homes: [{ base: 30, per: 1000 }], other: [{ base: 41, per: 1000 }] } } }),
+      ...names('DK', 'classification', ['SB11', 'CCS']),
+      ...names('DK', 'heights', ['DVR90']),
+      // ---- Finland ----
+      { id: 'fi-area-751', key: '751-2023', country: 'FI', subject: 'area', name: 'Rakentamislaki 9 §', from: '2025-01-01', terms: 'act', read: '2026-12-23',
+        acts: [{ id: 'FI2023-751', name: '751/2023', from: '2025-01-01', url: 'https://www.finlex.fi/fi/lainsaadanto/2023/751' }], values: { floor: true } },
+      set('FI', 'access', '241-2017', 'VNa 241/2017', [finlex('241/2017')], { rules: true }, '2018-01-01'),
+      set('FI', 'safety', '1007-2017', 'YMa 1007/2017', [finlex('1007/2017')], { rules: true }, '2018-01-01'),
+      // 848/2017 32 § and table 10, read in the consolidated text: metres by the area's use and by its protection (none; a fire alarm by smoke or
+      // sprinklers; both). A pair goes from a mean room height of 3 m or less to one of 10 m or more, linearly. The shortest way that can be walked is
+      // measured, what two ways have in common counts twice, and the area with one exit may be a fifth longer on the ground with windows to leave by.
+      // The decree only says that a level difference is taken into account; the ministry's memorandum to it (20.11.2017, on 32 §) that it usually counts four times (`level`, P-1765).
+      set('FI', 'fire', '1007-2017', 'YMa 848/2017 32 §, 1007/2017 15 §', [finlex('848/2017'), finlex('1007/2017')], { rules: true,
+        escape: { 'fi.one': [30, 30, 30], 'fi.care': [30, 30, 30], 'fi.lodging': [30, [40, 50], [45, 60]], 'fi.other': [45, [50, 60], [60, 70]] },
+        way: { straight: true, common: 2, once: ['fi.one'], over: { 'fi.one': 1.2 } }, level: 4 }, '2018-01-01'),
+      // 631/2024 replaced 1008/2017 with the same figure; 11 §: what was pending on 2025-01-01 keeps the older one.
+      Object.assign(set('FI', 'daylight', '1008-2017', 'YMa 1008/2017 5 §', [finlex('1008/2017')], { glass: 0.1 }, '2018-01-01'), { before: '2025-01-01', cases: 'fi1008' }),
+      set('FI', 'daylight', '631-2024', 'YMa 631/2024 5 §', [Object.assign(finlex('631/2024'), { from: '2025-01-01' })], { glass: 0.1 }, '2025-01-01'),
+      // 9 §: 6 l/s per person, and at least 0.35 l/s per m² of the whole building.
+      set('FI', 'air', '1009-2017', 'YMa 1009/2017 9 §', [finlex('1009/2017')], { area: 0.35, person: 6, unit: 18 }, '2018-01-01'),
+      set('FI', 'workair', '1009-2017', 'YMa 1009/2017 9 §', [finlex('1009/2017')], { area: 0.35, person: 6, larger: true }, '2018-01-01'),
+      // The E-value, kWh/m² heated net area a year, by § 4 of each decree; the older may be followed until every new building must meet 868/2026 (39 §: public ones from 2028-01-01).
+      Object.assign(set('FI', 'energy', '1010-2017', 'YMa 1010/2017', [finlex('1010/2017'), finlex('788/2017'), ...YM413], { um: {}, alter: {}, frame: evalue('1010/2017 4 §', '788/2017', [1.2, 0.5, 0.28, 0.5, 1], [[200, -0.6], [116, -0.04], 92, 105, 90, 100, 135, 160, 100, 100, 320], 5), loss: heatloss('1010/2017 23–26 §', '1010/2017 33 §', 1),
+        // 4/13 with 2/17, an altered building: 4 § (no figure for the floor), 7 §, and 6 §'s most energy used in place of it; 869/2026 takes its place at the latest when 868/2026 takes that of this decree.
+        change: { source: '4/13 4 §', eSource: '4/13 7 §', useSource: '4/13 6 §', share: 0.5, parts: { wall: 0.17, roof: 0.09 }, use: { wall: 0.6, roof: 0.6 }, openings: { window: [1, 1], door: [1, 1] }, uncapped: true,
+          e: { house: [0.8], row: [0.8, 0.85], flats: [0.85], office: [0.7], trade: [0.7], lodging: [0.7], school: [0.8], sport: [0.8], hospital: [0.8] },
+          used: { house: [180], row: [130, 180], flats: [130], office: [145], trade: [180], lodging: [180], school: [150], sport: [170], hospital: [370] }, systems: systems('4/13 5 §', 0.45, 2, 1, 2.5) },
+        between: between('1010/2017 28 §', 0), summer: { source: '1010/2017 29 §', hours: 150, over: { 2: 27, 3: 25 } } }, '2018-01-01'), { before: '2030-01-01', cases: 'fi1010' }),
+// 869/2026 4 § and 7 §, an altered building: a share of the part's own U before and a figure beside it, the figure with a new use, new windows and doors (0.8, a door with glass 1.0), or a share of
+      // the E-value before (row houses 0.8 and low blocks of flats 0.85 are one class here).
+      (() => { const frame = evalue('868/2026 4 §', '872/2026', [0.9, 0.38, 0.21, 0.38, 1], [[143, -0.45], [80, -0.03], 62, 71, 63, 71, 97, 114, 71, 71, 230], 3);
+        return set('FI', 'energy', '868-2026', 'YMa 868/2026', ['868/2026', '869/2026', '872/2026'].map((no) => Object.assign(finlex(no), { from: '2027-01-01' })), { um: {}, alter: {}, frame: Object.assign(frame, { emission: emission(frame), clean: { source: '868/2026 23 §', heat: 0.87, effective: 1, cool: 0.96, el: 0.96 } }), loss: heatloss('868/2026 27–30 §', '868/2026 37 §', 0.9),
+          change: { source: '869/2026 4 §', eSource: '869/2026 7 §', share: 0.45, parts: { wall: 0.17, roof: 0.09, floor: 0.17 }, use: { wall: 0.54, roof: 0.54, floor: 0.35 }, openings: { window: [0.8, 0.8], door: [0.8, 1] },
+            e: { house: [0.8], row: [0.8, 0.85], flats: [0.85], office: [0.75], trade: [0.7], lodging: [0.7], school: [0.8], sport: [0.8], hospital: [0.8] }, systems: systems('869/2026 5 §', 0.55, 1.8, 0.9, 1.8) },
+          between: between('868/2026 32 §', 0.1), summer: { source: '868/2026 33 §', hours: 150, over: { 1: 27, 2: 27, 3: 25 }, spare: { share: 0.2, g: 0.4 } } }, '2027-01-01'); })(),
+      ...names('FI', 'classification', ['Talo 2000']),
+      ...names('FI', 'heights', ['N2000']),
+      // ---- Iceland, Åland, the Faroe Islands, Greenland ----
+      { id: 'is-area-ist50', key: 'ist50', country: 'IS', subject: 'area', name: 'ÍST 50', terms: 'name' },
+      set('IS', 'access', '112-2012', 'Byggingarreglugerð 6.4', [IS112], { rules: true }),
+      set('IS', 'safety', '112-2012', 'Byggingarreglugerð 6.4, 6.5', [IS112], { rules: true, headroom: 2.1 }),
+      // 9.5.6 and table 9.04, guide values: metres to a stairwell, another fire compartment or an exit, along the walls at right angles, a stair as four times its
+      // height, and twice where the way leads one way only. Water sprinklers may add 30 % in the fire design. The rows of access balconies (25 and
+      // 15 m from a dwelling's door) and table 9.05 (corridors with one way) are no way from a room, so they are not here.
+      set('IS', 'fire', '112-2012', 'Byggingarreglugerð 9.5.5, 9.5.6', [IS112], { rules: true, escape: { 'is.clear': 60, 'is.known': 45, 'is.many': 30, 'is.danger': 15 }, sprinkler: { any: 1.3 }, way: { common: 2, guide: true } }),
+      set('IS', 'daylight', '112-2012', 'Byggingarreglugerð 10.4.4', [IS112], { glass: 0.1, atleast: 1 }),
+      set('IS', 'air', '112-2012', 'Byggingarreglugerð 10.2.5', [IS112], { area: 0.3, person: 7 }),
+      set('IS', 'workair', '112-2012', 'Byggingarreglugerð 10.2.7', [IS112], { area: 0.7, person: 7, larger: true }),
+      // Table 13.01, rooms of 18 °C or more; a light wall 0.30, and the floor against the open 0.20.
+      set('IS', 'energy', '112-2012', 'Byggingarreglugerð 13.3.2', [IS112], { um: {}, alter: { wall: 0.4, roof: 0.2, floor: 0.3, window: 2, door: 3 } }),
+      ...names('IS', 'heights', ['ISH2004']),
+      { id: 'ax-area-pbl', key: 'pbl', country: 'AX', subject: 'area', name: 'PBL 2 § 18 p.', terms: 'act', read: '2026-12-23',
+        acts: [{ id: 'AX2008-102', name: 'PBL (2008:102)', from: '', url: AX + '2008102' }, { id: 'AX2008-107', name: 'PBF (2008:107)', from: '', url: AX + '2008107' }],
+        // PBL 2 § 17: a storey partly over ground counts when the floor above lies more than this over the ground, metres; PBF 20 §:
+        // the plot's building right where a plan says nothing, % of the plot.
+        values: { above: 1.5, ratio: 15 } },
+      set('AX', 'access', '2015-5', 'LF 2015:5 avsnitt 3', [AXBBS], { rules: true }),
+      set('AX', 'safety', '2015-5', 'LF 2015:5 avsnitt 8', [AXBBS], { rules: true, headroom: 2 }),
+      // 5:7351, 5:7353 and 5:7354.
+      set('AX', 'fire', '2015-5', 'LF 2015:5 avsnitt 5', [AXBBS], { rules: true, escape: { 1: 45, 3: 45, '5B': 45, '2A': 30, '2B': 30, 4: 30, '5A': 30, '5C': 30, '2C': 15 }, sprinkler: { any: 4 / 3, '2C': 2 }, level: 4 }),
+      set('AX', 'air', '2015-5', 'LF 2015:5 avsnitt 6', [AXBBS], { area: 0.35 }),
+      // Tables 9:2a (2023/105) and 9:92 (2023/48).
+      set('AX', 'energy', '2015-5', 'LF 2015:5 avsnitt 9', [AXBBS], { um: { house1: 0.30, house2: 0.30, multi: 0.40, premises: 0.50, small: 0.33 }, alter: { roof: 0.13, wall: 0.18, floor: 0.15, window: 1.2, door: 1.2 } }),
+      // 2.2.1: the ratio by the kind of building; 1A.1.3 stk. 4: garages, sheds and the like left out, m² per dwelling; 2.2.3.1–2.2.3.3: the storeys, the walls and the ridge, metres over
+      // the level the municipality sets; 2.2.3.2: a wall at most 2.4 times its distance to the boundary, never nearer than 2.5 m. Within these the municipality cannot refuse.
+      set('FO', 'area', 'bk17', 'BK17 kap. 2.2', [BK17], { ratios: { etage: 60, row: 40, semi: 40, detached: 30, summer: 30, other: 45 }, small: { etage: 20, row: 20, semi: 35, detached: 35, summer: 35, other: 0 },
+        heights: { usual: { storeys: 2, wall: 6, ridge: 9 }, summer: { storeys: 1, wall: 3, ridge: 6 } }, distance: { least: 2.5, times: 2.4 } }, '2017-01-01'),
+      set('FO', 'access', 'bk17', 'BK17 kap. 2.4, 3.2, 3.3', [BK17], { rules: true }, '2017-01-01'),
+      set('FO', 'safety', 'bk17', 'BK17 kap. 3.2', [BK17], { rules: true }, '2017-01-01'),
+      // 5.2.2 stk. 6, the column of guidance: from any place in a room to the nearest door to an escape route.
+      set('FO', 'fire', 'bk17', 'BK17 kap. 5.2', [BK17], { guide: true, escape: { FO25: 25 }, level: 1, way: { common: 1, over: { FO25: 1e9 } } }, '2017-01-01'),
+      // 6.5.2 stk. 1, the column of guidance: of workrooms, institutions and classrooms.
+      set('FO', 'daylight', 'bk17', 'BK17 kap. 6.5.2', [BK17], { guide: true, glass: 0.1, work: true }, '2017-01-01'),
+      set('FO', 'air', 'bk17', 'BK17 kap. 6.3.1.2', [BK17], { area: 0.3 }, '2017-01-01'),
+      // 7.5: the least insulation of a new building's parts; an addition's and an altered building's stand in data/part-cases. 7.2.2 and 7.2.3: the energy frame, by the weights and the 80 % of annex 1C; the frame of 2018 (7.2.4) is a level to choose.
+      set('FO', 'energy', 'bk17', 'BK17 kap. 7.2–7.5', [BK17], { um: {}, alter: { wall: 0.3, roof: 0.2, floor: 0.2, door: 1.8 },
+        frame: { source: 'BK17 kap. 7.2', weighed: 'BK17 skjal 1C', weights: { el: 2.5, heat: 0.8, other: 1 }, whole: true, main: 0.8, kinds: { homes: [{ base: 70, per: 2200 }], other: [{ base: 95, per: 2200 }] }, also: { source: 'BK17 7.2.4, 7.2.5', kinds: { homes: [{ base: 55, per: 1600 }], other: [{ base: 70, per: 1600 }] } } },
+        // 7.2.1 stk. 8: the design loss, W/m² of envelope without the windows and doors, by the storeys (its guidance: −5 °C outside); stk. 4: the leak at 50 Pa.
+        transmission: { source: 'BK17 7.2.1 stk. 8', by: 'envelope', storeys: { 1: 4, 2: 5, 3: 6 }, outside: -5, leak: { source: 'BK17 7.2.1 stk. 4', floor: 1.5, envelope: 0.5, over: 3 } } }, '2017-01-01'),
+      // ---- Limits on a new building's climate impact (P-1628), kg CO₂e per m² (`yearly`: and year) by the act's own categories. `modules`: what the act counts; `swap`: what a replacement is; `skip`: analysis/climate's rules for parts it leaves out; `net`: per heated net area; `apart`: each use of a building meets its own limit, else one is weighted by area.
+      { id: 'no-climate-tek17-2023', key: 'tek17-2023', country: 'NO', subject: 'climate', name: 'TEK17 § 17-1', before: '2027-07-01', terms: 'name' },
+      // Building parts 22–26, 28 and 61, and of A5 only the waste (A5.3); no foundations and no services. The older wording may be chosen for a case applied for before 2027-07-01.
+      set('NO', 'climate', 'tek17-2027', 'TEK17 § 17-2 (FOR-2026-12-15-2880)', [Object.assign({}, TEK17, { amended: 'FOR-2026-12-15-2880', amendedFrom: '2027-01-01' })], { modules: ['a1a3', 'a4', 'a5', 'b2', 'b4'], waste: true, skip: ['footing', 'pile', 'services', 'covering-services', 'solar'],
+        limits: { small: 220, school: 370, flats: 354, office: 396, shop: 326, care: 373, hotel: 465, warmcellar: 296, coldcellar: 241 } }, '2027-01-01'),
+      // § 298 has the wording of BEK 271/2025 and its limits still stand. Since then only § 297 and annex 2 were changed: by 851/2025 (terraces, energy on site, tables 7 and 10), 1485/2025 and 1228/2026 (what is left out). Read against the list of amendments at retsinformation.dk 2026-12-24.
+      set('DK', 'climate', 'br18-2025', 'BR18 § 298', [BR18[0], ...[['2025', '271', '11/03/2025', '2025-07-01'], ['2025', '851', '23/06/2025', '2025-07-01'], ['2025', '1485', '01/12/2025', '2026-01-01'], ['2026', '1228', '03/12/2026', '2027-01-01']].map(([year, no, day, from]) => ({ id: `BEK${year}-${no}`, name: `BEK nr ${no} af ${day}`, from, url: RETS + `${year}/${no}` })), BR18[1]], { modules: ['a1a3', 'b4', 'b6', 'c3', 'c4'], swap: ['a1a3', 'c3', 'c4'], yearly: true, round: 1,
+        limits: { cabin: 4, bigcabin: 6.7, house: 6.7, flats: 7.5, other: 8 }, site: { modules: ['a4', 'a5'], limit: 1.5 } }, '2025-07-01'),
+      ...[['2026', '3 §', '2026-01-09', [16, 16, 20, 22, 25, 20, 21, 29, 24]], ['2029', '4 §', '2029-01-01', [13, 12, 17, 18, 22, 16, 18, 28, 21]]].map(([key, section, from, list]) => set('FI', 'climate', 'vna2026-2-' + key, `2/2026 ${section}`, [{ id: 'FI2026-2', name: '2/2026', from: '2026-01-09', url: 'https://www.finlex.fi/fi/lainsaadanto/2026/2' }],
+        { modules: ['a1a3', 'a4', 'a5', 'b4', 'b6', 'c1', 'c2', 'c3', 'c4'], yearly: true, round: 1, net: true, apart: true, limits: Object.fromEntries(['low', 'flats', 'office', 'trade', 'lodging', 'school', 'sport', 'hospital', 'store'].map((k, i) => [k, list[i]])) }, /** @type {string} */ (from))),
+      ...names('FO', 'heights', ['FVR09']),
+      // BR06 stands until BR24 is adopted (P-1686). Its left column is the rule and the right one guidance.
+      ...[set('GL', 'access', 'br06', 'BR06 kap. 2.6, 4.2', [BR06], { rules: true }, '2006-09-01'),
+        set('GL', 'safety', 'br06', 'BR06 kap. 4.2, 4.3', [BR06], { rules: true }, '2006-09-01'),
+        // 6.5.2: over 50 people from any place in a fire cell to the nearest exit; else to its door and from the door to the exit, 25 m each, and in a cell of at most 150 m² only the latter. So a longer way is for a person to judge.
+        set('GL', 'fire', 'br06', 'BR06 kap. 6.5, 6.6', [BR06], { rules: true, escape: { GL25: 25 }, level: 1, way: { common: 1, over: { GL25: 1e9 } } }, '2006-09-01'),
+        // 4.4.2, the column of guidance: glass from the side of a tenth of a workroom's floor.
+        set('GL', 'daylight', 'br06', 'BR06 kap. 4.4.2', [BR06], { guide: true, glass: 0.1, work: true }, '2006-09-01'),
+        // 11.2.2 stk. 1: at a room height of 2.5 m.
+        set('GL', 'air', 'br06', 'BR06 kap. 11.2.2', [BR06], { area: 0.35 }, '2006-09-01'),
+        // 8.5: the least insulation of every part, a heavy wall's (a light one 0.30). 8.4.2 and 8.4.3: the need of heat for heating and ventilation, MJ/m² a year south and north of
+        // the polar circle, here in kWh; `stack` is divided by the storeys (heated area over built area) and `foot` by the built area.
+        set('GL', 'energy', 'br06', 'BR06 kap. 8.2–8.5', [BR06], { um: {}, alter: { wall: 0.3, roof: 0.2, floor: 0.2, window: 1.8, door: 1.8 },
+          frame: { source: 'BR06 kap. 8.4', need: 'heat', built: true, kinds: { homes: [{ base: 420 / 3.6, stack: 280 / 3.6 }], homesnorth: [{ base: 510 / 3.6, stack: 320 / 3.6 }],
+            other: [{ base: 290 / 3.6, stack: 280 / 3.6, foot: 13000 / 3.6 }], othernorth: [{ base: 350 / 3.6, stack: 325 / 3.6, foot: 16000 / 3.6 }] },
+            // 8.4.3 stk. 2 and 3, by the guidance's formulas: MJ/m² a year per weekly hour and l/s·m² over the flow, with heat recovery and where there can be none.
+            air: { source: 'BR06 8.4.3 stk. 2', bareSource: 'BR06 8.4.3 stk. 3', kinds: ['other', 'othernorth'], usual: { by: 1, over: 1.2 }, bare: { by: 2.4, over: 0.6 } } } }, '2006-09-01'),
+        // 2.4 stk. 5: a height that cannot be refused; 2.3 stk. 2: metres to the middle of the road, less by a short or private one; 3.1 stk. 3 and 4: what counts of a basement, a cover and garages.
+        set('GL', 'area', 'br06', 'BR06 kap. 2.4, 3.1', [BR06], { small: { etage: 10, other: null }, smallShare: 0.25, basement: 1.25, storeys: 2, height: 7.5, road: 7.5, lane: 3 }, '2006-09-01'),
+      ].map((s) => Object.assign(s, { coming: 'br24' })),
+      ...names('GL', 'heights', ['GVR2016']),
+      // ---- The EU's, and the app's own assumptions, everywhere ----
+      { id: 'eu-lifecycle-2026-52', key: '2026-52', country: 'EU', subject: 'lifecycle', name: '(EU) 2026/52', from: '2026-05-24', terms: 'act', read: '2026-12-23', values: { years: 50 } },
+      // A fall deeper than this is an edge to look at, and a guard reaches at least this high (metres): BFS 2024:9 gives no figure.
+      { id: 'app-guard', key: 'app', country: 'INT', subject: 'guard', name: 'Dataspatium', terms: 'app', values: { fall: 0.5, guard: 0.9 } },
+    ];
+    /** Nothing that reads the register may change it. @template T @param {T} x @returns {T} */
+    const freeze = (x) => { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); Object.values(x).forEach(freeze); } return x; };
+    freeze(SETS);
+
+    /** @param {any} id @returns {RuleSet|null} */
+    const of = (id) => SETS.find((s) => s.id === id) || null;
+    /** The figures of a set that must have them. @param {string} id @returns {Record<string, any>} */
+    function valuesOf(id) { const s = of(id); if (!s || !s.values) throw new Error('No figures in the register for the rule set ' + id); return s.values; }
+    /** The measures the app takes by a licensed standard. @param {string} id @returns {Record<string, number>} */
+    function measuresOf(id) { const s = /** @type {any} */ (of(id)); if (!s || !s.measured) throw new Error('No measures in the register for the rule set ' + id); return s.measured; }
+    /** The sets of a country (exactly that scope) and a subject, oldest first. @param {string} country @param {string} subject */
+    const list = (country, subject) => SETS.filter((s) => s.country === country && s.subject === subject);
+    /** Whether a country has a set that carries figures for a subject, or the one named by `key`. @param {string} country @param {string} subject @param {string} [key] */
+    const has = (country, subject, key) => list(country, subject).some((s) => !!s.values && (!key || s.values[key] !== undefined));
+    /** The countries that have figures for a subject, in the register's order. @param {string} subject @param {string} [key] @returns {string[]} */
+    const countriesOf = (subject, key) => Array.from(new Set(SETS.filter((s) => s.subject === subject && has(s.country, subject, key)).map((s) => s.country)));
+    /** The names of a country's sets in a subject. @param {string} country @param {string} subject @returns {string[]} */
+    const namesOf = (country, subject) => list(country, subject).map((s) => s.name);
+    /**
+     * The sets of a list by whether a case of a day may use them. @param {RuleSet[]} sets @param {string} day YYYY-MM-DD
+     * @returns {{open: RuleSet[], coming: RuleSet[], past: RuleSet[]}} `open`: one, or two while the person may choose
+     */
+    function at(sets, day) {
+      const out = { open: /** @type {RuleSet[]} */ ([]), coming: /** @type {RuleSet[]} */ ([]), past: /** @type {RuleSet[]} */ ([]) };
+      for (const s of sets) (s.from && day < s.from ? out.coming : s.before && day >= s.before ? out.past : out.open).push(s);
+      return out;
+    }
+    /**
+     * How the technical requirements follow an altered building (P-366): PBL chapters 1 and 8 and PBF chapter 3 by Lag (2026:746) and
+     * Förordning (2026:1265), in force 2027-01-01; a case begun before that day goes on by the older wording (point 2 of both). `lift`:
+     * the storeys from which a dwelling must be reached by lift, in a new building and in an altered or moved one (PBF 3 kap. 4–4 b and
+     * 18–18 b §§). No subject of its own: it says how the rules in force are used, and holds beside every edition of them.
+     */
+    const WORKS = [
+      { id: 'se-works-2025', key: 'sfs2025-974', country: 'SE', before: '2027-01-01', read: '2026-12-23', acts: [PBL, PBF], lift: { new: 3, altered: 3 } },
+      { id: 'se-works-2026-746', key: 'sfs2026-746', country: 'SE', from: '2027-01-01', read: '2026-12-23', acts: [Object.assign({}, PBL, { amended: 'SFS 2026:746', amendedFrom: '2027-01-01' }), Object.assign({}, PBF, { amended: 'SFS 2026:1265', amendedFrom: '2027-01-01' })], lift: { new: 3, altered: 4 } },
+    ];
+    /** An act by the name the statute book's service gives it (BFS2024-12). @param {string} id */
+    function act(id) { for (const s of SETS) for (const a of s.acts || []) if (a.id === id) return a; throw new Error('No act in the register: ' + id); }
+
+    return { SUBJECTS, SETS, WORKS, of, valuesOf, measuresOf, list, has, countriesOf, namesOf, at, act };
+  });
+})();

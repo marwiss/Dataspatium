@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own requirements on a model that a material passport is to be made from (P-2443), in the app's own words. What a receiver of models asks for was read 2026-12-25 at
+     https://docs.madaster.com/gb/en/knowledge-base/preparing-bim-ifc-source-files (the page was last changed 2025-07-17): elements with GlobalIds of their own, base quantities, a material,
+     a classification code and a status, and no IfcBuildingElementProxy or IfcBuildingElementPart. None of its text or files is copied here, and no property set of its own is asked for: every
+     name is IFC's. This is a help and no official requirement; a receiver may ask for more. That no two elements share a GlobalId cannot be stated in IDS 1.0: the material passport counts
+     them. IDS names a class without its subtypes, so the classes ...StandardCase and ...ElementedCase of IFC4 have a specification of their own. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Material passport: GlobalId, quantities, material, classification and status</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>What a material passport needs from a model. The app's own choice after what a receiver of models asks for (docs.madaster.com, read 2026-12-25), not an official set of requirements.</ids:description>
+    <ids:date>2026-12-25</ids:date>
+    <ids:purpose>Material passport</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="The part has a GlobalId in the right form" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="MP-01" description="GlobalId has 22 characters in the form IFC gives it." instructions="Let the program that writes the file make the GlobalId, and keep it between versions.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALL"/><xs:enumeration value="IFCSLAB"/><xs:enumeration value="IFCCOLUMN"/><xs:enumeration value="IFCBEAM"/><xs:enumeration value="IFCMEMBER"/><xs:enumeration value="IFCPLATE"/><xs:enumeration value="IFCFOOTING"/><xs:enumeration value="IFCPILE"/><xs:enumeration value="IFCSTAIRFLIGHT"/><xs:enumeration value="IFCRAMPFLIGHT"/><xs:enumeration value="IFCCOVERING"/><xs:enumeration value="IFCDOOR"/><xs:enumeration value="IFCWINDOW"/><xs:enumeration value="IFCRAILING"/><xs:enumeration value="IFCROOF"/><xs:enumeration value="IFCSTAIR"/><xs:enumeration value="IFCRAMP"/><xs:enumeration value="IFCCURTAINWALL"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required"><ids:name><ids:simpleValue>GlobalId</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:string"><xs:pattern value="[0-3][0-9A-Za-z_$]{21}"/></xs:restriction></ids:value></ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The part has a material" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="MP-02" description="The part, or its type, has a material." instructions="Give the part or its type a material with a name that says what it is.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALL"/><xs:enumeration value="IFCSLAB"/><xs:enumeration value="IFCCOLUMN"/><xs:enumeration value="IFCBEAM"/><xs:enumeration value="IFCMEMBER"/><xs:enumeration value="IFCPLATE"/><xs:enumeration value="IFCFOOTING"/><xs:enumeration value="IFCPILE"/><xs:enumeration value="IFCSTAIRFLIGHT"/><xs:enumeration value="IFCRAMPFLIGHT"/><xs:enumeration value="IFCCOVERING"/><xs:enumeration value="IFCDOOR"/><xs:enumeration value="IFCWINDOW"/><xs:enumeration value="IFCRAILING"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:material cardinality="required"/>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The part has a classification" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="MP-03" description="The part, or its type, has a code in any classification system." instructions="Classify the part or its type in the system the receiver uses.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALL"/><xs:enumeration value="IFCSLAB"/><xs:enumeration value="IFCCOLUMN"/><xs:enumeration value="IFCBEAM"/><xs:enumeration value="IFCMEMBER"/><xs:enumeration value="IFCPLATE"/><xs:enumeration value="IFCFOOTING"/><xs:enumeration value="IFCPILE"/><xs:enumeration value="IFCSTAIRFLIGHT"/><xs:enumeration value="IFCRAMPFLIGHT"/><xs:enumeration value="IFCCOVERING"/><xs:enumeration value="IFCDOOR"/><xs:enumeration value="IFCWINDOW"/><xs:enumeration value="IFCRAILING"/><xs:enumeration value="IFCROOF"/><xs:enumeration value="IFCSTAIR"/><xs:enumeration value="IFCRAMP"/><xs:enumeration value="IFCCURTAINWALL"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:classification cardinality="required"><ids:system><xs:restriction base="xs:string"><xs:pattern value=".+"/></xs:restriction></ids:system></ids:classification>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The part has its volume" ifcVersion="IFC4 IFC4X3_ADD2" identifier="MP-04" description="NetVolume or GrossVolume stands among the base quantities." instructions="Write the base quantities to the IFC file.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALL"/><xs:enumeration value="IFCSLAB"/><xs:enumeration value="IFCCOLUMN"/><xs:enumeration value="IFCBEAM"/><xs:enumeration value="IFCMEMBER"/><xs:enumeration value="IFCPLATE"/><xs:enumeration value="IFCFOOTING"/><xs:enumeration value="IFCPILE"/><xs:enumeration value="IFCSTAIRFLIGHT"/><xs:enumeration value="IFCRAMPFLIGHT"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCVOLUMEMEASURE" cardinality="required"><ids:propertySet><xs:restriction base="xs:string"><xs:pattern value="Qto_[A-Za-z]+BaseQuantities"/></xs:restriction></ids:propertySet><ids:baseName><xs:restriction base="xs:string"><xs:enumeration value="NetVolume"/><xs:enumeration value="GrossVolume"/></xs:restriction></ids:baseName></ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The covering, door or window has its area" ifcVersion="IFC4 IFC4X3_ADD2" identifier="MP-05" description="Area, NetArea or GrossArea stands among the base quantities." instructions="Write the base quantities to the IFC file.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCCOVERING"/><xs:enumeration value="IFCDOOR"/><xs:enumeration value="IFCWINDOW"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCAREAMEASURE" cardinality="required"><ids:propertySet><xs:restriction base="xs:string"><xs:pattern value="Qto_[A-Za-z]+BaseQuantities"/></xs:restriction></ids:propertySet><ids:baseName><xs:restriction base="xs:string"><xs:enumeration value="Area"/><xs:enumeration value="NetArea"/><xs:enumeration value="GrossArea"/></xs:restriction></ids:baseName></ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The part is new, existing or to be demolished" ifcVersion="IFC4 IFC4X3_ADD2" identifier="MP-06" description="Status in the common property set is NEW, EXISTING, DEMOLISH or TEMPORARY." instructions="Give Status in the common property set of the part.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALL"/><xs:enumeration value="IFCSLAB"/><xs:enumeration value="IFCCOLUMN"/><xs:enumeration value="IFCBEAM"/><xs:enumeration value="IFCMEMBER"/><xs:enumeration value="IFCPLATE"/><xs:enumeration value="IFCFOOTING"/><xs:enumeration value="IFCPILE"/><xs:enumeration value="IFCSTAIRFLIGHT"/><xs:enumeration value="IFCRAMPFLIGHT"/><xs:enumeration value="IFCCOVERING"/><xs:enumeration value="IFCDOOR"/><xs:enumeration value="IFCWINDOW"/><xs:enumeration value="IFCRAILING"/><xs:enumeration value="IFCROOF"/><xs:enumeration value="IFCSTAIR"/><xs:enumeration value="IFCRAMP"/><xs:enumeration value="IFCCURTAINWALL"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCLABEL" cardinality="required"><ids:propertySet><xs:restriction base="xs:string"><xs:pattern value="Pset_[A-Za-z]+Common"/></xs:restriction></ids:propertySet><ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName><ids:value><xs:restriction base="xs:string"><xs:enumeration value="NEW"/><xs:enumeration value="EXISTING"/><xs:enumeration value="DEMOLISH"/><xs:enumeration value="TEMPORARY"/></xs:restriction></ids:value></ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Parts written as IFC4 StandardCase or ElementedCase have the same" ifcVersion="IFC4" identifier="MP-07" description="GlobalId, material, classification, volume and status." instructions="Give the part what is missing.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity><ids:name><xs:restriction base="xs:string"><xs:enumeration value="IFCWALLSTANDARDCASE"/><xs:enumeration value="IFCWALLELEMENTEDCASE"/><xs:enumeration value="IFCSLABSTANDARDCASE"/><xs:enumeration value="IFCSLABELEMENTEDCASE"/><xs:enumeration value="IFCCOLUMNSTANDARDCASE"/><xs:enumeration value="IFCBEAMSTANDARDCASE"/><xs:enumeration value="IFCMEMBERSTANDARDCASE"/><xs:enumeration value="IFCPLATESTANDARDCASE"/></xs:restriction></ids:name></ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:classification cardinality="required"><ids:system><xs:restriction base="xs:string"><xs:pattern value=".+"/></xs:restriction></ids:system></ids:classification>
+        <ids:attribute cardinality="required"><ids:name><ids:simpleValue>GlobalId</ids:simpleValue></ids:name><ids:value><xs:restriction base="xs:string"><xs:pattern value="[0-3][0-9A-Za-z_$]{21}"/></xs:restriction></ids:value></ids:attribute>
+        <ids:property dataType="IFCVOLUMEMEASURE" cardinality="required"><ids:propertySet><xs:restriction base="xs:string"><xs:pattern value="Qto_[A-Za-z]+BaseQuantities"/></xs:restriction></ids:propertySet><ids:baseName><xs:restriction base="xs:string"><xs:enumeration value="NetVolume"/><xs:enumeration value="GrossVolume"/></xs:restriction></ids:baseName></ids:property>
+        <ids:property dataType="IFCLABEL" cardinality="required"><ids:propertySet><xs:restriction base="xs:string"><xs:pattern value="Pset_[A-Za-z]+Common"/></xs:restriction></ids:propertySet><ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName><ids:value><xs:restriction base="xs:string"><xs:enumeration value="NEW"/><xs:enumeration value="EXISTING"/><xs:enumeration value="DEMOLISH"/><xs:enumeration value="TEMPORARY"/></xs:restriction></ids:value></ids:property>
+        <ids:material cardinality="required"/>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="No part is without a class (IfcBuildingElementProxy)" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="MP-08" description="A proxy does not say what the part is, and a receiver may leave it out." instructions="Give the part its right IFC class.">
+      <ids:applicability minOccurs="0" maxOccurs="0">
+        <ids:entity><ids:name><ids:simpleValue>IFCBUILDINGELEMENTPROXY</ids:simpleValue></ids:name></ids:entity>
+      </ids:applicability>
+    </ids:specification>
+    <ids:specification name="No part is written as IfcBuildingElementPart" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="MP-09" description="A receiver may leave such parts out." instructions="Give the layers as a material layer set of the whole part instead.">
+      <ids:applicability minOccurs="0" maxOccurs="0">
+        <ids:entity><ids:name><ids:simpleValue>IFCBUILDINGELEMENTPART</ids:simpleValue></ids:name></ids:entity>
+      </ids:applicability>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

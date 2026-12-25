@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
+  <meta name="tdm-reservation" content="1">
+  <!-- The content policy (F26): no inline scripts and no eval; WebAssembly may be compiled. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; script-src 'self' file: blob: 'wasm-unsafe-eval'; worker-src 'self' file: blob:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: https: http://127.0.0.1:* http://localhost:*; font-src 'self' file: data: blob:; connect-src 'self' file: blob: data: https: http://127.0.0.1:* http://localhost:* ws: wss:; media-src 'self' file: blob: mediastream:; frame-src 'self' file: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Dataspatium – tester</title>
+  <link rel="icon" type="image/svg+xml" href="../src/ui/design/favicon.svg">
+  <!-- The tests assert Swedish messages and drive the shell themselves; pin the UI language and keep the course closed. -->
+  <script src="setup.js"></script>
+  <link rel="stylesheet" href="../src/ui/design/tokens.css">
+  <link rel="stylesheet" href="../src/ui/design/base.css">
+  <link rel="stylesheet" href="../src/ui/design/components.css">
+  <link rel="stylesheet" href="../src/ui/shell/shell.css">
+  <style>
+    body { overflow: auto; padding: 24px; }
+    ul.results { list-style: none; padding: 0; }
+    ul.results li { font-family: var(--dm-font-mono); font-size: 13px; padding: 2px 0; }
+    .ok { color: var(--dm-ok); } .fail { color: var(--dm-error); }
+  </style>
+  <script src="../src/boot.js"></script>
+</head>
+<body>
+  <h1>Dataspatium: automatiska tester</h1>
+  <p class="dm-muted">Resultat skrivs även till konsolen som <code>DATASPATIUM-LOG</code>-rader och avslutas med <code>DATASPATIUM-TESTS: pass=N fail=M</code>.</p>
+  <p id="summary" class="dm-muted">Kör …</p>
+  <ul id="results" class="results"></ul>
+  <script src="start.js"></script>
+</body>
+</html>

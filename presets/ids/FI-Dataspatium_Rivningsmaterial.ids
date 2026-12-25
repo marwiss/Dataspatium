@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- The facts of regulation 1089/2024 in Finland that a model can hold, in the app's own words (P-2008). The report itself is made in the authority's service Rapu, and the building control judges it:
+     that a model passes here does not mean that the report is approved. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Utredning om rivningsmaterial och byggavfall (Finland): uppgifter enligt förordning 1089/2024</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>Det av utredningens uppgifter som en modell kan bära: byggnadens beteckning, och material och vikt på det som rivs. Förordningen frågar efter massan för betong; tegel; mineralplattor och keramik; asfalt; bitumen och takfilt; gips; trä och träbaserade produkter; metall; glas; plast; isoleringar; elektriska och elektroniska produkter; blandat material. Asbest, jord och sten redovisas för sig. Fördelningen på slagen prövas inte här, utan av kortet Redo för loggboken. Utredningen lämnas i Rapu och bedöms av byggnadstillsynen. Namn på personer läggs inte i modellen.</ids:description>
+    <ids:date>2026-12-24</ids:date>
+    <ids:purpose>Underlag för utredningen om rivningsmaterial och byggavfall</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="Byggnaden har en beteckning" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FR-01" description="Byggnaden har sin permanenta byggnadsbeteckning eller motsvarande (5 §)." instructions="Ange beteckningen i BuildingID i Pset_BuildingCommon.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCBUILDING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCIDENTIFIER" cardinality="required" instructions="Den permanenta byggnadsbeteckningen.">
+          <ids:propertySet><ids:simpleValue>Pset_BuildingCommon</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>BuildingID</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Rivna delar har material" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FR-02" description="Delar som ska rivas (Status DEMOLISH) har ett material, så att de kan föras till ett av förordningens slag (1 §)." instructions="Ge delen ett material.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCCOVERING"/>
+              <xs:enumeration value="IFCROOF"/>
+              <xs:enumeration value="IFCSTAIRFLIGHT"/>
+              <xs:enumeration value="IFCRAILING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:material cardinality="required" instructions="Delens material."/>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Rivna delar har vikt" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FR-03" description="Delar som ska rivas har sin vikt bland basmängderna, så att massan per slag kan räknas (1 §). Dörrar, fönster och beklädnader har ingen vikt i IFC:s mallar och prövas inte." instructions="Skriv NetWeight eller GrossWeight i klassens basmängder (Qto_…BaseQuantities).">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWALL"/>
+              <xs:enumeration value="IFCWALLSTANDARDCASE"/>
+              <xs:enumeration value="IFCSLAB"/>
+              <xs:enumeration value="IFCBEAM"/>
+              <xs:enumeration value="IFCCOLUMN"/>
+              <xs:enumeration value="IFCMEMBER"/>
+              <xs:enumeration value="IFCPLATE"/>
+              <xs:enumeration value="IFCFOOTING"/>
+              <xs:enumeration value="IFCPILE"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:property dataType="IFCLABEL">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Pset_.*Common"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName><ids:simpleValue>Status</ids:simpleValue></ids:baseName>
+          <ids:value><ids:simpleValue>DEMOLISH</ids:simpleValue></ids:value>
+        </ids:property>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCMASSMEASURE" cardinality="required" instructions="Netto- eller bruttovikt.">
+          <ids:propertySet>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="Qto_.*"/>
+            </xs:restriction>
+          </ids:propertySet>
+          <ids:baseName>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="(Net|Gross)Weight"/>
+            </xs:restriction>
+          </ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Rivningsmaterialets mängd är angiven" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FR-04" description="Den materialresurs som bär mängden av ett planerat eller bortkört rivningsmaterial (IfcConstructionMaterialResource) har den i BaseQuantity." instructions="Ange massan i kilo, för jord och sten massa eller volym.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCCONSTRUCTIONMATERIALRESOURCE"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="Mängden.">
+          <ids:name><ids:simpleValue>BaseQuantity</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

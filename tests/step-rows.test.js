@@ -1,0 +1,116 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests that a change is written as changed STEP rows (P-2312), with the real Pyodide (`?python=1` or cached components): every row the change
+ * did not touch is the file's own to the byte and in its place, also when they are not in the order of their ids; what is written says the
+ * same as IfcOpenShell's own write of the same model; new rows come last with ids above all before them; a file that cannot be written by
+ * rows (one in a comment, several on a line, characters written straight into it) is written whole, and undo gives the file back to the byte. No network.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { house } = D.require('tests/house-fixture');
+  const created = /** @type {string[]} */ ([]);
+  const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
+  const textOf = (/** @type {Uint8Array} */ bytes) => new TextDecoder('latin1').decode(bytes);
+  const rowsOf = (/** @type {string} */ text) => text.slice(text.indexOf('\nDATA;')).split(/\r?\n/).filter((x) => x.startsWith('#'));
+  const idOf = (/** @type {string} */ row) => Number(row.slice(1, row.indexOf('=')));
+  /** The wheel compares each file it writes by rows with IfcOpenShell's own write of the same model, and stops the change when they differ. */
+  const PROOF = `
+import dataspatium as _d, ifcopenshell as _i
+if not hasattr(_d._IfcRows, "plain"):
+    _d._IfcRows.plain = _d._IfcRows.write
+    def _proof(self, source, path):
+        if not self.plain(source, path):
+            return False
+        whole = path + ".whole.ifc"
+        self.model.write(whole)
+        said = lambda p: {i: f.by_id(i).to_string(True) for f in [_i.open(p)] for i in f.entity_names()}
+        a, b, loose = said(path), said(whole), self.loose or b""
+        b = {i: r for i, r in b.items() if not (i < len(loose) and loose[i])}
+        head = lambda p: open(p, "rb").read().split(b"DATA;")[0].replace(b"\\r", b"")
+        if a != b or head(path) != head(whole):
+            raise AssertionError("by rows and whole differ: %s" % sorted(i for i in set(a) | set(b) if a.get(i) != b.get(i))[:10])
+        return True
+    _d._IfcRows.write = _proof
+`;
+  const bridgeOf = () => D.require('data/python-bridge').bridge;
+  const ready = async () => { if (!wantReal() && !(await D.require('engines/python/catalog').cachedRuntime())) return false; await bridgeOf().start(); await bridgeOf().ensurePackages(['ifcopenshell']); const r = await bridgeOf().run(PROOF); const bad = r.entries.filter((/** @type {any} */ e) => e.kind === 'error'); if (bad.length) throw new Error(JSON.stringify(bad)); return true; };
+  const read = async (/** @type {string} */ text, /** @type {string} */ name) => { const ds = await D.require('io/import').run(new File([text], name + '.ifc'), { format: 'model' }, null, name); created.push(ds.id); return ds.id; };
+
+  test('step rows: a change writes the rows it touched, and every other row stays to the byte (P-2312)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model');
+    const { text, ids } = house(); const told = [];
+    const [head, body] = [text.slice(0, text.indexOf('\nDATA;') + 7), rowsOf(text)]; const rest = '\nENDSEC;\nEND-ISO-10303-21;\n';
+    const mixed = head + body.map((row, i) => ({ row, at: (i * 7919) % body.length })).sort((a, b) => a.at - b.at).map((x) => x.row).join('\n') + rest;
+    for (const [name, given] of [['ordnad', text], ['oordnad', mixed], ['windows', text.replace(/\n/g, '\r\n')]]) {
+      const id = await read(given, name); const before = rowsOf(given); const known = (await D.require('data/datasets').get(id)).model.maxId; const names = new Map(before.map((r) => [idOf(r), r]));
+      const steps = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder' }] }, { tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }];
+      const seen = await ops.previewChangeset(id, steps); assert.equal(seen.report.errors, 0, name); assert.ok(seen.report.wrote.rows > 0, name + ' by rows: ' + JSON.stringify(seen.report.wrote));
+      const after = rowsOf(textOf(seen.bytes)); const kept = after.filter((r) => names.has(idOf(r))); const fresh = after.filter((r) => !names.has(idOf(r)));
+      assert.deepEqual(kept.map(idOf), before.map(idOf), name + ': every row in its place');
+      const other = kept.filter((r) => names.get(idOf(r)) !== r); assert.ok(other.length && other.length < 6, `${name}: ${other.length} rows written anew`);
+      assert.ok(other.some((r) => r.includes('R\\X2\\00E4\\X0\\cke')), 'characters as STEP writes them');
+      assert.deepEqual(after.slice(-fresh.length), fresh, name + ': the new rows last'); assert.ok(fresh.length && fresh.every((r) => idOf(r) > known), name + ': above every id before');
+      assert.deepEqual([seen.report.losses.instances, seen.report.losses.values, seen.report.entities], [0, 0, after.length], name + ': nothing lost, and counted');
+      if (name === 'windows') assert.ok(!/[^\r]\n/.test(textOf(seen.bytes)), 'the file\'s own line ends');
+      // Taken away: its rows go, and what named it is written anew without it.
+      const less = await ops.previewChangeset(id, [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }]); assert.ok(less.report.wrote.rows > 0, name);
+      const left = rowsOf(textOf(less.bytes)); assert.ok(left.length < before.length && !left.some((r) => new RegExp(`#${ids['Racke 1']}\\b`).test(r.replace(/'[^']*'/g, ''))), name + ': gone, and nothing names it');
+      ops.forgetPreview(); told.push(`${name}: ${other.length} + ${fresh.length}`);
+      if (name !== 'ordnad') continue;
+      const was = textOf((await model.original(id)).bytes);
+      await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(steps) }); assert.ok(textOf((await model.original(id)).bytes) !== was);
+      await recipes.apply(id, 'ifc_python', { code: `def step(model):\n    model.by_id(${ids['Racke 1']}).Name = "Kodat"\n    return model` });
+      const coded = rowsOf(textOf((await model.original(id)).bytes)); assert.equal(coded.filter((r) => names.get(idOf(r)) !== undefined && names.get(idOf(r)) !== r).length, other.length, 'the Python step too writes its rows alone');
+      await recipes.undo(id); await recipes.undo(id); assert.equal(textOf((await model.original(id)).bytes), was, 'undone to the byte');
+    }
+    return told.join(', ');
+  }, 600000);
+
+  test('step rows: a file that is not a row for each instance is written whole, and says why (P-2312)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const { text, ids } = house(); const old = rowsOf(text)[3]; const said = [];
+    for (const [name, given, why] of [['kommentar', text.replace('\nENDSEC;\nEND-ISO', `\n/* before:\n${old} */\nENDSEC;\nEND-ISO`), 'rows'], ['samma rad', text.replace(/;\n#/g, ';#'), 'rows'], ['tecken', text.replace("'Racke 1'", "'Räcke 1'"), 'characters']]) {
+      assert.ok(given !== text, name); const id = await read(given, name);
+      const seen = await ops.previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Prov' }] }]); assert.deepEqual(seen.report.wrote, { whole: why }, name); assert.ok(textOf(seen.bytes).includes("'Prov'"), name); said.push(name); ops.forgetPreview();
+    }
+    return said.join(', ');
+  }, 600000);
+
+
+  test('step rows: the models of a preview stay open for the next change of the same file, which then says and writes the same as if they were read, and go before anything else (P-2312)', async (assert) => {
+    if (!await ready()) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const ops = D.require('data/ifc-ops'); const recipes = D.require('data/recipes'); const model = D.require('data/model'); const { text, ids } = house(); const id = await read(text, 'öppen');
+    const plain = (/** @type {string} */ x) => x.replace(/\d{4}-\d\d-\d\dT[\d:]+/g, 'T').replace(/,\d{10}(?=[,)])/g, ',S'); const told = (/** @type {any} */ r) => { const { times: _t, kept: _k, ...rest } = r; return plain(JSON.stringify(rest)); };
+    const left = async () => { const r = await bridgeOf().engine.evalJson('__import__("json").dumps(len([m for k, m in _dataspatium._ifc_open_kept.items() if k in ("base", "work") and m is not None]))'); return Number(r); };
+    const one = [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Räcke åt söder', name: 'Räcket' }] }]; const two = [{ tool: 'set_properties', ids: [ids['Racke 1']], pset: 'SE_Prov', properties: { Uppgift: 'Ny' } }]; const gone = [{ tool: 'delete_elements', ids: [ids['Racke 1']], confirm: true }];
+    const look = async (/** @type {any[]} */ steps) => { const x = await ops.previewChangeset(id, steps, { changesetId: 'prov-oppen' }); return { report: told(x.report), text: plain(textOf(x.bytes)), kept: x.report.kept }; };
+    const fresh = []; for (const steps of [one, two, gone]) { await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); fresh.push(await look(steps)); }
+    await bridgeOf().engine.evalJson('_dataspatium._ifc_let_go()'); const used = [];
+    for (const n of [0, 1, 2, 1, 0]) { const x = await look([one, two, gone][n]); used.push(x.kept.used); assert.equal(x.text, fresh[n].text, `the file of ${n}`); assert.equal(x.report, fresh[n].report, `the report of ${n}`); }
+    assert.equal(used[0], 0); assert.ok(used.slice(1).every((n) => n > 0) && used[1] === 2, 'used: ' + used.join(' '));
+    assert.ok(await left() > 0); await bridgeOf().run('1 + 1'); assert.equal(await left(), 0, 'the person\'s code has the memory to itself');
+    // Approved after its preview: the same file, the models gone, and another file's change does not use them.
+    const seen = await look(one); await recipes.apply(id, 'ifc_changeset', { changes: JSON.stringify(one), changeset_id: 'prov-oppen' }); assert.equal(await left(), 0);
+    assert.equal(plain(textOf((await model.original(id)).bytes)), seen.text, 'approved as shown'); assert.equal((await look(two)).kept.used, 0, 'the file is another now');
+    ops.forgetPreview(); return used.join(' ');
+  }, 300000);
+
+  test('step rows: a file with the same STEP id on two rows is refused with the id, not as one the memory was too small for (P-2312)', async (assert) => {
+    const sizes = D.require('data/model-size'); const { t } = D.require('ui/i18n'); const words = t('model.err.twice', { id: '#12' });
+    assert.equal(sizes.told(new Error('ValueError: The STEP id #12 stands on more than one row of the file')).message, words);
+    const { text, ids } = house(); const rowOf = (/** @type {number} */ id) => text.slice(text.indexOf(`\n#${id}=`)).split('\n')[1]; let said = '';
+    const doubled = (/** @type {number} */ id) => text.replace('\nENDSEC;\nEND-ISO', `\n${rowOf(id)}\nENDSEC;\nEND-ISO`);
+    try { await read(doubled(ids['Racke 1']), 'dubbel del'); } catch (err) { said = String((err && err.message) || err); }
+    assert.equal(said, t('model.err.twice.read', { id: '#' + ids['Racke 1'] }), 'an element: the file is not read in');
+    if (!await ready()) return 'the reading alone: Python components not cached (open the page with ?python=1)';
+    const point = idOf(rowsOf(text).find((r) => /=\s*IFCCARTESIANPOINT\(/.test(r))); const id = await read(doubled(point), 'dubbel punkt'); said = '';
+    try { await D.require('data/ifc-ops').previewChangeset(id, [{ tool: 'set_attributes', items: [{ id: ids['Racke 1'], description: 'Ny' }] }]); } catch (err) { said = String((err && err.message) || err); }
+    assert.equal(said, t('model.err.twice', { id: '#' + point }));
+    return said;
+  }, 180000);
+  test('step rows: cleanup', async () => { for (const id of created) await D.require('data/datasets').remove(id).catch(() => {}); if (D.require('data/python-bridge').bridge.engine) await bridgeOf().run('import dataspatium as _d\nif hasattr(_d._IfcRows, "plain"):\n    _d._IfcRows.write = _d._IfcRows.plain\n    del _d._IfcRows.plain').catch(() => {}); return 'ok'; });
+})();

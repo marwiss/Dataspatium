@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- A choice of the facts of a use and maintenance measure after the information model that Ramboll made for the Ministry of the Environment in Finland (31.3.2023), in the app's own words (P-2008).
+     It is a help and no official requirement. Nothing of the report is copied here. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Loggbok (Finland): bruk och underhåll</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>Uppgifter om åtgärder i bruks- och underhållsanvisningen efter den modell som Ramboll tog fram för Finlands miljöministerium 2023: slag, beskrivning, intervall, utförare och protokoll. Vilken del eller vilket rum åtgärden gäller, kravet på kompetens och vem som utförde just den åtgärden är kopplingar som IDS inte kan pröva; kompetensen och utföraren prövas av kortet Redo för loggboken. Namn på personer behövs inte. Appens eget urval, inte ett officiellt kravsett.</ids:description>
+    <ids:date>2026-12-24</ids:date>
+    <ids:purpose>Bruks- och underhållsanvisning</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="Byggnaden har en beteckning" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-01" description="Byggnaden har sin permanenta byggnadsbeteckning eller motsvarande." instructions="Ange beteckningen i BuildingID i Pset_BuildingCommon.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCBUILDING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCIDENTIFIER" cardinality="required" instructions="Den permanenta byggnadsbeteckningen.">
+          <ids:propertySet><ids:simpleValue>Pset_BuildingCommon</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>BuildingID</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Åtgärden har ett slag" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-02" description="Åtgärden säger vad den är: tillsyn, service, lagstadgad kontroll, avläsning, reparation eller byte. Appens slag är till exempel MAINTENANCE, INSPECTION, OPERATION och RENOVATION; IFC4 skriver kontroll som USERDEFINED med ObjectType INSPECTION." instructions="Välj ett slag för händelsen.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCTASK"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:entity instructions="Slaget i PredefinedType, eller i ObjectType för ett eget.">
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCTASK"/>
+            </xs:restriction>
+          </ids:name>
+          <ids:predefinedType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="ATTENDANCE"/>
+              <xs:enumeration value="CONSTRUCTION"/>
+              <xs:enumeration value="DEMOLITION"/>
+              <xs:enumeration value="DISMANTLE"/>
+              <xs:enumeration value="DISPOSAL"/>
+              <xs:enumeration value="INSTALLATION"/>
+              <xs:enumeration value="LOGISTIC"/>
+              <xs:enumeration value="MAINTENANCE"/>
+              <xs:enumeration value="MOVE"/>
+              <xs:enumeration value="OPERATION"/>
+              <xs:enumeration value="REMOVAL"/>
+              <xs:enumeration value="RENOVATION"/>
+              <xs:enumeration value="ADJUSTMENT"/>
+              <xs:enumeration value="CALIBRATION"/>
+              <xs:enumeration value="EMERGENCY"/>
+              <xs:enumeration value="INSPECTION"/>
+              <xs:enumeration value="SAFETY"/>
+              <xs:enumeration value="SHUTDOWN"/>
+              <xs:enumeration value="STARTUP"/>
+              <xs:enumeration value="TESTING"/>
+              <xs:enumeration value="TROUBLESHOOTING"/>
+              <xs:enumeration value="CALCULATION"/>
+              <xs:enumeration value="CHANGEOFUSE"/>
+              <xs:enumeration value="DAMAGE"/>
+              <xs:enumeration value="LOGBOOKENTRY"/>
+            </xs:restriction>
+          </ids:predefinedType>
+        </ids:entity>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Åtgärden är beskriven" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-03" description="Åtgärden säger vad som ska göras eller har gjorts." instructions="Skriv en beskrivning (Description).">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCTASK"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="Vad åtgärden består i.">
+          <ids:name><ids:simpleValue>Description</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Återkommande åtgärder har ett intervall" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-04" description="Minst en åtgärd återkommer, och intervallet är angivet (IfcTaskTimeRecurring)." instructions="Ange hur ofta åtgärden ska göras.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCTASKTIMERECURRING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="Intervallet (IfcRecurrencePattern).">
+          <ids:name><ids:simpleValue>Recurrence</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Minst en utförare är angiven" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-05" description="Modellen har minst en organisation som utför åtgärder (IfcActor). Ange organisationen, inte en person." instructions="Ange utföraren på händelsen.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCACTOR"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="Organisationen.">
+          <ids:name><ids:simpleValue>TheActor</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Protokoll har en dag" ifcVersion="IFC4 IFC4X3_ADD2" identifier="FL-06" description="Handlingar säger när de gjordes." instructions="Ange dagen (CreationTime) på handlingen.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOCUMENTINFORMATION"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="Dagen då handlingen gjordes.">
+          <ids:name><ids:simpleValue>CreationTime</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

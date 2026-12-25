@@ -1,0 +1,66 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "gavle-detaljplaner",
+  "name": "Gävle: gällande detaljplaner",
+  "publisher": "Gävle kommun",
+  "description": "Ytorna för cirka 1 600 gällande planer i Gävle (detaljplaner, ändringar, stadsplaner, byggnadsplaner, avstyckningsplaner och områdesbestämmelser) med aktbeteckning, namn, ändamål, datum och länk till kommunens planarkiv. Planernas bestämmelser ingår inte. Ingen nyckel.",
+  "docs": "https://catalog.gavle.se/",
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://catalog.gavle.se/store/1/resource",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": true,
+    "web": true
+  },
+  "rateLimit": {
+    "requests": 1,
+    "perSeconds": 1
+  },
+  "endpoints": [
+    {
+      "id": "gallande",
+      "name": "Gällande detaljplaner",
+      "description": "Planernas ytor med aktbeteckning, namn, ändamål och datum; hela kommunen hämtas i ett svar, en shapefil i en ZIP-fil.",
+      "method": "GET",
+      "path": "/108",
+      "params": [],
+      "response": {
+        "format": "shapefile",
+        "options": {
+          "crs": "EPSG:3010"
+        }
+      },
+      "dataset": {
+        "name": "Gävle gällande detaljplaner",
+        "keys": [
+          "LMVAKT"
+        ]
+      }
+    }
+  ],
+  "notes": "Kommunen har samma planer som GeoJSON med hörnen avrundade till cirka 10 m; shapefilen har de noggranna ytorna i SWEREF 99 16 30. CORS från file:// och webben verifierat 2026-12-23.",
+  "i18n": {
+    "en": {
+      "name": "Gävle: detailed plans in force",
+      "publisher": "Gävle municipality",
+      "description": "The areas of about 1,600 plans in force in Gävle (detailed plans, amendments, older town, building and subdivision plans and area regulations) with their file number, name, purpose, date and a link to the municipality's plan archive. The plans' provisions are not included. No key.",
+      "endpoints": {
+        "gallande": {
+          "name": "Detailed plans in force",
+          "description": "The plans' areas with file number, name, purpose and date; the whole municipality is fetched in one answer, a shapefile in a ZIP file."
+        }
+      },
+      "dataset": {
+        "gallande": "Gävle detailed plans in force"
+      },
+      "notes": "The municipality has the same plans as GeoJSON with the corners rounded to about 10 m; the shapefile has the exact areas in SWEREF 99 16 30. CORS from file:// and the web verified on 2026-12-23."
+    }
+  }
+}

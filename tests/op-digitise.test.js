@@ -1,0 +1,232 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * An older comprehensive plan digitised by its map's colours (P-1127, P-1129), with the made-up map of tests/fixtures/colour-map: what the
+ * kernel finds (data/colour-areas), the way from a colour pointed out to an area of the plan (data/op-digitise), and a person's way through
+ * the steps in the plan's inspector (tests/person).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { journey, waitFor } = D.require('tests/person');
+  const map = D.require('tests/fixtures/colour-map');
+  const colours = D.require('data/colour-areas'); const op = D.require('data/op-digitise');
+  const { t } = D.require('ui/i18n');
+  const { WIDTH, HEIGHT, COLOURS, BOXES, LEGEND } = map;
+  const legend = (more = {}) => Object.keys(COLOURS).map((id) => Object.assign({ id, colour: COLOURS[id], at: LEGEND[id] }, id === 'water' ? { skip: true } : {}, more));
+  const boxOf = (ring) => [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))];
+  const size = ([w, n, e, s]) => (e - w) * (s - n);
+  const isBox = (assert, ring, want, slack, what) => assert.ok(boxOf(ring).every((v, i) => Math.abs(v - want[i]) <= slack), `${what}: ${boxOf(ring).join(' ')} for ${want.join(' ')}`);
+
+  test('op digitise G673: Esc lets go of the pointing also with the focus on the button that began it, and not while a field is written in', async (assert) => {
+    await D.ensure(['recipes', 'plan', 'bearbeta']); const el = document.createElement('div'); document.body.append(el); const field = document.createElement('input'); document.body.append(field); let hinted = 0;
+    const hd = { alive: () => true, el, setInteractive() {}, nextZ: () => 1, proj: 'EPSG:3857', map: { on: () => 1, addLayer() {}, removeLayer() {}, getSize: () => [10, 10] }, view: { fit() {} }, ol: { Observable: { unByKey() {} } } };
+    const kept = /** @type {any} */ (globalThis).ol; /** @type {any} */ (globalThis).ol = undefined; const tool = D.require('ui/bearbeta/plan-op-digitise').create({ ui: { toast: { show() {} } }, shell: { log() {} }, store: { get: () => ({ datasets: [] }) } }, { ds: () => ({ id: 'x' }), rows: () => [], info: () => ({}), map: () => hd, before() {}, hinted: () => { hinted++; }, ready() {}, changed() {} });
+    try {
+      const esc = (at) => { const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); at.dispatchEvent(ev); return ev.defaultPrevented; };
+      tool.pointAt('colour'); assert.equal(tool.state.pointing, 'colour'); assert.equal(esc(field), false); assert.equal(tool.state.pointing, 'colour', 'the field keeps its own Esc'); assert.equal(esc(document.body), true); assert.equal(tool.state.pointing, ''); assert.equal(esc(document.body), false, 'and nothing more to let go of'); assert.ok(hinted >= 2);
+    } finally { tool.destroy(); el.remove(); field.remove(); /** @type {any} */ (globalThis).ol = kept; }
+    return 'ok';
+  });
+
+  test('colour areas: a map divided by its legend\'s colours, with what is drawn over them filled, the lake a hole, and neither the railway nor the legend an area', async (assert) => {
+    const got = colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend() });
+    assert.deepEqual([got.cut, got.areas.map((a) => a.row).sort()], [0, ['forest', 'housing', 'housing', 'work']]);
+    const of = (row) => got.areas.filter((a) => a.row === row); const [forest] = of('forest'); const [housing, island] = of('housing'); const [work] = of('work');
+    isBox(assert, forest.rings[0], BOXES.forest, 2, 'the forest'); isBox(assert, forest.rings[1], BOXES.lake, 2, 'the lake'); isBox(assert, housing.rings[0], BOXES.housing, 2, 'the housing'); isBox(assert, island.rings[0], BOXES.island, 2, 'the island');
+    assert.deepEqual([forest.rings.length, housing.rings.length, work.rings.length], [2, 1, 2]);
+    assert.ok(Math.abs(forest.area / (size(BOXES.forest) - size(BOXES.lake)) - 1) < 0.02, 'the forest\'s size: ' + forest.area);
+    assert.ok(forest.clear > 0.85 && forest.clear < 1 && island.clear > 0.8, 'how much of it is seen: ' + forest.clear);
+    // Neighbours have the same points on the line between them.
+    const line = (rings) => rings.flat().filter((p) => Math.abs(p[0] - 440) <= 2 && p[1] > 45 && p[1] < 295).map((p) => p.join()).sort(); assert.deepEqual(line(forest.rings), line(housing.rings));
+    const lake = colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend().map((r) => Object.assign(r, { skip: false })) }).areas.filter((a) => a.row === 'water'); assert.equal(lake.length, 1, 'a colour that is an area after all');
+    // A legend whose last colour was not pointed out: its box is no area, as it lies between the others.
+    const three = colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend().map((r) => (r.id === 'housing' ? Object.assign(r, { at: undefined }) : r)) }).areas; assert.equal(three.filter((a) => a.row === 'housing').length, 2);
+    // P-1280: the map's own part marked out, what lies outside is no area and what crosses it is cut there.
+    const inside = colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend(), frame: [40, 40, 600, 640] }).areas; isBox(assert, inside.find((a) => a.row === 'housing' && a.area > 20000).rings[0], [440, 40, 600, 300], 2, 'cut at the frame');
+    // A row of the legend next to those pointed out, and a logo whose drawing hardly has the colour, are none either.
+    const px = map.pixels(); const paint = ([w, n, e, s], c) => { for (let y = n; y < s; y++) for (let x = w; x < e; x++) px.set(c, (y * WIDTH + x) * 4); }; paint([60, 554, 100, 578], COLOURS.work);
+    assert.deepEqual(colours.kernel().areas({ rgba: px, width: WIDTH, height: HEIGHT, legend: legend() }).areas.map((a) => a.row).sort(), ['forest', 'housing', 'housing', 'work'], 'the row under the legend');
+    await assert.throws(() => colours.kernel().areas({ rgba: new Uint8ClampedArray(4), width: 1, height: 1, legend: legend() }));
+    return 'ok';
+  });
+
+  test('colour areas P-1417: beside a colour that nobody pointed out an area ends where its own colour does, and a railway through it is no area', (assert) => {
+    const some = (...ids) => colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend().filter((r) => ids.includes(r.id)) }).areas;
+    const alone = some('housing'); assert.equal(alone.length, 2, alone.map((a) => boxOf(a.rings[0]).join(' ')).join('; ')); const [big, small] = alone.slice().sort((a, b) => b.area - a.area);
+    isBox(assert, big.rings[0], BOXES.housing, 2, 'the housing'); isBox(assert, small.rings[0], BOXES.island, 2, 'the island'); assert.ok(Math.abs(big.area / size(BOXES.housing) - 1) < 0.02, 'its size: ' + big.area);
+    const [forest, ...more] = some('forest'); assert.equal(more.length, 0); isBox(assert, forest.rings[0], BOXES.forest, 2, 'the forest'); isBox(assert, forest.rings[1], BOXES.lake, 2, 'the lake');
+    return 'ok';
+  });
+
+  test('colour areas P-1442: yellowed paper inside a white edge is paper, unless the legend has its colour', (assert) => {
+    const px = map.pixels(); const YELLOW = [235, 218, 182]; const cut = [600, 90, 612, 290];
+    for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { const q = (y * WIDTH + x) * 4; const strip = x >= cut[0] && x < cut[2] && y >= cut[1] && y < cut[3]; if (strip || (colours.apart([px[q], px[q + 1], px[q + 2]], [250, 250, 246]) < 5 && x >= 20 && y >= 20 && x < WIDTH - 20 && y < HEIGHT - 20)) px.set(YELLOW, q); }
+    const find = (more = []) => colours.kernel().areas({ rgba: px, width: WIDTH, height: HEIGHT, legend: legend().concat(more) }).areas;
+    const got = find(); assert.deepEqual(got.map((a) => a.row).sort(), ['forest', 'housing', 'housing', 'work'], 'the areas as on white paper'); const [big] = got.filter((a) => a.row === 'housing').sort((a, b) => b.area - a.area);
+    isBox(assert, big.rings[0], BOXES.housing, 2, 'the housing'); assert.ok(big.rings.length === 2, 'the strip of paper is no housing: ' + big.rings.length); isBox(assert, big.rings[1], cut, 2, 'the strip');
+    assert.ok(find([{ id: 'park', colour: YELLOW }]).some((a) => a.row === 'park' && a.area > 20000), 'a colour of the legend is an area');
+    return 'ok';
+  });
+
+  test('colour areas P-1279: slanted lines of the legend are found over a colour and on bare paper, as areas of their own', (assert) => {
+    const { HATCH, HATCHED } = map; const px = map.pixels(true); const square = (at, n = 73) => { const out = new Uint8ClampedArray(n * n * 4); const half = (n - 1) / 2; for (let y = 0; y < n; y++) out.set(px.subarray(((at[1] - half + y) * WIDTH + at[0] - half) * 4, ((at[1] - half + y) * WIDTH + at[0] + half + 1) * 4), y * n * 4); return out; };
+    for (const [x, y] of [[0, 0], [5, 2], [-10, 5]]) { const f = colours.hatchOf(square([HATCH.at[0] + x, HATCH.at[1] + y]), 73); assert.ok(f && Math.abs(f.angle - 135) <= 4 && Math.abs(f.gap - HATCH.gap) < 0.8 && colours.apart(f.line, HATCH.colour) < 12, JSON.stringify(f)); }
+    assert.equal(colours.hatchOf(square(LEGEND.forest), 73), null, 'a pure colour'); assert.equal(colours.hatchOf(square([560, 209]), 73), null, 'letters');
+    const f = colours.hatchOf(square(HATCH.at), 73); const got = colours.kernel().areas({ rgba: px, width: WIDTH, height: HEIGHT, legend: legend().concat([{ id: 'reserve', colour: f.line, at: HATCH.at, hatch: f }]) });
+    assert.deepEqual(got.areas.map((a) => a.row).sort(), ['forest', 'housing', 'housing', 'reserve', 'reserve', 'work'], 'the legend\'s box is none');
+    const mine = got.areas.filter((a) => a.row === 'reserve').sort((a, b) => a.rings[0][0][0] - b.rings[0][0][0]); isBox(assert, mine[0].rings[0], HATCHED.over, 3, 'over the work places'); isBox(assert, mine[1].rings[0], HATCHED.bare, 3, 'on bare paper'); assert.ok(mine.every((a) => a.rings.length === 1 && a.rings[0].length <= 6), 'few corners');
+    const work2 = got.areas.find((a) => a.row === 'work'); isBox(assert, work2.rings[0], BOXES.work, 2, 'the colour under the lines'); assert.equal(work2.rings.length, 2);
+    return 'ok';
+  });
+
+  test('colour areas P-1396: a box hatched both ways is told from one with the same lines one way, and each finds its own areas', (assert) => {
+    const { HATCH, HATCHED } = map; const px = map.pixels(true); const BOTH = [600, 532]; const paper = [250, 250, 246];
+    const cross = ([w, n, e, s], way) => { for (let y = n; y < s; y++) for (let x = w; x < e; x++) if (((((x + way * y) / Math.SQRT2) % HATCH.gap) + HATCH.gap) % HATCH.gap < 1.6) px.set(HATCH.colour, (y * WIDTH + x) * 4); };
+    for (let y = -14; y < 14; y++) for (let x = -21; x < 21; x++) px.set(Math.abs(x + 0.5) > 20 || Math.abs(y + 0.5) > 13 ? [40, 40, 40] : paper, ((BOTH[1] + y) * WIDTH + BOTH[0] + x) * 4);
+    const box = [BOTH[0] - 20, BOTH[1] - 13, BOTH[0] + 20, BOTH[1] + 13]; cross(box, 1); cross(box, -1); cross(HATCHED.bare, -1);
+    const square = (at, n = 73) => { const out = new Uint8ClampedArray(n * n * 4); const half = (n - 1) / 2; for (let y = 0; y < n; y++) out.set(px.subarray(((at[1] - half + y) * WIDTH + at[0] - half) * 4, ((at[1] - half + y) * WIDTH + at[0] + half + 1) * 4), y * n * 4); return out; };
+    const one = colours.hatchOf(square(HATCH.at), 73); const both = colours.hatchOf(square(BOTH), 73); assert.ok(one && !one.across, 'one way: ' + JSON.stringify(one));
+    const ways = both && both.across ? [both.angle, both.across.angle].sort((a, b) => a - b) : []; assert.ok(ways.length === 2 && Math.abs(ways[0] - 45) <= 4 && Math.abs(ways[1] - 135) <= 4 && Math.abs(both.across.gap - HATCH.gap) < 0.8, 'both ways: ' + JSON.stringify(both));
+    const turned = Object.assign({}, both, both.across, { across: { angle: both.angle, gap: both.gap } }); const rows = [{ id: 'one', colour: one.line, hatch: one }, { id: 'both', colour: both.line, hatch: both }]; assert.deepEqual([op.twin(rows, one.line, undefined, one).id, op.twin(rows, both.line, undefined, turned).id], ['one', 'both']);
+    const got = colours.kernel().areas({ rgba: px, width: WIDTH, height: HEIGHT, legend: legend().concat([{ id: 'one', colour: one.line, at: HATCH.at, hatch: one }, { id: 'both', colour: both.line, at: BOTH, hatch: both }]) }).areas; const text = JSON.stringify(got.map((a) => [a.row, a.rings[0].length, boxOf(a.rings[0])]));
+    assert.deepEqual(got.map((a) => a.row).sort(), ['both', 'forest', 'housing', 'housing', 'one', 'work'], text); isBox(assert, got.find((a) => a.row === 'one').rings[0], HATCHED.over, 3, 'one way'); isBox(assert, got.find((a) => a.row === 'both').rings[0], HATCHED.bare, 4, 'both ways');
+    return 'ok';
+  });
+
+  test('colour areas: the colour of a place is the one most of it has, and a pattern says that it is none', (assert) => {
+    const square = (at) => { const px = map.pixels(); const out = new Uint8ClampedArray(15 * 15 * 4); for (let y = 0; y < 15; y++) out.set(px.subarray(((at[1] - 7 + y) * WIDTH + at[0] - 7) * 4, ((at[1] - 7 + y) * WIDTH + at[0] + 8) * 4), y * 60); return colours.colourOf(out, 225); };
+    const got = square(LEGEND.forest); assert.ok(got.share === 1 && got.colour.every((v, i) => Math.abs(v - COLOURS.forest[i]) <= 1), JSON.stringify(got));
+    const stripes = new Uint8ClampedArray(900).fill(255); for (let p = 0; p < 225; p++) if (p % 2) stripes.set([60, 160, 60], p * 4);
+    assert.ok(colours.colourOf(stripes, 225).share < op.SURE);
+    assert.equal(op.twin(legend(), [178, 225, 171]).id, 'forest'); assert.equal(op.twin(legend(), COLOURS.forest, 'forest'), null);
+    return 'ok';
+  });
+
+  test('op digitise P-1279: a hatched box pointed out is kept as one in the legend, and told from another', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const datasets = D.require('data/datasets'); const work = D.require('data/plan-work'); const made = [];
+    try {
+      await D.ensure(['recipes']); const ds = await map.raster('Karta med snedstreck', true); made.push(ds.id); const plan = await D.require('data/plan-new').create({ name: 'ÖP 1985', kommunkod: '1880', boundary: false }); made.push(plan.id);
+      const [m] = op.maps((await datasets.list('all')).filter((d) => d.id === ds.id), work.normalize(null)); const place = op.placeOf(m); const at = place.toGround(map.HATCH.at.map((v) => v + 0.5)); const got = await op.pick(m, at);
+      assert.ok(got.sure && got.hatch && Math.abs(got.hatch.angle - 135) <= 4, JSON.stringify(got)); const plain = await op.pick(m, place.toGround(LEGEND.forest)); assert.ok(plain.sure && !plain.hatch, JSON.stringify(plain));
+      const row = { id: 'h', colour: got.colour, hatch: got.hatch, at, heading: 'Reservat', skip: false, tema: 'Användning', typ: 'Bostad' }; await op.keepLegend(plan.id, m, [row]); const entry = op.entryOf(await work.read(plan.id), m);
+      assert.deepEqual(entry.legend[0].hatch, got.hatch); assert.equal(op.twin(entry.legend, got.colour, undefined, got.hatch).id, 'h'); assert.equal(op.twin(entry.legend, got.colour), null, 'the same colour without lines is another'); assert.equal(op.twin(entry.legend, got.colour, undefined, Object.assign({}, got.hatch, { angle: 45 })), null);
+      const found = await op.find(plan.id, m); assert.equal(found.areas.length, 2, JSON.stringify(found.areas.map((a) => a.row)));
+    } finally { for (const id of made.reverse()) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  });
+
+  test('op digitise: a map\'s pixels lie where the map has them, and nothing is in the plan before it is approved, as one step to undo', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const datasets = D.require('data/datasets'); const edit = D.require('data/plan-edit'); const work = D.require('data/plan-work'); const made = [];
+    try {
+      await D.ensure(['recipes']);
+      const ds = await map.raster('Karta från 1992'); made.push(ds.id); const plan = await D.require('data/plan-new').create({ name: 'ÖP 1992', kommunkod: '1880', boundary: false }); made.push(plan.id);
+      const list = await datasets.list('all'); const [m] = op.maps(list.filter((d) => made.includes(d.id)), work.normalize(null)); assert.deepEqual([m.id, m.width, m.own], [ds.id, WIDTH, false]);
+      const place = op.placeOf(m); const back = place.toPixel(place.toGround([300, 200])); assert.ok(Math.hypot(back[0] - 300, back[1] - 200) < 0.01, back.join());
+      assert.ok(Math.abs(place.pixel - 8 * Math.cos(59.28 * Math.PI / 180)) < 0.02, 'metres to a pixel: ' + place.pixel);
+      const got = await op.pick(m, place.toGround(LEGEND.work)); assert.ok(got.sure && got.colour.every((v, i) => Math.abs(v - COLOURS.work[i]) <= 1), JSON.stringify(got));
+      let outside = ''; try { await op.pick(m, [10, 50]); } catch (err) { outside = err.message; } assert.equal(outside, t('opdigi.err.outside'));
+      const says = { forest: ['Skogsbygd', 'markochvattenanvandning', 'Skogsbruk'], housing: ['Bostäder,  befintliga', 'markochvattenanvandning', 'Bostadsbebyggelse'], work: ['Arbetsområde', 'markochvattenanvandning', 'Verksamheter'] };
+      const rows = legend().map((r) => Object.assign({}, r, { at: place.toGround(r.at) }, says[r.id] ? { heading: says[r.id][0], tema: says[r.id][1], typ: says[r.id][2] } : { heading: 'Vatten' }));
+      await op.keepLegend(plan.id, m, rows.map((r) => (r.id === 'work' ? Object.assign({}, r, { typ: '' }) : r))); let untyped = ''; try { await op.find(plan.id, m); } catch (err) { untyped = err.message; } assert.equal(untyped, t('opdigi.err.untyped'));
+      await op.keepLegend(plan.id, m, rows); await op.keepUncertainty(plan.id, m, 35); await op.keepFrame(plan.id, m, [[0, 500], [WIDTH, 0]].map(place.toGround)); const entry = await op.find(plan.id, m); assert.ok(entry.frame && entry.uncertainty === 35 && entry.small === null, 'kept when the areas are found, and nothing is lost of a map as large as its file');
+      // A map whose original is not there is searched in a smaller picture, and that is told (P-1802).
+      const large = Object.assign({}, m, { width: 2048, height: 1400, side: 9000 }); const scans = (small) => ({ scans: [{ raster: m.id, width: 1600, height: 1200, small }] });
+      assert.deepEqual([op.reducedOf(null, large), op.reducedOf(null, Object.assign({}, large, { side: 2100 })), op.reducedOf(null, m), op.reducedOf(scans(true), m), op.reducedOf(scans(false), large)], [{ n: 2048 }, null, null, { n: 1600, sheet: true }, null]); assert.deepEqual(entry.areas.map((a) => a.row).sort(), ['forest', 'housing', 'housing', 'work']);
+      const count = async () => (await datasets.allRows(plan.id)).length; assert.equal(await count(), 0, 'nothing yet');
+      const forest = entry.areas.find((a) => a.row === 'forest'); const houses = entry.areas.filter((a) => a.row === 'housing');
+      assert.ok(Math.abs(op.groundArea(entry, forest) / (96000 * place.pixel ** 2) - 1) < 0.03);
+      const ids = await op.approve(plan.id, entry.key, houses.map((a) => a.id)); assert.equal(ids.length, 2);
+      const cols = (await datasets.columns(plan.id)).map((c) => c.name); const now = (await datasets.allRows(plan.id)).map((r) => /** @type {any} */ (Object.fromEntries(cols.map((c, i) => [c, r[i]]))));
+      assert.deepEqual(now.map((r) => [r.tema, r.innehallstyp, r.precisering, JSON.parse(r.egenskaper).ursprungligRubrik, JSON.parse(r.egenskaper).lagesosakerhet]), Array(2).fill(['markochvattenanvandning', 'Bostadsbebyggelse', 'Bostäder, befintliga', 'Bostäder, befintliga', 35]));
+      const corner = JSON.parse(now[0].geometri).coordinates[0].map((c) => place.toPixel(c)); isBox(assert, corner, BOXES.housing, 2, 'where the map has it');
+      const notes = async () => op.entryOf(await work.read(plan.id), m); const states = async () => { const have = new Set((await datasets.allRows(plan.id)).map((r) => String(r[cols.indexOf('objektid')]))); return (await notes()).areas.map((a) => a.row + op.stateOf(a, have)).sort(); };
+      assert.deepEqual(await states(), ['forest', 'housingok', 'housingok', 'work']);
+      await op.leave(plan.id, entry.key, [forest.id], true); assert.deepEqual(await states(), ['forestout', 'housingok', 'housingok', 'work']);
+      await edit.undo(plan.id); assert.deepEqual([await count(), await states()], [0, ['forestout', 'housing', 'housing', 'work']], 'one step');
+      const stop = new AbortController(); const going = op.find(plan.id, m, { signal: stop.signal }); stop.abort(); let ended = ''; try { await going; } catch (err) { ended = err.name; } assert.equal(ended, 'AbortError');
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
+  const made = {}; const { part, end } = journey('an older comprehensive plan digitised by its colours', test);
+  const at = (px) => op.placeOf({ width: WIDTH, height: HEIGHT, bounds: map.BOUNDS }).toGround(px);
+  /** The person opens a step when it is not open. */
+  const step = async (p, id) => { const head = () => p.see(`[data-opdigi-step="${id}"] .dm-list-item`); await waitFor(head, 15000, 'the step ' + id); if (head().getAttribute('aria-expanded') !== 'true') await p.press(head, 'the step ' + id); };
+  const look = async (p) => { const { handle } = await p.map(); const [[n, w], [s, e]] = map.BOUNDS; handle.view.fit(handle.ol.proj.transformExtent([w, s, e, n], 'EPSG:4326', handle.proj), { size: handle.map.getSize() }); };
+
+  part('the map chosen, and the legend\'s colours pointed out with what they mean', async (assert, p, all) => {
+    const ds = await map.raster('Karta från 1992'); const plan = await D.require('data/plan-new').create({ name: 'ÖP 1992', kommunkod: '1880', boundary: false }); all.made.push(ds.id, plan.id); made.plan = plan.id;
+    await D.require('data/plan-edit').setFacts(plan.id, { digitaltUrsprung: false });
+    await p.shell.reloadDatasets(); await p.open(plan.id); await p.map();
+    await waitFor(() => p.see('[data-opdigi-step="papers"]'), 15000, 'the steps'); await step(p, 'papers');
+    assert.equal(p.see('[data-opdigi-lacking]').getAttribute('data-opdigi-lacking'), 'original', 'what is left to say of the plan');
+    await step(p, 'legend'); assert.equal(p.see('[data-opdigi-note="nomap"]').textContent, t('opdigi.nomap'));
+    await step(p, 'sheet'); await p.choose('[data-opdigi="map"]', /1992/, 'the map'); await step(p, 'legend');
+    await p.press('[data-opdigi-point]'); await waitFor(() => p.see('[data-planfind-hint]'), 15000, 'what to do'); await look(p);
+    for (const [key, heading, what, typ] of [['water', 'Vatten', 'skip', ''], ['forest', 'Skogsbygd', 'markochvattenanvandning', 0], ['housing', 'Bostäder', 'markochvattenanvandning', /bostad/i], ['work', 'Arbetsområde', 'markochvattenanvandning', /verksamh/i]]) {
+      await p.clickMap(at(LEGEND[key])); await p.write('[data-opdigi="heading"]', heading, 'the heading for ' + key);
+      if (key === 'water') { await p.press(p.named(t('common.save'), '.dm-dialog-actions'), 'Spara'); assert.equal(p.see('[data-opdigi="what"]').getAttribute('error'), t('opdigi.err.what'), 'a colour has to mean something'); }
+      await p.choose('[data-opdigi="what"]', what);
+      if (what !== 'skip') { const f = await waitFor(() => { const x = p.see('[data-opdigi="type"]'); return x && !x.hidden && (x.options || []).length > 3 ? x : null; }, 15000, 'the types'); await p.choose('[data-opdigi="type"]', typ || f.options.find((x) => x.value).value); }
+      await p.press(p.named(t('common.save'), '.dm-dialog-actions'), 'Spara'); await waitFor(() => p.all('[data-opdigi-row]').some((x) => x.textContent.includes(heading)), 15000, heading + ' in the legend');
+    }
+    assert.equal(p.all('[data-opdigi-row]').length, 4);
+    // The words of the heading give a proposal, which the person takes.
+    await p.press(() => p.all('[data-opdigi-row]').find((x) => x.textContent.includes('Bostäder')).querySelector('[data-opdigi-edit]'), 'the housing again'); await p.until('[data-opdigi-hint="Bostadsbebyggelse"]', 'the proposal'); await p.write('[data-opdigi="heading"]', 'Skogsbygd'); await p.press('[data-opdigi-hint="Skogsbruk"]');
+    await waitFor(() => p.see('[data-opdigi="type"]').value === 'Skogsbruk', 10000, 'the proposal taken'); await p.press(p.named(t('common.cancel'), '.dm-dialog-actions'), 'Avbryt');
+    // The same colour again opens the row that has it.
+    await p.clickMap(at([LEGEND.work[0] + 6, LEGEND.work[1]])); await waitFor(() => p.see('[data-opdigi="heading"]') && p.see('[data-opdigi="heading"]').value === 'Arbetsområde', 10000, 'the row that is there'); await p.press(p.named(t('common.cancel'), '.dm-dialog-actions'), 'Avbryt');
+    // The map's own part marked out by two corners, so that nothing of the legend is searched.
+    await p.press('[data-opdigi-frame]'); await waitFor(() => p.see('[data-planfind-hint]').textContent === t('opdigi.framing'), 10000, 'the first corner asked for'); await p.clickMap(at([20, 480])); await waitFor(() => p.see('[data-planfind-hint]').textContent === t('opdigi.framing.second'), 10000, 'the second corner asked for'); await p.clickMap(at([880, 20]));
+    await waitFor(() => p.see('[data-opdigi-frameoff]'), 15000, 'the map marked out');
+  });
+
+  part('the areas gone through one at a time, and the two results told apart', async (assert, p) => {
+    const work = D.require('data/plan-work'); const raster = op.entries(await work.read(made.plan))[0].raster; await work.write(made.plan, { scans: [{ dataset: 'bladet', kind: 'image', file: 'blad.jpg', raster, width: 1600, height: 1200, pairs: [], small: true }] });
+    // G675: what is no number is told in its field, and neither kept nor searched by.
+    await step(p, 'find'); const field = (/** @type {string} */ k) => p.see(`[data-opdigi="${k}"]`); await p.write('[data-opdigi="sure"]', 'abc'); assert.equal(field('sure').error, t('opdigi.err.number')); assert.ok(!op.entries(await work.read(made.plan))[0].uncertainty);
+    await p.write('[data-opdigi="least"]', 'abc'); await p.press('[data-opdigi-run]'); assert.equal(field('least').error, t('opdigi.err.number')); assert.ok(!p.see('[data-opdigi-count]') && !op.entries(await work.read(made.plan))[0].day, 'nothing searched'); await p.write('[data-opdigi="least"]', '');
+    await p.press('[data-opdigi-run]'); const count = () => (p.see('[data-opdigi-count]') || { textContent: '' }).textContent; const said = (left, ok, out) => waitFor(() => count() === t('planfind.count', { left, ok, out }), 20000, `${left} left, ${ok} approved, ${out} out; it says ${count()}`);
+    await said(4, 0, 0); assert.equal(p.see('[data-opdigi-small]').textContent, t('planscan.small.read', { n: D.require('ui/i18n').formatNumber(1600) }), 'the reduced copy told'); await work.write(made.plan, { scans: [] }); assert.ok(p.see('[data-opdigi-one]').textContent.includes(t('planfind.one', { n: 1, all: 4 })));
+    const { handle } = await p.map(); assert.equal(handle.map.getLayers().getArray().filter((l) => l.getSource && l.getSource() && l.getSource().getFeatures).flatMap((l) => l.getSource().getFeatures()).filter((f) => f.get('dmProposal')).length, 4, 'drawn over the plan');
+    await p.drawnAgain(() => p.press('[data-opdigi-approve]'), 'the first'); await said(3, 1, 0);
+    await p.press('[data-opdigi-leave]'); await said(2, 1, 1);
+    // One chosen in the map: the small housing area within the work places.
+    await p.press('[data-opdigi-choose]'); await p.clickMap(at([340, 370])); await waitFor(() => p.see('[data-opdigi-none]'), 10000, 'one chosen'); await p.drawnAgain(() => p.press('[data-opdigi-approve]'), 'the chosen one'); await said(1, 2, 1);
+    const datasets = D.require('data/datasets'); const cols = (await datasets.columns(made.plan)).map((c) => c.name); const rows = (await datasets.allRows(made.plan)).map((r) => /** @type {any} */ (Object.fromEntries(cols.map((c, i) => [c, r[i]]))));
+    assert.ok(rows.length === 2 && rows[1].precisering === 'Bostäder', 'the chosen area is housing: ' + rows.map((r) => r.precisering).join());
+    await step(p, 'result'); const text = (id) => p.see(`[data-opdigi-result="${id}"]`).textContent;
+    assert.ok(text('platform').includes(t('opdigi.result.platform.note')) && text('material').includes(t('opdigi.result.material.note', { n: 2 })), 'the file, and the material that has the areas');
+    assert.ok(p.see('[data-opdigi-unreviewed]'), 'the review is left');
+    await step(p, 'boundary'); assert.equal(p.see('[data-opdigi-step="boundary"]').getAttribute('data-state'), 'left'); await p.press('[data-opdigi-draw]'); await waitFor(() => p.see('.dm-plan-view[data-plan-drawing]'), 20000, 'the boundary being drawn');
+    assert.equal(p.see('[data-plan-edit-target]').value, 'theme:plangeometri'); assert.deepEqual(p.asked, [], 'nothing fetched');
+  });
+
+  part('the text taken in and linked to the areas, the digitising described, and the areas reviewed', async (assert, p, all) => {
+    await p.press('[data-plan-edit="done"]').catch(() => {}); const md = ['# Bostäder', 'Husen byggdes på 1960-talet och kompletteras i lucktomterna.', '# Trafik', 'Vägen byggs om.'].join('\n\n');
+    const doc = await D.require('io/import').runFiles([new File([md], 'op-1992.md', { type: 'text/markdown' })], { format: 'documents' }, 'Planens text'); all.made.push(doc.id); await p.shell.reloadDatasets(); await p.mode('hantera'); await p.open(made.plan); await p.map();
+    const dialog = (name) => p.press(p.named(name, '.dm-dialog-actions'), name); const work = D.require('data/plan-work'); const text = D.require('data/op-text');
+    await step(p, 'text'); await p.press('[data-opdigi-text-read]'); await p.until('[data-opdigi-sections="2"]', 'the sections'); await dialog(t('opdigi.text.take')); await waitFor(async () => (await text.sectionsOf(made.plan)).length === 2, 20000, 'the sections in the plan');
+    await step(p, 'links'); await p.until('[data-opdigi-link="heading"]', 'the proposal', 20000); assert.ok(p.see('[data-opdigi-quote]').textContent.includes('1960-talet')); assert.ok(!(await text.sectionsOf(made.plan)).some((x) => x.ids.length), 'nothing linked yet');
+    await p.press('[data-opdigi-links-approve]'); await waitFor(async () => (await text.sectionsOf(made.plan)).some((x) => x.rubrik === 'Bostäder' && x.ids.length === 1), 20000, 'the link'); await waitFor(() => p.see('[data-opdigi-note="links.none"]'), 20000, 'no more');
+    // The AI's panel opens with the question written, and nothing is sent.
+    p.shell.showInspector(); /* a sheet in a narrow window, open where the step is pressed */ await p.press('[data-opdigi-links-ai]'); await waitFor(() => p.see('[data-plan-ai] [data-ai-question]') && p.see('[data-plan-ai] [data-ai-question]').value === t('opdigi.links.brief'), 20000, 'the question ready'); assert.deepEqual(p.asked, [], 'nothing sent');
+    // G684: it stands above in the inspector, which goes to it, with the question ready to be read on.
+    const inView = (/** @type {string} */ when) => waitFor(() => { const q = p.see('[data-plan-ai] [data-ai-question]'); if (!q || !q.contains(document.activeElement)) return false; const [a, b] = [q, q.closest('.dm-right')].map((x) => x.getBoundingClientRect()); return a.top >= b.top - 1 && a.top < b.bottom; }, 10000, 'the question in view, with the focus, ' + when).catch((err) => { const q = p.see('[data-plan-ai] [data-ai-question]'); const at = /** @type {any} */ (document.activeElement); throw new Error(`${err.message}; it is at ${JSON.stringify([q, q && q.closest('.dm-right')].map((x) => { const r = x && x.getBoundingClientRect(); return r && [r.top, r.bottom].map(Math.round); }))}, and the focus on ${at && at.outerHTML.slice(0, 160)}`); });
+    await inView('as it opens');
+    // The inspector is built anew, as after nearly every answer: the step that was pressed is not taken back into view.
+    const was = p.see('.dm-right [data-plan-ai]'); await D.require('api/bridge').disconnect(); await new Promise((r) => setTimeout(r, 300)); assert.ok(p.see('.dm-right [data-plan-ai]') === was, 'the same panel'); await inView('after a redraw');
+    await step(p, 'describe'); await p.press('[data-opdigi-describe-write]'); await waitFor(() => p.see('[data-opdigi="how"]'), 10000, 'the description'); assert.ok(p.see('[data-opdigi="how"]').value.includes('Karta från 1992')); await dialog(t('common.save')); await p.until('[data-opdigi-how]', 'the description kept', 20000);
+    await step(p, 'review'); const count = () => (p.see('[data-opdigi-reviewed]') || { textContent: '' }).textContent; const said = (ok, unsure) => waitFor(() => count() === t('opdigi.review.count', { ok, all: 2, unsure }), 20000, `${ok} right, ${unsure} unsure; it says ${count()}`);
+    await said(0, 0); await p.press('[data-opdigi-review-ok]'); await said(1, 0); await p.press('[data-opdigi-review-unsure]'); await waitFor(() => p.see('[data-opdigi="why"]'), 10000, 'why'); await dialog(t('common.save')); assert.equal(p.see('[data-opdigi="why"]').getAttribute('error'), t('opdigi.review.err.why')); await p.write('[data-opdigi="why"]', 'Gränsen är otydlig'); await dialog(t('common.save')); await said(1, 1);
+    assert.equal(p.see('[data-opdigi-step="review"]').getAttribute('data-state'), 'warn'); await p.press('[data-opdigi-showunsure]'); await p.press('[data-opdigi-review-ok]'); await said(2, 0); assert.equal(p.see('[data-opdigi-step="review"]').getAttribute('data-state'), 'done');
+    await step(p, 'result'); assert.ok(!p.see('[data-opdigi-unreviewed]'), 'nothing left to review'); assert.ok((await work.read(made.plan)).found.some((f) => f.key === 'op-review'));
+    // Only the file: the steps it needs.
+    await step(p, 'papers'); await p.press('[data-opdigi-fileonly]'); await waitFor(() => p.all('[data-opdigi-step]').length === 5, 10000, 'the steps of the file');
+  }, 120000);
+  end();
+})();

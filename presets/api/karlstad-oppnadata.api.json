@@ -1,0 +1,36 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "karlstad-oppnadata",
+  "name": "Karlstad: gällande och pågående detaljplaner (WFS)",
+  "publisher": "Karlstads kommun",
+  "description": "Karlstads kommuns öppna geodata: ytorna för cirka 1 150 gällande planer med akt, typ och beslutsdatum och för de pågående detaljplanerna med namn och länk till projektsidan, samt stadsdelar, lediga tomter, parker och fixpunkter. Planernas bestämmelser ingår inte. Ingen nyckel.",
+  "docs": "https://datakatalog.karlstad.se/store/10/resource/18",
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://gi.karlstad.se/geoserver/oppnadata/ows",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": true,
+    "web": true
+  },
+  "family": {
+    "type": "geodata",
+    "kind": "wfs"
+  },
+  "endpoints": [],
+  "notes": "Lagren läses från tjänsten när källan öppnas (GetCapabilities, 13 lager). CORS från file:// och webben verifierat 2026-12-23.",
+  "i18n": {
+    "en": {
+      "name": "Karlstad: detailed plans in force and in progress (WFS)",
+      "publisher": "Karlstad municipality",
+      "description": "Karlstad municipality's open geodata: the areas of about 1,150 plans in force with their file number, type and decision date, and of the detailed plans in progress with a name and a link to the project page, and city districts, vacant plots, parks and control points. The plans' provisions are not included. No key.",
+      "notes": "The layers are read from the service when the source is opened (GetCapabilities, 13 layers). CORS from file:// and the web verified on 2026-12-23."
+    }
+  }
+}

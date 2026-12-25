@@ -1,0 +1,207 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "boverket-klimatlaster",
+  "name": "Boverket klimatlaster",
+  "publisher": "Boverket",
+  "description": "Karakteristisk snölast, vindhastighet och högsta och lägsta temperatur för en punkt, ur kartorna i BFS 2024:6. Vägledning: den tryckta författningen gäller.",
+  "docs": "https://www.boverket.se/sv/om-boverket/oppna-data/klimatlaster-enligt-eks/",
+  "license": {
+    "name": "Boverkets användarvillkor",
+    "url": "https://www.boverket.se/contentassets/c5e90a5ecd644b40b3f5b888b2170176/anvandarvillkor-oppna-data-om-klimatlaster.pdf"
+  },
+  "held": "terms",
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://api.boverket.se/klimatlast/v2",
+  "auth": {
+    "type": "none"
+  },
+  "rateLimit": {
+    "requests": 5,
+    "perSeconds": 1
+  },
+  "endpoints": [
+    {
+      "id": "snolast",
+      "name": "Snölast",
+      "description": "Snölast i en punkt ur Boverkets karta.",
+      "method": "GET",
+      "path": "/snolast",
+      "params": [
+        {
+          "name": "x-koord",
+          "in": "query",
+          "label": "Nordvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "6580000"
+        },
+        {
+          "name": "y-koord",
+          "in": "query",
+          "label": "Östvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "674000"
+        }
+      ],
+      "response": {
+        "format": "json"
+      },
+      "dataset": {
+        "name": "Snölast (Boverket)"
+      }
+    },
+    {
+      "id": "vindlast",
+      "name": "Vindlast",
+      "description": "Vindlast i en punkt ur Boverkets karta.",
+      "method": "GET",
+      "path": "/vindlast",
+      "params": [
+        {
+          "name": "x-koord",
+          "in": "query",
+          "label": "Nordvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "6580000"
+        },
+        {
+          "name": "y-koord",
+          "in": "query",
+          "label": "Östvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "674000"
+        }
+      ],
+      "response": {
+        "format": "json"
+      },
+      "dataset": {
+        "name": "Vindlast (Boverket)"
+      }
+    },
+    {
+      "id": "maxtemp",
+      "name": "Högsta temperatur",
+      "description": "Högsta temperatur i en punkt ur Boverkets karta.",
+      "method": "GET",
+      "path": "/maxtemp",
+      "params": [
+        {
+          "name": "x-koord",
+          "in": "query",
+          "label": "Nordvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "6580000"
+        },
+        {
+          "name": "y-koord",
+          "in": "query",
+          "label": "Östvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "674000"
+        }
+      ],
+      "response": {
+        "format": "json"
+      },
+      "dataset": {
+        "name": "Högsta temperatur (Boverket)"
+      }
+    },
+    {
+      "id": "mintemp",
+      "name": "Lägsta temperatur",
+      "description": "Lägsta temperatur i en punkt ur Boverkets karta.",
+      "method": "GET",
+      "path": "/mintemp",
+      "params": [
+        {
+          "name": "x-koord",
+          "in": "query",
+          "label": "Nordvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "6580000"
+        },
+        {
+          "name": "y-koord",
+          "in": "query",
+          "label": "Östvärde (SWEREF 99 TM)",
+          "type": "number",
+          "required": true,
+          "example": "674000"
+        }
+      ],
+      "response": {
+        "format": "json"
+      },
+      "dataset": {
+        "name": "Lägsta temperatur (Boverket)"
+      }
+    }
+  ],
+  "notes": "x-koord är nordvärdet och y-koord östvärdet; omvänt, eller utanför kartan, svarar tjänsten 404. Värdena är text och kan vara intervall. Zongränserna är skarpa: hämta fler punkter nära en gräns.",
+  "i18n": {
+    "en": {
+      "name": "Boverket climate loads",
+      "description": "Characteristic snow load, wind speed and highest and lowest temperature at a point, from the maps in BFS 2024:6. Guidance: the printed regulation applies.",
+      "notes": "x-koord is the northing and y-koord the easting; the other way round, or outside the map, the service answers 404. The values are text and may be ranges. The zones have sharp edges: fetch more points near one.",
+      "endpoints": {
+        "snolast": {
+          "name": "Snow load",
+          "description": "Snow load at a point from Boverket's map.",
+          "params": {
+            "x-koord": {
+              "label": "Northing (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Easting (SWEREF 99 TM)"
+            }
+          }
+        },
+        "vindlast": {
+          "name": "Wind load",
+          "description": "Wind load at a point from Boverket's map.",
+          "params": {
+            "x-koord": {
+              "label": "Northing (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Easting (SWEREF 99 TM)"
+            }
+          }
+        },
+        "maxtemp": {
+          "name": "Highest temperature",
+          "description": "Highest temperature at a point from Boverket's map.",
+          "params": {
+            "x-koord": {
+              "label": "Northing (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Easting (SWEREF 99 TM)"
+            }
+          }
+        },
+        "mintemp": {
+          "name": "Lowest temperature",
+          "description": "Lowest temperature at a point from Boverket's map.",
+          "params": {
+            "x-koord": {
+              "label": "Northing (SWEREF 99 TM)"
+            },
+            "y-koord": {
+              "label": "Easting (SWEREF 99 TM)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

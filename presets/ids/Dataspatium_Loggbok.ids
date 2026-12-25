@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own choice of what a building's logbook needs from a model, in the app's own words (P-2008). It is a help and no official requirement: the EU's guidelines for digital building logbooks
+     name no IFC data. The links from a task to its elements and documents cannot be stated in IDS 1.0; the check Ready for the logbook tries them. -->
+<ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <ids:info>
+    <ids:title>Logbook: building, events and products</ids:title>
+    <ids:copyright>Dataspatium</ids:copyright>
+    <ids:version>1.0</ids:version>
+    <ids:description>What the building's logbook in Dataspatium needs from an IFC4 or IFC4.3 model: the building's identity and year, a logbook with events that have a name and a time, and the products' identity. The app's own choice, not an official set of requirements.</ids:description>
+    <ids:date>2026-12-24</ids:date>
+    <ids:purpose>The building's logbook</ids:purpose>
+  </ids:info>
+  <ids:specifications>
+    <ids:specification name="The building has an identity" ifcVersion="IFC4 IFC4X3_ADD2" identifier="LB-01" description="The building has its official or own identity, so that the logbook can be matched with other registers." instructions="Give BuildingID in Pset_BuildingCommon.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCBUILDING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCIDENTIFIER" cardinality="required" instructions="The building's identity.">
+          <ids:propertySet><ids:simpleValue>Pset_BuildingCommon</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>BuildingID</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The building has a year of construction" ifcVersion="IFC4 IFC4X3_ADD2" identifier="LB-02" description="The building tells when it was built." instructions="Give YearOfConstruction in Pset_BuildingCommon.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCBUILDING"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCLABEL" cardinality="required" instructions="The year.">
+          <ids:propertySet><ids:simpleValue>Pset_BuildingCommon</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>YearOfConstruction</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="The model has a logbook" ifcVersion="IFC4 IFC4X3_ADD2" identifier="LB-03" description="The events are kept in an IfcWorkSchedule of the type ACTUAL with the identification LOGBOOK." instructions="Enter a first event under Logbook in the app, or make the work schedule.">
+      <ids:applicability minOccurs="1" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCWORKSCHEDULE"/>
+            </xs:restriction>
+          </ids:name>
+          <ids:predefinedType><ids:simpleValue>ACTUAL</ids:simpleValue></ids:predefinedType>
+        </ids:entity>
+        <ids:attribute>
+          <ids:name><ids:simpleValue>Identification</ids:simpleValue></ids:name>
+          <ids:value><ids:simpleValue>LOGBOOK</ids:simpleValue></ids:value>
+        </ids:attribute>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="The name of the logbook.">
+          <ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Finished events have a name and a time" ifcVersion="IFC4 IFC4X3_ADD2" identifier="LB-04" description="A finished task tells what was done, and has a time." instructions="Give the name and the day the task was finished (IfcTaskTime.ActualFinish).">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCTASK"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+        <ids:attribute>
+          <ids:name><ids:simpleValue>Status</ids:simpleValue></ids:name>
+          <ids:value><ids:simpleValue>COMPLETED</ids:simpleValue></ids:value>
+        </ids:attribute>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:attribute cardinality="required" instructions="What was done.">
+          <ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name>
+        </ids:attribute>
+        <ids:attribute cardinality="required" instructions="The time of the task.">
+          <ids:name><ids:simpleValue>TaskTime</ids:simpleValue></ids:name>
+        </ids:attribute>
+      </ids:requirements>
+    </ids:specification>
+    <ids:specification name="Products have a manufacturer and a model" ifcVersion="IFC4 IFC4X3_ADD2" identifier="LB-05" description="Doors, windows and services tell who made them and what they are, preferably on the type." instructions="Give Manufacturer and ModelLabel from the product's documentation.">
+      <ids:applicability minOccurs="0" maxOccurs="unbounded">
+        <ids:entity>
+          <ids:name>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="IFCDOOR"/>
+              <xs:enumeration value="IFCWINDOW"/>
+              <xs:enumeration value="IFCAIRTERMINAL"/>
+              <xs:enumeration value="IFCAIRTERMINALBOX"/>
+              <xs:enumeration value="IFCSANITARYTERMINAL"/>
+              <xs:enumeration value="IFCWASTETERMINAL"/>
+              <xs:enumeration value="IFCSTACKTERMINAL"/>
+              <xs:enumeration value="IFCFIRESUPPRESSIONTERMINAL"/>
+              <xs:enumeration value="IFCLIGHTFIXTURE"/>
+              <xs:enumeration value="IFCLAMP"/>
+              <xs:enumeration value="IFCOUTLET"/>
+              <xs:enumeration value="IFCSPACEHEATER"/>
+              <xs:enumeration value="IFCCOOLEDBEAM"/>
+              <xs:enumeration value="IFCBOILER"/>
+              <xs:enumeration value="IFCBURNER"/>
+              <xs:enumeration value="IFCCHILLER"/>
+              <xs:enumeration value="IFCCOIL"/>
+              <xs:enumeration value="IFCCONDENSER"/>
+              <xs:enumeration value="IFCCOOLINGTOWER"/>
+              <xs:enumeration value="IFCEVAPORATOR"/>
+              <xs:enumeration value="IFCEVAPORATIVECOOLER"/>
+              <xs:enumeration value="IFCHEATEXCHANGER"/>
+              <xs:enumeration value="IFCAIRTOAIRHEATRECOVERY"/>
+              <xs:enumeration value="IFCHUMIDIFIER"/>
+              <xs:enumeration value="IFCUNITARYEQUIPMENT"/>
+              <xs:enumeration value="IFCENGINE"/>
+              <xs:enumeration value="IFCELECTRICGENERATOR"/>
+              <xs:enumeration value="IFCELECTRICMOTOR"/>
+              <xs:enumeration value="IFCTRANSFORMER"/>
+              <xs:enumeration value="IFCPUMP"/>
+              <xs:enumeration value="IFCFAN"/>
+              <xs:enumeration value="IFCCOMPRESSOR"/>
+              <xs:enumeration value="IFCVALVE"/>
+              <xs:enumeration value="IFCDAMPER"/>
+              <xs:enumeration value="IFCFLOWMETER"/>
+              <xs:enumeration value="IFCSWITCHINGDEVICE"/>
+              <xs:enumeration value="IFCPROTECTIVEDEVICE"/>
+              <xs:enumeration value="IFCELECTRICTIMECONTROL"/>
+              <xs:enumeration value="IFCELECTRICDISTRIBUTIONBOARD"/>
+              <xs:enumeration value="IFCTANK"/>
+              <xs:enumeration value="IFCELECTRICFLOWSTORAGEDEVICE"/>
+              <xs:enumeration value="IFCFILTER"/>
+              <xs:enumeration value="IFCINTERCEPTOR"/>
+              <xs:enumeration value="IFCDUCTSILENCER"/>
+              <xs:enumeration value="IFCSENSOR"/>
+              <xs:enumeration value="IFCACTUATOR"/>
+              <xs:enumeration value="IFCALARM"/>
+              <xs:enumeration value="IFCCONTROLLER"/>
+              <xs:enumeration value="IFCUNITARYCONTROLELEMENT"/>
+              <xs:enumeration value="IFCELECTRICAPPLIANCE"/>
+              <xs:enumeration value="IFCAUDIOVISUALAPPLIANCE"/>
+              <xs:enumeration value="IFCCOMMUNICATIONSAPPLIANCE"/>
+              <xs:enumeration value="IFCMEDICALDEVICE"/>
+              <xs:enumeration value="IFCSOLARDEVICE"/>
+              <xs:enumeration value="IFCTRANSPORTELEMENT"/>
+            </xs:restriction>
+          </ids:name>
+        </ids:entity>
+      </ids:applicability>
+      <ids:requirements>
+        <ids:property dataType="IFCLABEL" cardinality="required" instructions="The manufacturer.">
+          <ids:propertySet><ids:simpleValue>Pset_ManufacturerTypeInformation</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>Manufacturer</ids:simpleValue></ids:baseName>
+        </ids:property>
+        <ids:property dataType="IFCLABEL" cardinality="required" instructions="The model's name.">
+          <ids:propertySet><ids:simpleValue>Pset_ManufacturerTypeInformation</ids:simpleValue></ids:propertySet>
+          <ids:baseName><ids:simpleValue>ModelLabel</ids:simpleValue></ids:baseName>
+        </ids:property>
+      </ids:requirements>
+    </ids:specification>
+  </ids:specifications>
+</ids:ids>

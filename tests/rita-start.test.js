@@ -1,0 +1,126 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of Rita's first page, Vad vill du rita? (P-2391, ui/bearbeta/draw-start): the way from it to a wall drawn on empty paper, with a
+ * mouse and with a finger, by the pointer's own events where they would be; a house, a map and a detailed plan begun with one press; the
+ * page when a table is chosen; and the words on the buttons Lägg till and Ändra. Own test data; nothing is fetched.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const datasets = D.require('data/datasets');
+  const { t } = D.require('ui/base');
+  const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+
+  /** The app on the page in Rita; what is made is removed afterwards. @param {any} assert @param {(app: any) => Promise<any>} fn */
+  async function inRita(assert, fn) {
+    const root = document.createElement('div');
+    root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`;
+    document.body.appendChild(root);
+    const before = new Set((await datasets.list()).map((x) => x.id));
+    try {
+      history.replaceState(null, '', location.pathname + location.search + '#/rita');
+      const shell = await D.require('app').start(root); await D.ensure(['bearbeta']);
+      const { waitFor } = D.require('tests/pointer').hands(root, assert);
+      const q = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel));
+      const chosen = () => shell.store.get().datasets.find((/** @type {any} */ x) => x.id === shell.store.get().selectedId);
+      // Nothing is chosen, whatever the app chose at the start.
+      const empty = async () => { shell.store.set({ selectedId: null }); shell.activate('rita'); await waitFor(() => q('[data-draw-start]') && !q('[data-rita-none]'), 20000, 'the question'); };
+      await empty();
+      const plan = () => { const el = q('[data-model-plan] .dm-model-plan-map'); return el && el.getClientRects().length && el._dmStorey && el.querySelector('canvas') ? el : null; };
+      return await fn({ root, shell, waitFor, q, chosen, empty, plan });
+    } finally {
+      for (const x of await datasets.list()) if (!before.has(x.id)) await datasets.remove(x.id).catch(() => {});
+      root.remove(); D.require('viz/model-draw').clearCache(); history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+
+  /** A pointer of a kind, pressed where something is on the screen. @param {'mouse'|'touch'} kind @param {any} assert */
+  function pointer(kind, assert) {
+    let id = 60; let last = 0;
+    const at = async (/** @type {number} */ x, /** @type {number} */ y, /** @type {Element} */ inside) => {
+      // Never within a double press of the one before.
+      await wait(Math.max(0, 360 - (performance.now() - last)));
+      const el = document.elementFromPoint(x, y); assert.ok(el && (inside.contains(el) || el.contains(inside)), `${Math.round(x)}, ${Math.round(y)} is under ${el && el.className}`);
+      const n = kind === 'mouse' ? 1 : id++;
+      const send = (/** @type {string} */ type, /** @type {number} */ buttons) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, pointerId: n, pointerType: kind, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons, clientX: x, clientY: y }));
+      if (kind === 'mouse') send('pointermove', 0);
+      send('pointerdown', 1); send('pointerup', 0);
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, clientX: x, clientY: y }));
+      last = performance.now(); await wait(60);
+    };
+    /** The middle of a button. @param {any} el */
+    const on = async (el) => { const b = el.querySelector('button') || el; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); await at(r.left + r.width / 2, r.top + r.height / 2, b); return b; };
+    return { at, on };
+  }
+
+  for (const kind of /** @type {Array<'mouse'|'touch'>} */ (['mouse', 'touch'])) {
+    test(`rita-start: from the question to a wall on empty paper with ${kind === 'mouse' ? 'a mouse' : 'a finger'} (P-2391)`, async (assert) => inRita(assert, async ({ root, waitFor, q, chosen, plan, shell }) => {
+      const hand = pointer(kind, assert);
+      assert.equal(q('.dm-center h2').textContent, t('rita.start')); assert.ok(root.querySelectorAll('.dm-center dm-button[variant="primary"]').length <= 1, 'one primary button at most');
+      if (matchMedia('(any-pointer: coarse)').matches || innerWidth < 1100) for (const b of root.querySelectorAll('[data-draw-start] button, [data-draw-start] summary')) if (b.getClientRects().length) assert.ok(b.getBoundingClientRect().height >= 43.5, `room for a finger: ${b.textContent} ${b.getBoundingClientRect().height}`);
+      await hand.on(q('[data-draw-start-way="paper"]'));
+      const el = await waitFor(plan, 60000, 'the paper in 2D');
+      assert.equal(shell.store.get().mode, 'rita'); assert.equal(chosen().name, t('rita.start.paper.name')); assert.equal(chosen().source.schema, D.require('data/ifc-new').DEFAULT_SCHEMA);
+      const row = () => q('[data-model-plan-empty]'); await waitFor(() => row() && !row().hidden, 5000, 'what to begin with');
+      assert.ok(row().textContent.includes(t('model.plan.empty.none')), row().textContent);
+      assert.deepEqual(Array.from(row().querySelectorAll('button'), (b) => b.textContent.trim()), [t('model.plan.begin.wall'), t('model.plan.begin.floor')]);
+      const view = el._dmStorey; await waitFor(() => el.getAttribute('data-storey-paper'), 5000, 'the squares'); assert.equal(el.getAttribute('data-storey-paper'), '1', 'of a metre');
+      await hand.on(q('[data-model-plan-begin="wall"]')); await waitFor(() => view.tool(), 20000, 'Vägg on the plan');
+      const spot = (/** @type {number[]} */ p) => { view.map.updateSize(); view.map.renderSync(); const px = view.pixelOf(p); const r = el.getBoundingClientRect(); return [r.left + px[0], r.top + px[1]]; };
+      const room = Math.min(el.clientWidth * view.map.getView().getResolution() / 2 - 1, 4); assert.ok(room > 1, 'room for a wall: ' + room);
+      for (const p of [[-room / 2, 0], [room / 2, 0]]) { const [x, y] = spot(p); await hand.at(x, y, el); }
+      await waitFor(() => row().hidden, 10000, 'the row gone with the wall'); assert.ok(Object.values(view.draftedKinds().counts).some((n) => Number(n) > 0), JSON.stringify(view.draftedKinds()));
+      assert.ok(el.getAttribute('data-storey-paper'), 'the squares stay');
+      q('[data-model-tools-undo]').click(); await waitFor(() => !row().hidden, 10000, 'the row back when the wall is undone');
+      return 'ok';
+    }), 180000);
+  }
+
+  test('rita-start: Rita ett hus on the first page of Inhämta makes the model and opens Rita with Hus ur mått (P-2396)', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen }) => {
+    shell.store.set({ datasets: [], selectedId: null }); await shell.activate('inhamta');
+    const way = await waitFor(() => q('[data-first-way="house"]'), 10000, 'the first page'); assert.ok(!shell.course.isOpen(), 'nothing over it');
+    way.click(); assert.ok(q('[data-first-way="house"]').disabled, 'one at a time');
+    await waitFor(() => chosen() && chosen().name.startsWith(t('rita.start.house.name')) && q('[data-model-tool="house"][pressed="true"]'), 60000, 'Hus ur mått');
+    assert.equal(shell.store.get().mode, 'rita');
+    return 'ok';
+  }), 90000);
+
+  test('rita-start: a house, a map and a detailed plan with one press, with the settings under Fler alternativ', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen, empty }) => {
+    // The house: the model with Hus ur mått in hand, and the row with Vägg and Golv out of its way.
+    q('[data-draw-start-way="house"]').click(); assert.ok(q('[data-draw-start-way="paper"]').disabled, 'one at a time');
+    await waitFor(() => q('[data-model-tools-group="build"]') && chosen() && chosen().name === t('rita.start.house.name'), 60000, 'the house\'s model');
+    await waitFor(() => q('[data-model-tool="house"][pressed="true"]'), 30000, 'Hus ur mått'); assert.equal(shell.store.get().openModelBuild, null, 'taken');
+    const words = q('[data-model-tools-group="build"]'); const b = words.querySelector('button');
+    assert.equal(b.getAttribute('aria-label'), t('model.edit.group.build')); assert.ok(b.getAttribute('data-tip').startsWith(t('model.edit.group.build')), b.getAttribute('data-tip'));
+    if (!words.hasAttribute('icon-only')) assert.equal(b.textContent.trim(), t('model.edit.group.build'), 'the word on the button');
+
+    // The map, of lines, with a name of one's own.
+    await empty(); q('[data-draw-start-more] summary').click(); await waitFor(() => q('[data-draw-start-more]').open, 5000, 'Fler alternativ');
+    const set = (/** @type {string} */ key, /** @type {string} */ value, /** @type {string} */ type) => { const el = q(`[data-draw-start-field="${key}"]`); el.value = value; el.dispatchEvent(new Event(type)); };
+    set('name', 'Stigar i skogen', 'input'); set('geometry', 'line', 'change'); q('[data-draw-start-way="map"]').click();
+    await waitFor(() => chosen() && chosen().name === 'Stigar i skogen' && q('.dm-map-view canvas'), 60000, 'the map'); assert.equal(chosen().source.geometry, 'line'); assert.equal(shell.store.get().mode, 'rita');
+
+    // The same name twice gets a number; the plan opens for drawing.
+    for (const name of [t('rita.start.plan.name'), t('rita.start.plan.name') + ' 2']) {
+      await empty(); assert.equal(q('[data-draw-start-field="name"]').value, '', 'the name before is not the next one\'s');
+      q('[data-draw-start-way="plan"]').click(); await waitFor(() => chosen() && chosen().name === name && q('[data-plan-edit-bar]'), 60000, name);
+    }
+
+    // What there already is, latest first, and a file.
+    await empty(); const items = q('dm-menu-button[data-draw-start-open]').items(); assert.ok(items.some((/** @type {any} */ x) => x.label === 'Stigar i skogen'), JSON.stringify(items.map((/** @type {any} */ x) => x.label)));
+    items.find((/** @type {any} */ x) => x.id === 'file').onSelect(); await waitFor(() => shell.store.get().mode === 'inhamta', 10000, 'Inhämta for a file');
+    // The whole form is one press away.
+    await empty(); q('[data-draw-start-form="newmodel"] button').click(); await waitFor(() => shell.store.get().mode === 'hantera' && q('[data-newmodel-form]'), 20000, 'Ny byggnadsmodell');
+    return 'ok';
+  }), 240000);
+
+  test('rita-start: with a table chosen the question stands too, with the way to the table', async (assert) => inRita(assert, async ({ shell, waitFor, q, chosen, plan }) => {
+    const table = await datasets.create({ name: 'Bygglov', columns: [{ name: 'namn', type: 'text' }], rows: [['a']] }); await waitFor(() => shell.store.get().datasets.some((/** @type {any} */ d) => d.id === table.id), 5000, 'listed');
+    shell.store.set({ selectedId: table.id }); await waitFor(() => q('[data-rita-none]'), 10000, 'the question');
+    assert.equal(q('[data-rita-none] h2').textContent, t('rita.start')); assert.equal(q('[data-rita-none-text]').textContent, t('rita.none', { name: 'Bygglov' })); assert.ok(q('[data-rita-to-bearbeta]').getAttribute('variant') !== 'primary');
+    q('[data-draw-start-way="paper"]').click(); await waitFor(plan, 60000, 'the paper'); assert.equal(chosen().name, t('rita.start.paper.name'));
+    return 'ok';
+  }), 120000);
+})();

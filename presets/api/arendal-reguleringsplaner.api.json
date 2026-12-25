@@ -1,0 +1,36 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "arendal-reguleringsplaner",
+  "name": "Arendal: gällande reguleringsplaner",
+  "publisher": "Arendal kommune",
+  "description": "De vedtatta reguleringsplanerna i Arendal (Norge) med bestämmelserna som områden: arealformål, bestemmelsesområden, hensynssoner, linjer och reglerade höjder. Hämta en hel plan med dess planid eller namn, eller ett lager som karta. Ingen nyckel.",
+  "docs": "https://kartkatalog.geonorge.no/metadata/8b7213fb-2c4c-450b-831b-f7eb5c3a1151",
+  "license": {
+    "name": "Ingen vilkår (åpne data)",
+    "url": "http://inspire.ec.europa.eu/metadata-codelist/ConditionsApplyingToAccessAndUse/noConditionsApply"
+  },
+  "level": 1,
+  "country": "NO",
+  "baseUrl": "https://karttjenester.ikt-agder.no/arcgis/rest/services/arendal/reguleringsplan/MapServer",
+  "auth": {
+    "type": "none"
+  },
+  "cors": {
+    "file": true,
+    "web": true
+  },
+  "family": {
+    "type": "geodata",
+    "kind": "arcgis",
+    "plans": "sosi"
+  },
+  "endpoints": [],
+  "notes": "Omkring 1 680 planområden. Geonorge anger öppna data utan villkor för tillgång och användning. Den juridiskt gällande planen är den som kommunen har vedtatt, med plankarta och bestemmelser. CORS från file:// och webben verifierat 2026-12-23.",
+  "i18n": {
+    "en": {
+      "name": "Arendal: detailed zoning plans in force",
+      "description": "The adopted reguleringsplaner of Arendal (Norway) with their provisions as areas: land-use purposes, provision areas, consideration zones, lines and regulated heights. Fetch a whole plan by its plan id or name, or a layer as a map. No key.",
+      "notes": "About 1 680 plan areas. Geonorge states open data with no conditions on access and use. The legally binding plan is the one the municipality adopted, with its plan map and provisions. CORS from file:// and the web verified on 2026-12-23."
+    }
+  }
+}

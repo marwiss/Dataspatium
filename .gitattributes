@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+*.wasm binary
+# buildingSMART's BCF schemas (CC BY-ND 4.0) are only for the tests and stay out of the release ZIP.
+tests/fixtures/bcf-schemas/** export-ignore
+tests/fixtures/bcf-schemas export-ignore
+# IFC-DB's graph in JavaScript (440 KB) is only for a test and stays out of the release ZIP.
+tests/fixtures/ifc-db/** export-ignore
+tests/fixtures/ifc-db export-ignore
+# Licence texts as their package has them, with its line ends.
+vendor/ifc-lite/THIRD_PARTY_NOTICES.txt -text
+# IFClite's IFCX reader is a component fetched from GitHub Pages (F562 b), not part of the release ZIP.
+vendor/ifc-lite-ifcx/ifcx-*.js export-ignore
+presets/exempeldata/ac20-fzk-haus.ifc -text
+# The test runs on GitHub are not part of the release ZIP.
+.github/** export-ignore
+.github export-ignore
