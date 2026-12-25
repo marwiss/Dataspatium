@@ -245,7 +245,7 @@
       const chosen = []; const ctx = ctxOf(); ctx.store.set = (/** @type {any} */ x) => { if ('selectedId' in x) chosen.push(x.selectedId); };
       const card = cardMod.create(ctx, ds); await card.refresh();
       assert.ok(card.el.querySelector('[data-site-issues]') && card.el.querySelector('[data-site-status-send]'), 'the card offers both');
-      assert.equal(card.el.querySelector('[data-site-issues]').getAttribute('label') || card.el.querySelector('[data-site-issues]').textContent.trim(), t('sitecheck.issues', { n: 1 })); if (['sv', 'en'].includes(D.require('ui/i18n').language())) assert.ok(/ (avvikelse|deviation)$/.test(t('sitecheck.issues', { n: 1 })) && /(avvikelser|deviations)$/.test(t('sitecheck.issues', { n: 2 })), 'one is one (G810)');
+      assert.equal(card.el.querySelector('[data-site-issues]').getAttribute('label') || card.el.querySelector('[data-site-issues]').textContent.trim(), t('sitecheck.issues', { n: 1 })); if (['sv', 'en'].includes(D.require('ui/i18n').language())) assert.ok(/1 (avvikelse|deviation)\b/.test(t('sitecheck.summary', { n: 3, ok: 2, bad: 1, none: 0 })) && /2 (avvikelser|deviations)\b/.test(t('sitecheck.summary', { n: 3, ok: 1, bad: 2, none: 0 })), 'one is one (G810)');
       const had = new Set((await datasets.list()).map((d) => d.id));
       await card.issues();
       assert.equal(card.state.error, ''); assert.deepEqual(chosen, [ds.id], 'the checklist stays the one that is open (P-2609)');
