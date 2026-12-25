@@ -33,7 +33,8 @@
       var part = new URLSearchParams(location.search).get('part');
       var files = ['harness.js', part === 'table' ? 'perf-table.js' : part === 'model' ? 'perf-model.js' : part === 'services' ? 'perf-services.js' : part === 'compare' ? 'perf-compare.js' : part === 'large' ? 'perf-large.js' : 'perf.js'];
       if (part === 'services') files.splice(1, 0, 'fixtures/small-ifc.js', 'fixtures/drawing-house.js', 'fixtures/service-house.js');
-      if (part === 'large') files.splice(1, 0, 'fixtures/facility.js');
+      if (part === 'large') files.splice(1, 0, 'fixtures/facility.js', 'fixtures/pavement-fixture.js');
+      if (part === 'large' && /[?&](work|compare)=/.test(location.search)) { files.splice(1, 0, 'fixtures/wall-grid.js'); files.push('perf-work.js'); }
       if (part === 'model') files.splice(1, 0, 'fixtures/wall-grid.js', 'fixtures/house-fixture.js');
       for (var i = 0; i < files.length; i++) await Dataspatium.assets.loadScript(files[i]);
       Dataspatium.require('tests/harness').run(document.getElementById('results'), document.getElementById('summary'));

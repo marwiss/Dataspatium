@@ -1,0 +1,120 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * What takes the whole of a large model, measured on demand. With tests/perf.html?part=large&work=<n>: the material passport and its IDS file
+ * (P-2457), the material flow and what looks wrong among the climate figures (P-2555), and a picture of the 3D view for a film (P-2481), with a
+ * real house of 80 MB (tools/fetch_service_models.py --house) and a facility model of n MB, and a guardrail of 1 km on both sides (P-2228).
+ * With &compare=<n>: two versions of a facility model of that size, and walls of the same size in a later schema (P-2088, P-2143). The steps are
+ * told as in tests/perf-large.js. On GitHub: a commit whose message has [perf-large=work-100,compare-350]; with [firefox] in Firefox too.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness'); const { step, log, lost } = D.require('tests/perf-step');
+  const params = new URLSearchParams(location.search); const WORK = Number(params.get('work')) || 0; const COMPARE = Number(params.get('compare')) || 0;
+  const importer = D.require('io/import'); const datasets = D.require('data/datasets'); const facility = () => D.require('tests/fixtures/facility');
+  const turns = () => D.require('platform/turns');
+  const python = async () => { const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); await bridge.start(); return bridge; };
+  const ended = (/** @type {any} */ assert, /** @type {string[]} */ failed) => { assert.deepEqual([lost, failed], [[], []], 'every step ended with an answer'); return 'measured'; };
+
+  /** Invented figures, near what such materials have: only the time and the warnings are looked at. */
+  const DB = { version: 'prov', published: '2026-01-01', fetchedAt: '2026-12-01T00:00:00Z', energy: [], resources: [['Betong', 'Concrete', 2400, 0.12], ['Gips', 'Gypsum', 800, 0.25], ['Trä', 'Timber', 450, 0.06], ['Stål', 'Steel', 7850, 1.5], ['Mineralull', 'Mineral wool', 40, 1.2], ['Glas', 'Glass', 2500, 1.4]]
+    .map(([name, nameEn, density, v], i) => ({ id: String(i + 1), name, nameEn, synonyms: '', unit: 'kg', density, areal: null, waste: 1, category: name, group: '6', a1a3: { typical: v, conservative: v }, a4: 0.01, a5: 0.01, transport: [] })) };
+
+  /** The jobs on one model. @param {string} name @param {string} id @param {string[]} failed */
+  async function jobs(name, id, failed) {
+    const must = async (/** @type {string} */ label, /** @type {() => Promise<any>} */ work) => { const out = await step(`${name}: ${label}`, work, 900); if (out === null) failed.push(`${name}: ${label}`); return out; };
+    const passport = await D.ensure(['analysera'], () => D.require('analysis/material-passport'));
+    const raw = await must('materialpasset, läsningen', () => passport.gather(id)); if (!raw) return;
+    const P = await must('materialpasset, sammanställningen', async () => passport.build(raw)); if (P) log(`${name}: ${raw.elements.length} byggdelar, ${raw.rows.length} rader, ${P.materials.length} material, saknas ${JSON.stringify(Object.fromEntries(P.missing.map((/** @type {any} */ m) => [m.id, m.n])))}`);
+    const generate = await D.ensure(['exportera'], () => D.require('docgen/generate')); const doc = await D.require('docgen/documents').get('builtin-materialpass');
+    for (const format of ['docx', 'pdf', 'xlsx']) { const out = await must(`materialpasset som ${format}`, () => generate.generate(doc, id, format)); if (out) log(`${name}: ${format} ${(out.blob.size / 1e6).toFixed(1)} MB`); }
+
+    const flows = D.require('analysis/material-flow'); const inventory = D.require('analysis/inventory'); const data = await must('inventeringen, läsningen', () => inventory.gather(id));
+    const built = data && await must('inventeringen, sammanställningen', async () => turns().through(inventory.buildSteps(data, { settled: await D.require('analysis/climate').settled(id) })));
+    if (built) { const f = await must('materialflödet', async () => flows.build(built.elements, built.rows, 'mass')); if (f) log(`${name}: flödet ${f.materials.length} material, utan status ${f.unknown.length}, utan mängd ${f.unquantified.length}`); }
+
+    const climate = D.require('analysis/climate'); const doubt = D.require('analysis/climate-doubt'); const all = await must('klimatet, läsningen', () => climate.gather(id));
+    if (all) {
+      const settled = await climate.settled(id); const decided = await must('klimatet, byggdelarna', () => turns().through(climate.decideSteps(all, { settled })));
+      const facts = await must('klimatkontrollen, uppgifterna', () => doubt.factsOf(id, all));
+      if (decided && facts) for (const db of [null, DB]) {
+        const word = db ? 'med påhittade siffror' : 'utan databas'; const rows = await must(`klimatet, siffrorna ${word}`, () => turns().through(climate.computeSteps(decided.posts, { db, choices: {}, value: 'conservative', specific: null, transport: null }))); if (!rows) continue;
+        const now = db ? doubt.digest(rows, { area: 2000, value: 'conservative', groups: climate.DECLARED }) : null;
+        const found = await must(`klimatkontrollen ${word}`, () => turns().through(doubt.findSteps(rows, facts, { db, value: 'conservative', choices: {}, counts: (/** @type {any} */ r) => climate.DECLARED.includes(r.category), now, others: [] }))); if (!found) continue;
+        const kinds = /** @type {Record<string, number>} */ ({}); for (const f of found) kinds[f.kind] = (kinds[f.kind] || 0) + 1;
+        log(`${name}: ${rows.length} rader, ${rows.filter((/** @type {any} */ r) => r.gwp).length} med siffra, ${found.length} varningar ${JSON.stringify(kinds)}`); for (const f of found.slice(0, 60)) log(`${name}: varning ${f.kind} (${f.n}): ${f.text}`);
+      }
+    }
+
+    const draw = D.require('viz/model-draw'); const meshes = await must('geometrin', () => draw.meshesOf(id));
+    if (meshes) {
+      const host = document.createElement('div'); host.style.cssText = 'position:absolute; left:0; top:0; width:1280px; height:720px;'; document.body.appendChild(host);
+      try {
+        const can = document.createElement('canvas').getContext('webgl2'); // GitHub's Firefox has none, and that is told and no failure
+        const view = await (can ? must : (/** @type {string} */ label, /** @type {() => Promise<any>} */ work) => step(`${name}: ${label}`, work, 900))('rita 3D', () => draw.render(host, { datasetId: id, meshes }, { width: 1280, height: 720, pixelRatio: 1 }));
+        if (view) {
+          try {
+            const times = /** @type {number[]} */ ([]); await must('tio bilder till en film', async () => { for (let i = 0; i < 10; i++) { const t0 = performance.now(); view.still(); times.push(Math.round(performance.now() - t0)); await new Promise((r) => setTimeout(r, 20)); } return true; }); log(`${name}: bilderna ${times.join(', ')} ms`);
+            const film = D.require('viz/film'); if (film.typeOf()) { const made = await must('en film på 3 s', () => film.make(Array.from({ length: 60 }, (_x, i) => i), () => ({ image: view.still(), text: 'prov' }), { as: 'film', ms: 50 })); if (made) log(`${name}: filmen är ${made.seconds.toFixed(2)} s`); }
+          } finally { view.destroy(); }
+        }
+      } finally { host.remove(); draw.clearCache(); }
+    }
+
+    // Last, since it starts Python.
+    const bridge = await python(); const file = 'Dataspatium_Materialpass.ids'; const ids = await D.require('analysis/ids-presets').load('presets/ids/' + file); await bridge.writeFile('/data/ids/' + file, new TextEncoder().encode(ids.text));
+    const out = await must('IDS-filen för materialpasset med ifctester', () => bridge.ifcTool(id, 'ids', { ids: '/data/ids/' + file })); if (out) log(`${name}: ifctester ${JSON.stringify(out.summary).slice(0, 1500)}`);
+    const mine = await must('samma IDS-fil med appens egen kontroll', async () => D.require('data/ids-check').run((await D.require('data/model').original(id)).bytes, ids.text)); if (mine) log(`${name}: egen kontroll ${JSON.stringify(mine.summary).slice(0, 1500)}`);
+  }
+
+  if (WORK) test('perf work: a real house', async (assert) => {
+    const res = /^http/.test(location.protocol) ? await fetch('../.tmp/service-models/house.ifc') : null; if (!res || !res.ok) return 'skipped: run tools/fetch_service_models.py --house and open the page over localhost';
+    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'exportera', 'kontrollera']);
+    const file = new File([await res.blob()], 'huset.ifc'); const meta = await step('huset: läs in', () => importer.run(file, { format: 'model' }, null, 'Huset'), 900); assert.ok(meta, 'the house is read');
+    try { await jobs('huset', meta.id, failed); } finally { await datasets.remove(meta.id).catch(() => {}); } return ended(assert, failed);
+  }, 3600000, { serial: true });
+
+  if (WORK) test(`perf work: a facility of ${WORK} MB`, async (assert) => {
+    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'draw', 'import', 'analysera', 'exportera', 'kontrollera']); await python(); const road = await facility().road(); const { parts, roads } = facility().many(road, WORK); log(`anläggningen: ${roads} vägar, ${roads * 1000} byggdelar`);
+    const meta = await step('anläggningen: läs in', () => importer.run(new File(parts, 'anlaggning.ifc'), { format: 'model' }, null, 'Anläggningen'), 900); assert.ok(meta, 'the model is read');
+    try { await jobs('anläggningen', meta.id, failed); } finally { await datasets.remove(meta.id).catch(() => {}); } return ended(assert, failed);
+  }, 3600000, { serial: true });
+
+  if (WORK) test('perf work: a guardrail of 1 km on both sides (P-2228)', async (assert) => {
+    await D.ensure(['engines', 'ai', 'model-new', 'draw', 'bearbeta', 'import', 'road']); await python(); const w = D.require('ai/write-tools'); const E = D.require('data/road-equipment'); const failed = /** @type {string[]} */ ([]);
+    const ds = await importer.run(new File([D.require('tests/fixtures/pavement-fixture').text], 'vag.ifc'), { format: 'model' }, null, 'Vägen');
+    try {
+      const cs = w.create('racke'); const call = (/** @type {string} */ tool, /** @type {any} */ args) => { const out = w.call(cs, tool, args); assert.ok(!out.error, `${tool}: ${out.error}`); return cs.ops[cs.ops.length - 1]; };
+      const home = call('create_spatial', { ifc_class: 'IfcRoad', parent: null, name: 'Vägen', long_name: null, description: null, predefined_type: null, object_type: null, usage_type: null, at: null, elevation: null, rotation: null }).ref;
+      const line = call('create_alignment', { name: 'Lång', description: null, start: [0, 0], direction: 0, horizontal: [{ type: 'line', length: 1000, start_radius: null, end_radius: null }], start_height: 10, vertical: [{ type: 'gradient', length: null, start_gradient: 0, end_gradient: null }], cant: null, rail_head_distance: null, start_station: 0 }).ref;
+      const all = /** @type {any[]} */ ([]); let last = /** @type {any[]} */ ([]);
+      const steps = E.guardrail({ type: null, sides: [4, -4].map((side) => ({ side, wholes: E.wholesOf(0, 1000, 4) })), spacing: 4, across: 0.1, long: 0.05, half: 0.04, top: 0.75, deep: 1, line, storey: home, at: [0, 0], names: { post: 'Räckesstolpe', type: 'Stolpen', whole: 'Vägräcke' },
+        material: (/** @type {(refs: any[]) => any[]} */ ids) => [{ tool: 'assign', args: (/** @type {any[]} */ refs) => ({ ids: ids(refs), storey: null, material: 'Stål', category: 'steel' }) }],
+        rail: (/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ side) => ({ storey: home, ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', object_type: null, type: null, name: 'Räcke', at: null, z: null, rotation: null, stair: null, part_of: null, host: null,
+          shape: { profile: 'polygon', x: null, y: null, radius: null, outline: [[-0.04, -0.31], [0.04, -0.31], [0.04, 0], [-0.04, 0]], depth: null, along: null, alignment: { id: line, from, to, offset_lateral: side, offset_vertical: 0.75, follow: 'profile' } } }) });
+      for (const x of steps) { const op = call(x.tool, typeof x.args === 'function' ? x.args(all, last) : x.args); all.push(op.ref); last = op.refs || []; }
+      const ops = D.require('data/ifc-ops'); const wheel = w.toWheel(cs); const seen = await step('räcket: förhandsvisa', () => ops.previewChangeset(ds.id, wheel)); if (!seen) failed.push('räcket: förhandsvisa'); else log(`räcket: ${wheel.length} steg, nya ${seen.report.created.length}, fel ${seen.report.errors} ${JSON.stringify(seen.report.findings).slice(0, 300)}, därav ${JSON.stringify(seen.report.times)}`);
+      const done = await step('räcket: godkänn', () => D.require('data/recipes').apply(ds.id, 'ifc_changeset', { changes: JSON.stringify(wheel), changeset_id: cs.id })); if (done === null) failed.push('räcket: godkänn');
+      const posts = (await (await datasets.ensureOpen(ds.id)).engine.exec("select count(*) from data where typ = 'IfcMember'"))[0].values[0][0]; assert.equal(Number(posts), 502, 'the posts of both sides');
+      if (!await step('räcket: geometrin', () => D.require('viz/model-draw').meshesOf(ds.id))) failed.push('räcket: geometrin');
+    } finally { await datasets.remove(ds.id).catch(() => {}); D.require('viz/model-draw').clearCache(); } return ended(assert, failed);
+  }, 1800000, { serial: true });
+
+  if (COMPARE) test(`perf compare: two versions of ${COMPARE} MB, and a later schema (P-2088, P-2143)`, async (assert) => {
+    const failed = /** @type {string[]} */ ([]); const of = `jämför ${COMPARE} MB`; await D.ensure(['model', 'draw', 'import']); const bridge = await python(); const road = await facility().road(); const made = /** @type {string[]} */ ([]);
+    // In every road one sign has another name in the later version, and one shape another depth.
+    const later = road.replace("'Skylt 3'", "'Skylt 3 ny'").replace(/^(#\d+\s*=\s*IFCEXTRUDEDAREASOLID\([^)]*),3\.?\d*\)/m, '$1,2.5)'); assert.ok(later !== road && later.includes('Skylt 3 ny'), 'another version');
+    const memory = /** @type {any} */ (performance).memory; log(`${of}: gräns för sidans heap ${memory ? Math.round(memory.jsHeapSizeLimit / 1e6) : '?'} MB`);
+    try {
+      let roads = 0;
+      for (const [word, text] of [['första', road], ['andra', later]]) { const got = facility().many(text, COMPARE); roads = got.roads; const m = await step(`${of}: läs in den ${word}`, () => importer.run(new File(got.parts, `${word}.ifc`), { format: 'model' }, null, `Version ${word}`), 900); assert.ok(m, 'read'); made.push(m.id); await datasets.flushSaves(); }
+      const modelDiff = D.require('data/model-diff'); const got = await step(`${of}: jämför versionerna`, () => modelDiff.diff(made[0], { datasetId: made[1] }), 1800);
+      if (got) { log(`${of}: ${roads} vägar, ändrade ${got.changed.length}, bara här ${got.onlyHere.length}, bara där ${got.onlyThere.length}`); assert.ok(got.changed.length > 0, 'what changed is found'); } else failed.push('jämför');
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+    // Walls of the same size, an IFC4 file, made IFC4X3: the table is not made, only the file.
+    const grid = D.require('tests/fixtures/wall-grid'); const each = grid.ifcText({ walls: 1000, storeys: 10 }).length / 1000; const walls = Math.round((Math.min(COMPARE, 300) * 1e6) / each); const text = grid.ifcText({ walls, storeys: 10 }); const bytes = new TextEncoder().encode(text);
+    const up = await step(`${of}: uppgradera ${(bytes.length / 1e6).toFixed(0)} MB, ${walls} väggar`, () => bridge.runIfcUpgrade(bytes, 'vaggar.ifc', 'IFC4X3_ADD2'), 1800); if (up) log(`${of}: uppgraderad till ${(up.bytes.length / 1e6).toFixed(0)} MB ${JSON.stringify(up.info).slice(0, 400)}`); else failed.push('uppgradera');
+    return ended(assert, failed);
+  }, 5400000, { serial: true });
+})();
