@@ -59,7 +59,7 @@
     const rooms = [{ guid: 'S', label: '', height: 2.6, floor: 7 }, { guid: 'M', label: '', height: 2.6, floor: 60 }, { guid: 'L', label: '', height: 3.1, floor: 120 }]; const got = lib.evaluate({ workrooms: rooms }); const at = (/** @type {string} */ id) => { const r = got.find((/** @type {any} */ x) => x.rule.id === id); return [r.status, r.items.length]; };
     assert.deepEqual([at('de-work-area'), at('de-work-height'), at('de-work-height-50'), at('de-work-height-100'), at('de-work-height-2000')], [['warn', 3], ['ok', 3], ['warn', 2], ['ok', 1], ['none', 0]], 'never failed, for they are guide values');
     await country.setState(null); assert.equal(own().length, 12, 'the federation\'s, so without a state'); await country.set('SE'); assert.ok(!own().length && !('work' in choice.stamp(choice.USES.rules).by) && !line().includes('ASR'), 'nothing of it in Sweden');
-    await country.set('DE'); assert.deepEqual(rulesets.UNTRIED.DE.lifecycle.length, 1); const el = D.require('ui/settings/rulesets-card').rulesetsCard(null); assert.ok(el.querySelector('[data-rulesets-choice="work"]'), 'one set, and still a choice');
+    await country.set('DE'); assert.deepEqual(rulesets.UNTRIED.DE.lifecycle.length, 1); const el = D.require('ui/settings/rulesets').rulesetsCard({}); assert.ok(el.querySelector('[data-rulesets-choice="work"]'), 'one set, and still a choice');
     assert.ok(['Schlafzimmer', 'Küche', 'Wohnzimmer 1'].every((x) => ROOMS.STAY.test(x)) && ROOMS.WORK.test('Büro 2') && ROOMS.UNIT.test('Wohnung 3') && ROOMS.STORE.test('Abstellraum') && !ROOMS.STAY.test('Flur') && !ROOMS.WORK.test('Flur'), 'German names of rooms');
     return 'ok';
   }));

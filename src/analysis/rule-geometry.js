@@ -404,7 +404,7 @@
       ['screen', /levegg|insynsskydd|vindskydd|skjermvegg|(privacy|wind) ?screen/i],
     ];
     /** The names of rooms one passes through. */
-    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b|trapperom|trapperum|käytävä|porrashuone/i;
+    const PASSAGE = /korridor|passage|trapphus|trapphall|entré|farstu|\bhall(en)?\b|kommunikation|loftgång|corridor|hallway|stairwell|staircase|lobby|\bentrance\b|trapperom|trapperum|käytävä|porrashuone|flur\b|treppen(haus|raum)|\bdiele\b/i;
     const tagOf = (text) => { const hit = NAMES.find(([, re]) => /** @type {RegExp} */ (re).test(text)); return hit ? String(hit[0]) : ''; };
     const yes = (v) => /^(true|t|1|sant|ja|\.t\.)$/i.test(String(v));
     const refOf = (v) => (v && v.r !== undefined ? Number(v.r) : null);
