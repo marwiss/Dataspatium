@@ -331,6 +331,7 @@
       const live = await waitFor(() => { const m = /** @type {any} */ (mount.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap ? m : null; }, 8000, 'the live map');
       let bar = await barIn(mount, '.dm-viz-main > dm-view-bar');
       assert.equal(bar.previousElementSibling, live, 'the bar right under the map');
+      assert.deepEqual([live.getAttribute('role'), live.getAttribute('aria-label')], ['region', mapChart.name || t('map.view')], 'the map\'s box has a name from the start');
       assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'deselect'], 'the map\'s tools');
       assert.ok(clearOff(bar), 'Avmarkera off with nothing chosen');
       const zoom = live._dmMap.getView().getZoom();
@@ -347,6 +348,7 @@
       open(D.require('ui/viz/graph-chart-panel').create({ chart: charts.create('graph', gm, 'Vyradsgraf'), onChange() {}, log() {}, onInspect() {} }));
       const view = /** @type {any} */ (await waitFor(() => { const v = /** @type {any} */ (mount.querySelector('.dm-graph-preview')); return v && v._cyreg && v._cyreg.cy ? v : null; }, 20000, 'the graph drawn'));
       bar = await barIn(mount, '.dm-viz-main > dm-view-bar');
+      assert.equal(view.getAttribute('aria-label'), 'Vyradsgraf', 'and the graph\'s');
       assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'select', 'selectBox', 'deselect'], 'the graph\'s tools');
       const cy = view._cyreg.cy; const gz = cy.zoom();
       press(bar, 'zoomOut');

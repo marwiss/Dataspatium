@@ -48,7 +48,7 @@
       if (!def.wms) def.wms = { url: '', layers: '', format: 'image/png', transparent: false, attribution: '' };
       const el = h('div', { class: 'dm-viz-layout' });
       const side = h('div', { class: 'dm-viz-side dm-stack' });
-      const preview = h('div', { class: 'dm-chart-preview dm-map-preview' });
+      const preview = h('div', { class: 'dm-chart-preview dm-map-preview', role: 'region', 'aria-label': chart.name || t('map.view') });
       const info = h('p', { class: 'dm-help' });
       // The view bar under the map (dm-view-bar, PLAN 19): pan, zoom and fit to all through viz/ol-map's adapter, and Avmarkera.
       preview.tabIndex = 0;

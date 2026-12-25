@@ -24,7 +24,7 @@
       if (!def.datasetId) def.datasetId = chart.datasetId;
       const el = h('div', { class: 'dm-viz-layout' });
       const side = h('div', { class: 'dm-viz-side dm-stack' });
-      const preview = h('div', { class: 'dm-chart-preview dm-graph-view dm-graph-preview' });
+      const preview = h('div', { class: 'dm-chart-preview dm-graph-view dm-graph-preview', role: 'region', 'aria-label': chart.name || t('graph.view') });
       const info = h('p', { class: 'dm-help' });
       // The view bar under the graph (dm-view-bar, PLAN 19), wired to viz/graph-draw's adapter as in Bearbeta.
       preview.tabIndex = 0;

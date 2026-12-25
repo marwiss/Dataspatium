@@ -32,7 +32,7 @@
       if (!def.filter) def.filter = { typ: '', vaning: '', lager: '', search: '' };
       const el = h('div', { class: 'dm-viz-layout' });
       const side = h('div', { class: 'dm-viz-side dm-stack' });
-      const preview = h('div', { class: 'dm-chart-preview dm-model-host dm-model-preview' });
+      const preview = h('div', { class: 'dm-chart-preview dm-model-host dm-model-preview', role: 'region', 'aria-label': chart.name || t('model.view.ifc') });
       const info = h('p', { class: 'dm-help' });
       // The view bar under the model (dm-view-bar, PLAN 19), wired to viz/model-draw's adapter.
       preview.tabIndex = 0;
