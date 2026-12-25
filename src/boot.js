@@ -814,7 +814,7 @@
       'src/data/flows.js',
       'src/data/command-register.js',
       'src/data/check-register.js', 'src/data/check-answer.js',
-      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js',
+      'src/data/commands-places.js', 'src/data/commands-sources.js', 'src/data/commands-flows.js', 'src/data/commands-shared.js', 'src/data/commands-figures.js', 'src/data/command-files.js', 'src/data/commands-underlays.js',
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
@@ -1183,7 +1183,7 @@
       'src/data/op-review.js',
       'src/ui/bearbeta/plan-op-finish.js',
       'src/ui/bearbeta/plan-op-digitise.js',
-      'src/data/underlay-drawing.js',
+      'src/data/underlay-drawing.js', 'src/data/drawing-finds.js',
       'src/ui/bearbeta/drawing-parts.js',
       'src/ui/bearbeta/page-storeys.js',
       // Modell ur foton (P-153): cameras and points solved from marks in photos, the parts they say, and pictures out of a film.
@@ -1857,7 +1857,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2313';
+  const BUILD = 'dataspatium-0.2.0-20261225-2321';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

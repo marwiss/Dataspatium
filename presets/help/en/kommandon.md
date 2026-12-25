@@ -1079,6 +1079,132 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
 ```
 
+### add_underlay
+
+Lays a PDF page, a DXF drawing or a picture under a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `drawing` (text): the drawing: the id or exact name of a dataset with a PDF document, a DXF drawing or pictures.
+- `file` (text, may be left out): the document or the picture in the dataset, null for the first.
+- `page` (whole number, may be left out): the PDF's page, null for 1.
+- `storey` (text, may be left out): the storey's name, building/name or GlobalId, null for the lowest in use.
+- `scale` (number, may be left out): how many times larger the building is than the drawing: 100 for 1:100; null for what the drawing states.
+- `origin` (list, may be left out): where the drawing's lower left corner (a DXF's zero) lies, [x, y] in metres in the storey's plane.
+- `rotation` (number, may be left out): degrees counter-clockwise.
+- `drawing_points` (list, may be left out): two points of the drawing, [[x, y], [x, y]]: millimetres of paper from the page's lower left corner, a DXF's own units, or a picture's pixels from its lower left corner; they give the scale, the origin and the rotation together with model_points.
+- `model_points` (list, may be left out): where those two points lie, [[x, y], [x, y]] in metres in the storey's plane.
+- `units` (text, may be left out): a DXF's units, null for what the file says: `m`, `cm`, `mm`, `in`, `ft`.
+- `opacity` (number, may be left out): 0 to 1, null for 0.6.
+
+Answer: `underlay`, `drawing`, `name`, `kind`, `file`, `page`, `storey`, `origin`, `scale`, `rotation`, `units`, `visible`, `opacity`, `replaced`, `paper`, `scale_stated`, `scales_mentioned`, `scale_from`, `scale_sure`, `placed_by`, `place_sure`, `extent`, `uncertain`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run add_underlay --args '{"dataset": "Huset", "drawing": "Planritningar", "page": 1, "storey": "Plan 1", "scale": 100, "origin": [0, 0]}'
+```
+
+```python
+await dm_run("add_underlay", dataset="Huset", drawing="Planritningar", page=1, storey="Plan 1", scale=100, origin=[0, 0])
+```
+
+```r
+dm_run("add_underlay", dataset = "Huset", drawing = "Planritningar", page = 1, storey = "Plan 1", scale = 100, origin = c(0, 0))
+```
+
+### list_underlays
+
+Lists the underlays of a model.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+
+Answer: `underlays`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_underlays --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_underlays", dataset="Huset")
+```
+
+```r
+dm_run("list_underlays", dataset = "Huset")
+```
+
+### delete_underlay
+
+Takes an underlay away from a model.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `underlay` (whole number, may be left out): the underlay's number, from list_underlays; null when the model has one.
+
+Answer: `deleted`, `left`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_underlay --args '{"dataset": "Huset", "underlay": 1}'
+```
+
+```python
+await dm_run("delete_underlay", dataset="Huset", underlay=1)
+```
+
+```r
+dm_run("delete_underlay", dataset = "Huset", underlay = 1)
+```
+
+### read_drawing_parts
+
+Reads building parts out of an underlay: walls, doors, windows, columns, spaces and the grid.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `underlay` (whole number, may be left out): the underlay's number, from list_underlays; null when the model has one.
+- `roles` (text, may be left out): what layers and blocks are, as a JSON object {name: role} over what their names propose: wall, slab, space, column, grid, door, window, label, or null for nothing; a block is door, window or column.
+- `part` (whole number, may be left out): which of several drawings in the file, null for the storey's.
+- `wall_height` (number, may be left out): metres, null for the height to the storey above, else 3.
+- `door_height` (number, may be left out): metres, null for 2.1.
+- `window_height` (number, may be left out): metres, null for 1.2.
+- `sill` (number, may be left out): the height under a window in metres, null for 0.9.
+- `slab_thickness` (number, may be left out): metres, null for 0.25.
+- `leave_out` (list, may be left out): finds, by their id, to leave out of the steps.
+- `uncertain` (yes or no, may be left out): whether the steps have the uncertain finds too, null for yes.
+
+Answer: `underlay`, `storey`, `read_from`, `scale`, `scale_stated`, `exact_mm`, `layers`, `parts`, `measures`, `counts`, `uncertain`, `finds`, `finds_cut`, `not_read`, `notes`, `steps`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_drawing_parts --args '{"dataset": "Huset", "underlay": 1, "roles": {"A-WALL": "wall"}, "wall_height": 2.7, "uncertain": false}'
+```
+
+```python
+await dm_run("read_drawing_parts", dataset="Huset", underlay=1, roles={"A-WALL": "wall"}, wall_height=2.7, uncertain=False)
+```
+
+```r
+dm_run("read_drawing_parts", dataset = "Huset", underlay = 1, roles = list(`A-WALL` = "wall"), wall_height = 2.7, uncertain = FALSE)
+```
+
 ### list_type_libraries
 
 Lists the type libraries and the types in them.

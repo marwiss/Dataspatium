@@ -76,6 +76,16 @@
       await datasets.updateMeta(id, { underlays: Object.assign({ form: FORM, items: (items || []).map(normalize).filter(Boolean) }, waiting.length ? { away: waiting } : {}) }, { quiet: true, later: true });
     }
 
+    /** The open plans' own copies of the underlays, per model (ui/bearbeta/plan-underlays). @type {Map<string, {ready: Promise<any>, flush: () => Promise<any>, items: () => any[], take: (items: any[]) => void}>} */ const held = new Map();
+    /** An open plan holds a model's underlays while it shows them. @param {string} id @param {any} own @returns {() => void} lets go */
+    function hold(id, own) { held.set(id, own); return () => { if (held.get(id) === own) held.delete(id); }; }
+    /** Changes a model's underlays from elsewhere (a command): the plan that shows them gets the new ones. @param {string} id @param {(items: any[]) => any[]} make @returns {Promise<any[]>} those kept */
+    async function change(id, make) {
+      const own = held.get(id); if (own) { await own.ready; await own.flush(); }
+      const items = make(own ? own.items().slice() : await read(id)); await write(id, items); if (own) own.take(items);
+      return items;
+    }
+
     /**
      * The workspace's datasets that can lie under a storey: DXF drawings, image collections and documents with a PDF.
      * @param {any[]} list the store's datasets @returns {Array<{id: string, name: string, kind: 'dxf'|'image'|'pdf'}>}
@@ -254,6 +264,6 @@
       return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
 
-    return { FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, candidates, filesOf, transformOf, twoPoint, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
+    return { FORM, UNITS, DXF_UNITS, KINDS, PDF_DPI, normalize, itemsOf, read, readAway, write, hold, change, candidates, filesOf, transformOf, twoPoint, sourceOf, bytesOf, bitmapOf, pdfPage, geometryOf, extentOf, originTurned, forget };
   });
 })();
