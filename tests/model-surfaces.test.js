@@ -125,8 +125,8 @@
     return 'ok';
   }, 60000);
 
-  test('model surfaces: the face under a point is found among 80 000 fine ones (P-2457)', async (assert) => {
-    const { surfaces } = await load(); const N = 200; const size = 0.6 / N; const points = []; const loops = []; const faces = []; const look = [];
+  test('model surfaces: the face under a point is found among 80 000 fine ones close together (P-2457)', async (assert) => {
+    const { surfaces } = await load(); const N = 200; const size = 0.06 / N; const points = []; const loops = []; const faces = []; const look = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (const t of [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]]) { faces.push(loops.length); loops.push(points.length / 3); look.push(look.length % 7); for (const [a, b] of t) points.push((i + a) * size, (j + b) * size, 0); }
     faces.push(loops.length); loops.push(points.length / 3); const t0 = performance.now();
     const find = await surfaces.finder({ points: new Float64Array(points), loops: new Uint32Array(loops), faces: new Uint32Array(faces), look: new Uint32Array(look) }); let wrong = 0;

@@ -202,8 +202,12 @@
       // Not finer than what is added around each face: fine faces would lie in hundreds of cells each (P-2457).
       const cell = Math.max(0.02, Math.sqrt(area / Math.max(1, n)) * 1.5);
       const at = (v) => Math.floor(v / cell); const grid = new Map(); const large = [];
+      // An engine most often gives a triangle of the file as it is: the one with its middle there is tried first, by the millimetre.
+      const middles = new Map(); const mm = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z) => Math.floor(x * 1000) + ' ' + Math.floor(y * 1000) + ' ' + Math.floor(z * 1000);
       for (let i = 0; i < n; i++) {
         if (i % 5000 === 4999) await breathe();
+        const s = el.loops[el.faces[i]] * 3;
+        if (el.faces[i + 1] - el.faces[i] === 1 && el.loops[el.faces[i] + 1] * 3 === s + 9) { const key = mm((P[s] + P[s + 3] + P[s + 6]) / 3, (P[s + 1] + P[s + 4] + P[s + 7]) / 3, (P[s + 2] + P[s + 5] + P[s + 8]) / 3); const had = middles.get(key); if (had) had.push(i); else middles.set(key, [i]); }
         const lo = [0, 1, 2].map((k) => at(box[i * 6 + k] - 0.01)); const hi = [0, 1, 2].map((k) => at(box[i * 6 + 3 + k] + 0.01));
         if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 512) { large.push(i); continue; }
         for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const key = x + ' ' + y + ' ' + z; const had = grid.get(key); if (had) had.push(i); else grid.set(key, [i]); }
@@ -223,6 +227,10 @@
         /** @param {number[]} p @param {number[]} normal the triangle's, for two faces back to back @param {number} tol metres @param {number} [least] how much the face must lie as the normal says */
         faceAt(p, normal, tol, least = 0.9) {
           let best = -1; let most = -Infinity;
+          for (const i of middles.get(mm(p[0], p[1], p[2])) || []) {
+            const o = i * 4; const facing = plane[o] * normal[0] + plane[o + 1] * normal[1] + plane[o + 2] * normal[2];
+            if (facing > 0.999 && Math.abs(plane[o] * p[0] + plane[o + 1] * p[1] + plane[o + 2] * p[2] - plane[o + 3]) <= Math.min(tol, 1e-4) && inside(i, p)) return i;
+          }
           for (const list of [grid.get(at(p[0]) + ' ' + at(p[1]) + ' ' + at(p[2])) || [], large]) for (const i of list) {
             const o = i * 4; if (!(Math.abs(plane[o] * p[0] + plane[o + 1] * p[1] + plane[o + 2] * p[2] - plane[o + 3]) <= tol)) continue;
             const facing = plane[o] * normal[0] + plane[o + 1] * normal[1] + plane[o + 2] * normal[2];
