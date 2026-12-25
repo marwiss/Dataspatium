@@ -5,7 +5,8 @@
  * search_bsdd, the requirements (data/bsdd-ids, data/bsdd-check) and Ändra's classes and properties (data/bsdd-class). Every call goes through api/http, which asks the person's consent for the host once (purpose api) and never
  * runs before an action of theirs. The answers are normalised to small objects, since the service's forms vary between versions;
  * the base address can be replaced for tests. The service limits how often it may be asked, so what it has answered is kept while the
- * page is open, and an answer 429 is said in words.
+ * page is open. Without a sign-in it takes about ten requests in a moment and then answers 429 with Retry-After: 1 (seen 2026-12-25),
+ * so such an answer is waited out twice (api/http) before it is said in words.
  *
  * The service lets in only websites whose address buildingSMART has registered (its documentation, "Secure APIs": "we need your
  * website's URL to allow CORS"). A request with any other Origin, `null` included, gets 200 with an empty body and no CORS headers,
@@ -57,7 +58,7 @@
       if (kept.has(key)) return kept.get(key);
       let res;
       try {
-        res = await http.request({ url: base + path + (qs ? '?' + qs : ''), method: 'GET', headers: { Accept: 'application/json' }, signal: options.signal, retries: 0, timeoutMs: 30000, cors: CORS });
+        res = await http.request({ url: base + path + (qs ? '?' + qs : ''), method: 'GET', headers: { Accept: 'application/json' }, signal: options.signal, retries: 2, timeoutMs: 30000, cors: CORS });
       } catch (err) {
         // Short enough for the AI's tool answer (ai/model-tools cuts an error at 300 characters).
         if (err && err.code === 'cors') throw Object.assign(new Error(D.t('bsdd.err.origin', { host: HOST })), { code: 'cors' });

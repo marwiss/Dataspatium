@@ -3,7 +3,9 @@
 /**
  * Tests of bSDD as requirements: a class read with its values and bounds, an IDS file made from classes and properties (data/bsdd-ids,
  * P-393), a model's classes and values tried against bSDD (data/bsdd-check, P-499), and the card in Kontrollera with both. bSDD's
- * answers are stubs at a virtual address; nothing goes to the network.
+ * answers are stubs at a virtual address; nothing goes to the network. The one live test is by hand only (P-1011): start
+ * `python tools/db_bridge.py --port 8791 --token <a throwaway word> --allow-host api.bsdd.buildingsmart.org` and open
+ * `tests/index.html?files=bsdd&bsdd=8791:<the word>`; it reads the open dictionaries (api/bsdd OPEN_DICTIONARIES) and nothing else.
  */
 (function () {
   'use strict';
@@ -165,6 +167,21 @@ END-ISO-10303-21;
       assert.equal(ids.ids.specifications, 1);
     } finally { bsdd.setBase(null); document.querySelectorAll('dialog').forEach((d) => d.remove()); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
   });
+
+  const live = /^(\d{4,5}):([\w-]+)$/.exec(new URLSearchParams(location.search).get('bsdd') || '');
+  test('bsdd live: without the bridge the refusal says how to fetch, and through it the open dictionaries are read into an IDS (P-1011)', async (assert) => {
+    if (!live) return 'skipped: by hand with ?bsdd=<port>:<token>, see the head of the file';
+    const bridge = D.require('api/bridge'); bsdd.setBase(null); const notes = [];
+    try {
+      await bridge.setRelay(false); const no = await bsdd.dictionaries({ uri: bsdd.IFC_DICTIONARY }).then(() => null, (e) => e); assert.ok(no && no.code === 'cors', 'refused with the reason: ' + String(no && no.message)); notes.push(no.message);
+      await bridge.connect('http://127.0.0.1:' + live[1], live[2]); await bridge.setRelay(true);
+      for (const d of bsdd.OPEN_DICTIONARIES) { const got = await bsdd.dictionaries({ uri: d.uri }); assert.equal(got.length, 1, d.name); assert.ok(String(got[0].name).length > 0, JSON.stringify(got[0])); notes.push(`${got[0].name} ${got[0].version || ''}`); }
+      const wall = await bsdd.classOf(bsdd.IFC_DICTIONARY + '/class/IfcWall', { properties: true }); assert.ok(wall.code === 'IfcWall' && wall.properties.length > 10 && wall.properties.some((p) => p.propertySet === 'Pset_WallCommon' && /FireRating/i.test(p.code)), JSON.stringify(wall).slice(0, 600)); notes.push(`IfcWall ${wall.properties.length}`);
+      for (const [d, word] of [[bsdd.OPEN_DICTIONARIES[1], 'door'], [bsdd.OPEN_DICTIONARIES[2], 'pump']]) { const found = await bsdd.search(word, { dictionaries: [d.uri], limit: 5 }); const list = Array.isArray(found) ? found : found.classes || []; assert.ok(list.length, `${d.name} ${word}: ${JSON.stringify(found).slice(0, 300)}`); const one = await bsdd.classOf(list[0].uri); assert.ok(one.name && one.code && bsdd.openDictionaryOf({ uri: one.uri }), JSON.stringify(one).slice(0, 300)); notes.push(`${d.name}: ${one.code} ${one.name}`); }
+      const made1 = maker.make({ title: 'Levande prov', form: 'ifc', classes: [{ cls: wall, properties: wall.properties.filter((p) => p.propertySet === 'Pset_WallCommon') }] }, await D.require('data/ids-lint').tables()); const read = await idsCheck.parse(made1.xml); assert.ok(read.specs.length >= 1 && read.specs[0].requirements.length >= 5, made1.xml.slice(0, 600)); notes.push(`IDS ${read.specs[0].requirements.length}`);
+    } catch (err) { throw new Error(`${notes.length} read before: ${notes.join(" | ")}: ${(err && err.message) || err}`); } finally { await bridge.setRelay(false); await bridge.disconnect().catch(() => {}); }
+    return notes.join(' | ');
+  }, 180000);
 
   test('bsdd: cleanup', async () => { for (const id of made) await D.require('data/datasets').remove(id); });
 })();

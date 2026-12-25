@@ -9,7 +9,12 @@
  * - Daylight: BFS 2024:8 4 kap. 1 § (a daylight factor of at least 1.0 per cent for at least half of the assessed area of the rooms of
  *   a dwelling where people stay more than briefly) and Boverket's guidance (evenly spread points, the area nearest the walls left out).
  *   Glass is windows, doors that state GlazingAreaFraction, and the panels of curtain walls (P-1047); neither the rules nor the
- *   guidance tells them apart, so that every pane counts alike is the app's reading.
+ *   guidance tells them apart, so that every pane counts alike is the app's reading. The guidance says besides that no difference is
+ *   made between direct and indirect light, and that the light may pass several panes (read 2026-12-25). Glass under the working plane:
+ *   BRE's way is to take that part as a window of its own times the floor's reflectance (read as quoted in a consultant's published
+ *   report; the guide itself is sold). Held against path tracing under the same sky (Blender Cycles, a room of 4 × 5 m, P-1366): the
+ *   mean 0–4 per cent from it for a window, a glazed door and a glass front with an open view; with a house in front 13–21 per cent
+ *   too high, and at the back of the room too high, as the room's own light is one mean for all of it; low glass alone too low.
  * - Escape: BFS 2024:7 7 kap. 16 §, 19 § (45, 30 or 15 m by occupancy class, measured at right angles), 21 § (sprinklers) and 22 §
  *   (less by four times the level difference on the way); the ways are analysis/ways'. Held against them only when the person has chosen the class.
  *   Finland's (848/2017 32 §) and Iceland's (9.5.6) ways are counted in another way than the app measures, so only what holds however they
