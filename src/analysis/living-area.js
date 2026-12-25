@@ -59,9 +59,9 @@
     /** The table: per room, then per dwelling and in all. @param {ReturnType<typeof reckon>} got @param {(key: string, p?: any) => string} t */
     function tableOf(got, t) {
       const col = (/** @type {string[]} */ [name, type]) => ({ name, type, label: t('livingarea.col.' + name) });
-      const columns = [['vaning', 'text'], ['bostad', 'text'], ['rum', 'text'], ['slag', 'text'], ['hog_m2', 'number'], ['halv_m2', 'number'], ['lag_m2', 'number'], ['bostadsyta_m2', 'number'], ['bostadsyta_hogst_m2', 'number']].map(col);
-      const rows = got.rooms.map((r) => [r.storey, r.unit, [r.name, r.longName].filter(Boolean).join(' '), t('livingarea.kind.' + r.kind), r.full, r.half, r.low, r.lo, r.hi]);
-      if (got.rooms.length) { for (const u of got.units) rows.push(['', u.name, t('livingarea.unit'), '', null, null, null, u.lo, u.hi]); rows.push([t('areas.total'), '', '', '', null, null, null, got.lo, got.hi]); }
+      const columns = [['vaning', 'text'], ['bostad', 'text'], ['rum', 'text'], ['bostadsyta_m2', 'number'], ['bostadsyta_hogst_m2', 'number'], ['slag', 'text'], ['hog_m2', 'number'], ['halv_m2', 'number'], ['lag_m2', 'number']].map(col);
+      const rows = got.rooms.map((r) => [r.storey, r.unit, [r.name, r.longName].filter(Boolean).join(' '), r.lo, r.hi, t('livingarea.kind.' + r.kind), r.full, r.half, r.low]);
+      if (got.rooms.length) { for (const u of got.units) rows.push(['', u.name, t('livingarea.unit'), u.lo, u.hi, '', null, null, null]); rows.push([t('areas.total'), '', '', got.lo, got.hi, '', null, null, null]); }
       return { columns, rows };
     }
     /** What the numbers rest on. @param {ReturnType<typeof reckon>} got @param {(key: string, p?: any) => string} t @param {(n: number) => string} num */

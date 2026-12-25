@@ -188,7 +188,7 @@
     const block = await pc.buildingOf([{ tris: boxTris(0, 0, 10, 10, 0, 10) }], place);
     const checked = (features) => no.check(block, { boundary: nb.measure(block, nb.read(features)) });
     const distance = (r) => r.findings.find((f) => f.check === 'distance');
-    const by = (r, bearing) => distance(r).facades.find((f) => f.bearing === bearing);
+    const by = (r, bearing) => distance(r).facades.find((f) => Math.abs(((f.bearing - bearing + 540) % 360) - 180) <= 10); // from true north, some degrees off the grid the box is drawn in
     let r = checked(all);
     assert.equal(distance(r).parcel, '208/485'); assert.equal(distance(r).facades.length, 4);
     assert.ok(Math.abs(by(r, 270).has.distance - 5.05) < 0.2 && by(r, 270).status === 'unknown', 'within the accuracy of an exact line: ' + JSON.stringify(by(r, 270)));

@@ -310,6 +310,28 @@
         await until(() => document.body.textContent.includes('1 500 m²') || document.body.textContent.includes('1,500 m²'), 'the premises', 60000); await shot('energi-lokaler');
         await dates.setDay(ds.id, ''); await D.require('data/country').set(null);
       } },
+      // Germany (P-2732, P-2737): the plot's card before and after the parcels, a Bebauungsplan on the map and in its table, and the Wohnfläche. Everything made up.
+      { name: 'tyskland', widths: [400], async run() {
+        await s.app(); const country = D.require('data/country'); await country.set('DE'); await country.setState('HE'); const E = 475050; const N = 5524050;
+        const poly = (/** @type {number[]} */ ...[x, y, w, h]) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>${[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map(([a, b]) => `${E + a} ${N + b}`).join(' ')}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`;
+        const v = (/** @type {string} */ name, /** @type {any} */ value) => `<xplan:${name}>${value}</xplan:${name}>`; let n = 0; const x = (/** @type {string} */ name, /** @type {string} */ inner) => `<gml:featureMember><xplan:${name} gml:id="o${++n}">${inner}</xplan:${name}></gml:featureMember>`; const at = (/** @type {number[]} */ ...a) => v('rechtscharakter', 1000) + v('position', poly(...a));
+        const plan = `<?xml version="1.0" encoding="UTF-8"?><xplan:XPlanAuszug xmlns:xplan="http://www.xplanung.de/xplangml/6/0" xmlns:gml="http://www.opengis.net/gml/3.2" gml:id="a">${x('BP_Plan', v('name', 'Am Probeweg') + v('nummer', '12') + v('raeumlicherGeltungsbereich', poly(-60, -50, 150, 120)))}`
+          + x('BP_BaugebietsTeilFlaeche', at(-60, -20, 90, 90) + v('flaechenschluss', 'true') + v('GFZ', '0.8') + v('GRZ', '0.4') + v('Z', 2) + v('besondereArtDerBaulNutzung', 1200) + v('bauweise', 1000)) + x('BP_BaugebietsTeilFlaeche', at(30, -20, 60, 40) + v('flaechenschluss', 'true') + v('GRZ', '0.6') + v('Z', 3) + v('besondereArtDerBaulNutzung', 1500))
+          + x('BP_UeberbaubareGrundstuecksFlaeche', at(-25, -5, 50, 25)) + x('BP_StrassenVerkehrsFlaeche', at(-60, -30, 150, 10) + v('flaechenschluss', 'true')) + x('BP_GruenFlaeche', at(30, 20, 60, 50) + v('flaechenschluss', 'true') + v('zweckbestimmung', 1000)) + '</xplan:XPlanAuszug>';
+        const text = D.require('tests/house-fixture').house({ windows: true }).text; const ctx = (/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text) || [])[1];
+        const house = await s.model(text.replace('ENDSEC;\nEND-ISO', `#90001=IFCPROJECTEDCRS('EPSG:25832',$,'ETRS89','DHHN2016','UTM','32N',$);\n#90002=IFCMAPCONVERSION(#${ctx},#90001,${E}.,${N}.,110.,1.,0.,1.);\nENDSEC;\nEND-ISO`), 'Haus am Probeweg'); const bp = await s.file('probeweg.gml', plan, null);
+        const member = (/** @type {string} */ inner) => `<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0"><wfs:member>${inner}</wfs:member></wfs:FeatureCollection>`; const parcels = D.require('api/de-parcels'); const consent = D.require('platform/consent');
+        D.net.virtual('tests/alkis3', (/** @type {string} */ url) => Promise.resolve({ kind: 'text', data: /Nutzung/.test(url) ? member(`<Nutzung gml:id="N"><geometrie>${poly(-20, -30, 80, 10)}</geometrie><nutzart>Straßenverkehr</nutzart></Nutzung>`) : member(`<Flurstueck gml:id="F"><gemarkung>Musterstadt</gemarkung><flur>4</flur><flstnrzae>13</flstnrzae><geometrie>${poly(-20, -20, 29.5, 50)}</geometrie><flaeche>1475</flaeche></Flurstueck>`) }));
+        try {
+          await s.mode('kontrollera', house, 'germany-check'); await until(() => q('[data-germany-fetch]'), 'the card'); await shot('kortet', { show: '[data-card="germany-check"]' });
+          consent.setAsker(async () => 'once'); parcels.setAddress('dataspatium-asset://tests/alkis3'); press('[data-germany-fetch]'); await until(() => q('[data-germany-finding="use"]') || q('[data-germany-error]'), 'the answer', 60000);
+          await shot('svaret', { show: '[data-germany-finding="use"]' }); await shot('avstanden', { show: '[data-germany-finding="distance"]' });
+        } finally { parcels.setAddress(''); consent.setAsker(null); }
+        await s.mode('bearbeta', bp); await wait(1500); await shot('planen');
+        const names = ['Wohnzimmer', 'Abstellraum']; let r = 0; const flat = await s.model(D.require('tests/fixtures/drawing-house').ifcText({}).replace(/(=IFCSPACE\([^;]*,)'[^']*'(,\.ELEMENT\.)/g, (_a, a, b) => `${a}'${names[r++]}'${b}`), 'Wohnung');
+        D.shell.store.set({ selectedId: flat.id, openModelTool: { datasetId: flat.id, tool: 'areas' } }); await D.shell.activate('analysera'); await until(() => q('[data-areas-by] option[value="living"]'), 'the choice'); await set('[data-areas-by]', 'living'); await until(() => /WoFlV/.test((q('[data-model-result="areas"]') || document.head).parentElement.textContent), 'the table', 60000);
+        await shot('wohnflache', { show: '[data-areas-by]' }); await country.setState(null); await country.set(null);
+      } },
       // The rule sets the workspace uses (P-1502): the card, a choice with own figures, a country without rules, and a result that says what it rests on.
       { name: 'regelverk', async run() {
         const ds = await s.house(); const store = D.shell.store; const country = D.require('data/country'); const choice = D.require('data/ruleset-choice');

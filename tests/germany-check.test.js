@@ -24,7 +24,7 @@
     samples: [1, 5, 9].flatMap((x) => [1, 4, 7].map((y) => [E0 + x, N0 + y])), storeys: [storey('EG', 0, 3, 80), storey('OG', 3, 6, 80)],
     facades: [facade(0, [0, 8], [10, 8], [0, 1], 10), facade(180, [0, 0], [10, 0], [0, -1], 10), facade(90, [10, 0], [10, 8], [1, 0], 8), facade(270, [0, 0], [0, 8], [-1, 0], 8)] }, o);
   const find = (got, check) => got.findings.find((f) => f.check === check);
-  const states = (f) => Object.fromEntries(f.lines.map((l) => [l.what === 'facade' ? l.extra.bearing : l.what, l.status]));
+  const states = (f) => Object.fromEntries(f.lines.map((l) => [l.what === 'facade' ? Math.round(l.extra.bearing / 90) * 90 % 360 : l.what, l.status]));
 
   test('germany-check: which storeys count in Hesse, and what the model leaves open is told as open (P-2737)', async (assert) => {
     await ready(); const g = D.require('data/germany-check');
@@ -128,7 +128,8 @@
       const el = D.require('ui/kinds/germany-check-card').card({ ui, shell: {}, store: { get: () => ({ datasets }), set: () => {} } }, ds); document.body.appendChild(el);
       const press = async (hook) => { /** @type {any} */ (el.querySelector(hook)).click(); const t0 = performance.now(); while (!el.querySelector('[data-germany-basis]') && !el.querySelector('[data-germany-error]') && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 50));
         const error = el.querySelector('[data-germany-error]'); assert.ok(!error, error ? String(error.textContent) : ''); const said = String(el.textContent); assert.ok(!/germany\.|undefined|NaN|Infinity|[{}]/.test(said), said); return said; };
-      return { el, press };
+      const kept = async () => { await /** @type {any} */ (el).check.keep(); const v = D.require('data/ifc-validation'); return v.latestOf(await v.results(ds.id), 'germany-check'); };
+      return { el, press, kept };
     };
     try {
       await country.set('SE'); assert.ok(!country.shows('card:germany-check')); await country.set('DE'); await country.setState('HE'); assert.ok(country.shows('card:germany-check') && !country.shows('card:norway-check'));
@@ -137,6 +138,7 @@
         assert.ok(c.el.querySelector('[data-germany-fetch]') && c.el.querySelectorAll('[data-germany-field]').length === 3); const said = await c.press('[data-germany-run]');
         assert.ok(/Oktober 2025/.test(said) && said.includes(D.require('data/rulesets').of('de-he-permit-hbo2025').read) && said.includes(t('germany.noplace')) && said.includes(t('germany.support')), said);
         assert.equal(c.el.querySelector('[data-germany-finding="distance"]').getAttribute('data-status'), 'unknown'); assert.ok(c.el.querySelectorAll('[data-germany-storey]').length === 2);
+        assert.equal((await c.kept()).left, 1, 'without a plan the list says that something was not tried');
       } finally { c.el.remove(); }
       // Placed at Musterstadt, in a plan for one storey, on a parcel that ends two metres east of the house.
       const ctx = (/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text) || [])[1]; const placed = text.replace('ENDSEC;\nEND-ISO', `#90001=IFCPROJECTEDCRS('EPSG:25832',$,'ETRS89','DHHN2016','UTM','32N',$);\n#90002=IFCMAPCONVERSION(#${ctx},#90001,${E}.,${N}.,110.,1.,0.,1.);\nENDSEC;\nEND-ISO`); assert.ok(placed !== text, text.slice(-120));
@@ -150,7 +152,8 @@
         const said = await c.press('[data-germany-fetch]'); const use = c.el.querySelector('[data-germany-finding="use"]'); assert.ok(use && said.includes('Am Probeweg') && said.includes('Musterstadt, Flur 4, 13') && !c.el.querySelector('[data-germany-noplan]'), said);
         assert.equal(use.querySelector('[data-germany-line="storeys"]').getAttribute('data-status'), 'fail', said); assert.equal(use.querySelector('[data-germany-line="grz"]').getAttribute('data-status'), 'unknown');
         const sides = Array.from(c.el.querySelectorAll('[data-germany-facade]')).map((l) => [Number(l.getAttribute('data-germany-facade')), l.getAttribute('data-status')]); assert.equal(sides.length, 4); assert.deepEqual(sides.map((s) => s[1]).sort(), ['fail', 'ok', 'ok', 'ok'], said);
-        assert.ok(sides.find((s) => s[1] === 'fail')[0] > 60 && sides.find((s) => s[1] === 'fail')[0] < 120, 'the east side: ' + JSON.stringify(sides));
+        assert.ok(Math.abs(sides.find((s) => s[1] === 'fail')[0] - 90) <= 1, 'the east side, from true north and not from the grid of SWEREF 99 TM, five degrees off here: ' + JSON.stringify(sides));
+        assert.ok(!(await c.kept()).left, 'with a plan nothing is left out');
         return said.slice(said.indexOf('Fastigheter'), said.indexOf('Fastigheter') + 700);
       } finally { c.el.remove(); }
     } finally { parcels.setAddress(''); consent.setAsker(null); for (const d of made) await D.require('data/datasets').remove(d.id, { permanent: true }).catch(() => {}); await country.set('DE'); await country.setState(was[1]); await country.set(was[0]); }
