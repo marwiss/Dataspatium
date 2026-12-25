@@ -443,7 +443,7 @@
           });
         }
 
-        return { id: 'visualisera', activate, deactivate };
+        return { id: 'visualisera', activate, deactivate, /** Whether the chart has changes that are not saved. */ begun: () => dirty };
       }
       return { createMode };
     });

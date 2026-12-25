@@ -36,6 +36,10 @@ Din fråga och de delar av modellen som AI:n läser skickas till leverantören d
 - Säg till AI:n att skriva vad den antar, till exempel mått som inte finns i underlaget.
 - En lokal modell är oftast sämre än de stora molntjänsterna, särskilt på att ändra.
 - AI-assistenten, som styr hela appen, finns i nivån *Experimentell*.
+- Medan en AI eller ett program på datorn arbetar i appen står det överst vad som görs och i vilket läge, med *Stopp* bredvid. Vyn följer
+  med, om du inte själv skriver eller ritar. Det som ändras märks: `+` nytt, `~` ändrat och `−` borttaget. I rutan där du godkänner syns
+  förslaget i vyn bakom.
+- Allt som en AI har gjort står i loggen längst ned, under *AI:n*. Därifrån går du till det som ändrades eller ångrar det.
 
 ## Mer hjälp
 

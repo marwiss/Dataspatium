@@ -282,7 +282,7 @@
       function publish() {
         const store = ctx && ctx.store;
         if (!store) return;
-        if (!s.changes || !s.result) { if (store.get().compareChanges) store.set({ compareChanges: null }); return; }
+        if (!s.changes || !s.result) { if (store.get().compareChanges && !store.get().compareChanges.ai) store.set({ compareChanges: null }); return; }
         const r = s.result;
         const kinds = {}; const parts = changedOf(); const shown = (s.kinds.changed ? parts.own : []).concat(s.kinds.shared ? parts.shared : []);
         const put = (kind, ids) => { if (s.kinds[kind]) for (const id of ids) if (Number.isFinite(id)) kinds[id] = kind; };

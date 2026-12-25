@@ -2112,6 +2112,32 @@ await dm_run("export_dataset", dataset="Befolkning", format="xlsx")
 dm_run("export_dataset", dataset = "Befolkning", format = "xlsx")
 ```
 
+### list_ai_log
+
+Lists what the AI and programs from outside have done in the app.
+
+Reads.
+
+Arguments:
+
+- `limit` (whole number, may be left out): how many entries at most, 200 or fewer (50).
+
+Answer: `entries`, `total`, `removed_before`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_ai_log --args '{"limit": 20}'
+```
+
+```python
+await dm_run("list_ai_log", limit=20)
+```
+
+```r
+dm_run("list_ai_log", limit = 20)
+```
+
 ### list_files
 
 Lists the files the commands have made.

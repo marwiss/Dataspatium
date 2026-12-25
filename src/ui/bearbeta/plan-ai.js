@@ -270,6 +270,6 @@
         return { el, ready, destroy, state: s, run, mapDrawn, load, preview: previewNow, approve: approveNow, reject: rejectNow, undo,
           ask: (question) => { s.question = question; return askNow(); }, setMode: (m) => { s.mode = use.modes.includes(m) ? m : 'ask'; render(); } };
       }
-      return { create, MODES };
+      return { create, MODES, shapesOf: planShapes };
     });
 })();

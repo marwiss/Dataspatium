@@ -71,9 +71,20 @@
       if (shown.length <= 4000) raw.append(shown); else more.addEventListener('toggle', () => { if (/** @type {any} */ (more).open && !raw.firstChild) raw.append(shown); });
       body.append(flow.end, more, h('p', { class: 'dm-help dm-small', text: t('assistant.approve.hint') }), note);
 
+      // What it would change is marked in the view behind (data/ai-marks) once it has been tried, and the dialog moves aside for it.
+      const marks = D.require('data/ai-marks'); const line = h('p', { class: 'dm-tb-ai-counts', role: 'status', 'data-approve-proposal': '' }); line.hidden = true; body.insertBefore(line, body.children[2] || null);
+      // The top bar's Stopp cannot be reached while the question stands, so it is here too.
+      const aiLog = D.has('data/ai-log') ? D.require('data/ai-log') : null; const atWork = !!aiLog && aiLog.running().length > 0;
+      let of = '';
+      const aside = (/** @type {string} */ id) => {
+        const p = marks.proposal(id); if (!p && id !== of) return; of = p ? id : '';
+        const dlg = body.closest('dialog'); if (dlg) dlg.toggleAttribute('data-beside', !!p);
+        line.hidden = !p; if (p) line.replaceChildren(h('span', { text: t('approve.proposal') }), ...Object.entries({ added: '+', changed: '~', removed: '\u2212' }).filter(([k]) => p.n[k]).map(([k, sign]) => h('span', { 'data-change': k, text: sign + ' ' + t('ailog.n.' + k, { n: i18n.formatNumber(p.n[k]) }) })));
+      };
+      const unmarks = marks.subscribe(aside);
       const yes = await overlays.dialog.open({
-        title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); return body; },
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
+        title: t('assistant.approve.title'), size: steps || codes.length ? 'lg' : 'md', body: () => { flow.start(); setTimeout(() => marks.proposals().forEach(aside), 0); return body; },
+        actions: [...(atWork ? [{ label: t('ailog.stop.ai'), title: t('ailog.stop.tip'), value: 'stop', attrs: { 'data-approve-stop': '' } }] : []), { label: t('common.cancel'), value: false }, { label: t('assistant.approve.ok'), variant: 'primary', value: true, primary: true,
           // Not everything has been laid out: the rest is, where the person was, and the press after that approves.
           check: async () => {
             if (!flow.left()) return true;
@@ -81,6 +92,7 @@
             note.dataset.approveLeft = 'unread'; note.hidden = false; note.textContent = t('approve.unread'); if (last) last.scrollIntoView({ block: 'center' }); return false;
           } }],
       });
+      unmarks(); if (yes === 'stop' && aiLog) aiLog.stop();
       return yes === true;
     }
 

@@ -87,7 +87,7 @@
         if (slots && plan && !(planHost && planHost.querySelector('[data-plan-parts]'))) drawPlan(seq, true).catch((err) => D.log('model-view', 'theme', err));
       });
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
-      let unEdit = null; /** Hears another tab save a linked file (P-638). */ /** @type {(() => void)|null} */ let unRemote = null; /** Hears links added in the dataset tree (P-1139). */ /** @type {(() => void)|null} */ let unLinks = null;
+      let unEdit = null; /** Hears another tab save a linked file (P-638). */ /** @type {(() => void)|null} */ let unRemote = null; /** Hears links added in the dataset tree (P-1139). */ /** @type {(() => void)|null} */ let unLinks = null; /** @type {(() => void)|null} */ let unMarks = null;
       /**
        * Work on the dataset that nobody awaits (the inspector, the table, a filter): an error goes to the log, unless the dataset was
        * removed meanwhile (the mode shows that it is gone); then it is only noted in the console.
@@ -688,6 +688,7 @@
         if (unEdit) { unEdit(); unEdit = null; }
         if (unRemote) { unRemote(); unRemote = null; }
         if (unLinks) { unLinks(); unLinks = null; }
+        if (unMarks) { unMarks(); unMarks = null; }
         slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null; dockEl = null; filterEl = null; toolSection = null; changesSection = null; actions3d = null;
       }
 
@@ -714,6 +715,7 @@
           ctx.ui.toast.show(t('sync.saved', { name: x.name || x.id }), { kind: 'info' });
           redrawFederation().catch((err) => D.log('model-view', err));
         });
+        if (!unMarks) unMarks = D.require('data/ai-marks').subscribe((id) => { if (slots && ds && id === ds.id) showAi().catch((err) => D.log('model-view', 'ai marks', err)); });
         if (!unLinks) unLinks = D.require('data/model-links').subscribe((id) => { if (slots && ds && id === ds.id) redrawFederation().catch((err) => D.log('model-view', err)); });
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
         const other = s.id !== dataset.id;
@@ -733,6 +735,7 @@
           if (trial && !(kept && kept.current)) { trial = null; s.preview = null; }
           if (kept && (kept.current || kept.waiting.length)) offerDrafts(dataset.id, kept);
         }
+        if (!s.preview || s.preview.ai) s.preview = layAi();
         // Back from another mode: what the view was left with, less what has gone since.
         const was = back && back.id === dataset.id ? back : null;
         if (was) { if (was.open.layers.length) layers.hideNames(was.open.layers); await stillThere(); if (my !== seq || !slots) return; }
@@ -1322,6 +1325,7 @@
        * @param {{bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>, keep?: boolean}|null} preview
        */
       async function setPreview(preview) {
+        if (!preview) preview = layAi();
         const hadBytes = !!(s.preview && s.preview.bytes) || !!begunCandidate;
         s.preview = preview && !preview.keep ? preview : null; if (!preview || !preview.keep) drawnWith = heldBy(preview);
         if (preview && preview.refs) madeRefs = preview.refs;
@@ -1339,6 +1343,32 @@
         if (structureView) { if (structureStale()) showStructure(); else drawStructure(); }
         letGo();
         await drawIfc(++seq);
+      }
+      /**
+       * What an AI has just changed in the model (data/ai-marks), as a preview of its own that stands while no other does, or what it asks to do, while the person decides (a candidate file): the new and
+       * changed objects coloured, and the removed ones drawn in from the file as it was. @type {{id: string, seq: number, preview: any}|null}
+       */
+      let aiLaid = null;
+      function layAi() {
+        const marks = D.require('data/ai-marks'); const m = ds && !isDxf() ? marks.showing(ds.id) : null;
+        if (!m || m.by !== 'elements') { aiLaid = null; return null; }
+        if (aiLaid && aiLaid.id === ds.id && aiLaid.seq === m.seq) return aiLaid.preview;
+        const colorOf = D.require('ui/ai/map-marks').colorOf; const ids = (/** @type {string} */ kind) => Object.keys(m.kinds).filter((id) => m.kinds[id] === kind).map(Number);
+        const laid = aiLaid = { id: ds.id, seq: m.seq, preview: /** @type {any} */ (Object.assign({ ai: true, diff: true, colors: ['added', 'changed'].map((kind) => ({ kind, color: colorOf(kind), ids: ids(kind) })).filter((g) => g.ids.length) }, m.bytes ? { bytes: m.bytes } : {})) };
+        const gone = m.removed.map((/** @type {any} */ x) => Number(x.id)).filter(Boolean);
+        // A proposal's candidate lacks what it takes away, which is drawn in from the file as it stands.
+        if (gone.length && m.bytes) laid.preview.overlay = { groups: [{ kind: 'removed', color: colorOf('removed'), ids: gone }] };
+        else if (gone.length && m.before) m.before().then((/** @type {any} */ bytes) => {
+          if (!bytes || aiLaid !== laid) return null;
+          laid.preview = Object.assign({}, laid.preview, { overlay: { bytes, groups: [{ kind: 'removed', color: colorOf('removed'), ids: gone }] } });
+          return showAi();
+        }).catch((/** @type {any} */ err) => D.log('model-view', 'what was removed', err));
+        return laid.preview;
+      }
+      /** The marks drawn, or taken away, unless something of the person's own is previewed. */
+      async function showAi() {
+        await Promise.resolve();
+        if (slots && ds && !isDxf() && (!s.preview || s.preview.ai) && s.preview !== layAi()) await setPreview(null);
       }
       let overlaySeq = 0;
       /**
@@ -1947,7 +1977,7 @@
           const read = r && !r.loading && !r.error && !structureStale() ? r : await loadStructures();
           const slot = fed.split(id).slot;
           const panel = slot ? (D.has('ui/bearbeta/ai-panel') ? fileSession(slot) : null) : ai;
-          const ops = s.preview || !panel || !panel.state ? [] : panel.state.changeset.ops;
+          const ops = (s.preview && !s.preview.ai) || !panel || !panel.state ? [] : panel.state.changeset.ops;
           const steps = slot ? ops.map((op) => (op.ids ? Object.assign({}, op, { ids: op.ids.map((x) => (typeof x === 'number' ? fed.idOf(slot, x) : x)) }) : op)) : ops;
           const whole = ask.emptied(read, Number(id), along, steps); if (whole) return ask.askWhole(whole);
           const held = ask.contentsOf(read, Number(id), steps);
@@ -4589,6 +4619,7 @@
           if (s.flowMode && s.flowMode !== 'hidden') showFlow(hd);
           showShells(hd, candidate);
           if (s.planRead || details || analysing) drawGrids3d();
+          if (s.preview && s.preview.ai) hd.setColors(s.preview.colors);
           if (s.preview && s.preview.overlay) applyOverlay().catch((err) => D.log('model-view', 'overlay', err));
           if (modelTools) { modelTools.attach(); takeUpStep(); }
           drawDraft3d();

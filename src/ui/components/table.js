@@ -389,13 +389,15 @@
             // A column's tones by value (`tones`: ok, warn or error), as a dot of that colour before the text.
             if (col.tones && col.tones[text]) td.setAttribute('data-tone', col.tones[text]);
           }
+          // What an AI has just changed in the row (`changed`: the columns' keys).
+          if (values.changed && values.changed.includes(col.key)) td.setAttribute('data-change', 'changed');
           if (index === this.selectedIndex && c === this.activeCol) td.classList.add('dm-td-active');
           td.addEventListener('click', () => { this.activeCol = c; this.markActiveCell(); });
           if (this.editable) td.addEventListener('dblclick', () => { this.selectRow(index, false); this.activeCol = c; this.startEdit(index, c); });
           cells.push(td);
         });
         // A row that is not the dataset's (`readonly`: what only the other version of a model has) is not edited.
-        const tr = h('div', { class: 'dm-tr', role: 'row', 'data-readonly': values.readonly ? '' : null, style: { top: (index * ROW_HEIGHT) + 'px' }, 'aria-selected': index === this.selectedIndex ? 'true' : null, onclick: () => this.selectRow(index, false) }, cells);
+        const tr = h('div', { class: 'dm-tr', role: 'row', 'data-readonly': values.readonly ? '' : null, 'data-change': values.change || null, style: { top: (index * ROW_HEIGHT) + 'px' }, 'aria-selected': index === this.selectedIndex ? 'true' : null, onclick: () => this.selectRow(index, false) }, cells);
         return tr;
       }
     }

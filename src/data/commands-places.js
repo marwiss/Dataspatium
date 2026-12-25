@@ -203,7 +203,19 @@
       const of = (address) => /^(plan|layer|drawing)\.[a-z_]+$/.test(address);
       /** The steps in words, for the one who approves them. @param {string} group @param {string} ref @param {string} text */
       const said = async (group, ref, text) => (await (group === 'drawing' ? drawn(ref, text) : changeSet(group, ref, text))).steps;
-      return { groups, rows, describe, guard, of, said };
+      /** Where the steps would change the map, for marking it while the person decides (data/ai-marks), or null. @param {'plan'|'layer'} group @param {string} ref @param {string} text */
+      async function placed(group, ref, text) {
+        const set = await changeSet(group, ref, text); if (set.wrong) return null;
+        const id = set.to.d.id; let shapes = [];
+        if (set.to.tools.shapesOf) shapes = set.to.tools.shapesOf(set.cs);
+        else {
+          const r = await (await datasets.ensureOpen(id)).engine.exec("select objektid, geometri from data where geometri is not null and geometri != ''");
+          const rows = (r[0] ? r[0].values : []).map((/** @type {any[]} */ v) => ({ objektid: v[0], geometri: v[1] }));
+          shapes = await D.ensure(['ai'], () => D.require('ui/bearbeta/plan-ai').shapesOf(set.cs, { rows: () => rows }));
+        }
+        return shapes.length ? { id, shapes: shapes.map((/** @type {any} */ x) => ({ kind: x.kind === 'deleted' ? 'removed' : x.kind, geometry: x.geometry })) } : null;
+      }
+      return { groups, rows, describe, guard, of, said, placed };
     }
     return { GROUPS, DRAWING, add };
   });
