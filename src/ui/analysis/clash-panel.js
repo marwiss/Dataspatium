@@ -524,7 +524,7 @@
           const draw = D.require('viz/model-draw');
           const own = await draw.meshesOf(ds.id);
           const linked = [];
-          for (const f of c.result.files || []) if (f.slot) { const m = await modelLinks.meshesOf(f.datasetId); if (m) linked.push({ slot: f.slot, meshes: m, geo: f.placed.matrix }); }
+          for (const f of c.result.files || []) if (f.slot) { const m = await modelLinks.meshesOf(f.datasetId); if (m) linked.push({ slot: f.slot, id: f.datasetId, meshes: m, geo: f.placed.matrix }); }
           const meshes = linked.length ? await draw.federate(own, linked) : own;
           if (my !== threeSeq) return;
           const made = await draw.render(el, { datasetId: ds.id, meshes }, { navigation: true, label: t('model.canvas') });

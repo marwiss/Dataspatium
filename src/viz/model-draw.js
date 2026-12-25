@@ -193,7 +193,7 @@
      * numbers into `pickIds`, since the ids no longer fit in 24 bits, and the elements' numbers for culling follow on from one model
      * to the next. Yields between batches.
      * @param {any} host meshesOf's meshes of the model
-     * @param {Array<{slot: number, meshes: any, geo?: number[]|null}>} links meshesOf's meshes of each linked model, by its slot (1 and up)
+     * @param {Array<{slot: number, meshes: any, geo?: number[]|null, id?: string}>} links meshesOf's meshes of each linked model, by its slot (1 and up); id its dataset
      * @returns {Promise<any>} meshes as meshesOf gives them, with `pickIds` and `slots` (the slots drawn)
      */
     async function federate(host, links) {
@@ -265,8 +265,10 @@
       if (pickIds.length > 0xffffff) throw new Error(D.t('model.federation.toomany'));
       const merged = await indexed({ batches, ranges, stats, elements, coordination: host.coordination || null });
       if (!cullable) merged.cull = null;
-      return Object.assign(merged, { pickIds, slots: parts.map((x) => x.slot), failed: host.failed, filled: host.filled, surfaces: host.surfaces });
+      return Object.assign(merged, { pickIds, slots: parts.map((x) => x.slot), files: (links || []).filter((l) => l && l.id).map((l) => ({ slot: l.slot, id: l.id })), failed: host.failed, filled: host.filled, surfaces: host.surfaces });
     }
+    /** How far a sheet without a thickness is lifted from what it lies on, by its slope: little, or its edge shows over what is above it (P-2486). */
+    const SHEET_SLOPE = -0.1;
     /** Metres from the view's origin beyond which single precision is coarser than a millimetre. */
     const FAR = 10000;
     /** The id that separates the models of a federation (data/federation SLOT). */
@@ -686,7 +688,7 @@
           return { geometry, material, mesh, points: true };
         }
         const color = new THREE.Color().setRGB(b.color[0], b.color[1], b.color[2], THREE.SRGBColorSpace);
-        const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: b.color[3] < 0.99, opacity: b.color[3], depthWrite: b.color[3] >= 0.99, polygonOffset: sheet[no], polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: b.color[3] < 0.99, opacity: b.color[3], depthWrite: b.color[3] >= 0.99, polygonOffset: sheet[no], polygonOffsetFactor: SHEET_SLOPE, polygonOffsetUnits: -4 });
         if (cullU) {
           material.onBeforeCompile = (shader) => { Object.assign(shader.uniforms, cullU); shader.vertexShader = culled(shader.vertexShader); };
           material.customProgramCacheKey = () => 'dataspatium-cull';
@@ -699,8 +701,10 @@
         pickScene.add(placed(new THREE.Mesh(geometry, pickCullMaterial || pickMaterial), b.origin));
         return { geometry, material, mesh, points: false };
       });
-      // The choice lies above the colours of a preview or Färga efter (their offset is -1), so that what is chosen always shows (P-43).
-      const highlightMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.accent), emissive: new THREE.Color(tk.accent), emissiveIntensity: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      // The choice lies above the colours of a preview or Färga efter, so that what is chosen always shows (P-43). Both draw the very triangles
+      // of the model again, so a few steps of the depth are enough: an offset by the slope lifts a wall's side over its own top where it is
+      // seen edge-on, as hairlines from straight above (P-2486).
+      const highlightMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.accent), emissive: new THREE.Color(tk.accent), emissiveIntensity: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
       const highlightPoints = new THREE.PointsMaterial({ color: new THREE.Color(tk.accent), size: POINT_SIZE + 1, sizeAttenuation: false });
       /** A batch's chosen points or triangles (an index of its own over the batch's buffers), drawn in a material. */
       const drawnPart = (no, index, material, pointMaterial) => {
@@ -762,7 +766,12 @@
       /** Contours, shading and filled sections (P-354, viz/model-looks). */
       const looks = modelLooks.create({ THREE, renderer, meshes, parts, pickScene, highlight, camera: () => camera, planes: () => clipPlanes, visible: () => visibleIds, cull: cullU, culled,
         reach: Math.min(3, Math.max(0.4, Math.hypot(...[0, 1, 2].map((k) => meshes.focus.max[k] - meshes.focus.min[k])) * 0.015)) || 0.4,
-        colors: () => { const c = theme.tokens(); return { line: c.text, accent: c.accent, cap: c.muted }; }, indexesFor: (ids) => indexesFor(meshes, ids), redraw: () => schedule() });
+        colors: () => { const c = theme.tokens(); return { line: c.text, accent: c.accent, cap: c.cut }; }, indexesFor: (ids) => indexesFor(meshes, ids), redraw: () => schedule(),
+        bare: async () => {
+          const out = []; if (!await D.require('data/datasets').get(def.datasetId)) return out;
+          for (const f of [{ slot: 0, id: def.datasetId }].concat(meshes.files || [])) for (const id of await D.require('data/model-drawings').asksOf(f.id)) out.push(f.slot * FEDERATION_SLOT + id);
+          return out;
+        } });
       /** The storeys drawn apart (P-431, viz/model-explode): the lines, rooms and tools' marks, which stand where the file has them, hide meanwhile. */
       const explode = modelExplode.create({ THREE, meshes, parts, cull: cullU, focusOf: focusBox, moved: () => {
         solid = rays.create(meshes); featureEdges.clear(); looks.changed(); sunlight.changed();
@@ -1085,7 +1094,7 @@
           if (!ids.length || !g.color) continue;
           let material = colorMaterials.get(g.color);
           if (!material) {
-            material = new THREE.MeshLambertMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, clippingPlanes: clipPlanes.length ? clipPlanes : null });
+            material = new THREE.MeshLambertMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4, clippingPlanes: clipPlanes.length ? clipPlanes : null });
             colorMaterials.set(g.color, material);
           }
           let pointMaterial = colorMaterials.get(g.color + ' points');

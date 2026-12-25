@@ -156,7 +156,8 @@ void main() {
     /**
      * The looks of one view.
      * @param {{THREE: any, renderer: any, meshes: any, parts: any[], pickScene: any, highlight: any, camera: () => any, planes: () => any[], visible: () => number[]|null,
-     *   cull: any, culled: (shader: string) => string, reach: number, colors: () => {line: string, accent: string, cap: string}, indexesFor: (ids: number[]) => Uint32Array[], redraw: () => void}} view
+     *   cull: any, culled: (shader: string) => string, reach: number, colors: () => {line: string, accent: string, cap: string}, indexesFor: (ids: number[]) => Uint32Array[], redraw: () => void,
+     *   bare?: () => Promise<Iterable<number>>}} view bare: the elements that are no bodies, never filled where the section cuts them (P-2573)
      */
     function create(view) {
       const { THREE, renderer } = view;
@@ -253,7 +254,8 @@ void main() {
       function readOpen() {
         if (reading || open) return;
         reading = true;
-        read = openElements(view.meshes, () => gone).then((found) => { if (gone) return; open = found; stale = true; view.redraw(); }).catch((err) => D.log('model-looks', err));
+        const bare = view.bare ? view.bare().catch((err) => { D.log('model-looks', 'bare', err); return []; }) : [];
+        read = Promise.all([openElements(view.meshes, () => gone), bare]).then(([found, unfilled]) => { if (gone) return; for (const id of unfilled) found.add(id); open = found; stale = true; view.redraw(); }).catch((err) => D.log('model-looks', err));
       }
 
       // ---- the lines and the shade ---------------------------------------------------------------------------

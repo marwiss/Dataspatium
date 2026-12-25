@@ -16,7 +16,8 @@
     const NS = 'http://www.w3.org/2000/svg'; const WIDTH = 640; const HEIGHT = 160; const PAD = 10;
     const given = (v) => v !== null && v !== undefined;
     const sign = () => i18n.formatNumber(0.5).charAt(1);
-    const shown = (v) => (given(v) ? String(v).replace('.', sign()) : '');
+    /** A value in its field: to a millimetre, a small one to six decimals; the line keeps the whole number until another is written (P-2564). */
+    const shown = (v) => (given(v) ? String(typeof v === 'number' && Number.isFinite(v) ? tidy(v, Math.abs(v) >= 1 ? 3 : 6) : v).replace('.', sign()) : '');
     const numberOf = (v) => { const x = String(given(v) ? v : '').replace(/\s/g, '').replace(',', '.').replace('−', '-'); return x === '' ? null : Number(x); };
     const fmt = (v, digits = 2) => i18n.formatNumber(v, { maximumFractionDigits: digits });
     const tidy = (v, n = 6) => Number(v.toFixed(n)) + 0;

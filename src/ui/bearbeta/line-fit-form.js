@@ -52,7 +52,9 @@
       const p = (text, more) => h('p', Object.assign({ class: 'dm-help dm-small', text }, more || {})); const warn = (text, more) => p(text, Object.assign({ class: 'dm-warn dm-small' }, more || {}));
       const list = (items) => h('ul', { class: 'dm-list dm-xs' }, items.map((text) => h('li', { text }))); const say = (text) => { errorEl.textContent = text; errorEl.hidden = !text; };
       /** What was asked for has changed: the answer no longer stands. */
-      const stale = () => { asked++; result = null; say(''); replace(answer); };
+      const stale = () => { asked++; result = null; say(''); replace(answer); lead(); };
+      /** The one main button: Räkna fram until there is a line, then Fortsätt (P-2564). */
+      const lead = () => { const run = fields.querySelector('[data-linefit-run]'); if (run) run.setAttribute('variant', result ? 'default' : 'primary'); const root = fields.closest('dialog'); const next = root && root.querySelector('[data-linefit-next]'); if (next) next.setAttribute('variant', result ? 'primary' : 'default'); };
       async function load() {
         stale(); const mine = asked; table = null; draw();
         try {
@@ -72,7 +74,7 @@
           basic.select(t('borehole.table'), o.tables.map((x) => ({ value: String(x.id), label: String(x.name || x.id) })), st.table, (v) => { st.table = v; void load(); }, { inline: '', title: t('borehole.table.tip'), 'data-linefit-table': '' }),
           !table ? p(t('borehole.reading')) : h('div', { class: 'dm-field-grid' }, ...Object.keys(lineFit.ROLES).map(column),
             crs ? null : basic.select(t('borehole.way'), ['asis'].concat(mapped() ? ['map'] : []).map((v) => ({ value: v, label: t('borehole.way.' + v, { crs: o.place ? geo.crsLabel(o.place.crs) || o.place.crs : '' }) })), st.way, (v) => { st.way = v; stale(); }, { inline: '', title: t('borehole.way.tip'), 'data-linefit-way': '' }), accuracy),
-          table ? bends : null, table ? h('div', { class: 'dm-row' }, basic.button({ label: t('linefit.run'), icon: 'activity', size: 'sm', title: t('linefit.run.tip'), 'data-linefit-run': '', onClick: () => { void count(null); } })) : null);
+          table ? bends : null, table ? h('div', { class: 'dm-row' }, basic.button({ label: t('linefit.run'), icon: 'activity', size: 'sm', variant: result ? 'default' : 'primary', title: t('linefit.run.tip'), 'data-linefit-run': '', onClick: () => { void count(null); } })) : null);
       }
       /** The table's points in the project's coordinates; throws what is wrong, and answers with null when it has been said. */
       function gathered() {
@@ -87,14 +89,14 @@
       }
       /** Fits the line; with `again` the same elements with a radius kept. @param {any} again */
       async function count(again) {
-        const mine = ++asked; say(''); if (!again) { result = null; replace(answer); }
+        const mine = ++asked; say(''); if (!again) { result = null; replace(answer); lead(); }
         try {
           if (!again) { const got = gathered(); if (!got) return; points = got; }
           const wait = p(t('linefit.running', { n: n(points.length) }), { 'data-linefit-running': '' }); if (again) answer.prepend(wait); else replace(answer, wait);
           const got = await lineFit.run(points, { accuracy: again ? again.accuracy : st.accuracy === null ? null : st.accuracy / 1000, transitions: st.transitions, again }); if (mine !== asked) return;
-          if (got.error) { result = null; replace(answer, warn(t('linefit.err.' + got.error, { n: n(got.n || 0) }), { 'data-linefit-refused': got.error })); return; }
-          result = got; show();
-        } catch (err) { if (mine !== asked) return; D.log('line-fit-form', err); replace(answer); result = null; say(worded(err)); }
+          if (got.error) { result = null; lead(); replace(answer, warn(t('linefit.err.' + got.error, { n: n(got.n || 0) }), { 'data-linefit-refused': got.error })); return; }
+          result = got; show(); lead();
+        } catch (err) { if (mine !== asked) return; D.log('line-fit-form', err); replace(answer); result = null; lead(); say(worded(err)); }
       }
       function radius(g, i) {
         const input = /** @type {any} */ (h('dm-input', { inputmode: 'decimal', inline: '', value: i18n.formatNumber(g.radius, { maximumFractionDigits: g.fixed ? 3 : 1, useGrouping: false }), 'aria-label': `${t('linefit.th.radius')}, ${t('line.row', { n: i + 1 })}`, title: t('linefit.radius.tip'), 'data-linefit-radius': String(i) }));
@@ -135,7 +137,7 @@
      */
     async function open(o) {
       const f = create(o); const check = () => { if (f.result()) return true; f.say(t('linefit.err.notready')); return false; };
-      const ok = await overlays.dialog.open({ title: t('linefit.title'), size: 'lg', body: f.node, actions: [{ label: t('common.cancel'), value: false }, { label: t('linefit.next'), variant: 'primary', value: true, primary: true, attrs: { 'data-linefit-next': '' }, check }] });
+      const ok = await overlays.dialog.open({ title: t('linefit.title'), size: 'lg', body: f.node, actions: [{ label: t('common.cancel'), value: false }, { label: t('linefit.next'), variant: 'default', value: true, primary: true, attrs: { 'data-linefit-next': '' }, check }] });
       return ok ? { draft: f.result().draft, points: f.result().points } : null;
     }
     return { tables, create, open, standing, mm };

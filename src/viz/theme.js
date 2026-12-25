@@ -88,6 +88,7 @@
         text: cssVar('--dm-text', '#1f252e'),
         muted: cssVar('--dm-text-muted', '#545c69'),
         faint: cssVar('--dm-text-faint', '#5d6672'),
+        cut: cssVar('--dm-cut', '#545c69'),
         border: cssVar('--dm-border', '#e1e4e9'),
         grid: cssVar('--dm-grid', '#e6e4de'),
         background: cssVar('--dm-surface', '#ffffff'),

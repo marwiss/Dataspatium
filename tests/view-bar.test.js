@@ -273,6 +273,7 @@
       if (innerWidth < 1100) {
         assert.equal(map.getBoundingClientRect().height, still, 'the map keeps its size');
         assert.ok(foot()[0] < before[0] - 10, 'risen');
+        const dock = document.createElement('div'); dock.className = 'dm-view-tool-dock'; dock.textContent = 'Fält'; host.append(dock); const over = parseFloat(host.style.getPropertyValue('--dm-hint-over')); assert.ok(over > 0 && parseFloat(getComputedStyle(dock).paddingBottom) >= over, 'a dock of fields can be scrolled clear of it (P-2564)'); dock.remove();
         line.show('Linje', 'Peka.'); await frames(); assert.deepEqual(foot(), before, 'and down again');
         line.show('Linje', 'Peka ut nästa punkt. '.repeat(12)); await frames(); line.show('', ''); await frames();
         assert.equal(host.style.getPropertyValue('--dm-hint-over'), '0px', 'nothing said, nothing over the map');

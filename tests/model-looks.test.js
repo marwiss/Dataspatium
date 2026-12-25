@@ -49,6 +49,49 @@
     });
   });
 
+  test('looks: a section fills no space kept free, neither in the model nor in one linked to it, and fills the wall beside it (P-2573)', async (assert) => {
+    const datasets = D.require('data/datasets'); const small = D.require('tests/fixtures/small-ifc'); const made = /** @type {string[]} */ ([]); const ids = /** @type {number[][]} */ ([]); const draw = D.require('viz/model-draw');
+    try {
+      for (const name of ['fritt.ifc', 'grannen.ifc']) {
+        const f = small.start({ name }); const free = f.add(`IFCVIRTUALELEMENT('${f.G()}',$,'Fritt',$,$,#${f.place(8)},#${f.box(4, 4, 4)},$,.CLEARANCE.)`); const wall = f.add(`IFCWALL('${f.G()}',$,'V',$,$,#${f.place(0)},#${f.box(4, 4, 4)},$,$)`); f.contain(f.storeys[0], [wall, free]);
+        const file = new File([f.text().replace("(('IFC4'))", "(('IFC4X3_ADD2'))")], name); const ds = await D.require('io/import').run(file, { format: 'model' }, null, name); made.push(ds.id); ids.push([wall, free]);
+      }
+      const SLOT = draw.FEDERATION_SLOT; const boxes = (/** @type {number[]} */ own, z) => draw.indexed(meshes([{ id: own[0], min: [0, 0, z], max: [4, 4, z + 4] }, { id: own[1], min: [6, 0, z], max: [10, 4, z + 4] }]));
+      const both = await draw.federate(boxes(ids[0], 0), [{ slot: 1, id: made[1], meshes: boxes(ids[1], 6) }]);
+      assert.deepEqual(ids[1].map((id) => both.byElement.has(SLOT + id)), [true, true], 'the linked elements, with their file\'s numbers');
+      await withBoxes([], async (hd) => {
+        const canvas = hd.renderer.domElement; hd.standardView('top'); hd.setSection([{ location: [0, 0, 2], direction: [0, 0, 1] }]); await hd.ready(); hd.redraw(); assert.equal(canvas.getAttribute('data-model-looks'), 'caps:1');
+        const seen = pixels(hd); const ground = seen.at(0.02, 0.02); const at = (/** @type {number} */ x, /** @type {number} */ z) => { const p = hd.screenOf([x, -z, 2]); return seen.at(p[0] / canvas.clientWidth, p[1] / canvas.clientHeight); };
+        for (const [what, z] of /** @type {Array<[string, number]>} */ ([['the model', 2], ['the linked model', 8]])) {
+          const wall = at(2, z); const free = at(8, z); assert.ok(Math.abs(wall[0] - wall[1]) < 60 && apart(wall, ground) > 20, `${what}'s wall is filled: ${wall}`); assert.ok(free[0] - free[1] > 60, `${what}'s free space shows its inside: ${free}`);
+        }
+      }, {}, { datasetId: made[0], meshes: both });
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); draw.clearCache(); }
+  }, 120000);
+
+  test('looks: elements coloured in their own colour look as before from above, without hairlines along their sides (P-2486)', async (assert) => {
+    const walls = [0, 1, 2, 3, 4, 5].map((i) => ({ id: i + 1, min: [i * 3, 0, (i % 2) * 2], max: [i * 3 + 0.2, 2.7, 12], color: [0.6, 0.6, 0.6, 1] })); const css = '#999999';
+    await withBoxes(walls, async (hd) => {
+      hd.standardView('top'); hd.redraw(); const plain = pixels(hd); hd.setColors([{ color: css, ids: walls.map((w) => w.id) }]); hd.redraw(); const colored = pixels(hd);
+      assert.ok(hd.marked, 'the view'); assert.equal(hd.renderer.domElement.getAttribute('data-model-colored') !== '0', true, 'they are coloured'); const n = differing(plain, colored); assert.ok(n < 20, 'pixels that changed: ' + n);
+    });
+  });
+
+  test('looks: what a section cuts stands out from a light ground and from the view\'s own in both themes (P-2564)', async (assert) => {
+    const page = document.documentElement; const before = page.getAttribute('data-theme');
+    try {
+      for (const theme of ['light', 'dark']) {
+        page.setAttribute('data-theme', theme);
+        await withBoxes([PAIR[0]], async (hd) => {
+          const canvas = hd.renderer.domElement; hd.standardView('top'); hd.setSection([{ location: [0, 0, 2], direction: [0, 0, 1] }]); await hd.ready(); hd.redraw();
+          const p = hd.screenOf([2, -2, 2]); const seen = pixels(hd); const light = (/** @type {number[]} */ c) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4))); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const cut = light(seen.at(p[0] / canvas.clientWidth, p[1] / canvas.clientHeight)); const contrast = (/** @type {number} */ a, /** @type {number} */ b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          assert.ok(contrast(cut, 1) >= 3 && contrast(cut, light(seen.at(0.02, 0.02))) >= 3, `${theme}: ${contrast(cut, 1).toFixed(1)} to white, ${contrast(cut, light(seen.at(0.02, 0.02))).toFixed(1)} to the background`);
+        });
+      }
+    } finally { if (before) page.setAttribute('data-theme', before); else page.removeAttribute('data-theme'); }
+  });
+
   test('looks: a plane has a cap only where it goes through an element, and the cap is the same without the rest (P-1674)', async (assert) => {
     const row = [0, 1, 2, 3].map((i) => ({ id: i + 1, min: [i * 6, 0, 0], max: [i * 6 + 4, 4, 4] }));
     await withBoxes(row, async (hd) => {

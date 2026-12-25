@@ -59,9 +59,11 @@
       const files = [{ slot: 0, id: c.id, name: String((meta && meta.name) || '') }].concat(linked ? linked.files.map((f) => ({ slot: f.slot, id: f.id, name: f.name })) : []);
       const ids = c.all.concat(linked ? Array.from(meshes.byElement.keys()).filter((id) => id >= SLOT) : []); const colourings = new Map();
       const coloursFor = (by) => { if (!colourings.has(by)) colourings.set(by, coloursOf(meta, by, files, ids).catch((err) => { D.log('kept-views', 'colours', err); return null; })); return colourings.get(by); };
+      // What only asks for room (a clearance, a zone, a proposal for a hole) is no body, and the section leaves it unfilled (P-2573).
+      const bare = new Set(c.asks || []); for (const f of linked ? linked.files : []) for (const id of await D.require('data/model-drawings').asksOf(f.id)) bare.add(f.slot * SLOT + id);
       return async (v, w, h) => {
         const axes = axo.axesOfView(v.viewpoint, { caps: !(v.looks && v.looks.caps === false) }); const none = { png: null, title: '', legend: [], missing: [] };
-        if (!axes) return none;
+        if (!axes) return none; axes.lens.bare = bare;
         const shown = ids.filter((id) => { const file = slots.get(Math.floor(id / SLOT)); return file !== undefined && !hidden(v, file); }); const colour = v.colorBy ? await coloursFor(v.colorBy) : null;
         // Only what the picture shows is explained: not what has no shape, what the section takes away or what stands behind something else.
         /** @type {any[]} */ let legend = []; const explain = (/** @type {Set<number>} */ seen) => { legend = (colour ? colour.legend : []).map((l) => ({ word: l.word(seen), n: l.ids.filter((id) => seen.has(id)).length, rgb: l.rgb })).filter((l) => l.n); return legend.map((l) => l.rgb); };

@@ -96,7 +96,7 @@
      * The picture's pixels, white where there is nothing.
      * @param {{batches: any[], byElement: Map<number, number[]>}} meshes viz/model-draw's @param {number[]} ids the elements shown
      * @param {(x: number, y: number, z: number) => number[]} toModel a point of the meshes in the model
-     * @param {{right: number[], up: number[], eye: number[], lens?: any}} axes axesOf's, or axesOfView's for a kept view @param {number} width @param {number} height
+     * @param {{right: number[], up: number[], eye: number[], lens?: any}} axes axesOf's, or axesOfView's for a kept view, whose `lens.bare` are the elements never filled (P-2573) @param {number} width @param {number} height
      * @param {Map<number, number[]>} [colours] a colour per element, red, green and blue 0-255, shaded as the grey is; grey for one without
      * @returns {Promise<{data: Uint8ClampedArray, width: number, height: number, scale: number, drawn: Set<number>}|null>} null when nothing has a surface; drawn the elements that show;
      *   scale the pixels of a metre, and in a perspective those of a metre one metre away
@@ -143,7 +143,7 @@
             }
           }
           // Of the whole element: a wall in layers comes as one part a layer, open towards the next.
-          for (let c = 0; c < cuts.length; c++) if (edges[c].length) { cap(edges[c], c, e + 1); edges[c].length = 0; }
+          for (let c = 0; c < cuts.length; c++) if (edges[c].length) { if (!(lens.bare && lens.bare.has(ids[e]))) cap(edges[c], c, e + 1); edges[c].length = 0; }
         }
       };
       const across = lens ? (lens.height * width) / height : 0; const box = lens ? [-across / 2, -lens.height / 2, across / 2, lens.height / 2] : [Infinity, Infinity, -Infinity, -Infinity];

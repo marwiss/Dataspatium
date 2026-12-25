@@ -148,6 +148,8 @@
     // 90 degrees over 80 pixels, the cut 4 m away: 10 pixels a metre from the middle, 80 | 40.
     const cut = await draw({ perspective_camera: camera, clipping_planes: [plane] }); assert.deepEqual([tone(cut, 87, 40), tone(cut, 73, 40), tone(cut, 80, 47), tone(cut, 92, 40)], [132, 132, 132, 255], 'the cut face all round, and nothing outside'); assert.ok(tone(cut, 80, 40) > 160 && tone(cut, 80, 40) < 255, 'the hollow is open to its back: ' + tone(cut, 80, 40));
     const open = await draw({ perspective_camera: camera, clipping_planes: [plane] }, { caps: false }); assert.ok(tone(open, 87, 40) !== 132, 'not when the view leaves them open');
+    // What only asks for room is cut and never filled (P-2573).
+    const free = axo.axesOfView({ perspective_camera: camera, clipping_planes: [plane] }); free.lens.bare = new Set([1]); const asked = await axo.raster(meshes, [1, 2], same, free, 160, 80); assert.ok(tone(asked, 87, 40) !== 132 && tone(asked, 87, 40) < 255, 'a space kept free is open to its back: ' + tone(asked, 87, 40));
     const red = await draw({ perspective_camera: camera, clipping_planes: [plane] }, {}, new Map([[1, [248, 0, 0]]])); assert.deepEqual([tone(red, 87, 40), blue(red, 87, 40)], [132, 0], 'in its colour');
     const flat = await draw({ orthogonal_camera: { ...camera, view_to_world_scale: 8 }, clipping_planes: [plane] }); assert.deepEqual([tone(flat, 87, 40), tone(flat, 92, 40)], [132, 255], 'without perspective too');
     // A box of planes: what one fills, another takes away; and seen askew the face lies where the plane does.
