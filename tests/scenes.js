@@ -332,6 +332,14 @@
         D.shell.store.set({ selectedId: flat.id, openModelTool: { datasetId: flat.id, tool: 'areas' } }); await D.shell.activate('analysera'); await until(() => q('[data-areas-by] option[value="living"]'), 'the choice'); await set('[data-areas-by]', 'living'); await until(() => /WoFlV/.test((q('[data-model-result="areas"]') || document.head).parentElement.textContent), 'the table', 60000);
         await shot('wohnflache', { show: '[data-areas-by]' }); await country.setState(null); await country.set(null);
       } },
+      // Three houses in one model, two of them so close that they are counted as one (P-2769).
+      { name: 'tyska-hus', async run() {
+        await s.app(); const country = D.require('data/country'); await country.set('DE'); await country.setState('HE'); const text = D.require('tests/house-fixture').house({ windows: true }).text; const lines = text.split('\n').filter((/** @type {string} */ l) => Number((/^#(\d+)=/.exec(l) || [])[1]) >= 14).join('\n');
+        const copy = (/** @type {number} */ k, /** @type {number} */ x) => `#${k * 10000 - 3}=IFCCARTESIANPOINT((${x},0.,0.));\n#${k * 10000 - 2}=IFCAXIS2PLACEMENT3D(#${k * 10000 - 3},#2,#3);\n#${k * 10000 - 1}=IFCLOCALPLACEMENT($,#${k * 10000 - 2});\n` + lines.replace(/#(\d+)/g, (_all, id) => '#' + (Number(id) >= 14 ? Number(id) + k * 10000 : id)).replace(/'0House/g, `'${k}House`).replace(/IFCLOCALPLACEMENT\(\$,/g, `IFCLOCALPLACEMENT(#${k * 10000 - 1},`);
+        const ds = await s.model(text.replace('ENDSEC;\nEND-ISO', copy(2, 10.4) + '\n' + copy(3, 19.1) + '\nENDSEC;\nEND-ISO'), 'Drei Häuser');
+        await s.mode('kontrollera', ds, 'germany-check'); await until(() => q('[data-germany-run]'), 'the card'); press('[data-germany-run]'); await until(() => q('[data-germany-houses]') || q('[data-germany-error]'), 'the answer', 60000);
+        await shot('husen', { show: '[data-germany-houses]' }); await shot('avstanden', { show: '[data-germany-finding="distance"]' }); await shot('emellan', { show: '[data-germany-finding="between"]' }); await country.setState(null); await country.set(null);
+      } },
       // The rule sets the workspace uses (P-1502): the card, a choice with own figures, a country without rules, and a result that says what it rests on.
       { name: 'regelverk', async run() {
         const ds = await s.house(); const store = D.shell.store; const country = D.require('data/country'); const choice = D.require('data/ruleset-choice');

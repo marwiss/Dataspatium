@@ -109,7 +109,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/write-tools', ['ai/model-ops', 'ai/ref-paths', 'ai/write-forms', 'ai/write-repairs', 'ai/write-planning', 'ai/many-steps', 'ai/write-many', 'ai/write-parts', 'ai/write-turns', 'ai/write-runs', 'ai/write-lines', 'ai/write-analysis', 'ai/step-names', 'data/arc-outline'], (_catalogue, refPaths, writeForms, writeRepairs, writePlanning, many, writeMany, writeParts, writeTurns, writeRuns, writeLines, writeAnalysis, stepNames, arcs) => {
+  D.define('ai/write-tools', ['ai/model-ops', 'ai/ref-paths', 'ai/write-forms', 'ai/write-repairs', 'ai/write-planning', 'ai/many-steps', 'ai/write-many', 'ai/write-parts', 'ai/write-turns', 'ai/write-runs', 'ai/write-lines', 'ai/write-analysis', 'ai/step-names', 'data/arc-outline', 'ai/person-only'], (_catalogue, refPaths, writeForms, writeRepairs, writePlanning, many, writeMany, writeParts, writeTurns, writeRuns, writeLines, writeAnalysis, stepNames, arcs, personOnly) => {
     const t = (k, p) => D.t(k, p);
     /** ifc-model-ops's catalogue (tools/model_ops.py writes it): the tools, the limits and the value lists come from there. */
     const CATALOGUE = D.require('ai/model-ops');
@@ -175,6 +175,8 @@
     const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
     /** The tools as the providers see them: the catalogue's. */
     const TOOLS = CATALOGUE.TOOLS;
+    /** Those an AI gets: approving and signing are the person's (ai/person-only). */
+    const AI_TOOLS = personOnly.without(TOOLS);
     const has = (name) => TOOLS.some((tool) => tool.name === name);
 
     /**
@@ -3689,6 +3691,8 @@
         return { steps: cs.ops.map((op, i) => ({ step: i + 1, tool: op.tool, ref: op.ref || (op.refs && op.refs.length ? op.refs.join(', ') : null), description: describe(op) })) };
       }
       if (!has(name)) return err(`unknown tool ${name}`);
+      const persons = app && app.by === 'ai' ? personOnly.refusal(name, args) : null;
+      if (persons) return err(persons);
       if (cs.ops.length >= MAX_OPS) return err(`the change set holds ${MAX_OPS} steps already; ask the person to approve it first`);
       let op;
       try { fieldsKnown(name, args, app); op = build(cs, name, refPaths.resolve(args, cs.ops)); } catch (e) { return err(String((e && e.message) || e)); }
@@ -4348,6 +4352,6 @@
       return toWheel(cs).map((op) => (op.tool === many.TOOL && Array.isArray(op.items)
         ? Object.assign({}, op, { items: op.items.map((x) => named(x, Object.assign({}, op.common, x, { tool: op.operation, name: x.name || (op.common || {}).name }))) }) : named(op, op)));
     }
-    return { takesPerson, giveRefs, forServer, nameless, toModel, withGuids, TOOLS, CREATES, DELETES, MAX_OPS, USAGE_TYPES, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, NOT_ELEMENTS, has, create, restore, call, rebase, without, throughRefs, describe, describeParts, madeAs, summary, toWheel, unitIn, partyOp, partyRole };
+    return { takesPerson, giveRefs, forServer, nameless, toModel, withGuids, TOOLS, AI_TOOLS, CREATES, DELETES, MAX_OPS, USAGE_TYPES, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, NOT_ELEMENTS, has, create, restore, call, rebase, without, throughRefs, describe, describeParts, madeAs, summary, toWheel, unitIn, partyOp, partyRole };
   });
 })();

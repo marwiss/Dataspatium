@@ -142,55 +142,6 @@
         "analysis-plan:catalog",
         "analysis-plan:search"
       ]
-    },
-    {
-      "task": "P-2785",
-      "reason": "byggs i P-2785: operationer för planer, kartlager och ritningar",
-      "most": 42,
-      "functions": [
-        "internal:dxf_edit",
-        "internal:geo_edited",
-        "internal:map_changeset",
-        "internal:plan_rows",
-        "ai:dp-tools.add_provision",
-        "ai:dp-tools.add_use",
-        "ai:dp-tools.delete_provision",
-        "ai:dp-tools.edit_provision",
-        "ai:dp-tools.get_plan_overview",
-        "ai:dp-tools.get_provision",
-        "ai:dp-tools.get_view_context",
-        "ai:dp-tools.list_map_features",
-        "ai:dp-tools.list_provisions",
-        "ai:dp-tools.search_catalogue",
-        "ai:dp-tools.set_links",
-        "ai:dp-tools.set_provision_geometry",
-        "ai:map-tools.add_feature",
-        "ai:map-tools.delete_feature",
-        "ai:map-tools.get_feature",
-        "ai:map-tools.get_layer_overview",
-        "ai:map-tools.get_view_context",
-        "ai:map-tools.list_features",
-        "ai:map-tools.list_map_features",
-        "ai:map-tools.set_geometry",
-        "ai:map-tools.set_values",
-        "ai:plan-tools.add_area",
-        "ai:plan-tools.add_section",
-        "ai:plan-tools.delete_area",
-        "ai:plan-tools.delete_section",
-        "ai:plan-tools.edit_area",
-        "ai:plan-tools.edit_section",
-        "ai:plan-tools.get_area",
-        "ai:plan-tools.get_plan_overview",
-        "ai:plan-tools.get_section",
-        "ai:plan-tools.get_view_context",
-        "ai:plan-tools.link_areas",
-        "ai:plan-tools.list_areas",
-        "ai:plan-tools.list_links",
-        "ai:plan-tools.list_map_features",
-        "ai:plan-tools.list_sections",
-        "ai:plan-tools.set_area_geometry",
-        "ai:plan-tools.unlink_areas"
-      ]
     }
   ],
   "by_hand": [
@@ -263,11 +214,13 @@
         "internal:ifc_stored",
         "internal:ifc_edited",
         "internal:ifc_facts",
-        "internal:table_stored"
+        "internal:table_stored",
+        "internal:geo_edited",
+        "internal:plan_rows"
       ]
     },
     {
-      "reason": "The open change set of the AI's panel; a command's steps are a change set of their own, tried with check_model_changes.",
+      "reason": "The open change set of the AI's panel; a command's steps are a change set of their own, tried with check_plan_changes or check_layer_changes.",
       "functions": [
         "ai:dp-tools.manage_changeset",
         "ai:dp-tools.preview_changeset",
@@ -275,6 +228,17 @@
         "ai:map-tools.preview_changeset",
         "ai:plan-tools.manage_changeset",
         "ai:plan-tools.preview_changeset"
+      ]
+    },
+    {
+      "reason": "What stands on the person's screen: the object chosen, and the features drawn over the map. A command reads another dataset with list_features and copies from it as dataset#row.",
+      "functions": [
+        "ai:dp-tools.get_view_context",
+        "ai:dp-tools.list_map_features",
+        "ai:map-tools.get_view_context",
+        "ai:map-tools.list_map_features",
+        "ai:plan-tools.get_view_context",
+        "ai:plan-tools.list_map_features"
       ]
     },
     {
@@ -347,10 +311,7 @@
       ]
     }
   ],
-  "without_dm_run": [
-    "Python",
-    "R"
-  ],
+  "without_dm_run": [],
   "server": {
     "commit": "dbc33d14",
     "core": "v1.143.0",

@@ -49,7 +49,7 @@ Utan skriftligt medgivande får AI (maskininlärning, språkmodeller, automatisk
 
 Rätten till text- och datautvinning förbehålls enligt artikel 4.3 i direktiv (EU) 2019/790 och 15 a § upphovsrättslagen.
 
-Det här är fortfarande tillåtet: appens egna AI-funktioner, AI på dina egna data och resultat, att fråga en AI om hjälp med appen (även med
+Det här är fortfarande tillåtet: appens egna AI-funktioner, AI på dina egna data och resultat, att låta ett AI-program som du själv väljer köra appens kommandon på dina egna data (genom kommandoraden, bryggan eller MCP), att fråga en AI om hjälp med appen (även med
 skärmbilder), hjälpmedel, översättning, virusskydd och säkerhetsgranskning. Rättigheter som lagen ger och som inte kan avtalas bort
 gäller, och delar med egna licenser följer dem.
 

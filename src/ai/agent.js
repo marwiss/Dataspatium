@@ -301,7 +301,7 @@
           const system = (kit ? kit.system : building ? (D.require('data/country').is('SE') ? SYSTEM_BUILD : SYSTEM_BUILD.replace(SWEDEN_CRS, D.require('data/country').is('NO') ? NORWAY_CRS : OTHER_CRS)) : checking ? `${SYSTEM_CHECK} Today is ${checkTools.today()}.` : changing ? SYSTEM_CHANGE : SYSTEM)
             + (changing && !checking ? ' ' + refPaths.GUIDE : '') + (scripting ? ' ' + script.GUIDE : '') + (server ? server.guide : '') + injectionNote(input.injection);
           const own = kit ? kit.tools : tools.offered().concat(server ? server.tools : []);
-          const offered = kit ? own : checking ? own.concat(checkTools.TOOLS, checkTools.WRITES, [PREVIEW_TOOL]) : changing ? own.concat(writeTools.TOOLS, extra, [PREVIEW_TOOL]) : own;
+          const offered = kit ? own : checking ? own.concat(checkTools.TOOLS, checkTools.WRITES, [PREVIEW_TOOL]) : changing ? own.concat(writeTools.AI_TOOLS, extra, [PREVIEW_TOOL]) : own;
           // A provider that takes fewer tools than there are gets those the question is about, the same ones in every turn (B-329).
           const chosen = choice.choose(offered.concat(askTools), { max: providers.toolsAtMost(input.provider), question: input.question, earlier, first: [ASK_TOOL.name, PREVIEW_TOOL.name] });
           leftOut = chosen.left;

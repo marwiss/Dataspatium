@@ -27,7 +27,7 @@
         try { const said = D.has('data/recipes') && D.require('data/recipes').describe(op, object(a.params)); if (said && said !== op) return said; } catch (_e) { /* arguments that are not the operation's: its name is said */ }
         return known('op.' + op) || op;
       }
-      if (command === 'change_model') { let n = 0; try { n = (Array.isArray(a.steps) ? a.steps : JSON.parse(String(a.steps))).length || 0; } catch (_e) { n = 0; } if (n) return D.t('commands.do.change_model', { n }); }
+      if (/^change_(model|plan|layer|drawing)$/.test(command)) { let n = 0; try { n = (Array.isArray(a.steps) ? a.steps : JSON.parse(String(a.steps))).length || 0; } catch (_e) { n = 0; } if (n) return D.t('commands.do.' + command, { n }); }
       if (command === 'run_check' || command === 'run_analysis') {
         // The names of the checks come with the commands (the group flows); before that the address is said.
         const ref = String(a.check || a.analysis || ''); return D.t('commands.do.' + command, { name: D.has('data/check-register') ? D.require('data/check-register').called(ref, command.slice(4)) : ref });
