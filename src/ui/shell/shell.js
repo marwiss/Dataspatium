@@ -112,6 +112,7 @@
           this.textBtn.items = () => this.textItems();
           this.langBtn = basic.button({ label: t('lang.title'), icon: 'languages', 'icon-only': true, variant: 'ghost', onClick: () => this.chooseLanguage() });
           this.logList = h('ul', { class: 'dm-log', 'aria-live': 'polite', 'data-empty': t('shell.log.empty') });
+          overlays.toast.keptBy((/** @type {string} */ text, /** @type {string} */ kind) => this.logOnce(text, kind));
           this.slots.center.setAttribute('tabindex', '-1');
           // The right end of the top bar (F587 a): the save state, the activity, the notices, the assistant, the panels and the
           // global controls, as symbols with tips; there is no status bar.
@@ -1375,6 +1376,8 @@
           (kind === 'error' ? console.error : console.log)('[dataspatium] ' + message);
         }
 
+        /** Writes down a message that found no free place and was taken away, unless the log has it already. @param {string} text @param {string} kind */
+        logOnce(text, kind) { if (!Array.from(this.logList.children).slice(-20).some((li) => li.lastElementChild.textContent.includes(text))) this.log(text, kind); }
         toast(message, opts) { return overlays.toast.show(message, opts); }
         /** Said when something needs a dataset and none is chosen: choose one, or with an empty workspace take one in. */
         needDataset() {

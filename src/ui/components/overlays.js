@@ -220,22 +220,39 @@
     /** How near a button a message may come, in pixels, and how far it is moved at a time to be off them. */ const CLEAR = 4; const RISE = 24;
     /**
      * The messages lie over no button or field of the work area (P-2516: a page's button at its right edge took no press while one lay there):
-     * where they do they move to its left edge, else up along either edge to the first free place, and where none is they stay.
-     * Over a dialog they lie over none of its buttons and fields either, beside it if need be; a window too small for that loses the
-     * reminders first, which stand in the log (P-2346: a reminder took the press of the choice between two tabs).
+     * where they do they move to its left edge, else up along either edge to the first free place.
+     * Over a dialog they lie over none of its buttons and fields either, beside it if need be.
+     * Where no place is free they give way (P-2346: a reminder took the press of the choice between two tabs): the reminders go, then every
+     * message is folded to its first line, then the plain receipts go. What goes stands in the log. A warning, an error and a message with a
+     * button of its own (Undo) are never taken away unread: they stay, folded, and open under the pointer and the focus.
      */
     function offButtons() {
       const dlg = container && container.closest('dialog'); const shell = document.querySelector('.dm-shell'); const center = dlg || (shell && shell.querySelector(':scope > .dm-center'));
-      if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover')) return;
+      if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover') || container.contains(document.activeElement)) return;
+      container.removeAttribute('data-folded');
       const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
       const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
-      const free = (/** @type {number} */ x, /** @type {number} */ y) => !shown.some((b) => x - CLEAR < b.right && b.left < x + now.width + CLEAR && y - CLEAR < b.bottom && b.top < y + now.height + CLEAR);
+      const free = (/** @type {number} */ x, /** @type {number} */ y, size = now) => !shown.some((b) => x - CLEAR < b.right && b.left < x + size.width + CLEAR && y - CLEAR < b.bottom && b.top < y + size.height + CLEAR);
       if (free(now.left, now.top)) return;
-      container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
-      for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return; }
-      if (dlg && container.querySelector('[data-reminder]')) { clearReminders(); offButtons(); }
+      const settle = () => {
+        container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
+        for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y, home)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return true; }
+        return false;
+      };
+      if (settle() || (giveWay('[data-reminder]') && settle())) return;
+      container.setAttribute('data-folded', '');
+      if (!settle() && giveWay('[data-passing]:is([data-kind="ok"], [data-kind="info"])')) settle();
     }
+    /** Takes away the messages of a kind that find no free place; the log is told of each. @param {string} which @returns {boolean} whether any went */
+    function giveWay(which) {
+      const gone = Array.from(container.querySelectorAll('.dm-toast')).filter((el) => el.matches(which));
+      for (const el of gone) { el.remove(); if (keeper) keeper(el.querySelector('.dm-toast-text').textContent, el.dataset.kind); }
+      return gone.length > 0;
+    }
+    /** @type {((text: string, kind: string) => void)|null} */ let keeper = null;
+    /** Who writes down a message that had to give way (the shell's log). @param {((text: string, kind: string) => void)|null} fn @returns {((text: string, kind: string) => void)|null} who did before */
+    function keptBy(fn) { const before = keeper; keeper = fn; return before; }
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
     let looking = false; /** @type {MutationObserver|null} */ let watch = null;
     function follow() {
@@ -378,6 +395,6 @@
       if (!container || !Array.from(container.querySelectorAll('.dm-toast-text')).some((el) => el.textContent === said || el.textContent === text)) show(said, { kind: 'error' });
     }
 
-    return { dialog: { open, confirm, prompt, passphrase, waiting }, toast: { show, above, placeAnew, clearReminders, clearPassing }, floating, failed };
+    return { dialog: { open, confirm, prompt, passphrase, waiting }, toast: { show, above, placeAnew, clearReminders, clearPassing, keptBy }, floating, failed };
   });
 })();
