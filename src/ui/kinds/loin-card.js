@@ -71,7 +71,11 @@
         // The purpose, the stage and who it is between are mostly the same for the next one.
         s.values = Object.fromEntries(['standard', 'syfte', 'skede', 'leverantor', 'mottagare'].map((k) => [k, v[k] || ''])); await load();
       });
-      const put = (/** @type {any} */ r) => { const ids = s.counts.get(whatOf(r)) || []; if (!ids.length) return; D.require('data/open-in').open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, schema() === 'IFC2X3') } }); };
+      const put = (/** @type {any} */ r) => {
+        const ids = s.counts.get(whatOf(r)) || []; if (!ids.length) return; const stated = s.stated || []; const old = schema() === 'IFC2X3';
+        if (inModel.holds(stated, inModel.stepsOf(r, ids, old))) { overlays.toast.show(t('loin.need.put.already'), { kind: 'info' }); return; }
+        D.require('data/open-in').open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, old, stated.map((/** @type {any} */ o) => o.name)) } });
+      };
 
       const fold = (/** @type {string} */ key, /** @type {any} */ heading, /** @type {any} */ count, /** @type {any[]} */ ...parts) => {
         const box = h('dm-collapsible', Object.assign({ heading, 'data-loin-part': key }, count === null ? {} : { count: i18n.formatNumber(count) }, s.open[key] ? {} : { closed: '' }), ...parts);

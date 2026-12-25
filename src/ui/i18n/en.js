@@ -5066,6 +5066,7 @@
     'loin.need.err.source': 'Choose the standard the designation is from.',
     'loin.need.put': 'Put in the model',
     'loin.need.put.tip': 'Puts the requirement in Changes as an IfcObjective for the elements, with the standard as its source',
+    'loin.need.put.already': 'The model states the requirement already.',
     'loin.need.part.what': 'Object',
     'loin.need.part.why': 'Why, when and who',
     'loin.need.part.geometry': 'Geometry',
