@@ -30,7 +30,7 @@
     /**
      * A copy of a library's file with a proxy per type that has a shape, and the proxies' STEP ids by the types' GlobalIds.
      * @param {Uint8Array} bytes the library's IFC file
-     * @param {Array<{guid: string, name?: string|null, kind?: string|null, maps?: number[], layers?: Array<{material: string|null, thickness: number}>}>} types
+     * @param {Array<{guid: string, name?: string|null, kind?: string|null, maps?: number[], pieces?: any[], layers?: Array<{material: string|null, thickness: number}>}>} types
      *   as data/ifc-step types reads them
      * @param {{schema: string, maxId: number, metres: number, context: number|null}} shape the file's facts (data/ifc-step types)
      * @param {string[]} palette the colours of the layers (#rrggbb)
@@ -60,7 +60,12 @@
       const proxies = new Map(); const layered = new Set();
       types.forEach((t, n) => {
         let rep = null;
-        if (t.maps && t.maps.length) {
+        const pieces = (t.pieces || []).filter((p) => p.map);
+        if (pieces.length) {
+          // A type made of parts (P-2635): each part's own shape where it stands in the type.
+          const dir = (v) => '#' + add(`IFCDIRECTION((${v.map(real).join(',')}))`);
+          rep = add(`IFCSHAPEREPRESENTATION(#${context},'Body','MappedRepresentation',(${pieces.map((p) => `#${add(`IFCMAPPEDITEM(#${p.map},#${add(`IFCCARTESIANTRANSFORMATIONOPERATOR3D(${dir(p.at.x)},${dir(p.at.y)},#${add(`IFCCARTESIANPOINT((${p.at.o.map((c) => real(c * unit)).join(',')}))`)},$,${dir(p.at.z)})`)})`)}`).join(',')}))`);
+        } else if (t.maps && t.maps.length) {
           const op = add(`IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#${origin},$,$)`);
           rep = add(`IFCSHAPEREPRESENTATION(#${context},'Body','MappedRepresentation',(#${add(`IFCMAPPEDITEM(#${t.maps[0]},#${op})`)}))`);
         } else if (t.layers && t.layers.length) {

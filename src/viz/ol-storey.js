@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices) => {
+  D.define('viz/ol-storey', ['viz/ol', 'viz/theme', 'viz/plan-snap', 'viz/plan-track', 'viz/plan-marks', 'ui/i18n', 'platform/turns', 'data/devices', 'data/type-pieces'], (olMod, theme, planSnap, planTrack, marks, i18n, turns, devices, typePieces) => {
     /** How far around the plan the view may move, in metres. */
     const EXTENT = 100000;
     /** How near (pixels) the pointer must be to an element to pick it. */
@@ -44,33 +44,7 @@
     const tidy = (v) => Math.round(v * 1e6) / 1e6;
     /** The site's steps (K5) drafted under every storey, in the project's plan. */
     const SITE_TOOLS = ['create_existing_building', 'create_property_line', 'cut_terrain', 'create_geographic_element'];
-    /**
-     * The footprint in the storey's plane of a create_element step with a shape (Balk, Pelare and the AI's own): a lying element
-     * (along x) as the band its width x covers from `at` along its rotation for its depth; a standing one as its profile at `at`,
-     * turned: a rectangle, a circle, an I section, a polygon's own outline, another section by its x by y box, and a type's profile
-     * as a small square. Null when the step gives no place. @param {any} op @returns {number[][]|null}
-     */
-    function partOutline(op) {
-      const sh = op && op.shape;
-      if (!sh || sh.alignment) return null; // what follows a line lies along it (ui/bearbeta/line-tools draftOf)
-      if (sh.profile === 'polygon') return Array.isArray(sh.outline) && sh.outline.length >= 3 ? sh.outline.map((p) => [Number(p[0]), Number(p[1])]) : null;
-      if (!Array.isArray(op.at) || op.at.length < 2) return null;
-      const a = (Number(op.rotation) || 0) * Math.PI / 180; const c = Math.cos(a); const sn = Math.sin(a);
-      const place = (u, v) => [tidy(op.at[0] + c * u - sn * v), tidy(op.at[1] + sn * u + c * v)];
-      const round = /^circle/.test(sh.profile) && Number(sh.radius) > 0;
-      const x = round ? 2 * Number(sh.radius) : Number(sh.x) > 0 ? Number(sh.x) : NOMINAL;
-      if (sh.along === 'x') {
-        const d = Number(sh.depth);
-        return d > 0 ? [place(0, -x / 2), place(d, -x / 2), place(d, x / 2), place(0, x / 2)] : null;
-      }
-      if (round) { const r = x / 2; return Array.from({ length: 24 }, (_, i) => place(r * Math.cos(i * Math.PI / 12), r * Math.sin(i * Math.PI / 12))); }
-      const hx = x / 2; const hy = (Number(sh.y) > 0 ? Number(sh.y) : x) / 2;
-      const tw = Number(sh.wall) / 2; const tf = Number(sh.flange);
-      if (sh.profile === 'i' && tw > 0 && tf > 0 && tw < hx && 2 * tf < 2 * hy) {
-        return [[-hx, -hy], [hx, -hy], [hx, -hy + tf], [tw, -hy + tf], [tw, hy - tf], [hx, hy - tf], [hx, hy], [-hx, hy], [-hx, hy - tf], [-tw, hy - tf], [-tw, -hy + tf], [-hx, -hy + tf]].map((p) => place(p[0], p[1]));
-      }
-      return [place(-hx, -hy), place(hx, -hy), place(hx, hy), place(-hx, hy)];
-    }
+    /** The footprint of a create_element step (data/type-pieces). */ const partOutline = typePieces.partOutline;
     /** The band `width` wide centred on the line from a to b, as four corners; null for a line of no length. @param {number[]} a @param {number[]} b @param {number} width */
     function band(a, b, width) {
       const dx = Number(b[0]) - Number(a[0]); const dy = Number(b[1]) - Number(a[1]); const l = Math.hypot(dx, dy);

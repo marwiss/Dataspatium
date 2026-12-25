@@ -13,6 +13,9 @@
   const { t, formatNumber } = D.require('ui/i18n');
   /** @type {Array<[string, string, Record<string, any>]>} a note of the core's, its key and the values it is said with */
   const NOTES = [
+    ['type Skylt A is made of 3 parts, of 3 types', 'typeparts.made', { type: 'Skylt A', n: 3, types: 3 }],
+    ['type Knut 1 is made of 2 parts, of 1 types; 2 parts of the same name were numbered', 'typeparts.numbered', { type: 'Knut 1', n: 2, types: 1, same: 2 }],
+    ['type Skylt A is made of 3 parts in the other file, which do not come with it yet, so it has no shape here', 'typeparts.left', { type: 'Skylt A', n: 3 }],
     ["IFC2X3 has no relationship that says that #20 'Stomme' lies within #12 'V1', so the wall's net volume counts the frame too", 'frame.counted', { frame: "#20 'Stomme'", wall: "#12 'V1'" }],
     ["#13 'V1 (2)' is not under the cost item 'Målning', which would count NetSideArea twice; the item stays on the first piece, and assign_cost puts the others under it", 'cost.pieces', { elements: "#13 'V1 (2)'", name: 'Målning', quantity: 'NetSideArea' }],
     ["the volume of #12 'V1' could not be counted: the faces that IfcOpenShell makes of its body do not close", 'volume.open', { element: "#12 'V1'" }],

@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'ui/icons', 'data/terrain-source', 'platform/storage/idb', 'ai/write-tools', 'viz/plan-snap', 'viz/plan-track', 'ui/bearbeta/grid-drag', 'ui/bearbeta/build-tools', 'ui/bearbeta/form-tools', 'ui/bearbeta/help-lines', 'ui/bearbeta/wall-gap', 'ui/bearbeta/wall-moves', 'ui/bearbeta/roof-gables', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'ui/bearbeta/stair-parts', 'data/measure-text', 'ui/bearbeta/measure-input', 'ui/view-bar', 'ui/bearbeta/gap-marks', 'ui/bearbeta/beam-level', 'ui/bearbeta/tool-order', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/edge-round', 'ui/bearbeta/setback-tool', 'data/roof-faces', 'ui/bearbeta/wall-rail', 'data/plan-lines', 'data/run-line', 'data/arc-outline', 'data/draw-status', 'ui/bearbeta/rebuild-holes', 'data/arc-slide'], (base, basic, icons, terrainSource, idb, writeTools, planSnap, planTrack, gridDrags, buildTools, formTools, helpTools, wallGap, wallMoves, roofGables, readySizes, steel, stairParts, measureText, measureInput, viewBar, gapMarks, beamLevel, toolOrder, roofRidge, edgeRound, setbackTool, roofShapes, wallRail, planLines, runLine, arcs, drawStatus, rebuildHoles, arcSlide) => {
+  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic', 'ui/icons', 'data/terrain-source', 'platform/storage/idb', 'ai/write-tools', 'viz/plan-snap', 'viz/plan-track', 'ui/bearbeta/grid-drag', 'ui/bearbeta/build-tools', 'ui/bearbeta/form-tools', 'ui/bearbeta/help-lines', 'ui/bearbeta/wall-gap', 'ui/bearbeta/wall-moves', 'ui/bearbeta/roof-gables', 'ui/bearbeta/ready-sizes', 'data/steel-sections', 'ui/bearbeta/stair-parts', 'data/measure-text', 'ui/bearbeta/measure-input', 'ui/view-bar', 'ui/bearbeta/gap-marks', 'ui/bearbeta/beam-level', 'ui/bearbeta/tool-order', 'ui/bearbeta/roof-ridge', 'ui/bearbeta/edge-round', 'ui/bearbeta/setback-tool', 'data/roof-faces', 'ui/bearbeta/wall-rail', 'data/plan-lines', 'data/run-line', 'data/arc-outline', 'data/draw-status', 'ui/bearbeta/rebuild-holes', 'data/arc-slide', 'ui/bearbeta/type-place'], (base, basic, icons, terrainSource, idb, writeTools, planSnap, planTrack, gridDrags, buildTools, formTools, helpTools, wallGap, wallMoves, roofGables, readySizes, steel, stairParts, measureText, measureInput, viewBar, gapMarks, beamLevel, toolOrder, roofRidge, edgeRound, setbackTool, roofShapes, wallRail, planLines, runLine, arcs, drawStatus, rebuildHoles, arcSlide, typePlace) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons (Redigera form, `shape`, is no tool of the menus: only a slab chosen offers it, F604 a). */
     const TOOLS = ['wall', 'slab', 'roof', 'stair', 'railing', 'door', 'window', 'recess', 'move', 'copy', 'array', 'rotate', 'mirror', 'ends', 'split', 'merge', 'flip', 'align', 'extend', 'footing', 'covering', 'slabhole', 'separator', 'space', 'beam', 'column', 'grid', 'assembly', 'totype', 'delete', 'terrain', 'cutterrain', 'building', 'copybuilding', 'existing', 'propertyline', 'measure', ...Object.keys(buildTools.TOOLS), ...formTools.TOOLS, ...helpTools.TOOLS];
@@ -1486,7 +1486,7 @@
             return;
           }
           if ((s.tool === 'slabhole' || s.tool === 'totype') && s.picked === null) {
-            // Bjälklagshål and Typ ur element (core 1.33.0): first the slab or the element, then the outline or the type's name.
+            // Bjälklagshål and Gör till typ (core 1.33.0): first the slab or the element, then the outline or the type's name.
             // In plan a loft, a roof and the slab on the ground lie over each other: only what takes a hole counts, and Tab goes through them.
             const under = s.tool === 'slabhole' && view && view.hitsAt ? view.hitsAt(x, y, (type) => /^Ifc(Slab|Roof|Plate|Covering)/.test(type), false, true) : [];
             const id = under.length ? under[0] : view && view.pickAt ? view.pickAt(x, y) : null;
@@ -3402,9 +3402,9 @@
           copyTo().length ? basic.button({ label: t('model.edit.copy.storeys.do'), icon: 'copy', size: 'sm', disabled: ids.length ? null : '', title: t(ids.length ? 'model.edit.copy.storeys.do.tip' : 'model.edit.copy.storeys.pick'), 'data-model-tools-copy-storeys-do': '',
             onClick: () => { if (wallMover.railOf(ids)) { s.error = t('model.menu.paste.fill.storey'); render(); return; } if (add('copy_elements', { ids, dx: 0, dy: 0, dz: 0, storeys: copyTo() })) { letGo(options.handle()); drawSketch(); } render(); } }) : null);
       }
-      /** Whose names Typ ur element may not take (P-1321). @type {any} */
+      /** Whose names Gör till typ may not take (P-1321). @type {any} */
       let twins = null;
-      /** Typ ur element's name and button (define_type_from_element): the element picked becomes a type with its shape and material. */
+      /** Gör till typ's name and button (define_type_from_element): the element picked becomes a type with its shape and material, a whole one of its parts (P-2635). */
       function typeFields() {
         if (!twins) { twins = D.require('ui/bearbeta/type-twin').create(options, () => { if (s.tool === 'totype') render(); }); void twins.load(); }
         const view = options.handle(); const names = twins; if (s.picked !== null) void names.loadClass(s.picked, (view && view.typeOf && view.typeOf(s.picked)) || '');
@@ -4013,6 +4013,21 @@
         if (id === null) { maker.state.mode = 'new'; maker.render(); } else { maker.state.chosen = id; maker.openEdit(); }
         showPanel();
       }
+      /** Gör till typ on an object given, as Objekt asks for it (P-2635), with a name to begin with. @param {number|string} id @param {string} name */
+      function typeOf(id, name) {
+        if (s.tool !== 'totype') use('totype');
+        s.picked = id; s.error = ''; s.typeName = name; const view = options.handle(); if (view && view.select) view.select([id]);
+        render();
+      }
+      /** The tool that sets out a type: Placera typ for one with a shape or parts, a wall's own for doors and windows, and a line's for layers and profiles; null when none does. */
+      const placingTool = (/** @type {any} */ type) => { const kind = type.kind === 'roof' ? 'slab' : String(type.kind || ''); return kind === 'door' || kind === 'window' ? kind : type.placed && typePlace.loose(type) ? 'placetype' : !type.placed && kind in s.types && TOOLS.includes(kind) ? kind : null; };
+      /** The tool that sets out a type, with that type chosen; false when none takes it. @param {{ref: string, kind?: string|null, cls: string, placed: boolean}} type `placed`: it has a shape or parts to set out by a click */
+      function placeType(type) {
+        const name = placingTool(type); if (!name) return false;
+        if (name === 'placetype') extra.placeType.choose(type.ref); else s.types[name] = String(type.ref);
+        if (s.tool !== name) use(name); else render();
+        return true;
+      }
       function makerPanel() {
         if (!D.has('ui/bearbeta/type-maker')) return null;
         if (!maker) {
@@ -4286,7 +4301,7 @@
           case 'curtain_wall': type('curtain_wall', ''); // falls through
           case 'join': case 'clip': case 'ground': case 'repair': case 'reseat': case 'turn': case 'refit': case 'symbols': case 'fitting': case 'framing': case 'stirrups': case 'insulate': case 'servicespace': out.push(...forms.choices()); break;
           case 'guideline': out.push(...helpLines.choices()); break;
-          case 'ramp': case 'dormer': case 'portal': case 'pipe': case 'trim': case 'fitout': case 'rebar': case 'roomoutline': case 'copyin': case 'alignment': case 'sweep': case 'along': case 'swept': case 'spaceline': case 'survey': case 'roadmark': case 'sleepers': case 'turnout': case 'splitalong': case 'lineredraw': case 'roadsign': case 'junction': case 'analysis': case 'house': case 'flat': case 'walldims': case 'devices': out.push(...extra.choices(choice)); break;
+          case 'ramp': case 'dormer': case 'portal': case 'pipe': case 'trim': case 'fitout': case 'rebar': case 'roomoutline': case 'copyin': case 'placetype': case 'alignment': case 'sweep': case 'along': case 'swept': case 'spaceline': case 'survey': case 'roadmark': case 'sleepers': case 'turnout': case 'splitalong': case 'lineredraw': case 'roadsign': case 'junction': case 'analysis': case 'house': case 'flat': case 'walldims': case 'devices': out.push(...extra.choices(choice)); break;
           default: break;
         }
         return out.filter(Boolean);
@@ -4695,7 +4710,7 @@
         begin();
         return () => { had.forEach((m, i) => Object.assign(m, before[i])); s.made = had; begin(); };
       }
-      return { rebuild, openType, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
+      return { rebuild, openType, typeOf, placeType, placingTool, addAll, half, swapped, approved, stepsGone, refill, takeUp, frameFor, levels, lineDraft: (op, plane) => extra.lines.draftOf(op, plane), analysisDraft: (plane, low, high) => extra.paths.analysis.draft(plane, low, high), home: () => homeArg() || '', midway, el, strip, options: optionsEl, prompt: promptEl, library: libraryEl, find, mount, title, state: s, use, taken, release, grab, editGrid, editShape, finish, attach, destroy, tool, render, follow, setStorey, replanned, leaveView, addAll, undo, redo, measureLines, snapping, toggleSnapping, toggleOrtho, toggleKind, menuItem, chosenItems, copyChosen, pasteItem, removeChosen, storeyMenu,
         /** Whether the tools have something for the inspector's top: a tool chosen, or Ny våning's form. */
         active: () => !!s.tool || s.storeyOpen };
     }

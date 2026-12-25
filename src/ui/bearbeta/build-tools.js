@@ -18,7 +18,7 @@
  * - Kök och badrum (P-430, ui/bearbeta/fitout-tool): a kitchen along a wall, a toilet, a washbasin, a shower, a bath, a washing machine.
  * - Rör, kanal och kabelstege (P-722, ui/bearbeta/pipe-tool): a run along points, made of segments, bends, ports and connections.
  * - Since core 1.62.0 (P-753): Armeringsjärn (ui/bearbeta/rebar-tool), Rita rum, a room by its corners and height (create_spatial's
- *   outline), and Element från annan fil (ui/bearbeta/copy-in-tool); and Linje, Svep längs linje, Placera längs linje
+ *   outline), Element från annan fil (ui/bearbeta/copy-in-tool) and Placera typ (ui/bearbeta/type-place, P-2635); and Linje, Svep längs linje, Placera längs linje
  *   and Linje i rummet (ui/bearbeta/line-tools, P-82).
  * - Hus ur mått (P-905, ui/bearbeta/house-tool): a simple house from its sizes, put by its corner.
  * - Upprepa lägenhet (P-2446, ui/bearbeta/flat-tool): a flat's or a bathroom's rooms laid again with what stands in them.
@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/build-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/portal-tool', 'ui/bearbeta/pipe-tool', 'ui/bearbeta/trim-tool', 'ui/bearbeta/fitout-tool', 'ui/bearbeta/rebar-tool', 'ui/bearbeta/copy-in-tool', 'ui/bearbeta/line-tools', 'ui/bearbeta/analysis-tool', 'ui/bearbeta/house-tool', 'ui/bearbeta/flat-tool', 'ui/bearbeta/wall-dims-tool', 'ui/bearbeta/edge-round', 'ui/bearbeta/device-tool', 'ui/bearbeta/borehole-form'], (base, basic, portalTool, pipeTool, trimTool, fitoutTool, rebarTool, copyInTool, lineTools, analysisTool, houseTool, flatTool, wallDimsTool, edgeRound, deviceTool, boreholeForm) => {
+  D.define('ui/bearbeta/build-tools', ['ui/base', 'ui/basic', 'ui/bearbeta/portal-tool', 'ui/bearbeta/pipe-tool', 'ui/bearbeta/trim-tool', 'ui/bearbeta/fitout-tool', 'ui/bearbeta/rebar-tool', 'ui/bearbeta/copy-in-tool', 'ui/bearbeta/type-place', 'ui/bearbeta/line-tools', 'ui/bearbeta/analysis-tool', 'ui/bearbeta/house-tool', 'ui/bearbeta/flat-tool', 'ui/bearbeta/wall-dims-tool', 'ui/bearbeta/edge-round', 'ui/bearbeta/device-tool', 'ui/bearbeta/borehole-form'], (base, basic, portalTool, pipeTool, trimTool, fitoutTool, rebarTool, copyInTool, typePlace, lineTools, analysisTool, houseTool, flatTool, wallDimsTool, edgeRound, deviceTool, boreholeForm) => {
     const { t, i18n } = base;
     /** The tools, with the class each makes, and its icon. */
     const TOOLS = {
@@ -45,6 +45,7 @@
       rebar: { cls: 'IfcReinforcingBar', icon: 'activity' },
       roomoutline: { cls: 'IfcSpace', icon: 'map' },
       copyin: { cls: '', icon: 'folder-input' },
+      placetype: { cls: '', icon: 'type-place' },
       alignment: { cls: '', icon: 'network' },
       sweep: { cls: '', icon: 'list' },
       along: { cls: '', icon: 'chart-scatter' },
@@ -73,7 +74,7 @@
     /** The tools whose element is drawn by its corners, the first again closing it. */
     const OUTLINED = ['grossarea', 'roomoutline'];
     /** The tools that follow points until the last is given again, Enter or Klar; and those that take one point. */
-    const PATHS = ['pipe', 'trim', 'rebar', 'alignment', 'sweep', 'swept', 'spaceline', 'survey', 'roadmark', 'sleepers', 'turnout', 'splitalong', 'lineredraw', 'analysis']; const PLACED = ['copyin', 'along', 'roadsign', 'junction', 'house', 'flat'];
+    const PATHS = ['pipe', 'trim', 'rebar', 'alignment', 'sweep', 'swept', 'spaceline', 'survey', 'roadmark', 'sleepers', 'turnout', 'splitalong', 'lineredraw', 'analysis']; const PLACED = ['copyin', 'placetype', 'along', 'roadsign', 'junction', 'house', 'flat'];
     /** How a façade's grid is given: a largest width and height of a field, or how many there are. */
     const DIVIDE = ['size', 'count'];
     /** How a ramp's length is found: from the two clicks, or from its slope and rise. */
@@ -148,8 +149,8 @@
       const portal = portalTool.create(kit); const trim = trimTool.create(kit); const fitout = fitoutTool.create(kit);
       const lines = lineTools.create(kit);
       /** The tools that follow points (PATHS), and those with a file of their own that make their steps from two clicks. */
-      const paths = /** @type {Record<string, any>} */ ({ pipe, trim, rebar: rebarTool.create(kit), alignment: lines.alignment, sweep: lines.sweep, swept: lines.swept, spaceline: lines.spaceline, survey: lines.survey, roadmark: lines.roadmark, sleepers: lines.sleepers, turnout: lines.turnout, splitalong: lines.splitalong, lineredraw: lines.lineredraw, analysis: analysisTool.create(kit) }); const copyIn = copyInTool.create(kit); const ownHouse = houseTool.create(kit); const flat = flatTool.create(kit); const wallDims = wallDimsTool.create(kit); const devices = deviceTool.create(kit); const boreholes = boreholeForm.tool(kit); const PAIRED = /** @type {Record<string, any>} */ ({ portal, fitout });
-      const OWN = /** @type {Record<string, any>} */ ({ ...PAIRED, ...paths, copyin: copyIn, along: lines.along, roadsign: lines.roadsign, junction: lines.junction, house: ownHouse, flat, walldims: wallDims, devices, boreholes });
+      const paths = /** @type {Record<string, any>} */ ({ pipe, trim, rebar: rebarTool.create(kit), alignment: lines.alignment, sweep: lines.sweep, swept: lines.swept, spaceline: lines.spaceline, survey: lines.survey, roadmark: lines.roadmark, sleepers: lines.sleepers, turnout: lines.turnout, splitalong: lines.splitalong, lineredraw: lines.lineredraw, analysis: analysisTool.create(kit) }); const copyIn = copyInTool.create(kit); const placeType = typePlace.create(kit); const ownHouse = houseTool.create(kit); const flat = flatTool.create(kit); const wallDims = wallDimsTool.create(kit); const devices = deviceTool.create(kit); const boreholes = boreholeForm.tool(kit); const PAIRED = /** @type {Record<string, any>} */ ({ portal, fitout });
+      const OWN = /** @type {Record<string, any>} */ ({ ...PAIRED, ...paths, copyin: copyIn, placetype: placeType, along: lines.along, roadsign: lines.roadsign, junction: lines.junction, house: ownHouse, flat, walldims: wallDims, devices, boreholes });
       const is = (name) => Object.prototype.hasOwnProperty.call(TOOLS, name);
 
       /** How many bays or rows a span gets: the number given, else as many as keep each within the size (the core's own count). */
@@ -377,7 +378,7 @@
         if (s.tool === 'ramp') { const rise = riseOf(); return [rise !== null ? say('model.edit.ramp.rise', rise) : '', o.by === 'slope' ? `1:${fmt(o.slope, 1)}` : '', say('model.edit.ramp.width', o.width), ...kit.flights.choices('ramp')]; }
         return [t('model.edit.dormer.shape.' + o.shape), say('model.edit.dormer.width', o.width)];
       }
-      return { state: Object.assign(st, { portal: portal.state, trim: trim.state, fitout: fitout.state, rebar: paths.rebar.state, copyin: copyIn.state, house: ownHouse.state, flat: flat.state, walldims: wallDims.state, devices: devices.state, analysis: paths.analysis.state, ...lines.state }), lines, pipe, trim, paths, copyIn, wallDims, edges: edgeRound.create(kit), devices, boreholes, is, place, dormer, sketch, fields, more, step, choices, named };
+      return { state: Object.assign(st, { portal: portal.state, trim: trim.state, fitout: fitout.state, rebar: paths.rebar.state, copyin: copyIn.state, placetype: placeType.state, house: ownHouse.state, flat: flat.state, walldims: wallDims.state, devices: devices.state, analysis: paths.analysis.state, ...lines.state }), lines, pipe, trim, paths, copyIn, placeType, wallDims, edges: edgeRound.create(kit), devices, boreholes, is, place, dormer, sketch, fields, more, step, choices, named };
     }
     return { TOOLS, LINED, OUTLINED, PATHS, PLACED, CLASSES, ICONS, create, sideOf, sideOfStep, inside };
   });

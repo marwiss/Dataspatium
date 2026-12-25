@@ -3717,7 +3717,7 @@
       var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
       var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
       var out = []; var infos = {}; var refs = {}; var originOf = {}; var listedIn = {};
-      var materialOf = {}; var context = null; var body = null; var setsAt = {}; var typings = []; var sized = {};
+      var materialOf = {}; var context = null; var body = null; var setsAt = {}; var typings = []; var wholes = []; var sized = {};
       for (var k = 0; k < f.count; k++) {
         var n = f.typeNames[f.types[k]];
         if (n === 'IFCRELASSOCIATESMATERIAL') {
@@ -3726,6 +3726,7 @@
           continue;
         }
         if (n === 'IFCRELDEFINESBYTYPE') { typings.push(k); continue; }
+        if (n === 'IFCRELAGGREGATES') { wholes.push(k); continue; }
         if (n === 'IFCGEOMETRICREPRESENTATIONCONTEXT') { if (context === null) context = f.ids[k]; continue; }
         if (n === 'IFCGEOMETRICREPRESENTATIONSUBCONTEXT') { if (body === null && text(argsOf(f, k)[0]) === 'Body') body = f.ids[k]; continue; }
         if (n === 'IFCLIBRARYINFORMATION') {
@@ -3841,8 +3842,21 @@
           if (high > 0 && wide > 0) sized[to] = { width: Math.round(wide * 1e6) / 1e6, height: Math.round(high * 1e6) / 1e6 };
         }
       });
+      // The parts of the types made of parts (P-2635): how many each has right under it, and what they are drawn by.
+      var under = new Map();
+      wholes.forEach(function (k) { var a = argsOf(f, k); var to = ref(a[4]); if (to !== null) under.set(to, (under.get(to) || []).concat((Array.isArray(a[5]) ? a[5] : []).map(ref))); });
+      var placeable = out.filter(function (x) { return x.maps.length || under.has(x.id); });
+      if (placeable.length) {
+        // A type's first occurrence says how high over its storey one stands (`seat`), which a new one gets when nothing else is said.
+        var typeOf = new Map(); var firstOf = new Map(); var inType = new Set(); placeable.forEach(function (x) { (under.get(x.id) || []).forEach(function (o) { inType.add(o); }); });
+        typings.forEach(function (k) { var a = argsOf(f, k); var to = ref(a[5]); if (to !== null) (Array.isArray(a[4]) ? a[4] : []).forEach(function (o) { var id = ref(o); typeOf.set(id, to); if (!firstOf.has(to) && !inType.has(id)) firstOf.set(to, id); }); });
+        placeable.forEach(function (x) {
+          if (under.has(x.id)) { x.parts = under.get(x.id).length; x.pieces = piecesOf(f, x.id, under, typeOf, metres); }
+          var high = firstOf.has(x.id) ? seatOf(f, firstOf.get(x.id), metres) : null; if (high !== null) x.seat = high;
+        });
+      }
       out.forEach(function (x) {
-        if (sized[x.id]) x.opening = sized[x.id]; else if (fills.test(x.ifcClass.toUpperCase())) { var drawn = drawnSize(f, x.maps, metres); if (drawn) x.drawn = drawn; }
+        if (sized[x.id]) x.opening = sized[x.id]; else if (fills.test(x.ifcClass.toUpperCase())) { var drawn = x.parts ? piecesSize(x.pieces) : drawnSize(f, x.maps, metres); if (drawn) x.drawn = drawn; }
         var sets = setsOf(setsAt[x.id]);
         if (sets.length) x.sets = sets;
         var r = refs[originOf[x.id]];
@@ -3884,6 +3898,78 @@
      * turned or swept, as a handle, lies within the leaf and is passed by. @param {number[]} maps @returns {{width: number, height: number}|null}
      */
     function drawnSize(f, maps, metres) {
+      var read = shapeReader(f); var lo = [Infinity, Infinity]; var hi = [-Infinity, -Infinity];
+      for (var i = 0; i < maps.length; i++) {
+        var got = read.mapped(maps[i]); if (got === undefined) continue; if (!got) return null;
+        got.forEach(function (v) { [v[0], v[2]].forEach(function (c, k) { lo[k] = Math.min(lo[k], c); hi[k] = Math.max(hi[k], c); }); });
+      }
+      var size = [0, 1].map(function (k) { return Math.round((hi[k] - lo[k]) * metres * 1000) / 1000; });
+      return size[0] > 0.05 && size[1] > 0.05 && size[0] < 50 && size[1] < 50 ? { width: size[0], height: size[1] } : null;
+    }
+
+    /**
+     * What a whole or a type made of parts is drawn by (P-2635): every part of it that has a shape, all the way down, with the box round
+     * that shape in the part's own coordinates and where the part stands in the whole. A part of a type is a placeholder, whose shape is its
+     * own type's; one of an element has its own. Lengths in metres; a shape that is not read has no box.
+     * @param {number} id @param {Map<number, number[]>} under the parts of what has parts @param {Map<number, number>} typeOf the type of what has one
+     * @returns {Array<{id: number, cls: string, name: string|null, type: number|null, map: number|null, at: {o: number[], x: number[], y: number[], z: number[]}, box: number[]|null}>}
+     */
+    function piecesOf(f, id, under, typeOf, metres) {
+      var read = shapeReader(f); var MOST = 500; var out = []; var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var rows = function (v) { return v.map(function (c) { return Math.round(c * 1e9) / 1e9; }); };
+      var isType = function (e) { return /(TYPE|STYLE)$/.test(e.name); };
+      var boxOf = function (pts) { var box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; pts.forEach(function (v) { for (var k = 0; k < 3; k++) { box[k] = Math.min(box[k], v[k] * metres); box[k + 3] = Math.max(box[k + 3], v[k] * metres); } }); return rows(box); };
+      var walk = function (list, to, back, depth) {
+        list.forEach(function (p) {
+          var e = read.entity(p); if (!e || out.length >= MOST || depth > 16) return;
+          var own = typeOf.has(p) ? typeOf.get(p) : null; var here = read.then(to, read.then(back, read.placed(ref(e.args[5]))));
+          var kind = own === null ? null : read.entity(own); var shape = ref(e.args[6]); var maps = kind && Array.isArray(kind.args[6]) ? kind.args[6].map(ref).filter(function (m) { return m !== null; }) : [];
+          if (shape === null && !maps.length) { if (under.has(p)) walk(under.get(p), here, read.inverse(read.placed(ref(e.args[5]))), depth + 1); else if (own !== null && under.has(own)) walk(under.get(own), here, read.same, depth + 1); return; }
+          var pts = shape !== null ? read.shaped(shape) : null; for (var i = 0; !pts && shape === null && i < maps.length; i++) pts = read.mapped(maps[i]) || null;
+          var name = plain(e.args[2]);
+          out.push({ id: p, cls: prettyType(e.name), name: typeof name === 'string' ? name : null, type: own, map: maps.length ? maps[0] : null, at: { o: rows(here.o.map(function (c) { return c * metres; })), x: rows(here.x), y: rows(here.y), z: rows(here.z) }, box: pts && pts.length ? boxOf(pts) : null });
+        });
+      };
+      var top = read.entity(id); if (!top) return out;
+      if (isType(top) && !under.has(id)) {
+        // A type that holds its own shape: one piece, at the type's origin.
+        var held = Array.isArray(top.args[6]) ? top.args[6].map(ref) : []; for (var i = 0; i < held.length; i++) {
+          var got = held[i] === null ? null : read.mapped(held[i]); if (!got || !got.length) continue; var name = plain(top.args[2]);
+          out.push({ id: id, cls: prettyType(top.name).replace(/(Type|Style)$/, ''), name: typeof name === 'string' ? name : null, type: id, map: held[i], at: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, box: boxOf(got) }); break;
+        }
+        return out;
+      }
+      walk(under.get(id) || [id], read.same, isType(top) ? read.same : read.inverse(read.placed(ref(top.args[5]))), 0);
+      return out;
+    }
+    /** How wide and high a door or window type made of parts is, from its pieces. @returns {{width: number, height: number}|null} */
+    function piecesSize(pieces) {
+      var lo = [Infinity, Infinity]; var hi = [-Infinity, -Infinity];
+      (pieces || []).forEach(function (p) { if (!p.box) return; for (var c = 0; c < 8; c++) { var v = [p.box[c & 1 ? 3 : 0], p.box[c & 2 ? 4 : 1], p.box[c & 4 ? 5 : 2]]; [0, 2].forEach(function (i, k) { var q = p.at.o[i] + v[0] * p.at.x[i] + v[1] * p.at.y[i] + v[2] * p.at.z[i]; lo[k] = Math.min(lo[k], q); hi[k] = Math.max(hi[k], q); }); } });
+      var size = [0, 1].map(function (k) { return Math.round((hi[k] - lo[k]) * 1000) / 1000; });
+      return size[0] > 0.05 && size[1] > 0.05 && size[0] < 50 && size[1] < 50 ? { width: size[0], height: size[1] } : null;
+    }
+    /** How high over what it is placed in (its storey) an element's origin lies, in metres; null when its placement says none. @returns {number|null} */
+    function seatOf(f, id, metres) {
+      var entity = shapeReader(f).entity; var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var one = entity(id); var place = one ? entity(ref(one.args[5])) : null; var at = place && place.name === 'IFCLOCALPLACEMENT' && ref(place.args[0]) !== null ? entity(ref(place.args[1])) : null; var o = at ? entity(ref(at.args[0])) : null;
+      var z = o && Array.isArray(o.args[0]) ? Number(o.args[0][2]) : NaN; return isFinite(z) ? Math.round(z * metres * 1e6) / 1e6 : null;
+    }
+    /** An element's or a type's pieces (piecesOf), itself the only one when it has no parts, for the type that a step makes of it before the core has. @param {number} id */
+    function wholePiecesOf(f, id) {
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; }; var under = new Map(); var typeOf = new Map();
+      for (var k = 0; k < f.count; k++) {
+        var n = f.typeNames[f.types[k]]; if (n !== 'IFCRELAGGREGATES' && n !== 'IFCRELDEFINESBYTYPE') continue;
+        var a = argsOf(f, k); var list = function (v) { return (Array.isArray(v) ? v : []).map(ref); };
+        if (n === 'IFCRELAGGREGATES') { if (ref(a[4]) !== null) under.set(ref(a[4]), (under.get(ref(a[4])) || []).concat(list(a[5]))); } else if (ref(a[5]) !== null) list(a[4]).forEach(function (o) { typeOf.set(o, ref(a[5])); });
+      }
+      var at = f.indexOf[id]; if (at === undefined || at < 0) return { cls: '', parts: 0, seat: null, pieces: [] };
+      var metres = projectUnits(f, rootedIndex(f).of).factors.LENGTHUNIT || 1;
+      return { cls: prettyType(f.typeNames[f.types[at]]), parts: (under.get(id) || []).length, seat: seatOf(f, id, metres), pieces: piecesOf(f, id, under, typeOf, metres) };
+    }
+
+    /** Points out of shapes: `mapped` an IfcRepresentationMap's body in the map's own coordinates (undefined: no body; null: not read), `shaped` an IfcProductDefinitionShape's. */
+    function shapeReader(f) {
       var entity = function (r) { var id = r && r.r !== undefined ? r.r : r; var k = typeof id === 'number' ? f.indexOf[id] : -1; return k === undefined || k < 0 ? null : { name: f.typeNames[f.types[k]], args: argsOf(f, k) }; };
       var three = function (r) { var e = entity(r); var c = e && Array.isArray(e.args[0]) ? e.args[0] : null; return c ? [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0] : null; };
       var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
@@ -3927,14 +4013,21 @@
       var inside = function (m, p) { var d = [p[0] - m.o[0], p[1] - m.o[1], p[2] - m.o[2]]; return [m.x, m.y, m.z].map(function (u) { return u[0] * d[0] + u[1] * d[1] + u[2] * d[2]; }); };
       /** Every item of a representation. */
       var all = function (r, depth) { var e = entity(r); var out = []; var items = e && Array.isArray(e.args[3]) ? e.args[3] : []; for (var i = 0; i < items.length; i++) { var got = pointsOf(items[i], depth); if (!got) return null; for (var j = 0; j < got.length; j++) out.push(got[j]); } return out; };
-      var lo = [Infinity, Infinity]; var hi = [-Infinity, -Infinity];
-      for (var i = 0; i < maps.length; i++) {
-        var map = entity(maps[i]); var rep = map && map.name === 'IFCREPRESENTATIONMAP' ? entity(map.args[1]) : null; if (!rep || !/^body$/i.test(String(plain(rep.args[1]) || ''))) continue;
-        var got = all(map.args[1], 0); if (!got) return null; var m = frame(map.args[0]);
-        got.forEach(function (p) { var v = inside(m, p); [v[0], v[2]].forEach(function (c, k) { lo[k] = Math.min(lo[k], c); hi[k] = Math.max(hi[k], c); }); });
-      }
-      var size = [0, 1].map(function (k) { return Math.round((hi[k] - lo[k]) * metres * 1000) / 1000; });
-      return size[0] > 0.05 && size[1] > 0.05 && size[0] < 50 && size[1] < 50 ? { width: size[0], height: size[1] } : null;
+      var mapped = function (id) {
+        var map = entity(id); var rep = map && map.name === 'IFCREPRESENTATIONMAP' ? entity(map.args[1]) : null; if (!rep || !/^body$/i.test(String(plain(rep.args[1]) || ''))) return undefined;
+        var got = all(map.args[1], 0); var m = frame(map.args[0]); return got ? got.map(function (p) { return inside(m, p); }) : null;
+      };
+      var shaped = function (id) {
+        var e = entity(id); var reps = e && Array.isArray(e.args[2]) ? e.args[2] : [];
+        for (var i = 0; i < reps.length; i++) { var rep = entity(reps[i]); if (rep && /^body$/i.test(String(plain(rep.args[1]) || ''))) return all(reps[i], 0); }
+        return null;
+      };
+      // Frames: one put in another, one turned back, and an IfcLocalPlacement's in the world.
+      var same = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+      var then = function (a, b) { var turned = { o: [0, 0, 0], x: a.x, y: a.y, z: a.z }; return { o: put(a, b.o), x: put(turned, b.x), y: put(turned, b.y), z: put(turned, b.z) }; };
+      var inverse = function (m) { var row = function (i) { return [m.x[i], m.y[i], m.z[i]]; }; var t = { o: [0, 0, 0], x: row(0), y: row(1), z: row(2) }; t.o = put(t, m.o).map(function (c) { return -c; }); return t; };
+      var placed = function (id) { var m = same; for (var steps = 0; id !== null && steps < 64; steps++) { var e = entity(id); if (!e || e.name !== 'IFCLOCALPLACEMENT') break; m = then(frame(e.args[1]), m); id = e.args[0] && e.args[0].r !== undefined ? e.args[0].r : null; } return m; };
+      return { entity: entity, mapped: mapped, shaped: shaped, same: same, then: then, inverse: inverse, placed: placed };
     }
 
     /**
@@ -4073,7 +4166,7 @@
      * The model's structures for the Struktur view (data/model-structure, B-144), from one pass over the relationships: {schema,
      * nodes: {key: {c: class, n: name, g?: GlobalId, p?: PredefinedType, z?: a storey's elevation in metres, x?: 1 for a row of the
      * elements table, s?: 1 for the spatial structure, ref?: the STEP id a made-up node stands for}}, structures: {id: [[parent, child,
-     * note?]]}, alone: {id: [the objects of that structure no relationship holds]}, present: [{id, nodes, elements}]}. A key is a STEP id, or a string for a node IFC has no entity for: a property set's
+     * note?]]}, alone: {id: [the objects of that structure no relationship holds]}, typeParts: {type: [{id, n, c, t: its own type}]}, present: [{id, nodes, elements}]}. A key is a STEP id, or a string for a node IFC has no entity for: a property set's
      * name ('p:'), a material within a set ('m:') and a segment of an IEC 81346 function designation in an element's Tag ('f:').
      * IFC2X3's ports on IfcRelConnectsPortToElement, its classification and document and library references listed by their
      * information, and IFC4's sets of property sets are read as well as IFC4's and IFC4X3's forms.
@@ -4109,9 +4202,18 @@
       for (var k = 0; k < f.count; k++) { var g = want[f.types[k]]; if (g) (R[g] || (R[g] = [])).push([f.ids[k], argsOf(f, k)]); }
       var each = function (g, fn) { (R[g] || []).forEach(function (x) { fn(x[1], x[0]); }); };
 
+      // The parts of a type (IFC's Type Element Aggregation) say where each occurrence has its parts: placeholders, that stand nowhere (P-2635).
+      var held = new Set(); var typeParts = {};
+      (function () {
+        var under = new Map(); ['agg', 'nests'].forEach(function (g) { each(g, function (a) { var p = ref(a[4]); if (p !== null) under.set(p, (under.get(p) || []).concat(refsIn(a[5]))); }); });
+        var hold = function (id) { if (held.has(id)) return; held.add(id); (under.get(id) || []).forEach(hold); };
+        var TYPE = /^IFC(?!REL).*(TYPE|STYLE|TYPEOBJECT|TYPEPRODUCT)$/;
+        under.forEach(function (list, p) { if (!TYPE.test(typeAt(p))) return; list.forEach(hold); typeParts[p] = list.map(function (id) { return { id: id, n: text(argsAt(id)[2]) || '', c: classOf(typeAt(id)), t: null }; }); });
+        if (held.size) each('type', function (a) { var on = new Set(refsIn(a[4])); Object.keys(typeParts).forEach(function (t) { typeParts[t].forEach(function (x) { if (on.has(x.id)) x.t = ref(a[5]); }); }); });
+      })();
       var S = {}; var seen = {}; var virtual = {};
       var edge = function (s, p, c, note) {
-        if (p === null || p === undefined || c === null || c === undefined || p === c) return;
+        if (p === null || p === undefined || c === null || c === undefined || p === c || held.has(p) || held.has(c)) return;
         var set = seen[s] || (seen[s] = new Set()); var key = p + '>' + c;
         if (set.has(key)) return;
         set.add(key);
@@ -4177,7 +4279,7 @@
 
       // ---- definition ----
       var occurrences = {};
-      each('type', function (a) { var t = ref(a[5]); var objs = refsIn(a[4]); objs.forEach(function (o) { edge('types', t, o); }); if (t !== null) occurrences[t] = (occurrences[t] || []).concat(objs); });
+      each('type', function (a) { var t = ref(a[5]); var objs = refsIn(a[4]).filter(function (o) { return !held.has(o); }); objs.forEach(function (o) { edge('types', t, o); }); if (!objs.length) return; if (t !== null) occurrences[t] = (occurrences[t] || []).concat(objs); });
       var holders = new Map();
       var hold = function (def, objs) { var l = holders.get(def); if (!l) { l = []; holders.set(def, l); } objs.forEach(function (o) { l.push(o); }); };
       each('props', function (a) { var objs = refsIn(a[4]); refsIn(a[5]).forEach(function (d) { hold(d, objs); }); });
@@ -4370,7 +4472,7 @@
         });
         counts[sid] = { id: sid, nodes: inIt.size, elements: elements };
       });
-      return { schema: schema, nodes: nodes, structures: S, alone: alone, present: Object.keys(counts).map(function (sid) { return counts[sid]; }) };
+      return { schema: schema, nodes: nodes, structures: S, alone: alone, typeParts: typeParts, present: Object.keys(counts).map(function (sid) { return counts[sid]; }) };
     }
 
     /**
@@ -5797,6 +5899,8 @@
           self.postMessage({ id: msg.id, ok: true, result: part }, part.bytes ? [part.bytes.buffer] : []);
         } else if (msg.type === 'types') {
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'pieces') {
+          self.postMessage({ id: msg.id, ok: true, result: wholePiecesOf(scan(new Uint8Array(msg.bytes), report), msg.element) });
         } else if (msg.type === 'typeNames') {
           self.postMessage({ id: msg.id, ok: true, result: typeNamesOf(scan(new Uint8Array(msg.bytes), report), msg.ids || []) });
         } else if (msg.type === 'entities') {
