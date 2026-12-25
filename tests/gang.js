@@ -54,8 +54,11 @@
         el.scrollIntoView({ block: 'center', inline: 'center' });
         // A script can scroll what a person cannot: a box that hides what flows over is put back, and told once.
         for (let up = el.parentElement; up; up = up.parentElement) { const o = getComputedStyle(up); if ((/hidden|clip/.test(o.overflowY) && up.scrollTop) || (/hidden|clip/.test(o.overflowX) && up.scrollLeft)) { say(`moved a box no person scrolls: ${up.tagName.toLowerCase()}.${up.className} by ${up.scrollLeft}, ${up.scrollTop}, ${up.clientHeight} high with ${up.scrollHeight} in it`); up.scrollTop = 0; up.scrollLeft = 0; } }
-        const r = el.getBoundingClientRect(); const x = r.left + r.width * (at.x === undefined ? 0.5 : at.x); const y = r.top + r.height * (at.y === undefined ? 0.5 : at.y);
-        const hit = document.elementFromPoint(x, y);
+        const place = () => { const r = el.getBoundingClientRect(); const px = r.left + r.width * (at.x === undefined ? 0.5 : at.x); const py = r.top + r.height * (at.y === undefined ? 0.5 : at.y); return { x: px, y: py, hit: /** @type {any} */ (document.elementFromPoint(px, py)) }; };
+        let { x, y, hit } = place(); const message = () => (hit && !hit.contains(el) && !el.contains(hit) ? hit.closest('.dm-toast') : null);
+        // A message moves off the buttons in the frame after what was scrolled there; where it has no room to, a person waits or closes it by its cross.
+        if (message()) { await wait(400); ({ x, y, hit } = place()); if (!message()) say(`a message moved off "${nameOf(el)}"`); }
+        for (let left = 5, m = message(); m && left > 0; left--, m = message()) { const cross = Array.from(m.querySelectorAll('button')).pop(); say(`CLOSED a message over "${nameOf(el)}": ${squash(m.textContent)}`); if (cross) cross.click(); await wait(30); if (!el.isConnected) return 'drawn anew'; ({ x, y, hit } = place()); }
         if (!hit) return 'outside the window at ' + Math.round(x) + ', ' + Math.round(y);
         const label = el.closest('label') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`));
         if (hit !== el && !el.contains(hit) && !hit.contains(el) && !(label && label.contains(hit))) return 'under ' + hit.tagName.toLowerCase() + '.' + hit.className + ' "' + squash(hit.textContent).slice(0, 60) + '"';
