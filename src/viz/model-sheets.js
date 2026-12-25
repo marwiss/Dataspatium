@@ -895,7 +895,7 @@
       const places = { ext, box, scale, k, margin: L.margin, signs: signsOf(d, box, o.heights, { scale, k, lines: () => lined }),
         boxes: roomBoxes.concat(boxesOfMarks, ceiling ? [] : fills.filter((f) => f.label).map((f) => { const w = (0.8 * f.label.length + 1) * k; const p = toMiddle(f); return [p[0], p[1], w, 1.6 * k, w, 1.6 * k]; })).concat(grid ? grid.boxes : []),
         sides: overallAt(scale).concat(chains.map((c) => c.side)), out: Math.max(0, ...['-x', '-y', '+x', '+y'].map((side) => past(side, scale))) };
-      yield; const S = S0 ? yield* sheetServices.laying(S0.read, d.services, { ...S0, box, scale, k, signs, ...edgeOf(L, d), taken: takenOf(d, places).concat(box ? [] : edgeOf(L, d).below) }) : null; if (S) { places.boxes = places.boxes.concat(sheetServices.boxesOf(S, scale)); sections.unshift(...sheetServices.sectionsOf(S)); }
+      yield; const S = S0 ? yield* sheetServices.laying(S0.read, d.services, { ...S0, box, scale, k, signs, ...edgeOf(L, d), taken: takenOf(d, places).concat(box ? [] : edgeOf(L, d).below) }) : null; if (S) { places.boxes = places.boxes.concat(sheetServices.boxesOf(S, scale)); sections.unshift(...sheetServices.sectionsOf(S, d.legend ? [] : signs.map((m) => m.symbol))); }
       yield; const K = keynotesOf(d, o.keys, (ceiling ? (o.below || []).map((e) => ({ id: e.id, segs: e.edges })) : []).concat((o.cuts || []).map((c) => ({ id: c.id, segs: c.segments }))), places);
       yield; const T = codedOf(d, o.tags, o.codes || [], markable(o.cuts, o.below), K, places);
       const inked = (list) => sheetLinks.inked(o.linked, list); sections.push(...sheetLinks.sectionsOf(o.linked));

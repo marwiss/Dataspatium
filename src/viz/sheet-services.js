@@ -259,11 +259,11 @@
           S.arrows.map((a) => { const head = headOf(a, a.c); const ring = head.concat([head[0]]); return { element: who(a.of), lines: up([ring, symbols.hatched(ring, symbols.GAP)]) }; }));
     }
 
-    /** The column's section: each system's line with its name and kind, the symbols on the drawing, and what could not be shown. @param {any} S */
-    function sectionsOf(S) {
+    /** The column's section: each system's line with its name and kind, the symbols on the drawing, and what could not be shown. @param {any} S @param {string[]} [signs] the outlets', switches' and luminaires' signs on the drawing, when its own legend does not name them */
+    function sectionsOf(S, signs = []) {
       const line = (s) => ({ key: 'system|' + s.name, alt: t('plan.sheet.mark.line'), text: s.kind ? `${s.name || t('drawing.services.nosystem')} (${kindWord(s.kind)})` : s.name || t('drawing.services.nosystem'),
         draw: (ctx, w, h) => { ctx.setLineDash(s.single ? s.dash : []); ctx.lineWidth = LINE; ctx.strokeStyle = s.color; ctx.beginPath(); for (const y of s.single ? [h / 2] : [h * 0.28, h * 0.72]) { ctx.moveTo(0, y); ctx.lineTo(w, y); } ctx.stroke(); ctx.setLineDash([]); } });
-      const used = symbols.NAMES.filter((n) => S.marks.some((m) => m.name === n) || S.risers.some((x) => x.kind === n));
+      const used = symbols.NAMES.filter((n) => S.marks.some((m) => m.name === n) || S.risers.some((x) => x.kind === n) || signs.includes(n));
       const some = (list) => { const all = [...new Set(list.filter(Boolean))]; return all.slice(0, MOST_NAMES).join(', ') + (all.length > MOST_NAMES ? ` + ${all.length - MOST_NAMES}` : ''); };
       const lines = [S.left.length ? t('drawing.services.left', { n: S.left.length, names: some(S.left) }) : null, S.alike ? t('drawing.services.alike') : null, S.noSize ? t('drawing.services.nosize', { n: S.noSize }) : null, S.noTrade ? t('drawing.services.notrade', { n: S.noTrade }) : null, S.bare.length ? t('drawing.services.bare', { n: S.bare.length, names: some(S.bare.map((p) => p.name)) }) : null].filter(Boolean);
       return [{ heading: t('drawing.services'), lines: S.own.size ? lines : [t('drawing.services.none')].concat(S.noTrade ? t('drawing.services.notrade', { n: S.noTrade }) : []), items: S.systems.map(line).concat(used.map((n) => ({ key: 'service.' + n, alt: t('plan.sheet.mark.symbol'), text: t(symbols.wordOf(n)), draw: (ctx, w, h) => symbols.draw(ctx, n, [w / 2, h / 2], Math.min(w, h) * 0.95, 0, { color: '#000000' }) }))),
