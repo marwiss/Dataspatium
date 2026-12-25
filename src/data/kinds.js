@@ -15,6 +15,10 @@
     const isDxf = (ds) => !!(ds && ds.model && ds.model.format === 'dxf');
     /** A drawing's unit: as confirmed at its import (data/dxf-place), else as its file says. @param {any} m the dataset's `model` */
     const drawingUnit = (m) => String((m && ((m.place && m.place.units) || m.units)) || '');
+    /** What a plan is called: a German one by its own law's word. @param {any} ds */
+    const planName = (ds) => t((ds.plan && ds.plan.land === 'DE' ? 'plan.slag.de.' : 'plan.slag.') + planKind(ds));
+    /** The objects of a plan's file that the app made no row of, by their class (data/plan-xplan unread), as text. @param {any} info the plan's facts */
+    const unreadOf = (info) => (info && Array.isArray(info.olast) ? info.olast : []).map((x) => `${x.klass} (${n(Number(x.antal) || 0)})`).join(', ');
     const planKind = (ds) => (ds.plan && ds.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan');
     const pagesOf = (ds) => (Array.isArray(ds.documents) ? ds.documents : []).reduce((s, d) => s + (Number(d.pages) || 0), 0);
     const picturesOf = (ds) => (ds.images && ds.images.count ? ds.images.count : ds.rowCount || 0);
@@ -91,7 +95,7 @@
         icon: 'layers', view: 'plan', tab: 'plan', chart: 'map', sideTables: ['_sections', '_section_links'], files: 'originals', picture: 'map', wholeFormat: 'geojson',
         open: { label: 'hantera.view.plan', hint: 'hantera.view.plan.hint', icon: 'layers' },
         protect: () => ['objektid', 'objekttyp', 'geometri', 'tema'],
-        summary: (ds) => `${t('plan.slag.' + planKind(ds))} · ${t('plan.objects.n', { n: n(ds.rowCount) })}`,
+        summary: (ds) => `${planName(ds)} · ${t('plan.objects.n', { n: n(ds.rowCount) })}`,
         hit: (value, id) => ({ label: 'soka.open.plan', icon: 'layers', store: { openPlanObject: { datasetId: id, objektid: value('objektid') } } }),
       },
       // Kartlager: GeoPackages with many layers kept as one dataset, a row per feature; the layers are chosen for display in its view.
@@ -195,7 +199,7 @@
       switch (of(ds)) {
         case PROFILES.document: return [t('document.files.n', { n: n((ds.documents || []).length) }), t('document.pages.n', { n: n(pagesOf(ds)) })];
         case PROFILES.images: return [t('gallery.count', { n: n(picturesOf(ds)) })];
-        case PROFILES.plan: return [t('plan.slag.' + planKind(ds)), t('plan.objects.n', { n: n(ds.rowCount) })];
+        case PROFILES.plan: return [planName(ds), t('plan.objects.n', { n: n(ds.rowCount) })];
         case PROFILES.graph: return [t('graph.nodes.n', { n: n(ds.rowCount) }), t('graph.edges.n', { n: n(ds.graph && ds.graph.edges) })];
         case PROFILES.ifcx: return [t('ifcxgraph.layers.n', { n: n((ds.ifcx || {}).layers) }), t('graph.nodes.n', { n: n(ds.rowCount) }), t('graph.edges.n', { n: n(ds.graph && ds.graph.edges) })];
         case PROFILES.model: return [summary(ds)];
@@ -275,7 +279,7 @@
       const gr = isGraph(ds) ? ds.graph || {} : null;
       const collection = isCollection(ds);
       return [
-        collection ? { label: t('datasets.kind'), value: pl ? t('plan.slag.' + (pl.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan')) : t('datasets.kind.' + ds.kind) } : null,
+        collection ? { label: t('datasets.kind'), value: pl ? planName(ds) : t('datasets.kind.' + ds.kind) } : null,
         ds.kind === 'model' && isDxf(ds) ? { label: t('model.field.entities'), value: i18n.formatNumber(ds.rowCount || 0) } : null,
         ds.kind === 'model' && isDxf(ds) ? { label: t('model.layers'), value: i18n.formatNumber((ds.model.layers || []).length) } : null,
         ds.kind === 'model' && isDxf(ds) && ds.model.layouts ? { label: t('dxf.layouts.title'), value: ds.model.layouts.map((l) => l.name).join(', ') } : null,
@@ -329,6 +333,6 @@
     }
     /** The files of a raster with heights whose original is not kept: only their picture is left, and nothing can be measured in it. @param {any} ds @returns {string[]} */
     const heightsLost = (ds) => ((ds && ds.kind === 'raster' && ds.raster && ds.raster.files) || []).filter((/** @type {any} */ f) => f && f.bands === 1 && (f.format === 'float' || f.bits > 8) && f.kept !== 'original' && (f.skipped === 'size' || f.skipped === 'total')).map((/** @type {any} */ f) => String(f.name));
-    return { PROFILES, DRAWING, RASTER_KEEP, heightsLost, drawingUnit, of, lookOf, isCollection, nameAmong, summary, guarded, badges, facts, idsFacts, ifcxFacts, pointsText, isDxf, isGraph, shown, ownView, ownTab, rasterExtent };
+    return { planName, unreadOf, PROFILES, DRAWING, RASTER_KEEP, heightsLost, drawingUnit, of, lookOf, isCollection, nameAmong, summary, guarded, badges, facts, idsFacts, ifcxFacts, pointsText, isDxf, isGraph, shown, ownView, ownTab, rasterExtent };
   });
 })();

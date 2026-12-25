@@ -23,14 +23,14 @@
   D.define('data/plan-xplan', ['data/geo'], (geo) => {
     /** The namespace of every version, with the version in it. */
     const NS = /www\.xplanung\.de\/xplangml\/(\d+)\/(\d+)/;
-    /** The plans of the standard that are no Bebauungsplan: Flächennutzungsplan, Regionalplan, Landschaftsplan and other law's. */
-    const OTHER = /<(?:[\w.-]+:)?(FP|RP|LP|SO)_Plan[\s>]/;
+    /** The plans of the standard that are not read as plans: Regionalplan, Landschaftsplan and other law's. */
+    const OTHER = /<(?:[\w.-]+:)?(RP|LP|SO)_Plan[\s>]/;
     /** Whether a file's head is an XPlanGML that this reader may read (another kind of plan is left to the GML reader). @param {string} head */
-    const sniff = (head) => { const t = String(head || ''); return NS.test(t) && !(OTHER.test(t) && !/<(?:[\w.-]+:)?BP_Plan[\s>]/.test(t)); };
+    const sniff = (head) => { const t = String(head || ''); return NS.test(t) && !(OTHER.test(t) && !/<(?:[\w.-]+:)?(BP|FP)_Plan[\s>]/.test(t)); };
     /** @param {string} head @returns {number} 6 for 6.0, 5.4 for 5.4, 0 when it is not said */
     const versionOf = (head) => { const m = NS.exec(String(head || '')); return m ? Number(m[1] + '.' + m[2]) : 0; };
     /** The properties that hold objects whose parts belong together, which the GML reader is asked to keep so. */
-    const OBJECTS = ['hoehenangabe', 'dachgestaltung', 'gemeinde'];
+    const OBJECTS = ['hoehenangabe', 'dachgestaltung', 'gemeinde', 'externeReferenz', 'refScan'];
 
     // ---- the headings (Planzeichenverordnung, annex) --------------------------------------------------------------------
     const H = {
@@ -130,10 +130,32 @@
     /** A number as a German reads it. */
     const said = (v) => String(v).replace('.', ',');
     const roman = (n) => { if (!Number.isInteger(n) || n < 1 || n > 39) return String(n); return 'X'.repeat(Math.floor(n / 10)) + ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][n % 10]; };
-    const spoken = (type) => str(type).replace(/^(BP|SO|LP|XP)_/, '').replace(/([a-zäöü])([A-ZÄÖÜ])/g, '$1 $2').replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/([^aeq])ue/g, '$1ü');
+    const spoken = (type) => str(type).replace(/^(BP|FP|SO|LP|XP)_/, '').replace(/([a-zäöü])([A-ZÄÖÜ])/g, '$1 $2').replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/([^aeq])ue/g, '$1ü');
     const code = (/** @type {Record<string, any>} */ names, v) => (names[str(v)] === undefined ? str(v) : names[str(v)]);
     /** Properties that are the file's own workings and not the plan's content. */
-    const INNER = /^(wirdDargestelltDurch|gehoertZu\w*|gehoertNachrichtlichZu\w*|refTextInhalt|refBegruendungInhalt|uuid|rechtscharakter|hoehenangabe|dachgestaltung|flaechenschluss|position)$/;
+    const INNER = /^(wirdDargestelltDurch|gehoertZu\w*|gehoertNachrichtlichZu\w*|refTextInhalt|refBegruendungInhalt|uuid|rechtscharakter|hoehenangabe|dachgestaltung|externeReferenz|refScan|flaechenschluss|position)$/;
+    /** What an object says of itself besides what the rows have places for, with the names of the documents it points to. @param {any} q */
+    function factsOf(q) {
+      const facts = Object.fromEntries(Object.entries(q || {}).filter(([k, v]) => !INNER.test(k) && v !== null && v !== undefined && str(v) !== ''));
+      const papers = (Array.isArray((q || {}).externeReferenz) ? q.externeReferenz : []).map((r) => str(r.referenzName) || str(r.referenzURL)).filter(Boolean);
+      return papers.length ? Object.assign(facts, { externeReferenz: papers.join('; ') }) : facts;
+    }
+    /** What a document is to its plan (XP_ExterneReferenzTyp). */
+    const PAPERS = { 1000: 'Beschreibung', 1010: 'Begründung', 1020: 'Legende', 1030: 'Rechtsplan', 1040: 'Plangrundlage', 1050: 'Umweltbericht', 1060: 'Satzung', 1065: 'Verordnung', 1070: 'Karte', 1080: 'Erläuterung', 1090: 'Zusammenfassende Erklärung', 2000: 'Koordinatenliste', 2100: 'Grundstücksverzeichnis', 2200: 'Pflanzliste', 2300: 'Grünordnungsplan', 2400: 'Erschließungsvertrag', 2500: 'Durchführungsvertrag', 2600: 'Städtebaulicher Vertrag', 2700: 'Umweltbezogene Stellungnahmen', 2800: 'Beschluss', 2850: 'Beschluss', 2900: 'Vorhaben- und Erschließungsplan', 3000: 'Metadaten', 3100: 'Städtebauliches Entwicklungskonzept', 4000: 'Genehmigung', 5000: 'Bekanntmachung' };
+    /** The documents a plan points to, its scanned maps last: {roll, namn, lank}. Nothing is fetched from their addresses. @param {any} plan @param {any} feature the plan @param {any[]} areas its Bereiche */
+    function addPapers(plan, feature, areas) {
+      const of = (props, key) => (Array.isArray((props || {})[key]) ? props[key] : []);
+      const papers = of((feature || {}).props, 'externeReferenz').map((r) => [r, code(PAPERS, r.typ)]).concat(areas.flatMap((f) => of(f.props, 'refScan').map((r) => [r, 'Planzeichnung'])))
+        .map(([r, roll]) => ({ roll: /^\d*$/.test(roll) ? 'Dokument' : roll, namn: str(r.referenzName) || str(r.referenzURL), datum: str(r.datum).slice(0, 10), lank: str(r.referenzURL) })).filter((d) => d.namn);
+      if (papers.length) plan.handlingar = papers;
+    }
+    /** The objects of a file that no row was made of, by their class: [{klass, antal}], most first. @param {any[]} features @param {(f: any) => boolean} read */
+    function unread(features, read) {
+      const count = new Map(); for (const f of features) if (!/^Envelope/.test(f.type) && !read(f)) count.set(f.type, (count.get(f.type) || 0) + 1);
+      return Array.from(count, ([klass, antal]) => ({ klass, antal })).sort((a, b) => b.antal - a.antal || a.klass.localeCompare(b.klass));
+    }
+    /** The edition of the BauNVO a plan or a Bereich names. @param {any} o */
+    const editionOf = (o) => BAUNVO[str(o.versionBauNVO)] || str(o['versionBauNVO.datum']).slice(0, 10) || str(o.versionBauNVODatum).slice(0, 10) || str(o.versionBauNVOText) || str(o['versionBauNVO.name']);
 
     /**
      * The upper height of a building a row sets: `absolute` a level in a height system, `height` metres over the ground, or neither
@@ -145,12 +167,12 @@
       const top = Object.values(TOPS).find((t) => t[0] === str(row.kod));
       if (!isHeight(row) || !top || !top[2] || str(row.vardetyp) === 'mindestens') return none;
       if (num(row.overkant) !== null) return { height: null, absolute: num(row.overkant) };
-      const facts = factsOf(row);
+      const facts = saidOf(row);
       return facts.bezug === GROUND && num(row.varde) !== null ? { height: num(row.varde), absolute: null } : none;
     }
     /** Whether a row is a German plan's height. @param {any} row */
     const isHeight = (row) => !!row && row.kategori === H.mass && row.underkategori === HEIGHTS;
-    const factsOf = (row) => { try { return JSON.parse(row.egenskaper || '{}') || {}; } catch (_e) { return {}; } };
+    const saidOf = (row) => { try { return JSON.parse(row.egenskaper || '{}') || {}; } catch (_e) { return {}; } };
 
     /**
      * The features of a file (io/importers/gml read with OBJECTS kept) → {plan, rows, plans}: the first plan's facts, the rows in the
@@ -180,7 +202,7 @@
         // Another law's object is never the plan's own Festsetzung unless the file says so.
         const own = character ? character === 'fest' : !/^SO_/.test(f.type) && !str(q.rechtscharakter);
         const heading = own ? '' : character || UNSAID;
-        const facts = Object.fromEntries(Object.entries(q).filter(([k, v]) => !INNER.test(k) && v !== null && v !== undefined && str(v) !== ''));
+        const facts = factsOf(q);
         const base = { geometri, status: '' };
         const row = (part, o) => add(Object.assign({}, base, { objektid: part ? id + ':' + part : id }, o, own ? {} : { objekttyp: 'administrativ', underkategori: o.kategori, kategori: heading }));
         const note = [str(q.text), str(q.aufschrift), str(q.nutzungText)].filter(Boolean).join('. ');
@@ -269,14 +291,14 @@
 
       const area = features.find((f) => f.type === 'BP_Bereich') || { props: {} };
       const town = (Array.isArray(p.gemeinde) ? p.gemeinde : [])[0] || {};
-      const edition = (o) => BAUNVO[str(o.versionBauNVO)] || str(o['versionBauNVO.datum']).slice(0, 10) || str(o.versionBauNVODatum).slice(0, 10) || str(o.versionBauNVOText) || str(o['versionBauNVO.name']);
       const antal = {}; for (const r of rows) antal[r.objekttyp] = (antal[r.objekttyp] || 0) + 1;
       const plan = { slag: 'detaljplan', land: 'DE', format: 'bebauungsplan-xplan', objektid: str(plans[0] && plans[0].id), beteckning: str(p.nummer), namn: str(p.name) || 'Bebauungsplan', kommun: str(town.gemeindeName), kommunkod: str(town.ags) || str(town.rs), status: code(STATUS, p.rechtsstand), typ: list(p.planArt).map((c) => code(TYPES, c)).join(', '),
-        datumLagakraft: str(p.inkrafttretensDatum).slice(0, 10), datumAntagande: str(p.satzungsbeschlussDatum).slice(0, 10), crs: str(got.crs), xplan: version ? version.toFixed(1) : '', bauNVO: edition(area.props) || edition(p), antal };
+        datumLagakraft: str(p.inkrafttretensDatum).slice(0, 10), datumAntagande: str(p.satzungsbeschlussDatum).slice(0, 10), crs: str(got.crs), xplan: version ? version.toFixed(1) : '', bauNVO: editionOf(area.props) || editionOf(p), antal };
+      addPapers(plan, plans[0], features.filter((f) => f.type === 'BP_Bereich')); plan.olast = unread(features, (f) => /^(BP|SO|LP)_/.test(f.type));
       if (systems.size === 1 && !systems.has('NHN') && !systems.has('NN')) plan.hojdsystem = systems.has('DHHN2016') ? 'EPSG:7837' : 'EPSG:5783';
       return { plan, rows, plans: plans.length };
     }
 
-    return { sniff, versionOf, read, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
+    return { sniff, versionOf, read, factsOf, addPapers, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
   });
 })();

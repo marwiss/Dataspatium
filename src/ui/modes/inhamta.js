@@ -15,16 +15,16 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'xplanarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
     /** An IFCX file is read as a graph of its layers where the tier has that (P-799), and as a building model when the person says so. */
     const asGraph = (file) => !!file && /\.ifcx$/i.test(file.name || '') && tier.shows('import:ifcx');
     const formatsOf = (file) => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS);
     /** Formats read whole into columns of their own (issues, a control plan, a permit package): there is nothing to choose but the name. */
     const WHOLE = ['bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'ifcx', 'model', 'mesh', 'las', 'cloud', 'ids', 'datapackage', 'r', 'documents', 'images'].concat(WHOLE);
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'xplanarchive', 'opdelivery', 'graph', 'ifcx', 'model', 'mesh', 'las', 'cloud', 'ids', 'datapackage', 'r', 'documents', 'images'].concat(WHOLE);
     /** Formats whose values are already typed (no decimal-separator choice). */
-    const TYPED = ['sqlite', 'access', 'shapefile', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'ifcx', 'model', 'mesh', 'las', 'cloud', 'ids', 'datapackage', 'r', 'documents', 'images'].concat(WHOLE);
+    const TYPED = ['sqlite', 'access', 'shapefile', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'xplanarchive', 'opdelivery', 'graph', 'ifcx', 'model', 'mesh', 'las', 'cloud', 'ids', 'datapackage', 'r', 'documents', 'images'].concat(WHOLE);
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
     const COLLECTIONS = ['documents', 'raster', 'images'];
     /** What the file picker offers: every extension of the table of formats (io/formats; tests/io.test.js keeps it with the importers). */
@@ -900,7 +900,7 @@
         wiz.sorted = sorted; wiz.results = null; wiz.step = 'sort';
         render();
       }
-      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', opdelivery: 'plan', graph: 'graph', ifcx: 'ifcx', model: 'model', las: 'model', mesh: 'model', cloud: 'model', permitpackage: 'model', ids: 'ids' };
+      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', xplanarchive: 'plan', opdelivery: 'plan', graph: 'graph', ifcx: 'ifcx', model: 'model', las: 'model', mesh: 'model', cloud: 'model', permitpackage: 'model', ids: 'ids' };
       /** The importers of map layers, whose tables have places. */
       const PLACES = new Set(['geo', 'gml', 'fgb', 'osm', 'shapefile', 'mif', 'landxml', 'citygml', 'cityjson']);
       /** The groups a sorted choice imports: the delivery as one plan when it is chosen, else the groups that are on. */
@@ -1262,17 +1262,18 @@
           if (wiz.options.model && lods.length > 1) left.appendChild(select(t('model.field.lod'), lods.map((l) => ({ value: l, label: l })), wiz.options.lod || p.modelAble.lod, (v) => { wiz.options.lod = v; schedulePreview(); }));
         }
         // A plan file or an archive package (a ZIP with metadata/PREMIS.xml): the plan's facts and Import without the column step.
-        const planFile = !!(p && p.kind === 'plan' && (wiz.options.format === 'detaljplan' || wiz.options.format === 'planarchive' || wiz.options.format === 'opdelivery'));
+        const planFile = !!(p && p.kind === 'plan' && (wiz.options.format === 'detaljplan' || wiz.options.format === 'planarchive' || wiz.options.format === 'xplanarchive' || wiz.options.format === 'opdelivery'));
         if (planFile) {
           const info = p.plan || {};
           const kv = /** @type {any} */ (h('dm-kv'));
           kv.items = [
-            { label: t('plan.field.slag'), value: t('plan.slag.' + (info.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan')) },
+            { label: t('plan.field.slag'), value: kinds.planName({ plan: info }) },
             info.namn ? { label: t('common.name'), value: info.namn } : null,
             info.beteckning ? { label: t('plan.field.beteckning'), value: info.beteckning } : null,
             info.kommun || info.kommunkod ? { label: t('plan.field.kommun'), value: [info.kommun, info.kommunkod].filter(Boolean).join(' ') } : null,
             info.status ? { label: t('plan.field.status'), value: info.status } : null,
             { label: t('plan.field.objects'), value: i18n.formatNumber(p.totalRows || 0) },
+            kinds.unreadOf(info) ? { label: t('plan.field.unread'), value: kinds.unreadOf(info) } : null,
             { label: t('plan.field.format'), value: t('plan.format.' + (p.planFormat || 'detaljplan')) },
             info.crs ? { label: t('plan.field.crs'), value: D.require('data/geo').crsText(info.crs) } : null,
             info.arkivpaket ? { label: t('plan.archive.title'), value: info.arkivpaket.andrade.length + info.arkivpaket.saknas.length ? t('plan.archive.bad', { n: info.arkivpaket.andrade.length + info.arkivpaket.saknas.length }) : t('plan.archive.ok', { n: info.arkivpaket.stammer }) } : null,
