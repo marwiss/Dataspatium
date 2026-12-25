@@ -17,9 +17,9 @@
      */
     async function approve(cmd, args, options = {}) {
       let shown = '';
-      // A model change's steps travel as JSON text (data/commands change_model): shown as JSON, so that each step reads on its own lines.
+      // The steps of a change travel as JSON text (change_model, change_plan …): shown as JSON, so that each step reads on its own lines.
       let readable = args;
-      if (cmd.name === 'change_model' && args && typeof args.steps === 'string') { try { readable = Object.assign({}, args, { steps: JSON.parse(args.steps) }); } catch (_e) { readable = args; } }
+      if (/^change_(model|plan|layer|drawing)$/.test(cmd.name) && args && typeof args.steps === 'string') { try { readable = Object.assign({}, args, { steps: JSON.parse(args.steps) }); } catch (_e) { readable = args; } }
       try { shown = JSON.stringify(readable, null, 2); } catch (_e) { shown = String(args); }
       // What the step does in words, with every parameter; the command and its arguments as they are lie under Fler alternativ, open
       // where the words do not say it all (code, a model's steps), so that nothing is approved unseen (G642).

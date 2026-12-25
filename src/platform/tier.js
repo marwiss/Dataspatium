@@ -99,6 +99,9 @@
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
       'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
       'cmd:find_elements': 'kind.model', 'cmd:read_element': 'kind.model', 'cmd:list_rooms': 'kind.model', 'cmd:suspect_classes': 'kind.model', 'cmd:compare_versions': 'kind.model',
+      // Plans and map layers are changed with the AI panel's tools, and a DXF drawing is a model's kind.
+      'cmd:query_plan': 'ai.panel', 'cmd:check_plan_changes': 'ai.panel', 'cmd:change_plan': 'ai.panel', 'cmd:query_layer': 'ai.panel', 'cmd:check_layer_changes': 'ai.panel', 'cmd:change_layer': 'ai.panel',
+      'cmd:check_drawing_changes': 'kind.model', 'cmd:change_drawing': 'kind.model',
       'cmd:cde_list_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_add_comment': 'cde.bcf',
       // BCF files (bcf, bcfzip) are read by the BCF client only (DS-38).
       'import:bcf': 'cde.bcf',

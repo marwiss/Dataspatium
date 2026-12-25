@@ -5,7 +5,7 @@ The commands are the app's functions without its interface: in flows, from the c
 - A command that changes something is approved in the app before it runs, except in a flow you start yourself.
 - Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.
 - Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.
-- An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).
+- An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md); `list_operations` lists those of plans, map layers and drawings.
 - An old name works but is not listed. The answer gives the new one in `renamed_to`.
 
 ## Datasets
@@ -165,13 +165,13 @@ python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"
 
 ### list_operations
 
-Lists the operations on tables, geometry and graphs, or the modelling operations.
+Lists the operations on tables, geometry and graphs, or the operations on models, plans, map layers and drawings.
 
 Reads; was `model_operations`.
 
 Arguments:
 
-- `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; plan, layer, drawing: those of plans, map layers and DXF drawings; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 
 Answer: `operations`, `groups`, `form`, `version`.
 
@@ -189,7 +189,7 @@ Reads.
 
 Arguments:
 
-- `operation` (text): an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first.
+- `operation` (text): an address, such as table.rename_column, model.create_wall, layer.add_feature, check.health or analysis.trend; without a group, table's comes first.
 
 Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
@@ -501,6 +501,161 @@ Example:
 
 ```sh
 python tools/dataspatium.py run change_model --args '{"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}'
+```
+
+## Plans, map layers and drawings
+
+### query_plan
+
+Reads a plan with one of the read tools.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `tool` (text): a read tool, such as get_plan_overview or list_provisions.
+- `arguments` (text, may be left out): its arguments as a JSON object, or null.
+
+Example:
+
+```sh
+python tools/dataspatium.py run query_plan --args '{"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}}'
+```
+
+### check_plan_changes
+
+Tries steps in a plan without changing it.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
+
+Answer: `steps`, `wrong`, `preview`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_plan_changes --args '{"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}'
+```
+
+### change_plan
+
+Changes a plan with one or more steps as one change set.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
+- `note` (text, may be left out): why, in a sentence, kept with the step.
+
+Answer: `done`, `steps`, `wrong`, `preview`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_plan --args '{"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"}'
+```
+
+### query_layer
+
+Reads a map layer with one of the read tools.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `tool` (text): a read tool, such as get_layer_overview or list_features.
+- `arguments` (text, may be left out): its arguments as a JSON object, or null.
+
+Example:
+
+```sh
+python tools/dataspatium.py run query_layer --args '{"dataset": "Vägar", "tool": "list_features", "arguments": {"contains": "Storgatan", "limit": 20}}'
+```
+
+### check_layer_changes
+
+Tries steps in a map layer without changing it.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
+
+Answer: `steps`, `wrong`, `preview`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_layer_changes --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}]}'
+```
+
+### change_layer
+
+Changes a map layer with one or more steps as one change set.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made.
+- `note` (text, may be left out): why, in a sentence, kept with the step.
+
+Answer: `done`, `steps`, `wrong`, `preview`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_layer --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], "note": "Namnet rättat"}'
+```
+
+### check_drawing_changes
+
+Tries steps in a DXF drawing without changing it.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; ids are the column id as it was before the first step.
+
+Answer: `steps`, `wrong`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_drawing_changes --args '{"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}'
+```
+
+### change_drawing
+
+Changes a DXF drawing with one or more steps.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `steps` (text): the steps as a JSON array of {"tool": operation name, its arguments beside it}; ids are the column id as it was before the first step.
+- `note` (text, may be left out): why, in a sentence, kept with the step.
+
+Answer: `done`, `steps`, `wrong`, `objects`, `added`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run change_drawing --args '{"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"}'
 ```
 
 ## Charts, maps and dashboards

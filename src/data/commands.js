@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -197,6 +197,7 @@
           const id = asked.address.slice('model.'.length);
           try { if (!(await modelTool(id))) return { ok: false, error: t('commands.err.model.tool', { name: id }) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
         }
+        if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
           let yes = false;
@@ -293,14 +294,14 @@
       define({
         name: 'list_operations',
         async run(a) {
-          const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : [], ['check', 'analysis']);
+          const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : [], places.groups().filter((g) => !TABLE_GROUPS().includes(g)), ['check', 'analysis']);
           if (a.group === 'check' || a.group === 'analysis') return { operations: checkAnswer.listed(a.group).map(({ needs, ...x }) => x), groups };
           if (a.group === 'model') {
             const { ops: made, queries, catalogue } = await modelCatalogue();
             return { form: catalogue.FORM, version: catalogue.VERSION, operations: made.map((x) => modelRow(x, true)).concat(queries.map((x) => modelRow(x, false))), groups };
           }
           const wanted = a.group && a.group !== 'table' ? a.group : '';
-          return { operations: tableOps().filter((op) => !wanted || groupOf(op) === wanted).map(tableRow), groups };
+          return { operations: tableOps().filter((op) => !wanted || groupOf(op) === wanted).map(tableRow).concat(places.groups().includes(wanted) ? await places.rows(wanted) : []), groups };
         },
       });
       define({
@@ -308,6 +309,7 @@
         async run(a) {
           const own = /^(check|analysis)\./.exec(String(a.operation));
           if (own) { const e = checkAnswer.find(String(a.operation), /** @type {any} */ (own[1])); const { needs, ...x } = checkAnswer.rowOf(e); return Object.assign(x, { help: [e.description, needs.length ? `Needs ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || null, parameters: e.parameters }); }
+          if (places.of(String(a.operation))) { const [group, name] = String(a.operation).split('.'); return places.describe(group, name); }
           const at = /^(table|model)\.(.+)$/.exec(String(a.operation)); const id = at ? at[2] : String(a.operation);
           if (!at || at[1] === 'table') {
             try {
@@ -548,6 +550,9 @@
           return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
         },
       });
+
+      // Plans, map layers and drawings (data/commands-places).
+      const places = commandsPlaces.add({ define, dataset, stepArgs, firstSentence, check });
 
       // ---------------------------------------------------------------------------- the steps of flows
       /**

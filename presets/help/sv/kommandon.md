@@ -5,7 +5,7 @@ Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandorade
 - Ett kommando som ändrar något godkänns i appen innan det körs, utom i ett flöde som du själv startar.
 - Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.
 - Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.
-- En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md).
+- En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md); planernas, kartlagrens och ritningarnas listar `list_operations`.
 - Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`.
 
 ## Datamängder
@@ -165,13 +165,13 @@ python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"
 
 ### list_operations
 
-Listar åtgärderna på tabeller, geometri och grafer, eller modelleringens operationer.
+Listar åtgärderna på tabeller, geometri och grafer, eller operationerna på modeller, planer, kartlager och ritningar.
 
 Läser; hette `model_operations`.
 
 Argument:
 
-- `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `group` (text, får utelämnas): table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; plan, layer, drawing: planernas, kartlagrens och DXF-ritningarnas; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 
 Svar: `operations`, `groups`, `form`, `version`.
 
@@ -189,7 +189,7 @@ Läser.
 
 Argument:
 
-- `operation` (text): en adress, som table.rename_column, model.create_wall, check.health eller analysis.trend; utan grupp söks table först.
+- `operation` (text): en adress, som table.rename_column, model.create_wall, layer.add_feature, check.health eller analysis.trend; utan grupp söks table först.
 
 Svar: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
@@ -501,6 +501,161 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run change_model --args '{"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}'
+```
+
+## Planer, kartlager och ritningar
+
+### query_plan
+
+Läser en plan med ett av läsverktygen.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `tool` (text): ett läsverktyg, som get_plan_overview eller list_provisions.
+- `arguments` (text, får utelämnas): dess argument som ett JSON-objekt, eller null.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run query_plan --args '{"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}}'
+```
+
+### check_plan_changes
+
+Prövar steg i en plan utan att ändra den.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
+
+Svar: `steps`, `wrong`, `preview`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_plan_changes --args '{"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}'
+```
+
+### change_plan
+
+Ändrar en plan med ett eller flera steg som ett ändringsset.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
+- `note` (text, får utelämnas): varför, i en mening som sparas med steget.
+
+Svar: `done`, `steps`, `wrong`, `preview`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_plan --args '{"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"}'
+```
+
+### query_layer
+
+Läser ett kartlager med ett av läsverktygen.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `tool` (text): ett läsverktyg, som get_layer_overview eller list_features.
+- `arguments` (text, får utelämnas): dess argument som ett JSON-objekt, eller null.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run query_layer --args '{"dataset": "Vägar", "tool": "list_features", "arguments": {"contains": "Storgatan", "limit": 20}}'
+```
+
+### check_layer_changes
+
+Prövar steg i ett kartlager utan att ändra det.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
+
+Svar: `steps`, `wrong`, `preview`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_layer_changes --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}]}'
+```
+
+### change_layer
+
+Ändrar ett kartlager med ett eller flera steg som ett ändringsset.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort.
+- `note` (text, får utelämnas): varför, i en mening som sparas med steget.
+
+Svar: `done`, `steps`, `wrong`, `preview`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_layer --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], "note": "Namnet rättat"}'
+```
+
+### check_drawing_changes
+
+Prövar steg i en DXF-ritning utan att ändra den.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; ids är kolumnen id som den var före det första steget.
+
+Svar: `steps`, `wrong`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_drawing_changes --args '{"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}'
+```
+
+### change_drawing
+
+Ändrar en DXF-ritning med ett eller flera steg.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `steps` (text): stegen som en JSON-lista av {"tool": operationens namn, argumenten bredvid}; ids är kolumnen id som den var före det första steget.
+- `note` (text, får utelämnas): varför, i en mening som sparas med steget.
+
+Svar: `done`, `steps`, `wrong`, `objects`, `added`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run change_drawing --args '{"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"}'
 ```
 
 ## Diagram, kartor och dashboards
