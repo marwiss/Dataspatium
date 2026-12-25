@@ -874,6 +874,7 @@
       { name: 'p745-alternativ', take: ['design-options', 'design alternatives in Bearbeta'], at: [['jamforelse', "const plan = await waitFor(() => { const m = q('[data-model-plan]"]] },
       { name: 'p745-prova-plats', take: ['site-trial', 'site trial: a model'], at: [['svar', "card.state.e = 'x';"]] },
       { name: 'p745-plan-ihop', take: ['plan-merge', 'plan merge: the nearest version'] },
+      { name: 'p2723-klasser', take: ['class-suspects', 'the card lists what the core suspects'], show: '[data-card="suspects"]', at: [['kortet', "press('[data-suspects-run]')"], ['svaret', "const suspects = D.require('analysis/class-suspects'); const r"]] },
       { name: 'p745-importkontroll', take: ['import-checks', 'import checks P-300: the card'] },
       // P-814: 3D and a storey beside each other; in the narrow window the one worked in shows alone.
       { name: 'p814-bredvid', async run() {

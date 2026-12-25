@@ -394,7 +394,7 @@
       const writeToolsOf = () => D.ensure(['model-new'], () => D.require('ai/write-tools'));
       const modelToolsOf = () => D.ensure(['ai-tools'], () => D.require('ai/model-tools'));
       const LOCAL_QUERIES = ['get_model_overview', 'list_storeys', 'query_elements', 'get_element', 'get_view_context', 'get_site_rules', 'check_plan',
-        'check_rules', 'get_topology', 'get_parameters', 'search_ifc_class', 'get_class_report'];
+        'check_rules', 'get_topology', 'get_parameters', 'search_ifc_class', 'get_class_report', 'get_class_suspects'];
       const STEPS = S.str('the steps as a JSON array of {"tool": operation name, "arguments": its arguments}; refs new-1, new-2 … name what earlier steps made');
       /** A model dataset of IFC (not DXF), by id or name. */
       async function modelDataset(ref) {

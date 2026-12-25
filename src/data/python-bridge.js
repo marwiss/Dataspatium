@@ -35,7 +35,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
-      commit: '3c77903e91598276110861dd406924f150454725', sha256: '05651f7fe9db0c3c207ad16b6427487eee38481a158f31a057b980e7d42765d4', version: '1.141.0',
+      commit: 'bf74d90ca3ea07491d371b28a2c04320459c9fb1', sha256: '9cf9a2ca38bb39137cc13ddf01fed7a535cc655f69e37efb1b475a93285f0701', version: '1.143.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json', planning: 'python/ifc-model-ops/conformance/planering.json' });
     /**
      * The wheels a change set needs: IfcOpenShell, and ifc5d when a step measures base quantities on the geometry
@@ -808,6 +808,23 @@
           await this.ensurePackages(['ifcopenshell']);
           this.streams = [];
           return await this.engine.evalJson(`__import__("json").dumps(_dataspatium._ifc_class_sets(__import__("json").loads(${JSON.stringify(JSON.stringify(classes.map(String)))})))`);
+        });
+      }
+
+      /**
+       * What seems to have the wrong class in the model kept in a dataset file (P-2723; the core's `suspect_classes`).
+       * @param {Uint8Array} bytes the dataset file @param {number} limit the most findings @returns {Promise<any>}
+       */
+      async runIfcSuspects(bytes, limit) {
+        return this.ifcJob(async () => {
+          await this.give(MODEL, bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson(`_dataspatium._ifc_suspects_file("/data/step/model.in", "/data/step/suspects.json", ${Math.max(1, Math.floor(Number(limit) || 200))})`);
+          } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/suspects-in.ifc', '/data/step/suspects.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
         });
       }
 
