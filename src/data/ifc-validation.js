@@ -33,8 +33,8 @@
 
     /**
      * The server's summary from a document version's metadata (`{metadata: [...]}` or the entries themselves).
-     * @param {any} answer @returns {{status: string, issues: number|null, checkedAt: string|null, ruleset: string|null, report: string|null}|null}
-     *   null when the server did not check the file
+     * @param {any} answer @returns {{status: string, issues: number|null, checkedAt: string|null, ruleset: string|null, report: string|null, notRun?: string[]}|null}
+     *   null when the server did not check the file; `notRun` the checks it did not make or that did not go through, which the status says nothing of (P-2518)
      */
     function fromMetadata(answer) {
       const list = Array.isArray(answer) ? answer : (answer && Array.isArray(answer.metadata) ? answer.metadata : []);
@@ -47,11 +47,11 @@
       if (!status) return null;
       const n = value('issues');
       // The schema check and buildingSMART's rules each name their ruleset.
-      const rulesets = values('ruleset');
+      const rulesets = values('ruleset'); const notRun = Array.from(new Set(values('not_run')));
       return {
         status: STATUSES.includes(status) ? status : 'unknown',
         issues: n === null || !Number.isFinite(Number(n)) ? null : Number(n),
-        checkedAt: value('checked_at'), ruleset: rulesets.length ? rulesets.join('; ') : null, report: value('report'),
+        checkedAt: value('checked_at'), ruleset: rulesets.length ? rulesets.join('; ') : null, report: value('report'), ...(notRun.length ? { notRun } : {}),
       };
     }
 
@@ -145,6 +145,8 @@
     const idsLines = (report) => checksOf(report).filter((c) => c.name === 'ids').flatMap((c) => (c.untried ? [`${D.t('validation.check.ids')}: ${D.t('validation.check.untried')}`]
       : c.state === 'failed' ? [D.t('validation.check.failed', { ruleset: c.ruleset || c.name })]
         : (c.specifications || []).filter((x) => x.status === 'failed').map((x) => D.t('validation.ids.spec', { name: x.identifier ? `${x.identifier} ${x.name}` : x.name, document: x.document, n: x.issues }))).concat(c.notRun.length ? [D.t('validation.ids.unread', { names: c.notRun.join(', ') })] : []));
+    /** The checks of a kept result that the server did not make, in words; the project's IDS files are left out when they are counted by themselves (P-2518). @param {any} r @returns {string} */
+    const untriedWords = (r) => (Array.isArray(r && r.notRun) ? r.notRun : []).filter((name) => !(name === 'ids' && r.idsUntried)).map((name) => (D.require('ui/i18n').has('validation.check.' + name) ? D.t('validation.check.' + name) : name)).join(', ');
     /** How many IDS files apply to the version without the server having tried it against them (P-2364). @param {any} report @returns {number} */
     const idsUntried = (report) => checksOf(report).filter((c) => c.name === 'ids' && c.untried).reduce((n, c) => n + Math.max(1, (c.documents || []).length), 0);
     /**
@@ -424,6 +426,6 @@
       await idb.deleteSetting(PREFIX + datasetId);
     }
     if (D.has('data/datasets')) D.require('data/datasets').subscribe((type, payload) => { if (type === 'deleted' && payload && payload.id) forget(payload.id).catch((err) => D.log('validation', err)); });
-    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, tableOf, counts, idsUntried, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
+    return { keepAnswer, answerOf, forget, fileSum, PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, verdictOf, verdicts, failuresOf, failuresFor, fromMetadata, tableOf, counts, idsUntried, untriedWords, errorsBefore, checksOf, sourcesOf, idsLines, specsSummary, byKind, whereOf, lineOf, nestingOf, contradicted, badgeKind, results, record, latestOf, idsFilesOf, isOld, subscribe, localResult, triedOf };
   });
 })();

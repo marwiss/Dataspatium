@@ -21,7 +21,7 @@
 # VAL_DOC -> cdevaldoc, VAL_VER -> cdevalver, VAL_NAME -> cdevalname (the card Validera modellen against a version the server has checked). The page must
 # then be served over http. The twin's proposals (VII) also need python=1 in --url, such as "http://localhost:8080/tests/index.html?python=1".
 # CHROME and FIREFOX name the browser binaries when they are not on PATH; DATASPATIUM_CHROME_FLAGS adds flags (root gets
-# --no-sandbox by itself, as containers need).
+# --no-sandbox by itself, as containers need), and DATASPATIUM_FIREFOX_FLAGS and DATASPATIUM_FIREFOX_PREFS (lines of a user.js) for Firefox.
 set -u
 
 URL="tests/index.html"
@@ -159,7 +159,9 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("browser.aboutwelcome.enabled", false);
 PREFS
-    "$FIREFOX_EXE" --headless --no-remote --width "$WIDTH" --height "$HEIGHT" --profile "$dir/profile" "$page" > "$dir/firefox.log" 2> "$dir/firefox.err" &
+    [ -n "${DATASPATIUM_FIREFOX_PREFS:-}" ] && printf '%s\n' "$DATASPATIUM_FIREFOX_PREFS" >> "$dir/profile/user.js"
+    # shellcheck disable=SC2086
+    "$FIREFOX_EXE" --headless --no-remote ${DATASPATIUM_FIREFOX_FLAGS:-} --width "$WIDTH" --height "$HEIGHT" --profile "$dir/profile" "$page" > "$dir/firefox.log" 2> "$dir/firefox.err" &
   fi
   J_PID[$i]=$!
   J_START[$i]=$(date +%s)

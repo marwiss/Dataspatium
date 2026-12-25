@@ -101,9 +101,10 @@
       return Promise.resolve(json({ metadata: [entry('file_name', 'hus.ifc', 'string'), entry('ifc_validation_status', world.untried ? 'passed' : 'issues', 'string'), entry('ifc_validation_issues', '4', 'integer32'),
         entry('ifc_validation_checked_at', '2026-11-07T10:05:25.123Z', 'date-time'),
         { name: 'ifc_validation_ruleset', value: ['IfcOpenShell 0.9.0.post1: schema and EXPRESS rules', 'ifc-gherkin-rules 893f827 with IfcOpenShell 0.8.6'], data_type: 'string' },
+        ...(world.notRun ? [{ name: 'ifc_validation_not_run', value: world.notRun, data_type: 'string' }] : []),
         entry('ifc_validation_report', 'https://elsewhere.example/collect', 'url')] }));
     }
-    if (path === doc('doc-ifc') + '/ifc-validation') return Promise.resolve(json(world.answer || (world.untried ? UNTRIED : report())));
+    if (path === doc('doc-ifc') + '/ifc-validation') return world.noReport ? Promise.reject(new Error('no report')) : Promise.resolve(json(world.answer || (world.untried ? UNTRIED : report())));
     if (world.extensions && path === '/.well-known/dataregium') {
       return Promise.resolve(json({ server: 'Dataregium', apis: {}, extensions: {
         publication: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/publication', roles: ['manager'] },
@@ -123,7 +124,7 @@
       if (world.polls < 2) return Promise.resolve(json({ id: 'c1', state: 'running', url: BASE + clashPath + '/c1' }));
       const [a, b] = world.walls;
       const el = (w, n) => ({ document_id: 'doc-ifc', version_index: 1, id: w.id, guid: w.guid, type: 'IfcWall', name: 'Vägg ' + n, storey: 'Plan 1' });
-      return Promise.resolve(json({ id: 'c1', state: 'done', count: 1, set_a: 3, set_b: 3, missing: 0, seconds: 0.4, truncated: false, url: BASE + clashPath + '/c1',
+      return Promise.resolve(json({ id: 'c1', state: 'done', count: 1, set_a: 3, set_b: 3, missing: 0, demolished: 2, seconds: 0.4, truncated: false, url: BASE + clashPath + '/c1',
         request: { a: { document_id: 'doc-ifc', version_index: 1 }, b: { document_id: 'doc-ifc', version_index: 1 }, mode: 'intersection', tolerance: 0.002, clearance: 0.05 },
         clashes: [{ a: el(a, 1), b: el(b, 2), kind: 'intersection', depth: 0.05, distance: 0, point: [1, 2, 3], extent: null }] }));
     }
@@ -177,6 +178,7 @@
     assert.equal(validation.fromMetadata({ metadata: [entry('file_name', 'a.ifc', 'string')] }), null, 'no check, no summary');
     const s = validation.fromMetadata([entry('ifc_validation_status', 'issues', 'string'), entry('ifc_validation_issues', '3', 'integer32'), entry('ifc_validation_checked_at', '2026-11-07T10:05:25Z', 'date-time'), entry('ifc_validation_ruleset', 'R', 'string'), entry('ifc_validation_report', 'https://x/r', 'url')]);
     assert.deepEqual(s, { status: 'issues', issues: 3, checkedAt: '2026-11-07T10:05:25Z', ruleset: 'R', report: 'https://x/r' });
+    assert.deepEqual(validation.fromMetadata([entry('ifc_validation_status', 'passed', 'string'), { name: 'ifc_validation_not_run', value: ['ids', 'gherkin'], data_type: 'string' }]).notRun, ['ids', 'gherkin'], 'the checks that were not made (P-2518)');
     assert.equal(validation.fromMetadata([entry('ifc_validation_status', 'strange', 'string')]).status, 'unknown', 'a status the app does not know is said as unknown');
     assert.equal(validation.fromMetadata([entry('ifc_validation_status', 'pending', 'string')]).issues, null, 'waiting has no count');
     const rep = { issues: [
@@ -335,9 +337,15 @@
         const card = await waitFor(() => root.querySelector('[data-card="validation"]'), 5000, 'the card'); await waitFor(() => card.querySelector('[data-validation-fetch]'), 5000, 'the button'); /** @type {any} */ (card.querySelector('[data-validation-fetch]')).click();
         const said = await waitFor(() => card.querySelector('[data-validation-ids-untried]'), 8000, 'what was not tried'); assert.equal(said.textContent, t('validation.ids.untried', { n: 1 })); assert.ok(card.querySelector('[data-validation-status="passed"]').getAttribute('kind') !== 'ok', 'no green mark');
         const kept = (await validation.results(model.id)).server; assert.equal(kept.idsUntried, 1);
+        assert.ok(!card.querySelector('[data-validation-untried]'), 'the IDS files are told once');
         const said2 = (await D.ensure(['export'], () => D.require('docgen/model-quality'))).outcome('server', kept); assert.equal(said2.state, 'partly'); assert.ok(said2.text.includes(t('validation.ids.untried', { n: 1 })), said2.text);
+        // Another check that did not go through is told by its name, and the report by itself need not be read for it (P-2518).
+        world.notRun = ['ids', 'gherkin']; world.noReport = true; /** @type {any} */ (card.querySelector('[data-validation-fetch]')).click();
+        const other = await waitFor(() => card.querySelector('[data-validation-untried]'), 8000, 'the other check'); assert.equal(other.textContent, t('validation.untried', { names: [t('validation.check.ids'), t('validation.check.gherkin')].join(', ') }));
+        assert.ok(card.querySelector('[data-validation-status="passed"]').getAttribute('kind') !== 'ok', 'still no green mark');
+        const said3 = D.require('docgen/model-quality').outcome('server', (await validation.results(model.id)).server); assert.equal(said3.state, 'partly'); assert.ok(said3.text.includes(t('validation.check.gherkin')), said3.text);
       });
-    } finally { world.untried = false; }
+    } finally { world.untried = false; world.notRun = null; world.noReport = false; }
   });
 
   // As Dataregium answers from the release after 0.7.17: what comes from an organisation's own IDS file has requirement_id and no document_id at all.
@@ -515,7 +523,8 @@
         /** @type {any} */ (await waitFor(() => root.querySelector('[data-clash-run]'), 5000, 'the button')).click();
         const result = await waitFor(() => root.querySelector('[data-clash-result]'), 20000, 'the server\'s result');
         assert.ok(result.textContent.includes(t('clash.server.note', { n: '1', a: '3', b: '3', s: '0,4', host: model.source.cde.host }).split('.')[0]), result.textContent);
-        const asked = world.bodies.find((x) => /\/ifc-clash$/.test(x.url));
+        assert.ok(result.textContent.includes(t('clash.demolished', { n: '2' })), 'and what the server left out (P-2515): ' + result.textContent);
+        const asked = world.bodies.find((x) => /\/ifc-clash$/.test(x.url)); assert.ok(!('with_demolished' in JSON.parse(asked.body)), 'not asked for');
         assert.deepEqual(JSON.parse(asked.body).a, { document_id: 'doc-ifc', version_index: 1 }, 'the version goes to the server');
         assert.ok(world.polls >= 2, 'the job is waited for');
         /** @type {any} */ (root.querySelector('[data-clash-send]')).click();

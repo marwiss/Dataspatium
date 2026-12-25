@@ -73,8 +73,8 @@
       where.push("not (typ = 'IfcBuildingElementProxy' and (id in (select id from _properties where uppsattning = 'Pset_BuildingElementProxyProvisionForVoid') or id in (select id from _entities where upper(typ) = 'IFCBUILDINGELEMENTPROXY' and attribut like '%PROVISIONFORVOID%')))");
       if (types && types.length) where.push(`typ in (${types.map(q).join(', ')})`);
       const res = await engine.exec(`select id from data where ${where.join(' and ')}`);
-      const ids = await conditions.keep(datasetId, res[0] ? res[0].values.map((r) => Number(r[0])) : [], only); const asked = conditions.clean(only);
-      const down = asked && asked.property && JSON.parse(asked.property)[1] === 'Status' ? new Set() : await standing.among(standing.askOf(engine), ['DEMOLISH']);
+      const ids = await conditions.keep(datasetId, res[0] ? res[0].values.map((r) => Number(r[0])) : [], only);
+      const down = asksStatus(only) ? new Set() : await standing.among(standing.askOf(engine), ['DEMOLISH']);
       return down.size ? ids.filter((id) => { if (!down.has(id)) return true; if (gone) gone.add(id); return false; }) : ids;
     }
     /** The wholes a model's elements are parts of (IfcRelAggregates: a wall of layers, a stair of flights). @param {string} datasetId @returns {Promise<Map<number, number[]>>} the whole → its parts */
@@ -431,6 +431,7 @@
     /**
      * The server's clash report (Dataregium's ifc_clash) in the form of a check run here, so that the same table, marking, BCF
      * file and topics work: each element goes to the dataset of its document version, and `index` keeps its place in the report.
+     * `demolished` is how many it left out as they are to be demolished, null from a server that does not say (P-2515).
      * @param {any} report @param {Array<{datasetId: string, documentId: string, versionIndex: number}>} models
      */
     function fromServer(report, models) {
@@ -440,7 +441,7 @@
       const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
       return {
         spec: { a: { datasetId: models[0].datasetId, types: (req.a && req.a.types) || null }, b: { datasetId: (models[1] || models[0]).datasetId, types: (req.b && req.b.types) || null }, mode: req.mode || 'intersection', tolerance: req.tolerance, clearance: req.clearance },
-        seconds: n(report.seconds), pairs: null, setA: n(report.set_a), setB: n(report.set_b), missing: n(report.missing), truncated: !!report.truncated,
+        seconds: n(report.seconds), pairs: null, setA: n(report.set_a), setB: n(report.set_b), missing: n(report.missing), demolished: Number.isInteger(report.demolished) ? report.demolished : null, truncated: !!report.truncated,
         server: { id: report.id },
         clashes: (report.clashes || []).map((c, index) => twinOf({ a: side(c.a), b: side(c.b), kind: c.kind, depth: c.depth === undefined ? null : c.depth, distance: c.distance === undefined ? null : c.distance, point: c.point, extent: c.extent === undefined ? null : c.extent, index }, c.twin)),
       };
@@ -449,16 +450,18 @@
     const SERVER_TYPES = 50;
     /**
      * A side whose conditions the server does not know (P-1006), worked out from the same version here: how many elements it has, their
-     * classes to ask the server for, and whether one of the report is among them. Null for a side without conditions.
-     * @param {string} datasetId @param {string[]|null} types @param {any} only
-     * @returns {Promise<{count: number, types: string[]|null, has: (e: {id: number, guid: string}) => boolean}|null>}
+     * classes to ask the server for, whether one of the report is among them, and those left out as they are to be demolished. Null for a side
+     * without conditions, unless `always`. @param {string} datasetId @param {string[]|null} types @param {any} only @param {boolean} [always]
+     * @returns {Promise<{count: number, types: string[]|null, gone: Set<number>, has: (e: {id: number, guid: string}) => boolean}|null>}
      */
-    async function narrowed(datasetId, types, only) {
-      if (!conditions.clean(only)) return null;
-      const ids = await idsOf(datasetId, types, only); const info = Array.from((await infoOf(datasetId, ids)).values());
+    async function narrowed(datasetId, types, only, always = false) {
+      if (!always && !conditions.clean(only)) return null;
+      const gone = /** @type {Set<number>} */ (new Set()); const ids = await idsOf(datasetId, types, only, gone); const info = Array.from((await infoOf(datasetId, ids)).values());
       const guids = new Set(info.map((x) => x.guid).filter(Boolean)); const known = new Set(ids); const classes = Array.from(new Set(info.map((x) => x.typ))).sort();
-      return { count: ids.length, types: classes.length <= SERVER_TYPES ? classes : types, has: (e) => (e.guid ? guids.has(e.guid) : known.has(e.id)) };
+      return { count: ids.length, gone, types: conditions.clean(only) && classes.length <= SERVER_TYPES ? classes : types, has: (e) => (e.guid ? guids.has(e.guid) : known.has(e.id)) };
     }
+    /** Whether a condition of a side asks for a status, so that what is to be demolished is wanted (P-2484). @param {any} only */
+    const asksStatus = (only) => { const c = conditions.clean(only); return !!(c && c.property) && JSON.parse(/** @type {string} */ (c.property))[1] === 'Status'; };
     /**
      * A server's result with only the clashes between the narrowed sides, and the conditions in its spec, so that it is a check of its own.
      * One file checked against itself has each pair once, whichever side the server put first. @param {any} result fromServer's
@@ -469,6 +472,8 @@
       result.clashes = result.clashes.filter((c) => (among('a', c.a) && among('b', c.b)) || (same && among('a', c.b) && among('b', c.a)));
       for (const k of ['a', 'b']) { result.spec[k].types = types[k]; if (sides[k]) result[k === 'a' ? 'setA' : 'setB'] = sides[k].count; }
       result.spec.only = only; result.missing = 0;
+      // The server's own number is of whole classes: told here only when both sides are worked out here (P-2515).
+      result.demolished = !sides.a || !sides.b ? null : same ? new Set([...sides.a.gone, ...sides.b.gone]).size : sides.a.gone.size + sides.b.gone.size;
       return result;
     }
     /** The most bytes of files read here to find the server's probable duplicates: the server is chosen for what is too heavy here. */
@@ -518,6 +523,6 @@
       return result;
     }
 
-    return { KINDS, untried, wholesIn, narrowed, within, leaveOut, twinOf, MODES, LEFT_OUT, COLUMNS, TOUCH_COLUMNS, touchRow, keyOf, guidsOf, groupTopicOf, scopeOf, idsOf, infoOf, locate, fileKeys, filesOf, run, tableOf, rowOf, whereOf, viewpointOf, topicText, issueOf, groupIssue, issuesFile, bcfFile, sendIssues, sendTopics, summaryOf, fromServer, markTwins };
+    return { KINDS, untried, wholesIn, asksStatus, narrowed, within, leaveOut, twinOf, MODES, LEFT_OUT, COLUMNS, TOUCH_COLUMNS, touchRow, keyOf, guidsOf, groupTopicOf, scopeOf, idsOf, infoOf, locate, fileKeys, filesOf, run, tableOf, rowOf, whereOf, viewpointOf, topicText, issueOf, groupIssue, issuesFile, bcfFile, sendIssues, sendTopics, summaryOf, fromServer, markTwins };
   });
 })();
