@@ -64,9 +64,11 @@
       const { x, y, top } = middle();
       // A switch's own box lies under its drawn track, in the same label.
       if (top && (el.contains(top) || (el.closest('label') && el.closest('label').contains(top)))) return { x, y, top: el.contains(top) ? top : el };
-      if (i === 0) note(`"${squash(a11y.nameOf(el)) || el.className}" is under ${top ? `${top.tagName.toLowerCase()}.${top.getAttribute('class') || ''} "${squash(top.textContent).slice(0, 60)}"` : 'nothing: outside the window'}`);
+      if (i === 0) note(`"${squash(a11y.nameOf(el)) || el.className}" is under ${top ? `${top.tagName.toLowerCase()}.${top.getAttribute('class') || ''} "${squash(top.textContent).slice(0, 60)}"` : `nothing: outside the window, at ${Math.round(x)}, ${Math.round(y)} of ${innerWidth} × ${innerHeight}${el.isConnected ? '' : ', and drawn anew since'}`}`);
       if (i > 80) throw new Error(`"${squash(a11y.nameOf(el))}" cannot be reached by the pointer`);
       await wait(100);
+      // What has come in above it may have pushed it out of the window, and a person scrolls to it again (P-2760); the note stands.
+      if (!top && i % 10 === 9) el.scrollIntoView({ block: 'center', inline: 'nearest' });
     }
   }
   const event = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y }));

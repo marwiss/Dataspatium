@@ -75,8 +75,8 @@ och efter.
 | | Markera träffar | En ja/nej-kolumn som visar om värdet matchar |
 | | Räkna träffar | En kolumn med antalet träffar i varje värde |
 | | Dela upp med mönster | Delar en kolumn i flera där mönstret matchar; den sista delen får resten av texten |
-| Nya datamängder | Gruppera och aggregera | Summa, medelvärde, minsta, största, antal, antal unika eller median per grupp, till en ny datamängd |
-| | Koppla datamängder | Vänster- eller inre koppling med en annan datamängd på en nyckel |
+| Nya datamängder | Räkna ihop per grupp | Summa, medelvärde, minsta, största, antal, antal unika eller median per grupp, till en ny datamängd |
+| | Koppla ihop två listor | Vänster- eller inre koppling med en annan datamängd på en nyckel |
 | | Lägg ihop datamängder | Staplar rader från flera datamängder; kolumner matchas på namn |
 | | Rensa kategorier | Hittar stavningsvarianter av samma värde (skiftläge, blanksteg, accenter) och slår ihop dem |
 
@@ -223,7 +223,7 @@ hur många steg som utfördes. Receptfilen har formen
 Gruppen **Kod** i paletten har två åtgärder som kör en funktion på hela tabellen: **Python-steg** (`def step(df):`
 med pandas, se [python.md](python.md)) och **R-steg** (`function(df) { ... }`, se [r-guide.md](r-guide.md)). Det
 funktionen returnerar blir den nya tabellen, med typer från resultatet; etiketter och enheter följer med kolumner som
-behåller sitt namn. *Förhandsgranska* kör funktionen på de första 200 raderna och visar kolumner och några rader.
+behåller sitt namn. *Förhandsvisa på de första 200 raderna* kör funktionen och visar kolumner och några rader.
 Steget loggas i receptet med sin kod, kan ångras och spelas upp på andra datamängder; i SQL-exporten står koden som
 kommentar, i R-exporten körs R-steget som kod och Python-steget står som kommentar. Python hämtas första gången.
 

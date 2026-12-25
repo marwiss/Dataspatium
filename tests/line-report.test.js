@@ -94,9 +94,9 @@
       press('[data-line-report-run]'); await waitFor(() => card.querySelector('[data-line-report-counts], [data-line-report-error]'), 30000, 'the result'); assert.ok(!card.querySelector('[data-line-report-error]'), card.textContent);
       const found = Array.from(card.querySelectorAll('[data-line-report-check]')).map((x) => /** @type {Element} */ (x).getAttribute('data-line-report-check')); assert.ok(found.includes('L01') && found.includes('L07') && !found.includes('L02'), found.join()); assert.ok(/0\/040/.test(card.querySelector('[data-line-report-check="L01"]').textContent), card.querySelector('[data-line-report-check="L01"]').textContent);
       assert.ok(!/road\.report\.|align\.type\.|undefined|NaN/.test(card.textContent), card.textContent);
-      const asked = shell.ctx.ui.dialog.prompt; let name = ''; const offered = /** @type {string[]} */ ([]); shell.ctx.ui.dialog.prompt = async (/** @type {string} */ _text, /** @type {any} */ o) => { offered.push(o.value); return name; };
-      try { for (const [q, called, rows] of /** @type {Array<[string, string, number]>} */ ([['[data-line-report-elements]', 'Elementen', 3], ['[data-line-report-joints]', 'Skarvarna', 1]])) { name = called; press(q); const d = await waitFor(async () => (await datasets.list()).find((/** @type {any} */ y) => y.name === called), 10000, called); made.push(d.id); assert.equal(d.rowCount, rows, called); }
-        assert.ok(offered[0].includes(D.t('road.report.elements.name')) && offered[1].includes(D.t('road.report.joints.name')), 'a table is named by what it holds, not by its button (G751): ' + offered.join()); } finally { shell.ctx.ui.dialog.prompt = asked; }
+      // A table is named by what it holds, not by its button (G751).
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-line-report-elements]'), ds, { name: 'Elementen', title: D.t('road.report.elements.name'), rows: 3, columns: 15 }); made.push(kept.id); }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-line-report-joints]'), ds, { name: 'Skarvarna', title: D.t('road.report.joints.name'), rows: 1, columns: 9 }); made.push(kept.id); }
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }
   }, 90000);

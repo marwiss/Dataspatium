@@ -101,7 +101,7 @@ formuläret kan två telefoner ändra samma rad:
 
 - En ändring från en telefon som fick raden efter den senaste ändringen på datorn skriver över raden som vanligt.
 - En ändring från en telefon som inte hade sett en annan telefons senare ändring blir en **krock**. Tabellens värden står kvar, och
-  telefonens väntar under *Krockar mellan telefoner* till höger i Insamling i fält. Säger telefonen samma sak som tabellen blir det
+  telefonens väntar under *Krockar med tabellen* till höger i Insamling i fält. Säger telefonen samma sak som tabellen blir det
   ingen krock.
 - För varje krock väljer du *Ta telefonens*, som sparar en version och skriver telefonens värden i raden, eller *Behåll tabellens*,
   som slänger telefonens ändring.

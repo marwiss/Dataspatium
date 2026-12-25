@@ -107,8 +107,8 @@
       assert.deepEqual(Array.from(card.querySelectorAll('[data-terrain-check]')).map((x) => [x.getAttribute('data-terrain-check'), x.getAttribute('data-terrain-count')]), [['T01', '1'], ['T02', '1']], card.textContent);
       assert.ok(card.querySelector('[data-terrain-check="T01"] [data-terrain-example="30"]'), 'in the new ground'); assert.ok(card.querySelector('[data-terrain-of="20"]').textContent.includes(t('tincheck.declared', { n: 1 })), 'the hole the file states');
       assert.ok(!/tincheck\.|undefined|NaN/.test(card.textContent), card.textContent);
-      const asked = shell.ctx.ui.dialog.prompt; let name = ''; shell.ctx.ui.dialog.prompt = async () => name;
-      try { for (const [q, called, rows] of /** @type {Array<[string, string, number]>} */ ([['[data-terrain-table]', 'Terrängerna', 2], ['[data-terrain-finds]', 'Fynden', 2]])) { name = called; press(q); const d = await waitFor(async () => (await datasets.list()).find((x) => x.name === called), 8000, called); made.push(d.id); assert.equal(d.rowCount, rows); assert.equal(d.columns[4].type, 'number', 'figures as numbers'); } } finally { shell.ctx.ui.dialog.prompt = asked; }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-terrain-table]'), ds, { name: 'Terrängerna', title: D.t('tincheck.title'), rows: 2, columns: 16 }); made.push(kept.id); }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-terrain-finds]'), ds, { name: 'Fynden', title: D.t('tincheck.finds.name'), rows: 2, columns: 8 }); made.push(kept.id); }
       assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the model is as it was');
       return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }

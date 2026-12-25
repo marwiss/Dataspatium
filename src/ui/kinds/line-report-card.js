@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/line-report-card', ['ui/base', 'ui/collapsible', 'ui/kinds/check-list', 'data/line-report', 'data/alignment', 'data/datasets'], (base, _collapsible, checkList, report, alignment, datasets) => {
+  D.define('ui/kinds/line-report-card', ['ui/base', 'ui/collapsible', 'ui/kinds/check-list', 'data/line-report', 'data/alignment'], (base, _collapsible, checkList, report, alignment) => {
     const { h, t, i18n } = base;
     const fmt = (/** @type {any} */ n, d = 0) => i18n.formatNumber(Number(n) || 0, { maximumFractionDigits: d });
     const station = (/** @type {number} */ v) => alignment.stationText(v, (/** @type {number} */ x) => i18n.formatNumber(x, { maximumFractionDigits: 3, useGrouping: false }));
@@ -27,7 +27,7 @@
     /** @param {any} ctx shell context @param {any} ds the chosen model dataset @returns {{el: HTMLElement, state: any, run: () => Promise<void>}|null} null without lines in the model */
     function create(ctx, ds) {
       if (!report.offered(ds)) return null;
-      const { ui, store, shell } = ctx; const s = /** @type {Record<string, number>} */ ({ gap: report.LIMITS.gap, angle: report.LIMITS.angle });
+      const { ui } = ctx; const s = /** @type {Record<string, number>} */ ({ gap: report.LIMITS.gap, angle: report.LIMITS.angle });
       const field = (/** @type {'gap'|'angle'} */ key, /** @type {number} */ k, /** @type {string} */ step) => {
         const el = /** @type {any} */ (h('dm-input', { type: 'number', min: step, step, label: t('road.report.limit.' + key), help: t('road.report.limit.help'), ['data-line-report-' + key]: '' }));
         const show = () => { el.value = String(Number((s[key] * k).toFixed(6))); }; show();
@@ -36,14 +36,7 @@
       };
       const fields = [field('gap', 1000, '0.1'), field('angle', 1, '0.001')];
       const limits = (/** @type {any} */ r) => ({ gap: fmt(r.limits.gap * 1000, 3), angle: fmt(r.limits.angle, 4) });
-      async function table(/** @type {any} */ made, /** @type {string} */ what, /** @type {any} */ r) {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t(what)}` }); if (!name) return;
-        try {
-          const meta = await datasets.create({ name, columns: made.columns, rows: made.rows, source: { kind: 'derived', from: ds.id }, description: t('road.report.table.about', limits(r)) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) }); shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { D.require('ui/overlays').failed(shell, err); }
-      }
+      const table = (/** @type {any} */ made, /** @type {string} */ what, /** @type {any} */ r) => checkList.saveTable(ctx, ds, { title: t(what), ...made, description: t('road.report.table.about', limits(r)) });
       const help = (/** @type {string} */ text, at = {}) => h('p', { class: 'dm-help dm-xs', ...at, text });
       /** Under the list: each line in figures, what was not tried, the limits and the tables. @param {any} r */
       function note(r) {

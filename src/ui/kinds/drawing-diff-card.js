@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/drawing-diff-card', ['ui/base', 'ui/view-bar', 'analysis/drawing-diff', 'data/datasets'], (base, viewBar, diff, datasets) => {
+  D.define('ui/kinds/drawing-diff-card', ['ui/base', 'ui/view-bar', 'analysis/drawing-diff', 'data/datasets', 'ui/kinds/check-list'], (base, viewBar, diff, datasets, checkList) => {
     const { h, t, i18n, replace } = base;
     const STATUS = ['new', 'gone', 'moved', 'changed'];
     const NS = 'http://www.w3.org/2000/svg';
@@ -41,17 +41,7 @@
         } catch (err) { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); }
         s.busy = false; draw();
       }
-      async function table() {
-        const name = await ui.dialog.prompt(t('text.dataset.name'), { title: t('text.create.dataset'), value: `${ds.name}: ${t('drawdiff.title')}` });
-        if (!name) return;
-        try {
-          const out = diff.tableOf(s.result);
-          const meta = await datasets.create({ name, columns: out.columns, rows: out.rows, source: { kind: 'derived', from: ds.id }, description: t('drawdiff.table.about', { before: s.result.before, after: s.result.after, unit: s.result.units || t('drawdiff.unit.none') }) });
-          const msg = t('text.dataset.created', { name: meta.name, rows: fmt(meta.rowCount) });
-          shell.log(msg, 'ok');
-          ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { D.require('data/open-in').open({ store, shell }, meta.id); } } });
-        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
-      }
+      const table = () => checkList.saveTable(ctx, ds, { title: t('drawdiff.title'), ...diff.tableOf(s.result), description: t('drawdiff.table.about', { before: s.result.before, after: s.result.after, unit: s.result.units || t('drawdiff.unit.none') }) });
 
       /** The two drawings on each other, with the pointer, the wheel (while it has the focus) and the bar under it. */
       function picture(sheet) {

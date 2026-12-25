@@ -46,9 +46,9 @@ den från de block som redan kommit fram när ni ansluter igen.
   namn innehåller det du skriver, med paketen och mapparna de ligger i, och säger till när inget namn matchar. Med skärmläsare läses varje rad som
   en knapp med utfällt eller infällt läge, och *⋯* som en egen knapp.
 - **Dela vidare** skickar paketet eller filen genom telefonens delningsmeny (e-post, meddelanden, molnlagring).
-- **Skicka till en dator** lägger paketet i kö: skanna den andra datorns QR-kod, så skickas det dit när
+- **Skicka till datorn** lägger paketet i kö: skanna den andra datorns QR-kod, så skickas det dit när
   anslutningen är uppe. Så fungerar kurirflödet dator → telefon → dator, även mellan två nätverk.
-- Telefonen kan också skicka egna filer (*Skicka filer från telefonen*) till en ansluten dator; de importeras där
+- Telefonen kan också skicka egna filer (*Skicka filer till datorn …*) till en ansluten dator; de importeras där
   som datamängder, eller öppnas under *Ta emot* om det är ett paket.
 - Appar på telefonen kan dela filer till Dataspatium Mobil genom delningsmenyn när mobilsidan är installerad
   som app; filerna hamnar under *Mottaget*.

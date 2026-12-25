@@ -91,7 +91,7 @@ bara GML), Statistikcentralen, SYKE (WFS) och, med nyckel, Lantmäteriets geodat
    variabel; antalet celler visas, och urval över tjänstens gräns delas upp i flera anrop automatiskt. För övriga
    källor fyller du i anropets parametrar. Listor (stationer, kommuner, produkter) hämtas från tjänsten när du
    öppnar fältet.
-4. Tryck **Hämta**. Förloppet visas och kan avbrytas. **Förhandsgranska första sidan** hämtar bara ett anrop.
+4. Tryck **Hämta**. Förloppet visas och kan avbrytas. **Förhandsvisa första sidan** hämtar bara ett anrop.
 5. Granska tabellen och tryck **Spara som datamängd**, eller lägg till raderna i en befintlig datamängd (lägg till
    eller ersätt). Datamängden får källan i sin beskrivning: utgivare, tabell, adress och licens.
 
@@ -139,7 +139,7 @@ du själv anger.
 
 ## Konfigurationsformat
 
-En källa beskrivs av en JSON-fil med ändelsen `.api.json`. Egna konfigurationer läggs till med **Lägg till API
+En källa beskrivs av en JSON-fil med ändelsen `.api.json`. Egna konfigurationer läggs till med **API
 från fil** och kan exporteras med **Exportera konfiguration** för att delas. Förinställningarna ligger i
 `presets/api/` i appmappen och är bra att utgå från.
 

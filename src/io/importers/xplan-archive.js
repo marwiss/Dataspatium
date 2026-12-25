@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * XPlanArchiv: a German plan in XPlanGML (`xplan.gml`) zipped with the documents and scanned maps it points to (P-2736). It becomes
- * the plan of data/plan-xplan or data/plan-xplan-fp with the documents as its files, listed under Filer in the plan view.
+ * the plan of data/plan-xplan or data/plan-xplan-fp with the documents as its files, listed under Filer in the plan view. The scanned
+ * maps that say where they lie are drawn as rasters over the plan's map (data/plan-sheets, P-2758).
  *
  * The ZIP comes from anywhere, so nothing in it is trusted:
  * - more than LIMITS.entries entries and it is not read at all; what is unpacked is bounded per file and in all by the sizes its
@@ -15,11 +16,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/xplan-archive', ['io/archive', 'io/importers/detaljplan', 'data/plan-xplan'], (archive, dpImp, xplan) => {
+  D.define('io/importers/xplan-archive', ['io/archive', 'io/importers/detaljplan', 'data/plan-xplan', 'data/plan-sheets'], (archive, dpImp, xplan, planSheets) => {
     const MB = 1048576;
     const LIMITS = { entries: 1000, plan: 200 * MB, file: 100 * MB, total: 300 * MB, looked: 5, head: 65536 };
     /** The sorts of files that are kept with the plan, by their ending. */
-    const KINDS = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', txt: 'text/plain', xml: 'application/xml', gml: 'application/gml+xml', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', tfw: 'text/plain', jgw: 'text/plain', pgw: 'text/plain' };
+    const KINDS = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', txt: 'text/plain', tfw: 'text/plain', tifw: 'text/plain', tiffw: 'text/plain', pgw: 'text/plain', pngw: 'text/plain', jgw: 'text/plain', jpgw: 'text/plain', jpegw: 'text/plain', wld: 'text/plain', xml: 'application/xml', gml: 'application/gml+xml', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
     const ending = (name) => (/\.([^./]+)$/.exec(String(name)) || ['', ''])[1].toLowerCase();
     const isZip = (file) => /\.zip$/i.test(String((file && file.name) || ''));
     /** A name as it may be shown: without control characters and those that turn the direction of writing, and not endlessly long. */
@@ -80,6 +81,23 @@
     }
 
     /**
+     * The scanned maps of a plan among the files kept, with the text of the world file that each names or that lies beside it. A scan the
+     * browser has no way to draw as a map (a PDF) is a document only.
+     * @param {Array<{lank: string, georef: string}>} named @param {any[]} kept @param {(address: string) => string} find an address's place in the archive
+     */
+    function sheetsIn(named, kept, find) {
+      const files = new Map(kept.map((f) => [f.name.toLowerCase(), f])); const at = (/** @type {string} */ name) => files.get(name.toLowerCase());
+      return named.map((s) => ({ file: at(find(s.lank)), georef: at(find(s.georef)) })).filter((s) => s.file && planSheets.drawable(s.file.name)).map(({ file, georef }) => {
+        const beside = georef && planSheets.WORLD.test(georef.name) ? georef : planSheets.worldNames(file.name).map(at).find(Boolean);
+        return Object.assign({}, file, beside ? { world: new TextDecoder().decode(beside.bytes.subarray(0, 4096)) } : {});
+      });
+    }
+    /** The rasters of a plan shown over its map from the start; the plan itself never waits on them. @param {string} id @param {string[]} rasters */
+    async function show(id, rasters) {
+      try { await D.ensure(['bearbeta']); await D.require('ui/viz/map-overlays').remember(id, rasters); } catch (err) { D.log('xplan-archive', err); }
+    }
+
+    /**
      * The plan of an archive read, and its documents chosen and unpacked with `keep`.
      * @param {File} file @param {any} [options] @param {{keep?: boolean, progress?: Function}} [how]
      */
@@ -118,9 +136,10 @@
         }
         listed.push(Object.assign({ namn: f.place, roll: 'bilaga' }, roles.has(f.place) ? { typ: roles.get(f.place) } : {}));
       }
+      const sheets = sheetsIn(parsed.sheets || [], kept, (address) => { const p = pointed(address, folder); return inside.has(p) ? p : byLower.get(p.toLowerCase()) || ''; });
       const told = refused.concat(absent).map((x) => x.fil + ': ' + D.t('plan.xplanarchive.left.' + x.why));
       const plan = Object.assign({}, parsed.plan, { leverans: { arkiv: String(file.name || ''), filer: [{ namn: at, roll: 'original' }].concat(listed), varningar: told } });
-      return { plan, rows: parsed.rows, format: parsed.format, at, planFile, kept, listed, refused, absent };
+      return { plan, rows: parsed.rows, format: parsed.format, at, planFile, kept, listed, refused, absent, sheets };
     }
 
     /** Preview for Inhämta: the plan's facts, its rows as a table and what lies beside it. @param {File} file */
@@ -134,9 +153,17 @@
     async function importFile(file, options = {}, name, progress) {
       const r = await readArchive(file, options, { keep: true, progress });
       if (r.plan.slag === 'oversiktsplan') for (const row of r.rows) row.fil = r.at;
+      const drawn = await planSheets.drawAll(r.sheets, { crs: r.plan.crs, rows: r.rows, plan: name || r.plan.namn, progress });
+      if (drawn.left.length) r.plan.leverans.varningar = r.plan.leverans.varningar.concat(drawn.left.map((x) => shown(x.fil) + ': ' + D.t('plan.xplanarchive.left.' + x.why)));
+      if (drawn.made.length && r.plan.anteckning === D.t('plan.xplan.outline')) r.plan.anteckning = D.t('plan.xplan.outline.sheet');
       const original = { name: r.at, kind: 'original', type: KINDS.gml, bytes: new Uint8Array(await r.planFile.arrayBuffer()) };
-      return dpImp.createPlanDataset(r.plan, r.rows, name || r.plan.namn || String(file.name).replace(/\.zip$/i, ''),
-        { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'xplan-archive', planFormat: r.plan.format }, [original].concat(r.kept));
+      const rasters = drawn.made.map((x) => x.id); let made;
+      try {
+        made = await dpImp.createPlanDataset(r.plan, r.rows, name || r.plan.namn || String(file.name).replace(/\.zip$/i, ''),
+          { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'xplan-archive', planFormat: r.plan.format }, [original].concat(r.kept));
+      } catch (err) { for (const id of rasters) await D.require('data/datasets').remove(id); throw err; }
+      if (rasters.length) await show(made.id, rasters);
+      return made;
     }
 
     return { id: 'xplanarchive', kind: 'plan', detect: () => false, LIMITS, placeOf, pointed, sniff, readArchive, preview, importFile };

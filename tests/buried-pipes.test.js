@@ -165,13 +165,8 @@
       const run = async () => { const old = q('[data-buried-summary]'); press('[data-buried-run]'); await waitFor(() => (q('[data-buried-summary]') && q('[data-buried-summary]') !== old) || q('[data-buried-error]'), 30000, 'the answer'); assert.ok(!q('[data-buried-error]'), card.textContent); };
       type('[data-buried-limit="pipe"]', '1'); await run(); assert.ok(!q('[data-buried-check]') && q('[data-buried-unread]').getAttribute('data-buried-unread').includes('L01:limit') && q('[data-buried-least]'), 'without a source nothing is judged, but the least cover is told');
       type('[data-buried-source]', 'projektets krav'); await run(); assert.equal(q('[data-buried-check="L01"]').getAttribute('data-buried-count'), '3'); assert.ok(q('[data-buried-check="L01"]').textContent.includes('projektets krav')); assert.ok(q('[data-buried-check="L01"]').textContent.includes(t('checklist.found', { n: 3 })) && card.textContent.includes(t('checklist.checks', { severity: t('modelhealth.severity.major'), n: 1 })), 'the check says three findings, the badge one check (P-2665): ' + card.textContent); assert.ok(!/buried\.|undefined|NaN|\{/.test(card.textContent), card.textContent);
-      const asked = shell.ctx.ui.dialog.prompt; let name = ''; shell.ctx.ui.dialog.prompt = async () => name;
-      try {
-        for (const [sel, called] of [['[data-buried-table]', 'Ledningarna'], ['[data-buried-profile]', 'Profilerna']]) {
-          name = called; press(sel); const d = await waitFor(async () => (await datasets.list()).find((x) => x.name === called), 8000, called); made.push(d.id); const full = await datasets.get(d.id); const { engine } = await datasets.ensureOpen(d.id); const rows = (await engine.exec('select * from data'))[0].values;
-          for (const [i, c] of full.columns.entries()) for (const x of rows) assert.ok(x[i] === null || typeof x[i] === (c.type === 'text' ? 'string' : 'number'), `${called}: ${c.name} is ${c.type}, not ${typeof x[i]}`);
-        }
-      } finally { shell.ctx.ui.dialog.prompt = asked; }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-buried-table]'), ds, { name: 'Ledningarna', title: D.t('buried.title'), rows: 5, columns: 17 }); made.push(kept.id); }
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-buried-profile]'), ds, { name: 'Profilerna', title: D.t('buried.profile.name'), rows: 22, columns: 9 }); made.push(kept.id); }
       const again = await waitFor(async () => { const v = D.require('data/ifc-validation'); const l = v.latestOf(await v.results(ds.id), 'buried'); return l && v.answerOf(ds.id, 'buried', l.at); }, 5000, 'the answer kept'); assert.deepEqual([again.limits, again.source], [{ pipe: 1 }, 'projektets krav']);
       assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the model is as it was'); return 'ok';
     } finally { root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); }

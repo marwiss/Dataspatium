@@ -39,6 +39,7 @@ with the class.
 2. Open a finding. It says why the class may be wrong and how certain the suspicion is: *probable*, *plausible* or *uncertain*.
 3. Press *Mark in the model* and see for yourself. The finding can be wrong, and some findings are about a place and not an element.
 4. If you agree: tick the proposal and press *Put among the model's changes*. Nothing changes until you approve.
+5. To keep the findings: press *Create dataset* for a table with a row per finding.
 
 This check sees four kinds of fault:
 

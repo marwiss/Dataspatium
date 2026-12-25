@@ -142,6 +142,16 @@
     }
     /** What a document is to its plan (XP_ExterneReferenzTyp). */
     const PAPERS = { 1000: 'Beschreibung', 1010: 'Begründung', 1020: 'Legende', 1030: 'Rechtsplan', 1040: 'Plangrundlage', 1050: 'Umweltbericht', 1060: 'Satzung', 1065: 'Verordnung', 1070: 'Karte', 1080: 'Erläuterung', 1090: 'Zusammenfassende Erklärung', 2000: 'Koordinatenliste', 2100: 'Grundstücksverzeichnis', 2200: 'Pflanzliste', 2300: 'Grünordnungsplan', 2400: 'Erschließungsvertrag', 2500: 'Durchführungsvertrag', 2600: 'Städtebaulicher Vertrag', 2700: 'Umweltbezogene Stellungnahmen', 2800: 'Beschluss', 2850: 'Beschluss', 2900: 'Vorhaben- und Erschließungsplan', 3000: 'Metadaten', 3100: 'Städtebauliches Entwicklungskonzept', 4000: 'Genehmigung', 5000: 'Bekanntmachung' };
+    /**
+     * The scanned maps a plan and its Bereiche point to, with the world file each names: {lank, georef}. A scan stands in a Bereich, in
+     * what the Bereich is drawn on (rasterBasis), or among the plan's documents as one with a place.
+     * @param {any} feature the plan @param {any[]} features every object of the file @param {RegExp} parts the classes of the Bereiche
+     */
+    function sheetsOf(feature, features, parts) {
+      const of = (props, key) => (Array.isArray((props || {})[key]) ? props[key] : []);
+      const scans = features.filter((f) => parts.test(f.type)).flatMap((f) => of(f.props, 'refScan')).concat(of((feature || {}).props, 'externeReferenz').filter((r) => str(r.georefURL) || /^PlanMitGeoreferenz$/i.test(str(r.art))));
+      const seen = new Set(); return scans.map((r) => ({ lank: str(r.referenzURL), georef: str(r.georefURL) })).filter((s) => s.lank && !seen.has(s.lank) && seen.add(s.lank));
+    }
     /** The documents a plan points to, its scanned maps last: {roll, namn, lank}. Nothing is fetched from their addresses. @param {any} plan @param {any} feature the plan @param {any[]} areas its Bereiche */
     function addPapers(plan, feature, areas) {
       const of = (props, key) => (Array.isArray((props || {})[key]) ? props[key] : []);
@@ -296,9 +306,9 @@
         datumLagakraft: str(p.inkrafttretensDatum).slice(0, 10), datumAntagande: str(p.satzungsbeschlussDatum).slice(0, 10), crs: str(got.crs), xplan: version ? version.toFixed(1) : '', bauNVO: editionOf(area.props) || editionOf(p), antal };
       addPapers(plan, plans[0], features.filter((f) => f.type === 'BP_Bereich')); plan.olast = unread(features, (f) => /^(BP|SO|LP)_/.test(f.type));
       if (systems.size === 1 && !systems.has('NHN') && !systems.has('NN')) plan.hojdsystem = systems.has('DHHN2016') ? 'EPSG:7837' : 'EPSG:5783';
-      return { plan, rows, plans: plans.length };
+      return { plan, rows, plans: plans.length, sheets: sheetsOf(plans[0], features, /^(BP_Bereich|\w+_Raster\w+)$/) };
     }
 
-    return { sniff, versionOf, read, factsOf, addPapers, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
+    return { sniff, versionOf, read, factsOf, addPapers, sheetsOf, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
   });
 })();

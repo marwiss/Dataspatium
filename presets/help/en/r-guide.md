@@ -73,8 +73,8 @@ checksum, or a list other than the one the app knows, is not used, and R says wh
 
 Process has the action **R step** (the Code group): a function `function(df) { ... }` runs on the whole table and
 what it returns becomes the new table, with types from the result. The step is logged in the recipe with its code,
-can be undone, replayed on another dataset and exported as R code (`df <- (function(df) {...})(df)`). *Preview* runs
-the function on the first 200 rows. Packages the code uses are fetched as in the console. R charts in Visualise now
+can be undone, replayed on another dataset and exported as R code (`df <- (function(df) {...})(df)`). *Preview on the
+first 200 rows* runs the function. Packages the code uses are fetched as in the console. R charts in Visualise now
 also export from Export, in batches and in document templates without the R tab being open: the app runs the script
 in the R session when needed.
 

@@ -72,7 +72,7 @@ AI-verktygets argument med namn, till exempel `cs.create_wall(storey="Plan 1", s
 
 - En operation som skapar något (vägg, bjälklag, tak, öppning, element, typ) returnerar sin referens, `new-1`, `new-2` och så
   vidare, som senare steg pekar ut den med. `create_spaces` returnerar en referens per rum.
-- `cs.preview()` lämnar stegen till appen. I konsolen visas *Förhandsvisa i Bearbeta*, som öppnar modellen och lägger stegen i
+- `cs.preview()` lämnar stegen till appen. I konsolen visas *Förhandsvisa i Rita*, som öppnar modellen och lägger stegen i
   ändringssetet i panelen *Ändringar*, utan AI. Där prövas de som AI:ns steg, förhandsvisas i 3D och godkänns som ett receptsteg med ångra.
 - Stegen tas emot helt eller inte alls. Om ett steg inte godtas läggs inget av dem in, och meddelandet säger vilket steg och varför.
   Rätta koden och kör den igen.
@@ -116,7 +116,7 @@ Kontrollsummor: körtidens filer är låsta till Pyodide 0.29.5 med SHA-256 i ap
 I Bearbeta finns åtgärden **Python-steg** (gruppen Kod i paletten): en funktion `def step(df): ... return df` körs på
 hela tabellen med pandas, och det funktionen returnerar blir den nya tabellen, med typer från resultatet. Steget
 loggas i receptet med sin kod, kan ångras, spelas upp på en annan datamängd och följer med när receptet exporteras
-(som kommentarer i SQL- och R-koden). Knappen *Förhandsgranska* kör funktionen på de första 200 raderna och visar
+(som kommentarer i SQL- och R-koden). Knappen *Förhandsvisa på de första 200 raderna* kör funktionen och visar
 resultatets kolumner och några rader innan du tillämpar. Importera det du behöver i koden; `pd` och `np` finns
 redan. Motsvarande **R-steg** tar en funktion `function(df) { ... }` (se [r-guide.md](r-guide.md)).
 
@@ -180,7 +180,7 @@ språk.
 - Inmatning under körning (`input()`) fungerar inte, inte heller trådar, processer eller filer utanför det
   virtuella filsystemet.
 - Python-kod i sin worker når internet bara genom workerns `fetch`, och appen frågar om lov först under ändamålet
-  *Python-kod når internet*, för varje ny värd, och minns svaret per värd (koden väljer själv vart den vill, också i
+  *Python-kodens egna anrop*, för varje ny värd, och minns svaret per värd (koden väljer själv vart den vill, också i
   en mottagen anteckningsbok eller ett mottaget recept). Bara Pyodides egna filer på jsDelivr och PyPI för `micropip`
   räknas till *Komponenter*. Det gäller `pyodide.http.pyfetch`, `micropip` och `js.fetch`, och `requests`
   och `urllib3` i kod som körs i konsolen, en anteckningsbok, ett Python-diagram, ett statistikverktyg eller ett

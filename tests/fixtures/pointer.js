@@ -29,7 +29,7 @@
         for (const p of pts) {
           const inside = (v, px) => { const b = v.renderer.domElement.getBoundingClientRect(); return px[0] > 2 && px[1] > 2 && px[0] < b.width - 2 && px[1] < b.height - 2; };
           let v = await waitFor(() => { const x = view(); return x && x.tool() ? x : null; }, 20000, 'the tool on the view');
-          if (!inside(v, v.screenOf([p[0], p[1], 0]))) { v.setProjection('orthographic'); v.standardView('top'); await wait(400); v = view(); }
+          if (!inside(v, v.screenOf([p[0], p[1], 0]))) { v.setProjection('orthographic'); v.standardView('top'); await wait(400); v = await waitFor(() => { const x = view(); return x && x.tool() ? x : null; }, 20000, 'the tool on the view from above'); }
           const px = v.screenOf([p[0], p[1], 0]);
           assert.ok(inside(v, px), 'the point ' + p + ' in the view: ' + px);
           const canvas = v.renderer.domElement; const b = canvas.getBoundingClientRect();

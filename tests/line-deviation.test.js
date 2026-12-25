@@ -75,7 +75,7 @@
   }
 
   test('line deviation: the card finds the stretch of a LAS file that has sunk, draws it, and makes the table (P-1959)', async (assert) => {
-    await load(); const datasets = D.require('data/datasets'); const run = D.require('io/import').run; const made = []; const strip = D.require('viz/line-strip'); let asked; let shell; let ds;
+    await load(); const datasets = D.require('data/datasets'); const run = D.require('io/import').run; const made = []; const strip = D.require('viz/line-strip'); let shell; let ds;
     const root = document.createElement('div'); root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;'; document.body.appendChild(root);
     try {
       ds = await run(new File([D.require('tests/fixtures/road-fixture').text(1)], 'vagen.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Väg'); made.push(ds.id); const before = (await datasets.get(ds.id)).updatedAt;
@@ -92,10 +92,10 @@
       const count = (id) => { const x = card.querySelector(`[data-linedev-check="${id}"]`); return x ? x.getAttribute('data-linedev-count') : '0'; }; assert.deepEqual([count('L01'), count('L02')], ['1', '3'], 'the stretch 20–40 m, and the three beyond the scan: ' + card.textContent);
       { const own = Array.from(card.querySelectorAll('[data-linedev-across] .dm-sketch-tick.is-up'), (x) => Number(String(x.textContent).replace(/[−–]/, '-').replace(',', '.'))); assert.ok(own.length && own.every((v) => Math.abs(v) < 0.3), 'the scale across is the design\'s heights, not those of the deviation drawn larger: ' + own.join(' ')); }
       assert.ok(card.querySelector('[data-linedev-diagram] .dm-sketch-short') && card.querySelector('[data-linedev-across] polyline'), 'the diagrams'); assert.ok(/−50|−49|−51/.test(card.querySelector('[data-linedev-section]').textContent), card.querySelector('[data-linedev-section]').textContent); assert.ok(!card.querySelector('[data-linedev-nolayers]')); assert.ok(!/linedev\.|undefined|NaN/.test(card.textContent), card.textContent);
-      asked = shell.ctx.ui.dialog.prompt; shell.ctx.ui.dialog.prompt = async () => 'Sektionerna'; press('[data-linedev-table]'); const table = await waitFor(async () => (await datasets.list()).find((x) => x.name === 'Sektionerna'), 8000, 'the table'); made.push(table.id); assert.equal(table.rowCount, 5);
+      { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-linedev-table]'), ds, { name: 'Sektionerna', title: D.t('linedev.title'), rows: 5, columns: 8 }); made.push(kept.id); }
       press('[data-linedev-show]'); await waitFor(() => strip.of(ds.id), 8000, 'the strip'); assert.equal((await datasets.get(ds.id)).updatedAt, before, 'the model is as it was');
       return 'ok';
-    } finally { if (asked) shell.ctx.ui.dialog.prompt = asked; if (ds) strip.keep(ds.id, null); root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
+    } finally { if (ds) strip.keep(ds.id, null); root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
   }, 120000);
 
   test('line deviation: a table of measured points is held against the model, in its own coordinates or the map\'s, and what could not be read is told (P-2151)', async (assert) => {

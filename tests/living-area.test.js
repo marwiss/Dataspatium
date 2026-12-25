@@ -25,6 +25,25 @@
     return 'ok';
   });
 
+  test('living area: columns, chimneys, niches, door niches and the hole of a stair are left out by their own rules (P-2770)', async (assert) => {
+    const { dataspatiumAreaCore } = await mod('analysis/area-core'); const join = (...all) => { const pos = []; const ix = []; for (const b of all) { const n = pos.length / 3; pos.push(...b.pos); ix.push(...b.ix.map((i) => i + n)); } return { pos, ix }; };
+    const run = (body, o = {}) => dataspatiumAreaCore({ cells: 400000, bands: true, storeys: [Object.assign({ name: 'EG', rooms: [room(1, body)], walls: [], stairs: [] }, o)] }).rooms[0].bands; const plain = box(0, 0, 0, 4, 5, 2.5);
+    const posts = run(plain, { posts: [box(1, 1, 0, 1.4, 1.4, 2.5), box(2, 1, 0, 2.3, 1.3, 2.5), box(3, 1, 0, 3.5, 1.5, 1.4)] });
+    near(assert, posts.post, 0.16, 0.02, 'the column of 0.16 m², not the one of 0.09 m² nor the one 1.4 m high'); near(assert, posts.full, 19.84, 0.05, 'the rest');
+    assert.equal(run(plain, { walls: [Object.assign(box(1, 1, 0, 1.3, 1.3, 2.5), { external: null, post: true })] }).niche, 0, 'a small column among the walls is no wall');
+    // A wall 0.3 m thick at y = 5 with openings: a door, a window with its sill at 0.9 m, a niche to the floor and one 0.1 m deep. The room goes into them all.
+    const wall = join(box(-1, 5, -0.2, 0.5, 5.3, 2.8), box(0.5, 5, 2.1, 1.5, 5.3, 2.8), box(1.5, 5, -0.2, 2, 5.3, 2.8), box(2, 5, -0.2, 2.8, 5.3, 0.9), box(2, 5, 2.1, 2.8, 5.3, 2.8), box(2.8, 5, -0.2, 3, 5.3, 2.8), box(3, 5, 2.1, 3.4, 5.3, 2.8), box(3.4, 5, -0.2, 3.6, 5.3, 2.8), box(3.6, 5, 2.1, 3.9, 5.1, 2.8), box(3.6, 5.1, -0.2, 3.9, 5.3, 2.8), box(3.9, 5, -0.2, 6, 5.3, 2.8));
+    const into = join(plain, box(0.5, 5, 0, 1.5, 5.3, 2.1), box(2, 5, 0.9, 2.8, 5.3, 2.1), box(3, 5, 0, 3.4, 5.3, 2.1), box(3.6, 5, 0, 3.9, 5.1, 2.1));
+    const got = run(into, { walls: [Object.assign(wall, { external: null })], doors: [box(0.5, 5.1, 0, 1.5, 5.15, 2.1)] });
+    near(assert, got.niche, 0.3 + 0.24 + 0.03, 0.05, 'the door\'s, the window\'s and the shallow niche'); near(assert, got.full, 20 + 0.12, 0.08, 'the deep niche to the floor counts');
+    near(assert, run(plain, { walls: [Object.assign(box(1, 2, 0, 1.1, 4, 1.2), { external: null })] }).full, 20, 0.05, 'a low wall is left in'); near(assert, run(plain, { walls: [Object.assign(box(1, 2, 0, 1.1, 4, 2.5), { external: null })] }).niche, 0.2, 0.03, 'a wall in the room is no floor');
+    // The slab lacks 1 × 3 m, where a stair from below ends; another hole has no stair.
+    const slabs = [join(box(-0.3, -0.3, -0.25, 1, 5.3, 0), box(2, -0.3, -0.25, 4.3, 3.5, 0), box(2, 4.5, -0.25, 4.3, 5.3, 0), box(3, 3.5, -0.25, 4.3, 4.5, 0), box(2, 3.5, -0.25, 2.5, 4.5, 0), box(1, -0.3, -0.25, 2, 1, 0), box(1, 4, -0.25, 2, 5.3, 0))];
+    const up = run(plain, { slabs, stairs: [box(1, 2, -2.8, 2, 4, -0.1)] }); near(assert, up.hole, 3, 0.1, 'the hole with a stair in it'); near(assert, up.full, 17, 0.15, 'the other hole is not taken for one');
+    assert.deepEqual([run(plain, { slabs: [box(9, 9, -0.25, 12, 12, 0)], stairs: [box(1, 2, -2.8, 2, 4, -0.1)] }).hole, run(plain, { stairs: [box(1, 2, -2.8, 2, 4, -0.1)] }).hole], [0, 0], 'no hole where the model has no floor');
+    return 'ok';
+  });
+
   test('living area: what a room counts as, and a span where the name leaves it open (P-2737)', async (assert) => {
     const m = await mod('analysis/living-area'); const kind = (name, more) => m.kindOf(Object.assign({ name: '1', longName: name }, more)).id;
     const want = { Wohnzimmer: 'room', 'Küche': 'room', Bad: 'room', WC: 'room', Flur: 'room', Balkon: 'out', Dachterrasse: 'out', Wintergarten: 'closed', Schwimmbad: 'closed', Keller: 'none', 'Waschküche': 'none', Hausflur: 'none', Garage: 'none', Dachboden: 'none', Abstellraum: 'store', Hobbyraum: 'unknown', Sovrum: 'room', Bedroom: 'room', '': 'unknown' };

@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.119.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.121.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -154,7 +154,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_wall_framing`](#createwallframing) | Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel. | skapar | en |
 | [`layers_to_parts`](#layerstoparts) | Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är. | ändrar | – |
 | [`parts_to_layers`](#partstolayers) | Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen. | ändrar | – |
-| [`fill_to_parts`](#filltoparts) | Delar upp en dörrtyps eller fönstertyps form i karm, blad eller båge, glas, handtag och tröskel. | ändrar | – |
+| [`fill_to_parts`](#filltoparts) | Delar upp en dörrtyps eller fönstertyps form i karm, blad eller bågar, glas, handtag, tröskel och foder. | ändrar | – |
 | [`parts_to_fill`](#partstofill) | Ritar en dörrtyp eller fönstertyp av delar som en enda form igen. | ändrar | – |
 | [`create_reinforcing_bar`](#createreinforcingbar) | Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd. | skapar | en |
 | [`create_stirrups`](#createstirrups) | Gör byglar runt en rak balk, pelare, påle eller annat element med rektangulärt tvärsnitt. | skapar | en |
@@ -207,6 +207,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_project_order`](#createprojectorder) | Skriver en beställning av arbete, som arbetsordern ett anmält fel leder till (IfcProjectOrder). | skapar | en |
 | [`create_type`](#createtype) | Skapar en typ som bara har namn och klass och får sin form senare. | skapar | en |
 | [`move_origin`](#moveorigin) | Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen. | ändrar | – |
+| [`set_type_solids`](#settypesolids) | Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -1328,7 +1329,7 @@ Argument: `ids` (lista med heltal | text), `lose` (sant eller falskt | null).
 
 ## fill_to_parts
 
-Delar upp en dörrtyps eller fönstertyps form i karm, blad eller båge, glas, handtag och tröskel.
+Delar upp en dörrtyps eller fönstertyps form i karm, blad eller bågar, glas, handtag, tröskel och foder.
 
 Argument: `type` (heltal | text).
 
@@ -1733,6 +1734,14 @@ Gränser: `text_length` 200 tecken.
 Flyttar nollpunkten för en typ eller ett objekt och vrider dess axlar, utan att något flyttas i modellen.
 
 Argument: `id` (heltal | text), `point` ([x, y] | null), `x_axis` ([x, y] | null), `z_axis` ([x, y] | null).
+
+## set_type_solids
+
+Ritar en typs form fritt, som en eller flera konturer som dras ut från var sitt plan.
+
+Argument: `type` (heltal | text), `solids` (lista med objekt).
+
+Gränser: `max_type_solids` 200, `max_outline` 500, `max_section_holes` 20, `max_depth` 200 m.
 
 ## manage_changeset
 

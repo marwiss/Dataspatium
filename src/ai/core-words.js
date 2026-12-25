@@ -81,13 +81,27 @@
       { re: /^type (['"].*['"]) is made of parts, which are the element's shape/, key: 'core.err.typeparts.shape', names: ['type'] },
       // A door or window type divided into parts and drawn as one again (core 1.137.0, P-2641).
       { re: /^type must name a door or window type \(IfcDoorType, IfcWindowType\), not the (.+)$/, key: 'core.err.fillparts.what', names: ['element'] },
-      { re: /^type (['"].*['"]) has the operation (\S+), and only a door of one leaf/, key: 'core.err.fillparts.leaves', names: ['type', 'operation'] },
-      { re: /^type (['"].*['"]) has (.+), and only a door without them is divided/, key: 'core.err.fillparts.extras', names: ['type', 'extras'] },
-      { re: /^type (['"].*['"]) has the partitioning (\S+), and only a window of one pane/, key: 'core.err.fillparts.panes', names: ['type', 'partitioning'] },
+      { re: /^type (['"].*['"]) has the operation (\S+), and only a door whose leaves swing/, key: 'core.err.fillparts.leaves', names: ['type', 'operation'] },
+      { re: /^type (['"].*['"]) has the partitioning (\S+), and only a window of one that define_type draws/, key: 'core.err.fillparts.panes', names: ['type', 'partitioning'] },
       { re: /^type (['"].*['"]) does not state its lining's depth and thickness/, key: 'core.err.fillparts.unstated', names: ['type'] },
       { re: /^type (['"].*['"]) is made of parts already$/, key: 'core.err.fillparts.already', names: ['type'] },
       { re: /^type (['"].*['"]) has (?:no body|other shapes than one body), and only a type with one body/, key: 'core.err.fillparts.body', names: ['type'] },
       { re: /^the body of type (['"].*['"]) is not the one its lining and panel properties give/, key: 'core.err.fillparts.other', names: ['type'] },
+      { re: /^frame_depth must be less than the lining's depth \((\S+) m\) when \w+ is more than (\S+) m, since the lining \((\S+) m\)/, key: 'core.err.fillparts.flush', names: ['depth', 'most', 'thickness'] },
+      // A type drawn freely (core 1.145.0, P-2639).
+      { re: /^type must name the type of an element, not the (.+)$/, key: 'core.err.solids.what', names: ['element'] },
+      { re: /^type (['"].*['"]) is a door's or a window's, whose form is drawn by its lining/, key: 'core.err.solids.fill', names: ['type'] },
+      { re: /^type (['"].*['"]) is made of parts: draw the types of its parts$/, key: 'core.err.solids.parts', names: ['type'] },
+      { re: /^type (['"].*['"]) is drawn by its layers: change them with edit_type$/, key: 'core.err.solids.layers', names: ['type'] },
+      { re: /^type (['"].*['"]) is drawn by its profile: change them with edit_type$/, key: 'core.err.solids.profile', names: ['type'] },
+      { re: /^type (['"].*['"]) has more than one body, and which of them is meant/, key: 'core.err.solids.bodies', names: ['type'] },
+      { re: /^solids\[\d+\]: keep must be the number of a solid the type has now/, key: 'core.err.solids.keep', names: [] },
+      { re: /^solids\[\d+\]: two holes touch or overlap/, key: 'core.err.solids.holes', names: [] },
+      { re: /^solids\[\d+\]: solid \d+ is an (\S+) that is no straight extrusion/, key: 'core.err.solids.other', names: ['cls'] },
+      { re: /^solids\[\d+\]: depth must be (\S+) to (\S+) m$/, key: 'core.err.solids.depth', names: ['least', 'most'] },
+      { re: /^solids must be 1 to (\d+) solids/, key: 'core.err.solids.many', names: ['most'] },
+      { re: /^the form of type (['"].*['"]) has items that are no solids \((.+?)\), and IFC/, key: 'core.err.solids.loose', names: ['type', 'classes'] },
+      { re: /^the solids are the ones the type has, with nothing changed$/, key: 'core.err.solids.same', names: [] },
       { re: /^type (['"].*['"]) has more than one style on an item of its body$/, key: 'core.err.fillparts.styles', names: ['type'] },
       { re: /^type (['"].*['"]) is a part of another type, which would then hold parts of parts/, key: 'core.err.fillparts.held', names: ['type'] },
       { re: /^(.+?) of type (['"].*['"]) has a shape of its own(?: beside the type's, or none)?, so it could not follow$/, key: 'core.err.fillparts.own', names: ['element', 'type'] },
@@ -1366,10 +1380,17 @@
       { of: 'the approvals of the objective %r stay with their objects, tied to no requirement now: %d', key: 'core.note.approval.objective.gone', names: ['name', 'n'] },
       { of: 'the shape aspects of type %s are taken away, since its parts are elements now', key: 'core.note.fillparts.aspects', names: ['type'] },
       { re: /^type (.+) is made of (\d+) parts \((.+)\), each of a type of its own, and its (\d+) occurrences too; parts_to_fill takes it back$/, key: 'core.note.fillparts.made', names: ['type', 'n', 'fillparts', 'of'] },
-      { of: 'the material of type %s does not say what its %s is of, so that part has none', key: 'core.note.fillparts.bare', names: ['type', 'fillparts'] },
+      { re: /^the material of type (.+) does not say what its (.+) (?:is|are) of, so (?:that part has|those parts have) none$/, key: 'core.note.fillparts.bare', names: ['type', 'fillparts'] },
       { re: /^type (.+) is one body again, and its (\d+) occurrences too; (\d+) parts that are not the type's stay$/, key: 'core.note.fillparts.stay', names: ['type', 'of', 'n'] },
       { re: /^type (.+) is one body again, and its (\d+) occurrences too$/, key: 'core.note.fillparts.one', names: ['type', 'of'] },
       { of: 'types that were parts of type %s stay in the model, as they are used or have something of their own: %s', key: 'core.note.fillparts.types', names: ['type', 'list'] },
+      { of: 'a casing of type %s stands as for a wall %.3g m thick, but its doors stand in walls from %.3g m; move the type\'s part, or take the type back to one body with parts_to_fill, which puts the casing on the wall\'s face', key: 'core.note.fillparts.casing', names: ['type', 'was', 'now'] },
+      { re: /^type (['"].*?['"]) is drawn by (\d+) solids? now, and its (\d+) elements? with it$/, key: 'core.note.solids.drawn', names: ['type', 'n', 'm'] },
+      { re: /^type (['"].*?['"]) is drawn by (\d+) solids? now, and nothing in the model is drawn by it$/, key: 'core.note.solids.unused', names: ['type', 'n'] },
+      { re: /^type (['"].*?['"]) is drawn by (\d+) solids? now/, key: 'core.note.solids.first', names: ['type', 'n'] },
+      { re: /^(\d+) elements? of type (['"].*?['"]) with a form of their own keep it: (.*)$/, key: 'core.note.solids.own', names: ['n', 'type', 'elements'] },
+      { re: /^the shape aspects (.+) of type (['"].*?['"]) went with their solids$/, key: 'core.note.solids.aspects', names: ['names', 'type'] },
+      { re: /^type (['"].*?['"]) has (.+) beside its body, which (?:is|are) as before$/, key: 'core.note.solids.more', names: ['type', 'shapes'] },
       { re: /^doors and windows made of parts keep their types and parts, which are not mirrored/, key: 'core.note.fillparts.mirror', names: [] },
       { of: 'the objective %r has different intents for different objects; the first is told: %s', key: 'core.note.objective.intents', names: ['name', 'what'] },
       { of: 'IFC2X3 has no relationship between an objective and a document, so the standard is told by the objective\'s source only', key: 'core.note.objective.standard.old', names: [] },
@@ -1923,9 +1944,7 @@
     ];
     const FACTS = /** @type {Record<string, string>} */ ({ 'properties': 'core.lost.fact.properties', 'classification': 'core.lost.fact.classification', 'documents': 'core.lost.fact.documents', 'requirements': 'core.lost.fact.requirements', 'tasks, groups or costs': 'core.lost.fact.tasks', 'type': 'core.lost.fact.type', 'parts': 'core.lost.fact.parts', 'openings': 'core.lost.fact.openings', 'description or tag': 'core.lost.fact.description' });
     /** The parts of a door or a window as the core names them (Frame, leaf and handle), in the app's words. @param {string} text @returns {string} */
-    const fillPartsOf = (text) => text.replace(/\b(frame|leaf|sash|glass|handle|threshold)\b/gi, (/** @type {string} */ x) => { const word = t('core.fillpart.' + x.toLowerCase()); return /^[A-Z]/.test(x) ? word.charAt(0).toUpperCase() + word.slice(1) : word; }).replace(/ and /g, ` ${t('core.and')} `);
-    /** What a door has besides its frame and leaf. @param {string} text @returns {string} */
-    const extrasOf = (text) => text.replace('a transom', t('core.fillpart.transom')).replace('casings', t('core.fillpart.casings')).replace(' and ', ` ${t('core.and')} `);
+    const fillPartsOf = (text) => text.replace(/\b(frame|leaf|sash|glass|handle|threshold|casing)\b/gi, (/** @type {string} */ x) => { const word = t('core.fillpart.' + x.toLowerCase()); return /^[A-Z]/.test(x) ? word.charAt(0).toUpperCase() + word.slice(1) : word; }).replace(/ and /g, ` ${t('core.and')} `);
     /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
     const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
     /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
@@ -1966,7 +1985,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'extras' ? extrasOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'differs' ? text.split(', ').map((x) => (i18n.has('model.types.differs.' + x) ? t('model.types.differs.' + x) : x)).join(', ') : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.

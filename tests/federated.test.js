@@ -282,6 +282,7 @@
         const finding = await waitFor(() => root.querySelector('.dm-right [data-federated-finding="element"]'), 3000, 'the finding in the inspector');
         assert.ok(finding.textContent.includes('Fed K') && finding.textContent.includes(G.k(10)), finding.textContent);
         assert.ok(finding.querySelector('[data-federated-show="a"]') && finding.querySelector('[data-federated-show="b"]'), 'a button per model');
+        { const kept = await D.require('tests/card-table').save(assert, shell, () => press('[data-federated-dataset]'), ark, { name: 'Dubbletterna', title: D.t('kontrollera.federated'), rows: 3, columns: 19, beside: true }); await datasets.remove(kept.id); }
         press('[data-federated-bcf]');
         const file = await waitFor(() => saved[0], 5000, 'the BCF file');
         assert.ok(/\.bcfzip$/.test(file.name), file.name);

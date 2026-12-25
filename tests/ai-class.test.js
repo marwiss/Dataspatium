@@ -78,12 +78,13 @@
     assert.ok(refused('change_class', { ids: [], ifc_class: 'IfcDoor' }).includes('ids'), 'without elements');
     assert.ok(refused('change_class', { ids: Array.from({ length: 501 }, (_, i) => i + 1), ifc_class: 'IfcDoor' }).includes('at most 500'), 'more than max_ids');
     for (const cls of ['Door', 'IfcDoor2', 'Ifc Door']) assert.ok(refused('change_class', { ids: [12], ifc_class: cls }).includes('as IFC spells it'), cls);
-    for (const cls of ['IfcSpace', 'IfcBuildingStorey', 'IfcOpeningElement', 'IfcDoorType']) assert.ok(refused('change_class', { ids: [12], ifc_class: cls }).includes('building element'), cls);
+    for (const cls of ['IfcSpace', 'IfcBuildingStorey', 'IfcOpeningElement', 'IfcSpaceType']) assert.ok(refused('change_class', { ids: [12], ifc_class: cls }).includes('building element'), cls);
     assert.ok(refused('change_class', { ids: [12], ifc_class: 'IfcDoor', predefined_type: 'GATE-1' }).includes('predefined_type'), 'a predefined type of other signs');
     assert.ok(refused('change_class', { ids: [12], ifc_class: 'IfcDoor', predefined_type: 'GATE', object_type: 'Port' }).includes('USERDEFINED'), 'object_type with another predefined type');
     assert.ok(refused('change_class', { ids: [12], ifc_class: 'IfcDoor', predefined_type: 'USERDEFINED' }).includes('needs object_type'), 'USERDEFINED without its name');
     assert.ok(refused('change_class', { ids: [12], ifc_class: 'IfcDoor', detach: 'yes' }).includes('detach must be'), 'detach not a boolean');
     assert.ok(refused('change_class', { ids: ['new-7'], ifc_class: 'IfcDoor' }).includes('not a ref'), 'a ref not made');
+    const typed = withWall('class-type'); assert.ok(writeTools.call(typed, 'change_class', { ids: [12], ifc_class: 'IfcDoorType' }).ok, 'a type takes a class too (catalogue 1.119.0)');
     assert.equal(cs.ops.length, 5, 'nothing refused was added');
     return 'ok';
   });
