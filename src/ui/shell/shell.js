@@ -241,6 +241,7 @@
           // A choice in the object panel's tree (ui/dataset-list: dm-choose) closes the panel when it is a sheet.
           this.slots.left.addEventListener('dm-choose', () => { if (this.el.getAttribute('data-left') === 'sheet') this.el.setAttribute('data-left', 'closed'); });
           this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeSheets(); });
+          this.sheetBeforeCovered(this.slots.center);
           for (const side of ['left', 'right']) {
             const mq = matchMedia(SHEET_BREAKPOINT[side]);
             mq.addEventListener('change', () => this.turnPanel(/** @type {'left'|'right'} */ (side), mq.matches));
@@ -692,6 +693,21 @@
           const dialog = Array.from(document.querySelectorAll('dialog[open]')).pop();
           if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); this.guardBack(); return; }
           this.closeSheets();
+        }
+        /**
+         * The Tab key never stops at what an open sheet lies over: on its way into the workspace it takes the sheet first, and when it goes
+         * on from the sheet the sheet closes, as it does at a press (P-1126). @param {HTMLElement} area
+         */
+        sheetBeforeCovered(area) {
+          let tab = false;
+          document.addEventListener('keydown', (e) => { tab = e.key === 'Tab'; }, true);
+          document.addEventListener('pointerdown', () => { tab = false; }, true);
+          area.addEventListener('focusin', (e) => {
+            if (!tab || !this.sheetOpen() || area.contains(/** @type {any} */ (e.relatedTarget))) return;
+            const sheet = this.el.getAttribute('data-right') === 'sheet' ? this.slots.right : this.slots.left;
+            const panel = /** @type {HTMLElement} */ (sheet.closest('.dm-right, .dm-left') || sheet); const close = /** @type {HTMLElement|null} */ (panel.querySelector('.dm-sheet-close button, button.dm-sheet-close'));
+            if (panel.contains(/** @type {any} */ (e.relatedTarget)) || !close) this.closeSheets(); else close.focus();
+          });
         }
         /** Close side panels shown as sheets (narrow windows). */
         closeSheets() {

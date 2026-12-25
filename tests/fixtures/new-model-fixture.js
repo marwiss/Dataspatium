@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * What the wheel's `_ifc_new_model` (python/dataspatium.py, IfcOpenShell 0.9.0) wrote for a new model with every field filled in, per
- * schema, with the plan's contexts it has since (P-1725), and the comparison of two such files by their content (P-986): each rooted instance written out with all it refers to,
+ * schema, with the plan's contexts (P-1725) and the unit of speed (P-2670) it has since, and the comparison of two such files by their content (P-986): each rooted instance written out with all it refers to,
  * without GlobalIds, STEP ids, order and owner histories. data/ifc-start must write the same.
  */
 (function () {
@@ -20,7 +20,11 @@
           '#3=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);',
           '#4=IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.);',
           '#5=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);',
-          '#6=IFCUNITASSIGNMENT((#3,#5,#4,#2));',
+          '#990=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);',
+          '#991=IFCDERIVEDUNITELEMENT(#2,1);',
+          '#992=IFCDERIVEDUNITELEMENT(#990,-1);',
+          '#993=IFCDERIVEDUNIT((#991,#992),.LINEARVELOCITYUNIT.,$,$);',
+          '#6=IFCUNITASSIGNMENT((#3,#5,#4,#2,#990,#993));',
           '#7=IFCCARTESIANPOINT((0.,0.,0.));',
           '#8=IFCDIRECTION((0.,0.,1.));',
           '#9=IFCDIRECTION((1.,0.,0.));',
@@ -78,7 +82,11 @@
           '#3=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);',
           '#4=IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.);',
           '#5=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);',
-          '#6=IFCUNITASSIGNMENT((#3,#5,#4,#2));',
+          '#990=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);',
+          '#991=IFCDERIVEDUNITELEMENT(#2,1);',
+          '#992=IFCDERIVEDUNITELEMENT(#990,-1);',
+          '#993=IFCDERIVEDUNIT((#991,#992),.LINEARVELOCITYUNIT.,$);',
+          '#6=IFCUNITASSIGNMENT((#3,#5,#4,#2,#990,#993));',
           '#7=IFCCARTESIANPOINT((0.,0.,0.));',
           '#8=IFCDIRECTION((0.,0.,1.));',
           '#9=IFCDIRECTION((1.,0.,0.));',
@@ -141,7 +149,11 @@
           '#8=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);',
           '#9=IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.);',
           '#10=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);',
-          '#11=IFCUNITASSIGNMENT((#9,#10,#7,#8));',
+          '#990=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);',
+          '#991=IFCDERIVEDUNITELEMENT(#7,1);',
+          '#992=IFCDERIVEDUNITELEMENT(#990,-1);',
+          '#993=IFCDERIVEDUNIT((#991,#992),.LINEARVELOCITYUNIT.,$);',
+          '#11=IFCUNITASSIGNMENT((#9,#10,#7,#8,#990,#993));',
           '#12=IFCCARTESIANPOINT((0.,0.,0.));',
           '#13=IFCDIRECTION((0.,0.,1.));',
           '#14=IFCDIRECTION((1.,0.,0.));',

@@ -1,0 +1,47 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A type without occurrences in Objekt (P-2638): nothing in the model draws it, so it has a small file of its own, the type with what it
+ * refers to cut out of the model's (data/ifc-step part), where data/type-shapes gives it one element at the origin. That element is
+ * drawn in a view laid over the model's. A type with layers alone shows a sample of them; one with neither says so. The model is untouched.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/object-type', ['ui/base', 'data/ifc-step', 'data/type-shapes', 'data/type-library', 'viz/model-draw', 'viz/theme'], (base, ifcStep, typeShapes, typeLibrary, modelDraw, theme) => {
+    const { h, t } = base;
+    /** From the front left and above, as a 3D view opens. */ const SEEN = [0.6, 0.5, 0.62];
+    /**
+     * @param {{host: () => HTMLElement|null, file: () => {key: string, bytes: () => Promise<Uint8Array|null>}|null, guid: (type: number) => string, log: (err: any) => void}} options
+     *   host: the 3D view's element; file: the file drawn; guid: a type's GlobalId
+     */
+    function create(options) {
+      const el = h('div', { class: 'dm-object-type-view', 'data-object-type-view': '', role: 'group', 'aria-label': t('object.type.view') });
+      let view = /** @type {any} */ (null); let shown = ''; let turn = 0; let layers = /** @type {Array<{name: string, thickness: number}>} */ ([]);
+      function clear() { if (view) { view.destroy(); view = null; } shown = ''; layers = []; el.removeAttribute('data-object-type-shown'); el.remove(); }
+      const say = (/** @type {string} */ text) => base.replace(el, h('p', { class: 'dm-help dm-small', role: 'status', 'data-object-type-said': '', text }));
+      /** Shows a type, or null: nothing. @param {number|null} type @returns {Promise<Array<{name: string, thickness: number}>>} its layers */
+      async function show(type) {
+        const file = type === null ? null : options.file(); const host = options.host();
+        if (type === null || !file || !host) { turn++; clear(); return []; }
+        const key = file.key + '|' + type;
+        if (key === shown) { if (el.parentElement !== host) { host.append(el); if (view) view.resize(); } return layers; }
+        const my = ++turn; clear(); shown = key; host.append(el); say(t('object.reading'));
+        try {
+          const bytes = await file.bytes(); const part = bytes ? await ifcStep.part(bytes, [type]) : null; const read = part && part.bytes ? await ifcStep.types(part.bytes) : null; if (my !== turn) return [];
+          const one = read ? read.types.find((/** @type {any} */ x) => x.guid === options.guid(type)) : null;
+          const made = one ? typeShapes.build(/** @type {any} */ (part).bytes, [Object.assign({}, one, { kind: typeLibrary.kindOf(one) })], read.shape, theme.tokens().palette) : null;
+          const proxy = made ? made.proxies.get(one.guid) : undefined;
+          layers = one ? (one.layers || []).map((/** @type {any} */ l) => ({ name: l.material || '', thickness: l.thickness })) : [];
+          if (proxy === undefined) { say(t('object.type.noshape')); return layers; }
+          base.replace(el); const drawn = await modelDraw.render(el, { bytes: /** @type {any} */ (made).bytes, visible: [proxy] });
+          if (my !== turn) { drawn.destroy(); return []; }
+          view = drawn; view.setVisible([proxy]); view.fit([proxy], SEEN); el.setAttribute('data-object-type-shown', String(type));
+        } catch (err) { if (my === turn) { options.log(err); say(t('object.type.noshape')); } }
+        return layers;
+      }
+      return { show, el, adapter: () => (view ? view.adapter : null), destroy: () => { turn++; clear(); } };
+    }
+    return { create };
+  });
+})();
