@@ -98,7 +98,7 @@ class Engine:
     def read(self):
         for raw in self.process.stdout:
             line = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode("utf-8", "replace")).rstrip()
-            found = re.search(r"^\s+password (\S+)\s+\(shown once\)", line)
+            found = re.search(r"^\s+password:?\s+(\S+)(?:\s+\(shown once\))?$", line, re.I)
             if found:
                 secret["password"] = found[1]
             self.lines.append(line)

@@ -86,8 +86,11 @@
     await ready(); const datasets = D.require('data/datasets'); const modelWhole = D.require('data/model-whole'); const person = D.require('tests/person'); const { waitFor } = person; const p = await person.start(); const made = [];
     try {
       const { id } = await take(12, 'Trasig'); made.push(id); const right = await counts(id); assert.equal(await modelWhole.lacks(id), null, 'whole');
+      // The app has looked at the whole model before it is broken here, as it does when it is quick: a page looks at a model once.
+      await p.shell.reloadDatasets(); await p.mode('hantera'); p.shell.store.set({ selectedId: id }); await p.until('.dm-center dm-card, .dm-center .dm-card', 'the model shown'); await new Promise((r) => setTimeout(r, 300));
       const e = await engineOf(id); await e.execMany(['delete from data', 'delete from _properties where rowid % 2 = 0', 'delete from _entities where id % 3 = 0']); const broken = await again(id); assert.ok(broken[0] === 0 && broken[3] < right[3]);
-      await p.shell.reloadDatasets(); await p.mode('hantera'); p.shell.store.set({ selectedId: id });
+      // Opened anew, as on a page opened later.
+      D.require('ui/kinds/model-whole-note').forget(id); p.shell.store.set({ selectedId: null }); await p.shell.reloadDatasets(); p.shell.store.set({ selectedId: id });
       const said = await waitFor(() => toasts().find((x) => (x.textContent || '').includes(t('modelwhole.lacks.kept'))), 20000, 'what the model lacks'); assert.ok(said.textContent.includes('Trasig'), said.textContent);
       assert.deepEqual(await counts(id), broken, 'nothing done by itself');
       const press = Array.from(said.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === t('modelwhole.again')); assert.ok(press, 'the offer'); /** @type {any} */ (press).click();
