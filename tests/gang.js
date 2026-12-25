@@ -130,7 +130,7 @@
       const mode = async (id) => { const b = await waitFor(() => p.root.querySelector(`.dm-mode-btn[data-mode="${id}"]`), 5000, id); const why = await reach(b); if (why) throw new Error('the mode ' + id + ' is ' + why); await waitFor(() => p.shell.store.get().mode === id, 20000, 'the mode ' + id); say('mode ' + id); };
       /** The file last given out, when it comes. */
       const file = async (/** @type {number} */ from = 0, ms = 30000) => waitFor(() => (p.saved.length > from ? p.saved[p.saved.length - 1] : null), ms, 'a file; the screen says: ' + read().slice(0, 500));
-      const g = Object.assign({}, p, { stopped, at, press, field, write, choose, read, says, mode, file, names, shown, seen: all, say, top });
+      const g = Object.assign({}, p, { stopped, at, reach, press, field, write, choose, read, says, mode, file, names, shown, seen: all, say, top });
       /** The review before something is sent: what is found stays as it is, chosen in each of its lists. @param {any} d the dialog */
       g.keep = async (/** @type {any} */ d) => { for (const s of Array.from(d.querySelectorAll('dm-select'))) if (s.value !== 'keep' && (s.options || []).some((/** @type {any} */ o) => o.value === 'keep')) await choose(s, s.options.find((/** @type {any} */ o) => o.value === 'keep').label); };
       /** A dataset made by code, chosen by its row in the list to the left. */
