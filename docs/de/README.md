@@ -39,7 +39,7 @@ Alles geschieht auf Ihrem eigenen Rechner, und die App fragt, bevor sie das Inte
 
 | | |
 |---|---|
-| **Gebäudemodelle** | IFC in 3D und im Grundriss ansehen, zeichnen und ändern. Gegen den IFC-Standard und IDS prüfen, Kollisionen finden und Versionen vergleichen. |
+| **Gebäudemodelle** | IFC in 3D und im Grundriss ansehen, zeichnen und ändern. Gegen die IFC-Standards und IDS prüfen, Kollisionen finden und Versionen vergleichen. |
 | **Pläne und Karten** | Schwedische Bebauungs- und Flächennutzungspläne (detaljplaner und översiktsplaner) zeichnen und prüfen und offene Geodaten auf die Karte legen. |
 | **Daten und Auswertung** | Dateien und offene Statistiken einlesen, mit Schaltflächen bereinigen und verknüpfen oder R, Python und SQL schreiben. |
 | **Ergebnisse** | Diagramme, Karten, Zeichnungen und Berichte in offenen Formaten erstellen und teilen, sobald personenbezogene Daten geprüft sind. |
