@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -144,7 +144,7 @@
       /** A command by its name, an old name or an address. @param {string} name */
       function get(name) { return registry.get(register.resolve(name).name) || null; }
       /** Whether the tier in effect shows a command (platform/tier, `cmd:<name>`). @param {string} name */
-      const shown = (name) => tier.shows('cmd:' + name);
+      const shown = (name) => tier.shows('cmd:' + name) && country.shows('cmd:' + name);
       /** The commands the tier in effect shows, as data; `all` lists the others too. @param {{writes?: boolean, all?: boolean}} [filter] */
       function list(filter = {}) {
         return Array.from(registry.values()).filter((c) => (filter.writes === undefined || c.writes === filter.writes) && (filter.all || shown(c.name)))
@@ -389,10 +389,10 @@
         let op;
         try { op = ops.get(id); } catch (_e) { throw new Error(t('commands.err.operation', { name: String(id) })); }
         if (op.internal) throw new Error(t('commands.err.operation', { name: String(id) }));
-        tier.guard('op:' + op.id);
+        tier.guard('op:' + op.id); if (!country.shows('op:' + op.id)) throw new Error(t('commands.err.operation', { name: String(id) }));
         return op;
       }
-      const tableOps = () => ops.list().filter((op) => !op.internal && tier.shows('op:' + op.id));
+      const tableOps = () => ops.list().filter((op) => !op.internal && tier.shows('op:' + op.id) && country.shows('op:' + op.id));
       /** An operation's group; the ones that change a model's file through a table or code are model_file, since model is the core's. */
       const groupOf = (op) => (op.group === 'model' ? 'model_file' : op.group || null);
       const TABLE_GROUPS = () => Array.from(new Set(tableOps().map(groupOf).filter(Boolean)));
@@ -426,6 +426,13 @@
           const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
+        },
+      });
+      define({
+        name: 'check_xplan',
+        async run(a) {
+          const d = await dataset(a.dataset); const xplanOps = D.require('data/xplan-ops'); if (!xplanOps.holds(d)) throw new Error(t('xplan.err.nofile'));
+          const file = await xplanOps.fileOf(d.id); const got = await D.ensure(['xplan'], () => D.require('data/xplan-check')).then((c) => c.check(file.text)); return { version: got.version, findings: got.findings, more: got.more, cover: got.cover, tried: got.tried, not_tried: got.untried, unknown: got.unknown, changes: await xplanOps.changes(d.id) };
         },
       });
       define({
@@ -591,6 +598,36 @@
 
       // Plans, map layers and drawings (data/commands-places).
       const places = commandsPlaces.add({ define, dataset, stepArgs, firstSentence, check });
+
+      /**
+       * What a command holds, for the person who approves it (ui/approve): every step in words with all it was sent with, or the code
+       * a saved script runs. A step that cannot be done has its error. Null for a command without steps. Nothing is changed.
+       * @param {string} name @param {any} args @returns {Promise<{steps?: Array<{n: string, title: string, error?: string, args: any}>, code?: string}|null>}
+       */
+      async function explain(name, args) {
+        const asked = resolve(name, args); const a = asked.args || {}; const kind = /^change_(model|plan|layer|drawing)$/.exec(asked.name);
+        if (kind) {
+          const list = JSON.parse(a.steps); const d = kind[1] === 'model' ? await modelDataset(a.dataset) : null;
+          const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
+          return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, args: rest }; }) };
+        }
+        if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
+          // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
+          const steps = []; const D_ = flows.STEPS;
+          // A command's own arguments one by one, so that the code in one stands in its lines.
+          const laidOut = (s, rest) => (s.type === 'command' && rest.args && typeof rest.args === 'object' && !Array.isArray(rest.args) && !Object.keys(rest.args).some((k) => k !== 'args' && k in rest) ? (({ args, ...more }) => Object.assign(more, args))(rest) : rest);
+          const walk = (list, before, under = '') => (Array.isArray(list) ? list : []).forEach((s, i) => {
+            const n = before + (i + 1); const branches = ((D_[s.type] || {}).branches || []); const rest = Object.assign({}, s.params, Object.fromEntries(Object.entries(s).filter(([k]) => !['type', 'params', 'id'].includes(k) && !branches.includes(k))));
+            const like = s.type === 'command' && s.params ? get(resolve(String(s.params.command || ''), s.params.args || {}).name) : null; const command = s.type === 'command' && s.params ? D.require('data/step-words').title(s.params.command, s.params.args) + (asked.name === 'create_flow' && like && like.writes ? ' · ' + t('flows.step.asks') : '') : '';
+            steps.push({ n, title: [under, D_[s.type] ? t('flows.step.' + s.type) : String(s.type), command].filter(Boolean).join(': '), args: laidOut(s, rest) });
+            branches.forEach((b) => walk(s[b], n + '.', t('flows.branch.' + (branches.length > 1 ? b : 'loop'))));
+          });
+          walk(asked.name !== 'run_flow' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, ''); return { steps };
+        }
+        if (asked.name === 'replay_recipe') return { steps: (await recipes.steps((await dataset(a.from)).id)).map((s, i) => ({ n: String(i + 1), title: s.description || String(s.op), args: s.params })) };
+        if (asked.name === 'run_script') return { code: String((await item('scripts', a.script, 'script')).code || '') };
+        return null;
+      }
 
       // ---------------------------------------------------------------------------- the steps of flows
       /**
@@ -867,7 +904,7 @@
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
 
-      return { define, get, list, tools, validate, run, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
+      return { define, get, list, tools, validate, run, explain, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };
     });
 })();

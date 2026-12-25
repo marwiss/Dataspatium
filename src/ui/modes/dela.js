@@ -119,6 +119,8 @@
 
       /** The chosen German plan's own file or archive (io/export originalFormat), which goes as it came; null for everything else. */
       const planFile = () => { const d = selected(); const f = d && d.kind === 'plan' ? services.exporter.originalFormat(d) : null; return f && f.id === 'plan-original' ? f : null; };
+      /** The same plan as it is now, when it has been changed in the app (data/xplan-ops). */
+      const changedPlan = () => { const d = selected(); return (d && services.exporter.formatsFor(d).find((f) => f.id === 'plan-xplan' && !f.unavailable)) || null; };
       /** The share sheet of the operating system (Web Share API); browsers without it save the file instead. */
       function renderShare(body) {
         const canFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
@@ -127,8 +129,8 @@
         what.options = [{ value: 'dataset', label: selected() ? t('dela.share.what.named', { name: selected().name }) : t('dela.share.what.dataset') }, { value: 'bundle', label: t('dela.share.what.bundle') }];
         what.value = wanted.what;
         const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format') }));
-        format.options = services.exporter.FORMATS.filter((f) => SHARE_FORMATS.includes(f.id)).map((f) => ({ value: f.id, label: t(f.key) })).concat(planFile() ? [{ value: 'plan-original', label: t(planFile().key) }] : []);
-        if (wanted.format === 'plan-original' && !planFile()) wanted.format = 'csv';
+        format.options = services.exporter.FORMATS.filter((f) => SHARE_FORMATS.includes(f.id)).map((f) => ({ value: f.id, label: t(f.key) })).concat(planFile() ? [{ value: 'plan-original', label: t(planFile().key) }] : [], changedPlan() ? [{ value: 'plan-xplan', label: t(changedPlan().key) }] : []);
+        if ((wanted.format === 'plan-original' && !planFile()) || (wanted.format === 'plan-xplan' && !changedPlan())) wanted.format = 'csv';
         format.value = wanted.format;
         format.disabled = wanted.what === 'bundle';
         what.addEventListener('change', () => { wanted.what = what.value; format.disabled = what.value === 'bundle'; });
@@ -289,7 +291,7 @@
         docData.options = state.datasets.map((d) => ({ value: d.id, label: nameAmong(d, state.datasets) }));
         if (state.datasets.length) docData.value = (state.datasets.find((d) => d.id === state.selectedId) || state.datasets[0]).id;
         const ok = await ui.dialog.open({
-          title: t('site.action'), size: 'lg', help: 'dela#publicera-en-arbetsyta',
+          title: t('site.action'), size: 'lg', help: 'dela',
           body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('site.help') }), titleIn, descIn,
             h('h4', { text: t('shell.datasets') }), sets.el, h('h4', { text: t('dela.publish.dashboards') }), dashSet.el, h('h4', { text: t('dela.publish.documents') }), docSet.el, own.length && state.datasets.length ? docData : null),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('site.create'), variant: 'primary', value: true, primary: true, check: () => { if (sets.on.size || dashSet.on.size || docSet.on.size) return true; ui.toast.show(t('site.none'), { kind: 'warn' }); return false; } }],

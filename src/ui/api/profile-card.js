@@ -115,7 +115,7 @@
             list.length > 1 ? basic.select(t('ai.provider'), list.map((p) => ({ value: p.id, label: p.name })), choice.providerId, (v) => { choice.providerId = v; }) : null,
             basic.select(t('profile.ids.model'), models.map((d) => ({ value: d.id, label: d.name })), choice.datasetId, (v) => { choice.datasetId = v; }),
             desc);
-          const ok = await overlays.dialog.open({ title: t('profile.ids.title'), help: 'cad-bim#projektprofil', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('profile.ids.run'), variant: 'primary', value: true, primary: true, check: () => { const ok1 = !!String(desc.value || '').trim(); desc.error = ok1 ? '' : t('profile.ids.description.empty'); if (!ok1) desc.focus(); return ok1; } }] });
+          const ok = await overlays.dialog.open({ title: t('profile.ids.title'), help: 'kontrollera', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('profile.ids.run'), variant: 'primary', value: true, primary: true, check: () => { const ok1 = !!String(desc.value || '').trim(); desc.error = ok1 ? '' : t('profile.ids.description.empty'); if (!ok1) desc.focus(); return ok1; } }] });
           if (ok !== true) return null;
           const provider = list.find((p) => p.id === choice.providerId) || list[0];
           const model = models.find((d) => d.id === choice.datasetId) || models[0];

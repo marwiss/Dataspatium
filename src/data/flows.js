@@ -283,10 +283,10 @@
         },
         export: {
           icon: 'download',
-          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original'] }],
+          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original', 'xplangml'] }],
           async run(p) {
             const ds = await datasetOf(p.datasetId);
-            const own = p.format === 'original' ? exporter.originalFormat(ds) : null; if (p.format === 'original' && !own) throw new Error(t('export.err.nofiles'));
+            const own = p.format === 'original' ? exporter.originalFormat(ds) : p.format === 'xplangml' ? exporter.formatsFor(ds).find((/** @type {any} */ f) => f.id === 'plan-xplan') || null : null; if (p.format === 'original' && !own) throw new Error(t('export.err.nofiles')); if (p.format === 'xplangml' && !own) throw new Error(t('xplan.err.unchanged'));
             const out = await exporter.exportDataset(ds.id, own ? own.id : p.format || 'csv');
             return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }] };
           },

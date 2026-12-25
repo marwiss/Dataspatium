@@ -2,7 +2,6 @@
 
 For older houses there are often only some photos, an old drawing and what someone remembers. Here you let an AI make a first draft of a
 model from that, and you decide what is accepted. You need an AI provider, see [Ask the model with AI](fraga-modellen.md#2-add-a-provider).
-Every choice is explained in [A new building from a brief](cad-bim.md#a-new-building-from-a-brief).
 
 ## 1. Gather what you have
 
@@ -31,12 +30,12 @@ drawing with dimensions is worth the most. A photo shows materials, the number o
 - Press *Preview* and compare with the photos and the drawing. Remove steps that are wrong, or ask for a correction.
 - Press *Approve* when you are satisfied. Only then does the model change.
 
-Then build on by hand (see [Modelling with the mouse](cad-bim.md#modelling-with-the-mouse)) or with *Change* in the AI panel.
+Then build on by hand (see [Modelling](modellera.md)) or with *Change* in the AI panel.
 
 ## What the app cannot do
 
 - It does not measure in photos. Measures that are not in the material are the AI's assumptions or your answers.
 - A scanned drawing is read as a picture. Always check the length and width against the drawing's dimensions.
 - It does not see what is hidden: the frame, the insulation and the foundation behind the surface.
-- It makes no model from many photos (photogrammetry). If you have a [point cloud](cad-bim.md#point-clouds), the app can show it.
+- It makes no model from many photos (photogrammetry). If you have a [point cloud](format.md), the app can show it.
 - Two attempts with the same material can give different models. Keep the material and the answers if you are going to compare.

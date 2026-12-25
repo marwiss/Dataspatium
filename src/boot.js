@@ -269,7 +269,7 @@
     'src/ui/components/overlays.js',
     'src/ui/ask.js',
     'src/ui/consent-way.js',
-    'src/ui/approve.js',
+    'src/ui/whole.js', 'src/ui/approve.js',
     'src/ui/components/dropzone.js',
     'src/ui/components/table.js',
     'src/ui/components/code-editor.js',
@@ -531,6 +531,7 @@
       'src/data/change-time.js',
       'src/data/ifc-ops.js',
       'src/data/dxf-ops.js',
+      'src/data/xplan-ops.js',
       'src/data/models.js',
       'src/data/plan-edit.js',
       'src/data/geo-edit.js',
@@ -906,6 +907,15 @@
       'src/data/ifcx-archive.js',
       'src/io/importers/ifcx-graph.js',
       'src/data/ifcx-from-model.js',
+    ] },
+    // A German plan changed (P-2792): its XPlanGML read as text and changed in place, the standard's names, the app's own checks, and Bearbeta's form.
+    { name: 'xplan', needs: ['recipes', 'import'], scripts: [
+      'src/data/xplan-doc.js',
+      'src/data/xplan-names.js',
+      'src/data/xplan-edit.js',
+      'src/data/xplan-check.js',
+      'src/ui/bearbeta/xplan-form.js',
+      'src/io/exporters/xplan.js',
     ] },
     // Files that hold a scene (P-431): USD, COLLADA and 3MF, read with the first such file.
     { name: 'scenes', needs: ['import'], scripts: [
@@ -1840,7 +1850,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2242';
+  const BUILD = 'dataspatium-0.2.0-20261225-2245';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

@@ -86,7 +86,7 @@
       const host = auth.fileLoginHosts(connector).join(', ');
       const done = await overlays.dialog.open({
         title: t('ortho.se.login.title'),
-        help: 'kartor#ortofoton',
+        help: 'kartor#ortofoton-och-andra-bilder',
         body: (finish) => {
           panel = create(connector, { login: true, onChange: () => { if (auth.hasFileLogin(connector)) finish(true); } });
           return h('div', Object.assign({ class: 'dm-stack-sm', 'data-file-login-ask': '' }, opts.attrs || {}), h('p', { class: 'dm-help', text: opts.why || t('api.files.login.why', { host, product: opts.product || t('api.files.product') }) }), panel.el);

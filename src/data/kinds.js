@@ -305,7 +305,7 @@
         pl && pl.beteckning ? { label: t('plan.field.beteckning'), value: pl.beteckning } : null,
         pl && (pl.kommun || pl.kommunkod) ? { label: t('plan.field.kommun'), value: [pl.kommun, pl.kommunkod].filter(Boolean).join(' ') } : null,
         pl && pl.status ? { label: t('plan.field.status'), value: pl.status } : null,
-        pl && pl.datumLagakraft ? { label: t('plan.field.lagakraft'), value: pl.datumLagakraft } : null,
+        pl && pl.datumLagakraft ? { label: t(pl.land && pl.land !== 'SE' ? 'plan.field.force' : 'plan.field.lagakraft'), value: pl.datumLagakraft } : null,
         pl ? { label: t('plan.field.objects'), value: i18n.formatNumber(ds.rowCount || 0) } : null,
         // A delivered plan (data/plan-delivery): its files with their roles and how many warnings its reading gave.
         pl && pl.leverans && Array.isArray(pl.leverans.filer) ? { label: t('plan.delivery.files'), value: pl.leverans.filer.map((f) => `${f.namn} (${t('plan.files.role.' + f.roll)})`).join(', ') } : null,

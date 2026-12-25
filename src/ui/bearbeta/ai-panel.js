@@ -200,7 +200,7 @@
           s.error = core.step ? t(known ? 'ai.change.err.step' : 'ai.change.err.step.plain', Object.assign({ step: core.step, why }, known ? { tool: t('ai.tool.' + core.tool) } : {}))
             : t('ai.change.err.core', { why });
           // A run whose branch is wider than its new size: the whole system can have it (G491).
-          if (core.tool === 'resize_run' && /^the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
+          if (core.tool === 'resize_run' && /(^|: )the branch .+ is wider than /.test(core.message)) s.error += ' ' + t('ai.change.err.resize.branch');
         };
         /** The way on from a preview the internet was refused for (P-986): the question once more, then the preview. */
         const wayOn = () => (s.refusal && s.refusal.text === s.error && !s.previewing ? consentWay.button(s.refusal.err, () => previewNow()) : null);
@@ -845,7 +845,7 @@
           // A proposal on an older version is tried against it: the person knows that a later one has come (G726).
           const later = given ? null : await D.require('api/families/opencde').newerVersion(connector, await datasets.get(options.datasetId)).catch((err) => { D.log('ai-panel', 'the latest version not read', err); return null; });
           const newer = later && later.newer && later.version ? [t('ai.change.propose.newer', { latest: String(later.version.version_index), base: String(cde.versionIndex) })] : [];
-          const values = given && !errors ? given : await changeProposal.askWords({ title: given ? given.title : defaults.title, description: given ? given.description || '' : defaults.description, errors, hint: t(stepWriter.hasAi(s.changeset) ? 'ai.change.propose.hint.dialog' : 'ai.change.propose.hint.dialog.hand', { project }), lines: newer.concat([held, persons].filter(Boolean)), help: 'cad-bim#ändra-med-ai' });
+          const values = given && !errors ? given : await changeProposal.askWords({ title: given ? given.title : defaults.title, description: given ? given.description || '' : defaults.description, errors, hint: t(stepWriter.hasAi(s.changeset) ? 'ai.change.propose.hint.dialog' : 'ai.change.propose.hint.dialog.hand', { project }), lines: newer.concat([held, persons].filter(Boolean)), help: 'ai' });
           if (!values) return;
           if (whole) { await proposeFile(connector, values, defaults); return; }
           // What leaves the app goes through the review (CLAUDE.md): the steps, the new values and the words of the issue (P-2499).
@@ -1158,7 +1158,7 @@
             s.error && s.errorAt === 'changes' ? markNetwork(s.inWay || [], 'changes.network.inway') : null,
             wayOn(),
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-changes': '' }, stepRows((op, i) => h('li', { value: String(i + 1), class: writeTools.DELETES.includes(op.tool) ? 'dm-small dm-error' : 'dm-small' },
-              names.line(op, cs.ops), ' ', ...changeSteps.marks(op),
+              names.line(op, cs.ops), ' ', ...changeSteps.marks(op), changeSteps.whole(op),
               basic.button({ label: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), icon: 'x', 'icon-only': '', size: 'sm', variant: 'ghost', disabled: s.busy || s.previewing || s.approving || s.proposing, title: t('changes.step.drop', { step: i18n.formatNumber(i + 1) }), 'data-changes-step-drop': String(i + 1), onClick: () => { dropStep(i).catch((err) => failChange(err)); } }),
               ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
@@ -1168,20 +1168,20 @@
               marksGone(report),
               s.preview.receipt ? h('p', { class: 'dm-small', role: 'status', 'data-type-receipt': '', text: s.preview.receipt }) : null,
               h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
-              Array.isArray(report.findings) && report.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, findingWords.linesOf(report.findings).slice(0, 10).map((x) => finding(x.finding))) : null,
+              Array.isArray(report.findings) && report.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, findingWords.linesOf(report.findings).map((x) => finding(x.finding))) : null,
               before ? h('div', { class: 'dm-stack-xs', 'data-ai-findings-before': String(before.errors) }, h('p', { class: 'dm-help dm-xs', text: t('ai.change.findings.before', { n: Number(before.errors) }) }),
                 h('ul', { class: 'dm-list dm-xs dm-help dm-wrap-anywhere' }, findingWords.linesOf(before.findings).map((x) => h('li', { text: x.line }))),
                 // Said with the way to mend it, which stands in the menu of the same view (G448).
                 options.changesApart && (before.findings || []).some((f) => /IfcRoot\.UR1|IfcGloballyUniqueId/.test(String(f.message))) ? h('p', { class: 'dm-help dm-xs', 'data-ai-findings-guids': '', text: t('ai.change.findings.before.guids') }) : null) : null,
               ruleWarnings ? h('p', { class: 'dm-help dm-xs', 'data-ai-rule-warnings': String(ruleWarnings), text: t('ai.change.rules.warnings', { n: i18n.formatNumber(ruleWarnings) }) }) : null,
               ids ? h('p', { class: ids.error || (ids.failed || []).length ? 'dm-small' : 'dm-help dm-xs', 'data-ai-ids-result': ids.error ? 'error' : String((ids.failed || []).length),
-                text: ids.error ? t('ai.change.ids.error', { file: ids.file || '', error: ids.error }) : t('ai.change.ids.result', { file: ids.file || '', passed: i18n.formatNumber(Number(ids.passed) || 0), n: i18n.formatNumber(Number(ids.specifications) || 0), failed: (ids.failed || []).map((x) => x.name).slice(0, 5).join('; ') || '–' }) }) : null,
+                text: ids.error ? t('ai.change.ids.error', { file: ids.file || '', error: ids.error }) : t('ai.change.ids.result', { file: ids.file || '', passed: i18n.formatNumber(Number(ids.passed) || 0), n: i18n.formatNumber(Number(ids.specifications) || 0), failed: (ids.failed || []).map((x) => x.name).join('; ') || '–' }) }) : null,
               readLoss.lines(report.losses).length ? h('div', { class: 'dm-stack-xs', 'data-ai-losses': '' }, readLoss.lines(report.losses).map((line) => h('p', { class: 'dm-warn dm-small', text: line }))) : null,
               // The wheel's notes: what it could not do in the file's schema, and what the model still lacks (no CRS, GRF003).
-              notes.length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-notes': String(notes.length) }, notes.slice(0, 10).map((n) => h('li', { class: 'dm-help dm-xs' }, coreWords.noteOf(n), ' ', markNetwork(coreWords.networkOf(n), 'changes.network.mark')))) : null,
+              notes.length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-notes': String(notes.length) }, notes.map((n) => h('li', { class: 'dm-help dm-xs' }, coreWords.noteOf(n), ' ', markNetwork(coreWords.networkOf(n), 'changes.network.mark')))) : null,
               s.preview.server ? h('p', { class: s.preview.server.status === 'issues' || s.preview.server.status === 'failed' ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-precheck': s.preview.server.status,
                 text: t('ai.change.precheck.' + s.preview.server.status, { n: i18n.formatNumber((s.preview.server.counts || {}).findings || 0), errors: i18n.formatNumber((s.preview.server.counts || {}).errors || 0), error: s.preview.server.error || '' }) }) : null,
-              s.preview.server && s.preview.server.report && validation.idsLines(s.preview.server.report).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-precheck-ids': '' }, validation.idsLines(s.preview.server.report).slice(0, 10).map((text) => h('li', { class: 'dm-xs', text }))) : null,
+              s.preview.server && s.preview.server.report && validation.idsLines(s.preview.server.report).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-precheck-ids': '' }, validation.idsLines(s.preview.server.report).map((text) => h('li', { class: 'dm-xs', text }))) : null,
               s.preview.server && s.preview.server.before ? h('p', { class: 'dm-help dm-xs', 'data-ai-precheck-before': String(s.preview.server.before.n), text: t('ai.change.precheck.before', s.preview.server.before) }) : null,
               s.preview.server && s.preview.server.coded ? h('p', { class: 'dm-help dm-xs', 'data-ai-precheck-coded': String(s.preview.server.coded), text: t('ai.change.precheck.coded', { n: s.preview.server.coded }) }) : null,
               s.cde && proposal ? h('p', { class: 'dm-help dm-xs', 'data-ai-proposal': String(proposal.changes.length), text: proposalText(proposal) }) : null,

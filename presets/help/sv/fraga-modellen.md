@@ -1,7 +1,7 @@
 # Fråga modellen med AI
 
 Här ställer du frågor om en byggnadsmodell med vanliga ord och kontrollerar svaret i modellen. AI:n läser modellen men ändrar inget. Vad
-panelen kan i övrigt står i [Fråga AI om modellen](cad-bim.md#fråga-ai-om-modellen).
+panelen kan i övrigt står i [AI i appen](ai.md).
 
 ## Det här behöver du
 
@@ -18,7 +18,7 @@ Gå till *Inhämta*, välj *Exempelmodeller* och tryck på *Importera* vid AC20-
 1. Öppna *Fråga AI* överst i panelen till höger och tryck på *Leverantörer*. I ett smalt fönster är panelen stängd: öppna den med
    *Visa eller dölj egenskapspanelen* uppe till höger.
 2. Tryck på *Lägg till leverantör*. Välj tjänsten i *Börja från*, fyll i *API-nyckel* och tryck på *Pröva nyckeln*.
-3. Tryck på *Spara*. Var nyckeln hamnar står i [Nyckeln och modellen](cad-bim.md#nyckeln-och-modellen).
+3. Tryck på *Spara*. Var nyckeln hamnar står i [AI i appen](ai.md#nyckeln).
 
 ## 3. Fråga och kontrollera
 
@@ -46,4 +46,4 @@ räknar rätt, fel och nej. Den säger först hur många anrop det blir.
 - AI:n vet bara det som står i modellen. Saknas en uppgift ska den säga det, men den kan ändå gissa.
 - Stora svar kortas. Fråga hellre om en våning eller en klass i taget.
 - Alla modeller ser inte bilder. En sådan svarar bara ur modellens uppgifter.
-- En fråga prövar inte modellen mot lag eller krav. Det gör [kontrollerna](cad-bim.md#validera-modellen).
+- En fråga prövar inte modellen mot lag eller krav. Det gör [kontrollerna](kontrollera.md).

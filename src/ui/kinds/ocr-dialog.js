@@ -57,7 +57,7 @@
           .finally(() => engine.terminate());
       }
       const chosen = await ui.dialog.open({
-        title: options.title, help: 'dokument#läsa-text-i-bilder', actions: [{ label: t('common.cancel'), value: null }],
+        title: options.title, help: 'dokument#så-börjar-du-läsa', actions: [{ label: t('common.cancel'), value: null }],
         body: (finish) => {
           let action = null;
           if (options.pick) {

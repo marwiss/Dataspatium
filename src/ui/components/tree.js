@@ -1027,6 +1027,8 @@
         /** Focus the row at a place in the visible list. @param {number} i */
         focusIndex(i) { if (!rows.length) return false; return focusRow(rows[Math.max(0, Math.min(rows.length - 1, i))].node.id); },
         edit, finishEdit, reveal, follow, markRows, moveTo, dropZone,
+        /** The ids of the rows seen: what a fold or the filter hides is not among them. @returns {string[]} */
+        shownIds: () => rows.filter((r) => !r.placeholder).map((r) => String(r.node.id)),
         /** @param {string} id */
         isOpen: (id) => !!expansion && expansion.isOpen(id),
         /** @param {string} id @param {boolean} open */

@@ -273,7 +273,7 @@
      * @returns {Promise<any|null>} the saved connector, or null when cancelled
      */
     function open(ctx, options = {}) {
-      const help = groupOf(options) !== 'geodata' ? 'kallor' : readyOf(options) ? 'kallor#öppna-geodata' : 'kallor#egen-geodatakälla';
+      const help = groupOf(options) !== 'geodata' ? 'kallor' : readyOf(options) ? 'kallor' : 'kallor';
       return overlays.dialog.open({ title: titleOf(options), help, size: 'lg', body: (done) => build(ctx, options, done), actions: [{ label: t('common.cancel'), value: null }] })
         .then((result) => (result && typeof result === 'object' ? result : null));
     }

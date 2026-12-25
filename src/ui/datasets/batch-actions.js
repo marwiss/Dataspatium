@@ -612,7 +612,7 @@
       };
       sel.addEventListener('change', () => { count().catch((err) => D.log('recipe', err)); });
       count().catch((err) => D.log('recipe', err));
-      const ok = await ui.dialog.open({ title: t('datasets.batch.recipe'), help: 'bearbeta#recept', body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('datasets.batch.recipe.help') }), sel, line), actions: [{ label: t('common.cancel'), value: false },
+      const ok = await ui.dialog.open({ title: t('datasets.batch.recipe'), help: 'bearbeta#recept-och-versioner', body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('datasets.batch.recipe.help') }), sel, line), actions: [{ label: t('common.cancel'), value: false },
         { label: t('common.run'), variant: 'primary', value: true, primary: true, check: async () => { if (await count()) return true; ui.toast.show(t('datasets.batch.recipe.none'), { kind: 'warn' }); return false; } }] });
       if (ok !== true) return;
       const all = await recipes.steps(sel.value);

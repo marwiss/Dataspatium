@@ -242,7 +242,7 @@
             s.error = err.conflicts.includes('*') ? t('ai.change.approve.server.conflict.all')
               : mine.details && mine.kind === 'file' ? t('ai.change.approve.server.conflict.file', { k: i18n.formatNumber(mine.details.length) })
               : mine.details ? t('ai.change.approve.server.conflict.choose', { k: i18n.formatNumber(mine.details.length) })
-                : t('ai.change.approve.server.conflict', { k: i18n.formatNumber(err.conflicts.length), keys: err.conflicts.slice(0, 10).map((k) => nameOf(thingWords.rowOf(String(k)), mine)).join(', ') + (err.conflicts.length > 10 ? ' …' : '') });
+                : t('ai.change.approve.server.conflict', { k: i18n.formatNumber(err.conflicts.length), keys: err.conflicts.map((k) => nameOf(thingWords.rowOf(String(k)), mine)).join(', ') });
           } else if (s.proposed === mine && err && err.status === 409 && mine.approveUrl && mine.trial) {
             // The trial on the latest version was not clean: the server's findings replace the old verdict.
             // With the field proposal_id someone has proposed the change again: what is there now is read before anything is approved.
@@ -308,12 +308,12 @@
         if (mine.kind === 'file') {
           return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length), 'data-ai-conflicts-file': '' },
             h('strong', { class: 'dm-small', text: t('ai.change.conflict.title') }),
-            h('ul', { class: 'dm-list dm-xs' }, mine.details.slice(0, 100).map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), 'data-tip': d.key ? String(d.key) : null, text: conflictLine(d, mine) }))),
+            h('ul', { class: 'dm-list dm-xs' }, mine.details.map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), 'data-tip': d.key ? String(d.key) : null, text: conflictLine(d, mine) }))),
             h('p', { class: 'dm-help dm-xs', text: t('ai.change.conflict.file') }));
         }
         return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length) },
           h('strong', { class: 'dm-small', text: t('ai.change.conflict.title') }),
-          mine.details.slice(0, 100).map((d, i) => {
+          mine.details.map((d, i) => {
             const pick = /** @type {any} */ (h('dm-select', { label: t('ai.change.conflict.choice'), 'data-ai-conflict-pick': String(i) }));
             pick.options = [{ value: 'ours', label: t('ai.change.conflict.ours') }, { value: 'theirs', label: t('ai.change.conflict.theirs') }];
             pick.value = mine.picks[i] || 'ours';
@@ -335,7 +335,7 @@
           quickView(tr),
           tr && (tr.teams || []).length ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams': String(tr.teams.length), text: t(tr.teams.length === 1 ? 'ai.change.trial.team' : 'ai.change.trial.teams', { names: i18n.listOf(tr.teams.map((x) => x.name)) }) }) : null,
           tr && tr.teamsError ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams-error': '', text: t('ai.change.trial.teams.error', { error: tr.teamsError }) }) : null,
-          tr && (tr.list || []).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-trial-issues': '' }, tr.list.slice(0, 10).map(issueLine)) : null,
+          tr && (tr.list || []).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-trial-issues': '' }, tr.list.map(issueLine)) : null,
           tr && tr.state === 'clean' && p.approveUrl && !p.approved && p.mayApprove === false ? h('p', { class: 'dm-help dm-small', role: 'status', 'data-ai-approve-who': '', text: whoText(p.approvers || ((tr.teams || []).length === 1 && !tr.teamsError ? { role: 'team_responsible', team: tr.teams[0].name, username: '' } : null)) }) : null,
           tr && tr.state === 'clean' && p.approveUrl && !p.approved && p.mayApprove !== false ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('ai.change.approve.server'), icon: 'circle-check', size: 'sm', loading: s.approvingServer, disabled: busy(), title: t('ai.change.approve.server.hint'), 'data-ai-approve-server': '', onClick: () => approve() })) : null,
           p.changeSet && p.changeSet.made_by && D.has('ui/bearbeta/change-steps') ? D.require('ui/bearbeta/change-steps').makers(p.changeSet.made_by) : null,
@@ -343,7 +343,7 @@
           p.approved && host.datasetId && !p.adopted && p.unnamed ? h('p', { class: 'dm-help dm-xs', 'data-ai-adopt-unnamed': '', text: t('ai.change.adopted.unnamed') }) : null,
           p.approved && host.datasetId && !p.adopted ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('ai.change.adopt.server', { n: p.approved.number }), icon: 'download', size: 'sm', variant: 'primary', loading: s.approvingServer, disabled: busy(), title: t('ai.change.adopt.server.hint'), 'data-ai-adopt-server': String(p.approved.index), onClick: () => adopt() })) : null,
           p.details ? conflictsView(p)
-            : p.conflicts ? h('ul', { class: 'dm-list dm-xs', 'data-ai-approve-conflicts': String(p.conflicts.length) }, p.conflicts.slice(0, 10).map((k) => h('li', { class: 'dm-xs', 'data-tip': String(k), text: nameOf(thingWords.rowOf(String(k)), p) }))) : null,
+            : p.conflicts ? h('ul', { class: 'dm-list dm-xs', 'data-ai-approve-conflicts': String(p.conflicts.length) }, p.conflicts.map((k) => h('li', { class: 'dm-xs', 'data-tip': String(k), text: nameOf(thingWords.rowOf(String(k)), p) }))) : null,
           // A proposal from before the changes in view, or one already approved, can be put away; it stays on the server.
           p.past || p.approved ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('ai.change.proposed.close'), icon: 'x', size: 'sm', variant: 'ghost', disabled: busy() || s.approvingServer,
             title: t('ai.change.proposed.close.hint'), 'data-ai-proposed-close': '', onClick: () => { if (s.proposed === p) { s.proposed = null; host.render(); } } })) : null,
@@ -372,13 +372,13 @@
     /** A value of the change set's form in words, for the collisions. */
     function conflictValue(v) {
       if (v === null || v === undefined) return '–';
-      if (Array.isArray(v)) { const text = v.map(conflictValue).join(', '); return text.length > 60 ? text.slice(0, 57) + '…' : text; }
+      if (Array.isArray(v)) { const text = v.map(conflictValue).join(', '); return text; }
       if (typeof v === 'object') {
         if (v.value !== undefined) return String(v.value);
         if (v.enum !== undefined) return '.' + v.enum + '.';
         if (v.guid !== undefined) return String(v.guid) + (v.path ? '/' + v.path : '');
         if (v.step_id !== undefined) return '#' + v.step_id;
-        return JSON.stringify(v).slice(0, 60);
+        return JSON.stringify(v);
       }
       return String(v);
     }

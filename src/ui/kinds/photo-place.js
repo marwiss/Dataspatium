@@ -94,7 +94,7 @@
             h('li', { text: t('photo.phone.review.rooms', { n: i18n.formatNumber(sum.rooms) }) })),
           sum.names.length ? h('p', { class: 'dm-help', text: t('photo.phone.review.names', { names: sum.names.slice(0, 30).join(', ') + (sum.names.length > 30 ? ' …' : '') }) }) : null,
           h('p', { class: 'dm-help', text: t('photo.phone.review.back') }));
-        const ok = await ui.dialog.open({ title: t('photo.phone.review.title'), help: 'cad-bim#foto-i-modellen', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('field.review.go'), variant: 'primary', value: true, primary: true }] });
+        const ok = await ui.dialog.open({ title: t('photo.phone.review.title'), help: 'ai', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('field.review.go'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return null;
         let table = (await phoneTables(ds.id))[0] || null;
         if (!table) table = await collect.createEmpty(t('photo.phone.table', { name: ds.name }), 'anteckning', { source: { kind: 'field', format: 'photo', modelId: ds.id } });

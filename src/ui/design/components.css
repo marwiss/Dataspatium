@@ -257,6 +257,8 @@ dm-kv.dm-kv-lines dd { white-space: pre-line; }
 /* List items (object panel) */
 .dm-list { display: flex; flex-direction: column; gap: 2px; }
 .dm-wrap-anywhere { overflow-wrap: anywhere; min-width: 0; }
+/* What is to be approved never stands outside its box: a long line goes on below (ui/approve, ui/whole). */
+pre.dm-help-code.dm-wrap-anywhere { white-space: pre-wrap; overflow-x: hidden; }
 /* A long list in a panel (a document's history) scrolls inside itself. */
 /* A small button after the words of a row: it does not make the line taller. */
 /* As much under the line as the rows stand apart: a taller button than the line never lies over the next row's (P-2341). */
@@ -712,6 +714,9 @@ canvas[data-drawing] { cursor: crosshair; }
 .dm-control-table { width: 100%; }
 .dm-control-table :is(th, td) { padding: var(--dm-s-1) var(--dm-s-2); text-align: left; vertical-align: top; }
 .dm-control-table th { color: var(--dm-text-muted); font-weight: var(--dm-weight-medium); }
+/* A long word in a title or a requirement breaks, so that the table keeps to its card (its headings and marks set how narrow a column gets). */
+.dm-control-table td { overflow-wrap: anywhere; }
+.dm-control-table dm-badge { white-space: normal; overflow-wrap: normal; }
 /* What a long card has just said: at the lower edge of the view while the card's end is below it. */
 .dm-card-said { position: sticky; bottom: 0; z-index: 1; padding: var(--dm-s-2) 0; background: var(--dm-surface); }
 .dm-control-table tbody { border-top: 1px solid var(--dm-border); }
