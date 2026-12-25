@@ -680,6 +680,7 @@
           { id: 'linedev', group: 'road', title: 'linedev.title', run: true, make: lazy('ui/kinds/line-deviation-card', (m) => m.create(ctx, ds)), maybe: true },
           { id: 'cant', group: 'road', title: 'rail.cant.title', run: true, make: lazy('ui/kinds/cant-card', (m) => m.create(ctx, ds)), maybe: true },
           { id: 'classes', group: 'names', title: 'kontrollera.classes', run: true, make: () => classCard(ds) },
+          { id: 'suspects', group: 'names', title: 'suspects.title', run: true, make: lazy('ui/kinds/suspects-card', (m) => m.create(ctx, ds)) },
           { id: 'naming', group: 'names', title: 'naming.title', run: true, make: () => namingCard.create(ctx, ds) },
           { id: 'designations', group: 'names', title: 'designations.title', run: true, make: () => designationsCard.card(ctx, ds) },
           { id: 'bsdd', group: 'names', title: 'bsddcheck.title', make: lazy('ui/kinds/bsdd-card') },

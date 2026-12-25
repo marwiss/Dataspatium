@@ -87,7 +87,7 @@
       return { defects, approved };
     }
     /** Where the words of the checks are, by the first part of a finding's key. */
-    const WORDS = { health: 'modelhealth', import: 'importcheck', design: 'designcheck', rooms: 'roomcheck', network: 'netcheck', native: 'kontrollera.native' };
+    const WORDS = { health: 'modelhealth', import: 'importcheck', suspects: 'suspects', design: 'designcheck', rooms: 'roomcheck', network: 'netcheck', native: 'kontrollera.native' };
     /** The check and the elements a key names, for one who has the approval but not the run. @param {string} key @returns {{check: string, guids: string[]}} */
     function readKey(key) {
       const parts = key.split('/'); const source = parts[0];

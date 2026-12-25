@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The defects of a model in one list (P-406): model health, the checks after the program that wrote it, the design checks, the room checks and the installations' network, made anew, and the latest results kept of the
- * checks made elsewhere (data/ifc-validation): the schema, the server's validation, IDS, the clashes and text that looks like
- * instructions to an AI. Each defect has its severity, its count, the elements when the check kept them, and in words why it matters
+ * checks made elsewhere (data/ifc-validation): the schema, the server's validation, IDS, the clashes, what seems to have
+ * the wrong class and text that looks like instructions to an AI. Each defect has its severity, its count, the elements when the check kept them, and in words why it matters
  * how it is put right in the program that wrote the model, and what mends it here (analysis/defect-mends, ui/kinds/defects-card,
  * analysis/defect-issues). Behind each stand its single findings (analysis/findings); those approved with a reason (data/approvals)
  * leave the open ones and are listed apart, until what was measured changes (P-908).
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/defects', ['data/datasets', 'data/model', 'data/ifc-validation', 'analysis/model-health', 'analysis/design-checks', 'analysis/import-checks', 'analysis/room-checks', 'analysis/network-checks', 'analysis/health-mends', 'analysis/defect-mends', 'analysis/findings', 'data/approvals', 'data/clash-store', 'platform/digest', 'ui/i18n'], (datasets, model, validation, health, design, imported, rooms, network, healthMends, mends, findings, approvals, clashes, digest, i18n) => {
+  D.define('analysis/defects', ['data/datasets', 'data/model', 'data/ifc-validation', 'analysis/model-health', 'analysis/design-checks', 'analysis/import-checks', 'analysis/class-suspects', 'analysis/room-checks', 'analysis/network-checks', 'analysis/health-mends', 'analysis/defect-mends', 'analysis/findings', 'data/approvals', 'data/clash-store', 'platform/digest', 'ui/i18n'], (datasets, model, validation, health, design, imported, suspects, rooms, network, healthMends, mends, findings, approvals, clashes, digest, i18n) => {
     const { t } = i18n;
     /** The programs whose advice the texts give, as the file's header names them. */
     const PROGRAMS = ['Revit', 'Archicad', 'Tekla'];
@@ -102,7 +102,7 @@
       // A page served without https has no digest: then nothing is kept.
       if (!globalThis.crypto || !crypto.subtle) return '';
       const own = await model.original(datasetId); const results = await validation.results(datasetId);
-      return [own ? await digest.sha256Hex(own.bytes) : '', ...Object.values(results).map((r) => (r && r.at) || ''), String((validation.latestOf(results, 'native') || {}).at || '')].join('|');
+      return [own ? await digest.sha256Hex(own.bytes) : '', ...Object.values(results).map((r) => (r && r.at) || ''), ...['native', 'suspects'].map((k) => String((validation.latestOf(results, k) || {}).at || ''))].join('|');
     }
     /** What was gathered last with the approvals as they are now; null when it was of another model, file or check. @param {string} datasetId @returns {Promise<any|null>} */
     async function latest(datasetId) {
@@ -137,8 +137,11 @@
       if (/^IFC/i.test(String(facts.schema || '')) && !(facts.parties || []).some((p) => p && p.organization)) defects.push({ key: 'party/party', findings: [findings.ofFile('party/party', 1)], source: 'party', code: '', severity: 'info', count: 1, where: null, stale: false, at, mend: null,
         title: t('defects.party'), why: t('defects.party.why'), fix: t('defects.party.fix'), examples: [] });
       const native = await nativeOf(datasetId, results, mark.split('|')[0], meta);
+      // What seems to have the wrong class is the core's to say, in Python, so only an answer kept of this very file is listed.
+      const seems = await suspects.kept(datasetId, results, mark.split('|')[0]);
+      if (seems) defects.push(...ofChecks('suspects', 'suspects', Object.assign({}, seems.result, { at: seems.at }), suspects.detailOf, await rowsOf(datasetId, seems.result)));
       const application = String(facts.application || '');
-      return withMore(datasetId, { all: [], mark, other, unread, failed, never: ['schema', 'ids', 'clash', 'native'].filter((k) => (k === 'native' ? !native : !results[k])), application, program: programOf(application) }, defects.concat(native || [], ofResults(results, meta, results.clash ? await clashesOf(datasetId) : null, mark.split('|')[0])));
+      return withMore(datasetId, { all: [], mark, other, unread, failed, never: ['schema', 'ids', 'clash', 'native', 'suspects'].filter((k) => (k === 'native' ? !native : k === 'suspects' ? !seems : !results[k])), application, program: programOf(application) }, defects.concat(native || [], ofResults(results, meta, results.clash ? await clashesOf(datasetId) : null, mark.split('|')[0])));
     }
     /** What was gathered with more defects. A model someone else answers for is not mended here. */
     const withMore = (datasetId, gathered, more) => settled(datasetId, Object.assign({}, gathered, { all: gathered.all.concat(gathered.other ? more.map((d) => Object.assign({}, d, { mend: null })) : more) }));

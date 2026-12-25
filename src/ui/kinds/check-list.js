@@ -1,15 +1,15 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A card in Kontrollera with a list of checks of a model, on the button and without Python: Modellhälsa (UL-124, analysis/model-health)
- * and Designkontroller (P-404, analysis/design-checks), and Efter import (P-300, analysis/import-checks). The checks that fail come first by severity, each folded with its count, why
+ * A card in Kontrollera with a list of checks of a model, on the button: Modellhälsa (UL-124, analysis/model-health)
+ * and Designkontroller (P-404, analysis/design-checks), Efter import (P-300, analysis/import-checks), and, with Python, Misstänkt fel klass (P-2723). The checks that fail come first by severity, each folded with its count, why
  * it matters, how it is put right, the first examples and a button that marks its elements in Bearbeta's model view; then the checks
  * that only inform and the passed in one line.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/check-list', ['ui/base', 'ui/collapsible', 'data/selection', 'analysis/model-health', 'ui/kinds/check-memory', 'data/ifc-validation'], (base, _collapsible, selection, health, memory, validation) => {
+  D.define('ui/kinds/check-list', ['ui/base', 'ui/collapsible', 'data/selection', 'analysis/model-health', 'ui/kinds/check-memory', 'data/ifc-validation', 'ui/consent-way'], (base, _collapsible, selection, health, memory, validation, consentWay) => {
     const { h, t, i18n, replace } = base;
     const SHOWN = 5;
     const BADGE = { critical: 'error', major: 'warn', minor: 'accent', info: null };
@@ -80,7 +80,7 @@
           h('p', { class: 'dm-help', text: t(o.key + '.help') }),
           o.options ? o.options() : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(o.key + '.run'), icon: o.icon, size: 'sm', loading: s.busy, title: t(o.key + '.run.hint'), ...at('run'), onClick: run })),
-          s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null,
+          s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null, consentWay.button(s.error, run),
           r ? h('p', { class: 'dm-help dm-small', ...at('summary'), text: o.summary(r) }) : null,
           r ? h('div', { class: 'dm-row-wrap', ...at('counts', health.SEVERITIES.map((x) => r.counts[x]).join(',')) },
             health.SEVERITIES.filter((x) => r.counts[x]).map((x) => h('dm-badge', { kind: BADGE[x], text: t('checklist.checks', { severity: t('modelhealth.severity.' + x), n: r.counts[x] }) })),

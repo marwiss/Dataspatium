@@ -72,7 +72,7 @@
     const steps = [];
     const r = await (await defects()).gather(id, { onStep: (s) => steps.push(s) });
     assert.deepEqual(steps, ['health', 'import', 'design', 'rooms', 'network']);
-    assert.deepEqual([r.failed, r.unread, r.never, r.program], [[], [{ why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, { why: 'headroom', checks: ['D10'], n: 1 }], ['schema', 'ids', 'clash', 'native'], 'Revit']);
+    assert.deepEqual([r.failed, r.unread, r.never, r.program], [[], [{ why: 'swing', checks: ['D07'] }, { why: 'ground', checks: ['D08'] }, { why: 'headroom', checks: ['D10'], n: 1 }], ['schema', 'ids', 'clash', 'native', 'suspects'], 'Revit']);
     // The house's three doors lie in no opening (P-300).
     assert.deepEqual(r.defects.map((d) => d.key).sort(), ['design/D06', 'health/H02', 'health/H07', 'health/H15', 'import/I01', 'party/party', 'rooms/R04'], JSON.stringify(r.defects.map((d) => [d.key, d.count])));
     assert.deepEqual(r.counts, { critical: 0, major: 4, minor: 1, info: 2 });
@@ -191,7 +191,7 @@
       assert.ok(card.querySelector('[data-defect="health/H02"] [data-defect-place]') && card.querySelectorAll('[data-defect-place]').length === 1, 'Placera på kartan with the georeference');
       assert.ok(/Revit/.test(advice) && !/Archicad|Tekla/.test(advice), advice);
       assert.ok(card.textContent.includes(t('designcheck.D07') + ' (D07)'), 'a check not made is named, not only its number');
-      assert.equal(card.querySelector('[data-defects-never]').getAttribute('data-defects-never'), 'schema,ids,clash,native');
+      assert.equal(card.querySelector('[data-defects-never]').getAttribute('data-defects-never'), 'schema,ids,clash,native,suspects');
 
       // The BCF file: the grave ones chosen, the address in the floor's name masked.
       files.download = (blob, name) => { saved.push({ blob, name }); };
