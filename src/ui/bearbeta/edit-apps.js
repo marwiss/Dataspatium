@@ -25,8 +25,8 @@
      * model's) and the handbook's section for the question.
      */
     const KINDS = [
-      { id: 'model', module: ifcEdit, suffix: '', help: 'cad-bim#öppna-i-freecad-och-bonsai' },
-      { id: 'geo', module: geoEdit, suffix: '.geo', help: 'planer#öppna-i-qgis' },
+      { id: 'model', module: ifcEdit, suffix: '', help: 'cad-bim' },
+      { id: 'geo', module: geoEdit, suffix: '.geo', help: 'planer' },
     ];
     /** @type {Map<string, any>} the edits followed, by dataset id */
     const sessions = new Map();

@@ -110,7 +110,7 @@
         const locked = states.includes('locked');
         const chosen = await overlays.dialog.open({
           title: t('ai.providers.title'),
-          help: 'cad-bim#nyckeln-och-modellen',
+          help: 'ai#nyckeln',
           body: (finish) => { done = finish; return h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('ai.providers.hint') }), rows.length ? rows : h('p', { class: 'dm-help', text: t('ai.providers.empty') }),
             locked ? basic.button({ label: t('api.key.unlock'), icon: 'lock', size: 'sm', title: t('ai.key.unlock.hint'), 'data-ai-unlock': '', onClick: () => finish({ unlock: true }) }) : null); },
           actions: [{ label: t('common.close'), value: null }, { label: t('ai.providers.add'), variant: 'primary', value: 'add', primary: true }],
@@ -205,7 +205,7 @@
             h('div', { class: 'dm-row-wrap dm-ai-model-row' }, model, fetchModels), own, images,
             h('div', { class: 'dm-row-end' }, key, keyBadge(state)), keepSel, keyRow, status, h('details', { class: 'dm-more', open: !!values.maxTools }, h('summary', { text: t('common.more') }), most), error ? h('p', { class: 'dm-error', 'data-ai-form-error': '', text: error }) : null);
         };
-        const ok = await overlays.dialog.open({ title: existing ? t('ai.providers.edit') : t('ai.providers.add'), help: 'cad-bim#nyckeln-och-modellen', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] });
+        const ok = await overlays.dialog.open({ title: existing ? t('ai.providers.edit') : t('ai.providers.add'), help: 'ai#nyckeln', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] });
         Object.assign(values, { kind: kind.value, name: name.value, baseUrl: baseUrl.value, model: chosenModel(), maxTools: Number(most.value) > 0 ? Math.floor(Number(most.value)) || undefined : undefined });
         if (ok === 'again') { error = ''; continue; }
         if (ok !== true) return null;

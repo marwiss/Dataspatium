@@ -115,7 +115,7 @@
       url.addEventListener('keydown', (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') { e.preventDefault(); state.busy = read(); } });
       const ok = await overlays.dialog.open({
         title: t('map.tiles.title'),
-        help: 'kartor#kartvyer-i-visualisera',
+        help: 'kartor',
         body: h('div', { class: 'dm-stack', 'data-tiles-dialog': '' }, h('p', { class: 'dm-help', text: t('map.tiles.dialog.hint') }), h('div', { class: 'dm-row-end' }, url, readBtn), sources, sets, note, attribution),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('common.ok'), variant: 'primary', value: true, primary: true }],
       });

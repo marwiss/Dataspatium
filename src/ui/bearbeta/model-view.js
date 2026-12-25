@@ -6390,7 +6390,7 @@
           const [file] = await files.pick({ accept: '.xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt' });
           if (file) { pickEl.value = ''; load(file, file.name); }
         } });
-        return ui.dialog.open({ title: t('model.sheet.import.title'), help: 'cad-bim#kalkylark', body: (finish) => {
+        return ui.dialog.open({ title: t('model.sheet.import.title'), help: 'cad-bim', body: (finish) => {
           done = finish;
           return h('div', { class: 'dm-stack', 'data-model-sheet-dialog': '' },
             h('p', { class: 'dm-help dm-small', text: t('model.sheet.import.help') }),

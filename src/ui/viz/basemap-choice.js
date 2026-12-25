@@ -50,7 +50,7 @@
       let panel = null;
       const done = await overlays.dialog.open({
         title: words.title || t('map.basemap.key', { name: t('map.basemap.' + preset.id) }),
-        help: 'kartor#ortofoton',
+        help: 'kartor#ortofoton-och-andra-bilder',
         body: (finish) => {
           panel = authPanel.create(connector, { onChange: () => { if (orthophotos.ready(preset)) finish(true); } });
           return h('div', { class: 'dm-stack-sm', 'data-basemap-key': preset.id }, panel.el,

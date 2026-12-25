@@ -50,7 +50,7 @@
       const which = [rev.code || 'r' + rev.number, rev.status].filter(Boolean).join(' ');
       const facts = t('cde.decision.facts', { outcome: t('cde.decision.outcome.' + body.outcome), case: body.case_number, date: body.decided_on, authority: body.authority });
       const ok = await overlays.dialog.open({
-        title: t('cde.decision.title', { name: String((box.data && box.data.title) || ds.name), revision: which }), help: 'anvandarguide#servern-i-hantera',
+        title: t('cde.decision.title', { name: String((box.data && box.data.title) || ds.name), revision: which }), help: 'server',
         body: h('div', { class: 'dm-stack-sm', 'data-permit-decision': String(rev.revision_id) }, h('p', { text: facts }), body.note ? h('p', { text: body.note }) : null,
           h('p', { class: 'dm-help', text: t('permitreview.server.version', { n: version, server: connector.name }) }), h('p', { class: 'dm-help', text: t('cde.decision.hint') })),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.decision.go'), variant: 'primary', value: true, primary: true }],

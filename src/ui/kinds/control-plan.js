@@ -168,7 +168,7 @@
     }
     /** A dialog with the fields; resolves with true when the person goes on. */
     function ask(ctx, title, help, nodes, create, check) {
-      return ctx.ui.dialog.open({ title, size: 'md', help: 'cad-bim#kontrollplan', body: h('div', { class: 'dm-stack', 'data-control-dialog': '' }, help ? h('p', { class: 'dm-help', text: help }) : null, ...nodes),
+      return ctx.ui.dialog.open({ title, size: 'md', help: 'arenden', body: h('div', { class: 'dm-stack', 'data-control-dialog': '' }, help ? h('p', { class: 'dm-help', text: help }) : null, ...nodes),
         actions: [{ label: t('common.cancel'), value: false }, { label: create || t('controlplan.new.create'), variant: 'primary', value: true, primary: true, check }] });
     }
 

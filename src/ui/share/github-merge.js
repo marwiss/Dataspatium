@@ -49,7 +49,7 @@
         same.length ? h('details', { class: 'dm-more', 'data-collab-same': String(same.length) }, h('summary', { text: t('collab.same', { n: number(same.length) }) }), h('ul', { class: 'dm-help' }, same.map((p) => h('li', { text: p.local })))) : null,
         added.length ? h('div', { class: 'dm-stack-sm' }, h('h4', { text: t('collab.new.title') }), h('ul', { class: 'dm-help' }, added.map((d) => h('li', { text: d.name })))) : null,
         sections.length ? h('p', { class: 'dm-help', text: t('collab.help') }) : null);
-      const ok = await ui.dialog.open({ title, body, size: 'lg', help: 'dela#samarbeta-via-github', actions: [{ label: t('common.cancel'), value: false }, { label: t('collab.take'), variant: 'primary', value: true, primary: true }] });
+      const ok = await ui.dialog.open({ title, body, size: 'lg', help: 'dela#github', actions: [{ label: t('common.cancel'), value: false }, { label: t('collab.take'), variant: 'primary', value: true, primary: true }] });
       return ok === true ? { planned, choices } : null;
     }
     /** What happened, for the log and a line on the screen. @param {any} ctx @param {{comments: number, replaced: any[], copies: any[], kept: any[]}} result */
