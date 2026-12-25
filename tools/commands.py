@@ -11,6 +11,8 @@ Usage, from the repository's root:
     python -I tools/commands.py --check    exit 1 when one of them is not what the register gives
 """
 import json
+import keyword
+import re
 import sys
 from pathlib import Path
 
@@ -44,6 +46,53 @@ SV = {
     "an analysis from list_analyses, such as analysis.trend": "en analys ur list_analyses, som analysis.trend",
     "the analysis's arguments as JSON (describe_operation), or null for its own defaults": "analysens argument som JSON (describe_operation), eller null för dess egna förval",
     "how many rows to answer, at most 200 (default 50)": "hur många rader svaret har, högst 200 (förval 50)",
+    "an IFC model: dataset id or exact name, from list_datasets": "en IFC-modell: datamängdens id eller exakta namn, ur list_datasets",
+    "only this kind, or null for all": "bara detta slag, eller null för alla",
+    "words that the name or description must have": "ord som ska finnas i namnet eller beskrivningen",
+    "one source's id or exact name, to get its endpoints": "en källas id eller exakta namn, för att få dess hämtningar",
+    "the source's id or exact name, from list_sources": "källans id eller exakta namn, ur list_sources",
+    "the endpoint's id or exact name, or the database's table; null when there is only one": "hämtningens id eller exakta namn, eller databasens tabell; null när det bara finns en",
+    "the endpoint's parameters as a JSON object, e.g. {\"q\": \"detaljplan\"}": "hämtningens fält som ett JSON-objekt, till exempel {\"q\": \"detaljplan\"}",
+    "the new dataset's name, or null for the source's own": "den nya datamängdens namn, eller null för källans eget",
+    "the most pages to fetch, or null for the source's own limit": "hur många sidor som hämtas som mest, eller null för källans egen gräns",
+    "what to make": "vad som ska skapas",
+    "the new dataset's name, or null for the kind's own": "den nya datamängdens namn, eller null för slagets eget",
+    "the kind's fields as a JSON object, or null for the defaults": "slagets fält som ett JSON-objekt, eller null för standardvärdena",
+    "the new name, or null to keep it": "det nya namnet, eller null för att behålla det",
+    "the folder, with / between folders, or null to keep it": "mappen, med / mellan mappar, eller null för att behålla den",
+    "all its tags, or null to keep them": "alla taggar, eller null för att behålla dem",
+    "the new description, or null to keep it": "den nya beskrivningen, eller null för att behålla den",
+    "the copy's name, or null for a name after the original's": "kopians namn, eller null för ett namn efter originalets",
+    "dataset ids or exact names, or null for all": "datamängdernas id eller exakta namn, eller null för alla",
+    "the package's name": "paketets namn",
+    "a message to the one who opens it": "ett meddelande till den som öppnar det",
+    "a library from this command, to get its types": "ett bibliotek ur det här kommandot, för att få dess typer",
+    "a rule's id, such as ramp-slope": "en regels id, som ramp-slope",
+    "the regulation, such as BFS 2024:12": "författningen, som BFS 2024:12",
+    "chapter and section, such as 2-4": "kapitel och paragraf, som 2-4",
+    "the words to search for": "orden att söka efter",
+    "the most classes (10)": "hur många klasser som mest (10)",
+    "the named view (iso)": "vyn med namn (iso)",
+    "degrees clockwise from the model's north, the side the camera looks from": "grader medurs från modellens norr, sidan kameran tittar från",
+    "degrees above the horizon (30)": "grader över horisonten (30)",
+    "only this storey": "bara den här våningen",
+    "only this IFC class, such as IfcWall": "bara den här IFC-klassen, som IfcWall",
+    "STEP ids or GlobalIds to mark, at most 500": "STEP-id eller GlobalId att markera, högst 500",
+    "draw only the elements in ids": "rita bara objekten i ids",
+    "how the depth is drawn (perspective)": "hur djupet ritas (perspective)",
+    "a storey's plan or a vertical section": "en vånings plan eller en lodrät sektion",
+    "the storey; a plan needs it": "våningen; en plan behöver den",
+    "metres above the floor where the plan is cut (1.2)": "meter över golvet där planen skärs (1,2)",
+    "the axis the section runs along (x)": "axeln som sektionen går längs (x)",
+    "where the section lies on the other axis, in metres (the middle)": "var sektionen ligger på den andra axeln, i meter (mitten)",
+    "where the section's line begins, [x, y] in metres": "var sektionens linje börjar, [x, y] i meter",
+    "where the section's line ends, [x, y] in metres": "var sektionens linje slutar, [x, y] i meter",
+    "the query's name, or null to list them": "frågans namn, eller null för att lista dem",
+    "an IFC class, such as IfcWall": "en IFC-klass, som IfcWall",
+    "the property set's name": "egenskapsuppsättningens namn",
+    "the property's name": "egenskapens namn",
+    "an object's GlobalId": "ett objekts GlobalId",
+    "a version index": "ett versionsindex",
     "Python code": "Pythonkod",
     "R code": "R-kod",
     "a read tool, such as get_model_overview or query_elements": "ett läsverktyg, som get_model_overview eller query_elements",
@@ -61,6 +110,7 @@ SV = {
     "dataset it is done on": "datamängden det görs på",
     "dataset whose recipe is used": "datamängden vars recept används",
     "file format": "filformat",
+    "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)": "filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument)",
     "flow id or name": "flödets id eller namn",
     "its arguments as a JSON object, or null": "dess argument som ett JSON-objekt, eller null",
     "list id or name": "listans id eller namn",
@@ -103,12 +153,14 @@ SV = {
 WORDS = {
     "sv": {
         "title": "Kommandon", "groups": {"datasets": "Datamängder", "operations": "Åtgärder och operationer", "checks": "Kontroller och analyser", "model": "Byggnadsmodeller", "charts": "Diagram, kartor och dashboards", "documents": "Dokument", "files": "Filer", "flows": "Flöden", "code": "Kod", "server": "OpenCDE-servern"},
-        "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP). Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
+        "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP), och i appens Python och R. Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
         "rules": ["Ett kommando som ändrar något godkänns i appen innan det körs, utom i ett flöde som du själv startar.",
                   "Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.",
                   "Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.",
                   "En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md).",
-                  "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`."],
+                  "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`.",
+                  "I appens Python och R kör `dm_run` ett kommando, `dm_commands` listar dem och `dm_help` visar argumenten. I Python skrivs `await` framför. Det gäller kod som du själv kör: konsolen, en anteckningsbok eller ett sparat skript, aldrig ett steg i ett recept eller ett diagrams kod. Efter ett nej frågar körningen inte igen.",
+                  "I R körs ett uttryck om från början när det bett om ett kommando, med svaret på plats. Variabler, filer och slumptal återställs först. Skriv därför helst `svar <- dm_run(…)` på en egen rad, i synnerhet i en lång slinga. En lista med ett enda värde skrivs `list(…)`."],
         "for": "För slagen", "needs": "Behöver", "need": {"net": "nätet", "file": "en fil", "python": "appens Python"}, "addresses": "Varje kontroll och analys",
         "addresses.intro": "Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.",
         "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
@@ -116,12 +168,14 @@ WORDS = {
         "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
     "en": {
         "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "checks": "Checks and analyses", "model": "Building models", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
-        "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
+        "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP), and in the app's Python and R. The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
         "rules": ["A command that changes something is approved in the app before it runs, except in a flow you start yourself.",
                   "Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.",
                   "Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.",
                   "An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).",
-                  "An old name works but is not listed. The answer gives the new one in `renamed_to`."],
+                  "An old name works but is not listed. The answer gives the new one in `renamed_to`.",
+                  "In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.",
+                  "In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`."],
         "for": "For the kinds", "needs": "Needs", "need": {"net": "the network", "file": "a file", "python": "the app's Python"}, "addresses": "Every check and analysis",
         "addresses.intro": "Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.",
         "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
@@ -151,8 +205,39 @@ def argument(name, schema, w, lang, own=None):
             raise SystemExit(f"tools/commands.py: no Swedish text (SV) for the argument {name}: {text}")
         text = SV[text]
     facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
-    values = ": " + ", ".join(f"`{v}`" for v in schema["enum"]) if schema.get("enum") else ""
+    values = ": " + ", ".join(f"`{v}`" for v in schema["enum"] if v is not None) if schema.get("enum") else ""
     return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+
+
+def in_python(value):
+    """A JSON value as Python writes it."""
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{json.dumps(k, ensure_ascii=False)}: {in_python(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(in_python(v) for v in value) + "]"
+    return repr(value) if value is None or isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
+
+
+def r_name(name):
+    return name if re.fullmatch(r"[A-Za-z.][\w.]*", name) and name not in ("if", "else", "repeat", "while", "function", "for", "next", "break", "in") else f"`{name}`"
+
+
+def in_r(value):
+    """A JSON value as R writes it: a list of plain values of one kind with c(), any other with list()."""
+    if isinstance(value, dict):
+        return "list(" + ", ".join(f"{r_name(k)} = {in_r(v)}" for k, v in value.items()) + ")"
+    if isinstance(value, list):
+        plain = len(value) > 1 and len({type(v) for v in value}) == 1 and isinstance(value[0], (str, int, float))
+        return ("c(" if plain else "list(") + ", ".join(in_r(v) for v in value) + ")"
+    return {None: "NULL", True: "TRUE", False: "FALSE"}[value] if value is None or isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
+
+
+def in_code(name, example, language):
+    """The example as a call of dm_run in Python or R."""
+    if language == "python":
+        given = [f"{k}_={in_python(v)}" if keyword.iskeyword(k) else f"{k}={in_python(v)}" for k, v in example.items()]
+        return "await dm_run(" + ", ".join([f'"{name}"'] + given) + ")"
+    return "dm_run(" + ", ".join([f'"{name}"'] + [f"{r_name(k)} = {in_r(v)}" for k, v in example.items()]) + ")"
 
 
 def listed(entries, w, lang):
@@ -187,6 +272,8 @@ def page(register, lang):
                 out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]
             given = f" --args '{json.dumps(c['example'], ensure_ascii=False)}'" if c["example"] else ""
             out += [f"{w['example']}:", "", "```sh", f"python tools/dataspatium.py run {c['name']}{given}", "```", ""]
+            for language in ("python", "r"):
+                out += [f"```{language}", in_code(c["name"], c["example"], language), "```", ""]
     out += [f"## {w['addresses']}", "", w["addresses.intro"], ""] + listed(read_register(CHECKS)["entries"], w, lang)
     left = {c["group"] for c in register["commands"]} - set(w["groups"])
     if left:

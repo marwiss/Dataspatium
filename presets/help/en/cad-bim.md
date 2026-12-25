@@ -575,7 +575,7 @@ or send it to a CDE. A model from Dataregium can instead send the changes as a c
 `dm_ifc_geometry` give tables, `dm_ifc_set(model, df)` writes a table into the model and `dm_ifc_write(model, "name")` sends the
 model to the app as a new dataset; see [Python in Dataspatium](python.md). The tools in Analyse and Python never change the
 dataset; only the actions in Process make a new version. `dm_changeset("name")` instead builds steps with the same operations
-as the AI, and `preview()` puts them in the model's change set in Process, where you preview and approve them; see
+as the AI, and `preview()` puts them in the model's change set in Draw, where you preview and approve them; see
 [Python in Dataspatium](python.md#change-sets-with-the-modelling-operations). Every operation with its arguments and limits is in
 [The modelling operations](modelloperationer.md).
 
@@ -695,7 +695,7 @@ stairs, ramps and railings are load-bearing; ceilings, suspended ceilings and in
 Under **To settle** you choose the category for a whole group of elements with the same class, type and rule. The choice is kept per
 element (GlobalId) in the browser until you let the rules decide again.
 
-**Write into the model** puts the decisions that have a place in IFC as steps in *Changes* in Process, where you preview and approve
+**Write into the model** puts the decisions that have a place in IFC as steps in *Changes* in Draw, where you preview and approve
 them: the IsExternal derived from the topology or the wall, and what your choice of category says about IsExternal and LoadBearing in
 the element's own Pset_*Common. A value is written only where the file lacks it, and a choice only when the rules, given the value,
 decide the same category for sure: an interior wall you make load-bearing gets LoadBearing true and IsExternal false, a door in the
@@ -945,7 +945,7 @@ are there for programs that do not read the newest) and the names of the project
 the model with IfcOpenShell in the app's Python, in metres and with the model's contexts, and the model passes the schema check. The
 first time, Python and IfcOpenShell are fetched after consent.
 
-The model becomes an ordinary model dataset. Open it in Process and build in it with *Change with AI*, for example "two storeys and
+The model becomes an ordinary model dataset. Open it in Draw and build in it with *Change with AI*, for example "two storeys and
 a 6×4 m grid with external walls along the grid". It can be exported as IFC and published to a Dataregium like other models.
 
 ### Designations, numbers and place
@@ -999,7 +999,7 @@ organisation does not count as personal data.
 ## A new building from a brief
 
 Write a brief in the form *New building model* ("a two-storey house 12 × 8 m with a gable roof, brick façade, entrance to the south …")
-and choose *Build from the brief with AI* once the model is made: it opens in Process with the AI panel in the mode **Build from
+and choose *Build from the brief with AI* once the model is made: it opens in Draw with the AI panel in the mode **Build from
 brief**. There you can attach photos and scanned drawings (JPEG, PNG or PDF; a plan drawing gives the real dimensions, a photo the
 look, the materials and how the parts relate) or add the pictures of an image collection, for example those taken with Dataspatium
 Mobile. The AI reads the empty model, says its plan, asks in the panel when the brief leaves something essential open (footprint,
@@ -1918,7 +1918,7 @@ from other programs, and proposes the steps that write it IFC's way:
   which system it belongs to and gets no step;
 - a material as text becomes an IfcMaterial on the element (`assign`);
 - the property designation in `IfcSite.LandTitleNumber`, which IFC 4.3 deprecates, becomes `Pset_LandRegistration.LandID`;
-- georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Process.
+- georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Draw.
 
 What stands in IFC's place already is left alone. *Put 3 steps in the change set* opens the model in Draw with the steps in the
 change set, where you preview and approve them; the properties of the model's own stay until you remove them.
@@ -1946,7 +1946,7 @@ A reference designation after IEC 81346 says which function, product or location
 (the function A1, the product UAA001) or `+B1=A1-QQA1` (the location first). IFC has no place of its own for it, and Praxi puts it in
 the element's or type's Tag. The class goes with the classification as usual.
 
-**Giving designations.** Change with AI in Process and `dm_changeset` in Analyse have the operation `set_reference_designation`,
+**Giving designations.** Change with AI in Draw and `dm_changeset` in Analyse have the operation `set_reference_designation`,
 which writes a designation per element or type in its Tag. Spaces are taken out, an empty designation clears it, and a designation of
 another form is refused. The form is checked (aspects that begin with =, -, +, % or #, followed by letters, digits and points, and a
 terminal after :), not the classes, which follow the project's table (such as CoClass or IEC 81346-2). Spaces, zones, systems and

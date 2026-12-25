@@ -88,7 +88,7 @@
           } else if (CODE_BRIDGES[c.type]) {
             const code = String(c.source || '').trim();
             if (!code) throw new Error(D.t('nb.err.empty'));
-            const res = await (await CODE_BRIDGES[c.type]()).run(code);
+            const res = await (await CODE_BRIDGES[c.type]()).run(code, { commands: true });
             let text = '';
             const flush = () => { if (text) { outputs.push({ kind: 'text', text: text.replace(/\n$/, '') }); text = ''; } };
             for (const e of res.entries) {

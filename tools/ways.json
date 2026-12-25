@@ -88,39 +88,6 @@
       ]
     },
     {
-      "task": "P-2784",
-      "reason": "byggs i P-2784: skötsel, källor, server, flöden och bilder ur modellen",
-      "most": 26,
-      "functions": [
-        "source:database",
-        "source:bridge",
-        "source:neo4j",
-        "source:catalog",
-        "source:apifile",
-        "source:geodata",
-        "source:owngeodata",
-        "source:geoportal",
-        "source:boundaries",
-        "source:examples",
-        "source:samplemodels",
-        "new:newmodel",
-        "new:newsite",
-        "new:newplan",
-        "new:newdetailplan",
-        "new:newlayer",
-        "new:newtable",
-        "share:paket",
-        "share:github",
-        "share:cde",
-        "ai:model-tools.list_type_libraries",
-        "ai:model-tools.read_section",
-        "ai:model-tools.search_bsdd",
-        "ai:model-tools.server_query",
-        "ai:view-tools.plan_or_section",
-        "ai:view-tools.render_view"
-      ]
-    },
-    {
       "task": "P-2785",
       "reason": "byggs i P-2785: operationer för planer, kartlager och ritningar",
       "most": 42,
@@ -290,12 +257,41 @@
       "functions": [
         "ai:check-tools.record_finding"
       ]
+    },
+    {
+      "reason": "An address with its key is the person's own to add, never an argument; what has been added is fetched with fetch_source.",
+      "functions": [
+        "source:database",
+        "source:owngeodata",
+        "source:apifile"
+      ]
+    },
+    {
+      "reason": "A Cypher query runs in the person's own database and can change it, so it is written and run in the interface.",
+      "functions": [
+        "source:neo4j"
+      ]
+    },
+    {
+      "reason": "The area is drawn on the map by hand; what it makes is reached as model.<operation>.",
+      "functions": [
+        "new:newsite"
+      ]
+    },
+    {
+      "reason": "Pushes the whole workspace to a repository that others may read, which is publishing (B-404), with the person's own key.",
+      "functions": [
+        "share:github"
+      ]
+    },
+    {
+      "reason": "The server's own page asks the person where the file goes, and a lock or another's version is the person's to settle; an AI never sends a version (B-404).",
+      "functions": [
+        "share:cde"
+      ]
     }
   ],
-  "without_dm_run": [
-    "Python",
-    "R"
-  ],
+  "without_dm_run": [],
   "server": {
     "commit": "dbc33d14",
     "core": "v1.143.0",

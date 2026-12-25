@@ -993,7 +993,7 @@
       "covers": ["analysis-model:schedule"],
       "summary": {"sv": "Gör en förteckning, som dörrar, fönster eller rum (Förteckning).", "en": "Makes a schedule, such as doors, windows or rooms (Schedule)."},
       "description": "The definition used is among the facts, to change and give back.",
-      "parameters": {"type": "object", "properties": {"template": {"type": ["string", "null"], "enum": ["doors", "windows", "rooms", "walls", "materials", "finishes", "finishbuy", "members", "cutting", "bars", "pipes", "ducts", "installations", "installorder", "pipecut", "ductcut", "strata", "alongline", "roadequipment", "provisions", "waste"], "description": "one of the app's schedules (doors)"}, "definition": {"type": ["string", "null"], "description": "a definition of your own as JSON, in place of a template"}}, "required": ["template", "definition"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"template": {"type": ["string", "null"], "enum": ["doors", "windows", "rooms", "walls", "materials", "finishes", "finishbuy", "members", "cutting", "bars", "pipes", "ducts", "installations", "installorder", "pipecut", "ductcut", "strata", "alongline", "roadequipment", "provisions"], "description": "one of the app's schedules (doors)"}, "definition": {"type": ["string", "null"], "description": "a definition of your own as JSON, in place of a template"}}, "required": ["template", "definition"], "additionalProperties": false},
       "arguments_sv": {"template": "en av appens förteckningar (doors)", "definition": "en egen definition som JSON, i stället för en mall"},
       "example": {"template": "rooms"}
     },

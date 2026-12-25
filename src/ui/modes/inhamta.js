@@ -11,14 +11,16 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats', 'ui/import/sample-models', 'ui/pane-sections', 'ui/datasets/new-dataset'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats, sampleModels, paneSections, newDataset) => {
+  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats', 'ui/import/sample-models', 'ui/pane-sections', 'ui/datasets/new-dataset', 'ui/consent-way'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats, sampleModels, paneSections, newDataset, consentWay) => {
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
     const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'xplanarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'cloud', 'ids', 'bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage', 'datapackage', 'r', 'documents', 'images'];
     /** An IFCX file is read as a graph of its layers where the tier has that (P-799), and as a building model when the person says so. */
     const asGraph = (file) => !!file && /\.ifcx$/i.test(file.name || '') && tier.shows('import:ifcx');
-    const formatsOf = (file) => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS);
+    /** A country's own format is listed under its package only (data/country SCOPES); what is in a file is recognised under every one. */
+    const listed = (/** @type {string} */ id) => D.require('data/country').shows('format:' + id);
+    const formatsOf = (file, /** @type {string} */ now = '') => (asGraph(file) ? FORMATS.concat('ifcx') : FORMATS).filter((f) => f === now || listed(f));
     /** Formats read whole into columns of their own (issues, a control plan, a permit package): there is nothing to choose but the name. */
     const WHOLE = ['bcf', 'epd', 'icdd', 'kontrollplan', 'permitpackage'];
     /** Formats without a header-row switch (structure carries the names). */
@@ -129,7 +131,13 @@
       /** What went wrong with the file chosen: the tier's notice for a file the tier does not read, else the error. */
       /** A file changed on disk since it was chosen can no longer be read: said in the UI's language, not in the browser's. @param {any} err */
       const errorText = (err) => (err && err.name === 'NotReadableError' ? t('import.err.changed') : (err && err.message) || String(err));
-      const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null);
+      /** What went wrong, with the way on when it was a refused internet access: the same thing is done once more (`wiz.again`). */
+      const said = () => {
+        if (!wiz.error) return null;
+        const line = h('p', { class: 'dm-error dm-small', text: wiz.error }); const way = wiz.again && wiz.again.error === wiz.error ? consentWay.button(wiz.error, wiz.again.run) : null;
+        return way ? h('div', { class: 'dm-stack-sm' }, line, way) : line;
+      };
+      const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : said());
       function restart() { freeThumbs(); Object.assign(wiz, reset()); render(); }
       /** Back from the options to the choice of a file: the file and what was chosen for it are kept until another is given. */
       function back() { wiz.stale = !!previewTimer || !!wiz.error; clearTimeout(previewTimer); previewTimer = 0; wiz.step = 'file'; wiz.error = ''; wiz.kept = true; render(); }
@@ -670,7 +678,7 @@
         wiz.busy = true; wiz.error = ''; render();
         let file = null;
         try { file = await D.require('io/url-import').fetchFile(url); } catch (err) {
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => fetchUrl(url) };
           shell.log(t('import.error', { message: wiz.error }), 'error');
           wiz.busy = false; render();
           return;
@@ -788,7 +796,7 @@
             problem(),
             h('div', { class: 'dm-row' }, ui.button({ label: t('import.paste.picture'), icon: 'scan-line', title: t('import.paste.picture.hint'), onClick: () => fromPicture(null) }), ui.button({ title: t('tip.paste.use'), label: t('import.paste.use'), variant: 'primary', icon: 'check', loading: wiz.busy, onClick: () => usePasted(ta.value) })),
             // The formats a text is recognised as, from the table that io/sniff recognises them by (io/formats pasted).
-            h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text), 'data-paste-formats'),
+            h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help', text: t('import.paste.formats') }), formatList(formats.grouped((f) => !!f.text && listed(f.id)), 'data-paste-formats'),
               h('p', { class: 'dm-help dm-small', text: t('import.paste.formats.other') })));
         }
         // A DWG waits for the user's own converter through the bridge (P-493).
@@ -801,7 +809,7 @@
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('import.folder'), icon: 'folder', title: t('import.folder.hint'), onClick: async () => chooseFiles(await services.files.pick({ directory: true })) })));
         return h('div', { class: 'dm-stack' }, first, onAgain(), dz,
           problem(),
-          h('details', { class: 'dm-more' }, h('summary', { text: t('import.formats.which') }), formatList(formats.grouped(), 'data-import-formats')),
+          h('details', { class: 'dm-more' }, h('summary', { text: t('import.formats.which') }), formatList(formats.grouped((f) => listed(f.id)), 'data-import-formats')),
           linked.supported() ? h('div', { class: 'dm-row-wrap' }, ui.button({ title: t('tip.linked'), label: t('linked.pick'), icon: 'link', onClick: pickLinked }), h('span', { class: 'dm-help', text: t('linked.pick.hint') })) : null,
           more);
       }
@@ -1043,7 +1051,7 @@
             h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: item.layer.name + (item.layer.visible ? '' : ' · ' + t('import.project.layer.hidden')) }), h('span', { class: 'dm-list-sub dm-truncate', text: statusText(item) })),
             h('dm-badge', Object.assign({ text: t('import.project.status.' + item.status) }, statusKind(item) ? { kind: statusKind(item) } : {}))))),
           wiz.busy ? h('dm-progress', { indeterminate: true, label: wiz.progress && wiz.progress.file ? t('import.project.importing', { file: wiz.progress.file }) : t('import.running') }) : null,
-          wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null,
+          said(),
           !usable ? h('p', { class: 'dm-help dm-small', text: t('import.project.none') }) : null,
           h('div', { class: 'dm-row' },
             ui.button({ title: t('tip.import.restart'), label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: restart }),
@@ -1082,7 +1090,7 @@
       /** The format a file is read as: OpenStreetMap's by the file's own form, the others by how they are read. @param {any} p */
       function formatName(p) {
         const own = p.importer === 'osm' && wiz.file ? formats.FORMATS.find((f) => f.importer === 'osm' && f.ext.some((e) => wiz.file.name.toLowerCase().endsWith('.' + e))) : null;
-        return own ? formats.nameOf(own) : formatsOf(wiz.file).includes(p.importer) ? t('import.format.' + p.importer) : p.importer;
+        return own ? formats.nameOf(own) : formatsOf(wiz.file, p.importer).includes(p.importer) ? t('import.format.' + p.importer) : p.importer;
       }
       /** The first picture's preview with a row for each of the others that shows above the table. @param {any} p @param {File} first */
       async function everyPicture(p, first) {
@@ -1139,7 +1147,7 @@
           wiz.step = wiz.step === 'file' ? 'options' : wiz.step;
         } catch (err) {
           if (!newest()) return;
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => runPreview() };
           // Another format was chosen and the file is not of it: what was shown of the file as something else goes (G526).
           if (wiz.preview && wiz.preview.importer !== wiz.options.format) { wiz.preview = null; wiz.specs = []; }
           // A file the tier does not read (a BCF file below BIM och GIS) shows the tier's notice, with the way to raise it.
@@ -1192,7 +1200,7 @@
         // Lantmäteriet's reference objects of several plans are a map of the plans, not one plan (as an API answer of many, FU-3230).
         if (p && p.planMany) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-plan-many-file': String(p.planMany), text: t('plan.many.file', { n: i18n.formatNumber(p.planMany) }) }));
         const collection = COLLECTIONS.includes(wiz.options.format);
-        const format = select(t('import.format'), formatsOf(wiz.file).map((f) => ({ value: f, label: t('import.format.' + f) })), wiz.options.format, (v) => { wiz.options.format = v; wiz.options.header = undefined; wiz.options.recordTag = ''; wiz.options.table = ''; schedulePreview(); });
+        const format = select(t('import.format'), formatsOf(wiz.file, wiz.options.format).map((f) => ({ value: f, label: t('import.format.' + f) })), wiz.options.format, (v) => { wiz.options.format = v; wiz.options.header = undefined; wiz.options.recordTag = ''; wiz.options.table = ''; schedulePreview(); });
         // Several files are always one collection, so the format is fixed then.
         if (wiz.file && wiz.files.length < 2) how.appendChild(format);
         // An IFCX file can also be read as the graph it is, where the tier has that (G527).
@@ -1422,7 +1430,7 @@
           if (wiz.busy) left.appendChild(viaR ? h('dm-progress', { indeterminate: true, label: t('import.r.running') }) : progressNode());
         }
         if (!fixed && wiz.busy && wiz.importing) left.appendChild(h('dm-progress', { indeterminate: true, label: wiz.progress ? t('import.progress', { rows: i18n.formatNumber(wiz.progress.rows) }) : t('import.running') }));
-        if (wiz.error) left.appendChild(h('p', { class: 'dm-error dm-small', text: wiz.error }));
+        if (wiz.error) left.appendChild(/** @type {HTMLElement} */ (said()));
         if (how.childNodes.length) {
           const fold = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', open: wiz.howOpen || wiz.error ? '' : null, 'data-import-how': '' }, h('summary', { text: t('import.how') }), how));
           fold.addEventListener('toggle', () => { wiz.howOpen = fold.open; });
@@ -1567,7 +1575,7 @@
           h('p', { class: 'dm-help', text: t('import.columns.help') }),
           h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { text: t('import.column.include') }), h('th', { text: t('common.name') }), h('th', { text: t('common.type') }), h('th', { text: t('import.column.sample') }), h('th'))), h('tbody', null, rows)),
           wiz.busy ? h('dm-progress', { indeterminate: true, label: wiz.progress ? t('import.progress', { rows: i18n.formatNumber(wiz.progress.rows) }) : t('import.running') }) : null,
-          wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null,
+          said(),
           h('div', { class: 'dm-row' }, ui.button({ title: t('tip.import.back.options'), label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: () => { wiz.step = 'options'; render(); } }), importBtn));
       }
 
@@ -1681,7 +1689,7 @@
           ui.toast.show(doneText(result), { kind: 'ok' });
           if (wiz.asModel && result.model && result.model.format === 'dxf') await D.ensure(['bearbeta'], () => D.require('ui/bearbeta/drawing-model').make({ ui, shell, store }, result.id));
         } catch (err) {
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => runImport() };
           shell.log(t('import.error', { message: wiz.error }), 'error');
           // A file that did not come in whole can be read again at once, with the same choices.
           if (err && err.code === 'model.part') { const own = wiz; ui.toast.show(wiz.error, { kind: 'warn', timeout: 0, action: { label: t('modelwhole.retry'), onClick: () => { if (wiz === own) void runImport(); } } }); }

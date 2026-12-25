@@ -42,15 +42,17 @@
     assert.equal(bad.length, 3, 'an unknown file, a part that does not exist and a wrong serial are errors: ' + bad.join('; '));
   });
 
-  D.require('tests/harness').restores('test.harness.new', 'test.harness.had');
+  D.require('tests/harness').restores('test.harness.new', 'test.harness.had', 'dataspatium.test.new', 'dataspatium.test.had');
   test('harness: the settings a file names are as they were when it is done, and no others are touched', async (assert) => {
     const { putBack, consentKept } = D.require('tests/harness'); const idb = D.require('platform/storage/idb'); const file = 'harness.test.js';
     try {
       await idb.setSetting('test.harness.new', 'b'); await idb.setSetting('test.harness.had', 'b'); await idb.setSetting('test.harness.other', 'b');
       await putBack(file, new Map([['app test.harness.had', JSON.stringify({ key: 'test.harness.had', value: 'a' })]]));
       assert.deepEqual([await idb.getSetting('test.harness.new', null), await idb.getSetting('test.harness.had', null), await idb.getSetting('test.harness.other', null)], [null, 'a', 'b']);
+      localStorage.setItem('dataspatium.test.new', 'b'); localStorage.setItem('dataspatium.test.had', 'b'); await putBack(file, new Map([['dataspatium.test.had', 'a']]));
+      assert.deepEqual([localStorage.getItem('dataspatium.test.new'), localStorage.getItem('dataspatium.test.had')], [null, 'a'], 'the browser\'s own storage too');
       assert.equal(await D.require('platform/consent').state('stun'), 'granted', 'all are granted on this page'); assert.ok(['granted', 'denied', null].includes(await consentKept('stun')));
-    } finally { for (const k of ['new', 'had', 'other']) await idb.deleteSetting('test.harness.' + k); }
+    } finally { for (const k of ['new', 'had', 'other']) await idb.deleteSetting('test.harness.' + k); localStorage.removeItem('dataspatium.test.new'); localStorage.removeItem('dataspatium.test.had'); }
   });
 
   test('harness: datasets and settings that a file leaves are told by name, never by what a setting holds', (assert) => {

@@ -15,7 +15,7 @@
  *   2.50 m, with a third of a roof between 45° and 70° and of dormers wider together than a fifth of the wall under them, and with the whole
  *   of dormers over half of it or at most 0.50 m behind it. *BMZ* and *BM* (§ 21): the outer volume of the Vollgeschosse; rooms for living in
  *   elsewhere count too, which the model does not say. Two buildings' Abstandsflächen may not cover one another (HBO § 6 (3)), unless their
- *   walls stand at more than 75° to each other: `o.others`, the workspace's other houses. A plan's own depth and § 34 BauGB go before it, said and not tried.
+ *   walls stand at more than 75° to each other: `o.others`, the workspace's other houses, and `o.houses`, those of one model. A plan's own depth and § 34 BauGB go before it, said and not tried.
  * A value given for a part of the plan's area that may be built on goes before that of its Baugebiet. Only what binds is tried: the
  * administrative rows are not. Pure.
  */
@@ -163,13 +163,17 @@
       return status;
     }
 
+    /** Metres within which another house is held against this one: twice the depth of a strip in front of a wall of 50 m. */
+    const REACH = 40;
+    const ringOf = (/** @type {any} */ b) => (b.outline && b.outline.length >= 4 ? b.outline : b.ring || []);
+
     /** @typedef {{what: string, status: string, value?: any, limit?: any, text?: string, note?: string, extra?: any}} Line */
 
     /**
      * @param {any} building data/plan-check buildingOf
-     * @param {{state?: string, groundAt?: ((e: number, n: number) => number|null)|null, ground?: ''|'terrain'|'model', plans?: Array<{id: string, name: string, rows: any[], bauNVO: string}>, others?: Array<{name: string, building: any, gap: number}>, boundary?: any, plot?: number|null, side?: number|null, zone?: ''|'trade'|'other'}} [o]
+     * @param {{state?: string, groundAt?: ((e: number, n: number) => number|null)|null, ground?: ''|'terrain'|'model', plans?: Array<{id: string, name: string, rows: any[], bauNVO: string}>, others?: Array<{name: string, building: any, gap: number}>, houses?: Array<{name: string, building: any, near?: any}>, boundary?: any, plot?: number|null, side?: number|null, zone?: ''|'trade'|'other'}} [o]
      *   `ground` what groundAt reads: the workspace's terrain, or the ground the model draws; `boundary` data/germany-boundary measure; `plot` and `side` the plot's area
-     *   (`others`: the houses beside it, with the metres between them)
+     *   (`others`: the houses beside it, with the metres between them; `houses`: the model's own houses when it has several, each measured by itself, with its own `near`)
      *   and the area of all else that counts on it, as the person gives them; `zone` whether the person says that the place is a Gewerbe- or Industriegebiet
      */
     function check(building, o = {}) {
@@ -184,6 +188,8 @@
       const measures = { area: building.area, storeys, eaves: over(norway.eavesOf(building.facades)), ridge: over(building.roofTop ?? building.top), plot, side, level, ground: groundNote, state };
       const findings = /** @type {any[]} */ ([]); const zones = new Set();
       const plans = o.plans || [];
+      // A model of several houses: each has its own walls and strips (data/house-parts).
+      const bodies = /** @type {Array<{name: string, building: any, near?: any}>} */ ((o.houses || []).length > 1 ? o.houses : [{ name: '', building, near: o.boundary || null }]);
       for (const p of plans) {
         const here = under(p.rows, building.samples || []); if (!here.length) continue;
         for (const x of here) if (x.row.objekttyp === 'anvandning' && x.row.kategori === xplan.HEADINGS.art) zones.add(x.row.kod);
@@ -235,7 +241,7 @@
         if (heights.length) findings.push({ check: 'heights', rule: `${p.name}, BauNVO § 18`, status: worst(heights.map((x) => x.status)), lines: heights, assume: Array.from(new Set(heights.map((x) => x.note).filter(Boolean))) });
 
         if (here.some((x) => x.row.kod === 'o' && x.row.underkategori === 'Bauweise')) {
-          const length = r2(Math.max(0, ...(building.facades || []).map((/** @type {any} */ f) => f.length))); const near = o.boundary; const alone = !!near && !near.why && near.least !== null && near.least > MARGIN;
+          const length = r2(Math.max(0, ...bodies.flatMap((/** @type {any} */ x) => x.building.facades || []).map((/** @type {any} */ f) => f.length))); const near = o.boundary; const alone = !!near && !near.why && near.least !== null && near.least > MARGIN;
           findings.push({ check: 'length', rule: `${p.name}, BauNVO § 22 Abs. 2`, status: judge({ lo: length, hi: alone ? length : Infinity }, { most: USE.length }, TOL * 2), lines: [{ what: 'length', status: judge({ lo: length, hi: alone ? length : Infinity }, { most: USE.length }, TOL * 2), value: { lo: length, hi: length }, limit: { most: USE.length } }], assume: alone ? [] : ['joined'] });
         }
         const fields = p.rows.filter((r) => r.objekttyp === 'egenskap' && !String(r.objektid).includes(':') && String(r.formulering || '').startsWith('Überbaubare Grundstücksfläche')).map((r) => planCheck.areaOf(r)).filter(Boolean);
@@ -251,40 +257,47 @@
       const near = o.boundary || null; const trade = Array.from(zones).filter((z) => ['GE', 'GI'].includes(z)).length; const special = zones.has('SO');
       // 0.2 H holds in a Gewerbe- or Industriegebiet, but not at its edge towards another use, and in a like special or built-up area: between the two factors is for a person.
       const f = o.zone === 'other' || (zones.size && !trade && !special) ? { lo: HBO.distance.factor, hi: HBO.distance.factor } : { lo: HBO.distance.trade, hi: HBO.distance.factor };
+      /** A house's heights over the ground at its own walls. @param {any} b @returns {(z: number) => number|null} */
+      const upOf = (b) => {
+        const r = ringOf(b); const has = b.z0 !== null && b.z0 !== undefined; const l = o.groundAt && has && r.length >= 4 ? planCheck.levelAlong(r, o.groundAt) : null; const mean = l && l.mean !== null ? l.mean : null;
+        const under_ = planCheck.buriedOf(b, mean) !== null || b.sunk; return (z) => (under_ || z === null || z === undefined || !Number.isFinite(z) ? null : mean !== null ? r2(b.z0 + z - mean) : r2(z - b.base));
+      };
+      const wallsOf = (/** @type {any} */ b, /** @type {(z: number) => number|null} */ up) => (b.facades || []).map((/** @type {any} */ x) => { const h = wallHeight(x, b, up); return { f: x, h, needs: h && h.lo >= 0 ? { lo: depthOf(h.lo, f.lo), hi: depthOf(h.hi, f.hi) } : null }; });
       if (!known) findings.push({ check: 'distance', rule: '', status: 'unknown', lines: [], assume: ['state'] });
       else {
-        const lines = (building.facades || []).map((/** @type {any} */ x, /** @type {number} */ i) => {
-          const h = wallHeight(x, building, over); const needs = h && h.lo >= 0 ? { lo: depthOf(h.lo, f.lo), hi: depthOf(h.hi, f.hi) } : null; const has = near && !near.why ? near.facades[i] : null;
+        const lines = bodies.flatMap((body) => wallsOf(body.building, body.name ? upOf(body.building) : over).map((/** @type {any} */ wall, /** @type {number} */ i) => {
+          const x = wall.f; const h = wall.h; const needs = wall.needs; const own = body.near; const has = near && !near.why && own && !own.why ? own.facades[i] : null;
           let status = 'unknown'; let note = '';
           if (has && needs) {
             status = has.distance >= needs.hi + MARGIN ? 'ok' : has.distance < needs.lo - MARGIN ? 'fail' : 'unknown';
             if (status !== 'ok') {
-              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (building.area <= HBO.small.area && h && h.lo <= HBO.small.height + TOL) { status = 'unknown'; note = 'garage'; }
+              if (has.distance < 0.3) { status = 'unknown'; note = 'border'; } else if (has.open) { status = 'unknown'; note = 'open'; } else if (body.building.area <= HBO.small.area && h && h.lo <= HBO.small.height + TOL) { status = 'unknown'; note = 'garage'; }
             }
           }
-          return { what: 'facade', status, value: h, limit: needs, note, extra: { bearing: georef.fromTrueNorth(x.bearing, x.from), distance: has ? has.distance : null, beside: has ? has.beside : '' } };
-        });
-        const nearest = near && !near.why ? Math.min(...near.facades.map((/** @type {any} */ x) => (x ? x.distance : Infinity))) : Infinity; const wing = !!near && !near.why && near.least !== null && near.least < nearest - 0.5;
+          return { what: 'facade', status, value: h, limit: needs, note, extra: { house: body.name, bearing: georef.fromTrueNorth(x.bearing, x.from), distance: has ? has.distance : null, beside: has ? has.beside : '' } };
+        }));
+        const wing = !!near && !near.why && bodies.some(({ near: own }) => own && !own.why && own.least !== null && own.least < Math.min(...own.facades.map((/** @type {any} */ x) => (x ? x.distance : Infinity))) - 0.5);
         let status = lines.length ? worst(lines.map((/** @type {any} */ x) => x.status)) : 'unknown'; if (status === 'ok' && wing) status = 'unknown';
-        const steep = building.pitch && building.pitch.max > HBO.distance.steep;
+        const steep = bodies.some(({ building: b }) => b.pitch && b.pitch.max > HBO.distance.steep);
         findings.push({ check: 'distance', rule: 'HBO § 6', status, lines, parcels: near ? near.labels : [], assume: [groundNote, !near ? 'boundary.none' : near.why ? 'boundary.' + near.why : 'boundary.fetched', f.lo < f.hi ? (trade ? 'zone.trade' : 'zone.unknown') : '', near && near.labels.length > 1 ? 'boundary.several' : '', wing ? 'boundary.wing' : '', steep ? 'steep' : '', 'plan'].filter(Boolean) });
       }
       // ---- the houses beside it ----
-      if (known && (o.others || []).length) {
-        const wallsOf = (/** @type {any} */ b, /** @type {(z: number) => number|null} */ up) => (b.facades || []).map((/** @type {any} */ x) => { const h = wallHeight(x, b, up); return { f: x, needs: h && h.lo >= 0 ? { lo: depthOf(h.lo, f.lo), hi: depthOf(h.hi, f.hi) } : null }; });
-        const mine = wallsOf(building, over); const small = (/** @type {any} */ b, /** @type {any[]} */ w) => b.area <= HBO.small.area && w.every((x) => x.needs) && (b.storeys || []).length <= 1;
-        const lines = (o.others || []).map((/** @type {any} */ x) => {
-          const b = x.building; const r = b.outline && b.outline.length >= 4 ? b.outline : b.ring || []; const l = o.groundAt && b.z0 !== null && b.z0 !== undefined && r.length >= 4 ? planCheck.levelAlong(r, o.groundAt) : null; const mean = l && l.mean !== null ? l.mean : null;
-          const theirs = wallsOf(b, (z) => (z === null || z === undefined || !Number.isFinite(z) ? null : mean !== null ? r2(b.z0 + z - mean) : r2(z - b.base)));
-          let status = between(mine, theirs, f.lo < f.hi); let note = '';
-          // A small garage and lesser one-storey buildings may stand in the strip (§ 6 (9)).
-          if (status !== 'ok' && (small(building, mine) || small(b, theirs))) { status = 'unknown'; note = 'garage'; }
-          return { what: 'beside', status, note, extra: { name: x.name, distance: x.gap } };
-        });
-        findings.push({ check: 'between', rule: 'HBO § 6 Abs. 3', status: worst(lines.map((/** @type {any} */ x) => x.status)), lines, assume: [groundNote, f.lo < f.hi ? (trade ? 'zone.trade' : 'zone.unknown') : ''].filter(Boolean) });
+      if (known && ((o.others || []).length || bodies.length > 1)) {
+        const measured = (/** @type {any} */ b, /** @type {any} */ up) => { const walls = wallsOf(b, up); return { walls, small: b.area <= HBO.small.area && walls.every((/** @type {any} */ x) => x.needs) && (b.storeys || []).length <= 1 }; };
+        /** Two houses, the worst of them told. A small garage and lesser one-storey buildings may stand in the strip (§ 6 (9)). @param {any} a @param {any} b */
+        const pair = (a, b) => { const status = between(a.walls, b.walls, f.lo < f.hi); return status !== 'ok' && (a.small || b.small) ? { status: 'unknown', note: 'garage' } : { status, note: '' }; };
+        const mine = bodies.map((x) => measured(x.building, x.name ? upOf(x.building) : over)); const lines = /** @type {any[]} */ ([]);
+        for (let i = 0; i < bodies.length; i++) for (let k = i + 1; k < bodies.length; k++) {
+          const gap = planCheck.edgeDistance(ringOf(bodies[i].building), ringOf(bodies[k].building)); if (gap !== null && gap <= REACH) lines.push(Object.assign({ what: 'apart' }, pair(mine[i], mine[k]), { extra: { name: bodies[i].name, other: bodies[k].name, distance: r2(gap) } }));
+        }
+        for (const x of o.others || []) {
+          const other = measured(x.building, upOf(x.building)); const all = mine.map((m) => pair(m, other)); const status = worst(all.map((y) => y.status));
+          lines.push(Object.assign({ what: 'beside' }, all.find((y) => y.status === status), { extra: { name: x.name, distance: x.gap } }));
+        }
+        if (lines.length) findings.push({ check: 'between', rule: 'HBO § 6 Abs. 3', status: worst(lines.map((/** @type {any} */ x) => x.status)), lines, assume: [groundNote, f.lo < f.hi ? (trade ? 'zone.trade' : 'zone.unknown') : ''].filter(Boolean) });
       }
       return { measures, findings };
     }
-    return { volumeOf, between, MARGIN, mapped, judge, boundOf, under, valuesOf, storeysOf, depthOf, wallHeight, check };
+    return { REACH, volumeOf, between, MARGIN, mapped, judge, boundOf, under, valuesOf, storeysOf, depthOf, wallHeight, check };
   });
 })();

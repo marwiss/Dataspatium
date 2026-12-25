@@ -182,6 +182,11 @@
             // The steps on single rows belong to the rows of the dataset they were made in.
             const steps = to.id === from.id ? all : all.filter((s) => !recipes.onOneRow(s));
             const left = all.length - steps.length;
+            const changes = ctx.ai ? steps.filter((s) => s.op === 'ifc_changeset') : [];
+            if (changes.length) {
+              const personOnly = await D.ensure(['model-new'], () => D.require('ai/person-only'));
+              if (await personOnly.check(to.id, changes.flatMap((s) => personOnly.stepsIn(s.params)))) throw new Error(t('commands.err.person'));
+            }
             // A step that fails (one the tier hides among them) stops the replay, and the flow says why.
             const failed = (await recipes.replay(to.id, steps, askOf(ctx))).find((r) => !r.ok);
             if (failed) throw new Error(failed.error);
@@ -199,7 +204,7 @@
             const script = need(p.scriptId && (await idb.getScript(p.scriptId)), t('flows.err.script'));
             if (script.language !== 'r' && script.language !== 'python') throw new Error(t('flows.err.script'));
             const bridge = await D.ensure(['engines'], () => D.require(script.language === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge);
-            const res = await bridge.run(script.code, askOf(ctx));
+            const res = await bridge.run(script.code, Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx)));
             const failed = res.entries.find((e) => e.kind === 'error');
             if (failed) throw new Error(failed.text);
             const made = res.entries.filter((e) => e.kind === 'dataset').map((e) => e.meta.name);
@@ -276,10 +281,11 @@
         },
         export: {
           icon: 'download',
-          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite'] }],
+          fields: [{ name: 'datasetId', type: 'dataset' }, { name: 'format', type: 'select', options: ['csv', 'xlsx', 'ods', 'json', 'geojson', 'xml', 'sqlite', 'original'] }],
           async run(p) {
             const ds = await datasetOf(p.datasetId);
-            const out = await exporter.exportDataset(ds.id, p.format || 'csv');
+            const own = p.format === 'original' ? exporter.originalFormat(ds) : null; if (p.format === 'original' && !own) throw new Error(t('export.err.nofiles'));
+            const out = await exporter.exportDataset(ds.id, own ? own.id : p.format || 'csv');
             return { message: t('flows.done.file', { name: out.filename }), files: [{ name: out.filename, blob: out.blob }] };
           },
         },
@@ -308,7 +314,7 @@
           async run(p, ctx) {
             const commands = D.require('data/commands');
             const args = conditions.fill(argsOf(p.args), ctx.scope || {});
-            const out = await commands.run(String(p.command || ''), args, { trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended) });
+            const out = await commands.run(String(p.command || ''), args, { trusted: true, saved: true, signal: ctx.signal, unattended: !!(ctx && ctx.unattended), ai: !!(ctx && ctx.ai) });
             if (!out.ok) throw new Error(out.error);
             const made = ((out.result && out.result.files) || []).map((name) => commands.take(name)).filter(Boolean);
             return { message: t('flows.done.command'), value: out.result, files: made, problems: (out.result && out.result.problems) || [] };
@@ -430,8 +436,9 @@
       /**
        * Runs a flow's steps in order. It stops at the first error unless the flow says to go on.
        * @param {any} flow a stored flow
-       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
-       *   unattended (a run at start): no step asks for anything, so charts and code get only the consents already kept
+       * @param {{fetch?: Function, signal?: AbortSignal, unattended?: boolean, ai?: boolean}} [options] fetch is injectable for tests; signal stops the flow from outside, as Stoppa does;
+       *   unattended (a run at start): no step asks for anything, so charts and code get only the consents already kept;
+       *   ai: an AI started it, so no step approves or signs in a model (data/commands)
        * @returns {Promise<{flowId: string, name: string, ok: boolean, aborted: boolean, startedAt: string, endedAt: string, steps: any[], files: string[]}>}
        */
       async function run(flow, options = {}) {
@@ -441,7 +448,7 @@
         const working = JSON.parse(JSON.stringify(flow));
         running = { flow: working, index: 0, controller };
         const result = { flowId: working.id, name: working.name, ok: true, aborted: false, startedAt: new Date().toISOString(), endedAt: '', steps: [], files: [] };
-        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended };
+        const frame = { scope: {}, signal: controller.signal, fetch: options.fetch, result, made: [], continueOnError: !!working.continueOnError, unattended: !!options.unattended, ai: !!options.ai };
         notify('start', current());
         try {
           await runSteps(working.steps, frame, '');
@@ -520,7 +527,7 @@
               logLine(frame, { type: 'stop', path: at, ok: true, ms: 0, message });
               throw { halt: 'stop', message };
             }
-            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended });
+            const out = await def.run(p, { signal: frame.signal, fetch: frame.fetch, step, scope: frame.scope, unattended: frame.unattended, ai: frame.ai });
             for (const f of out.files || []) { frame.made.push(f); frame.result.files.push(f.name); }
             if (step.id) frame.scope[step.id] = out.value !== undefined ? out.value : { message: out.message || '', files: (out.files || []).map((f) => f.name) };
             logLine(frame, { type: step.type, name: nameOf(step), path: at, ok: true, ms: ms(), message: out.message || '' });

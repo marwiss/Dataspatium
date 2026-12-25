@@ -26,7 +26,7 @@
    * @param {(world: any) => Promise<any>} fn
    */
   async function asking(fn) {
-    const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const purposes = ['api', 'opencde', 'databases'];
+    const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const purposes = ['api', 'opencde', 'databases', 'components'];
     const prior = {}; localStorage.removeItem(key);
     for (const p of purposes) { prior[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
     const realFetch = globalThis.fetch;
@@ -183,4 +183,19 @@
     assert.equal(wrong.join('\n'), '');
     return 'ok';
   }, 40000);
+
+  test('errand: files that belong together are asked about once, with their names and their whole size, also when the yes is not remembered', async (assert) => asking(async (w) => {
+    const components = D.require('platform/components'); const enc = new TextEncoder(); const told = /** @type {any[]} */ ([]);
+    consent.setAsker(async (purpose, info) => { told.push([purpose, info.label, info.size]); return { allow: w.allow, remember: false }; });
+    const specs = []; for (const n of ['ett', 'två', 'tre']) { const bytes = enc.encode(n); specs.push({ id: 'prov:' + n, label: n, urls: ['https://filer.invalid/' + encodeURIComponent(n)], size: bytes.length, sha256: await components.sha256Hex(bytes.buffer) }); }
+    const fetch = async (/** @type {string} */ url) => new Response(enc.encode(decodeURIComponent(url.split('/').pop() || '')));
+    const all = () => components.together(specs, { fetch }, async (options) => { for (const s of specs) await components.ensure(s, options); });
+    try {
+      w.allow = false; await assert.throws(all, /./); assert.deepEqual(told, [['components', 'ett, två, tre', specs.reduce((n, s) => n + s.size, 0)]], 'a no ends it');
+      told.length = 0; w.allow = true; await all(); assert.equal(told.length, 1, 'one question for three files');
+      await all(); assert.equal(told.length, 1, 'what is kept is not asked about');
+      await components.remove(specs[2].id); await all(); assert.deepEqual(told[1].slice(0, 2), ['components', 'tre'], 'only what is missing is named, and the earlier yes is over');
+      return told.length;
+    } finally { for (const s of specs) await components.remove(s.id); }
+  }));
 })();

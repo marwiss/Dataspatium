@@ -31,8 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WAYS = ROOT / "tools" / "ways.json"
 SHARED = ROOT / "presets" / "shared-commands.json"
-VERBS = {"add", "apply", "change", "check", "compare", "compute", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
-         "query", "read", "refresh", "render", "replay", "run", "summarize", "suspect", "undo", "update"}
+VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
+         "query", "read", "refresh", "render", "replay", "run", "search", "summarize", "suspect", "undo", "update"}
 TIERS = {"documents", "bim-gis", "experimental"}
 
 
@@ -280,6 +280,14 @@ def main():
     if not mine or mine.group(1) != raw["catalogue"]:
         wrong.append("f: src/ai/model-ops.js is of another catalogue than python/ifc-model-ops: run python -I tools/model_ops.py")
     taken = {"dataset", "note", "tool", "arguments", "args"}
+    # Approving and signing are the person's: an operation that does either stands in ai/person-only, so that no AI reaches it.
+    persons = re.search(r"const OPERATIONS = \[([^\]]*)\]", source("src/ai/person-only.js"))
+    persons = set(re.findall(r"'([a-z_]+)'", persons.group(1))) if persons else set()
+    for o in raw["operations"]:
+        first = re.split(r"(?<=[.!?:])\s", o.get("description") or (o.get("tool") or {}).get("description") or "")[0]
+        if o["name"] not in persons and re.search(r"[Aa]pprov|\b[Ss]ign(?:s|ed|ing|ature|atures|-off)?\b", o["name"].replace("_", " ") + " " + first):
+            wrong.append(f"f: model.{o['name']} approves or signs: put it in OPERATIONS in src/ai/person-only.js, so that no AI reaches it")
+    wrong += [f"f: {name} in src/ai/person-only.js is no operation of the core" for name in persons - {o["name"] for o in raw["operations"]}]
     for o in raw["operations"]:
         tool = (o.get("tool") or {}).get("name") or o["name"]
         if not re.search(r'"name": "%s"' % re.escape(tool), app):

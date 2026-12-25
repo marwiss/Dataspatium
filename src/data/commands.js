@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-sources'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, sourceCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -50,7 +50,7 @@
         const types = schema.type ? [].concat(schema.type) : null;
         if (types && !types.some((type) => fits(type, value))) return [`${at}: ${t('commands.arg.type', { type: types.join(' | ') })}`];
         if (value === null) return [];
-        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.join(', ') })}`];
+        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.filter((v) => v !== null).join(', ') })}`];
         if (typeof value === 'number' && ((schema.minimum !== undefined && value < schema.minimum) || (schema.maximum !== undefined && value > schema.maximum))) {
           return [`${at}: ${t('commands.arg.range', { min: schema.minimum !== undefined ? schema.minimum : '', max: schema.maximum !== undefined ? schema.maximum : '' })}`];
         }
@@ -174,14 +174,30 @@
       }
 
       /**
+       * Why an AI may not run a command with these arguments: a step of theirs approves or signs, or changes an approval that is there
+       * (ai/person-only). Null when it may; what is wrong with the arguments otherwise, the run says.
+       * @param {string} name @param {any} args @returns {Promise<string|null>}
+       */
+      async function personsPart(name, args) {
+        const asked = resolve(name, args); const a = asked.args || {}; let steps = null;
+        if (asked.name === 'change_model' || asked.name === 'check_model_changes') steps = a.steps;
+        else if (asked.name === 'apply_operation' && String(a.operation).replace(/^table\./, '') === 'ifc_changeset') steps = a.params;
+        if (!steps) return null;
+        const personOnly = await D.ensure(['model-new'], () => D.require('ai/person-only'));
+        const at = await dataset(a.dataset).catch(() => null); // none: the run says so
+        return (await personOnly.check(at ? at.id : '', personOnly.stepsIn(steps))) ? t('commands.err.person') : null;
+      }
+
+      /**
        * Runs a command. Never throws: the answer says what went wrong, so that a caller (or an AI) can act on it.
        * @param {string} name
        * @param {any} args
-       * @param {{trusted?: boolean, approve?: (cmd: {name: string, description: string}, args: any) => Promise<boolean>, signal?: AbortSignal, unattended?: boolean, saved?: boolean}} [options]
+       * @param {{trusted?: boolean, approve?: (cmd: {name: string, description: string}, args: any) => Promise<boolean>, signal?: AbortSignal, unattended?: boolean, saved?: boolean, ai?: boolean}} [options]
        *   trusted: the person runs it themselves (a button, their own flow); approve: asked before a writing command otherwise;
        *   unattended: a flow at start, which nobody watches: the command asks for nothing (its steps, code and documents get
        *   `ask: false`), and a command that may have to ask (`attended`) is refused; saved: a step of a saved flow, which does what
-       *   it did when it was saved (see `laid`)
+       *   it did when it was saved (see `laid`); ai: an AI asked for it, or a program from outside, which may be one: approving and
+       *   signing in a model are the person's, so such steps are refused before anyone is asked, in what it starts too
        * @returns {Promise<{ok: boolean, result?: any, error?: string, refused?: boolean}>}
        */
       async function run(name, args, options = {}) {
@@ -197,6 +213,10 @@
           const id = asked.address.slice('model.'.length);
           try { if (!(await modelTool(id))) return { ok: false, error: t('commands.err.model.tool', { name: id }) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
         }
+        if (options.ai) {
+          const persons = await personsPart(cmd.name, given);
+          if (persons) return { ok: false, person: true, error: persons };
+        }
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
           let yes = false;
@@ -206,7 +226,7 @@
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, trusted: !!options.trusted });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -292,11 +312,11 @@
       });
       define({
         name: 'list_operations',
-        async run(a) {
+        async run(a, ctx = {}) {
           const groups = ['table'].concat(TABLE_GROUPS(), tier.shows('cmd:change_model') ? ['model'] : [], ['check', 'analysis']);
           if (a.group === 'check' || a.group === 'analysis') return { operations: checkAnswer.listed(a.group).map(({ needs, ...x }) => x), groups };
           if (a.group === 'model') {
-            const { ops: made, queries, catalogue } = await modelCatalogue();
+            const { ops: made, queries, catalogue } = await modelCatalogue(ctx.ai);
             return { form: catalogue.FORM, version: catalogue.VERSION, operations: made.map((x) => modelRow(x, true)).concat(queries.map((x) => modelRow(x, false))), groups };
           }
           const wanted = a.group && a.group !== 'table' ? a.group : '';
@@ -305,7 +325,7 @@
       });
       define({
         name: 'describe_operation',
-        async run(a) {
+        async run(a, ctx = {}) {
           const own = /^(check|analysis)\./.exec(String(a.operation));
           if (own) { const e = checkAnswer.find(String(a.operation), /** @type {any} */ (own[1])); const { needs, ...x } = checkAnswer.rowOf(e); return Object.assign(x, { help: [e.description, needs.length ? `Needs ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || null, parameters: e.parameters }); }
           const at = /^(table|model)\.(.+)$/.exec(String(a.operation)); const id = at ? at[2] : String(a.operation);
@@ -313,9 +333,9 @@
             try {
               const op = operation(id); const help = t('op.' + op.id + '.help');
               return Object.assign(tableRow(op), { help: help === 'op.' + op.id + '.help' ? null : help, parameters: operationSchema(op) });
-            } catch (err) { if (at || !tier.shows('cmd:change_model') || !(await modelTool(id))) throw err; }
+            } catch (err) { if (at || !tier.shows('cmd:change_model') || !(await modelTool(id, ctx.ai))) throw err; }
           }
-          const hit = await modelTool(id);
+          const hit = await modelTool(id, ctx.ai);
           if (!hit) throw new Error(t('commands.err.model.tool', { name: id }));
           return Object.assign(modelRow(hit.tool, hit.writes), { help: hit.tool.description, parameters: hit.tool.parameters });
         },
@@ -416,26 +436,26 @@
         if (!model.isModel(d) || model.isDxf(d)) throw new Error(t('commands.err.model', { name: d.name }));
         return d;
       }
-      /** The core's operations and the read tools as the write tools and the model tools have them. */
-      async function modelCatalogue() {
+      /** The core's operations and the read tools as the write tools and the model tools have them; an AI gets those that are not the person's own. */
+      async function modelCatalogue(ai = false) {
         tier.guard('cmd:change_model');
         const [writeTools, modelTools] = await Promise.all([writeToolsOf(), modelToolsOf()]);
         // manage_changeset belongs to the AI panel's open change set; here each call is a change set of its own.
-        return { ops: writeTools.TOOLS.filter((x) => x.name !== 'manage_changeset'), queries: modelTools.TOOLS.filter((x) => LOCAL_QUERIES.includes(x.name)), catalogue: D.require('ai/model-ops') };
+        return { ops: (ai ? writeTools.AI_TOOLS : writeTools.TOOLS).filter((x) => x.name !== 'manage_changeset'), queries: modelTools.TOOLS.filter((x) => LOCAL_QUERIES.includes(x.name)), catalogue: D.require('ai/model-ops') };
       }
       /** One of them by its name, or null. @param {string} id @returns {Promise<{tool: any, writes: boolean}|null>} */
-      async function modelTool(id) {
-        const { ops: made, queries } = await modelCatalogue();
+      async function modelTool(id, ai = false) {
+        const { ops: made, queries } = await modelCatalogue(ai);
         const hit = made.find((x) => x.name === id); const query = hit ? null : queries.find((x) => x.name === id);
         return hit ? { tool: hit, writes: true } : query ? { tool: query, writes: false } : null;
       }
       const modelRow = (x, writes) => ({ address: 'model.' + x.name, id: x.name, group: 'model', for: 'model', title: firstSentence(x.description), writes });
       /** The answer model_operations gave before list_operations and describe_operation took it over, for saved flows and programs. */
-      async function modelOperations(name) {
-        const { ops: made, queries, catalogue } = await modelCatalogue();
+      async function modelOperations(name, ai = false) {
+        const { ops: made, queries, catalogue } = await modelCatalogue(ai);
         const about = (x) => ({ name: x.name, about: firstSentence(x.description) });
         if (!name) return { form: catalogue.FORM, version: catalogue.VERSION, operations: made.map(about), queries: queries.map(about) };
-        const hit = await modelTool(String(name));
+        const hit = await modelTool(String(name), ai);
         if (!hit) throw new Error(t('commands.err.model.tool', { name: String(name) }));
         return { name: hit.tool.name, kind: hit.writes ? 'operation' : 'query', description: hit.tool.description, parameters: hit.tool.parameters };
       }
@@ -558,7 +578,7 @@
         define({
           name, step: { type, toParams },
           async run(a, ctx) {
-            const out = await flows.STEPS[type].run(await toParams(a), { signal: ctx.signal, step: {}, unattended: !!ctx.unattended });
+            const out = await flows.STEPS[type].run(await toParams(a), { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
             const made = keep(out.files);
             return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {});
           },
@@ -584,7 +604,7 @@
         name: 'run_flow',
         async run(a, ctx = {}) {
           const flow = await item('flows', a.flow, 'flow');
-          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended });
+          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended, ai: !!ctx.ai });
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },
@@ -599,7 +619,7 @@
           if (problem) throw new Error(problem);
           // A plan is a flow that is never stored: its own id keeps its files apart, and run() writes nothing back for it.
           const flow = Object.assign(flows.blank(String(a.name || '')), { id: 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), steps });
-          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended });
+          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai });
           if (r.aborted && options.signal && options.signal.aborted) throw new Error(t('commands.err.aborted'));
           const out = await flows.output(flow.id);
           return { ok: r.ok, stopped: r.stopped || null, steps: r.steps.map((s) => ({ path: s.path, type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
@@ -779,14 +799,17 @@
       }
       define({
         name: 'run_r',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
       });
       define({
         name: 'run_python',
-        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), askOf(ctx)))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
       });
 
-      return { define, get, list, tools, validate, run, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
+      // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
+
+      return { define, get, list, tools, validate, run, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };
     });
 })();

@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.require('tests/harness').restores('planBuildings');
+  D.require('tests/harness').restores('dataspatium.theme', 'planBuildings');
   const { test } = D.require('tests/harness');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, timeoutMs = 8000, label = 'condition') {

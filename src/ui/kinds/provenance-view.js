@@ -24,7 +24,7 @@
     }
     function styles() {
       return [
-        { selector: 'node', style: { label: 'data(label)', 'font-size': 11, 'font-family': token('--dm-font-sans') || 'sans-serif', color: token('--dm-text'), 'text-valign': 'center', 'text-halign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': 'anywhere', 'text-max-width': 150, width: 170, height: 46, 'background-color': token('--dm-surface'), 'border-width': 1, 'border-color': token('--dm-border-strong') || token('--dm-border'), shape: 'data(shape)' } },
+        { selector: 'node', style: { label: 'data(label)', 'font-size': 11, 'font-family': token('--dm-font-sans') || 'sans-serif', color: token('--dm-text'), 'text-valign': 'center', 'text-halign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': (ele) => (String(ele.data('label')).split(/\s+/).some((w) => w.length > 22) ? 'anywhere' : 'whitespace'), 'text-max-width': 150, width: 170, height: 46, 'background-color': token('--dm-surface'), 'border-width': 1, 'border-color': token('--dm-border-strong') || token('--dm-border'), shape: 'data(shape)' } },
         { selector: 'node[?center]', style: { 'border-width': 3, 'border-color': token('--dm-accent') } },
         { selector: 'node[?openable]', style: { 'background-color': token('--dm-surface-2') || token('--dm-surface') } },
         { selector: 'edge', style: { width: 1.5, 'line-color': token('--dm-border-input'), 'target-arrow-color': token('--dm-border-input'), 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', label: 'data(label)', 'font-size': 9, color: token('--dm-text-muted'), 'text-background-color': token('--dm-bg') || token('--dm-surface'), 'text-background-opacity': 1, 'text-background-padding': 2 } },
