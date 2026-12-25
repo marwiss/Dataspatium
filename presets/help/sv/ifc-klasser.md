@@ -10,7 +10,8 @@ Gå till *Inhämta*, välj *Exempeldata* och tryck på *Importera* vid Hus i Bj�
 
 ## 2. Kör kontrollen
 
-Gå till *Kontrollera*, välj *IFC-klasser* i listan över kontroller och tryck på *Kontrollera IFC-klasserna*. Första gången frågar appen om den får hämta Python, som läser modellen.
+Gå till *Kontrollera*, öppna *Alla kontroller*, välj *IFC-klasser* och tryck på *Kontrollera IFC-klasserna*.
+Första gången frågar appen om den får hämta Python, som läser modellen.
 Kortet räknar fem saker och visar exempel på var och en:
 
 | Fynd | Vad det betyder |

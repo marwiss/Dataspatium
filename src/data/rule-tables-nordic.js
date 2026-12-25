@@ -211,7 +211,26 @@
       he('fire', 'escape-window', '§ 40 Abs. 5', Object.assign({ min: 0.9, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m x 1,20 m groß'),
       he('fire', 'escape-sill', '§ 40 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
       he('fire', 'escape-rise', '§ 36 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
-    ].map(later);
+    ].concat(WORK()).map(later);
+    // The federation's technical rules for workplaces (P-2738), only where the person has chosen them. A larger room asks for more height; the figures hold for the whole model, as it does not say what is a workplace.
+    const asr = of('DE', { work: 'DE-ASR-A1.2' });
+    function WORK() {
+      const a18 = (/** @type {any} */ limit) => Object.assign({ act: 'DE-ASR-A1.8' }, limit, REFER); const over2 = (/** @type {number} */ floor) => ({ when: { field: 'floor', over: floor } });
+      return [
+        asr('work', 'work-area', '5 Abs. 3', Object.assign({ min: 8, cond: 'de.asr.area' }, REFER), ''),
+        asr('work', 'work-height', '6 Abs. 2', Object.assign({ min: 2.5, cond: 'de.asr.height' }, REFER), ''),
+        asr('work', 'work-height', '6 Abs. 2', Object.assign({ min: 2.5, judge: 2.75, cond: 'de.asr.lower' }, over2(50), REFER), '', 'work-height-50'),
+        asr('work', 'work-height', '6 Abs. 2', Object.assign({ min: 2.75, judge: 3, cond: 'de.asr.lower' }, over2(100), REFER), '', 'work-height-100'),
+        asr('work', 'work-height', '6 Abs. 2', Object.assign({ min: 3, judge: 3.25, cond: 'de.asr.lower' }, over2(2000), REFER), '', 'work-height-2000'),
+        asr('work', 'passage-height', '4.2 Abs. 7', a18({ min: 2, judge: 2.1 }), '', 'work-passage-height'),
+        asr('work', 'door-height', '4.2 Abs. 7', a18({ min: 1.95, judge: 2.1 + FRAME, cond: 'frame' }), '', 'work-door-height'),
+        asr('work', 'stair-riser', '4.5 Abs. 4', a18({ max: 0.19, cond: 'de.asr.riser' }), '', 'work-stair-riser'),
+        asr('work', 'guard-height', '4.5 Abs. 7', a18({ min: 1, cond: 'de.asr.guard' }), '', 'work-guard-height'),
+        asr('work', 'guard-height', '4.5 Abs. 7', a18({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }), '', 'work-guard-height-12'),
+        asr('work', 'guard-openings', '4.5 Abs. 9', a18({ max: 0.18, cond: 'de.asr.guard' }), '', 'work-guard-openings'),
+        asr('work', 'door-width', '5 Abs. 6', Object.assign({ min: 0.8, judge: 0.9 + FRAME, cond: 'de.asr.door', act: 'DE-ASR-A2.3' }, REFER), '', 'work-door-width'),
+      ];
+    }
     return { NO, DK, FI, IS, AX, FO, GL, DE };
   });
 })();

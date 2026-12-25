@@ -5,8 +5,8 @@ en lista med fynd, och varje fynd kan visas där det finns.
 
 ## Så börjar du
 
-1. Välj en datamängd och gå till *Kontrollera*. Listan visar de kontroller som passar.
-2. Börja med *Modellhälsa* för en byggnadsmodell. Den visar vad som saknas eller är fel i filen.
+1. Välj en datamängd och gå till *Kontrollera*. För en byggnadsmodell finns tre frågor överst. Tryck på *Är filen hel?* först.
+2. Öppna *Alla kontroller* och välj själv, till exempel *Modellhälsa*, som visar vad som saknas eller är fel i filen.
 3. Välj ett fynd och visa det i modellen eller tabellen.
 4. Rätta i *Rita* eller *Bearbeta* och kör kontrollen igen.
 
