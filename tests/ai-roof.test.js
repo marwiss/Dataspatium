@@ -137,9 +137,9 @@
         assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
         const word = (shape) => String(i18n.tIn(code, 'ai.build.roof.' + shape)).toLowerCase();
         const [gable, hip, flat] = cs.ops.map((op) => writeTools.describe(op));
-        assert.ok(gable.includes(word('gable')) && gable.includes('30°') && gable.includes('12 × 8 m') && gable.includes(said('0.4')) && gable.startsWith('new-1'), code + ': ' + gable);
-        assert.ok(hip.includes(word('hip')) && hip.includes('30°') && hip.includes(i18n.tIn(code, 'ai.change.storey.top')), code + ': ' + hip);
-        assert.ok(flat.includes(word('flat')) && !flat.includes('°'), code + ': ' + flat);
+        assert.ok(gable.toLowerCase().includes(word('gable')) && gable.includes('30°') && gable.includes('12 × 8 m') && gable.includes(said('0.4')) && gable.startsWith('new-1'), code + ': ' + gable);
+        assert.ok(hip.toLowerCase().includes(word('hip')) && hip.includes('30°') && hip.includes(i18n.tIn(code, 'ai.change.storey.top')), code + ': ' + hip);
+        assert.ok(flat.toLowerCase().includes(word('flat')) && !flat.includes('°'), code + ': ' + flat);
         for (const text of [gable, hip, flat]) assert.ok(!/\{\w+\}/.test(text), code + ': every placeholder filled: ' + text);
         seen.push(hip);
       }
