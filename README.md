@@ -23,6 +23,11 @@
   <a href="docs/da/README.md">Dansk</a> · <a href="docs/de/README.md">Deutsch</a> · <a href="docs/en/README.md">English</a> · <a href="docs/fo/README.md">Føroyskt</a> · <a href="docs/is/README.md">Íslenska</a> · <a href="docs/kl/README.md">Kalaallisut</a> · <a href="docs/nb/README.md">Norsk bokmål</a> · <a href="docs/nn/README.md">Norsk nynorsk</a> · <a href="docs/fi/README.md">Suomi</a> · <b>Svenska</b>
 </p>
 
+<p align="center">
+  Fler repon om IFC:<br>
+  <a href="https://github.com/marwiss/Dataregium">Dataregium</a> · <b>Dataspatium</b> · <a href="https://github.com/marwiss/IFC-3Way-Merge">IFC-3Way-Merge</a> · <a href="https://github.com/marwiss/IFC-DB">IFC-DB</a> · <a href="https://github.com/marwiss/IFC-Examples">IFC-Examples</a> · <a href="https://github.com/marwiss/IFC-Model-Ops">IFC-Model-Ops</a> · <a href="https://github.com/marwiss/IFC-Schema-Viewer">IFC-Schema-Viewer</a>
+</p>
+
 **Öppna en tabell, en detaljplan eller en IFC-modell i din vanliga webbläsare. Rita, kontrollera, analysera och dela.** Allt händer på
 din egen dator, och appen frågar innan den använder internet.
 
