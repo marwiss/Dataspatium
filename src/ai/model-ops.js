@@ -8,7 +8,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ai/model-ops', [], () => {
-    const SHA256 = "aeb112f3e99dd04ed46f5d29d6c7b11aa0363011d74fccdff4a56d683b9565e2";
+    const SHA256 = "0d89b87f9c6e839c8cecd24e077e0427b32d6bc8cffb2b3c867e37f5ebd957ba";
     const FORM = "dataspatium-tools/1";
     const VERSION = "1.119.0";
     /** Each limit's value by its name, in the catalogue's unit (count, characters, m or deg). */
