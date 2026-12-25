@@ -347,6 +347,11 @@
         out.plane = ce ? placed(ce.a[5]) : null;
         // A wall built up in parts (P-2643): its parts are its body, and its outline and its box are kept.
         if (/^IFCWALL/.test(name)) { var told = out.reps.map(function (r) { return r[0]; }); out.keptForm = !out.items.length && !!out.parts.length && told.indexOf('FootPrint') >= 0 && told.indexOf('Box') >= 0; out.wallOpenings = out.keptForm ? [] : wallOpenings(id, out); }
+        // A slab built up in parts: its solid is kept under the name Reference, which is no body, and is read as what the slab is (core 1.138.0).
+        if (/^IFCSLAB/.test(name)) {
+          var kept = !out.items.length && out.parts.length ? refs((ent(out.shape) || { a: [] }).a[2]).map(ent).filter(function (r) { return r && text(r.a[1]) === 'Reference'; })[0] : null;
+          out.keptForm = !!kept && out.reps.some(function (r) { return r[0] === 'FootPrint'; });
+        }
         // The openings in a slab, each with its own body, for the corners of the holes.
         if (/^IFCSLAB/.test(name) && out.openings) out.holes = related(id, 'IFCRELVOIDSELEMENT', 4, 5).slice(0, 60).map(shapeOf).filter(Boolean);
         if (/^IFC(OPENING|DOOR|WINDOW)/.test(name) || (/^IFCWALL/.test(name) && related(id, 'IFCRELFILLSELEMENT', 5, 4).length)) out.opening = openingOf(id, name);

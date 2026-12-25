@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.116.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.117.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -152,8 +152,8 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_port_sizes`](#setportsizes) | Ger portarna på rör, kanaler och rördelar de mått som de saknar, så som de är ritade. | ändrar | – |
 | [`append_element`](#appendelement) | Kopierar ett element ur en annan öppen fil till modellen, med sin egen form. | skapar | en |
 | [`create_wall_framing`](#createwallframing) | Gör en väggs reglar, syll, hammarband och avväxlingar som en sammansatt byggdel. | skapar | en |
-| [`layers_to_parts`](#layerstoparts) | Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är. | ändrar | – |
-| [`parts_to_layers`](#partstolayers) | Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen. | ändrar | – |
+| [`layers_to_parts`](#layerstoparts) | Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är. | ändrar | – |
+| [`parts_to_layers`](#partstolayers) | Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen. | ändrar | – |
 | [`fill_to_parts`](#filltoparts) | Delar upp en dörrtyps eller fönstertyps form i karm, blad eller båge, glas, handtag och tröskel. | ändrar | – |
 | [`parts_to_fill`](#partstofill) | Ritar en dörrtyp eller fönstertyp av delar som en enda form igen. | ändrar | – |
 | [`create_reinforcing_bar`](#createreinforcingbar) | Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd. | skapar | en |
@@ -1312,7 +1312,7 @@ Gränser: `max_frame_parts` 500.
 
 ## layers_to_parts
 
-Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.
+Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är.
 
 Argument: `ids` (lista med heltal | text), `layers` (lista med objekt).
 
@@ -1320,7 +1320,7 @@ Gränser: `max_frame_parts` 500.
 
 ## parts_to_layers
 
-Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.
+Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen.
 
 Argument: `ids` (lista med heltal | text), `lose` (sant eller falskt | null).
 

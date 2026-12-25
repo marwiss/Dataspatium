@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0): the walls marked get studs, insulation, sheets and what else
+ * Bygg upp i delar, one of ui/bearbeta/form-tools' tools (P-2643, core 1.134.0; floors and roof faces since 1.138.0): the walls marked get studs, insulation, sheets and what else
  * their layers are, by one rule per layer that data/layer-parts proposes and the person changes, with the number of objects told before; and
  * Tillbaka till skikt, which makes one body of a wall built up so again. Walls marked together have the same layers. What the way back would
  * lose the core says by name, and the person says that it may.
@@ -13,14 +13,16 @@
     const { t, h, i18n } = base;
     const NEWER = { layerparts: 'layers_to_parts' };
     const ICONS = { layerparts: 'stud-wall' };
-    const WALL = /^IfcWall/; /** Walls read at a time. */ const READ = 200;
+    const WALL = /^Ifc(Wall|Slab)/; const SLAB = /^IfcSlab/; /** Walls read at a time. */ const READ = 200;
     const CATEGORIES = (catalogue.ENUMS && catalogue.ENUMS.material_categories) || ['wood', 'steel'];
     const is = (/** @type {string} */ name) => Object.prototype.hasOwnProperty.call(NEWER, name);
     const typed = (/** @type {any} */ v) => { const x = String(v === undefined || v === null ? '' : v).replace(/\s/g, '').replace(',', '.'); return x === '' ? null : Number(x); };
     /** What data/layer-parts takes of a wall, from its shape's facts (data/ifc-shape). @param {any} id @param {any} f */
     function wallOf(id, f) {
       const pts = (f && f.axis && f.axis.pts) || []; const length = pts.length > 1 ? Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) : 0;
-      return { id, layers: (f && f.layerRows) || null, length, openings: (f && f.wallOpenings) || [], built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length };
+      const body = f && SLAB.test(String(f.type || '')) ? ((f.items || [])[0] || {}).profile || {} : null;
+      const flat = body ? { slab: true, ring: body.ring || null, holes: (f.holes || []).map((/** @type {any} */ x) => ((x.items[0] || {}).profile || {}).ring).filter(Boolean) } : {};
+      return Object.assign({ id, layers: (f && f.layerRows) || null, length, openings: (f && f.wallOpenings) || [], built: !!(f && f.keptForm), parts: ((f && f.parts) || []).length }, flat);
     }
 
     /** @param {any} kit form-tools' */
@@ -38,7 +40,7 @@
           for (const id of ids.slice(0, READ)) { try { list.push(wallOf(id, await kit.shapeOf(id))); } catch (err) { D.log('layer-parts-tool', 'a wall was not read', err); list.push(wallOf(id, null)); } if (got !== mine) return; }
           mine.busy = false; mine.walls = list;
           const first = list.find((w) => w.layers); const set = first ? JSON.stringify(first.layers) : '';
-          if (set !== mine.set) { mine.set = set; st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, { width: r.width || '', material: r.material || '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
+          if (set !== mine.set) { mine.set = set; st.layerparts.rules = first ? layerParts.propose(first.layers).map((r) => Object.assign({}, r, { width: r.width || '', material: r.material || '', direction: '', category: 'wood', plates: String(r.top_plates || 1) })) : []; }
           if (got === mine && s.tool === 'layerparts') kit.render();
         })();
       }
@@ -46,21 +48,23 @@
       function hindered() {
         const list = got.walls;
         if (!walls().length) return 'pick'; if (got.busy) return 'reading';
+        if (list.some((w) => w.slab) && list.some((w) => !w.slab)) return 'kinds';
         if (list.some((w) => w.built) && list.some((w) => !w.built)) return 'mixed';
         if (list.every((w) => w.built)) return '';
         if (list.some((w) => !w.layers)) return 'nolayers';
         return list.some((w) => JSON.stringify(w.layers) !== got.set) ? 'differ' : '';
       }
+      const slab = () => got.walls.length > 0 && got.walls.every((w) => w.slab);
       const back = () => got.walls.length > 0 && got.walls.every((w) => w.built);
       /** The rules as the step has them. @returns {any[]} */
       const rules = () => st.layerparts.rules.map((r) => {
-        if (r.as === 'frame') { const material = r.material.trim() || null; return { layer: r.layer, as: 'frame', spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness, top_plates: Number(r.plates), header: null, fill: !!r.fill, width: null, material, material_category: material && r.category ? r.category : null }; }
+        if (r.as === 'frame') { const material = r.material.trim() || null; return { layer: r.layer, as: 'frame', spacing: r.spacing || layerParts.FRAME.spacing, thickness: r.thickness || layerParts.FRAME.thickness, top_plates: slab() ? null : Number(r.plates), header: null, fill: !!r.fill, width: null, material, material_category: material && r.category ? r.category : null, ...(slab() ? { direction: typed(r.direction) } : {}) }; }
         const wide = r.as === 'sheet' || r.as === 'cladding' ? typed(r.width) : null;
         return { layer: r.layer, as: r.as, spacing: null, thickness: null, top_plates: null, header: null, fill: null, width: wide, material: null, material_category: null };
       });
       function build() {
-        s.error = ''; const why = hindered(); if (why) { s.error = t('model.edit.layerparts.' + why); return; }
-        const list = rules(); if (list.some((r) => r.fill && !r.material)) { s.error = t('model.edit.layerparts.material.needed'); return; }
+        s.error = ''; const why = hindered(); if (why) { s.error = label(why); return; }
+        const list = rules(); if (list.some((r) => r.fill && !r.material)) { s.error = label('material.needed'); return; }
         if (list.every((r) => r.as === 'none')) { s.error = t('model.edit.layerparts.nothing'); return; }
         const step = { ids: got.walls.map((w) => w.id), layers: list }; layerParts.remember(step, layerParts.total(got.walls, list.map((r) => Object.assign({}, r, { width: r.width > 0 ? r.width : null }))).all);
         if (kit.add('layers_to_parts', step)) kit.letGo(kit.view ? kit.view() : {});
@@ -77,8 +81,10 @@
       /** The marked are shown in the form; nothing is made before its button. */
       const take = () => { load(); return true; };
 
-      const attr = (/** @type {string} */ key, /** @type {any} */ more) => Object.assign({ title: t(`model.edit.layerparts.${key}.tip`), 'data-model-tools-form': `layerparts.${key}` }, more || {});
-      const label = (/** @type {string} */ key, /** @type {any} */ p) => t(`model.edit.layerparts.${key}`, p);
+      /** The words for a slab, where it has its own. @param {string} key @param {any} [p] */
+      const said = (key, p) => { const own = `model.edit.layerparts.${key}`; return t(slab() && i18n.has(own + '.slab') ? own + '.slab' : own, p); };
+      const attr = (/** @type {string} */ key, /** @type {any} */ more) => Object.assign({ title: said(key + '.tip'), 'data-model-tools-form': `layerparts.${key}` }, more || {});
+      const label = (/** @type {string} */ key, /** @type {any} */ p) => said(key, p);
       const note = (/** @type {string} */ key, /** @type {string} */ text) => h('p', { class: 'dm-help dm-xs', role: 'status', 'data-model-tools-form': 'layerparts.' + key, text });
       const mm = (/** @type {number} */ v) => i18n.formatNumber(Math.round(v * 10000) / 10);
       /** One layer: what it becomes, and what a frame or a sheet needs besides. @param {any} r @param {any} layer */
@@ -89,7 +95,7 @@
         if (r.as === 'frame') {
           const fill = /** @type {any} */ (h('dm-switch', Object.assign({ label: label('fill', { name }) }, attr('fill')))); fill.checked = !!r.fill; fill.addEventListener('change', () => { r.fill = !!fill.checked; kit.render(); });
           out.push(kit.num(label('spacing'), r.spacing, attr('spacing', { step: '0.05' }), (/** @type {number} */ v) => { r.spacing = v; kit.render(); }), kit.num(label('thickness'), r.thickness, attr('thickness', { step: '0.005' }), (/** @type {number} */ v) => { r.thickness = v; kit.render(); }),
-            basic.select(label('plates'), ['1', '2'].map((v) => ({ value: v, label: v })), r.plates, (/** @type {string} */ v) => { r.plates = v; kit.render(); }, attr('plates', { inline: '' })), fill,
+            slab() ? kit.optionalNumber(label('direction'), r, 'direction', attr('direction')) : basic.select(label('plates'), ['1', '2'].map((v) => ({ value: v, label: v })), r.plates, (/** @type {string} */ v) => { r.plates = v; kit.render(); }, attr('plates', { inline: '' })), fill,
             kit.textField(label('material'), r, 'material', attr('material')), basic.select(label('category'), CATEGORIES.map((/** @type {string} */ v) => ({ value: v, label: t('element.edit.category.' + v) })), r.category, (/** @type {string} */ v) => { r.category = v; }, attr('category', { inline: '' })));
         }
         if (r.as === 'sheet' || r.as === 'cladding') out.push(kit.optionalNumber(label('width'), r, 'width', attr('width')));
@@ -113,7 +119,7 @@
         return [...st.layerparts.rules.flatMap((r, i) => row(r, layers[i])), ...told(),
           basic.button({ label: label('go'), icon: 'check', size: 'sm', title: label('go.tip'), 'data-model-tools-form': 'layerparts.go', onClick: () => { build(); kit.render(); } })].filter(Boolean);
       }
-      const step = () => { const why = hindered(); return `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; };
+      const step = () => { const why = hindered(); const key = `model.edit.layerparts.${why || (back() ? 'step.back' : 'step')}`; return slab() && i18n.has(key + '.slab') ? key + '.slab' : key; };
       const choices = () => (back() || !got.walls.length ? [] : st.layerparts.rules.filter((r) => r.as !== 'none').map((r) => label('as.' + r.as)));
       return { state: st, click, take, fields, step, choices };
     }

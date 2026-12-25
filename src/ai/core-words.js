@@ -64,23 +64,32 @@
       { re: /^metric: the objective ['"](.*)['"] has no metric ['"](.*?)['"]; it has (.+)$/, key: 'core.err.approval.metric.none', names: ['name', 'metric', 'list'] },
       { re: /^identifier has at most (\d+) characters, as the approval is found by it$/, key: 'core.err.approval.identifier', names: ['limit'] },
       // Walls built up in parts and back (core 1.134.0, P-2643).
-      { re: /^wall (.+) is built up in parts, so the studs stand round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts, so .+?: take it back to layers/, key: 'core.err.built', names: ['wall'] },
-      { re: /^wall (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
-      { re: /^wall (.+) has no layers across it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so the (?:studs stand|joists lie) round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts, so .+?: take it back to layers/, key: 'core.err.built', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) is built up in parts already$/, key: 'core.err.built.already', names: ['wall'] },
+      { re: /^(?:wall|slab) (.+) has no layers (?:across|through) it to build up:/, key: 'core.err.built.nolayers', names: ['wall'] },
       { re: /^wall (.+) has a frame drawn within it already: delete that frame first/, key: 'core.err.built.frame', names: ['wall'] },
       { re: /^wall (.+?) .+, and only upright straight walls with a level top are built up in parts so far$/, key: 'core.err.built.form', names: ['wall'] },
-      { re: /^the layers of wall (.+) do not fill its body from side to side \((\S+) m of (\S+) m\)/, key: 'core.err.built.thick', names: ['wall', 'width', 'thickness'] },
-      { re: /^wall (.+) has other layers than its type (.+), which keeps the recipe/, key: 'core.err.built.type', names: ['wall', 'type'] },
-      { re: /^wall (.+) would have no parts: no layer of it is built$/, key: 'core.err.built.none', names: ['wall'] },
-      { re: /^layer (\d+) of wall (.+) has no material, so nothing can be made of it/, key: 'core.err.built.material', names: ['layer', 'wall'] },
+      // Floors and roofs built up in parts and back (core 1.138.0, P-2643).
+      { re: /^slab (.+?) (?:falls|is) .+, and only slabs of one outline and one thickness, level or sloping one way, are built up in parts so far$/, key: 'core.err.built.slab.form', names: ['slab'] },
+      { re: /^slab (.+) has a curved edge, along which joists and sheets of a width are not laid so far/, key: 'core.err.built.slab.curved', names: ['slab'] },
+      { re: /^slab (.+) slopes, and its rafters run up the slope: leave direction null$/, key: 'core.err.built.slab.slope', names: ['slab'] },
+      { re: /^slab (.+) is too narrow for joists (\S+) m thick$/, key: 'core.err.built.slab.narrow', names: ['slab', 'thickness'] },
+      { re: /^the frame of slab (.+) would have (\d+) parts, at most (\d+); space the joists wider or split the slab$/, key: 'core.err.built.slab.many', names: ['slab', 'count', 'limit'] },
+      { re: /^spacing must be from two joists' thickness, (\S+) m, to 5 m/, key: 'core.err.built.slab.spacing', names: ['least'] },
+      { re: /^roof (.+) has its layers in its slabs: name those, (.+)$/, key: 'core.err.built.roof', names: ['roof', 'slabs'] },
+      { re: /^opening (.+) in (.+) is not one outline drawn square through the slab, so the app cannot tell/, key: 'core.err.built.hole', names: ['element', 'wall'] },
+      { re: /^the layers of (?:wall|slab) (.+) do not fill its body from (?:side to side|face to face) \((\S+) m of (\S+) m\)/, key: 'core.err.built.thick', names: ['wall', 'width', 'thickness'] },
+      { re: /^(?:wall|slab) (.+) has other layers than its type (.+), which keeps the recipe/, key: 'core.err.built.type', names: ['wall', 'type'] },
+      { re: /^(?:wall|slab) (.+) would have no parts: no layer of it is built$/, key: 'core.err.built.none', names: ['wall'] },
+      { re: /^layer (\d+) of (?:wall|slab) (.+) has no material, so nothing can be made of it/, key: 'core.err.built.material', names: ['layer', 'wall'] },
       { re: /^a layer would be (\d+) sheets, at most (\d+); make them wider$/, key: 'core.err.built.sheets', names: ['count', 'limit'] },
       { re: /^opening (.+) in (.+) is not a box or a circle along the wall, so the app cannot tell/, key: 'core.err.built.hole', names: ['element', 'wall'] },
       { re: /^the layers cannot say this of the parts, so it would be lost: (.+)\. Give lose true when it may be$/, key: 'core.err.built.lost', names: ['lost'] },
-      { re: /^(.+) is no wall that layers_to_parts built up$/, key: 'core.err.built.not', names: ['element'] },
-      { re: /^the type of wall (.+) has no layers, so the wall cannot be taken back/, key: 'core.err.built.back.none', names: ['wall'] },
-      { re: /^the type of wall (.+) has layers of (\S+) m, and the wall is (\S+) m thick/, key: 'core.err.built.back.thick', names: ['wall', 'width', 'thickness'] },
+      { re: /^(.+) is no wall(?: or slab)? that layers_to_parts built up$/, key: 'core.err.built.not', names: ['element'] },
+      { re: /^the type of (?:wall|slab) (.+) has no layers, so the (?:wall|slab) cannot be taken back/, key: 'core.err.built.back.none', names: ['wall'] },
+      { re: /^the type of (?:wall|slab) (.+) has layers of (\S+) m, and the (?:wall|slab) is (\S+) m thick/, key: 'core.err.built.back.thick', names: ['wall', 'width', 'thickness'] },
       { re: /^(.+?) takes a type of (\S+?),? not the (.+)$/, key: 'core.err.type.fits', names: ['element', 'cls', 'type'] },
       { re: /^no shape was rebuilt: (.+)$/, key: 'core.err.norebuilt', names: ['items'] },
       { re: /^every room the walls enclose has a space already/, key: 'core.err.rooms.all', names: [] },
@@ -1311,13 +1320,20 @@
       { of: '%s is an IfcWall now: an %s must have its layers in one body', key: 'core.note.built.class', names: ['wall', 'cls'] },
       { of: 'wall %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
       { of: 'layer %s of wall %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
-      { of: 'wall %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['wall', 'type'] },
       { of: 'wall %s had a colour or a surface of its own, which went with its body; its parts are drawn after their materials', key: 'core.note.built.colour', names: ['wall'] },
       { of: 'the %s that wall %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
       { of: 'lost with the parts: %s', key: 'core.note.built.lost', names: ['lost'] },
-      { re: /^wall (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
+      { re: /^(?:wall|slab) (.+) is one body of layers again; (\d+) parts? went, and (\d+) parts? stay, being outside it$/, key: 'core.note.built.back.left', names: ['wall', 'count', 'left'] },
       { of: 'wall %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
       { of: 'the layers of wall %s do not say what its studs were of: %s', key: 'core.note.built.studs', names: ['wall', 'material'] },
+      // The same of a slab (core 1.138.0).
+      { of: '%s is an IfcSlab now: an %s must have its layers in one body', key: 'core.note.built.class.slab', names: ['wall', 'cls'] },
+      { of: 'slab %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back', key: 'core.note.built', names: ['wall', 'count', 'madeof'] },
+      { of: 'layer %s of slab %s is 0 m thick, so it is no part of its own; the type\'s layers still say it', key: 'core.note.built.thin', names: ['layer', 'wall'] },
+      { of: '%s %s had no type, so %s keeps its layers', key: 'core.note.built.type', names: ['kind', 'wall', 'type'] },
+      { of: 'the %s that slab %s had is replaced', key: 'core.note.built.form', names: ['what', 'wall'] },
+      { of: 'slab %s is one body of layers again; %s went%s', key: 'core.note.built.back', names: ['wall', 'parts'] },
+      { of: 'the layers of slab %s do not say what its joists were of: %s', key: 'core.note.built.joists', names: ['wall', 'material'] },
       { of: 'type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here', key: 'core.note.type.parts.away', names: ['type', 'count'] },
       { re: /^type (.+) is made of (\d+) parts?, of (\d+) types?(?:; .*)?$/, key: 'core.note.type.parts', names: ['type', 'count', 'kinds'] },
       // Core 1.83.0: arcs that become straight pieces, a rail round a curve, a wall like one under a roof and ports beyond an end.
@@ -1820,10 +1836,10 @@
     /** How a text of the core's or of Python's begins, with an English word in it; one of the app's own texts may do so too, which i18n.owns tells. */
     /** What parts_to_layers lists as lost, one thing each. @type {Array<{re: RegExp, key: string, names: string[]}>} */
     const LOST = [
-      { re: /^(.+), which is of none of the wall's layers$/, key: 'core.lost.apart', names: ['element'] },
-      { re: /^the frame of wall (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
-      { re: /^the parts of layer (\d+) of wall (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
-      { re: /^(.+), which reaches out of the wall and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^(.+), which is of none of the (?:wall|slab)'s layers$/, key: 'core.lost.apart', names: ['element'] },
+      { re: /^the frame of (?:wall|slab) (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
+      { re: /^the parts of layer (\d+) of (?:wall|slab) (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
+      { re: /^(.+), which reaches out of the (?:wall|slab) and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
       { re: /^(\w+) of the type is changed or gone, and is drawn as it was$/, key: 'core.lost.fill.role', names: ['fillparts'] },
       { re: /^the material of ['"](.+?)['"], (.+)$/, key: 'core.lost.fill.material', names: ['fillparts', 'material'] },
       { re: /^the part ['"](.+)['"] of the type$/, key: 'core.lost.fill.part', names: ['fillparts'] },
@@ -1845,7 +1861,7 @@
     /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
     const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
     /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
-    const madeOf = (text) => text.replace(/(\d+) (studs, plates and headers|\w+)/g, (all, n, k) => { const key = 'model.edit.layerparts.count.' + (/^studs/.test(k) ? 'frame' : k); return i18n.has(key) ? t(key, { n }) : all; });
+    const madeOf = (text) => text.replace(/(\d+) ((?:studs, plates|joists, trimmers|rafters, trimmers) and headers|\w+)/g, (all, n, k) => { const key = 'model.edit.layerparts.count.' + (/headers$/.test(k) ? 'frame' : k); return i18n.has(key) ? t(key, { n }) : all; });
     const factsOf = (/** @type {string} */ text) => Object.keys(FACTS).reduce((out, k) => out.replace(k, t(FACTS[k])), text);
     const COREISH = /^(?:[a-z#[]|Ifc|IFC).*?\b(?:the|must|names|takes|needs|cannot|is|has|have|not|with|no)\b/s;
     /**

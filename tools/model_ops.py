@@ -222,8 +222,8 @@ SV = {
     "update_type_from_element": "Gör en typ av delar som en av sina förekomster är nu, och låter de andra förekomsterna följa.",
     "fill_to_parts": "Delar upp en dörrtyps eller fönstertyps form i karm, blad eller båge, glas, handtag och tröskel.",
     "parts_to_fill": "Ritar en dörrtyp eller fönstertyp av delar som en enda form igen.",
-    "layers_to_parts": "Bygger upp väggar med skikt i reglar, isolering, skivor och de andra delar som skikten är.",
-    "parts_to_layers": "Gör väggar som är uppbyggda i delar till en kropp med sina skikt igen.",
+    "layers_to_parts": "Bygger upp väggar, bjälklag och tak med skikt i reglar eller bjälkar, isolering, skivor och de andra delar som skikten är.",
+    "parts_to_layers": "Gör väggar, bjälklag och tak som är uppbyggda i delar till en kropp med sina skikt igen.",
     "create_reinforcing_bar": "Gör ett armeringsjärn som är bockat längs en bana, ett eller flera med ett avstånd.",
     "create_stirrups": "Gör byglar runt en rak balk, pelare, påle eller annat element med rektangulärt tvärsnitt.",
 }

@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A wall whose shape is its parts (IfcRelAggregates: one built up in studs and sheets, P-2643, or an IfcWallElementedCase) as the one body it
+ * A wall or a slab (core 1.138.0) whose shape is its parts (IfcRelAggregates: one built up in studs and sheets, P-2643, or an IfcWallElementedCase) as the one body it
  * is, for the checks that ask for walls: the ways through a building, the daylight, the rooms, the furniture. Its parts' triangles together
  * come under the wall's id and class, and the parts are not in the answer besides. A wall with a body of its own comes as it is, and so do
  * its parts. What shows, measures or clashes with part by part asks engines/ifc itself.
@@ -10,7 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/wall-parts', ['data/step-pick'], (stepPick) => {
-    const WALL = /^IFCWALL/; /** What stands in a wall and is not of it. */ const APART = /^IFC(DOOR|WINDOW|OPENING|SPACE|VIRTUAL)/;
+    const WALL = /^IFC(WALL|SLAB)/; /** What stands in a wall and is not of it. */ const APART = /^IFC(DOOR|WINDOW|OPENING|SPACE|VIRTUAL)/;
     /** The parts at any depth of each wall that has parts, and every named element's class. @param {any} picked step-pick's answer for IfcRelAggregates */
     function wallsOf(picked) {
       const down = new Map(); const cls = (/** @type {number} */ id) => String((picked.names[id] || [])[0] || '');

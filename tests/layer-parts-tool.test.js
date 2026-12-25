@@ -49,6 +49,19 @@
     rules.forEach((/** @type {any} */ r) => { r.as = 'none'; }); x.press('go'); assert.deepEqual([x.added.length, x.s.error], [1, t('model.edit.layerparts.nothing')]);
   }, 30000);
 
+  test('layer-parts-tool: a floor gets joists, with their direction, and is not marked with walls', async (assert) => {
+    await ai();
+    const { t } = D.require('ui/base'); const whole = await facts('whole'); const square = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ d) => ({ kind: 'extrusion', profile: { ring: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]] } });
+    const floor = { type: 'IfcSlab', items: [square(0, 0, 6, 4)], holes: [{ items: [square(2, 1, 1.5, 1)] }], parts: [], layerRows: [{ name: 'Spånskiva', thickness: 0.022 }, { name: 'Mineralull', thickness: 0.22 }, { name: 'Gips', thickness: 0.013 }] };
+    const x = toolOf({ 5: floor }); await x.ready();
+    assert.ok(x.at('direction') && !x.at('plates')); assert.equal(x.at('spacing').textContent, t('model.edit.layerparts.spacing.slab'));
+    const rules = x.tool.state.layerparts.rules; assert.deepEqual(rules.map((/** @type {any} */ r) => r.as), ['sheet', 'frame', 'sheet']); x.press('go'); assert.equal(x.s.error, t('model.edit.layerparts.material.needed.slab'));
+    rules[1].material = 'C24'; rules[1].direction = '90'; x.draw(); assert.ok(x.at('count').textContent.includes('22'), x.at('count').textContent); x.press('go');
+    const frame = x.added[0][1].layers[1]; assert.deepEqual([frame.as, frame.direction, frame.top_plates, frame.spacing], ['frame', 90, null, 0.6]);
+    const both = toolOf({ 5: floor, 6: whole }); await both.ready(); assert.ok(both.at('kinds'));
+    const back = toolOf({ 5: Object.assign({}, floor, { keptForm: true, parts: [1, 2, 3] }) }); await back.ready(); assert.ok(back.at('built') && back.at('back')); assert.equal(back.tool.step(), 'model.edit.layerparts.step.back.slab');
+  }, 30000);
+
   test('layer-parts-tool: back to layers says how many parts, and loses only when told to', async (assert) => {
     await ai();
     const built = await facts('built'); const whole = await facts('whole'); const x = toolOf({ 5: built }); await x.ready();
