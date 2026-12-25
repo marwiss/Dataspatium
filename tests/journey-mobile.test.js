@@ -105,6 +105,10 @@
       return middle(el);
     }
     async function press(el) {
+      // The page may be drawn anew before the finger is down, as when the phone is ready to work without a network: a person presses what then stands there by the same name.
+      const name = nameOf(el);
+      if (!hits(target(el))) { target(el).scrollIntoView({ block: 'center', inline: 'nearest' }); await wait(30); }
+      if (!el.isConnected) el = await until(() => find(name), 5000, `"${name}" on the page drawn anew`);
       if (el.disabled) throw new Error(`"${nameOf(el)}" is off: ${el.getAttribute('data-tip') || 'without a reason'}`);
       const m = await reach(target(el)); const under = doc().elementFromPoint(m.x, m.y); const id = next++;
       send(under, 'pointerdown', m.x, m.y, id); send(under, 'pointermove', m.x + 3, m.y + 2, id); send(under, 'pointerup', m.x + 3, m.y + 2, id);
@@ -471,6 +475,13 @@
         await until(() => p.app().field.rows[0].sentAt, 5000, 'marked as sent');
         await p.press(await until(() => p.all('.dm-m-list button').find((x) => squash(x.textContent).includes('Spricka vid dörren')), 5000, 'the remark in the list'));
         await until(() => p.at('fieldrow'), 5000, 'the remark again'); await p.type('[data-field="anmarkning"]', 'Sprickan är längre, ring 070-123 45 67'); await p.leave(); await p.click(t('common.save')); await until(() => p.at('field') && !p.app().field.rows[0].sentAt, 5000, 'to be sent again');
+        // What is told when the phone is ready without a network comes when it comes: nothing under the finger may move for it.
+        const local = () => p.all('button').find((x) => squash(x.textContent) === squash(t('field.local'))); const { field } = p.app(); const told = field.offline;
+        local().scrollIntoView({ block: 'center' }); await wait(30); const old = local(); const top = old.getBoundingClientRect().top;
+        for (const state of [null, 'ready', 'pending']) { field.offline = state; p.app().render(); assert.ok(local() !== old && Math.abs(local().getBoundingClientRect().top - top) <= 1, `the button stays where it was at ${state}: ${top} → ${local().getBoundingClientRect().top}`); }
+        field.offline = told; p.app().render();
+        const pressed = p.press(local()); p.app().render(); await pressed; await until(p.dialogEl, 5000, 'the review, though the page was drawn anew under the finger');
+        p.dialogEl().dispatchEvent(new (p.win().Event)('cancel', { cancelable: true })); await until(() => !p.dialogEl(), 5000, 'the review closed');
         const again = await out();
         assert.ok(again.topics[0].guid === topic.guid && again.topics[0].title.includes('Sprickan är längre') && again.topics[0].modified_date, 'the same topic, changed: ' + JSON.stringify(again.topics[0]));
         assert.deepEqual(again.viewpoints.map((x) => x.guid), first.viewpoints.map((x) => x.guid), 'with the same pictures');
