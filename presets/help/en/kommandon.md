@@ -161,6 +161,127 @@ Example:
 python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"}'
 ```
 
+### list_sources
+
+Lists the sources that can be fetched from.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `kind` (text, may be left out): only this kind, or null for all: `api`, `database`, `example`, `boundaries`, `sample_model`.
+- `text` (text, may be left out): words that the name or description must have.
+- `source` (text, may be left out): one source's id or exact name, to get its endpoints.
+
+Answer: `sources`, `more`, `endpoints`, `endpoints_more`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_sources --args '{"kind": null, "text": "befolkning", "source": null}'
+```
+
+### fetch_source
+
+Fetches from a source into a new dataset.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the source's id or exact name, from list_sources.
+- `endpoint` (text, may be left out): the endpoint's id or exact name, or the database's table; null when there is only one.
+- `values` (text, may be left out): the endpoint's parameters as a JSON object, e.g. {"q": "detaljplan"}.
+- `name` (text, may be left out): the new dataset's name, or null for the source's own.
+- `max_pages` (whole number, may be left out): the most pages to fetch, or null for the source's own limit.
+
+Answer: `id`, `name`, `kind`, `rows`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_source --args '{"source": "geodataportalen", "endpoint": "search", "values": {"q": "detaljplan"}, "name": null, "max_pages": null}'
+```
+
+### create_dataset
+
+Creates a new, empty model, plan, map layer or table.
+
+Changes.
+
+Arguments:
+
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `name` (text, may be left out): the new dataset's name, or null for the kind's own.
+- `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
+
+Answer: `id`, `name`, `kind`, `rows`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_dataset --args '{"kind": "table", "name": "Inventering", "values": {"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]}}'
+```
+
+### update_dataset
+
+Changes a dataset's name, folder, tags or description.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `name` (text, may be left out): the new name, or null to keep it.
+- `folder` (text, may be left out): the folder, with / between folders, or null to keep it.
+- `tags` (list, may be left out): all its tags, or null to keep them.
+- `description` (text, may be left out): the new description, or null to keep it.
+
+Answer: `id`, `name`, `folder`, `tags`, `description`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_dataset --args '{"dataset": "Huset", "name": null, "folder": "Bygglov/2026", "tags": ["ritningar"], "description": null}'
+```
+
+### copy_dataset
+
+Copies a dataset.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `name` (text, may be left out): the copy's name, or null for a name after the original's.
+
+Answer: `id`, `name`, `kind`, `rows`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run copy_dataset --args '{"dataset": "Huset", "name": "Huset, förslag 2"}'
+```
+
+### delete_dataset
+
+Moves a dataset to the trash.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `id`, `name`, `in_trash`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_dataset --args '{"dataset": "Gammal kopia"}'
+```
+
 ## Operations
 
 ### list_operations
@@ -503,6 +624,113 @@ Example:
 python tools/dataspatium.py run change_model --args '{"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}'
 ```
 
+### list_type_libraries
+
+Lists the type libraries and the types in them.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `library` (text, may be left out): a library from this command, to get its types.
+
+Answer: `libraries`, `library`, `types`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_type_libraries --args '{"dataset": "Huset", "library": null}'
+```
+
+### read_section
+
+Reads a section of the building regulations.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `rule` (text, may be left out): a rule's id, such as ramp-slope.
+- `regulation` (text, may be left out): the regulation, such as BFS 2024:12.
+- `paragraph` (text, may be left out): chapter and section, such as 2-4.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_section --args '{"rule": null, "regulation": "BFS 2024:12", "paragraph": "2-4"}'
+```
+
+### search_bsdd
+
+Searches for classes in the free dictionaries of bSDD.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `text` (text): the words to search for.
+- `limit` (whole number, may be left out): the most classes (10).
+
+Answer: `classes`, `truncated`, `dictionaries`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run search_bsdd --args '{"text": "fire door", "limit": null}'
+```
+
+### render_view
+
+Draws a picture of the model from a view.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `view` (text, may be left out): the named view (iso): `iso`, `top`, `front`, `back`, `left`, `right`, `bottom`.
+- `azimuth` (number, may be left out): degrees clockwise from the model's north, the side the camera looks from.
+- `elevation` (number, may be left out): degrees above the horizon (30).
+- `storey` (text, may be left out): only this storey.
+- `ifc_class` (text, may be left out): only this IFC class, such as IfcWall.
+- `ids` (list, may be left out): STEP ids or GlobalIds to mark, at most 500.
+- `isolate` (yes or no, may be left out): draw only the elements in ids.
+- `projection` (text, may be left out): how the depth is drawn (perspective): `perspective`, `orthographic`.
+
+Answer: `files`, `shows`, `count`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_view --args '{"dataset": "Huset", "view": "front", "azimuth": null, "elevation": null, "storey": null, "ifc_class": null, "ids": null, "isolate": null, "projection": null}'
+```
+
+### render_section
+
+Draws a picture of a storey's plan or a section.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `kind` (text): a storey's plan or a vertical section: `plan`, `section`.
+- `storey` (text, may be left out): the storey; a plan needs it.
+- `cut_height` (number, may be left out): metres above the floor where the plan is cut (1.2).
+- `axis` (text, may be left out): the axis the section runs along (x): `x`, `y`.
+- `at` (number, may be left out): where the section lies on the other axis, in metres (the middle).
+- `start` (list, may be left out): where the section's line begins, [x, y] in metres.
+- `end` (list, may be left out): where the section's line ends, [x, y] in metres.
+
+Answer: `files`, `shows`, `count`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_section --args '{"dataset": "Huset", "kind": "plan", "storey": "Plan 1", "cut_height": null, "axis": null, "at": null, "start": null, "end": null}'
+```
+
 ## Charts, maps and dashboards
 
 ### create_chart
@@ -683,6 +911,26 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_files
+```
+
+### export_package
+
+Packs datasets into a package to share.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `datasets` (list, may be left out): dataset ids or exact names, or null for all.
+- `name` (text, may be left out): the package's name.
+- `message` (text, may be left out): a message to the one who opens it.
+
+Answer: `files`, `datasets`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run export_package --args '{"datasets": ["Huset"], "name": "Bygglov", "message": null}'
 ```
 
 ## Flows
@@ -1548,3 +1796,25 @@ For the kinds: `table`, `images`, `plan`. Needs: the network.
 
 - `cell` (number, may be left out): the distance between the heights (m; default 2).
 - `interval` (number, may be left out): between the contours (m); left out, after the ground.
+
+### cde_query_graph
+
+Asks the server's graph of the model a ready-made query.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `query` (text, may be left out): the query's name, or null to list them.
+- `class` (text, may be left out): an IFC class, such as IfcWall.
+- `pset` (text, may be left out): the property set's name.
+- `property` (text, may be left out): the property's name.
+- `global_id` (text, may be left out): an object's GlobalId.
+- `since` (text, may be left out): a version index.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
+```

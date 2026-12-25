@@ -99,6 +99,8 @@
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
       'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
       'cmd:find_elements': 'kind.model', 'cmd:read_element': 'kind.model', 'cmd:list_rooms': 'kind.model', 'cmd:suspect_classes': 'kind.model', 'cmd:compare_versions': 'kind.model',
+      'cmd:list_type_libraries': 'kind.model', 'cmd:read_section': 'kind.model', 'cmd:search_bsdd': 'kind.model', 'cmd:render_view': 'kind.model', 'cmd:render_section': 'kind.model',
+      'cmd:cde_query_graph': 'ai.server-query',
       'cmd:cde_list_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_add_comment': 'cde.bcf',
       // BCF files (bcf, bcfzip) are read by the BCF client only (DS-38).
       'import:bcf': 'cde.bcf',
