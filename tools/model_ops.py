@@ -193,6 +193,7 @@ SV = {
     "set_constituents": "Anger vad ett elements delar är gjorda av, med andelar (IfcMaterialConstituentSet).",
     "set_shape_aspect": "Namnger delar av ett elements form, som karm och glas (IfcShapeAspect).",
     "split_segment": "Delar ett rör, en kanal, en kabelstege eller en kabel i två, med ett mellanrum om det ska vara något mellan dem.",
+    "create_run": "Drar en hel rör-, kanal- eller kabelsträcka längs punkter i ett steg, med böjar och anslutna portar.",
     "create_fitting": "Gör en böj, en övergång eller en förgrening mellan rör, kanaler eller kabelstegar och ansluter den till dem.",
     "insert_in_segment": "Sätter in en ventil, ett spjäll, en pump eller något annat i ett rör, en kanal eller en kabelstege och ansluter det.",
     "resize_run": "Ger rör, kanaler eller kabelstegar ett annat tvärsnitt, med böjar, övergångar och avgreningar.",

@@ -137,7 +137,7 @@
           if (long.has(String(op.element))) cut(at(op.id), Number(op.at), long.get(String(op.element)), String(op.ref)); else { cut(at(op.id), Number(op.at), 0, String(op.ref)); at(op.id).loose = at(op.ref).loose = true; }
         } else if (op.tool === 'create_fitting' && Array.isArray(op.segments)) {
           const all = op.segments.map(at); const branches = op.kind === 'cross' ? 2 : 1;
-          if (op.kind === 'cap') continue;
+          if (op.kind === 'cap' || op.run) continue; // a run's own bends (create_run): its segments end where they are drawn already
           if ((op.kind === 'tee' || op.kind === 'cross') && all.every((/** @type {any} */ x) => x && x.line) && all.length === branches + 2) {
             const [run] = all; const foot = footOf(all[0], all[1]);
             for (const b of all.slice(2)) {

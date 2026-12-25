@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Draw put in a change
 set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.122.2 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), catalogue 1.123.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -208,6 +208,7 @@ set (see [Modelling](modellera.md) and [Analyse](analysera.md)). They come from 
 | [`create_type`](#createtype) | Make a type that has a name and a class but no form yet, such as something planned but not drawn. | creates | one |
 | [`move_origin`](#moveorigin) | Move the origin of a type or an element and turn its axes, while everything stays where it stands. | changes | – |
 | [`set_type_solids`](#settypesolids) | Draw a type's form freely, as one or more extruded outlines on planes of their own. | changes | – |
+| [`create_run`](#createrun) | A whole run of pipe, duct or cable along points, with its bends and connected ports. | creates | one per item listed |
 
 ## create_storeys_and_grid
 
@@ -1309,7 +1310,7 @@ Limits: `party_text_length` 255 characters, `max_ids` 500.
 
 Make many walls, openings, columns, slabs or the like in one step.
 
-Make up to max_ids elements of one create operation in one step, such as the walls of a storey read from a drawing, a grid's columns or the openings of a facade: a change set holds max_steps steps, and this is one. operation is the create operation repeated. common holds the fields all of them have, and items one object an element with its own; a field an item gives, also as null, goes before common's. Together they are a step of that operation, held to that operation's own schema and limits, where a required field that may be null and that neither gives is null. Since catalogue 1.77.0 also create_port, and connect_ports, whose items give no ref. Since 1.111.0 also create_annotation, such as a surveyor's points with a name each. The items are made in order and each gives one ref, in the items' order, so an item may name the ref of an earlier one. An item that cannot be made refuses the whole step, and with it the change set: nothing is left half made, and the message names the item by its place in items, counted from 0.
+Make up to max_ids elements of one create operation in one step, such as the walls of a storey read from a drawing, a grid's columns or the openings of a facade: a change set holds max_steps steps, and this is one. operation is the create operation repeated. common holds the fields all of them have, and items one object an element with its own; a field an item gives, also as null, goes before common's. Together they are a step of that operation, held to that operation's own schema and limits, where a required field that may be null and that neither gives is null. Since catalogue 1.77.0 also create_port, and connect_ports, whose items give no ref. Since 1.111.0 also create_annotation, such as a surveyor's points with a name each. Since 1.123.0 also create_drawing, such as a plan of each storey. The items are made in order and each gives one ref, in the items' order, so an item may name the ref of an earlier one. An item that cannot be made refuses the whole step, and with it the change set: nothing is left half made, and the message names the item by its place in items, counted from 0.
 
 Arguments: `operation` (text), `common` (object | null), `items` (list of object).
 
@@ -2138,6 +2139,16 @@ Draw the form of a type (type: its GlobalId, id or ref) as solids, 1 to 200, eac
 Arguments: `type` (whole number | text), `solids` (list of object).
 
 Limits: `max_type_solids` 200, `max_outline` 500, `max_section_holes` 20, `max_depth` 200 m.
+
+## create_run
+
+A whole run of pipe, duct or cable along points, with its bends and connected ports.
+
+Lay a whole run of pipe, duct, cable carrier or cable along points in one step: a segment on each straight stretch, a round bend at each point where the run turns, and ports connected all the way. path is the run's centre line, two to path_max_points points [x, y] or [x, y, z] in metres in the storey's plane and above the storey (z 0 when left out); it must not end where it begins. ifc_class is IfcPipeSegment, IfcDuctSegment, IfcCableCarrierSegment or IfcCableSegment (IfcFlowSegment in IFC2X3), and the bends become IfcPipeFitting, IfcDuctFitting, IfcCableCarrierFitting or IfcCableFitting with predefined_type BEND (or the class's nearest). shape is the section: profile circle or circle_hollow with radius (the outer one), rectangle or rectangle_hollow with x, across, and y, up, or type for the profile of the segment type; wall is a hollow section's thickness, and section its designation. bend is the bends' radius in metres to the centre line, at least half the section's width in the bend (null: 1.5 times that width). Where a point turns the run by less than half a degree the two segments meet there and are connected to each other, so a point in a line divides the run. A bend turns at most 150 degrees and needs its room: between two bends at least 0.01 m stays straight, and where it does not fit the step is refused and says which points, how much is missing and which radius would fit. type is a segment type and bend_type a fitting type without a shape of its own, both null for none. name is given to the segments and the bends alike. flow is along (in at the start, out at the end), against, both or null (not told), and system_type the ports' SystemType, such as DOMESTICCOLDWATER or VENTILATION (IFC4 and later). from_port and to_port are open ports of other elements (a ref, GlobalId or id, null for none) that the run's beginning and end are connected to: the path begins or ends where the port lies, and a flow or system_type left null is taken from them. The section is carried round the bends without twisting, so a rectangular duct that turns both in height and sideways may come to lie on its side, which a note tells. The answer has a ref for each segment, in order along the run, then one for each bend in the same order, and last one for the port at the run's beginning and one for that at its end, so that a later step of the same change set can branch off from a segment (create_fitting) or connect something to an end (connect_ports). An outer port without from_port or to_port is left open. Each part can be changed by itself afterwards, and what is connected follows as it does for other segments.
+
+Arguments: `storey` (text | null), `ifc_class` (text), `path` (list of [x, y]), `shape` (object), `bend` (number | null), `type` (whole number | text | null), `bend_type` (whole number | text | null), `predefined_type` (text | null), `object_type` (text | null), `name` (text | null), `flow` (text | null), `system_type` (text | null), `from_port` (whole number | text | null), `to_port` (whole number | text | null).
+
+Limits: `path_max_points` 100, `max_depth` 200 m, `text_length` 200 characters.
 
 ## manage_changeset
 
