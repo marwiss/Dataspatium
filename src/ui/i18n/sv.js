@@ -37262,6 +37262,7 @@
     'opencde.local.name.port': 'Dataregium på den här datorn (port {port})',
     'opencde.local.hint': 'Appen letar upp servern, lägger till den och öppnar inloggningen. Dataregium ska vara installerat och startat på den här datorn. Frågar webbläsaren om åtkomst till den egna datorn väljer du Tillåt. Första gången loggar du in som admin med lösenordet som Dataregium visade när det startade. Admin är inte med i något projekt från början: skapa projekt och användare under Administration och lägg till dig själv som medlem.',
     'opencde.local.connect': 'Anslut',
+    'opencde.local.other': 'Anslut till en annan server',
     'opencde.local.connect.tip': 'Letar upp Dataregium på den här datorn, lägger till den som källa och öppnar inloggningen',
     'opencde.local.port': 'Port, om servern har en annan än den vanliga',
     'opencde.local.added': '{name} (version {version}) är tillagd.',

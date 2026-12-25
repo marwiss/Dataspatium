@@ -932,7 +932,7 @@
           const byName = (o) => state.datasets.find((d) => d.shortName === o || d.id === o || d.name === o) || null;
           let found = true; let gap = '';
           // #/inhamta/opencde?server=https://…[&project=…&document=…&version=…] : a server (Dataregium's "Open in Dataspatium") lands in
-          // the source dialog, filled in, or opens directly when it is a source already; a named project is chosen and a document fetched.
+          // the source's form, filled in, or opens directly when it is a source already (this computer's own on its card with Anslut); a named project is chosen and a document fetched.
           if (mode === 'inhamta' && /^opencde(\?|$)/.test(object)) {
             const q = new URLSearchParams(object.split('?')[1] || '');
             const server = q.get('server');

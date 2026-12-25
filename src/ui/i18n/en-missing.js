@@ -31535,6 +31535,7 @@
     'opencde.local.name.port': 'Dataregium on this computer (port {port})',
     'opencde.local.hint': 'The app finds the server, adds it and opens the sign-in. Dataregium has to be installed and started on this computer. If the browser asks about access to your own computer, choose Allow. The first time you sign in as admin, with the password Dataregium showed when it started. Admin is in no project at first: make projects and users under Administration and add yourself as a member.',
     'opencde.local.connect': 'Connect',
+    'opencde.local.other': 'Connect to another server',
     'opencde.local.connect.tip': 'Finds Dataregium on this computer, adds it as a source and opens the sign-in',
     'opencde.local.port': 'Port, if the server has another than the usual one',
     'opencde.local.added': '{name} (version {version}) has been added.',
