@@ -19,7 +19,7 @@
       return [p('to', t('object.origin.move.element', { place })), got.kind === 'type' ? p('count', got.follow ? t('object.origin.move.count', { n: got.follow }) : t('object.origin.move.none')) : null,
         by.size ? p('kept', t('object.origin.move.kept') + ': ' + Array.from(by, ([why, n]) => t('object.origin.move.why.' + why, { n: i18n.formatNumber(n) })).join(', ') + '.') : null, pending ? h('p', { class: 'dm-help dm-small', text: t('object.follow.pending') }) : null].filter(Boolean);
     }
-    /** @param {{changed: () => void}} host changed: another place is chosen, so the cross is drawn anew */
+    /** @param {{changed: () => void, see: () => void}} host changed: another place is chosen, so the cross is drawn anew; see: the origin and the object in one picture */
     function create(host) {
       let of = ''; let place = ''; let front = 'front'; let move = /** @type {((to: any) => void)|null} */ (null); let to = /** @type {any} */ (null);
       const said = h('div', { class: 'dm-stack-sm' });
@@ -28,19 +28,22 @@
       facing.options = Object.entries(SIDES).map(([value, label]) => ({ value, label }));
       const go = basic.button({ label: t('object.origin.move'), icon: 'move', size: 'sm', title: t('object.origin.move.tip'), 'data-origin-move': '', onClick: () => { if (move && to) move(to); } });
       const other = h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('object.origin.choose') }, where, facing); const el = h('div', { class: 'dm-stack-sm', 'data-object-origin': '' }, said);
+      const seen = basic.button({ label: t('object.origin.see'), icon: 'eye', size: 'sm', title: t('object.origin.see.tip'), 'data-origin-see': '', onClick: () => host.see() });
       const nothing = () => { to = null; other.remove(); go.remove(); };
       /**
-       * Draws it anew. @param {{id: any, cls: string, box: {min: number[], max: number[]}|null, known: {overall?: number[]|null, axis?: number[]|null, up?: number[]|null}|null, move: ((to: {share: number[], xAxis: number[]|null, place: string}) => void)|null}} o
-       *   box: its shape's in its own coordinates; known: what the file says of it, null when its placement is not read; move: moves the origin to what is chosen, null where nothing is changed
+       * Draws it anew. @param {{id: any, cls: string, box: {min: number[], max: number[]}|null, known: {overall?: number[]|null, axis?: number[]|null, up?: number[]|null}|null, move: ((to: {share: number[], xAxis: number[]|null, place: string}) => void)|null, waiting?: string, far?: boolean}} o
+       *   box: its shape's in its own coordinates; known: what the file says of it, null when its placement is not read; move: moves the origin to what is chosen, null where nothing is changed;
+       *   waiting: 'shown' when the origin is where steps that wait put it, 'unseen' when they move it and only the preview shows where; far: it lies outside the picture
        * @returns {number[]|null} the place chosen, the app's own at first, null when the origin lies there or none can be told
        */
       function draw(o) {
         move = o.move; if (String(o.id) !== of) { of = String(o.id); place = ''; front = 'front'; where.value = ''; facing.value = 'front'; }
+        if (o.far) { if (seen.parentElement !== el) el.append(seen); } else seen.remove();
         if (!o.known) { replace(said, h('p', { class: 'dm-help dm-small', text: t('object.origin.unread') })); el.setAttribute('data-object-origin', ''); nothing(); return null; }
         const x = origin.told(o.cls, o.box, o.known, o.known.up || null); const line = (/** @type {string} */ part, /** @type {string} */ text) => h('p', { class: 'dm-small', ['data-object-origin-' + part]: '', text }); const fixed = x.stated || x.kind === 'drawn';
         const own = t('object.origin.at.' + x.kind); el.setAttribute('data-object-origin', x.kind); const off = !!x.at && !x.on;
         const now = !x.at ? t('object.origin.place', { place: own }) : x.on ? t('object.origin.on', { place: own }) : t('object.origin.now', { d: metres(x.away), place: own, x: metres(x.at[0]), y: metres(x.at[1]), z: metres(x.at[2]) });
-        replace(said, line('now', now), x.sure ? null : line('unsure', t('object.origin.unsure')), x.kind === 'drawn' || (off && fixed) ? line('fixed', t('object.origin.fixed.' + x.kind)) : null,
+        replace(said, line('now', now), o.waiting ? line('waiting', t('object.origin.waiting.' + o.waiting)) : null, x.sure ? null : line('unsure', t('object.origin.unsure')), x.kind === 'drawn' || (off && fixed) ? line('fixed', t('object.origin.fixed.' + x.kind)) : null,
           x.kind === 'drawn' ? null : line('axes', t(x.stated ? 'object.origin.stated' : 'object.origin.proposed', { text: t('object.origin.axes.' + (x.stated ? x.kind : 'free')) })),
           x.leans >= 0.05 ? line('leans', t('object.origin.leans', { n: i18n.formatNumber(Math.round(x.leans * 10) / 10) })) : null,
           h('p', { class: 'dm-help dm-small', text: t('object.origin.help') }));

@@ -197,7 +197,7 @@
       if ((importer === json || importer === xml) && graphImp.sniff(head)) return graphImp;
       if (importer === json && /"type"\s*:\s*"Topology"/.test(head)) return geo;
       if (importer === xml && /urn:schemas-microsoft-com:office:spreadsheet/.test(head)) return excel;
-      if ((importer === xml || importer === gml) && detaljplanImp.sniffNorwegian(head)) return detaljplanImp;
+      if ((importer === xml || importer === gml) && (detaljplanImp.sniffNorwegian(head) || detaljplanImp.sniffXplan(head))) return detaljplanImp;
       // A CityGML city model, as .gml or .xml, goes to its own reader before the GML reader.
       if ((importer === xml || importer === gml) && citygml.sniff(head)) return citygml;
       // GML saved as .xml (a WFS answer, an INSPIRE download) goes to the GML reader.

@@ -786,11 +786,8 @@
         }
         return null;
       }
-      /** A part of a type is what each occurrence of the type is to have, a placeholder, and no element that stands in the building (P-2634). */
-      function inType(id) {
-        for (var cur = parent.get(id), steps = 0; cur !== undefined && steps < 64; steps++) { var k = f.indexOf[cur]; if (k === undefined || k < 0) return false; if (/(TYPE|STYLE)$/.test(nameOfType(k))) return true; cur = parent.get(cur); }
-        return false;
-      }
+      // A part of a type, aggregated or nested, is what each occurrence of the type is to have, a placeholder, and no element that stands in the building (P-2634, P-2726).
+      var inTypes = typePartsOf(f, rooted);
       var elements = []; var properties = []; var quantities = []; var storeyCounts = new Map(); var typeCounts = new Map();
       var done = 0;
       rooted.byType.forEach(function (list, t) {
@@ -805,7 +802,7 @@
           var hasPlace = a[5] && a[5].r !== undefined; var hasShape = a[6] && a[6].r !== undefined;
           if (!((a[5] === null || hasPlace) && (a[6] === null || hasShape) && (hasPlace || hasShape || WHOLE.test(name)))) continue;
           var id = f.ids[k];
-          if (parent.has(id) && inType(id)) continue;
+          if (inTypes.has(k)) continue;
           var typeId = typeOf.has(id) ? typeOf.get(id) : null;
           var typeArgs = null;
           if (typeId !== null) { var tk = f.indexOf[typeId]; if (tk !== undefined && tk >= 0) typeArgs = argsOf(f, tk); }
@@ -865,7 +862,7 @@
       summary.records = entities.length;
       summary.elementTypes = Array.from(typeCounts.entries()).map(function (x) { return { name: x[0], count: x[1] }; }).sort(function (x, y) { return y.count - x.count || x.name.localeCompare(y.name); });
       summary.storeys.forEach(function (s) { s.count = storeyCounts.get(s.id) || 0; });
-      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, typeParts: Array.from(typePartsOf(f, rooted)).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
+      return { summary: summary, elements: elements, properties: properties, quantities: quantities, entities: entities, grouped: grouped, typeParts: Array.from(inTypes).map(function (x) { return [f.ids[x[0]], f.ids[x[1]]]; }) };
     }
 
     /**
@@ -5001,7 +4998,7 @@
         if (typeAt(k) !== 'IFCDOCUMENTREFERENCE') return null;
         var a = args(k); var i = kOf(a[4]); var info = null;
         mine(k);
-        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { mine(i); var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
+        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { mine(i); documents.from(i).forEach(function (r) { if (r.a[2] === 'ControlPlan') mine(r.rel); }); var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
         return { location: a[0] || '', identification: a[1] || '', name: a[2] || '', description: a[3] || '', info: info };
       };
       var documentsOf = function (k) {

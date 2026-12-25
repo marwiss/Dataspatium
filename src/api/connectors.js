@@ -87,7 +87,7 @@
      */
     const DEFAULT_ADDED_BY = {
       SE: DEFAULT_ADDED, NO: ['ssb-pxweb-v2', 'kartverket-kommuneinfo'], DK: ['dst-statistikbanken', 'plandata-dk'], FI: ['statfin', 'ryhti-kaavat'],
-      IS: ['hagstofa', 'skipulagsstofnun'], AX: ['asub-aland'], FO: ['hagstova-foroya'], GL: ['stat-greenland'], INT: ['eurostat', 'worldbank'],
+      IS: ['hagstofa', 'skipulagsstofnun'], AX: ['asub-aland'], FO: ['hagstova-foroya'], GL: ['stat-greenland'], DE: ['eurostat'], INT: ['eurostat', 'worldbank'],
     };
     /** The sources added from the start under the package in effect. @returns {string[]} */
     const defaultAdded = () => (DEFAULT_ADDED_BY[country.current()] || DEFAULT_ADDED).slice();

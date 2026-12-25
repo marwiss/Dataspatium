@@ -7,7 +7,7 @@
 # runs the suite in Safari on a Mac instead (tools/safari_tests.py; with [files=a,b] only those files); with [firefox], [768], [touch] or
 # [python] too, the parts these ask for run beside it, and the job "plan" says what was dropped (tools/plan_run.py). So does a run started by
 # hand with its box ticked. It is no part of an ordinary run but of every release (P-588): prov/samlad has it too while the app's version
-# has no tag yet, and a pushed tag v* starts the parts of it that its commit has not passed (tools/check_webkit.py). There it informs and stops nothing.
+# has no tag yet, and a pushed tag v* starts the parts of it that its commit has not passed (tools/check_webkit.py). There it informs and stops nothing. A part GitHub finds no Mac for is tried again, twice at most (P-2696).
 # A tag's run does nothing again that is green for the same commit: "checks" is there all the same, and green, for the server's release
 # asks for it. It is done before Safari begins, so a run stopped then keeps it, and a later push does not stop a tag's run (P-1427). One with [bilder] takes pictures of the app's views instead
 # (tests/scenes.js, tools/take_pictures.py), and [bilder=a,b] only of the scenes whose names begin so; the pictures and what was measured
@@ -107,6 +107,8 @@ jobs:
           python -I tools/model_ops.py --check
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/take_pictures.py --check
+          if ($LASTEXITCODE) { exit 1 }
+          python -I tools/check_webkit.py --check
           if ($LASTEXITCODE) { exit 1 }
           python -I tools/plan_run.py --check
           if ($LASTEXITCODE) { exit 1 }
@@ -467,7 +469,7 @@ jobs:
       max-parallel: 2
       matrix:
         query: ${{ fromJSON(needs.plan.outputs.webkit) }}
-    steps:
+    steps: &safari
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -488,6 +490,80 @@ jobs:
       - name: only the software canvas
         if: ${{ !cancelled() && steps.suite.outputs.software == 'true' }}
         run: echo "This Mac's Safari gives no canvas on the graphics card, so the tests had them in memory."
+  webkit-left1:
+    # GitHub often finds no Mac for a part and gives it up: such a part, and no other, is tried again, twice at most (P-2696).
+    needs: [plan, webkit]
+    if: ${{ !cancelled() && needs.webkit.result != 'skipped' }}
+    name: the parts without a Mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      left: ${{ steps.left.outputs.left }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: left
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/check_webkit.py --unmet | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+  webkit-again1:
+    needs: [plan, webkit-left1]
+    if: ${{ !cancelled() && needs.webkit-left1.result == 'success' && needs.webkit-left1.outputs.left != '[]' }}
+    # The same name as the first time: tools/check_webkit.py reads the tries of a part together.
+    name: webkit safari ${{ matrix.query }}
+    continue-on-error: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        query: ${{ fromJSON(needs.webkit-left1.outputs.left) }}
+    steps: *safari
+  webkit-left2:
+    # GitHub often finds no Mac for a part and gives it up: such a part, and no other, is tried again, twice at most (P-2696).
+    needs: [plan, webkit-again1]
+    if: ${{ !cancelled() && needs.webkit-again1.result != 'skipped' }}
+    name: the parts without a Mac, once more
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      left: ${{ steps.left.outputs.left }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: left
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/check_webkit.py --unmet | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+  webkit-again2:
+    needs: [plan, webkit-left2]
+    if: ${{ !cancelled() && needs.webkit-left2.result == 'success' && needs.webkit-left2.outputs.left != '[]' }}
+    # The same name as the first time: tools/check_webkit.py reads the tries of a part together.
+    name: webkit safari ${{ matrix.query }}
+    continue-on-error: ${{ needs.plan.outputs.release == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        query: ${{ fromJSON(needs.webkit-left2.outputs.left) }}
+    steps: *safari
   pictures:
     needs: plan
     if: needs.plan.outputs.pictures != '[]'

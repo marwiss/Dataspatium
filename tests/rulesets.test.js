@@ -398,6 +398,6 @@
 
   test('rulesets: the packages take their names from the register (P-1501)', (assert) => {
     const line = (code) => { const c = country.of(code); return [c.area, c.classification.join('+'), c.heights].join('|'); };
-    assert.deepEqual(['INT', 'SE', 'NO', 'DK', 'FI', 'IS', 'AX', 'FO', 'GL'].map(line), ['||', 'SS 21054:2020|CoClass+BSAB 96|RH 2000', 'NS 3940:2012|NS 3451+TFM|NN2000', 'BR18 § 455|SB11+CCS|DVR90', 'Rakentamislaki 9 §|Talo 2000|N2000', 'ÍST 50||ISH2004', 'PBL 2 § 18 p.||', 'BK17 kap. 2.2||FVR09', 'BR06 kap. 2.4, 3.1||GVR2016']);
+    assert.deepEqual(['INT', 'SE', 'NO', 'DK', 'FI', 'IS', 'AX', 'FO', 'GL', 'DE'].map(line), ['||', 'SS 21054:2020|CoClass+BSAB 96|RH 2000', 'NS 3940:2012|NS 3451+TFM|NN2000', 'BR18 § 455|SB11+CCS|DVR90', 'Rakentamislaki 9 §|Talo 2000|N2000', 'ÍST 50||ISH2004', 'PBL 2 § 18 p.||', 'BK17 kap. 2.2||FVR09', 'BR06 kap. 2.4, 3.1||GVR2016', 'BauNVO §§ 19, 20|DIN 276|DHHN2016']);
   });
 })();

@@ -63,9 +63,13 @@
       /*corner*/ assert.equal(go().getAttribute('label'), t('object.origin.move.other'));
       where.value = ''; where.dispatchEvent(new Event('change')); await until(() => canvas.getAttribute('data-model-own-better') === '2 0 0', 10000, 'the proposal again');
       const moves = /** @type {any[]} */ ([]); io.originFactsOf = async (/** @type {any[]} */ ...a) => { moves.push(a); return { kind: 'type', name: 'Bänk 180', box: [[1.1, -0.25, 0], [2.9, 0.25, 0.8]], occurrences: 5, follow: 4, kept: [{ id: 'x', why: 'line' }], refused: null, point: [2, 0, 0] }; };
+      const before = canvas.getAttribute('data-model-own-placement');
       press(go()); await until(() => dialog('[data-type-follow="told"]'), 20000, 'the move told');
       /*moved*/ const said = dialog('[data-type-follow]').textContent; for (const x of [t('object.origin.move.count', { n: 4 }), t('object.origin.move.why.line', { n: 1 }), t('object.origin.at.floor')]) assert.ok(said.includes(x), said);
       assert.deepEqual([moves[0][2].share, moves[0][2].xAxis], [[0.5, 0.5, 0], null]); press(dialog('[data-type-follow-go]')); await until(() => !dialog('[data-type-follow]'), 5000, 'closed');
+      // The step waits, and the origin is where it puts it before any preview (P-2725).
+      await until(() => { const c = q('[data-model-frame] .dm-model-host canvas'); return c && c.hasAttribute('data-model-own-placement') && !c.hasAttribute('data-model-own-better') && c.getAttribute('data-model-own-placement') !== before; }, 20000, 'the origin in its new place');
+      await until(() => (q('.dm-right [data-object-origin-waiting]') || {}).textContent === t('object.origin.waiting.shown'), 10000, 'and it is said'); assert.equal(q('.dm-right [data-object-origin-now]').textContent, t('object.origin.on', { place: t('object.origin.at.floor') }));
     } finally { Object.assign(io, was); root.remove(); D.require('viz/model-draw').clearCache(); if (id) await datasets.remove(id).catch(() => {}); }
   }, 240000);
 

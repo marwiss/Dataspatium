@@ -11,6 +11,7 @@
  *
  * `advice: 'refer'`: the figure stands in guidance whose text is not free to give again, so there is no quote but a link (P-1534).
  * The rules on rooms, distances between buildings, the rescue service's ways and escape windows' height over the ground were read 2026-12-25 (P-1766).
+ * Germany's building acts belong to a state each (P-2732): the table DE is Hesse's, read 2026-12-25, and its sets apply only where Hesse is chosen.
  * Pure data.
  */
 (function () {
@@ -22,12 +23,13 @@
     const SOFT = { soft: true }; const GUIDE = { advice: 'guide', soft: true }; const REFER = { advice: 'refer', soft: true };
     /**
      * A table's maker: a rule of a country's set. @param {string} country @param {Record<string, string>} acts the act by subject, as the register names it
+     * @param {string} [state] the state whose act it is
      * @returns {(subject: string, tells: string, section: string, limit: any, quote: string, id?: string) => any}
      */
-    const of = (country, acts) => (subject, tells, section, limit, quote, id = tells) => {
-      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules);
+    const of = (country, acts, state) => (subject, tells, section, limit, quote, id = tells) => {
+      const { act: other, ...rest } = limit; const a = rulesets.act(other || acts[subject]); const set = rulesets.list(country, subject).find((s) => s.values && s.values.rules && s.state === state);
       if (!set) throw new Error(`No set with rules in the register: ${country} ${subject}`);
-      return Object.assign({ id: `${country.toLowerCase()}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
+      return Object.assign({ id: `${country.toLowerCase()}${state ? '-' + state.toLowerCase() : ''}-${id}`, tells, set: set.id, subject, property: 0, foreign: true, regulation: { id: a.id, forfattning: a.short || a.name, ikraft: a.from, link: a.url }, paragraph: section, section, quote, written: '2026-12-23' }, rest);
     };
     const window = (/** @type {number} */ width, /** @type {number} */ height) => ({ min: width, judge: width + FRAME, also: [{ value: 'height', min: height, judge: height + FRAME, soft: true }, { value: 'sum', min: 1.5, judge: 1.5 + 2 * FRAME, soft: true, quiet: true }], cond: 'exit', soft: true });
     /** The rules of P-1766 were read on their own day. */
@@ -191,6 +193,25 @@
       gl('fire', 'escape-window', 'kap. 6.6.1 stk. 2', { min: 0.5, judge: 0.5 + FRAME, also: [{ value: 'height', min: 0.5, judge: 0.6 + FRAME, soft: true }, { value: 'sum', min: 1.5, judge: 1.5 + 2 * FRAME, soft: true, quiet: true }], cond: 'gl.window', soft: true }, 'Højden skal være mindst 0,6 m og bredden mindst 0,5 m'),
       gl('fire', 'escape-sill', 'kap. 6.6.1 stk. 4', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'Fra gulv til underkant af redningsåbninger må der højst være 1,2 m'),
     ];
-    return { NO, DK, FI, IS, AX, FO, GL };
+    // Hesse, HBO. What rests on DIN 18065 and DIN 18040 is not tried; the set names them.
+    const he = of('DE', { access: 'DE-HE-HBO2018', safety: 'DE-HE-HBO2018', fire: 'DE-HE-HBO2018' }, 'HE');
+    const DE = () => [
+      he('access', 'room-height', '§ 50 Abs. 1', Object.assign({ min: 2.1, judge: 2.4, cond: 'de.room' }, SOFT), 'Aufenthaltsräume müssen eine lichte Raumhöhe von mindestens 2,40 m, in Keller- und Dachgeschossen von mindestens 2,20 m haben'),
+      he('access', 'door-width', '§ 40 Abs. 3', Object.assign({ min: 0.9, judge: 0.9 + FRAME, cond: 'de.door' }, SOFT), 'Eingangstüren von Wohnungen, die über Aufzüge erreichbar sein müssen, müssen eine lichte Durchgangsbreite von mindestens 0,90 m haben'),
+      he('access', 'lifts', '§ 42 Abs. 5', Object.assign({ min: 1, when: { field: 'rise', over: 13 }, cond: 'de.lift' }, SOFT), 'von mehr als 13 m müssen Aufzüge in ausreichender Zahl haben'),
+      he('access', 'lift-size', '§ 42 Abs. 6', Object.assign({ min: 1.1, also: [{ value: 'long_side', min: 2.1, soft: true }], cond: 'de.car' }, SOFT), 'müssen eine nutzbare Grundfläche von mindestens 1,10 m x 2,10 m haben'),
+      he('safety', 'stair-handrails', '§ 37 Abs. 6', Object.assign({ min: 1, cond: 'de.handrail' }, SOFT), 'Treppen müssen einen festen und griffsicheren Handlauf haben'),
+      he('safety', 'floor-edge', '§ 41 Abs. 1', Object.assign({ max: 0, when: { field: 'fall', over: 1 }, cond: 'de.edge' }, SOFT), 'unmittelbar an mehr als 1 m tiefer liegende Flächen angrenzen'),
+      he('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.8, when: { field: 'fall', over: 1 }, cond: 'de.sill' }, SOFT), 'Außer im Erdgeschoss müssen Fensterbrüstungen mindestens 0,80 m, bei einer Absturzhöhe über 12 m mindestens 0,90 m hoch sein'),
+      he('safety', 'window-sill', '§ 41 Abs. 3', Object.assign({ min: 0.9, when: { field: 'fall', over: 12 }, cond: 'de.sill.high' }, SOFT), 'bei einer Absturzhöhe über 12 m mindestens 0,90 m hoch sein', 'window-sill-12'),
+      he('safety', 'guard-height', '§ 41 Abs. 4', Object.assign({ min: 0.9, judge: 1, cond: 'de.guard' }, SOFT), 'Andere notwendige Umwehrungen müssen folgende Mindesthöhen haben'),
+      he('safety', 'guard-height', '§ 41 Abs. 4', Object.assign({ min: 1.1, when: { field: 'fall', over: 12 }, cond: 'de.guard.high' }, SOFT), 'bei Absturzhöhen von mehr als 12 m: 1,10 m', 'guard-height-12'),
+      he('safety', 'guard-openings', '§ 41 Abs. 5', Object.assign({ max: 0.12, cond: 'de.open' }, SOFT), 'mindestens in einer Richtung nicht breiter als 0,12 m sein'),
+      he('safety', 'guard-gap', '§ 41 Abs. 5', Object.assign({ max: 0.06, cond: 'children' }, SOFT), 'und der zu sichernden Fläche darf nicht größer als 0,06 m sein'),
+      he('fire', 'escape-window', '§ 40 Abs. 5', Object.assign({ min: 0.9, judge: 0.9 + FRAME, also: [{ value: 'height', min: 1.2, judge: 1.2 + FRAME, soft: true }], cond: 'de.window' }, SOFT), 'müssen im Lichten mindestens 0,90 m x 1,20 m groß'),
+      he('fire', 'escape-sill', '§ 40 Abs. 5', Object.assign({ max: 1.2, cond: 'exit' }, SOFT), 'nicht höher als 1,20 m über der Fußbodenoberkante angeordnet sein'),
+      he('fire', 'escape-rise', '§ 36 Abs. 3', Object.assign({ max: 8, cond: 'de.rise' }, SOFT), 'mehr als 8 m über der Geländeoberfläche liegt, dürfen nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte'),
+    ].map(later);
+    return { NO, DK, FI, IS, AX, FO, GL, DE };
   });
 })();

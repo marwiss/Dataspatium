@@ -14,7 +14,7 @@
   const importer = D.require('io/import');
   const sense = D.require('io/file-sense');
   const geo = D.require('data/geo');
-  const created = [];
+  const created = []; /** What was there before the issues were read, which bring tables that are made after them. @type {Set<string>|null} */ let had = null;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
@@ -310,7 +310,7 @@
     const blob = await zip.createZip(bcf.bytesOf(bcf.v30));
     await withApp(async (shell, root) => {
       shell.activate('inhamta');
-      const dz = await waitFor(() => root.querySelector('dm-dropzone'), 3000, 'the drop zone');
+      had = new Set((await datasets.list()).map((d) => d.id)); const dz = await waitFor(() => root.querySelector('dm-dropzone'), 3000, 'the drop zone');
       dz.dispatchEvent(new CustomEvent('dm-files', { detail: { files: [new File([blob], 'ärenden.bcfzip')] }, bubbles: true }));
       const said = await waitFor(() => root.querySelector('.dm-center .dm-sense'), 8000, 'what the file is');
       assert.ok(said.textContent.includes(t('import.sense.bcf', { n: 1, comments: 0 }).split(':')[0]), said.textContent);
@@ -543,7 +543,7 @@
   }, 45000);
 
   test('adapt3: cleanup', async (assert) => {
-    await datasets.flushSaves();
+    await datasets.flushSaves(); if (had) for (const d of await datasets.list()) if (!had.has(d.id) && d.name.startsWith('ärenden: ')) created.push(d.id);
     for (const id of created) if (id) await datasets.remove(id).catch(() => {});
     assert.ok(true);
     return 'ok';

@@ -185,12 +185,21 @@
           const [c, s] = [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)]; const sums = new Float64Array(2 * R + 1); const all = new Float64Array(2 * R + 1); const put = (t, p) => { t[Math.round(-s * p[0] + c * p[1]) + R]++; };
           for (const p of px) put(all, p); for (const p of on) put(sums, p); const list = []; for (let i = 0; i < all.length; i++) if (all[i] >= 7) list.push(sums[i] / all[i]);
           const v = Float64Array.from(list); const got = combOf(v, 3, 26, 3); if (!got || (best && Math.abs(got.gap - best.gap) > 0.3 * best.gap)) continue;
-          let q = 0; for (let t = 1; t < v.length; t++) q += (v[t] - v[t - 1]) ** 2; q /= v.length; if (!own || q > own.q) own = { q, angle: a, gap: got.gap, n: got.n, line, ground };
+          let q = 0; for (let t = 1; t < v.length; t++) q += (v[t] - v[t - 1]) ** 2; q /= v.length; if (!own || q > own.q) own = { q, angle: a, gap: got.gap, n: got.n, line, ground, box: best ? best.box : [hx, hy] };
         }
         if (own) best = own;
       } return best; };
+      /**
+       * Whether anything crosses the lines: ink midway between them, in the smallest rectangle they were found in. Wide lines far apart look like others at a low angle
+       * to them where only a few are seen (P-1127). @param {any} x
+       */
+      const crossed = (x) => {
+        const [c, s] = [Math.cos(x.angle * Math.PI / 180), Math.sin(x.angle * Math.PI / 180)]; const px = []; let [u, v] = [0, 0];
+        for (let j = Math.ceil(mid - x.box[1]); j <= mid + x.box[1]; j++) for (let i = Math.ceil(mid - x.box[0]); i <= mid + x.box[0]; i++) { const p = at(i, j); const on = apart(p, x.line) < apart(p, x.ground); const w = 2 * Math.PI * (-s * (i - mid) + c * (j - mid)) / x.gap; px.push([w, on]); if (on) { u += Math.cos(w); v += Math.sin(w); } }
+        const at0 = Math.atan2(v, u); const between = px.filter((p) => Math.cos(p[0] - at0) < -0.5); return between.filter((p) => p[1]).length >= 0.06 * between.length;
+      };
       // Upright strokes beside each other are letters, until there are many of them.
-      const sure = (x) => !!x && ((x.angle % 90 > 5 && x.angle % 90 < 85) || x.n > 4); const best = look(); if (!sure(best)) return null; const more = look(best); const round = (v) => Math.round(v * 10) / 10;
+      const sure = (x) => !!x && ((x.angle % 90 > 5 && x.angle % 90 < 85) || x.n > 4); const best = look(); if (!sure(best)) return null; const more = crossed(best) ? look(best) : null; const round = (v) => Math.round(v * 10) / 10;
       return Object.assign({ angle: best.angle, gap: round(best.gap), line: best.line.map(Math.round), ground: best.ground.map(Math.round) }, sure(more) && apart(more.line, best.line) < 40 ? { across: { angle: more.angle, gap: round(more.gap) } } : {});
     }
     /**

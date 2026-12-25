@@ -125,7 +125,7 @@
     const walls = [1, 2, 3, 4].map((i) => e(i, 'Yttervägg', 'wall', 8, 0.05)).concat(e(5, 'Yttervägg', 'wall', 8, null));
     const n = (v) => String(v); const wall = t('energy.part.wall'); const window = t('energy.part.window');
     try {
-      for (const code of ['SE', 'NO', 'FI', 'AX', 'DK', 'FO', 'IS', 'GL']) {
+      for (const code of ['SE', 'NO', 'FI', 'AX', 'DK', 'FO', 'IS', 'GL', 'DE']) {
         await country.set(code);
         const of = (elements) => { const env = { elements, unknown: 0 }; const pick = cases.pick(''); const sum = energy.summary(env, 'bfs2026', 'multi', 0, ''); return { sum, rows: energy.tableOf(env, sum, 'parts', t).rows, note: checks.extra(env, sum, energy.ruled() ? null : pick || {}, code, 100, t, n).note }; };
         const x = of(walls.concat(e(9, 'F1', 'window', 2, 0.5)));

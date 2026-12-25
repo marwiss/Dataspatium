@@ -25,20 +25,21 @@
   test('upgrade cost: the time follows the instances, and a file that probably has no room is warned of (P-2684)', async (assert) => {
     for (const firefox of [false, true]) {
       const c = firefox ? cost.COST.firefox : cost.COST.chromium; const here = { firefox };
-      assert.deepEqual(cost.words(1000, 1e5, here), [{ kind: 'info', text: t('upgrade.time', { n: formatNumber(1000), time: t('upgrade.time.short') }) }]);
-      const last = cost.expected(c.most, here); assert.ok(!last.full && Math.abs(last.seconds - c.start - c.most * c.each / 1000) < 1e-6);
-      const over = cost.words(c.most + 1, 2e8, here); assert.deepEqual(over.map((w) => w.kind), ['info', 'warn']); assert.equal(over[1].text, t('upgrade.full'));
+      assert.deepEqual(cost.words(1000, 1e5, 'IFC4', here), [{ kind: 'info', text: t('upgrade.time', { n: formatNumber(1000), time: t('upgrade.time.short') }) }]);
+      const last = cost.expected(c.most, 'IFC4', here); assert.ok(!last.full && Math.abs(last.seconds - c.start - c.most * c.each / 1000) < 1e-6);
+      const over = cost.words(c.most + 1, 2e8, 'IFC4', here); assert.deepEqual(over.map((w) => w.kind), ['info', 'warn']); assert.equal(over[1].text, t('upgrade.full'));
+      for (const from of ['IFC2X3', undefined]) assert.equal(cost.expected(1e6, from, here).seconds, c.start + 1000 * c.old, 'the longer time for an older file, and one of a schema not known (P-2717)'); assert.ok(c.old > c.each);
     }
     assert.equal(cost.time(180), t('upgrade.time.minutes', { n: 3 })); assert.equal(cost.time(1417), t('upgrade.time.minutes', { n: 25 })); assert.equal(cost.time(7300), t('upgrade.time.hours', { n: 2 }));
     assert.deepEqual(cost.words(9e6, 4e8).map((w) => w.text), [t('upgrade.large', { size: formatBytes(4e8), max: formatBytes(sizes.LIMITS.python) })], 'too large: only that');
     assert.deepEqual(cost.words(undefined), [], 'nothing is guessed');
     // A larger file rewritten here tells this computer's own speed, for this version of the app and files of about that size.
-    const kept = localStorage.getItem(cost.KEY); const c = cost.COST.chromium; const here = { firefox: false };
+    const key = cost.KEY + '.ifc4'; const kept = localStorage.getItem(key); const before = cost.expected(1e6, 'IFC2X3', { firefox: false }).seconds; const c = cost.COST.chromium; const here = { firefox: false };
     try {
-      localStorage.removeItem(cost.KEY); cost.learn(1000, 5); assert.equal(cost.expected(1e6, here).seconds, c.start + 1000 * c.each, 'a small file tells nothing');
-      cost.learn(100000, 2000); assert.ok(Math.abs(cost.expected(1e6, here).seconds - c.start - 20) < 1e-6); assert.ok(Math.abs(cost.expected(2e6, here).seconds - c.start - 2000 * c.each) < 1e-6, 'a much larger one is not judged by it');
-      localStorage.setItem(cost.KEY, JSON.stringify({ version: '0.0.0', instances: 1e6, each: 9 })); assert.equal(cost.expected(1e6, here).seconds, c.start + 1000 * c.each, 'another version may be faster');
-    } finally { if (kept === null) localStorage.removeItem(cost.KEY); else localStorage.setItem(cost.KEY, kept); }
+      localStorage.removeItem(key); cost.learn(1000, 5, 'IFC4'); assert.equal(cost.expected(1e6, 'IFC4', here).seconds, c.start + 1000 * c.each, 'a small file tells nothing');
+      cost.learn(100000, 2000, 'IFC4X3_ADD2'); assert.ok(Math.abs(cost.expected(1e6, 'IFC4', here).seconds - c.start - 20) < 1e-6); assert.ok(Math.abs(cost.expected(2e6, 'IFC4', here).seconds - c.start - 2000 * c.each) < 1e-6, 'a much larger one is not judged by it'); assert.equal(cost.expected(1e6, 'IFC2X3', here).seconds, before, 'nor one of an older schema');
+      localStorage.setItem(key, JSON.stringify({ version: '0.0.0', instances: 1e6, each: 9 })); assert.equal(cost.expected(1e6, 'IFC4', here).seconds, c.start + 1000 * c.each, 'another version may be faster');
+    } finally { if (kept === null) localStorage.removeItem(key); else localStorage.setItem(key, kept); }
     return cost.words(cost.COST.chromium.most)[0].text;
   });
 

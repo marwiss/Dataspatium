@@ -109,10 +109,10 @@
     function valueOf(c, server) { const v = num(c.depth) === null ? num(c.distance) : num(c.depth); return v === null ? '' : `@${server ? 'server' : num(c.depth) === null ? 'here' : 'here2'} ${approved.measure(v)}`; }
     /** The approvals given in a model, the clashes' among them, with what the first version kept taken in. @param {string} id */
     const approvals = async (id) => { await inTurn(() => open(id)); return approved.approvals(id); };
-    /** Approves clashes, or takes the approval back. @param {string} id @param {Array<{key: string, value?: string}>} list @param {boolean} on @param {{who?: string, why?: string}} [said] */
+    /** Approves clashes, or takes the approval back. @param {string} id @param {Array<{key: string, value?: string}>} list @param {boolean} on @param {{who?: string, why?: string, n?: number}} [said] n: how many clashes they are, when an older name of one is among them */
     const approve = async (id, list, on, said = {}) => {
       await inTurn(() => open(id));
-      return approved.approve(id, list, on, Object.assign({ action: 'clash', words: D.t(on ? 'clash.log.approved' : 'clash.log.reopened', { n: list.length }) }, said));
+      return approved.approve(id, list, on, Object.assign({ action: 'clash', words: D.t(on ? 'clash.log.approved' : 'clash.log.reopened', { n: said.n || list.length }) }, said));
     };
 
     /** The checks saved by name, by their names. @param {string} id @returns {Promise<Array<{name: string, spec: any}>>} */

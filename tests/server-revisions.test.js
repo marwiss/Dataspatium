@@ -20,7 +20,7 @@
   const NAMES = { a: 'Arkitektur', k: 'Konstruktion' };
   const VIEW_KEY = 'dataspatium.cde.view';
   const seen = [];
-  const w = { n: 0, check: /** @type {any} */ (null), locked: new Set(), refuse: '', manager: false, swedish: false, own: /** @type {any} */ (null), containers: new Map(), model: /** @type {any} */ (null) };
+  const w = { n: 0, check: /** @type {any} */ (null), locked: new Set(), refuse: '', manager: false, swedish: false, own: /** @type {any} */ (null), containers: new Map(), model: /** @type {any} */ (null), stays: '', trash: /** @type {any[]} */ ([]) };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, ms, label) { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(40); } }
   const json = (data, extra) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, extra || {});
@@ -35,7 +35,7 @@
     const state = over.state || 'wip';
     w.containers.set(id, { document_id: id, title: over.title || id, information_id: null, fields: {}, description: '', path: over.path || '/', container_type: over.type || null, classification: over.cls || null, team: teamOf(over.team), latest_version: { version_index: 1, files: [{ file_name: id + '.csv' }] }, revision: { revision_id: 'r' + id, number: 1, code: state === 'wip' ? '' : 'P01', status: over.status || '', state }, actions: over.actions || ACTIONS[state], etag: 1 });
   }
-  const ext = { enabled: true, team_visibility: true, parts: ['list', 'template', 'update', 'create', 'transitions', 'revisions', 'journal', 'information_models'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}' };
+  const ext = { enabled: true, team_visibility: true, parts: ['list', 'template', 'update', 'create', 'transitions', 'revisions', 'journal', 'information_models', 'trash'], trash_url: '/documents/1.0/projects/{project_id}/trash', states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}' };
 
   D.net.virtual('serverrevisions/one/', (url) => {
     const req = seen[seen.length - 1] || { method: 'GET', headers: {} };
@@ -90,6 +90,21 @@
       if (!b.dry_run) for (const x of b.containers) { const c = w.containers.get(x.document_id); c.revision = Object.assign({}, c.revision, { state: 'published', code: 'C01', status: x.status || c.revision.status }); c.actions = ACTIONS.published; c.etag++; }
       return reply({ dry_run: b.dry_run, published: Array.from(all, (id) => ({ document_id: id, revision: { code: 'C01', state: 'published' }, etag: '"of-the-trial"' })),
         left_out: w.model.members.filter((id) => !all.has(id)).map((id) => { const c = w.containers.get(id); const state = c.revision.state; return { document_id: id, title: c.title, state, code: state === 'published' ? 'already_published' : state === 'shared' ? 'not_named' : 'not_shared' }; }) });
+    }
+    // The trash (Dataregium's ADR 0045): a manager's, and a document there is in no list.
+    if (path === root + 'trash') return w.manager ? reply(w.trash.map((x) => x.row)) : reply({ code: 'forbidden', message: 'manager' }, { status: 403 });
+    const back = path.match(/\/trash\/([^/]+)\/restore$/);
+    if (back) {
+      const x = w.trash.find((y) => y.row.document_id === back[1]); if (!x) return reply({ message: 'no such' }, { status: 404 });
+      if (x.taken) { x.taken = false; return reply({ code: 'conflict', field: 'information_id', message: 'taken' }, { status: 409 }); }
+      w.trash.splice(w.trash.indexOf(x), 1); w.containers.set(back[1], x.held); return reply(x.held, { headers: { ETag: etagOf(x.held) } });
+    }
+    const gone = path.match(/\/containers\/([^/]+)\/trash$/);
+    if (gone && method === 'POST') {
+      const held = w.containers.get(gone[1]); if (!w.manager) return reply({ code: 'forbidden', message: 'manager' }, { status: 403 }); const no = refuse(etagOf(held)); if (no) return no;
+      if (w.stays) { const reason = w.stays; w.stays = ''; return reply({ code: 'conflict', reason, message: '<img src=x>' }, { status: 409 }); }
+      w.containers.delete(gone[1]); w.trash.unshift({ held, taken: false, row: { document_id: gone[1], title: held.title, information_id: null, file_name: 'plan.pdf', versions: 2, size_in_bytes: 2048, trashed_at: '2026-12-25T10:00:00Z', trashed_by: 'anna', reason: bodyOf(req).reason || null } });
+      return reply(null, { status: 204 });
     }
     const one = path.match(/\/containers\/([^/]+)(\/transitions)?$/);
     const c = one && w.containers.get(one[1]);
@@ -605,6 +620,36 @@
     } finally { ui.destroy(); ui.el.remove(); for (const id of ['f1', 'f2', 'f3']) w.containers.delete(id); }
     return 'ok';
   }, 60000);
+
+  test('server revisions: a document that ended up wrong goes to the project\'s trash under If-Match, is listed there and comes back (P-2741)', async (assert) => {
+    const k = await ready(); const was = w.manager; seed('t1', { title: 'Fel <b>plan</b>' }); w.containers.get('t1').etag = 7;
+    const row = Object.assign(rowOf(k, 't1', 'Fel plan'), { data: { container: true, connectorId: k.connector.id, actions: ['update', 'trash'], parts: ext.parts, state: 'wip', datasetId: '' } });
+    const project = { id: k.projectRow, label: 'Revisionsprojektet', data: { connectorId: k.connector.id, project: true, parts: ext.parts } };
+    const has = (/** @type {any} */ node, /** @type {string} */ id) => k.writer.menu(node).find((/** @type {any} */ i) => i.id === id);
+    const other = (/** @type {any} */ over) => Object.assign({}, row, { data: Object.assign({}, row.data, over) });
+    assert.ok(has(row, 'server-trash') && has(project, 'server-trash-list'));
+    assert.deepEqual([other({ actions: ['update', 'upload', 'lock'] }), other({ actions: null }), other({ parts: ['list'] })].map((x) => !!has(x, 'server-trash')), [false, false, false], 'only where the server names the action: not for a writer who is no manager, for what stays, or on a server without a trash');
+    assert.ok(!has(Object.assign({}, project, { data: Object.assign({}, project.data, { parts: ['list'] }) }), 'server-trash-list'));
+    const refused = () => { const el = /** @type {any} */ (document.querySelector('dialog[open] [data-server-trash-refused]')); return el && !el.hidden ? el.textContent : ''; };
+    try {
+      w.manager = false; const putting = has(row, 'server-trash').onSelect();
+      await answer('trash', t('cde.trash.put.go'), (body) => { field(body, '[data-server-trash-reason]').value = 'Hör till ett annat projekt'; }); await waitFor(() => refused() === t('cde.trash.manager'), 8000, 'only a manager');
+      w.manager = true;
+      for (const stays of ['published', 'decided', 'handed_over', 'in_use']) { w.stays = stays; await answer('trash', t('cde.trash.put.go')); await waitFor(() => refused() === t('cde.trash.stays.' + stays), 8000, stays); }
+      assert.ok(w.containers.has('t1'), 'still there'); await answer('trash', t('cde.trash.put.go'), (body) => assert.equal(field(body, '[data-server-trash-reason]').value, 'Hör till ett annat projekt', 'what was written is kept')); await putting;
+      const put = sent(/\/containers\/t1\/trash$/).pop(); assert.deepEqual([bodyOf(put), put.headers['If-Match']], [{ reason: 'Hör till ett annat projekt' }, '"e7"']); assert.ok(!w.containers.has('t1'));
+      // The list, a name that is taken by now, and the way back.
+      w.trash[0].taken = true; const listing = has(project, 'server-trash-list').onSelect(); const line = await waitFor(() => document.querySelector('dialog[open] [data-server-trash-doc="t1"]'), 8000, 'the document in the trash');
+      assert.ok(line.textContent.includes('Fel <b>plan</b>') && !line.querySelector('b') && line.textContent.includes('plan.pdf') && line.textContent.includes('anna') && line.textContent.includes('Hör till ett annat projekt'), line.textContent);
+      const press = () => /** @type {any} */ (document.querySelector('dialog[open] [data-server-trash-back="t1"] button')).click(); const body = () => /** @type {any} */ (document.querySelector('dialog[open] [data-server-dialog="trash-list"]'));
+      press(); await waitFor(() => body().textContent.includes(t('cde.trash.taken')), 8000, 'the identifier is taken'); await waitFor(() => !document.querySelector('dialog[open] [data-server-trash-back="t1"] button').hasAttribute('disabled'), 8000, 'ready again');
+      press(); await waitFor(() => body().textContent.includes(t('cde.trash.empty')), 8000, 'empty again'); assert.ok(w.containers.has('t1'), 'back on the server');
+      await answer('trash-list', t('common.close')); await listing;
+      // Someone who is no manager is told so, and no empty list is shown.
+      w.manager = false; await has(project, 'server-trash-list').onSelect(); assert.ok(toasts().includes(t('cde.trash.manager'))); assert.ok(!document.querySelector('dialog[open]'));
+    } finally { w.manager = was; w.stays = ''; w.trash.length = 0; w.containers.delete('t1'); }
+    return 'ok';
+  }, 90000);
 
   test('server revisions: cleanup', async (assert) => {
     for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();

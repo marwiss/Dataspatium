@@ -560,7 +560,7 @@
       assert.ok(handed && handed.label === 'Rumstabell' && handed.sub.includes('Skrivprojektet') && handed.sub.includes('P01'), 'what was handed over: ' + (handed && handed.sub));
       const seenBefore = seen.length;
       /** @type {HTMLElement} */ (handed.trailing.querySelector('button') || handed.trailing).click();
-      const got = await waitFor(() => ctx.store.get().datasets.find((d) => d.source && d.source.cde && d.source.cde.documentId === 'h1'), 8000, 'the handed-over file fetched');
+      const got = await waitFor(() => ctx.store.get().datasets.find((d) => d.source && d.source.cde && d.source.cde.documentId === 'h1'), 8000, 'the handed-over file fetched'); made.push(got.id);
       assert.ok(got && seen.slice(seenBefore).some((r) => /\/assets\/a1\/information\/h1\/download$/.test(r.url)) && !seen.slice(seenBefore).some((r) => /elsewhere/.test(r.url)), 'from the server\'s own path');
       const orgReqRow = orgKids.filter((r) => !(r.rowAttrs && r.rowAttrs['data-server-asset']))[0];
       assert.ok(orgReqRow && orgReqRow.label === 'A1 Förvaltningens IFC' && orgReqRow.sub.startsWith('AIR · Kvarteret Linden'), 'the AIR with its asset: ' + (orgReqRow && orgReqRow.sub));

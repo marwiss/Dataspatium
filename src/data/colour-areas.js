@@ -21,12 +21,17 @@
     /** How unlike two colours are; a shade lighter or darker counts for less than another hue. */
     const apart = (a, b) => { const d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; const l = (d[0] + d[1] + d[2]) / 3; return Math.sqrt((d[0] - l) ** 2 + (d[1] - l) ** 2 + (d[2] - l) ** 2 + 0.8 * l * l); };
 
-    /** The paper's own colour: the most common one that is light and hardly coloured, else white. */
-    function paperOf(rgba, n) {
+    /**
+     * The paper's own colour: the most common one that is light and hardly coloured, else white. A pale colour of the legend is not the paper, and where hardly anything
+     * else is that light the paper has yellowed more than that (P-1127). @param {any} rgba @param {number} n @param {number[][]} [known] the legend's colours
+     */
+    function paperOf(rgba, n, known) {
+      const inks = (known || []).filter((c) => Math.max(...c) - Math.min(...c) > 12); let all = 0;
       const bins = new Map(); const step = Math.max(1, Math.floor(n / 400000));
-      for (let p = 0; p < n; p += step) { const q = p * 4; if (rgba[q + 3] < 128) continue; const c = [rgba[q], rgba[q + 1], rgba[q + 2]]; if (Math.min(...c) < 190 || Math.max(...c) - Math.min(...c) > 34) continue; const k = (c[0] >> 3) * 1024 + (c[1] >> 3) * 32 + (c[2] >> 3); const b = bins.get(k); if (b) { b[3]++; b[0] += c[0]; b[1] += c[1]; b[2] += c[2]; } else bins.set(k, [c[0], c[1], c[2], 1]); }
-      const best = Array.from(bins.values()).sort((a, b) => b[3] - a[3])[0];
-      return best ? [best[0] / best[3], best[1] / best[3], best[2] / best[3]] : [255, 255, 255];
+      for (let p = 0; p < n; p += step) { const q = p * 4; if (rgba[q + 3] < 128) continue; const c = [rgba[q], rgba[q + 1], rgba[q + 2]]; all++; const spread = Math.max(...c) - Math.min(...c); if (Math.min(...c) < 190 || spread > (inks.length && c[0] >= c[1] && c[1] >= c[2] ? 60 : 34)) continue; const k = (c[0] >> 3) * 1024 + (c[1] >> 3) * 32 + (c[2] >> 3); const b = bins.get(k); if (b) { b[3]++; b[0] += c[0]; b[1] += c[1]; b[2] += c[2]; } else bins.set(k, [c[0], c[1], c[2], 1]); }
+      const list = Array.from(bins.values()).map((b) => ({ c: [b[0] / b[3], b[1] / b[3], b[2] / b[3]], n: b[3] })).filter((b) => inks.every((i) => apart(i, b.c) > 8)).sort((a, b) => b.n - a.n);
+      const light = list.find((b) => Math.max(...b.c) - Math.min(...b.c) <= 34); const best = light && (light.n >= 0.02 * all || light === list[0]) ? light : list[0];
+      return best ? best.c : [255, 255, 255];
     }
     /**
      * Paper that has yellowed (P-1442): a warm light colour that a tenth of the sheet has beside the paper found, often the white around a scan, and that is
@@ -75,6 +80,19 @@
       if (!any) return;
       const near = shares((p) => wide[p] === 1, W, H, Math.round(0.8 * r));
       for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) if (cls[p] === 255 && near(x, y) > 0) cls[p] = 0;
+    }
+    /**
+     * Where two colours meet on a blurred or compressed scan they blend into a third, which may be another of the legend (P-1127). A cell with more than two
+     * cells of other classes for three of its own, two cells out, is therefore in no class yet: it gets the nearest one's when what is drawn over the colours is filled.
+     */
+    function unseamed(cls, W, H) {
+      const out = cls.slice();
+      for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+        const P = y * W + x; const own = cls[P]; if (own === 255 || (cls[P - 2] === own && cls[P + 2] === own && cls[P - 2 * W] === own && cls[P + 2 * W] === own)) continue;
+        let same = 0; let other = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const c = cls[P + b * W + a]; if (c === own) same++; else if (c !== 255) other++; }
+        if (3 * other > 2 * same) out[P] = 255;
+      }
+      return out;
     }
     /** What is drawn over the colours gets the class of the nearest cell that has one, at most `reach` cells away; the rest is no area. */
     function filled(cls, W, H, reach) {
@@ -214,11 +232,11 @@
      */
     function areas(o) {
       const { rgba, width: w, height: h } = o; if (!(w > 8 && h > 8) || rgba.length < w * h * 4) throw new Error('empty');
-      const k = Math.max(1, Math.ceil(Math.max(w, h) / WORK)); const W = Math.ceil(w / k); const H = Math.ceil(h / k); const paper = paperOf(rgba, w * h);
+      const k = Math.max(1, Math.ceil(Math.max(w, h) / WORK)); const W = Math.ceil(w / k); const H = Math.ceil(h / k); const paper = paperOf(rgba, w * h, o.legend.filter((r) => !r.hatch).map((r) => r.colour));
       const rows = o.legend.filter((r) => !r.hatch && apart(r.colour, paper) > 6).slice(0, 250); const own0 = [paper].concat(rows.map((r) => r.colour));
       const aged = agedOf(rgba, w * h, own0.concat(o.legend.map((r) => r.colour))); const all0 = aged ? own0.concat([aged]) : own0;
       const hatched = hatcher && o.legend.some((r) => r.hatch) ? hatchings(rgba, w, h, o.legend.filter((r) => r.hatch).slice(0, 40), all0) : null; const raw = classed(rgba, w, h, all0, k, W, H, hatched && hatched.over); if (aged) for (let p = 0; p < raw.length; p++) if (raw[p] === own0.length) raw[p] = 0;
-      const reach = Math.max(2, Math.round((o.reach || Math.max(w, h) / 150) / k)); const cls = filled(raw, W, H, reach); smoothed(cls, W, H);
+      const reach = Math.max(2, Math.round((o.reach || Math.max(w, h) / 150) / k)); const cls = filled(unseamed(raw, W, H), W, H, reach); smoothed(cls, W, H);
       if (o.frame) { const f = o.frame.map((v) => v / k); for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) if (x + 0.5 < f[0] || y + 0.5 < f[1] || x + 0.5 > f[2] || y + 0.5 > f[3]) cls[p] = 0; }
       const least = Math.max(9, Math.round((o.least || (Math.max(w, h) / 160) ** 2) / (k * k))); const { label, list } = gathered(cls, W, H, least);
       // The legend's own squares are no areas of the plan, nor those between them or next to them that were not pointed out.
@@ -303,6 +321,26 @@
       }
     }
     const kernel = () => dataspatiumColourAreas(scanHatch.kernel()); const own = kernel();
-    return { run, colourOf: own.colourOf, apart: own.apart, hatchOf: (/** @type {any} */ rgba, /** @type {number} */ side) => scanHatch.legendOf(rgba, side, own.apart), kernel };
+    /** The sides of the squares a colour and a hatching are read from, in pixels, and how much of one colour there is where no hatching can be. */
+    const SQUARE = 15; const WIDE = 73; const PURE = 0.97;
+    /** A square with each pixel as the mean of the nine round it, one pixel smaller on every side: without the grain of a scanner. @param {any} px @param {number} side the side of the result */
+    function evened(px, side) {
+      const out = new Uint8ClampedArray(side * side * 4); const w = side + 2;
+      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) for (let k = 0; k < 4; k++) { let sum = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) sum += px[((y + j) * w + x + i) * 4 + k]; out[(y * side + x) * 4 + k] = sum / 9; }
+      return out;
+    }
+    /**
+     * What was pointed out: a colour, or a hatching with its lines. A hatching has its lines round the place itself: grain on a scanned sheet and the boxes over and
+     * under in a legend look like one from afar (P-1127). @param {(side: number) => any} square the pixels of a square around the place, or a promise of them
+     * @returns {Promise<{colour: number[], share: number, hatch: any|null}>}
+     */
+    async function pointed(square) {
+      const got = own.colourOf(await square(SQUARE), SQUARE * SQUARE); const pale = Math.min(...got.colour) > 215 && Math.max(...got.colour) - Math.min(...got.colour) < 30; if (got.share >= PURE && !pale) return Object.assign(got, { hatch: null });
+      const even = own.colourOf(evened(await square(SQUARE + 2), SQUARE), SQUARE * SQUARE); const grain = even.share >= PURE && !pale;
+      const f = scanHatch.legendOf(await square(WIDE), WIDE, own.apart); if (!f || (grain && f.gap > 6)) return Object.assign(grain ? even : got, { hatch: null });
+      const side = 2 * Math.min(36, Math.ceil(f.gap)) + 1; const px = await square(side); let on = 0; for (let p = 0; p < side * side; p++) { const c = [px[p * 4], px[p * 4 + 1], px[p * 4 + 2]]; if (own.apart(c, f.line) < Math.min(40, own.apart(c, f.ground))) on++; }
+      return Object.assign(got, { hatch: on >= 0.05 * side * side ? f : null });
+    }
+    return { run, pointed, colourOf: own.colourOf, apart: own.apart, hatchOf: (/** @type {any} */ rgba, /** @type {number} */ side) => scanHatch.legendOf(rgba, side, own.apart), kernel };
   });
 })();
