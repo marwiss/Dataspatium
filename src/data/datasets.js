@@ -1491,6 +1491,24 @@
       const was = openHandles.has(id) || opening.has(id);
       try { return await fn(); } finally { if (!was && !holds(id)) close(id); }
     }
+    /**
+     * While many datasets are brought in, only the last few of them stay open (P-2671): what is made from now on is noted, and `trim` lets
+     * go of the oldest when they are more than `keep`, once each is saved. One that something is being read from stays open.
+     * @param {number} [keep] @returns {{trim: (id?: string) => Promise<void>, stop: () => void}} trim's id: one that was opened again
+     */
+    function fewOpen(keep = 8) {
+      const was = new Set(openHandles.keys()); /** @type {Set<string>} */ const mine = new Set();
+      const note = (/** @type {string|undefined} */ id) => { if (id && !was.has(id)) { mine.delete(id); mine.add(id); } };
+      const stop = subscribe((/** @type {string} */ type, /** @type {any} */ meta) => { if (type === 'created' && meta) note(meta.id); });
+      return { stop, trim: async (id) => {
+        note(id);
+        for (const old of Array.from(mine).slice(0, Math.max(0, mine.size - keep))) {
+          mine.delete(old);
+          if (saveTimers.has(old)) await saveNow(old).catch(() => {}); // a refused save is said, and the dataset stays open
+          const handle = openHandles.get(old); if (handle && !holds(old) && !handle.engine.pending.size) close(old);
+        }
+      } };
+    }
     function close(id) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
     // ---- storage places (F169 c): a dataset that lives in a folder on the computer -------------------------------------------
@@ -1619,7 +1637,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, fewOpen, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

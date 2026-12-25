@@ -25,6 +25,7 @@
       // One file can become several datasets (the layers of a GeoPackage), so what is made is heard of rather than returned.
       const made = [];
       const failed = []; const own = []; const pictures = /** @type {string[]} */ ([]); const notes = /** @type {string[]} */ ([]);
+      const few = datasets.fewOpen();
       for (const group of groups) {
         const here = [];
         const stop = datasets.subscribe((type, meta) => { if (type === 'created' && meta && meta.id) here.push(meta.id); });
@@ -40,7 +41,9 @@
         const folder = datasets.normalizeFolder([to.folder || '', below].filter(Boolean).join('/'));
         for (const id of here) if (folder && (await datasets.get(id))) await datasets.updateMeta(id, { folder });
         made.push(...here);
+        await few.trim();
       }
+      few.stop();
       let ids = made;
       if (to.place && ids.length) { const sent = await placeSend.send(ids, to.place); if (sent) ids = sent.ids; }
       return { ids, own, left: groups[0] === sorted.delivery ? [] : sorted.skipped.map((f) => f.name), failed, pictures, notes };
