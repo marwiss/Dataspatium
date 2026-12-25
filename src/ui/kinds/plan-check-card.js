@@ -401,6 +401,6 @@
         set: (v) => { if (st.busy || (v.planId && !plans().some((p) => p.id === v.planId)) || (st.chosen && st.planId !== v.planId)) return; Object.assign(st, v, { chosen: true }); sources.place(v.result.building.ring); drawCard(); } });
       return el;
     }
-    return { wordsOf, conditionsList, neighboursPart, card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
+    return { wordsOf, originOf, middleOf, conditionsList, neighboursPart, card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
   });
 })();

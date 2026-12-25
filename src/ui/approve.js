@@ -45,7 +45,7 @@
 
       if (has.error) body.append(h('p', { class: 'dm-error dm-small dm-wrap-anywhere', 'data-approve-error': '', text: whole.seen(has.error) }));
       // Every argument with its value: an operation's by its own labels, the others by their names. Steps and code have their own places.
-      const own = words.details(cmd.name, args);
+      const own = steps ? null : words.details(cmd.name, args);
       const rows = own && own.length ? own : Object.entries(given).filter(([k, v]) => k !== 'dataset' && !(steps && k === 'steps') && !(CODE.includes(k) && typeof v === 'string') && v !== undefined && v !== null);
       if (rows.length) {
         const list = h('ul', { class: 'dm-stack-xs' }); body.append(list);

@@ -20,6 +20,40 @@
     const SHOWN = 5;
     const num = (v) => i18n.formatNumber(v, { maximumFractionDigits: 2 });
 
+    /**
+     * The model that was built against the one that was granted: both measured from above and their elements compared. What could not be
+     * made is in `notes`, in words.
+     * @param {string} id @param {string} grantedId @param {{signal?: AbortSignal, say?: (text: string) => void, tell?: any}} [o] say and tell: how far it has come
+     * @returns {Promise<{result: any, notes: string[], diff: any}>}
+     */
+    async function compare(id, grantedId, o = {}) {
+      const notes = /** @type {string[]} */ ([]); const say = o.say || (() => {}); const gone = () => !!(o.signal && o.signal.aborted); const words = (/** @type {any} */ err) => String((err && err.message) || err);
+      /** A building measured from above, or null with the reason noted. @param {string} which @param {string} side */
+      async function measure(which, side) {
+        const word = t('asbuilt.side.' + side) + ': '; say(word + t('compare.reading'));
+        try { return await planCheckCard.buildingOf(which, '', { own: true, signal: o.signal, onProgress: (/** @type {number} */ n) => say(word + t('model.loading.n', { n: i18n.formatNumber(n) })) }); } catch (err) { if (gone()) throw err; notes.push(word + words(err)); return null; }
+      }
+      let built = await measure(id, 'built'); let granted = await measure(grantedId, 'granted');
+      // Two models without a georeference are compared in their own system (P-1256); one of each has no system in common.
+      const own = !!(built && granted && built.own && granted.own);
+      if (own) notes.push(t('asbuilt.own'));
+      else {
+        if (built && built.own) { notes.push(t('asbuilt.side.built') + ': ' + t('plancheck.err.place')); built = Object.assign({}, built, { ring: [] }); }
+        if (granted && granted.own) { notes.push(t('asbuilt.side.granted') + ': ' + t('plancheck.err.place')); granted = Object.assign({}, granted, { ring: [] }); }
+      }
+      say(t('compare.reading')); let diff = null;
+      try { diff = await modelDiff.diff(id, { datasetId: grantedId }, { signal: o.signal, onProgress: o.tell }); } catch (err) { if (gone()) throw err; notes.push(t('asbuilt.check.elements') + ': ' + words(err)); }
+      return { result: asBuilt.compareFacts(built, granted, diff, { own }), notes, diff };
+    }
+    /** The words of a measure's row. */
+    function said(r) {
+      if (r.check === 'elements') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.elements', { added: r.added, removed: r.removed, changed: r.changed });
+      if (r.check === 'place') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.place', { moved: num(r.diff), corner: r.corner === null ? '–' : num(r.corner) });
+      if (r.built === null && r.granted === null) return t('asbuilt.value.none');
+      const v = (x) => (x === null ? '–' : num(x) + ' ' + r.unit);
+      return t('asbuilt.value', { built: v(r.built), granted: v(r.granted), diff: r.diff === null ? '–' : (r.diff > 0 ? '+' : '') + num(r.diff) + ' ' + r.unit });
+    }
+
     /** @param {any} ctx @param {any} ds the as-built model dataset */
     function card(ctx, ds) {
       const { ui } = ctx;
@@ -30,40 +64,16 @@
         if (!st.granted && st.choices.length) st.granted = st.choices[0].datasetId;
         draw();
       }
-      /** A building measured from above, or null with the reason noted. */
-      async function measure(id, side, signal) {
-        const word = t('asbuilt.side.' + side) + ': '; progress.say(word + t('compare.reading'));
-        try { return await planCheckCard.buildingOf(id, '', { own: true, signal, onProgress: (/** @type {number} */ n) => progress.say(word + t('model.loading.n', { n: i18n.formatNumber(n) })) }); } catch (err) { if (signal.aborted) throw err; st.notes.push(t('asbuilt.side.' + side) + ': ' + String((err && err.message) || err)); return null; }
-      }
       async function run() {
         if (st.busy || !st.granted) return;
         const before = { result: st.result, notes: st.notes, diff: st.diff }; const signal = progress.begin(); st.stopped = false;
         st.busy = true; st.error = ''; st.result = null; st.notes = []; st.diff = null; draw();
         try {
-          let built = await measure(ds.id, 'built', signal);
-          let granted = await measure(st.granted, 'granted', signal);
-          // Two models without a georeference are compared in their own system (P-1256); one of each has no system in common.
-          const own = !!(built && granted && built.own && granted.own);
-          if (own) st.notes.push(t('asbuilt.own'));
-          else {
-            if (built && built.own) { st.notes.push(t('asbuilt.side.built') + ': ' + t('plancheck.err.place')); built = Object.assign({}, built, { ring: [] }); }
-            if (granted && granted.own) { st.notes.push(t('asbuilt.side.granted') + ': ' + t('plancheck.err.place')); granted = Object.assign({}, granted, { ring: [] }); }
-          }
-          progress.say(t('compare.reading'));
-          try { st.diff = await modelDiff.diff(ds.id, { datasetId: st.granted }, { signal, onProgress: progress.tell }); } catch (err) { if (signal.aborted) throw err; st.notes.push(t('asbuilt.check.elements') + ': ' + String((err && err.message) || err)); }
-          st.result = asBuilt.compareFacts(built, granted, st.diff, { own });
+          Object.assign(st, await compare(ds.id, st.granted, { signal, say: (text) => progress.say(text), tell: progress.tell }));
           D.require('data/process-guide').mark(ds.id, 'asbuilt', { ok: st.result.changed === 0 && st.result.unknown === 0 ? true : st.result.changed ? false : null }).catch((err) => D.log('process-guide', err));
           memo.keep();
         } catch (err) { if (signal.aborted) Object.assign(st, before, { stopped: true }); else st.error = String((err && err.message) || err); }
         progress.end(); st.busy = false; draw();
-      }
-      /** The words of a measure's row. */
-      function said(r) {
-        if (r.check === 'elements') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.elements', { added: r.added, removed: r.removed, changed: r.changed });
-        if (r.check === 'place') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.place', { moved: num(r.diff), corner: r.corner === null ? '–' : num(r.corner) });
-        if (r.built === null && r.granted === null) return t('asbuilt.value.none');
-        const v = (x) => (x === null ? '–' : num(x) + ' ' + r.unit);
-        return t('asbuilt.value', { built: v(r.built), granted: v(r.granted), diff: r.diff === null ? '–' : (r.diff > 0 ? '+' : '') + num(r.diff) + ' ' + r.unit });
       }
       /** The elements of one list in brief: class, name and GlobalId. */
       function names(list, key) {
@@ -109,6 +119,6 @@
         set: async (v) => { await choosing; if (st.busy || st.result || !(st.choices || []).some((c) => c.datasetId === v.granted)) return; Object.assign(st, v); draw(); } });
       return el;
     }
-    return { card };
+    return { card, compare, said };
   });
 })();

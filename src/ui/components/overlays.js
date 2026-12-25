@@ -54,10 +54,11 @@
           if (!a.check) { finish(a.value); return; }
           // Pressed twice, the answer waited for is asked for once; one that fails says why, and the dialog is still there.
           if (checking) return;
+          const errors = () => /** @type {HTMLElement[]} */ (Array.from(dlg.querySelectorAll('[role="alert"]:not(:empty), .dm-error:not(:empty)'))); const before = new Map(errors().map((el) => [el, el.textContent]));
           checking = true; const failed = (/** @type {any} */ err) => { checking = false; D.log('dialog', err); show(String((err && err.message) || err), { kind: 'error' }); };
           const answered = (/** @type {any} */ v) => { checking = false; if (v) { finish(a.value); return; }
-            // What is wrong is said in the body: seen also when that is below the fold of a long form.
-            const said = dlg.querySelector('[role="alert"]:not(:empty), .dm-error:not(:empty)'); if (said) said.scrollIntoView({ block: 'nearest' }); };
+            // What is wrong is said in the body: seen also when that is below the fold of a long form, and before an error that stood there already.
+            const list = errors(); const said = list.find((el) => before.get(el) !== el.textContent) || list[0]; if (said) said.scrollIntoView({ block: 'nearest' }); };
           try { const ok = /** @type {any} */ (a.check()); if (ok && typeof ok.then === 'function') ok.then(answered).catch(failed); else answered(ok); } catch (err) { failed(err); }
         } }));
         dlg.append(

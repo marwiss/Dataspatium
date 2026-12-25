@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places', 'data/commands-sources'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces, sourceCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -166,6 +166,14 @@
        */
       function laid(name, args) {
         const asked = resolve(name, args); args = asked.args;
+        if (asked.name === 'create_flow' && args && typeof args.steps === 'string') {
+          // The steps of a flow are laid out one by one, so that the person approves what each will do.
+          try {
+            const steps = JSON.parse(args.steps); if (flows.check(steps)) return args;
+            D.require('data/step-words').walk(steps, (s) => { if (s.type === 'command' && s.params.args && typeof s.params.args === 'object') s.params.args = laid(s.params.command, s.params.args); });
+            return Object.assign({}, args, { steps: JSON.stringify(steps) });
+          } catch (_e) { return args; } // the run says what is wrong with them
+        }
         if (asked.name !== 'apply_operation' || !args) return args;
         let op; let params;
         try { op = ops.get(args.operation); params = JSON.parse(args.params || '{}'); } catch (_e) { return args; } // the run says what is wrong with them
@@ -182,6 +190,11 @@
         const asked = resolve(name, args); const a = asked.args || {}; let steps = null;
         if (asked.name === 'change_model' || asked.name === 'check_model_changes') steps = a.steps;
         else if (asked.name === 'apply_operation' && String(a.operation).replace(/^table\./, '') === 'ifc_changeset') steps = a.params;
+        if (asked.name === 'create_flow') {
+          const all = /** @type {any[]} */ ([]); try { const list = JSON.parse(a.steps); if (!flows.check(list)) D.require('data/step-words').walk(list, (s) => { if (s.type === 'command') all.push(s.params); }); } catch (_e) { return null; }
+          for (const p of all) { let inner = p.args || {}; if (typeof inner === 'string') { try { inner = JSON.parse(inner); } catch (_e) { continue; } } const no = await personsPart(p.command, inner); if (no) return no; }
+          return null;
+        }
         if (!steps) return null;
         const personOnly = await D.ensure(['model-new'], () => D.require('ai/person-only'));
         const at = await dataset(a.dataset).catch(() => null); // none: the run says so
@@ -213,11 +226,13 @@
           const id = asked.address.slice('model.'.length);
           try { if (!(await modelTool(id))) return { ok: false, error: t('commands.err.model.tool', { name: id }) }; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
         }
-        if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         if (options.ai) {
           const persons = await personsPart(cmd.name, given);
           if (persons) return { ok: false, person: true, error: persons };
         }
+        if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
+        // What is wrong with what is to be made is told before the person is asked.
+        if (cmd.before) { try { await cmd.before(present(given), { ai: !!options.ai }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
           let yes = false;
@@ -227,7 +242,7 @@
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -586,17 +601,18 @@
           const said = d ? (await changeSetOf(d.id, a.steps)).steps : await places.said(kind[1], a.dataset, a.steps);
           return { steps: list.map((s, i) => { const { tool, ...rest } = s; const x = said[i] || {}; return { n: String(i + 1), title: x.description || String(tool), error: x.error, args: rest }; }) };
         }
-        if (asked.name === 'run_plan' || asked.name === 'run_flow') {
+        if (/^(run_plan|run_flow|create_flow)$/.test(asked.name)) {
+          // The places are the log's (2, 2.1); a step of a flow that is made asks again when it runs.
           const steps = []; const D_ = flows.STEPS;
           // A command's own arguments one by one, so that the code in one stands in its lines.
           const laidOut = (s, rest) => (s.type === 'command' && rest.args && typeof rest.args === 'object' && !Array.isArray(rest.args) && !Object.keys(rest.args).some((k) => k !== 'args' && k in rest) ? (({ args, ...more }) => Object.assign(more, args))(rest) : rest);
           const walk = (list, before, under = '') => (Array.isArray(list) ? list : []).forEach((s, i) => {
             const n = before + (i + 1); const branches = ((D_[s.type] || {}).branches || []); const rest = Object.assign({}, s.params, Object.fromEntries(Object.entries(s).filter(([k]) => !['type', 'params', 'id'].includes(k) && !branches.includes(k))));
-            const command = s.type === 'command' && s.params ? D.require('data/step-words').title(s.params.command, s.params.args) : '';
+            const like = s.type === 'command' && s.params ? get(resolve(String(s.params.command || ''), s.params.args || {}).name) : null; const command = s.type === 'command' && s.params ? D.require('data/step-words').title(s.params.command, s.params.args) + (asked.name === 'create_flow' && like && like.writes ? ' · ' + t('flows.step.asks') : '') : '';
             steps.push({ n, title: [under, D_[s.type] ? t('flows.step.' + s.type) : String(s.type), command].filter(Boolean).join(': '), args: laidOut(s, rest) });
-            branches.forEach((b, k) => walk(s[b], branches.length > 1 ? `${n}.${'abcdef'[k]}` : n + '.', t('flows.branch.' + (branches.length > 1 ? b : 'loop'))));
+            branches.forEach((b) => walk(s[b], n + '.', t('flows.branch.' + (branches.length > 1 ? b : 'loop'))));
           });
-          walk(asked.name === 'run_plan' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, ''); return { steps };
+          walk(asked.name !== 'run_flow' ? JSON.parse(a.steps) : (await flows.get((await item('flows', a.flow, 'flow')).id)).steps, ''); return { steps };
         }
         if (asked.name === 'replay_recipe') return { steps: (await recipes.steps((await dataset(a.from)).id)).map((s, i) => ({ n: String(i + 1), title: s.description || String(s.op), args: s.params })) };
         if (asked.name === 'run_script') return { code: String((await item('scripts', a.script, 'script')).code || '') };
@@ -618,6 +634,18 @@
           },
         });
       }
+      /** The command that does what a kind of step does, or null for what steers a flow. @param {string} type */
+      const stepCommand = (type) => Array.from(registry.values()).find((c) => c.step && c.step.type === type) || null;
+      const OF_STEP = { datasetId: 'dataset', scriptId: 'script', listId: 'list', chartId: 'chart', dashboardId: 'dashboard', documentId: 'document', groupColumn: 'group_column' };
+      /** A step as that command with its arguments, what it points at by name, for the approval. @param {string} type @param {any} params @returns {Promise<{cmd: any, args: any}|null>} */
+      async function stepAs(type, params) {
+        const cmd = stepCommand(type); if (!cmd) return null; const args = /** @type {any} */ ({});
+        for (const [k, v] of Object.entries(params)) {
+          const name = OF_STEP[k] || k; const kept = name !== 'dataset' && k !== name && ITEMS[name + 's'] ? (await ITEMS[name + 's']()).find((x) => x.id === v) : null;
+          if (v !== '' && v !== null && v !== undefined) args[name] = kept ? kept.name : v;
+        }
+        return { cmd, args };
+      }
       fromStep('refresh', 'refresh_dataset',
         async (a) => ({ datasetId: a.dataset ? (await dataset(a.dataset)).id : '' }));
       fromStep('recipe', 'replay_recipe',
@@ -638,7 +666,7 @@
         name: 'run_flow',
         async run(a, ctx = {}) {
           const flow = await item('flows', a.flow, 'flow');
-          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended, ai: !!ctx.ai });
+          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended, ai: !!ctx.ai, asks: !ctx.trusted, approve: ctx.approve });
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },
@@ -842,8 +870,12 @@
 
       // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
       sourceCommands.add({ define, dataset, modelDataset, pick, keep });
+      // The checks the server has by the same names (data/commands-shared).
+      sharedCommands.add({ define, dataset, modelDataset });
+      // A flow and a dashboard from scratch (data/commands-flows).
+      flowCommands.add({ define, pick, get, validate, resolve });
 
-      return { define, get, list, tools, validate, run, explain, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
+      return { define, get, list, tools, validate, run, explain, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };
     });
 })();
