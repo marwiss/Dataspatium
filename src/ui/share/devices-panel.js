@@ -134,9 +134,10 @@
           return from.fileName === it.name && (from.size === undefined || from.size === it.size);
         }));
       }
-      /** The files that could not be read in, and wait for the person. */
+      /** The files that could not be read in, and wait for the person: from another device, and from Mobil here (P-2596). */
       async function lookLeft() {
-        state.left = (await handoff.list('received')).filter((x) => x.tries);
+        const failed = async (/** @type {string} */ box) => (await handoff.list(box)).filter((x) => x.tries).map((x) => Object.assign({ box }, x));
+        state.left = (await failed('received')).concat(await failed('app')); state.localCount = await handoff.count('app');
         if (!state.destroyed) render();
       }
       /**
@@ -164,9 +165,9 @@
         return h('div', { class: 'dm-card dm-stack', 'data-devices-left': String(state.left.length) }, h('h3', { text: t('devices.left.title') }), h('p', { class: 'dm-help', text: t('devices.left.hint') }),
           state.left.map((it) => h('div', { class: 'dm-stack-sm', 'data-devices-left-file': it.id }, h('p', { text: t('devices.incoming.size', { name: it.name, size: formatSize(it.size) }) }), it.why ? h('p', { class: 'dm-error dm-small', text: it.why }) : null,
             h('div', { class: 'dm-row-wrap' },
-              ui.button({ label: t('devices.left.again'), icon: 'refresh-cw', size: 'sm', disabled: !!state.leftBusy, title: t('devices.left.again.hint'), 'data-devices-left-again': '', onClick: act(() => takeUp(it.id)) }),
-              ui.button({ label: t('devices.left.save'), icon: 'download', size: 'sm', disabled: !!state.leftBusy, title: t('devices.left.save.hint'), 'data-devices-left-save': '', onClick: act(async () => { const blob = await handoff.blobOf('received', it); if (!blob) throw new Error(t('devices.left.gone', { name: it.name })); services.files.download(blob, it.name); }) }),
-              ui.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: !!state.leftBusy, title: t('devices.left.drop.hint'), 'data-devices-left-drop': '', onClick: act(async () => { if (await ui.dialog.confirm(t('devices.left.drop.sure', { name: it.name }), { title: t('common.delete'), okLabel: t('common.delete'), danger: true })) await handoff.drop('received', [it.id]); }) })))));
+              ui.button({ label: t('devices.left.again'), icon: 'refresh-cw', size: 'sm', disabled: !!state.leftBusy, title: t('devices.left.again.hint'), 'data-devices-left-again': '', onClick: act(() => (it.box === 'app' ? fromLocalMobile(it.id) : takeUp(it.id))) }),
+              ui.button({ label: t('devices.left.save'), icon: 'download', size: 'sm', disabled: !!state.leftBusy, title: t('devices.left.save.hint'), 'data-devices-left-save': '', onClick: act(async () => { const blob = await handoff.blobOf(it.box, it); if (!blob) throw new Error(t('devices.left.gone', { name: it.name })); services.files.download(blob, it.name); }) }),
+              ui.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', disabled: !!state.leftBusy, title: t('devices.left.drop.hint'), 'data-devices-left-drop': '', onClick: act(async () => { if (await ui.dialog.confirm(t('devices.left.drop.sure', { name: it.name }), { title: t('common.delete'), okLabel: t('common.delete'), danger: true })) await handoff.drop(it.box, [it.id]); }) })))));
       }
       /** @param {File} file @param {string} [kind] @param {string} [from] who it comes from, when that is not the package's device */
       async function importOne(file, kind, from) {
@@ -186,9 +187,9 @@
         ui.toast.show(t('devices.local.sent', { name: p.label }), { kind: 'ok' });
         render();
       }
-      /** What Mobil on this device handed over (the rows collected), received as from a phone. */
-      async function fromLocalMobile() {
-        try { await handoff.each('app', (it) => importOne(new File([it.blob], it.name, { type: it.blob.type }), it.kind, t('devices.local.mobile'))); } finally { state.localCount = await handoff.count('app'); render(); }
+      /** What Mobil on this device handed over (the rows collected), received as from a phone. @param {string} [only] one that could not be read in before */
+      async function fromLocalMobile(only) {
+        try { await handoff.each('app', (it) => importOne(new File([it.blob], it.name, { type: it.blob.type }), it.kind, t('devices.local.mobile')), only ? (x) => x.id === only : undefined); } finally { await lookLeft(); }
       }
       // Relative, so that it is a link also from a folder (ui/base gives a file: address no href).
       const localUrl = () => (globalThis.DATASPATIUM_BASE || '') + 'm/index.html';

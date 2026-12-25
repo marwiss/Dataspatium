@@ -105,6 +105,20 @@
     }
   }
 
+  test('dela: a package from Mobil on this device that cannot be taken in waits with its reason, and the person can throw it away (P-2596)', async (assert) => {
+    const handoff = D.require('platform/storage/handoff'); const overlays = D.require('ui/overlays'); const confirm = overlays.dialog.confirm; const had = await handoff.list('app'); await handoff.drop('app', had.map((/** @type {any} */ x) => x.id));
+    await handoff.put('app', new Blob(['inget paket']), 'trasigt-falt.zip', { kind: 'field' });
+    try {
+      await inDela(async ({ root, open }) => {
+        await open('devices'); const take = () => /** @type {any} */ (root.querySelector('.dm-center [data-devices-local="take"] button')); const card = () => root.querySelector('.dm-center [data-devices-left-file]');
+        await waitFor(take, 5000, 'the button that takes it'); assert.ok(!card(), 'nothing has failed yet'); take().click();
+        await waitFor(card, 10000, 'it lies among what could not be read in'); assert.ok(card().textContent.includes('trasigt-falt.zip') && card().querySelector('.dm-error').textContent.length > 5, card().textContent);
+        overlays.dialog.confirm = async () => true; await waitFor(() => { const b = card() && card().querySelector('[data-devices-left-drop] button'); return b && !b.disabled ? b : null; }, 5000, 'the button that throws it away').then((/** @type {any} */ b) => b.click());
+        await waitFor(() => !card() && !take(), 5000, 'gone from the panel'); assert.equal(await handoff.count('app'), 0);
+      });
+    } finally { overlays.dialog.confirm = confirm; await handoff.drop('app', (await handoff.list('app')).map((/** @type {any} */ x) => x.id)); }
+  }, 40000);
+
   test('dela: a file that came from a phone and was not read in before the page was closed is read in when Enheter is opened, once, and one that cannot be stays with its reason until the person decides (P-1928)', async (assert) => {
     const handoff = D.require('platform/storage/handoff'); await handoff.clear('received');
     // One page at a time has a file: held here it is offered to nobody; let go it waits with its tries counted.
