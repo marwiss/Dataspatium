@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats', 'ui/import/sample-models', 'ui/pane-sections', 'ui/datasets/new-dataset'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats, sampleModels, paneSections, newDataset) => {
+  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats', 'ui/import/sample-models', 'ui/pane-sections', 'ui/datasets/new-dataset', 'ui/consent-way'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats, sampleModels, paneSections, newDataset, consentWay) => {
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
@@ -129,7 +129,13 @@
       /** What went wrong with the file chosen: the tier's notice for a file the tier does not read, else the error. */
       /** A file changed on disk since it was chosen can no longer be read: said in the UI's language, not in the browser's. @param {any} err */
       const errorText = (err) => (err && err.name === 'NotReadableError' ? t('import.err.changed') : (err && err.message) || String(err));
-      const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null);
+      /** What went wrong, with the way on when it was a refused internet access: the same thing is done once more (`wiz.again`). */
+      const said = () => {
+        if (!wiz.error) return null;
+        const line = h('p', { class: 'dm-error dm-small', text: wiz.error }); const way = wiz.again && wiz.again.error === wiz.error ? consentWay.button(wiz.error, wiz.again.run) : null;
+        return way ? h('div', { class: 'dm-stack-sm' }, line, way) : line;
+      };
+      const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : said());
       function restart() { freeThumbs(); Object.assign(wiz, reset()); render(); }
       /** Back from the options to the choice of a file: the file and what was chosen for it are kept until another is given. */
       function back() { wiz.stale = !!previewTimer || !!wiz.error; clearTimeout(previewTimer); previewTimer = 0; wiz.step = 'file'; wiz.error = ''; wiz.kept = true; render(); }
@@ -670,7 +676,7 @@
         wiz.busy = true; wiz.error = ''; render();
         let file = null;
         try { file = await D.require('io/url-import').fetchFile(url); } catch (err) {
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => fetchUrl(url) };
           shell.log(t('import.error', { message: wiz.error }), 'error');
           wiz.busy = false; render();
           return;
@@ -1043,7 +1049,7 @@
             h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: item.layer.name + (item.layer.visible ? '' : ' · ' + t('import.project.layer.hidden')) }), h('span', { class: 'dm-list-sub dm-truncate', text: statusText(item) })),
             h('dm-badge', Object.assign({ text: t('import.project.status.' + item.status) }, statusKind(item) ? { kind: statusKind(item) } : {}))))),
           wiz.busy ? h('dm-progress', { indeterminate: true, label: wiz.progress && wiz.progress.file ? t('import.project.importing', { file: wiz.progress.file }) : t('import.running') }) : null,
-          wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null,
+          said(),
           !usable ? h('p', { class: 'dm-help dm-small', text: t('import.project.none') }) : null,
           h('div', { class: 'dm-row' },
             ui.button({ title: t('tip.import.restart'), label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: restart }),
@@ -1139,7 +1145,7 @@
           wiz.step = wiz.step === 'file' ? 'options' : wiz.step;
         } catch (err) {
           if (!newest()) return;
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => runPreview() };
           // Another format was chosen and the file is not of it: what was shown of the file as something else goes (G526).
           if (wiz.preview && wiz.preview.importer !== wiz.options.format) { wiz.preview = null; wiz.specs = []; }
           // A file the tier does not read (a BCF file below BIM och GIS) shows the tier's notice, with the way to raise it.
@@ -1422,7 +1428,7 @@
           if (wiz.busy) left.appendChild(viaR ? h('dm-progress', { indeterminate: true, label: t('import.r.running') }) : progressNode());
         }
         if (!fixed && wiz.busy && wiz.importing) left.appendChild(h('dm-progress', { indeterminate: true, label: wiz.progress ? t('import.progress', { rows: i18n.formatNumber(wiz.progress.rows) }) : t('import.running') }));
-        if (wiz.error) left.appendChild(h('p', { class: 'dm-error dm-small', text: wiz.error }));
+        if (wiz.error) left.appendChild(/** @type {HTMLElement} */ (said()));
         if (how.childNodes.length) {
           const fold = /** @type {HTMLDetailsElement} */ (h('details', { class: 'dm-more', open: wiz.howOpen || wiz.error ? '' : null, 'data-import-how': '' }, h('summary', { text: t('import.how') }), how));
           fold.addEventListener('toggle', () => { wiz.howOpen = fold.open; });
@@ -1567,7 +1573,7 @@
           h('p', { class: 'dm-help', text: t('import.columns.help') }),
           h('table', { class: 'dm-columns-table' }, h('thead', null, h('tr', null, h('th', { text: t('import.column.include') }), h('th', { text: t('common.name') }), h('th', { text: t('common.type') }), h('th', { text: t('import.column.sample') }), h('th'))), h('tbody', null, rows)),
           wiz.busy ? h('dm-progress', { indeterminate: true, label: wiz.progress ? t('import.progress', { rows: i18n.formatNumber(wiz.progress.rows) }) : t('import.running') }) : null,
-          wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null,
+          said(),
           h('div', { class: 'dm-row' }, ui.button({ title: t('tip.import.back.options'), label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: () => { wiz.step = 'options'; render(); } }), importBtn));
       }
 
@@ -1681,7 +1687,7 @@
           ui.toast.show(doneText(result), { kind: 'ok' });
           if (wiz.asModel && result.model && result.model.format === 'dxf') await D.ensure(['bearbeta'], () => D.require('ui/bearbeta/drawing-model').make({ ui, shell, store }, result.id));
         } catch (err) {
-          wiz.error = errorText(err);
+          wiz.error = errorText(err); wiz.again = { error: wiz.error, run: () => runImport() };
           shell.log(t('import.error', { message: wiz.error }), 'error');
           // A file that did not come in whole can be read again at once, with the same choices.
           if (err && err.code === 'model.part') { const own = wiz; ui.toast.show(wiz.error, { kind: 'warn', timeout: 0, action: { label: t('modelwhole.retry'), onClick: () => { if (wiz === own) void runImport(); } } }); }

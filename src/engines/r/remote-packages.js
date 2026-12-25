@@ -106,13 +106,13 @@
       if (!wanted.length) return { packages: [], assets: [], indexAsset: null };
       const specs = wanted.map(packageSpec);
       const assets = [];
-      for (let i = 0; i < wanted.length; i++) {
-        const bytes = await components.ensure(specs[i], options);
+      await components.together(specs, options, async (opts) => { for (let i = 0; i < wanted.length; i++) {
+        const bytes = await components.ensure(specs[i], opts);
         const assetName = packages.contrib() + `${wanted[i]}_${specs[i].version}.tgz`;
         D.assets.provide(assetName, 'binary', bytes);
         provided.set(wanted[i], assetName);
         assets.push(assetName);
-      }
+      } });
       // The index the worker reads gets the remote entries appended, so webR's install() knows the files.
       const indexAsset = packages.indexAssetName();
       const base = await D.assets.loadText(indexAsset);

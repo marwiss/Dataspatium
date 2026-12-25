@@ -1,6 +1,6 @@
 # Modelleringens operationer
 
-Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
+Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Rita lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
 [ifc-model-ops](https://github.com/marwiss/IFC-Model-Ops), katalog 1.121.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
