@@ -2293,6 +2293,10 @@ Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
 - `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `sheets` (lista, får utelämnas): bara de här av en modells ritblad, med numret som list_sheets ger, för formaten model-drawings, model-drawings-svg och model-drawings-dxf; null för alla.
+- `storeys` (lista, får utelämnas): bara bladen med en plan av de här våningarna, med namn, för samma format; null för alla.
+- `paper` (text, får utelämnas): papperet, för en modells ritblad (A3, A2 eller A1) och för plan-sheet; null för varje blads eget.
+- `scale` (heltal, får utelämnas): skalan, 50 för 1:50, för en modells ritblad och för plan-sheet; null för varje blads egen.
 
 Svar: `done`, `files`, `problems`.
 

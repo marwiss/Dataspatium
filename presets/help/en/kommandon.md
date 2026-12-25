@@ -2293,6 +2293,10 @@ Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
 - `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
+- `sheets` (list, may be left out): only these of a model's sheets, by the number list_sheets gives, for the formats model-drawings, model-drawings-svg and model-drawings-dxf; null for all.
+- `storeys` (list, may be left out): only the sheets with a plan of these storeys, by name, for the same formats; null for all.
+- `paper` (text, may be left out): the paper, for a model's sheets (A3, A2 or A1) and for plan-sheet; null for each sheet's own.
+- `scale` (whole number, may be left out): the scale, 50 for 1:50, for a model's sheets and for plan-sheet; null for each sheet's own.
 
 Answer: `done`, `files`, `problems`.
 

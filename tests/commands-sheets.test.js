@@ -95,5 +95,19 @@
     return JSON.stringify(told.list[0].titles);
   }, 180000);
 
+  test('commands-sheets: an export takes some of the sheets, another paper and scale, and says what a format does not take (P-2841)', async (assert) => {
+    const m = await model('Exporthuset'); const all = (await run(assert, 'list_sheets', { dataset: m.id })).sheets; const storey = all[0].settings.storey;
+    const svg = async (args) => { const got = await run(assert, 'export_dataset', Object.assign({ dataset: m.id, format: 'model-drawings-svg' }, args)); return commands.take(got.files[0]).blob.text(); };
+    const width = (text) => Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(text)[1]); const pages = (text) => (text.match(/id="ms\d+-/g) || []).map((x) => x.slice(4)).filter((x, i, a) => a.indexOf(x) === i).length;
+    const one = await svg({ sheets: [2] }); const big = await svg({ sheets: [2], paper: 'A1', scale: 50 }); assert.ok(width(big) / width(one) > 1.9 && width(big) / width(one) < 2.1, `${width(one)} → ${width(big)}`); assert.ok(big.includes('1:50') && !one.includes('1:50 '), 'the scale is told');
+    const two = await svg({ sheets: [3, 1, 3] }); assert.equal(pages(two), 2, 'each once'); const plans = await svg({ storeys: [storey.toUpperCase()] }); assert.equal(pages(plans), 1);
+    assert.deepEqual((await run(assert, 'list_sheets', { dataset: m.id })).sheets, all, 'the sheets themselves stay');
+    const pdf = await run(assert, 'export_dataset', { dataset: m.id, format: 'model-drawings', sheets: [1] }); assert.equal(((await commands.take(pdf.files[0]).blob.text()).match(/\/Type \/Page\b/g) || []).length, 1);
+    const with_ = (more) => Object.assign({ dataset: m.id, format: 'model-drawings' }, more);
+    await refused(assert, 'export_dataset', with_({ sheets: [99] }), t('commands.sheet.err.number', { n: 99, of: all.length })); await refused(assert, 'export_dataset', with_({ paper: 'A0' }), t('commands.export.err.value', { name: 'paper', value: 'A0', list: drawings.PAPERS.join(', ') }));
+    await refused(assert, 'export_dataset', { dataset: m.id, format: 'csv', scale: 50 }, t('commands.export.err.format', { name: 'scale', format: 'csv' })); await refused(assert, 'export_dataset', with_({ sheets: [all.length], storeys: [storey] }), t('commands.export.err.none'));
+    return `${pages(two)} · ${width(big)}`;
+  }, 180000);
+
   test('commands-sheets: cleanup', async () => { for (const id of made) await datasets.remove(id).catch(() => {}); });
 })();

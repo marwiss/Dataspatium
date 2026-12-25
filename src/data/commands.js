@@ -632,7 +632,8 @@
         if (type === 'export') {
           // `original` is the format the dataset's own file has.
           const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
-          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format });
+          const chosen = ['sheets', 'storeys', 'paper', 'scale'].some((k) => p[k]) ? await D.ensure(['export'], () => D.require('io/export-choice').of(p.datasetId, p.format, p)) : null;
+          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format, chosen });
         }
         if (type === 'document') return commandFiles.origin([p.datasetId]);
         if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
@@ -676,7 +677,7 @@
       fromStep('document', 'generate_document',
         async (a) => ({ documentId: (await item('documents', a.document, 'document')).id, datasetId: (await dataset(a.dataset)).id, format: a.format, groupColumn: a.group_column || '' }));
       fromStep('export', 'export_dataset',
-        async (a) => ({ datasetId: (await dataset(a.dataset)).id, format: a.format }));
+        async (a) => Object.assign({ datasetId: (await dataset(a.dataset)).id, format: a.format }, Object.fromEntries(['sheets', 'storeys', 'paper', 'scale'].filter((k) => a[k] && (!Array.isArray(a[k]) || a[k].length)).map((k) => [k, a[k]]))));
       define({ name: 'import_file', attended: true, run: (a, ctx = {}) => commandFiles.bring(a, ctx) });
       define({
         name: 'fetch_file', attended: true, sends: true,

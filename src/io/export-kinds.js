@@ -546,7 +546,7 @@
 
     /** A model's drawings as PDF or SVG (viz/model-sheets, which loads with the group 'kontrollera' in src/boot.js). */
     const toDrawings = (id, format = 'pdf', options = {}) => D.ensure(['kontrollera'], () => D.require('viz/model-sheets')).then(async (sheets) => {
-      let note = ''; const o = Object.assign({}, options, { tell: (text) => { note = text; } });
+      let note = ''; const o = Object.assign({}, options, { tell: (text) => { note = text; } }); const some = options.sheets; if (some) o.only = (_d, i) => some.includes(i);
       const blob = await (format === 'svg' ? sheets.svgOf(id, o) : format === 'dxf' ? sheets.dxfOf(id, o) : sheets.pdfOf(id, o));
       return note ? { blob, note } : blob;
     });
