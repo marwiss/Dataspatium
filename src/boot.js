@@ -418,6 +418,7 @@
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes,
     // the merge of IFC versions in a worker of its own (IfcMerge, for Dela's Till CDE), and a version as a STEP patch on the one before.
     { name: 'model', needs: ['places'], scripts: [
+      'src/data/log-files.js',
       'src/viz/contrast.js',
       'src/data/ifc-structures.js',
       'src/data/import-scan.js', 'src/data/names-worker.js', 'src/data/derived-graph.js', 'src/data/shape-marks.js', 'src/data/changed-parts.js',
@@ -946,7 +947,7 @@
       'src/ui/datasets/server-fields.js',
       'src/data/container-template.js',
       'src/ui/datasets/server-template.js',
-      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js',
+      'src/ui/datasets/server-check.js', 'src/ui/datasets/check-follow.js', 'src/data/logbook-server.js',
       'src/ui/datasets/server-revisions.js',
       'src/ui/datasets/server-actions.js',
       'src/api/families/opencde-admin.js',
@@ -1174,7 +1175,7 @@
       'src/ui/approval-person.js',
       'src/analysis/void-provision-core.js', 'src/analysis/void-provisions.js', 'src/ui/analysis/void-proposal.js',
       'src/data/model-sheet.js',
-      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/data/log-files.js', 'src/ui/bearbeta/log-section.js',
+      'src/data/postal-address.js', 'src/analysis/logbook-place.js', 'src/ui/bearbeta/log-section.js',
       // The modelling tools' module stands with the model view, which reads its storey keys and commands before Modellera is
       // opened; their AI-side modules come with the group ai when the tools open (D.ensure).
       'src/data/terrain-source.js',
@@ -1813,7 +1814,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1830';
+  const BUILD = 'dataspatium-0.2.0-20261225-1832';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
