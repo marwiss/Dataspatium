@@ -22,12 +22,53 @@
   /** The answer for both, held against each other. @returns {Promise<any>} */
   async function same(/** @type {any} */ assert, /** @type {string[]} */ ids, /** @type {string} */ what, /** @type {(id: string) => any} */ fn) { const [a, b] = [round(await fn(ids[0])), round(await fn(ids[1]))]; assert.deepEqual(b, a, what + ': built up as when it was one body'); return a; }
 
+  test('built-up-checks: a wall with a body of its own beside its parts is told once, on the wall, and what only a part meets on the part', async (assert) => {
+    await ready(['ai', 'draw', 'bearbeta', 'step', 'kontrollera']); const clash = D.require('analysis/clash'); const datasets = D.require('data/datasets');
+    // As another program writes it: the south wall keeps its body, and has a layer in it and a console that sticks out of it. The first pipe goes through the wall and
+    // the layer, the second only through the console.
+    const box = (/** @type {number} */ n, /** @type {string} */ guid, /** @type {string} */ name, /** @type {number[]} */ at, /** @type {number[]} */ size) => `#${n}=IFCBUILDINGELEMENTPART('${guid}',$,'${name}',$,$,#${n + 1},#${n + 4},$,$);
+#${n + 1}=IFCLOCALPLACEMENT(#73,#${n + 2});
+#${n + 2}=IFCAXIS2PLACEMENT3D(#${n + 3},$,$);
+#${n + 3}=IFCCARTESIANPOINT((${at.map((v) => v.toFixed(3)).join(',')}));
+#${n + 4}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${n + 5}));
+#${n + 5}=IFCSHAPEREPRESENTATION(#12,'Body','SweptSolid',(#${n + 6}));
+#${n + 6}=IFCEXTRUDEDAREASOLID(#${n + 7},$,#8,${size[2].toFixed(3)});
+#${n + 7}=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,${size[0].toFixed(3)},${size[1].toFixed(3)});
+`;
+    const more = box(9001, '3aaaaaaaaaaaaaaaaaaa01', 'Skikt', [3, 0.06, 0], [6, 0.12, 2.7]) + box(9011, '3aaaaaaaaaaaaaaaaaaa02', 'Konsol', [4.1, 0.5, 1], [0.2, 0.8, 0.2])
+      + `#9021=IFCRELAGGREGATES('3aaaaaaaaaaaaaaaaaaa03',$,$,$,#47,(#9001,#9011));
+#9022=IFCPIPESEGMENT('3aaaaaaaaaaaaaaaaaaa04',$,'Stam',$,$,#9023,#9026,$,.NOTDEFINED.);
+#9023=IFCLOCALPLACEMENT(#29,#9024);
+#9024=IFCAXIS2PLACEMENT3D(#9025,#9,#8);
+#9025=IFCCARTESIANPOINT((4.1,0.6,0.3));
+#9026=IFCPRODUCTDEFINITIONSHAPE($,$,(#9027));
+#9027=IFCSHAPEREPRESENTATION(#12,'Body','SweptSolid',(#729));
+`;
+    const text = files().whole; const cut = text.lastIndexOf('ENDSEC;'); const made = await D.require('io/import').run(new File([text.slice(0, cut) + more + text.slice(cut)], 'egen-kropp.ifc'), { format: 'model' }, null, 'Egen kropp');
+    try {
+      const run = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ also = {}) => clash.run(Object.assign({ a: { datasetId: made.id, types: a }, b: { datasetId: made.id, types: b }, mode: 'intersection', tolerance: 0.002 }, also));
+      const wall = 'Ytterv\u00e4gg syd'; const names = (/** @type {any} */ r) => r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].sort().join(' + ')).filter((/** @type {string} */ x) => /R\u00f6r|Stam|Skikt|Konsol/.test(x)).sort(); const own = ['Konsol + Stam', ['R\u00f6r', wall].sort().join(' + ')].sort();
+      // The whole model, the pipes against all, the pipes against the walls: the same two.
+      const all = await run(null, null); assert.deepEqual(names(all).filter((/** @type {string} */ x) => x !== 'Konsol + Skikt'), own, 'the whole model'); assert.ok(all.inWhole >= 3, 'the layer against the pipe, and the wall against its two parts: ' + all.inWhole); assert.equal(all.joined, 0);
+      for (const b of [null, ['IfcWall'], ['IfcWall', 'IfcBuildingElementPart']]) { const r = await run(['IfcPipeSegment'], b); assert.deepEqual([names(r), r.inWhole], [own, 1], JSON.stringify(b)); }
+      const walls = await run(['IfcWall'], ['IfcWall']); assert.deepEqual(names(walls), [], 'nothing between a wall and its own parts');
+      const parts = await run(['IfcPipeSegment'], ['IfcBuildingElementPart']); assert.deepEqual([names(parts), parts.inWhole], [['Konsol + Stam', 'R\u00f6r + Skikt'], 0], 'who asks for the parts alone gets them');
+      // Nearer than a distance: the wall stands for its layer there too.
+      const near = await run(['IfcPipeSegment'], null, { mode: 'clearance', clearance: 0.05 }); assert.deepEqual(names(near), own, 'within a distance');
+      // A server that tells every pair of the file: the same two here.
+      const told = /** @type {any} */ ({ clashes: [] }); const ids = new Map((await clash.infoOf(made.id, [47, 715, 9001, 9011, 9022])).entries()); const side = (/** @type {number} */ id) => Object.assign({ id, datasetId: made.id }, ids.get(id));
+      told.clashes = [[715, 47], [715, 9001], [47, 9001], [47, 9011], [9011, 9022]].map(([a, b], index) => ({ a: side(a), b: side(b), kind: 'intersection', index })); const kept = await clash.leaveOut(told);
+      assert.deepEqual([kept.clashes.map((/** @type {any} */ c) => c.index), kept.inWhole], [[0, 4], 3], 'a server that tells them all');
+      return `${all.inWhole} left out in the whole model`;
+    } finally { await datasets.remove(made.id).catch(() => {}); }
+  }, 120000);
+
   test('built-up-checks: a pipe through a wall built up is one clash with the wall, and has the key it had', async (assert) => {
     await both(async (whole, built) => {
       const clash = D.require('analysis/clash'); const { outer } = files(); const spec = { mode: 'intersection', tolerance: 0.002 };
       const run = (/** @type {string} */ id, /** @type {any} */ a, /** @type {any} */ b) => clash.run(Object.assign({ a: { datasetId: id, types: a }, b: { datasetId: id, types: b } }, spec));
       const keys = []; for (const id of [whole, built]) for (const [a, b] of [[['IfcPipeSegment'], null], [null, null], [['IfcPipeSegment'], ['IfcWall']], [['IfcWall'], ['IfcPipeSegment']]]) {
-        const r = await run(id, a, b); const what = JSON.stringify([id === built, a, b]); assert.equal(r.clashes.length, 1, what + ' ' + JSON.stringify(r.clashes)); assert.deepEqual([r.missing, r.parted], [0, 0], what); const c = r.clashes[0]; const wall = c.a.typ === 'IfcWall' ? c.a : c.b;
+        const r = await run(id, a, b); const what = JSON.stringify([id === built, a, b]); assert.equal(r.clashes.length, 1, what + ' ' + JSON.stringify(r.clashes)); assert.deepEqual([r.missing, r.parted, r.joined, r.inWhole], [0, 0, 0, 0], what); const c = r.clashes[0]; const wall = c.a.typ === 'IfcWall' ? c.a : c.b;
         assert.equal(wall.guid, outer); assert.equal(c.kind, 'intersection'); keys.push(clash.keyOf(c)); assert.equal((wall.parts || []).length, id === built ? 4 : 0, 'the parts the pipe goes through are kept, to be shown: ' + JSON.stringify(wall.parts));
       }
       assert.equal(new Set(keys).size, 1, 'an approval of it stands: ' + keys.join(' '));

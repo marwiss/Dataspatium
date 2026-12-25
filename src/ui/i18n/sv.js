@@ -16790,6 +16790,8 @@
     'clash.demolished': '{n} {n|byggdel|byggdelar} som ska rivas (Status DEMOLISH) är inte med.',
     'clash.joined': '{n} träffar mellan delar som är anslutna till varandra, till exempel en böj och dess rör, är inte med.',
     'clash.joined.one': '1 träff mellan två delar som är anslutna till varandra, till exempel en böj och dess rör, är inte med.',
+    'clash.inwhole': '{n} träffar med delar av en vägg är inte med, eftersom väggen själv redan står för dem.',
+    'clash.inwhole.one': '1 träff med en del av en vägg är inte med, eftersom väggen själv redan står för den.',
     'clash.widened': '{n} rör eller kanaler räknas med isoleringen i sitt material.',
     'clash.widened.one': '1 rör eller kanal räknas med isoleringen i sitt material.',
     'clash.layered': 'Hos {n} av dem är den ett lager, och lagret antas ligga utanpå.',
