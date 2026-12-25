@@ -22,6 +22,11 @@
   const load = () => D.ensure(['draw', 'analysera'], () => ({ core: D.require('analysis/runoff-core'), runoff: D.require('analysis/runoff') }));
   const adds = (b) => near(b.sums.low + b.sums.edge + b.sums.flat + b.sums.lost, b.total, 1e-6 * b.total);
 
+  test('runoff: a place at a hair below nought is written 0, not −0 (P-2609)', async (assert) => {
+    await load(); const { n } = D.require('ui/analysis/flow-parts');
+    assert.deepEqual([n(-0.004, 1), n(-0, 0), n(-0.26, 1) === n(-0.3, 1), n(null)], [n(0, 1), n(0), true, '–']); assert.ok(n(-0.3, 1) !== n(0.3, 1));
+  });
+
   test('runoff: a plane, a funnel, a ridge and a valley give the ways and areas known (Väg 28)', async (assert) => {
     const { core } = await load(); const of = (z, o = {}) => core.create(Object.assign({ width: 100 }, surface(10, 5, z), o)); const at = (w, x, y) => w.at(E + x, N + y);
     const plane = of((_x, y) => 0.1 * y); const south = at(plane, 23, 31);

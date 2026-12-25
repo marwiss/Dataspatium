@@ -437,7 +437,7 @@
     }
     /**
      * The dataset of a raster from its files' rows, entries and `_files`; the extent is the union of the placed files.
-     * @param {{name: string, items: Array<{row: any[], meta: RasterFile, files: any[]}>, source?: any, attribution?: string|null, license?: any, processed?: boolean, skipped?: any[]}} input
+     * @param {{name: string, items: Array<{row: any[], meta: RasterFile, files: any[]}>, source?: any, description?: string, attribution?: string|null, license?: any, processed?: boolean, skipped?: any[]}} input
      */
     function create(input) {
       const entries = input.items.map((x) => x.meta);
@@ -448,7 +448,7 @@
         processed: !!input.processed, skipped: input.skipped || [], files: entries,
       };
       return dsFiles.createDataset({
-        name: input.name, kind: 'raster', columns: COLUMNS, rows: input.items.map((x) => x.row), files: [].concat(...input.items.map((x) => x.files)),
+        name: input.name, description: input.description, kind: 'raster', columns: COLUMNS, rows: input.items.map((x) => x.row), files: [].concat(...input.items.map((x) => x.files)),
         source: input.source || null, meta: { raster }, importOptions: { format: 'raster' },
       });
     }
@@ -458,7 +458,7 @@
      * is the preview, with a thumbnail; there is no original. The attribution says it was processed for the map, the licence is the
      * preset's, and the source names the provider, the images and the box, but never a key, a token, a login or a file address.
      * Nothing is read again.
-     * @param {any} result api/orthophoto-cog load's result in grid 3857 @param {{name?: string, preset?: any}} [options]
+     * @param {any} result api/orthophoto-cog load's result in grid 3857 @param {any} [options] name and preset; a picture of the app's own also its fileName, attribution, description and source
      */
     async function fromView(result, options = {}) {
       tier.guard('kind:raster');
@@ -494,7 +494,7 @@
         box: [w, s, e, n], fetchedAt: new Date().toISOString(),
       };
       return create({
-        name: options.name || t('raster.ortho.name', { years: years.join(', ') }), items: [item], source, license, processed: true, skipped: [],
+        name: options.name || t('raster.ortho.name', { years: years.join(', ') }), items: [item], source, description: options.description, license, processed: true, skipped: [],
         attribution: options.attribution || `${result.attribution || (preset ? preset.attribution : '')}, ${t('ortho.se.processed')}`,
       });
     }

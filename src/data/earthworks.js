@@ -170,7 +170,7 @@
     /** The picture kept as a raster dataset, to lay on a map. @param {any} pic @param {{name: string, ground: string}} o @returns {Promise<any>} its record */
     async function savePicture(pic, o) {
       const raster = await D.ensure(['raster'], () => D.require('data/raster'));
-      return raster.fromView(pic, { name: o.name, fileName: 'schakt-fyllning.png', preset: null, attribution: D.t('earthworks.picture.credit', { ground: o.ground, depth: D.require('ui/i18n').formatNumber(pic.deepest, { maximumFractionDigits: 2 }) }), source: { kind: 'tool', tool: 'earthworks' } });
+      return raster.fromView(pic, { name: o.name, fileName: 'schakt-fyllning.png', preset: null, attribution: D.t('earthworks.picture.ground', { ground: o.ground }), description: D.t('earthworks.picture.colours', { depth: D.require('ui/i18n').formatNumber(pic.deepest, { maximumFractionDigits: 2 }) }), source: { kind: 'tool', tool: 'earthworks' } });
     }
     return { AREAS, canGive, canPlan, plannedOf, areasOf, compute, tableOf, save, picture, savePicture, boxOf };
   });

@@ -11,7 +11,7 @@
   D.define('ui/analysis/flow-parts', ['ui/base', 'ai/model-ops', 'ui/collapsible'], (base, catalogue, _collapsible) => {
     const { h, t, i18n } = base;
     const MOST = catalogue.LIMITS.max_steps; const num = { class: 'dm-num' };
-    const n = (/** @type {number|null|undefined} */ v, d = 0) => (v === null || v === undefined ? '–' : i18n.formatNumber(v, { maximumFractionDigits: d }));
+    const n = (/** @type {number|null|undefined} */ v, d = 0) => (v === null || v === undefined ? '–' : i18n.formatNumber(Number(v.toFixed(d)) + 0, { maximumFractionDigits: d }));
     const litres = (/** @type {number|null} */ v) => (v === null ? '–' : n(v * 1000, 1));
     const nameOf = (/** @type {any} */ x) => x.namn || `${x.typ} #${x.id}`;
     const fullName = (/** @type {any} */ x) => [nameOf(x), x.system].filter(Boolean).join(' · ');

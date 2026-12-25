@@ -17,6 +17,13 @@
   }
   const wall = (over = {}) => Object.assign({ storey: 'Plan 1', start: [0, 0], end: [4, 0], thickness: 0.2, height: 2.5, name: 'V1' }, over);
 
+  test('change steps: a document known by its sum is said by its name (P-2609)', async (assert) => {
+    await load();
+    const say = (/** @type {any} */ op) => D.require('ai/write-tools').describe(Object.assign({ tool: 'set_document', ids: [1] }, op)); const sum = 'sha256:' + 'ab'.repeat(32);
+    const named = say({ identification: sum, name: 'Protokoll.pdf' }); assert.ok(named.includes('Protokoll.pdf') && !named.includes('sha256'), named);
+    assert.ok(say({ identification: 'A-40.1', name: 'Plan 1' }).includes('A-40.1') && say({ identification: sum }).includes(sum), 'a number of its own stays, and a sum alone is what there is');
+  });
+
   test('change steps: the AI takes back and mends its own steps only, and a mended step keeps its place and its ref', async (assert) => {
     await load();
     const writeTools = D.require('ai/write-tools'); const writer = D.require('ai/step-writer');

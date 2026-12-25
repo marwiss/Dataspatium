@@ -240,11 +240,12 @@
       const again = await lists.results(ds.id);
       assert.ok(again.length === 3 && again.some((r) => r.resultat === 'ej_aktuellt') && !again.some((r) => r.resultat === 'ok'), JSON.stringify(again.map((r) => r.resultat)));
 
-      const card = cardMod.create(ctxOf(), ds); await card.refresh();
+      const chosen = []; const ctx = ctxOf(); ctx.store.set = (/** @type {any} */ x) => { if ('selectedId' in x) chosen.push(x.selectedId); };
+      const card = cardMod.create(ctx, ds); await card.refresh();
       assert.ok(card.el.querySelector('[data-site-issues]') && card.el.querySelector('[data-site-status-send]'), 'the card offers both');
       const had = new Set((await datasets.list()).map((d) => d.id));
       await card.issues();
-      assert.equal(card.state.error, '');
+      assert.equal(card.state.error, ''); assert.deepEqual(chosen, [ds.id], 'the checklist stays the one that is open (P-2609)');
       const fresh = (await datasets.list()).filter((d) => !had.has(d.id)); made.push(...fresh.map((d) => d.id));
       assert.ok(fresh.some((d) => d.rowCount === 1) && !card.el.querySelector('[data-site-issues]'), 'one issue, offered once');
       const read = await D.require('data/bcf-xml').read(new Uint8Array(await (await lists.issuesFile(ds, again.filter((r) => r.resultat === 'avvikelse'))).arrayBuffer()));
