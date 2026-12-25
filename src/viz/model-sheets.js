@@ -270,20 +270,20 @@
      * Every wall's length on a storey, as lines in the model's coordinates: along its axis (IFC's Axis representation), or along the
      * longer middle line of a body that is a rectangle in plan. Shorter than 0.3 m is not measured. A bent wall (P-538) is one line
      * with its points and its length along the arc. A piece of wall in an opening is no wall to measure (P-2561), nor is one not shown.
-     * @param {any} step a storey of data/ifc-step's plan @param {(id: number) => boolean} [shown] @returns {Array<{a: number[], b: number[], length: number, pts?: number[][]}>}
+     * @param {any} step a storey of data/ifc-step's plan @param {(id: number) => boolean} [shown] @returns {Array<{id: number, a: number[], b: number[], length: number, pts?: number[][]}>}
      */
     function wallLinesOf(step, shown = () => true) {
       if (!step) return [];
       const frame = step.frame || { origin: [0, 0, 0], angle: 0 };
       const wall = (x) => /wall/i.test(String(x.type || '')) && !x.inVoid && shown(x.id);
       const out = [];
-      const push = (p, q) => { const length = Math.hypot(q[0] - p[0], q[1] - p[1]); if (length >= 0.3) out.push({ a: worldOf(frame, p), b: worldOf(frame, q), length }); };
+      const push = (id, p, q) => { const length = Math.hypot(q[0] - p[0], q[1] - p[1]); if (length >= 0.3) out.push({ id, a: worldOf(frame, p), b: worldOf(frame, q), length }); };
       const axed = new Set();
       for (const ax of (step.axes || []).filter(wall)) {
         if (!Array.isArray(ax.pts) || ax.pts.length < 2) continue;
         axed.add(ax.id);
-        if (ax.bent) { const pts = ax.pts.map((p) => worldOf(frame, p)); if (ax.length >= 0.3) out.push({ a: pts[0], b: pts[pts.length - 1], length: ax.length, pts }); continue; }
-        for (let i = 0; i + 1 < ax.pts.length; i++) push(ax.pts[i], ax.pts[i + 1]);
+        if (ax.bent) { const pts = ax.pts.map((p) => worldOf(frame, p)); if (ax.length >= 0.3) out.push({ id: ax.id, a: pts[0], b: pts[pts.length - 1], length: ax.length, pts }); continue; }
+        for (let i = 0; i + 1 < ax.pts.length; i++) push(ax.id, ax.pts[i], ax.pts[i + 1]);
       }
       for (const o of (step.outlines || []).filter((x) => wall(x) && !axed.has(x.id))) {
         const ring = (o.rings || [])[0] || [];
@@ -293,7 +293,7 @@
         const long = e(0) >= e(1) ? 0 : 1;
         const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
         // The middle line runs between the middles of the two short sides.
-        push(mid(pts[(long + 1) % 4], pts[(long + 2) % 4]), mid(pts[(long + 3) % 4], pts[long]));
+        push(o.id, mid(pts[(long + 1) % 4], pts[(long + 2) % 4]), mid(pts[(long + 3) % 4], pts[long]));
       }
       return out;
     }
@@ -839,13 +839,16 @@
       const style = o.services ? () => quiet : o.style || PLAIN;
       const shown = o.shown || (() => true);
       const measures = d.measures || 'walls'; const wanted = (what) => measures === what || measures === 'both';
-      const walls = wanted('walls') && !ceiling ? wallLinesOf(o.step, shown).filter((w) => within(w.a) && within(w.b)) : [];
+      // What is to be sawn out of a wall on a demolition plan is measured as the hole it leaves (P-2582): in the chain along an outer side, else along its own wall.
+      const sawn = o.phase === 'demolition' && !ceiling ? sheetHoles.sawn(o.step, (id) => shown(id) && style(id).mark === 'demolish').map((x) => ({ wall: x.wall, ends: x.ends.map((p) => worldOf(o.step.frame || { origin: [0, 0, 0], angle: 0 }, p)) })) : [];
+      const inner = measures === 'none' || measures === 'outer' ? [] : sawn.filter((x) => !chainsOf([x], whole).length); const lines0 = ceiling || !(wanted('walls') || inner.length) ? [] : wallLinesOf(o.step, shown); const parted = sheetHoles.measured(lines0, inner);
+      const walls = lines0.flatMap((w) => parted.get(w.id) || (wanted('walls') ? [w] : [])).filter((w) => within(w.a) && within(w.b));
       const S0 = o.services || null; const quiet = S0 ? { cls: 'BUILDING', cut: 0.25, seen: LINE_VIEW, mark: '', color: theme.tokens().drawing.linked, dash: [], material: '', hatch: null } : null;
       const fills = fillsOf(o.step).filter((f) => shown(f.id) && f.at.some(within)).map((f) => (o.labels ? Object.assign(f, { label: o.labels.get(f.id) || '' }) : f)).map((f) => (o.tags && o.tags.has(f.id) ? Object.assign({}, f, { label: '' }) : f)); // labelled as chosen (P-950), not twice
       // The outlets', switches', luminaires' and detectors' symbols (P-984), in a ceiling plan what is in the ceiling.
       const signs = devices.marksOf(o.step).map((m) => { const frame = o.step.frame || { origin: [0, 0, 0], angle: 0 }; const at = worldOf(frame, m.at); return Object.assign({}, m, { at, out: m.out ? worldOf({ origin: [0, 0], angle: frame.angle }, m.out) : null }); }).filter((m) => shown(m.id) && within(m.at) && !(ceiling && m.out) && !(S0 && !['all', 'power'].includes(d.services.show)));
       const open = sheetHoles.open(o.step, shown).map((ends) => ({ ends: ends.map((p) => worldOf(o.step.frame || { origin: [0, 0, 0], angle: 0 }, p)) })); // the holes that stand open too (P-2561)
-      const chains = measures === 'none' || ceiling ? [] : chainsOf(fills.concat(/** @type {any} */ (open)), whole).map((c) => chainIn(c, whole, box)).filter(Boolean);
+      const chains = measures === 'none' || ceiling ? [] : chainsOf(fills.concat(/** @type {any} */ (open), /** @type {any} */ (sawn)), whole).map((c) => chainIn(c, whole, box)).filter(Boolean);
       const overall = measures !== 'none' && !box;
       const crossed = ceiling ? [] : (o.sections || []).filter((s) => markEnds(s, ext)); const marked2 = crossed.flatMap((s) => markEnds(s, ext));
       // How far out the measures are: the walls', the chains past the openings and the overall ones outside them; the grid's tags stand past those.

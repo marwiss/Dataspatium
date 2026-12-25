@@ -48,4 +48,15 @@
     assert.deepEqual(await seen(made.fill, made.piece), [chain, [6000]], 'with neither');
     assert.deepEqual(await seen(made.fill, made.piece, made.host), [[], []], 'nor of a wall that is not shown');
   });
+
+  test('Holes on drawings: a demolition plan measures the piece of wall that is to be sawn out, in the chain of an outer wall and along an inner one (P-2582)', async (assert) => {
+    const made = placed.make('', { piece: true }); const step = await planOf(made); const style = (/** @type {number} */ id) => ({ cls: 'IfcWall', cut: 0.5, seen: 0.25, mark: id === made.piece ? 'demolish' : '', color: '#000000', dash: [], material: '', hatch: null });
+    const seen = async (/** @type {any} */ more) => { const f = await sheetOf(step, Object.assign({ style }, more)); return [f.chains, f.walls]; }; const chain = [{ side: '-y', measures: [1000, 1000, 4000] }];
+    assert.deepEqual(await seen({ phase: 'demolition' }), [chain, [6000]], 'in an outer wall');
+    assert.deepEqual([await seen({}), await seen({ phase: 'demolition', style: undefined })], [[[], [6000]], [[], [6000]]], 'not on another plan, nor a piece that stays');
+    const inside = Object.assign({}, HOUSE, { box: [0, -5, 6, 5], walls: [0, -5, 6, -5, 6, -5, 6, 5, 6, 5, 0, 5, 0, 5, 0, -5] }); const sheets = D.require('viz/model-sheets');
+    const inner = (/** @type {any} */ drawing, phase = 'demolition') => { const f = sheets.planSheetOf(inside, { facts: FACTS, step, sheet: [1, 1], style, phase, drawing }).facts; return [f.chains, f.walls]; };
+    assert.deepEqual([inner(undefined), inner(undefined, 'after')], [[[], [1000, 1000, 4000]], [[], [6000]]], 'in an inner wall');
+    assert.deepEqual(['rooms', 'outer', 'none'].map((measures) => inner({ kind: 'plan', measures })[1]), [[1000, 1000, 4000], [], []], 'with the rooms\' measures too, and not where only the outside is measured');
+  });
 })();
