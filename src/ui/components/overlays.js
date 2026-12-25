@@ -48,7 +48,7 @@
         const titleId = uid('dm-dialog-title');
         const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { class: 'dm-dialog', 'data-size': options.size || 'md', 'aria-labelledby': titleId }));
         let settled = false; let checking = false;
-        const finish = (value) => { if (settled) return; settled = true; if (container && dlg.contains(container)) document.body.appendChild(container); dlg.close(); dlg.remove(); keepPlace(); resolve(value); };
+        const finish = (value) => { if (settled) return; settled = true; const back = !!container && dlg.contains(container); if (back) document.body.appendChild(container); dlg.close(); dlg.remove(); keepPlace(); if (back) placeToasts(); resolve(value); };
         const actions = options.actions || [{ label: t('common.ok'), variant: 'primary', value: true }];
         const actionEls = actions.map((a) => basic.button({ title: a.title, label: a.label, variant: a.variant || 'default', ...(a.attrs || {}), onClick: () => {
           if (!a.check) { finish(a.value); return; }
@@ -83,7 +83,7 @@
         document.body.appendChild(dlg);
         dlg.showModal();
         // What was just said, as why a form opens again, lies over the dialog and not behind its backdrop.
-        if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); }
+        if (container && container.childElementCount) { dlg.appendChild(container); placeToasts(); follow(); }
         const field = firstField(/** @type {HTMLElement} */ (dlg.querySelector('.dm-dialog-body')));
         if (field) { field.focus({ preventScroll: true }); return; }
         // Without a field the main button, but never one that takes something away: then the next one, or Stäng.
@@ -221,25 +221,31 @@
     /**
      * The messages lie over no button or field of the work area (P-2516: a page's button at its right edge took no press while one lay there):
      * where they do they move to its left edge, else up along either edge to the first free place, and where none is they stay.
+     * Over a dialog they lie over none of its buttons and fields either, beside it if need be; a window too small for that loses the
+     * reminders first, which stand in the log (P-2346: a reminder took the press of the choice between two tabs).
      */
     function offButtons() {
-      const shell = document.querySelector('.dm-shell'); const center = shell && shell.querySelector(':scope > .dm-center');
-      if (!container || container.parentNode !== document.body || !container.childElementCount || !center || container.matches(':hover')) return;
-      const now = container.getBoundingClientRect(); const room = center.getBoundingClientRect(); if (!now.width || !room.width) return;
-      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).map((x) => x.getBoundingClientRect())
+      const dlg = container && container.closest('dialog'); const shell = document.querySelector('.dm-shell'); const center = dlg || (shell && shell.querySelector(':scope > .dm-center'));
+      if (!container || !(dlg || container.parentNode === document.body) || !container.childElementCount || !center || container.matches(':hover')) return;
+      const now = container.getBoundingClientRect(); const room = dlg ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth } : center.getBoundingClientRect(); if (!now.width || !room.width) return;
+      const shown = Array.from(center.querySelectorAll('button, a[href], input, select, textarea, summary')).filter((x) => !container.contains(x)).map((x) => x.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.height > 0 && b.bottom > room.top && b.top < room.bottom && b.right > room.left && b.left < room.right);
       const free = (/** @type {number} */ x, /** @type {number} */ y) => !shown.some((b) => x - CLEAR < b.right && b.left < x + now.width + CLEAR && y - CLEAR < b.bottom && b.top < y + now.height + CLEAR);
       if (free(now.left, now.top)) return;
       container.style.translate = ''; const home = container.getBoundingClientRect(); const gap = innerWidth - home.right > 0 ? Math.min(16, innerWidth - home.right) : 16; const sides = [home.left, room.left + gap].filter((x, i) => !i || x + home.width <= room.right);
-      for (let y = home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return; }
+      for (let y = dlg ? Math.max(home.top, innerHeight - home.height - gap) : home.top; y >= room.top; y -= RISE) for (const x of sides) if (free(x, y)) { if (x !== home.left || y !== home.top) container.style.translate = `${Math.round(x - home.left)}px ${Math.round(y - home.top)}px`; return; }
+      if (dlg && container.querySelector('[data-reminder]')) { clearReminders(); offButtons(); }
     }
     /** While messages stand, the page under them may be drawn anew, scrolled or another: they are held off its buttons then too. */
-    let looking = false;
+    let looking = false; /** @type {MutationObserver|null} */ let watch = null;
     function follow() {
-      if (looking || !document.querySelector('.dm-shell') || typeof MutationObserver !== 'function') return; looking = true; let waits = 0;
+      const shell = document.querySelector('.dm-shell'); const dlg = container && container.closest('dialog'); if (!shell || typeof MutationObserver !== 'function') return;
+      // The shell and the dialog that are there now, also when an earlier one was watched and has left the page.
+      const both = () => { for (const el of [shell, dlg]) if (el && watch) watch.observe(el, { childList: true, subtree: true }); };
+      if (looking) { both(); return; } looking = true; let waits = 0;
       const look = () => { if (!waits) waits = window.setTimeout(() => { waits = 0; if (container && container.childElementCount) offButtons(); else stop(); }, 100); };
-      const seen = new MutationObserver(look); const stop = () => { looking = false; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
-      seen.observe(/** @type {Element} */ (document.querySelector('.dm-shell')), { childList: true, subtree: true }); addEventListener('scroll', look, true); addEventListener('resize', look);
+      const seen = watch = new MutationObserver(look); const stop = () => { looking = false; watch = null; seen.disconnect(); removeEventListener('scroll', look, true); removeEventListener('resize', look); };
+      both(); addEventListener('scroll', look, true); addEventListener('resize', look);
     }
     /** Keeps the toasts over an element at the foot of a view while it shows (a tool's options in the narrow layout, P-42). @param {Element} el */
     function above(el) {

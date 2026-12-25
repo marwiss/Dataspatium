@@ -710,11 +710,13 @@
     }
     /** Whether a row was made in a view: its camera. */
     const cameraIn = (/** @type {any} */ p) => !!(p.viewpoint && (p.viewpoint.perspective_camera || p.viewpoint.orthogonal_camera));
+    /** So many elements are named in a row's description; one with more says how many it is about. */
+    const MOST_NAMED = 100;
     /** The machine-readable line: the fields BCF has no place for, so that a client that knows them reads them back. */
     function lineOf(p) {
       const data = { kind: p.kind, properties: p.properties, requirement: p.requirement || undefined, basis: p.basis || undefined, method: p.method || undefined, role: p.role || undefined, documentation: p.documentation || undefined, related: p.related || undefined, action: p.action || undefined, requirementRef: p.requirementRef || undefined,
         // Without a view there is nothing else that says which elements the row is about.
-        elements: p.elements && p.elements.length && !cameraIn(p) ? p.elements.slice(0, 100) : undefined };
+        elements: p.elements && p.elements.length && !cameraIn(p) ? p.elements.slice(0, MOST_NAMED) : undefined };
       return LINE + ' ' + JSON.stringify(data);
     }
     /** The fields of the machine-readable line in a description, or null. @param {string} description */
@@ -743,6 +745,7 @@
         p.who ? tt('controlplan.bcf.who', { who: p.role ? `${p.who} (${tt('controlplan.role.' + p.role)})` : p.who }) : '',
         p.stage ? tt('controlplan.bcf.stage', { stage: p.stage }) : '',
         p.documentation ? tt('controlplan.bcf.documentation', { text: DOCUMENTS.includes(p.documentation) ? tt('controlplan.doc.' + p.documentation) : p.documentation }) : '',
+        p.elements && p.elements.length > MOST_NAMED && !cameraIn(p) ? tt('controlplan.bcf.elements.cut', { n: p.elements.length, most: MOST_NAMED }) : '',
       ];
       const topic = { guid: p.guid, title: p.title, topic_type: TYPES[p.kind] || TYPES.point, topic_status: p.status === 'open' ? 'Open' : RANK[p.status] === 1 ? 'In progress' : 'Closed', labels: labelsOf(p) };
       if (p.who) topic.assigned_to = p.who;

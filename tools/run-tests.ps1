@@ -123,7 +123,7 @@ foreach ($browser in $Browsers) {
 function Start-Browser($j) {
   if ($j.Browser -eq "edge") {
     $log = Join-Path $j.Dir "edge.log"
-    $edgeArgs = @('--headless', '--disable-sync', '--disable-features=msImplicitSignin', '--disable-gpu', '--no-first-run', '--no-default-browser-check', "--window-size=$Width,$Height",
+    $edgeArgs = @('--headless', '--disable-sync', '--disable-features=msImplicitSignin', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-popup-blocking', "--window-size=$Width,$Height",
                   '--enable-logging=stderr', '--v=0', "--user-data-dir=$($j.Profile)")
     if ($Touch) { $edgeArgs += '--touch-events=enabled', '--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1' }
     $edgeArgs += $j.Url
@@ -139,6 +139,8 @@ function Start-Browser($j) {
       'user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);',
       'user_pref("browser.startup.homepage_override.mstone", "ignore");',
       'user_pref("browser.aboutwelcome.enabled", false);'
+      # tests/real-tabs.test.js opens the page in a window of its own (Edge: --disable-popup-blocking).
+      'user_pref("dom.disable_open_during_load", false);'
       # A page Firefox takes for one in the background gets its timers once a second, which a test takes for a hang.
       'user_pref("dom.min_background_timeout_value", 4);'
       'user_pref("dom.min_background_timeout_value_without_budget_throttling", 4);'
