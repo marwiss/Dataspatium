@@ -1148,6 +1148,202 @@ Dataspatium.assets.addEntries({
   "library": "dataspatium",
   "fileSize": 503678
  },
+ "docs/de/kom-igang.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 4350,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/testa.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 4949,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/ifc-klasser.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 5441,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/fraga-modellen.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 3109,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/ofullstandigt-underlag.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 3018,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/anvandarguide.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2708,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/lagen.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2311,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/kallor.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2424,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/format.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2038,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/soka.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 1387,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/bearbeta.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2121,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/analysera.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2223,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/visualisera.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2131,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/grafer.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 1766,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/dokument.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 1917,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/floden.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 1843,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/insamling.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2094,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/kartor.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2263,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/planer.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2329,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/cad-bim.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2442,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/modellera.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2272,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/kontrollera.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2593,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/mangder.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2014,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/ai.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2288,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/arenden.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2003,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/dela.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2464,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/server.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 2312,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
+ "docs/de/faq.md": {
+  "file": "presets/help/de.js",
+  "encoding": "text",
+  "size": 4094,
+  "library": "dataspatium",
+  "fileSize": 76038
+ },
  "docs/en/kom-igang.md": {
   "file": "presets/help/en.js",
   "encoding": "text",
