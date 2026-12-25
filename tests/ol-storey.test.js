@@ -917,6 +917,31 @@
     await waitFor(() => section.details.open, 3000, 'Struktur unfolded');
   }
 
+  test('storey plan: a row that goes while the plan opens moves it only until a pointer is over it, so a press lands on what it was aimed at (P-2565)', async (assert) => {
+    const said = /** @type {string[]} */ ([]);
+    // The wall's place as it was before the row went, its place at the click, and its first place with the pointer over the plan: in turn, four times.
+    for (let i = 0; i < 12; i++) {
+      const how = ['before', 'now', 'pointer'][i % 3]; const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
+      try {
+        history.replaceState(null, '', location.pathname + location.search);
+        const shell = await D.require('app').start(root); const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Planvyhuset'); created.push(meta.id);
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store'); shell.store.set({ selectedId: meta.id }); shell.activate('rita');
+        await waitFor(() => root.querySelector('[data-model-tools-storey]'), 30000, 'the storey menu'); await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
+        const sel = /** @type {any} */ (storeyView(root)); sel.value = 'Plan 1'; sel.dispatchEvent(new Event('change'));
+        const mapEl = /** @type {any} */ (await waitFor(() => { const m = /** @type {any} */ (root.querySelector('[data-model-plan] .dm-model-plan-map')); return m && m._dmStorey ? m : null; }, 30000, 'the plan')); await wait(400);
+        const view = mapEl._dmStorey; const row = document.createElement('div'); row.style.cssText = 'flex:none;height:60px'; const tall = () => mapEl.clientHeight; const full = tall(); mapEl.parentElement.append(row);
+        await waitFor(() => tall() < full - 30 && view.map.getSize()[1] === tall(), 3000, 'the row under the plan'); await wait(150);
+        const at = view.pixelOf([5, 0]); const top = mapEl.getBoundingClientRect().top; assert.ok(view.pickAt(at[0], at[1]), 'the wall is there');
+        if (how === 'pointer') mapEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+        row.remove(); await waitFor(() => tall() === full && view.map.getSize()[1] === full, 3000, 'the row gone'); await wait(150);
+        view.map.dispatchEvent({ type: 'click', pixel: how === 'now' ? view.pixelOf([5, 0]) : [at[0], at[1] + top - mapEl.getBoundingClientRect().top], originalEvent: {} }); await wait(800);
+        said.push(`${how}: ${/Vägg 1\.2/.test((root.querySelector('.dm-right') || {}).textContent || '')}`);
+      } finally { root.remove(); draw.clearCache(); }
+    }
+    assert.deepEqual(said, Array.from({ length: 4 }, () => ['before: false', 'now: true', 'pointer: true']).flat());
+    return 'ok';
+  }, 240000);
+
   test('storey plan: 2D in Rita shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
@@ -964,7 +989,7 @@
       for (const name of ['[data-model-isolate]', '[data-model-section]', '[data-model-ortho]', '[data-model-nav]']) assert.ok(root.querySelector(name).hasAttribute('disabled'), name + ' is off in plan');
       assert.equal(view.drawn().size, 3, 'two walls and the slab on Plan 1');
       // A click in the outline of Vägg 1.2 chooses it, and its row in the table.
-      const at = view.pixelOf([5, 0]);
+      let at = view.pixelOf([5, 0]);
       const wall = view.pickAt(at[0], at[1]);
       assert.ok(wall, 'the wall is under the click');
       // What the wall lacks by the latest IDS check here shows under it in the inspector (PLAN 25 step 7 f).
@@ -972,6 +997,8 @@
       const wallRow = await D.require('data/model').element(meta.id, wall);
       const COLS = ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak'].map((name) => ({ name }));
       await validation.record(meta.id, 'ids', validation.localResult('ids', { columns: COLS, rows: [['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'underkänd', wallRow.guid, 'IfcWall', 'Vägg 1.2', 'Egenskapen saknas'], ['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'godkänd', 'x'.repeat(22), 'IfcWall', 'Vägg 1.1', null]], summary: { specifications: 1, checks: 2, checks_pass: 1, checks_fail: 1 } }, { file: 'krav.ids' }));
+      // A row about the plan may have come or gone meanwhile, which moves it as long as no pointer has been over it: the wall's pixel is that of now (P-2565).
+      at = view.pixelOf([5, 0]);
       view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
       // The list of Plan 1's contents names the wall too: it is gone when the wall is chosen alone.
       await waitFor(() => { const right = root.querySelector('.dm-right'); return right && !right.querySelector('[data-model-picked]') && right.textContent.includes('Vägg 1.2'); }, 8000, 'the wall chosen alone in the inspector')
