@@ -52,6 +52,20 @@
     return 'ok';
   });
 
+  test('colour areas P-1127: a worn sheet is read as a clean one: yellowed, faded, in shadow, grainy or packed hard as JPEG', async (assert) => {
+    const wear = (/** @type {any} */ o) => { const px = map.pixels(); let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; }; const paper = o.paper || [255, 255, 255]; const f = o.fade || 0;
+      for (let p = 0; p < WIDTH * HEIGHT; p++) { const light = 1 - (o.shade || 0) * (p % WIDTH) / WIDTH; const n = o.grain ? (rnd() + rnd()) * o.grain : 0; for (let q = 0; q < 3; q++) px[p * 4 + q] = (px[p * 4 + q] * (1 - f) + 255 * f) * paper[q] / 255 * light + n; } return px; };
+    const packed = async (/** @type {Uint8ClampedArray} */ px, /** @type {number} */ quality) => { const c = document.createElement('canvas'); c.width = WIDTH; c.height = HEIGHT; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true })); g.putImageData(new ImageData(/** @type {any} */ (px), WIDTH, HEIGHT), 0, 0); const image = await createImageBitmap(await new Promise((r) => c.toBlob(/** @type {any} */ (r), 'image/jpeg', quality))); g.drawImage(image, 0, 0); image.close(); return g.getImageData(0, 0, WIDTH, HEIGHT).data; };
+    const old = [250, 240, 215]; const ways = { grain: wear({ grain: 24 }), yellowed: wear({ paper: old }), faded: wear({ fade: 0.4 }), shadow: wear({ shade: 0.15 }) }; if (typeof document !== 'undefined') Object.assign(ways, { jpeg: await packed(wear({}), 0.4), all: await packed(wear({ grain: 24, paper: old, fade: 0.2, shade: 0.1 }), 0.6) });
+    for (const [name, px] of Object.entries(ways)) {
+      const from = (/** @type {number[]} */ at) => async (/** @type {number} */ side) => { const out = new Uint8ClampedArray(side * side * 4); const half = side >> 1; for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) { const k = ((at[1] - half + y) * WIDTH + at[0] - half + x) * 4; if (at[1] - half + y < HEIGHT) out.set(px.subarray(k, k + 4), (y * side + x) * 4); else out.fill(255, (y * side + x) * 4, (y * side + x) * 4 + 4); } return out; };
+      const rows = []; for (const r of legend()) { const got = await colours.pointed(from(r.at)); assert.ok(!got.hatch, `${name}: ${r.id} is a colour`); rows.push(Object.assign({}, r, { colour: got.colour })); }
+      const found = colours.kernel().areas({ rgba: px, width: WIDTH, height: HEIGHT, legend: rows }).areas.filter((a) => name !== 'all' || a.area > 2000 /* the railway, a pixel wider with everything at once, is left for the person to take away */); assert.deepEqual(found.map((a) => a.row).sort(), ['forest', 'housing', 'housing', 'work'], name + ' ' + JSON.stringify(found.map((a) => [a.row, a.area, boxOf(a.rings[0])])));
+      const [forest] = found.filter((a) => a.row === 'forest'); const [housing, island] = found.filter((a) => a.row === 'housing'); isBox(assert, forest.rings[0], BOXES.forest, 4, name + ', the forest'); isBox(assert, housing.rings[0], BOXES.housing, 4, name + ', the housing'); isBox(assert, island.rings[0], BOXES.island, 4, name + ', the island');
+    }
+    return 'ok';
+  });
+
   test('colour areas P-1417: beside a colour that nobody pointed out an area ends where its own colour does, and a railway through it is no area', (assert) => {
     const some = (...ids) => colours.kernel().areas({ rgba: map.pixels(), width: WIDTH, height: HEIGHT, legend: legend().filter((r) => ids.includes(r.id)) }).areas;
     const alone = some('housing'); assert.equal(alone.length, 2, alone.map((a) => boxOf(a.rings[0]).join(' ')).join('; ')); const [big, small] = alone.slice().sort((a, b) => b.area - a.area);
@@ -241,6 +255,9 @@
     assert.ok(p.see('[data-opdigi-unreviewed]'), 'the review is left');
     await step(p, 'boundary'); assert.equal(p.see('[data-opdigi-step="boundary"]').getAttribute('data-state'), 'left'); await p.press('[data-opdigi-draw]'); await waitFor(() => p.see('.dm-plan-view[data-plan-drawing]'), 20000, 'the boundary being drawn');
     assert.equal(p.see('[data-plan-edit-target]').value, 'theme:plangeometri'); assert.deepEqual(p.asked, [], 'nothing fetched');
+    // The plan's outline, corner by corner in the map.
+    await look(p); for (const c of [[40, 40], [760, 40], [760, 440], [40, 440]]) await p.clickMap(at(c)); await p.drawnAgain(() => p.press('[data-plan-draw-finish]'), 'the plan geometry');
+    await waitFor(() => p.see('[data-opdigi-step="boundary"]') && p.see('[data-opdigi-step="boundary"]').getAttribute('data-state') === 'done', 20000, 'the step of the plan geometry done');
   });
 
   part('the text taken in and linked to the areas, the digitising described, and the areas reviewed', async (assert, p, all) => {
@@ -262,6 +279,13 @@
     await said(0, 0); await p.press('[data-opdigi-review-ok]'); await said(1, 0); await p.press('[data-opdigi-review-unsure]'); await waitFor(() => p.see('[data-opdigi="why"]'), 10000, 'why'); await dialog(t('common.save')); assert.equal(p.see('[data-opdigi="why"]').getAttribute('error'), t('opdigi.review.err.why')); await p.write('[data-opdigi="why"]', 'Gränsen är otydlig'); await dialog(t('common.save')); await said(1, 1);
     assert.equal(p.see('[data-opdigi-step="review"]').getAttribute('data-state'), 'warn'); await p.press('[data-opdigi-showunsure]'); await p.press('[data-opdigi-review-ok]'); await said(2, 0); assert.equal(p.see('[data-opdigi-step="review"]').getAttribute('data-state'), 'done');
     await step(p, 'result'); assert.ok(!p.see('[data-opdigi-unreviewed]'), 'nothing left to review'); assert.ok((await work.read(made.plan)).found.some((f) => f.key === 'op-review'));
+    // P-1127: the two results as files. The platform's has the plan geometry and none of the areas; the working material has both.
+    const exporter = async () => { await p.press('[data-opdigi-export]'); return waitFor(() => p.all('dm-select').find((x) => x.getAttribute('label') === t('export.format') && x.value === 'plan-oversiktsplan'), 20000, 'the format chosen'); };
+    await exporter(); p.saved.length = 0; await p.press('[data-course="export"]'); const file = await waitFor(() => p.saved.find((x) => /\.geojson$/.test(x.name)), 30000, 'the file for the platform'); const shapes = JSON.parse(await file.blob.text()).features.filter((/** @type {any} */ f) => f.properties['feature:typ'] === 'innehallOP');
+    assert.equal(shapes.length, 1, 'the plan geometry alone'); assert.equal(shapes[0].properties.innehallstyp.varde, 'Plangeometri'); assert.ok(shapes[0].properties.geometri.position.coordinates.flat(9).length >= 10, 'with its corners');
+    p.saved.length = 0; await p.choose('dm-select[label="' + t('export.format') + '"]', 'gpkg', 'GeoPackage'); await p.press('[data-course="export"]'); const material = await waitFor(() => p.saved.find((x) => /\.gpkg$/.test(x.name)), 30000, 'the working material');
+    const read = await D.require('io/import').run(new File([material.blob], 'arbetsmaterial.gpkg'), {}, null, 'Arbetsmaterialet'); all.made.push(read.id); assert.equal(read.rowCount, 3, 'the outline and the two areas'); assert.deepEqual(p.asked, [], 'nothing fetched');
+    await p.shell.reloadDatasets(); await p.mode('hantera'); await p.open(made.plan); await p.map();
     // Only the file: the steps it needs.
     await step(p, 'papers'); await p.press('[data-opdigi-fileonly]'); await waitFor(() => p.all('[data-opdigi-step]').length === 5, 10000, 'the steps of the file');
   }, 120000);

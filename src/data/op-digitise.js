@@ -15,12 +15,10 @@
   const D = globalThis.Dataspatium;
   D.define('data/op-digitise', ['data/dataset-files', 'data/plan', 'data/plan-work', 'data/plan-edit', 'data/plan-proposals', 'data/colour-areas', 'data/op-legend-text'], (dsFiles, plan, work, planEdit, proposals, colours, legendText) => {
     const t = (key, params) => D.t(key, params);
-    /** The side of the square a colour is read from, in pixels; how much of it one colour must have; and the longest side the map is read at. */
-    const SQUARE = 15; const SURE = 0.6; const SIDE = 5000;
+    /** How much of the square a colour is read from one colour must have, and the longest side the map is read at. */
+    const SURE = 0.6; const SIDE = 5000;
     /** Two colours of a legend nearer each other than this cannot be told apart. */
     const ALIKE = 6;
-    /** The side of the square a hatching is read from, and how much of one colour there is where none can be. */
-    const WIDE = 73; const PURE = 0.97;
     const FULL = 6378137 * Math.PI;
     const mercator = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); const latitude = (y) => (Math.atan(Math.exp(y)) * 2 - Math.PI / 2) * 180 / Math.PI;
 
@@ -71,11 +69,10 @@
       const square = async (side) => {
         if (own) return cut(own, Math.floor(p[0]), Math.floor(p[1]), side);
         const half = (side - 1) / 2; const image = await createImageBitmap(blob, Math.floor(p[0]) - half, Math.floor(p[1]) - half, side, side); const c = document.createElement('canvas'); c.width = side; c.height = side;
-        const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); if (side === WIDE) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, side, side); } g.drawImage(image, 0, 0); image.close(); return g.getImageData(0, 0, side, side).data;
+        const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); if (side > 15) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, side, side); } g.drawImage(image, 0, 0); image.close(); return g.getImageData(0, 0, side, side).data;
       };
-      const blob = own ? new Blob([]) : await previewOf(map); const got = colours.colourOf(await square(SQUARE), SQUARE * SQUARE);
-      if (got.share < PURE || (Math.min(...got.colour) > 215 && Math.max(...got.colour) - Math.min(...got.colour) < 30)) { const f = colours.hatchOf(await square(WIDE), WIDE); const gap = (/** @type {number} */ v) => Math.round(v / wider * 100) / 100; if (f) return { colour: f.line, share: got.share, sure: true, hatch: Object.assign({ angle: f.angle, gap: gap(f.gap), ground: f.ground }, f.across ? { across: { angle: f.across.angle, gap: gap(f.across.gap) } } : {}) }; }
-      return Object.assign(got, { sure: got.share >= SURE });
+      const blob = own ? new Blob([]) : await previewOf(map); const got = await colours.pointed(square); const f = got.hatch; if (!f) return { colour: got.colour, share: got.share, sure: got.share >= SURE };
+      const gap = (/** @type {number} */ v) => Math.round(v / wider * 100) / 100; return { colour: f.line, share: got.share, sure: true, hatch: Object.assign({ angle: f.angle, gap: gap(f.gap), ground: f.ground }, f.across ? { across: { angle: f.across.angle, gap: gap(f.across.gap) } } : {}) };
     }
     const close = (a, b) => Math.min(Math.abs(a.angle - b.angle), 180 - Math.abs(a.angle - b.angle)) <= 12 && Math.abs(a.gap - b.gap) <= 0.25 * a.gap;
     /** Whether two hatchings are the same, with the same lines across; which of the two ways is named first says nothing. @param {any} a @param {any} b */
