@@ -176,7 +176,7 @@
      * @param {{id: string, urls: string[], sha256?: string, md5?: string, size?: number, label?: string, purpose?: string, version?: string, maxAgeMs?: number, thing?: string}} spec
      *   `thing`: what the question calls it when it is no part of the app ('model');
      *   `md5` only for a file listed with that sum in an index pinned by SHA-256 (webR's repository publishes no other digest)
-     * @param {{fetch?: Function, onProgress?: (info: {id: string, received: number, total: number|null}) => void, ask?: boolean, whole?: {label: string, size: number}}} [options] `whole`: what the question names when the file is the first of several
+     * @param {{fetch?: Function, onProgress?: (info: {id: string, received: number, total: number|null}) => void, ask?: boolean, whole?: {label: string, size: number|null}|((spec: any) => {label: string, size: number|null})}} [options] `whole`: what the question names when the file is the first of several
      * @returns {Promise<ArrayBuffer>}
      */
     async function ensure(spec, options = {}) {
@@ -188,8 +188,8 @@
       const hit = await verified(spec);
       if (hit) return hit;
       const first = spec.urls[0];
-      const purpose = spec.purpose || 'components';
-      await consent.require(purpose, { host: consent.hostOf(first), label: [(options.whole || spec).label || spec.id, options.why].filter(Boolean).join(' · '), size: (options.whole || spec).size || null, why: options.why, thing: spec.thing, ask: options.ask });
+      const purpose = spec.purpose || 'components'; const asked = (typeof options.whole === 'function' ? options.whole(spec) : options.whole) || spec;
+      await consent.require(purpose, { host: consent.hostOf(first), label: [asked.label || spec.id, options.why].filter(Boolean).join(' · '), size: asked.size || null, why: options.why, thing: spec.thing, ask: options.ask });
       const doFetch = options.fetch || globalThis.fetch.bind(globalThis);
       let lastErr = null;
       for (const url of spec.urls) {
@@ -220,6 +220,22 @@
       throw lastErr || new Error(D.t('components.err.status', { status: '?', url: first }));
     }
 
+    /**
+     * Several files that belong together, under one question for each host: it names them all with their size, and a yes that is not remembered holds
+     * until the last of them is here. @template T @param {any[]} specs those that may be needed @param {any} options @param {(options: any) => Promise<T>} work
+     */
+    async function together(specs, options, work) {
+      if (options.ask === false || (await consent.state('components')) === 'granted') return work(options);
+      const need = []; for (const spec of specs) if (!(await verified(spec))) need.push(spec);
+      if (need.length < 2 || options.whole) return consent.during(() => work(options));
+      // The answer holds for one host, so the question names what comes from there.
+      const whole = (/** @type {any} */ spec) => {
+        const same = need.filter((s) => consent.hostOf(s.urls[0]) === consent.hostOf(spec.urls[0])); const names = same.map((s) => s.label || s.id);
+        return { label: names.slice(0, 4).join(', ') + (names.length > 4 ? ` +${names.length - 4}` : ''), size: same.reduce((sum, s) => sum + (s.size || 0), 0) || null };
+      };
+      return consent.during(() => work(Object.assign({ whole }, options)));
+    }
+
     /** A text component (an index), with the same cache and consent rules. */
     async function text(spec, options = {}) {
       return new TextDecoder().decode(new Uint8Array(await ensure(spec, options)));
@@ -227,6 +243,6 @@
 
     async function totalSize() { return (await list()).reduce((n, m) => n + (m.size || 0), 0); }
 
-    return { list, meta, cached, verified, ensure, text, remove, totalSize, subscribe, sha256Hex, md5Hex };
+    return { list, meta, cached, verified, ensure, together, text, remove, totalSize, subscribe, sha256Hex, md5Hex };
   });
 })();

@@ -39,9 +39,9 @@
 
   test('class suspects: the card lists what the core suspects, its ticked rows become steps, and a body like a room leads to the tool Rum', async (assert) => {
     await D.ensure(['kontrollera', 'draw', 'model-new', 'engines', 'recipes']);
-    const m = await model('Misstankt'); const real = bridge.runIfcSuspects; const asked = []; const root = document.createElement('div');
+    const m = await model('Misstankt'); const real = bridge.runIfcRead; const asked = []; const root = document.createElement('div');
     root.style.cssText = 'position:fixed; inset:0; z-index:9000; background:var(--dm-bg);'; document.body.appendChild(root); history.replaceState(null, '', location.pathname + location.search);
-    bridge.runIfcSuspects = async (_bytes, limit) => { asked.push(limit); return reportOf(m); };
+    bridge.runIfcRead = async (name, _models, args) => { assert.equal(name, 'suspect_classes', 'the core\'s own read'); asked.push(args.limit); return reportOf(m); };
     try {
       const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === m.ds.id), 10000, 'the model');
       shell.store.set({ selectedId: m.ds.id }); await shell.activate('kontrollera');
@@ -70,14 +70,14 @@
       assert.equal(handed[0].openModelBuild.tool, 'space'); assert.deepEqual(handed[1].openModelAi.steps.map((s) => s.tool), ['change_class', 'change_class', 'create_spaces']); assert.equal(handed[1].openModelAi.steps[1].args.detach, true);
       const other = suspects.resultOf(reportOf(m), Object.assign({}, m.ds, { source: { owner: 'other' } })); assert.ok(other.checks.every((c) => !c.proposals.length), 'nothing proposed for a model another answers for');
       const bare = reportOf(m); bare.findings = []; bare.rules.room_missing.tried = 'no walls'; assert.equal(suspects.resultOf(bare, m.ds).checks.find((c) => c.id === 'K08').status, 'unread');
-    } finally { bridge.runIfcSuspects = real; history.replaceState(null, '', location.pathname + location.search); root.remove(); await datasets.remove(m.ds.id); }
+    } finally { bridge.runIfcRead = real; history.replaceState(null, '', location.pathname + location.search); root.remove(); await datasets.remove(m.ds.id); }
     return 'ok';
   }, 180000);
 
   test('class suspects: the kept answer is among the defects, can be approved and sent as BCF, and the AI reads it without starting Python', async (assert) => {
     await D.ensure(['kontrollera', 'draw', 'model-new', 'engines', 'recipes', 'ai-tools', 'share']);
-    const m = await model('Misstankt2'); const real = bridge.runIfcSuspects; const state = bridge.state; const defects = D.require('analysis/defects'); const tools = D.require('ai/model-tools'); let runs = 0;
-    bridge.runIfcSuspects = async () => { runs++; return reportOf(m); };
+    const m = await model('Misstankt2'); const real = bridge.runIfcRead; const state = bridge.state; const defects = D.require('analysis/defects'); const tools = D.require('ai/model-tools'); let runs = 0;
+    bridge.runIfcRead = async () => { runs++; return reportOf(m); };
     try {
       bridge.state = 'idle';
       assert.ok(tools.TOOLS.some((x) => x.name === 'get_class_suspects') && /Misstänkt fel klass/.test((await tools.call(m.ds.id, 'get_class_suspects', {})).error) && runs === 0, 'nothing started');
@@ -94,7 +94,7 @@
       const read = await tools.call(m.ds.id, 'get_class_suspects', { check: 'K04' }); assert.ok(runs === 1 && read.counts.K04 === 1 && read.findings.length === 1 && read.findings[0].proposed === 'IfcWall' && read.findings[0].guid === m.slab.guid && read.more === 0, JSON.stringify(read));
       const some = await tools.call(m.ds.id, 'get_class_suspects', { limit: 2 }); assert.deepEqual([some.findings.length, some.more], [2, 3]); assert.ok((await tools.call(m.ds.id, 'get_class_suspects', { check: 'X' })).error.includes('K10'));
       assert.ok((await D.require('docgen/model-quality').markdownFor(m.ds.id)).includes(t('suspects.title')), 'in the quality report');
-    } finally { bridge.runIfcSuspects = real; bridge.state = state; await datasets.remove(m.ds.id); }
+    } finally { bridge.runIfcRead = real; bridge.state = state; await datasets.remove(m.ds.id); }
     return 'ok';
   }, 180000);
 

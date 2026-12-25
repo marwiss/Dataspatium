@@ -6298,16 +6298,6 @@ def _ifc_native_report(model, limit=50):
                  "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)
 
 
-def _ifc_suspects_file(in_file, out_file, limit):
-    """What seems to have the wrong class (the core's suspect_classes) in the model kept in a dataset file, for the card Misstänkt fel
-    klass in Kontrollera: the original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "suspects-in.ifc"))
-    text = json.dumps(suspect_classes(model, limit=limit), ensure_ascii=False, default=str)
-    with open(out_file, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    return text
-
-
 _CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
 
 

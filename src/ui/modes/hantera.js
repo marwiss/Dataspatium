@@ -603,6 +603,7 @@
         // Name and short name together: the short name is what SQL, R and chart files refer to.
         const nameIn = /** @type {any} */ (h('dm-input', { label: t('common.name') })); nameIn.value = ds.name;
         const shortIn = /** @type {any} */ (h('dm-input', { label: t('datasets.shortname'), help: t('datasets.shortname.help'), mono: true })); shortIn.value = ds.shortName || '';
+        for (const field of [nameIn, shortIn]) field.addEventListener('keydown', (/** @type {any} */ e) => { if (e.key !== 'Enter') return; e.preventDefault(); field.closest('dialog').querySelector('.dm-dialog-actions dm-button[variant="primary"] button').click(); });
         const ok = await ui.dialog.open({ title: t('common.rename'), body: h('div', { class: 'dm-stack' }, nameIn, shortIn), actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true, check: () => { const named = !!nameIn.value.trim(); nameIn.error = named ? '' : t('datasets.rename.noname'); if (!named) nameIn.focus(); return named; } }] });
         if (ok !== true) return;
         const patch = {};

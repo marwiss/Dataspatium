@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/check-answer', 'data/commands-sources'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, checkAnswer, sourceCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -50,7 +50,7 @@
         const types = schema.type ? [].concat(schema.type) : null;
         if (types && !types.some((type) => fits(type, value))) return [`${at}: ${t('commands.arg.type', { type: types.join(' | ') })}`];
         if (value === null) return [];
-        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.join(', ') })}`];
+        if (schema.enum && !schema.enum.includes(value)) return [`${at}: ${t('commands.arg.enum', { values: schema.enum.filter((v) => v !== null).join(', ') })}`];
         if (typeof value === 'number' && ((schema.minimum !== undefined && value < schema.minimum) || (schema.maximum !== undefined && value > schema.maximum))) {
           return [`${at}: ${t('commands.arg.range', { min: schema.minimum !== undefined ? schema.minimum : '', max: schema.maximum !== undefined ? schema.maximum : '' })}`];
         }
@@ -805,6 +805,9 @@
         name: 'run_python',
         async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), Object.assign({ commands: true, ai: !!ctx.ai }, askOf(ctx))))); },
       });
+
+      // The sources, new datasets and their care, the package, the lookups of modelling and the pictures (data/commands-sources).
+      sourceCommands.add({ define, dataset, modelDataset, pick, keep });
 
       return { define, get, list, tools, validate, run, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };

@@ -31,8 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WAYS = ROOT / "tools" / "ways.json"
 SHARED = ROOT / "presets" / "shared-commands.json"
-VERBS = {"add", "apply", "change", "check", "compare", "compute", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
-         "query", "read", "refresh", "render", "replay", "run", "summarize", "suspect", "undo", "update"}
+VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
+         "query", "read", "refresh", "render", "replay", "run", "search", "summarize", "suspect", "undo", "update"}
 TIERS = {"documents", "bim-gis", "experimental"}
 
 

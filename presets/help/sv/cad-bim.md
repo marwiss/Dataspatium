@@ -558,7 +558,7 @@ till ett CDE. En modell från Dataregium kan i stället skicka ändringarna som 
 `dm_ifc_geometry` ger tabeller, `dm_ifc_set(model, df)` skriver en tabell in i modellen och `dm_ifc_write(model, "namn")`
 skickar modellen till appen som en ny datamängd; se [Python i Dataspatium](python.md). Verktygen i Analysera och Python ändrar
 aldrig datamängden; bara åtgärderna i Bearbeta ger en ny version. `dm_changeset("namn")` bygger i stället steg med samma
-operationer som AI:n, och `preview()` lägger dem i modellens ändringsset i Bearbeta, där du förhandsvisar och godkänner dem; se
+operationer som AI:n, och `preview()` lägger dem i modellens ändringsset i Rita, där du förhandsvisar och godkänner dem; se
 [Python i Dataspatium](python.md#ändringsset-med-modelleringens-operationer). Alla operationer med argument och gränser står i
 [Modelleringens operationer](modelloperationer.md).
 
@@ -674,7 +674,7 @@ vad som avgjorde.
 Under **Att avgöra** väljer du kategori för en hel grupp byggdelar med samma klass, typ och regel. Valet sparas per byggdel (GlobalId)
 i webbläsaren tills du låter reglerna avgöra igen.
 
-**Skriv i modellen** lägger de avgöranden som har en plats i IFC som steg i *Ändringar* i Bearbeta, där du förhandsvisar och
+**Skriv i modellen** lägger de avgöranden som har en plats i IFC som steg i *Ändringar* i Rita, där du förhandsvisar och
 godkänner dem: IsExternal som härletts ur topologin eller väggen, och det ditt val av kategori säger om IsExternal och LoadBearing i
 byggdelens egen Pset_*Common. Ett värde skrivs bara där filen saknar det, och ett val bara när reglerna med värdet avgör samma
 kategori säkert: en innervägg som du gör bärande får LoadBearing sant och IsExternal falskt, en dörr i klimatskärmen IsExternal sant.
@@ -914,7 +914,7 @@ som inte läser det senaste) och namn på projekt, plats, byggnad och första v�
 Python, i meter och med modellens sammanhang, och modellen klarar schemakontrollen. Första gången hämtas Python och IfcOpenShell
 efter samtycke.
 
-Modellen blir en vanlig modelldatamängd. Öppna den i Bearbeta och bygg i den med *Ändra med AI*, till exempel "två våningar och ett
+Modellen blir en vanlig modelldatamängd. Öppna den i Rita och bygg i den med *Ändra med AI*, till exempel "två våningar och ett
 rutnät 6×4 m med ytterväggar längs rutnätet". Den kan exporteras som IFC och publiceras på en Dataregium som andra modeller.
 
 ### Beteckningar, nummer och läge
@@ -969,7 +969,7 @@ personuppgift.
 ## Ny byggnad från en uppdragsbeskrivning
 
 Skriv en uppdragsbeskrivning i formuläret *Ny byggnadsmodell* ("ett tvåvåningshus 12 × 8 m med sadeltak, tegelfasad, entré mot söder …") och välj
-*Bygg från uppdragsbeskrivningen med AI* när modellen är skapad: modellen öppnas i Bearbeta med AI-panelen i läget **Bygg från beskrivning**. Där kan du
+*Bygg från uppdragsbeskrivningen med AI* när modellen är skapad: modellen öppnas i Rita med AI-panelen i läget **Bygg från beskrivning**. Där kan du
 bifoga foton och skannade ritningar (JPEG, PNG eller PDF; en planritning ger de riktiga måtten, ett foto utseende, material och hur
 delarna hör ihop) eller lägga till bilderna ur en bildsamling, till exempel de du tagit med Dataspatium Mobil. AI:n läser den tomma
 modellen, säger sin plan, frågar i panelen när beskrivningen lämnar något väsentligt öppet (fotavtryck, antal våningar, våningshöjd,
@@ -1856,7 +1856,7 @@ från andra program, och föreslår stegen som skriver det på IFC:s sätt:
   system den hör till och får inget steg;
 - ett material som text blir ett IfcMaterial på elementet (`assign`);
 - fastighetsbeteckningen i `IfcSite.LandTitleNumber`, som IFC 4.3 avråder från, blir `Pset_LandRegistration.LandID`;
-- georeferering i egenskaper utan IfcMapConversion visas, men skrivs med *Placera på kartan* i Bearbeta.
+- georeferering i egenskaper utan IfcMapConversion visas, men skrivs med *Placera på kartan* i Rita.
 
 Det som redan står på IFC:s plats lämnas. *Lägg 3 steg i ändringssetet* öppnar modellen i Rita med stegen i ändringssetet, där du
 förhandsvisar och godkänner dem; de egna egenskaperna står kvar tills du tar bort dem.
@@ -1883,7 +1883,7 @@ En referensbeteckning enligt IEC 81346 säger vilken funktion, produkt eller pla
 `=A1-UAA001` (funktionen A1, produkten UAA001) eller `+B1=A1-QQA1` (platsen först). IFC har ingen egen plats för den, och Praxi lägger
 den i elementets eller typens Tag. Klassen läggs som vanligt med klassifikationen.
 
-**Ge beteckningar.** Ändra med AI i Bearbeta och `dm_changeset` i Analysera har operationen `set_reference_designation`, som skriver
+**Ge beteckningar.** Ändra med AI i Rita och `dm_changeset` i Analysera har operationen `set_reference_designation`, som skriver
 en beteckning per element eller typ i Tag. Mellanslag tas bort, en tom beteckning tar bort den, och en beteckning av en annan form
 vägras. Formen prövas (aspekter som börjar med =, -, +, % eller #, följda av bokstäver, siffror och punkter, och en terminal efter :),
 inte klasserna, som följer projektets tabell (till exempel CoClass eller IEC 81346-2). Rum, zoner, system och våningar har ingen Tag;

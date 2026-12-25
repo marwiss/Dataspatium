@@ -852,23 +852,6 @@
       }
 
       /**
-       * What seems to have the wrong class in the model kept in a dataset file (P-2723; the core's `suspect_classes`).
-       * @param {Uint8Array} bytes the dataset file @param {number} limit the most findings @returns {Promise<any>}
-       */
-      async runIfcSuspects(bytes, limit) {
-        return this.ifcJob(async () => {
-          await this.give(MODEL, bytes);
-          try {
-            await this.ensurePackages(['ifcopenshell']);
-            this.streams = [];
-            return await this.engine.evalJson(`_dataspatium._ifc_suspects_file("/data/step/model.in", "/data/step/suspects.json", ${Math.max(1, Math.floor(Number(limit) || 200))})`);
-          } finally {
-            for (const p of [MODEL, MODEL + '.json', '/data/step/suspects-in.ifc', '/data/step/suspects.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
-          }
-        });
-      }
-
-      /**
        * One of the core's reads by its name (the wheel's `_ifc_read_files`; the commands find_elements, read_element, list_rooms,
        * suspect_classes and compare_versions). @param {string} name @param {any[]} models as `give` takes them @param {any} args @returns {Promise<any>}
        */

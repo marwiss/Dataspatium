@@ -227,6 +227,175 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### list_sources
+
+Listar källorna som går att hämta från.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `kind` (text, får utelämnas): bara detta slag, eller null för alla: `api`, `database`, `example`, `boundaries`, `sample_model`.
+- `text` (text, får utelämnas): ord som ska finnas i namnet eller beskrivningen.
+- `source` (text, får utelämnas): en källas id eller exakta namn, för att få dess hämtningar.
+
+Svar: `sources`, `more`, `endpoints`, `endpoints_more`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_sources --args '{"kind": null, "text": "befolkning", "source": null}'
+```
+
+```python
+await dm_run("list_sources", kind=None, text="befolkning", source=None)
+```
+
+```r
+dm_run("list_sources", kind = NULL, text = "befolkning", source = NULL)
+```
+
+### fetch_source
+
+Hämtar ur en källa till en ny datamängd.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `source` (text): källans id eller exakta namn, ur list_sources.
+- `endpoint` (text, får utelämnas): hämtningens id eller exakta namn, eller databasens tabell; null när det bara finns en.
+- `values` (text, får utelämnas): hämtningens fält som ett JSON-objekt, till exempel {"q": "detaljplan"}.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för källans eget.
+- `max_pages` (heltal, får utelämnas): hur många sidor som hämtas som mest, eller null för källans egen gräns.
+
+Svar: `id`, `name`, `kind`, `rows`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_source --args '{"source": "geodataportalen", "endpoint": "search", "values": {"q": "detaljplan"}, "name": null, "max_pages": null}'
+```
+
+```python
+await dm_run("fetch_source", source="geodataportalen", endpoint="search", values={"q": "detaljplan"}, name=None, max_pages=None)
+```
+
+```r
+dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values = list(q = "detaljplan"), name = NULL, max_pages = NULL)
+```
+
+### create_dataset
+
+Skapar en ny, tom modell, plan, karta eller tabell.
+
+Ändrar.
+
+Argument:
+
+- `kind` (text): vad som ska skapas: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för slagets eget.
+- `values` (text, får utelämnas): slagets fält som ett JSON-objekt, eller null för standardvärdena.
+
+Svar: `id`, `name`, `kind`, `rows`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_dataset --args '{"kind": "table", "name": "Inventering", "values": {"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]}}'
+```
+
+```python
+await dm_run("create_dataset", kind="table", name="Inventering", values={"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]})
+```
+
+```r
+dm_run("create_dataset", kind = "table", name = "Inventering", values = list(columns = list(list(name = "rum", type = "text"), list(name = "antal", type = "integer"))))
+```
+
+### update_dataset
+
+Ändrar en datamängds namn, mapp, taggar eller beskrivning.
+
+Ändrar.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `name` (text, får utelämnas): det nya namnet, eller null för att behålla det.
+- `folder` (text, får utelämnas): mappen, med / mellan mappar, eller null för att behålla den.
+- `tags` (lista, får utelämnas): alla taggar, eller null för att behålla dem.
+- `description` (text, får utelämnas): den nya beskrivningen, eller null för att behålla den.
+
+Svar: `id`, `name`, `folder`, `tags`, `description`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run update_dataset --args '{"dataset": "Huset", "name": null, "folder": "Bygglov/2026", "tags": ["ritningar"], "description": null}'
+```
+
+```python
+await dm_run("update_dataset", dataset="Huset", name=None, folder="Bygglov/2026", tags=["ritningar"], description=None)
+```
+
+```r
+dm_run("update_dataset", dataset = "Huset", name = NULL, folder = "Bygglov/2026", tags = list("ritningar"), description = NULL)
+```
+
+### copy_dataset
+
+Kopierar en datamängd.
+
+Ändrar.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `name` (text, får utelämnas): kopians namn, eller null för ett namn efter originalets.
+
+Svar: `id`, `name`, `kind`, `rows`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run copy_dataset --args '{"dataset": "Huset", "name": "Huset, förslag 2"}'
+```
+
+```python
+await dm_run("copy_dataset", dataset="Huset", name="Huset, förslag 2")
+```
+
+```r
+dm_run("copy_dataset", dataset = "Huset", name = "Huset, förslag 2")
+```
+
+### delete_dataset
+
+Lägger en datamängd i papperskorgen.
+
+Ändrar.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `id`, `name`, `in_trash`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run delete_dataset --args '{"dataset": "Gammal kopia"}'
+```
+
+```python
+await dm_run("delete_dataset", dataset="Gammal kopia")
+```
+
+```r
+dm_run("delete_dataset", dataset = "Gammal kopia")
+```
+
 ## Åtgärder och operationer
 
 ### list_operations
@@ -705,6 +874,153 @@ await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids
 dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
 ```
 
+### list_type_libraries
+
+Listar typbibliotek och typerna i dem.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `library` (text, får utelämnas): ett bibliotek ur det här kommandot, för att få dess typer.
+
+Svar: `libraries`, `library`, `types`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_type_libraries --args '{"dataset": "Huset", "library": null}'
+```
+
+```python
+await dm_run("list_type_libraries", dataset="Huset", library=None)
+```
+
+```r
+dm_run("list_type_libraries", dataset = "Huset", library = NULL)
+```
+
+### read_section
+
+Läser en paragraf i byggreglerna.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `rule` (text, får utelämnas): en regels id, som ramp-slope.
+- `regulation` (text, får utelämnas): författningen, som BFS 2024:12.
+- `paragraph` (text, får utelämnas): kapitel och paragraf, som 2-4.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_section --args '{"rule": null, "regulation": "BFS 2024:12", "paragraph": "2-4"}'
+```
+
+```python
+await dm_run("read_section", rule=None, regulation="BFS 2024:12", paragraph="2-4")
+```
+
+```r
+dm_run("read_section", rule = NULL, regulation = "BFS 2024:12", paragraph = "2-4")
+```
+
+### search_bsdd
+
+Söker klasser i de fria ordböckerna i bSDD.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån BIM och GIS.
+
+Argument:
+
+- `text` (text): orden att söka efter.
+- `limit` (heltal, får utelämnas): hur många klasser som mest (10).
+
+Svar: `classes`, `truncated`, `dictionaries`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run search_bsdd --args '{"text": "fire door", "limit": null}'
+```
+
+```python
+await dm_run("search_bsdd", text="fire door", limit=None)
+```
+
+```r
+dm_run("search_bsdd", text = "fire door", limit = NULL)
+```
+
+### render_view
+
+Ritar en bild av modellen från en vy.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `view` (text, får utelämnas): vyn med namn (iso): `iso`, `top`, `front`, `back`, `left`, `right`, `bottom`.
+- `azimuth` (tal, får utelämnas): grader medurs från modellens norr, sidan kameran tittar från.
+- `elevation` (tal, får utelämnas): grader över horisonten (30).
+- `storey` (text, får utelämnas): bara den här våningen.
+- `ifc_class` (text, får utelämnas): bara den här IFC-klassen, som IfcWall.
+- `ids` (lista, får utelämnas): STEP-id eller GlobalId att markera, högst 500.
+- `isolate` (ja eller nej, får utelämnas): rita bara objekten i ids.
+- `projection` (text, får utelämnas): hur djupet ritas (perspective): `perspective`, `orthographic`.
+
+Svar: `files`, `shows`, `count`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run render_view --args '{"dataset": "Huset", "view": "front", "azimuth": null, "elevation": null, "storey": null, "ifc_class": null, "ids": null, "isolate": null, "projection": null}'
+```
+
+```python
+await dm_run("render_view", dataset="Huset", view="front", azimuth=None, elevation=None, storey=None, ifc_class=None, ids=None, isolate=None, projection=None)
+```
+
+```r
+dm_run("render_view", dataset = "Huset", view = "front", azimuth = NULL, elevation = NULL, storey = NULL, ifc_class = NULL, ids = NULL, isolate = NULL, projection = NULL)
+```
+
+### render_section
+
+Ritar en bild av en våningsplan eller en sektion.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `kind` (text): en vånings plan eller en lodrät sektion: `plan`, `section`.
+- `storey` (text, får utelämnas): våningen; en plan behöver den.
+- `cut_height` (tal, får utelämnas): meter över golvet där planen skärs (1,2).
+- `axis` (text, får utelämnas): axeln som sektionen går längs (x): `x`, `y`.
+- `at` (tal, får utelämnas): var sektionen ligger på den andra axeln, i meter (mitten).
+- `start` (lista, får utelämnas): var sektionens linje börjar, [x, y] i meter.
+- `end` (lista, får utelämnas): var sektionens linje slutar, [x, y] i meter.
+
+Svar: `files`, `shows`, `count`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run render_section --args '{"dataset": "Huset", "kind": "plan", "storey": "Plan 1", "cut_height": null, "axis": null, "at": null, "start": null, "end": null}'
+```
+
+```python
+await dm_run("render_section", dataset="Huset", kind="plan", storey="Plan 1", cut_height=None, axis=None, at=None, start=None, end=None)
+```
+
+```r
+dm_run("render_section", dataset = "Huset", kind = "plan", storey = "Plan 1", cut_height = NULL, axis = NULL, at = NULL, start = NULL, end = NULL)
+```
+
 ## Diagram, kartor och dashboards
 
 ### create_chart
@@ -957,6 +1273,34 @@ await dm_run("list_files")
 
 ```r
 dm_run("list_files")
+```
+
+### export_package
+
+Packar datamängder i ett paket att dela.
+
+Ändrar; kan behöva fråga dig, och körs därför inte i ett flöde vid start.
+
+Argument:
+
+- `datasets` (lista, får utelämnas): datamängdernas id eller exakta namn, eller null för alla.
+- `name` (text, får utelämnas): paketets namn.
+- `message` (text, får utelämnas): ett meddelande till den som öppnar det.
+
+Svar: `files`, `datasets`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run export_package --args '{"datasets": ["Huset"], "name": "Bygglov", "message": null}'
+```
+
+```python
+await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
+```
+
+```r
+dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
 ```
 
 ## Flöden
@@ -1287,6 +1631,36 @@ await dm_run("cde_add_comment", source="Dataregium", project="Bygglov", topic="F
 
 ```r
 dm_run("cde_add_comment", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren", comment = "Åtgärdat")
+```
+
+### cde_query_graph
+
+Ställer en färdig fråga till modellens graf på servern.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån Experimentell.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `query` (text, får utelämnas): frågans namn, eller null för att lista dem.
+- `class` (text, får utelämnas): en IFC-klass, som IfcWall.
+- `pset` (text, får utelämnas): egenskapsuppsättningens namn.
+- `property` (text, får utelämnas): egenskapens namn.
+- `global_id` (text, får utelämnas): ett objekts GlobalId.
+- `since` (text, får utelämnas): ett versionsindex.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
+```
+
+```python
+await dm_run("cde_query_graph", dataset="Huset", query="storeys", class_=None, pset=None, property=None, global_id=None, since=None)
+```
+
+```r
+dm_run("cde_query_graph", dataset = "Huset", query = "storeys", class = NULL, pset = NULL, property = NULL, global_id = NULL, since = NULL)
 ```
 
 ## Varje kontroll och analys
