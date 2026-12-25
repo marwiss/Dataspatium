@@ -41,6 +41,28 @@
       { re: /^(.+?) is made of parts, which swap_fill does not exchange/, key: 'core.err.typeparts.swap', names: ['element'] },
       { re: /^type (['"].*['"]) is made of parts, which (.+?) would not follow/, key: 'core.err.typeparts.change', names: ['type', 'element'] },
       { re: /^type (['"].*['"]) is made of parts, which are the element's shape/, key: 'core.err.typeparts.shape', names: ['type'] },
+      // A door or window type divided into parts and drawn as one again (core 1.137.0, P-2641).
+      { re: /^type must name a door or window type \(IfcDoorType, IfcWindowType\), not the (.+)$/, key: 'core.err.fillparts.what', names: ['element'] },
+      { re: /^type (['"].*['"]) has the operation (\S+), and only a door of one leaf/, key: 'core.err.fillparts.leaves', names: ['type', 'operation'] },
+      { re: /^type (['"].*['"]) has (.+), and only a door without them is divided/, key: 'core.err.fillparts.extras', names: ['type', 'extras'] },
+      { re: /^type (['"].*['"]) has the partitioning (\S+), and only a window of one pane/, key: 'core.err.fillparts.panes', names: ['type', 'partitioning'] },
+      { re: /^type (['"].*['"]) does not state its lining's depth and thickness/, key: 'core.err.fillparts.unstated', names: ['type'] },
+      { re: /^type (['"].*['"]) is made of parts already$/, key: 'core.err.fillparts.already', names: ['type'] },
+      { re: /^type (['"].*['"]) has (?:no body|other shapes than one body), and only a type with one body/, key: 'core.err.fillparts.body', names: ['type'] },
+      { re: /^the body of type (['"].*['"]) is not the one its lining and panel properties give/, key: 'core.err.fillparts.other', names: ['type'] },
+      { re: /^type (['"].*['"]) has more than one style on an item of its body$/, key: 'core.err.fillparts.styles', names: ['type'] },
+      { re: /^type (['"].*['"]) is a part of another type, which would then hold parts of parts/, key: 'core.err.fillparts.held', names: ['type'] },
+      { re: /^(.+?) of type (['"].*['"]) has a shape of its own(?: beside the type's, or none)?, so it could not follow$/, key: 'core.err.fillparts.own', names: ['element', 'type'] },
+      { re: /^type (['"].*['"]) is not made of parts$/, key: 'core.err.fillparts.whole', names: ['type'] },
+      { re: /^type (['"].*['"]) has no occurrence and no part Frame to take its size from$/, key: 'core.err.fillparts.size', names: ['type'] },
+      { re: /^the type's one form cannot say this of its parts, so it would be lost: (.+)\. Give lose true when it may be$/, key: 'core.err.fillparts.lost', names: ['lost'] },
+      { re: /^type (['"].*['"]) is made of parts, which this would draw one body over/, key: 'core.err.fillparts.edit', names: ['type'] },
+      // An approval tied to a requirement (core 1.137.0, P-2688).
+      { re: /^metric names one of an objective's metrics: give the objective too$/, key: 'core.err.approval.metric.alone', names: [] },
+      { re: /^IFC2X3 cannot tie an approval to an objective/, key: 'core.err.approval.objective.old', names: [] },
+      { re: /^metric: (\d+) are named ['"](.*)['"] in the objective ['"](.*?)['"]; name the one meant by its id \((.+)\)$/, key: 'core.err.approval.metric.many', names: ['n', 'metric', 'name', 'list'] },
+      { re: /^metric: the objective ['"](.*)['"] has no metric ['"](.*?)['"]; it has (.+)$/, key: 'core.err.approval.metric.none', names: ['name', 'metric', 'list'] },
+      { re: /^identifier has at most (\d+) characters, as the approval is found by it$/, key: 'core.err.approval.identifier', names: ['limit'] },
       // Walls built up in parts and back (core 1.134.0, P-2643).
       { re: /^wall (.+) is built up in parts, so the studs stand round its openings as they are: take it back to layers/, key: 'core.err.built.opening', names: ['wall'] },
       { re: /^wall (.+) is built up in parts, so the layers of its type are the recipe of its parts: take it back to layers/, key: 'core.err.built.recipe', names: ['wall'] },
@@ -1266,6 +1288,17 @@
       { re: /^the cost item ['"](.*)['"] is counted without what was deleted$/, key: 'core.note.cost.deleted', names: ['name'] },
       { of: 'the cost item %r counts %s by quantities of the old shape (%s): measure them anew', key: 'core.note.cost.shape', names: ['name', 'elements', 'what'] },
       { of: 'the cost item %r no longer counts %s, whose quantity was of its old shape: give it another', key: 'core.note.cost.shape.gone', names: ['name', 'element'] },
+      // Core 1.137.0: a door or window type divided into parts and back, and approvals of a requirement that is changed or gone.
+      { of: 'the objective %r has no metric %r any more, so its approvals are tied to no requirement now: %d', key: 'core.note.approval.metric.gone', names: ['name', 'metric', 'n'] },
+      { of: 'the metric %r of the objective %r is changed after it was approved or not; approvals to look at again: %d', key: 'core.note.approval.metric.changed', names: ['metric', 'name', 'n'] },
+      { of: 'the approvals of the objective %r stay with their objects, tied to no requirement now: %d', key: 'core.note.approval.objective.gone', names: ['name', 'n'] },
+      { of: 'the shape aspects of type %s are taken away, since its parts are elements now', key: 'core.note.fillparts.aspects', names: ['type'] },
+      { re: /^type (.+) is made of (\d+) parts \((.+)\), each of a type of its own, and its (\d+) occurrences too; parts_to_fill takes it back$/, key: 'core.note.fillparts.made', names: ['type', 'n', 'fillparts', 'of'] },
+      { of: 'the material of type %s does not say what its %s is of, so that part has none', key: 'core.note.fillparts.bare', names: ['type', 'fillparts'] },
+      { re: /^type (.+) is one body again, and its (\d+) occurrences too; (\d+) parts that are not the type's stay$/, key: 'core.note.fillparts.stay', names: ['type', 'of', 'n'] },
+      { re: /^type (.+) is one body again, and its (\d+) occurrences too$/, key: 'core.note.fillparts.one', names: ['type', 'of'] },
+      { of: 'types that were parts of type %s stay in the model, as they are used or have something of their own: %s', key: 'core.note.fillparts.types', names: ['type', 'list'] },
+      { re: /^doors and windows made of parts keep their types and parts, which are not mirrored/, key: 'core.note.fillparts.mirror', names: [] },
       { of: 'the objective %r has different intents for different objects; the first is told: %s', key: 'core.note.objective.intents', names: ['name', 'what'] },
       { of: 'IFC2X3 has no relationship between an objective and a document, so the standard is told by the objective\'s source only', key: 'core.note.objective.standard.old', names: [] },
       { re: /^the document ['"](.*)['"] is in the model already with another (.+), which is kept$/, key: 'core.note.objective.document.kept', names: ['name', '_'] },
@@ -1791,11 +1824,24 @@
       { re: /^the frame of wall (.+) in layer (\d+) \((\d+) parts?\), which is not as the rules lay it$/, key: 'core.lost.frame', names: ['wall', 'layer', 'count'] },
       { re: /^the parts of layer (\d+) of wall (.+), which do not fill the layer as it was built$/, key: 'core.lost.fill', names: ['layer', 'wall'] },
       { re: /^(.+), which reaches out of the wall and will stay a part of it, lying partly in its body$/, key: 'core.lost.reaches', names: ['element'] },
+      { re: /^(\w+) of the type is changed or gone, and is drawn as it was$/, key: 'core.lost.fill.role', names: ['fillparts'] },
+      { re: /^the material of ['"](.+?)['"], (.+)$/, key: 'core.lost.fill.material', names: ['fillparts', 'material'] },
+      { re: /^the part ['"](.+)['"] of the type$/, key: 'core.lost.fill.part', names: ['fillparts'] },
+      { re: /^['"](.+?)['"] of (.+) is not there$/, key: 'core.lost.fill.missing', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) stands elsewhere$/, key: 'core.lost.fill.place', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) is of another type$/, key: 'core.lost.fill.type', names: ['fillparts', 'element'] },
+      { re: /^['"](.+?)['"] of (.+) has a shape of its own$/, key: 'core.lost.fill.shape', names: ['fillparts', 'element'] },
+      { re: /^what ['"](.+?)['"] of (.+) has of its own$/, key: 'core.lost.fill.own', names: ['fillparts', 'element'] },
+      { re: /^the colours that parts of (.+) have of their own$/, key: 'core.lost.fill.colours', names: ['element'] },
       { re: /^the material of (.+)$/, key: 'core.lost.material', names: ['element'] },
       { re: /^((?:properties \(.*?\)|classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag)(?:, (?:classification|documents|requirements|tasks, groups or costs|type|parts|openings|description or tag))*) of (.+)$/, key: 'core.lost.facts', names: ['facts', 'element'] },
       { re: /^and (\d+) more$/, key: 'core.lost.more', names: ['n'] },
     ];
     const FACTS = /** @type {Record<string, string>} */ ({ 'properties': 'core.lost.fact.properties', 'classification': 'core.lost.fact.classification', 'documents': 'core.lost.fact.documents', 'requirements': 'core.lost.fact.requirements', 'tasks, groups or costs': 'core.lost.fact.tasks', 'type': 'core.lost.fact.type', 'parts': 'core.lost.fact.parts', 'openings': 'core.lost.fact.openings', 'description or tag': 'core.lost.fact.description' });
+    /** The parts of a door or a window as the core names them (Frame, leaf and handle), in the app's words. @param {string} text @returns {string} */
+    const fillPartsOf = (text) => text.replace(/\b(frame|leaf|sash|glass|handle|threshold)\b/gi, (/** @type {string} */ x) => { const word = t('core.fillpart.' + x.toLowerCase()); return /^[A-Z]/.test(x) ? word.charAt(0).toUpperCase() + word.slice(1) : word; }).replace(/ and /g, ` ${t('core.and')} `);
+    /** What a door has besides its frame and leaf. @param {string} text @returns {string} */
+    const extrasOf = (text) => text.replace('a transom', t('core.fillpart.transom')).replace('casings', t('core.fillpart.casings')).replace(' and ', ` ${t('core.and')} `);
     /** The things lost, or what one of them has, in the app's words. @param {string} text @returns {string} */
     const lostOf = (text) => text.split('; ').map((x) => said(LOST, x)).join('; ');
     /** "1 cladding, 5 sheet" in the words of the tool's count. @param {string} text @returns {string} */
@@ -1836,7 +1882,7 @@
       if (m) return m[1] ? t('core.section.hole', { n: m[1], section: sectionOf(m[4]) }) : m[2] ? t('core.section.outline', { section: sectionOf(m[4]) }) : t('core.section.between', { n: m[3], section: sectionOf(m[4]) });
       return n ? t('core.section', { n: n[1] }) : text;
     };
-    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
+    const valueOf = (name, text) => (name === 'section' ? sectionOf(text) : name === 'lost' ? lostOf(text) : name === 'fillparts' ? fillPartsOf(text) : name === 'extras' ? extrasOf(text) : name === 'madeof' ? madeOf(text) : name === 'facts' ? factsOf(text) : name === 'bears' && /^(?:true|false)$/.test(text) ? t('rebuild.bears.' + (text === 'true' ? 'yes' : 'no')) : /^st(?:ands|ood)$/.test(name) && i18n.has('model.edit.props.status.' + text) ? t('model.edit.props.status.' + text) : name === 'units' ? unitsOf(text) : MEASURES.has(name) && /^-?\d+\.\d+$/.test(text) ? i18n.formatNumber(Number(text), { maximumFractionDigits: 4 }) : text.replace(/(['"]) and (?=#|new-)/g, `$1 ${t('core.and')} `));
     function said(patterns, message) {
       const text = String(message || '').trim();
       // One of create_elements' items is named by its number, which says nothing to a person.
@@ -1858,6 +1904,6 @@
       const ids = Array.from(own.matchAll(/ #(\d+) ['"]/g), (m) => Number(m[1]));
       return refused ? ids.slice(/^.+? turns, and /.test(own) ? 1 : 0).slice(0, 1) : Array.from(new Set(ids));
     };
-    return { wordsOf, whyOf, refusalOf, noteOf, networkOf, PATTERNS, NOTES };
+    return { wordsOf, whyOf, refusalOf, noteOf, networkOf, lostOf, fillPartsOf, PATTERNS, NOTES };
   });
 })();
