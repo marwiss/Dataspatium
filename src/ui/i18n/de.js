@@ -40932,7 +40932,7 @@
     'commands.err.quantities.drawing': '{name} ist eine Zeichnung, kein IFC-Modell.',
     'commands.err.climate.category': 'Die Kategorien sind die der schwedischen Klimadeklaration (klimatdeklaration). Mit den in der App eingestellten Regeln by als layer angeben.',
     'commands.err.climate.source': 'Die Klimawerte fehlen, daher lässt sich nichts berechnen. {why}',
-    'flows.block.format': 'das Format {format} wird nur von Hand geschrieben',
+    'flows.block.format': 'das Format {name} wird nur von Hand geschrieben',
     'core.err.unit.unread': 'Die Einheit {unit} des Modells lässt sich nicht lesen, daher sind seine Maße nicht verfügbar. Die Einheit im Projekt berichtigen.',
     'opencde.local.other': 'Mit einem anderen Server verbinden',
   }));
