@@ -9,6 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const datasets = D.require('data/datasets');
   const importer = D.require('io/import');
   const template = D.require('docgen/template');

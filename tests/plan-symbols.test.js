@@ -10,6 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const pg = D.require('data/plan-geometry');
   const symbols = D.require('viz/plan-symbols');
   const labels = D.require('viz/plan-labels');

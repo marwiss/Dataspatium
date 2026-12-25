@@ -10,6 +10,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  D.require('tests/harness').restores('dataspatium.theme');
   const catalog = D.require('data/plan-catalog');
   const plan = D.require('data/plan');
   const geo = D.require('data/geo');
