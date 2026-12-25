@@ -15,7 +15,7 @@
     const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     /** Left alone: what starts a heavy engine or a device, prints, or starts the app anew. */
     const ALONE = /spela in|kamera|\bVR\b|ege[nt] fönster|helskärm|skriv ut|starta om|ladda om|exempel/i;
-    const V = { folders: /** @type {string[]} */ ([]), p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, allow: /** @type {Set<string>} */ (new Set()) };
+    const V = { folders: /** @type {string[]} */ ([]), p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, browser: /** @type {Map<string, string>} */ (new Map()), kept: /** @type {Set<string>} */ (new Set()), allow: /** @type {Set<string>} */ (new Set()) };
 
     const roots = () => [V.p.root].concat(Array.from(document.querySelectorAll('dialog[open], .dm-menu, .dm-toasts, body > .dm-floating')));
     const shown = (el) => { if (!el || !el.isConnected || !a11y.exposed(el)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -109,9 +109,12 @@
       consent.setAsker(async (purpose) => { V.p.asked.push(purpose); signal.n++; return { allow: V.allow.has(purpose), remember: false }; });
       V.undo.push(async () => { for (const [p, v] of kept) await consent.set(p, v); if (was !== null) localStorage.setItem(key, was); });
     }
+    /** What the app keeps beside the datasets, which stays when a dataset goes: the assistant's memory is a notebook, a map of two datasets a chart. */
+    const KEPT = ['Notebook', 'Chart', 'Dashboard', 'Script', 'Document', 'List'];
+    const beside = async () => { const idb = D.require('platform/storage/idb'); return (await Promise.all(KEPT.map(async (k) => (await idb[`list${k}s`]()).map((/** @type {any} */ x) => ({ k, id: x.id }))))).flat(); };
     async function begin() {
       if (V.p) return;
-      V.before = new Set((await datasets.list('all')).map((d) => d.id));
+      V.before = new Set((await datasets.list('all')).map((d) => d.id)); V.browser = new Map(Object.entries(localStorage)); V.kept = new Set((await beside()).map((x) => x.k + x.id));
       V.folders = Array.from(D.require('ui/dataset-list').folders.list());
       V.p = await start();
       await refuse(); listen();
@@ -282,6 +285,12 @@
       for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
       // The folders the walk made with Ny mapp: they hold nothing, so they do not go with the datasets.
       const made = D.require('ui/dataset-list').folders; made.swap(made.list(), V.folders);
+      for (const x of await beside()) if (!V.kept.has(x.k + x.id)) await D.require('platform/storage/idb')[`delete${x.k}`](x.id);
+      // A start of Python that was refused stands in its status, in the language it was refused in, until the page is loaded anew.
+      if (D.has('data/python-bridge')) { const { bridge } = D.require('data/python-bridge'); if (bridge.state === 'error') { bridge.error = null; bridge.setState('idle'); } }
+      // What the browser keeps of the presses (the tool row loose, widths, headings unfolded) is the walk's own too.
+      for (const k of Object.keys(localStorage)) if (!V.browser.has(k)) localStorage.removeItem(k);
+      for (const [k, v] of V.browser) if (localStorage.getItem(k) !== v) localStorage.setItem(k, v);
       V.p = null; V.ids = {}; V.allow.clear();
       return `${V.doors} dialogs left`;
     }
