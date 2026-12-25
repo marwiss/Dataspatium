@@ -1,10 +1,10 @@
-# The nine modes
+# The ten modes
 
-Dataspatium is divided into nine modes that follow the flow of the work, in the spirit of statistics production's
-collect, process, analyse and disseminate: Import, Manage, Search, Process, Check, Analyse, Visualise, Export, Share. All
+Dataspatium is divided into ten modes that follow the flow of the work, in the spirit of statistics production's
+collect, process, analyse and disseminate: Import, Manage, Search, Draw, Process, Check, Analyse, Visualise, Export, Share. All
 modes share the same skeleton: the mode switcher at the top, the object panel on the left (headed with the mode's own title: Sources in Import, Datasets elsewhere), the work area in the
 middle, the inspector on the right and the status bar at the bottom, with the log folded in above it. The panels
-never change places. Alt+1 to Alt+9 switch mode. An empty workspace opens in Import, a workspace with datasets in
+never change places. Alt+1 to Alt+9 and Alt+0 switch mode, in the order of the modes. An empty workspace opens in Import, a workspace with datasets in
 Manage. The buttons at the top right open the command palette, change language, change theme (light, dark, follow
 the system) and open the help.
 
@@ -271,6 +271,12 @@ query over one or several datasets (columns, calculations, conditions, sorting) 
 creates; it can be opened in Analyse, saved as a list or become a dataset. The *Lists* tab collects saved searches
 and queries per dataset and runs them again on today's data; lists also narrow the table in Process and the rows of
 charts. See [soka.md](soka.md).
+
+## Draw
+
+Here you change the form of a building model, a drawing, a plan or a map layer. With no dataset chosen, the mode asks what you want to draw.
+In a model the changes are gathered as steps in *Changes*, where you preview and approve them; only then is a new version written. See
+[CAD and BIM](cad-bim.md), [plans](planer.md) and [maps](kartor.md). The contents of a table are changed in Process.
 
 ## Process
 

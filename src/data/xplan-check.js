@@ -64,7 +64,7 @@
     async function check(text) {
       const findings = []; let more = 0; const say = (/** @type {string} */ level, /** @type {string} */ what, /** @type {any} */ n, /** @type {any} */ extra = {}) => { if (findings.length >= MOST) { more++; return; } findings.push(Object.assign({ level, what, id: n ? docs.idOf(n) : '', cls: n ? n.local : '' }, extra)); };
       const doc = edit.open(text); const { version, root } = doc; const known = names.VERSIONS.includes(version); const unknown = { objects: 0, props: 0 }; const seen = { objects: doc.list.length, version, shapes: 0, curved: 0 };
-      if (root.local !== 'XPlanAuszug' || root.name !== doc.x + root.local) say('wrong', 'root', null, { name: root.name }); if (!known) say('look', 'version', null, { value: version });
+      if (root.local === 'FeatureCollection') say('look', 'service', null); else if (root.local !== 'XPlanAuszug' || root.name !== doc.x + root.local) say('wrong', 'root', null, { name: root.name }); if (!known) say('look', 'version', null, { value: version });
       // Ids and references.
       const ids = new Map(); for (const e of docs.all(root)) { const id = docs.idOf(e); if (!id) continue; if (ids.has(id)) say('wrong', 'twice', e, { value: id }); else ids.set(id, e); }
       for (const n of doc.list) {

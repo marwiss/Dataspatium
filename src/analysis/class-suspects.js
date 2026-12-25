@@ -63,7 +63,7 @@
     async function run(datasetId) {
       const ds = await datasets.get(datasetId); const t0 = performance.now();
       const ops = await D.ensure(['model-new', 'engines', 'recipes'], () => D.require('data/ifc-ops'));
-      const report = await ops.suspectsOf(datasetId, MOST);
+      const report = (await ops.coreRead('suspect_classes', [datasetId], { rules: null, limit: MOST })) || {};
       return resultOf(report, ds, Math.round((performance.now() - t0) / 100) / 10);
     }
     /** The kept result of this very file, null when it is not tried or the file is another since. @param {string} datasetId @param {any} [results] @param {string} [sum] @returns {Promise<{at: string, result: any}|null>} */

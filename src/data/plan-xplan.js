@@ -161,7 +161,7 @@
     }
     /** The objects of a file that no row was made of, by their class: [{klass, antal}], most first. @param {any[]} features @param {(f: any) => boolean} read */
     function unread(features, read) {
-      const count = new Map(); for (const f of features) if (!/^Envelope/.test(f.type) && !read(f)) count.set(f.type, (count.get(f.type) || 0) + 1);
+      const count = new Map(); for (const f of features) if (!/^Envelope/.test(f.type) && f.type !== 'XP_TextAbschnitt' && !read(f)) count.set(f.type, (count.get(f.type) || 0) + 1);
       return Array.from(count, ([klass, antal]) => ({ klass, antal })).sort((a, b) => b.antal - a.antal || a.klass.localeCompare(b.klass));
     }
     /** The edition of the BauNVO a plan or a Bereich names. @param {any} o */

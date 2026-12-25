@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/images-panel', ['ui/base', 'ui/basic', 'analysis/images', 'data/datasets', 'data/dataset-files'], (base, basic, imageAnalysis, datasets, dsFiles) => {
+  D.define('ui/analysis/images-panel', ['ui/base', 'ui/basic', 'analysis/images', 'data/datasets', 'data/dataset-files', 'analysis/tool-tables'], (base, basic, imageAnalysis, datasets, dsFiles, tables) => {
     const { h, t, i18n, replace } = base;
     const TOOLS = ['overview', 'duplicates'];
     const BREAKDOWNS = ['type', 'camera', 'year', 'month'];
@@ -98,12 +98,11 @@
           { label: t('images.with.position'), value: i18n.formatNumber(sum.withPosition) },
           sum.first ? { label: t('images.period'), value: `${String(sum.first).slice(0, 10)} – ${String(sum.last).slice(0, 10)}` } : null,
         ].filter(Boolean);
-        const list = s.breakdown === 'type' ? sum.byType : s.breakdown === 'camera' ? sum.byCamera : s.breakdown === 'year' ? sum.byYear : sum.byMonth;
-        const out = { columns: [{ name: s.breakdown === 'type' ? 'typ' : s.breakdown === 'camera' ? 'kamera' : s.breakdown === 'year' ? 'ar' : 'manad', type: 'text', label: t('images.by.' + s.breakdown) }, { name: 'antal', type: 'integer', label: t('images.col.antal') }, { name: 'andel', type: 'number', label: t('images.col.andel') }], rows: list.map((e) => [String(e.value), e.count, Math.round(e.count / Math.max(1, sum.count) * 10000) / 10000]) };
+        const out = tables.breakdownTable(rows, idx, s.breakdown);
         const table = /** @type {any} */ (h('dm-table'));
         replace(resultEl,
           h('div', { class: 'dm-card' }, kv),
-          h('div', { class: 'dm-row' }, h('span', { class: 'dm-help dm-grow', text: t('images.breakdown.note', { n: i18n.formatNumber(list.length), what: t('images.by.' + s.breakdown) }) }),
+          h('div', { class: 'dm-row' }, h('span', { class: 'dm-help dm-grow', text: t('images.breakdown.note', { n: i18n.formatNumber(out.rows.length), what: t('images.by.' + s.breakdown) }) }),
             ui.button({ label: t('text.create.dataset'), title: t('tip.dataset'), icon: 'table', size: 'sm', disabled: !out.rows.length, onClick: () => createDataset(ds, out, t('images.dataset.default.' + s.breakdown, { name: ds.name }), 'images:' + s.breakdown) })),
           h('div', { class: 'dm-table-wrap' }, table));
         requestAnimationFrame(() => { if (table.isConnected) table.setData({ columns: out.columns.map((c) => ({ key: c.name, label: c.label, type: c.type })), rowCount: out.rows.length, rowProvider: async (start, count) => out.rows.slice(start, start + count) }); });
@@ -141,7 +140,7 @@
         }
         const groups = imageAnalysis.groupDuplicates(hashes, s.distance);
         const pictures = groups.reduce((n, g) => n + g.length, 0);
-        const out = { columns: [{ name: 'fil', type: 'text', label: t('images.col.fil') }, { name: 'grupp', type: 'integer', label: t('images.col.grupp') }, { name: 'avstand', type: 'integer', label: t('images.col.avstand') }, { name: 'hash', type: 'text', label: t('images.col.hash') }], rows: groups.flatMap((g, gi) => g.map((it) => [it.name, gi + 1, it.distance, it.hash])) };
+        const out = tables.duplicateTable(groups);
         const nodes = [];
         for (const [gi, g] of groups.slice(0, 100).entries()) {
           const pics = [];

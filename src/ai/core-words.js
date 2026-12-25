@@ -20,6 +20,13 @@
      * @type {Array<{re: RegExp, key: string, names: string[]}>}
      */
     const PATTERNS = [
+      // The core's reads, by their commands (find_elements, read_element, list_rooms, suspect_classes; core 1.146.0).
+      { re: /^there is no storey named (.+?); the storeys are (.+)$/, key: 'core.err.read.storey', names: ['name', 'list'] },
+      { re: /^(\S+) is no class of (IFC\S+)$/, key: 'core.err.read.schema', names: ['cls', 'schema'] },
+      { re: /^ifc_class must be an IFC class, such as IfcWall$/, key: 'core.err.read.cls', names: [] },
+      { re: /^(\S+) has no GlobalId: ask for a class of IfcRoot/, key: 'core.err.read.root', names: ['cls'] },
+      { re: /^(\S+) is no object of the model: give the id of/, key: 'core.err.read.object', names: ['cls'] },
+      { re: /^(\S+) must be a whole number, 0 or more$/, key: 'core.err.read.whole', names: ['name'] },
       // The origin of a type or an element moved, and a type begun without a form (P-2706, P-2707, core 1.140.0).
       { re: /^(.+?) is a door's or a window's, whose origin is the corner of its opening/, key: 'core.err.origin.fill', names: ['element'] },
       { re: /^(.+?) is placed by the corner of its opening, from which IFC/, key: 'core.err.origin.fill', names: ['element'] },

@@ -1,0 +1,754 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The register of the checks in Kontrollera and the analyses in Analysera that a command can run (B-402, F819 a): `run_check` and
+ * `run_analysis` run them, and each is also a command by its address, `check.<name>` or `analysis.<name>`. A post says the kinds of
+ * dataset it is `for`, what it `needs` (net, file, python), the app's own functions it stands for (`covers`, see tools/check_ways.py),
+ * a summary in Swedish and English, its arguments as JSON Schema with their Swedish words (`arguments_sv`), and an example. An
+ * argument is never called as one of the commands' own (OWN), since an address takes them side by side. data/check-runs and
+ * data/analysis-runs have what each does. tools/commands.py and tools/check_ways.py read the JSON between the two marker lines.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/check-register', [], () => {
+    /** @type {any} */
+    const REGISTER =
+// register:begin
+{
+  "form": "dataspatium-checks/1",
+  "entries": [
+    {
+      "address": "check.health",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:health"],
+      "summary": {"sv": "Prövar om modellens fil är hel: GlobalId, struktur, enheter, form och koppling till våningar (Modellhälsa).", "en": "Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health)."},
+      "description": "Tried against the IFC schema it is not: that is validation.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.design",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:design"],
+      "summary": {"sv": "Prövar utformningen: vägar till rummen, dörrar, trappor, räcken, fall och fri höjd (Designkontroller).", "en": "Tries the design: ways to the rooms, doors, stairs, guards, falls and headroom (Design checks)."},
+      "description": "Limits left out are the workspace's own; one it has none of leaves its check untried. Metres.",
+      "parameters": {"type": "object", "properties": {"fall": {"type": ["number", "null"], "minimum": 0.2, "maximum": 5, "description": "the height to fall from which a guard is asked for (m)"}, "guard": {"type": ["number", "null"], "minimum": 0.3, "maximum": 2, "description": "the least height of a guard (m)"}, "headroom": {"type": ["number", "null"], "minimum": 0.5, "maximum": 5, "description": "the least free height over a stair (m)"}, "front": {"type": ["number", "null"], "minimum": 0.1, "maximum": 5, "description": "the free depth asked for before a door (m)"}, "buried": {"type": ["number", "null"], "minimum": 0.01, "maximum": 10, "description": "how far a part may go into another before it is said (m)"}, "hang": {"type": ["number", "null"], "minimum": 0.01, "maximum": 10, "description": "how far a part may hang over nothing (m)"}, "toward": {"type": ["number", "null"], "minimum": 0.01, "maximum": 10, "description": "how far apart two parts may stand and still be taken to meet (m)"}, "bearing": {"type": ["number", "null"], "minimum": 0.01, "maximum": 1, "description": "the shortest length a beam's end is to rest on (m)"}}, "required": ["fall", "guard", "headroom", "front", "buried", "hang", "toward", "bearing"], "additionalProperties": false},
+      "arguments_sv": {"fall": "fallhöjden från vilken ett räcke krävs (m)", "guard": "räckets minsta höjd (m)", "headroom": "den minsta fria höjden över en trappa (m)", "front": "det fria djup som krävs framför en dörr (m)", "buried": "hur långt en del får gå in i en annan innan det sägs (m)", "hang": "hur långt en del får hänga över ingenting (m)", "toward": "hur långt isär två delar får stå och ändå räknas som möten (m)", "bearing": "den kortaste längd en balks ände ska ligga på (m)"},
+      "example": {"fall": 0.5, "guard": 1.1}
+    },
+    {
+      "address": "check.rooms",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:rooms"],
+      "summary": {"sv": "Prövar rummen: nummer, area, våning och planerad area mot ritad (Rum).", "en": "Tries the rooms: numbers, areas, storeys and planned area against drawn (Rooms)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"differ": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "how much the drawn area may differ from the planned (percent)"}, "least": {"type": ["number", "null"], "minimum": 0, "maximum": 100000, "description": "the least area of a room (m²)"}, "only": {"type": ["string", "null"], "description": "words in the name of the rooms the least area holds for"}}, "required": ["differ", "least", "only"], "additionalProperties": false},
+      "arguments_sv": {"differ": "hur mycket den ritade arean får skilja sig från den planerade (procent)", "least": "rummets minsta area (m²)", "only": "ord i namnet på de rum som den minsta arean gäller"},
+      "example": {"least": 7, "only": "sovrum"}
+    },
+    {
+      "address": "check.furniture",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:furniture"],
+      "summary": {"sv": "Prövar möblerna: fritt framför, passage och dörrar som slår i (Möblering).", "en": "Tries the furniture: free in front, passages and doors that hit it (Furniture)."},
+      "description": "The person's own rules for kinds of furniture hold too.",
+      "parameters": {"type": "object", "properties": {"front": {"type": ["number", "null"], "minimum": 0.2, "maximum": 3, "description": "the free depth before a piece (m)"}, "pass": {"type": ["number", "null"], "minimum": 0.2, "maximum": 3, "description": "the least width of a passage (m)"}}, "required": ["front", "pass"], "additionalProperties": false},
+      "arguments_sv": {"front": "det fria djupet framför en möbel (m)", "pass": "passagens minsta bredd (m)"},
+      "example": {"front": 0.7}
+    },
+    {
+      "address": "check.network",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:network"],
+      "summary": {"sv": "Prövar installationernas nät: lösa ändar, mått, system och fall (Installationernas nät).", "en": "Tries the networks of pipes, ducts and cables: loose ends, sizes, systems and falls (Networks)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"fall": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "description": "the least fall of a waste pipe (mm per m); needs source"}, "source": {"type": ["string", "null"], "description": "where the least fall comes from"}}, "required": ["fall", "source"], "additionalProperties": false},
+      "arguments_sv": {"fall": "avloppsrörets minsta fall (mm per m); kräver source", "source": "varifrån det minsta fallet kommer"},
+      "example": {"fall": 10, "source": "Projektets krav"}
+    },
+    {
+      "address": "check.import",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:import"],
+      "summary": {"sv": "Prövar det som brukar gå fel i filen från programmet som skrev den (Efter import).", "en": "Tries what usually goes wrong in a file from the program that wrote it (After import)."},
+      "description": "Proposes nothing: the mends stay in the card.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.suspects",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:suspects"],
+      "summary": {"sv": "Letar delar som kan ha fel klass, efter form och läge (Misstänkt fel klass).", "en": "Looks for parts whose class may be another, by shape and place (Suspected class)."},
+      "description": "What it finds is suspected, never a fault.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.logcheck",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:logcheck"],
+      "summary": {"sv": "Prövar loggboken: händelser, dagar, avfall och återvinning (Loggboken).", "en": "Tries the logbook: events, days, waste and recovery (The logbook)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.road_delivery",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:road-delivery"],
+      "summary": {"sv": "Prövar en väg- eller järnvägsmodell inför leverans (Leveranskontroll).", "en": "Tries a road or railway model before delivery (Delivery check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"ids": {"type": ["string", "null"], "description": "an IDS file to try too: a dataset of the kind ids by id or name, or the name of one of the app's"}}, "required": ["ids"], "additionalProperties": false},
+      "arguments_sv": {"ids": "en IDS-fil att också pröva: en datamängd av slaget ids med id eller namn, eller namnet på en av appens"},
+      "example": {"ids": "Skyltkrav"}
+    },
+    {
+      "address": "check.line_report",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:line-report"],
+      "summary": {"sv": "Prövar linjernas element: glapp, vinklar, lutning och ritad kurva (Linjerapport).", "en": "Tries the lines' elements: gaps, angles, gradients and the drawn curve (Line report)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"gap": {"type": ["number", "null"], "minimum": 0.001, "description": "the largest gap between two elements (mm)"}, "angle": {"type": ["number", "null"], "minimum": 0.0001, "description": "the largest turn between two elements (gon)"}}, "required": ["gap", "angle"], "additionalProperties": false},
+      "arguments_sv": {"gap": "det största glappet mellan två element (mm)", "angle": "den största vinkeln mellan två element (gon)"},
+      "example": {"gap": 1}
+    },
+    {
+      "address": "check.road_parts",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:road-parts"],
+      "summary": {"sv": "Prövar vägdelarnas uppgifter: hastighet, trafik och typ (Vägens delar).", "en": "Tries the facts of the road's parts: speed, traffic and type (The road's parts)."},
+      "description": "The rows are every part with its facts.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.line_check",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:line-check"],
+      "summary": {"sv": "Prövar vägens linjer mot gällande krav för en hastighet (Linjens geometri).", "en": "Tries a road's lines against the requirements in force for a speed (The line's geometry)."},
+      "description": "The rows are every measure with what is asked and its requirement.",
+      "parameters": {"type": "object", "properties": {"speed": {"type": ["integer", "null"], "enum": [30, 40, 50, 60, 70, 80, 90, 100, 110, 120], "description": "the reference speed (km/h); left out, the one the model says"}, "line": {"type": ["string", "null"], "description": "a line by its name or GlobalId; left out, all of them"}, "work": {"type": ["string", "null"], "enum": ["new", "rebuilt"], "description": "a new road or one rebuilt"}, "tilted": {"type": ["boolean", "null"], "description": "the road has crossfall in its curves"}, "long": {"type": ["boolean", "null"], "description": "the vertical curves are long"}, "lit": {"type": ["boolean", "null"], "description": "the road is lit"}, "bus": {"type": ["boolean", "null"], "description": "buses are to run on it"}}, "required": ["speed", "line", "work", "tilted", "long", "lit", "bus"], "additionalProperties": false},
+      "arguments_sv": {"speed": "referenshastigheten (km/h); utelämnad den som modellen säger", "line": "en linje med namn eller GlobalId; utelämnad alla", "work": "ny väg eller ombyggnad", "tilted": "vägen har skevning i kurvorna", "long": "vertikalkurvorna är långa", "lit": "vägen är belyst", "bus": "bussar ska köra på den"},
+      "example": {"speed": 80, "work": "new"}
+    },
+    {
+      "address": "check.cant",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:cant"],
+      "summary": {"sv": "Prövar spårets linjer: rälsförhöjning, brist, ramper och lutning (Rälsförhöjning).", "en": "Tries a track's lines: cant, deficiency, ramps and gradients (Cant)."},
+      "description": "The rows are every measure with what is asked and its requirement.",
+      "parameters": {"type": "object", "properties": {"speed": {"type": "number", "minimum": 1, "description": "the speed (km/h)"}, "category": {"type": ["integer", "null"], "minimum": 1, "maximum": 10, "description": "the train category"}, "line": {"type": ["string", "null"], "description": "a line by its name or GlobalId; left out, all of them"}, "track": {"type": ["string", "null"], "enum": ["main", "other", "side"], "description": "the kind of track"}, "traffic": {"type": ["string", "null"], "enum": ["freight", "passenger", "parking"], "description": "the traffic"}, "work": {"type": ["string", "null"], "enum": ["new", "old"], "description": "a new track or an old one"}, "spike": {"type": ["boolean", "null"], "description": "the rails are fastened with spikes"}}, "required": ["speed", "category", "line", "track", "traffic", "work", "spike"], "additionalProperties": false},
+      "arguments_sv": {"speed": "hastigheten (km/h)", "category": "tågkategorin", "line": "en linje med namn eller GlobalId; utelämnad alla", "track": "spårets slag", "traffic": "trafiken", "work": "nytt spår eller befintligt", "spike": "rälsen är fäst med spik"},
+      "example": {"speed": 160, "track": "main"}
+    },
+    {
+      "address": "check.buried",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:buried"],
+      "summary": {"sv": "Prövar ledningar i mark: täckning, avstånd, korsningar och vinklar i brunnar (Ledningar i mark).", "en": "Tries pipes and cables in the ground: cover, distances, crossings and turns in chambers (Buried pipes)."},
+      "description": "A limit left out leaves its check untried. The rows are every pipe.",
+      "parameters": {"type": "object", "properties": {"pipe": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "description": "the least cover over a pipe (m)"}, "cable": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "description": "the least cover over a cable (m)"}, "along": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "description": "the least distance between two side by side (m)"}, "cross": {"type": ["number", "null"], "minimum": 0, "maximum": 1000, "description": "the least distance where two cross (m)"}, "turn": {"type": ["number", "null"], "minimum": 0, "maximum": 180, "description": "the largest turn in a chamber (degrees)"}, "source": {"type": ["string", "null"], "description": "where the limits come from"}, "ground": {"type": ["string", "null"], "description": "a model whose terrain is the ground, by id or name; left out, the model's own"}}, "required": ["pipe", "cable", "along", "cross", "turn", "source", "ground"], "additionalProperties": false},
+      "arguments_sv": {"pipe": "den minsta täckningen över ett rör (m)", "cable": "den minsta täckningen över en kabel (m)", "along": "det minsta avståndet mellan två som ligger längs varandra (m)", "cross": "det minsta avståndet där två korsar varandra (m)", "turn": "den största vinkeln i en brunn (grader)", "source": "varifrån gränserna kommer", "ground": "en modell vars terräng är marken, med id eller namn; utelämnad modellens egen"},
+      "example": {"pipe": 1.2, "source": "Projektets krav"}
+    },
+    {
+      "address": "check.terrain",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:terrain"],
+      "summary": {"sv": "Prövar terrängens yta: spikar, hål, dubbla trianglar och överlapp (Terrängmodell).", "en": "Tries the terrain's surface: spikes, holes, double triangles and overlaps (Terrain model)."},
+      "description": "The rows are every finding kept, with its place.",
+      "parameters": {"type": "object", "properties": {"spike": {"type": ["number", "null"], "minimum": 0.01, "maximum": 100, "description": "how far a corner may stand from its neighbours (m)"}}, "required": ["spike"], "additionalProperties": false},
+      "arguments_sv": {"spike": "hur långt ett hörn får stå från sina grannar (m)"},
+      "example": {"spike": 1}
+    },
+    {
+      "address": "check.cloud",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:cloud"],
+      "summary": {"sv": "Jämför byggdelarna med ett punktmoln (Punktmoln mot modell).", "en": "Holds the elements against a point cloud (Point cloud against model)."},
+      "description": "The rows are every element with its deviation. An element without points is said so, never as built.",
+      "parameters": {"type": "object", "properties": {"cloud": {"type": "string", "description": "the point cloud, a dataset by id or name"}, "ok": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "the deviation that is accepted (mm)"}, "warn": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "the deviation from which an element is out (mm)"}, "reach": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "how far from an element a point counts (mm)"}}, "required": ["cloud", "ok", "warn", "reach"], "additionalProperties": false},
+      "arguments_sv": {"cloud": "punktmolnet, en datamängd med id eller namn", "ok": "avvikelsen som godtas (mm)", "warn": "avvikelsen från vilken en del ligger fel (mm)", "reach": "hur långt från en del en punkt räknas (mm)"},
+      "example": {"cloud": "Skanning", "ok": 20}
+    },
+    {
+      "address": "check.clearance",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:clearance"],
+      "summary": {"sv": "Prövar fri höjd längs en linje (Fri höjd).", "en": "Tries the clearance along a line (Clearance)."},
+      "description": "The rows are every part over or beside the road.",
+      "parameters": {"type": "object", "properties": {"line": {"type": ["string", "null"], "description": "the line by its name or GlobalId; left out, the first"}, "kind": {"type": ["string", "null"], "enum": ["auto", "bridge", "light", "gantry", "tunnel", "wire", "phase", "crossing", "riding", "walking", "walksign", "own"], "description": "what the height is asked of; auto takes it from each part, own is need"}, "need": {"type": ["number", "null"], "minimum": 0.5, "maximum": 30, "description": "the height asked for with kind own (m)"}, "left": {"type": ["number", "null"], "minimum": 0, "maximum": 60, "description": "the carriageway's width to the left of the line (m)"}, "right": {"type": ["number", "null"], "minimum": 0, "maximum": 60, "description": "the carriageway's width to the right of the line (m)"}, "beside": {"type": ["number", "null"], "minimum": 1, "maximum": 20, "description": "how far outside the edges is looked at (m)"}, "snow": {"type": ["number", "null"], "minimum": 0, "maximum": 2, "description": "the depth of snow and new paving (m)"}, "fall": {"type": ["number", "null"], "minimum": 0, "maximum": 20, "description": "the crossfall (percent)"}, "way": {"type": ["string", "null"], "enum": ["both", "left", "right"], "description": "the way the road falls: from the middle to both sides, or to one"}}, "required": ["line", "kind", "need", "left", "right", "beside", "snow", "fall", "way"], "additionalProperties": false},
+      "arguments_sv": {"line": "linjen med namn eller GlobalId; utelämnad den första", "kind": "vad höjden krävs av; auto tar det ur varje del, own är need", "need": "höjden som krävs med slaget own (m)", "left": "körbanans bredd till vänster om linjen (m)", "right": "körbanans bredd till höger om linjen (m)", "beside": "hur långt utanför kanterna som ses efter (m)", "snow": "snö och ny beläggning (m)", "fall": "tvärfallet (procent)", "way": "vart vägen faller: från mitten åt båda håll, eller åt ett"},
+      "example": {"need": 4.7, "kind": "own"}
+    },
+    {
+      "address": "check.sight",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:sight"],
+      "summary": {"sv": "Prövar sikten längs en linje eller i en korsning (Sikt).", "en": "Tries the sight along a line or at a crossing (Sight)."},
+      "description": "The rows are every place looked from.",
+      "parameters": {"type": "object", "properties": {"line": {"type": ["string", "null"], "description": "the line by its name or GlobalId; left out, the first"}, "other": {"type": ["string", "null"], "description": "the crossing line by its name or GlobalId, with kind crossing"}, "kind": {"type": ["string", "null"], "enum": ["car", "rebuilt", "target", "bus", "overtake", "crossing", "own"], "description": "the sight asked for: to stop, on a rebuilt road, at a target, for buses, to overtake, at a crossing, or need"}, "speed": {"type": ["number", "null"], "minimum": 30, "maximum": 120, "description": "the speed (km/h)"}, "need": {"type": ["number", "null"], "minimum": 5, "maximum": 2000, "description": "the sight asked for with kind own (m)"}, "eye": {"type": ["number", "null"], "minimum": 0.2, "maximum": 5, "description": "the eye's height (m)"}, "object": {"type": ["number", "null"], "minimum": 0, "maximum": 5, "description": "the height of what is to be seen (m)"}, "left": {"type": ["number", "null"], "minimum": 0, "maximum": 60, "description": "the carriageway's width to the left of the line (m)"}, "right": {"type": ["number", "null"], "minimum": 0, "maximum": 60, "description": "the carriageway's width to the right of the line (m)"}, "back": {"type": ["number", "null"], "minimum": 3, "maximum": 100, "description": "the eye's distance from the road at a crossing (m)"}, "every": {"type": ["number", "null"], "minimum": 1, "maximum": 100, "description": "how far apart the places are (m)"}, "ground": {"type": ["boolean", "null"], "description": "the ground may hide"}, "parts": {"type": ["boolean", "null"], "description": "the elements may hide"}}, "required": ["line", "other", "kind", "speed", "need", "eye", "object", "left", "right", "back", "every", "ground", "parts"], "additionalProperties": false},
+      "arguments_sv": {"line": "linjen med namn eller GlobalId; utelämnad den första", "other": "den korsande linjen med namn eller GlobalId, med slaget crossing", "kind": "sikten som krävs: för att stanna, vid ombyggnad, vid målpunkt, för buss, för omkörning, i korsning eller need", "speed": "hastigheten (km/h)", "need": "sikten som krävs med slaget own (m)", "eye": "ögats höjd (m)", "object": "höjden på det som ska synas (m)", "left": "körbanans bredd till vänster om linjen (m)", "right": "körbanans bredd till höger om linjen (m)", "back": "ögats avstånd från vägen i en korsning (m)", "every": "hur långt isär platserna ligger (m)", "ground": "marken får skymma", "parts": "delarna får skymma"},
+      "example": {"kind": "car", "speed": 80}
+    },
+    {
+      "address": "check.linedev",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:linedev"],
+      "summary": {"sv": "Jämför en väg med ett punktmoln, sektion för sektion (Avvikelse längs linjen).", "en": "Holds a road against a point cloud, section by section (Deviation along the line)."},
+      "description": "The rows are every section with its deviation.",
+      "parameters": {"type": "object", "properties": {"cloud": {"type": "string", "description": "the point cloud or the table of points, a dataset by id or name"}, "line": {"type": ["string", "null"], "description": "the line by its name or GlobalId; left out, the first"}, "of": {"type": ["string", "null"], "enum": ["road", "all"], "description": "what is held against the points: the road's layers or every part"}, "left": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "the width to the left of the line (m)"}, "right": {"type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "the width to the right of the line (m)"}, "length": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "a section's length (m)"}, "ok": {"type": ["number", "null"], "minimum": 1, "maximum": 1000, "description": "the deviation that is accepted (mm)"}, "reach": {"type": ["number", "null"], "minimum": 1, "maximum": 5000, "description": "how far from the surface a point counts (mm)"}, "few": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "the least points a section of a table is judged by"}}, "required": ["cloud", "line", "of", "left", "right", "length", "ok", "reach", "few"], "additionalProperties": false},
+      "arguments_sv": {"cloud": "punktmolnet eller tabellen med punkter, en datamängd med id eller namn", "line": "linjen med namn eller GlobalId; utelämnad den första", "of": "vad som jämförs med punkterna: vägens lager eller alla delar", "left": "bredden till vänster om linjen (m)", "right": "bredden till höger om linjen (m)", "length": "sektionens längd (m)", "ok": "avvikelsen som godtas (mm)", "reach": "hur långt från ytan en punkt räknas (mm)", "few": "det minsta antal punkter som en sektion ur en tabell bedöms av"},
+      "example": {"cloud": "Skanning", "length": 20}
+    },
+    {
+      "address": "check.native",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:native"],
+      "summary": {"sv": "Letar det som modellen skriver på ett eget sätt där IFC har en plats (Native IFC).", "en": "Looks for what the model writes in a way of its own where IFC has a place (Native IFC)."},
+      "description": "Proposes nothing: the steps that mend it stay in the card.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.basics",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:basics"],
+      "summary": {"sv": "Prövar grunduppgifterna: filhuvud, koordinatsystem, namn, rumsnummer, egna uppsättningar och enheter (Grunduppgifter).", "en": "Tries the basic facts: header, coordinate system, names, room numbers, own sets and units (Basic requirements)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.classes",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:classes"],
+      "summary": {"sv": "Prövar IFC-klasserna: proxyelement, USERDEFINED utan namn, element utan typ och utanför strukturen (IFC-klasser).", "en": "Tries the IFC classes: proxies, USERDEFINED without a name, elements without a type and outside the structure (IFC classes)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.topology",
+      "for": ["model"],
+      "needs": ["python"],
+      "covers": ["check:topology"],
+      "summary": {"sv": "Prövar om väggarna sluter våningarna: rum, lösa ändar och ytterväggar per väderstreck (Topologi).", "en": "Tries whether the walls close the storeys: rooms, loose ends and external walls per direction (Topology)."},
+      "description": "Each storey is a check; the rows are the loose wall ends.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.georef",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:georef"],
+      "summary": {"sv": "Prövar var modellen och de länkade modellerna ligger på kartan och vad andra program kan läsa olika (Georeferering).", "en": "Tries where the model and its linked models lie on the map and what other programs may read differently (Georeferencing)."},
+      "description": "Each file is a check. Moves nothing.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.naming",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:naming"],
+      "summary": {"sv": "Prövar namnen mot arbetsytans egna namnregler (Namnregler).", "en": "Tries the names against the workspace's own naming rules (Naming rules)."},
+      "description": "Each rule is a check. The rules are made on the card or read from a file there.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.designations",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:designations"],
+      "summary": {"sv": "Prövar referensbeteckningarna och installationernas namn: form, dubbletter och element utan beteckning (Beteckningar och system).", "en": "Tries the reference designations and the names of the installations: form, doubles and elements without one (Designations and systems)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.federated",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:federated"],
+      "summary": {"sv": "Prövar modellen mot andra modeller: samma GlobalId, samma del två gånger, våningar, schema, läge och rutnät (Dubbletter mellan modeller).", "en": "Tries the model against other models: the same GlobalId, the same part twice, storeys, schema, place and grid (Duplicates between models)."},
+      "description": "The rows have both sides of each finding.",
+      "parameters": {"type": "object", "properties": {"against": {"type": "array", "items": {"type": "string"}, "description": "the other models, by id or name"}, "overlap": {"type": ["number", "null"], "minimum": 50, "maximum": 100, "description": "how much of the larger part the other must cover to be the same (percent)"}}, "required": ["against", "overlap"], "additionalProperties": false},
+      "arguments_sv": {"against": "de andra modellerna, med id eller namn", "overlap": "hur mycket av den större delen den andra måste täcka för att vara samma (procent)"},
+      "example": {"against": ["Konstruktion"], "overlap": 80}
+    },
+    {
+      "address": "check.plan",
+      "for": ["plan"],
+      "needs": [],
+      "covers": ["kind-check:plan-catalog", "kind-check:plan-structure", "kind-check:plan-xplan"],
+      "summary": {"sv": "Prövar detaljplanen mot Planbestämmelsekatalogen och reglerna för hur en plan är uppbyggd (Detaljplanens kontroll).", "en": "Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check)."},
+      "description": "A plan of another country is not held against the Swedish rules. With Germany's country package a plan in XPlanGML is checked in its own file, and untried says what of the standard was not looked at.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.comprehensive_plan",
+      "for": ["plan"],
+      "needs": [],
+      "covers": ["kind-check:op-themes", "kind-check:op-content", "kind-check:op-statement", "kind-check:op-catalog", "kind-check:op-sections", "kind-check:op-rules"],
+      "summary": {"sv": "Prövar översiktsplanen: teman, innehåll, länsstyrelsens yttrande, ÖP-katalogen, kopplingen till texten och reglerna (Översiktsplanens kontroll).", "en": "Tries a comprehensive plan: themes, content, the county board's statement, the catalogue, the links to the text and the rules (The comprehensive plan's check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.layers",
+      "for": ["layers"],
+      "needs": [],
+      "covers": ["kind-check:layers-geometry"],
+      "summary": {"sv": "Prövar kartlagrens geometrier: tomma, trasiga, självkorsande, dubbletter och lager utan koordinatsystem (Kartlagrens kontroll).", "en": "Tries the geometries of map layers: empty, broken, crossing themselves, doubles and layers without a coordinate system (The map layers' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.graph",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["kind-check:graph-graph"],
+      "summary": {"sv": "Prövar grafen: kanter utan nod, noder utan kanter, id två gånger och noder som liknar varandra (Grafens kontroll).", "en": "Tries the graph: edges without a node, nodes without edges, ids twice and nodes that look alike (The graph's check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.document",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["kind-check:document-text"],
+      "summary": {"sv": "Prövar om dokumentens sidor har text eller behöver läsas med OCR (Dokumentens kontroll).", "en": "Tries whether the documents' pages have text or need OCR (The documents' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "check.images",
+      "for": ["images"],
+      "needs": [],
+      "covers": ["kind-check:images-pictures"],
+      "summary": {"sv": "Prövar om bilderna har plats och tid (Bildernas kontroll).", "en": "Tries whether the pictures have a place and a time (The pictures' check)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.trend",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:trend"],
+      "summary": {"sv": "Räknar en rät linje genom ett värde per period: hur mycket det ändras (Trend).", "en": "Reckons a straight line through a value per period: how much it changes (Trend)."},
+      "description": "Run in R.",
+      "parameters": {"type": "object", "properties": {"period": {"type": "string", "description": "the column with the periods, such as years"}, "value": {"type": "string", "description": "the column with the numbers"}, "by": {"type": ["string", "null"], "enum": ["mean", "sum"], "description": "how the rows of a period are put together"}}, "required": ["period", "value", "by"], "additionalProperties": false},
+      "arguments_sv": {"period": "kolumnen med perioderna, till exempel år", "value": "kolumnen med talen", "by": "hur en periods rader läggs ihop"},
+      "example": {"period": "år", "value": "antal"}
+    },
+    {
+      "address": "analysis.crosstab",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:crosstab"],
+      "summary": {"sv": "Räknar hur två kategorier samvarierar, med ett chi²-test (Korstabell).", "en": "Reckons how two categories vary together, with a chi² test (Crosstab)."},
+      "description": "Run in R.",
+      "parameters": {"type": "object", "properties": {"row": {"type": "string", "description": "the column on the rows"}, "column": {"type": "string", "description": "the column on the columns"}, "percent": {"type": ["string", "null"], "enum": ["none", "row", "column"], "description": "shares of the row or the column instead of numbers"}}, "required": ["row", "column", "percent"], "additionalProperties": false},
+      "arguments_sv": {"row": "kolumnen på raderna", "column": "kolumnen på kolumnerna", "percent": "andelar av raden eller kolumnen i stället för antal"},
+      "example": {"row": "län", "column": "typ"}
+    },
+    {
+      "address": "analysis.correlation",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:correlation"],
+      "summary": {"sv": "Räknar hur starkt talkolumner hänger ihop, parvis (Korrelation).", "en": "Reckons how strongly columns of numbers go together, in pairs (Correlation)."},
+      "description": "Run in R.",
+      "parameters": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}, "description": "two columns of numbers or more"}, "method": {"type": ["string", "null"], "enum": ["pearson", "spearman"], "description": "spearman reckons on ranks"}}, "required": ["columns", "method"], "additionalProperties": false},
+      "arguments_sv": {"columns": "två talkolumner eller fler", "method": "spearman räknar på rangordning"},
+      "example": {"columns": ["längd", "vikt"]}
+    },
+    {
+      "address": "analysis.test",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:test"],
+      "summary": {"sv": "Prövar om en skillnad kan vara slumpen (Hypotestest).", "en": "Tries whether a difference may be chance (Hypothesis test)."},
+      "description": "Run in R. t_one needs mean, t_paired needs second, the others group.",
+      "parameters": {"type": "object", "properties": {"kind": {"type": ["string", "null"], "enum": ["t_two", "t_one", "t_paired", "wilcox", "anova", "kruskal"], "description": "the test (default t_two: the means of two groups)"}, "value": {"type": "string", "description": "the column with the numbers"}, "group": {"type": ["string", "null"], "description": "the column with the groups"}, "second": {"type": ["string", "null"], "description": "the second column of numbers, for t_paired"}, "mean": {"type": ["number", "null"], "description": "what the mean is held against, for t_one"}}, "required": ["kind", "value", "group", "second", "mean"], "additionalProperties": false},
+      "arguments_sv": {"kind": "testet (förval t_two: medelvärdet i två grupper)", "value": "kolumnen med talen", "group": "kolumnen med grupperna", "second": "den andra talkolumnen, för t_paired", "mean": "vad medelvärdet jämförs med, för t_one"},
+      "example": {"kind": "t_two", "value": "vikt", "group": "kön"}
+    },
+    {
+      "address": "analysis.regression",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:regression"],
+      "summary": {"sv": "Räknar hur en kolumn beror på andra (Regression).", "en": "Reckons how a column depends on others (Regression)."},
+      "description": "Run in R. The model is not saved: that is done on the tab.",
+      "parameters": {"type": "object", "properties": {"target": {"type": "string", "description": "the column to explain"}, "predictors": {"type": "array", "items": {"type": "string"}, "description": "the columns that explain it"}, "kind": {"type": ["string", "null"], "enum": ["linear", "logistic", "multinomial"], "description": "a number, two outcomes, or more than two classes"}}, "required": ["target", "predictors", "kind"], "additionalProperties": false},
+      "arguments_sv": {"target": "kolumnen att förklara", "predictors": "kolumnerna som förklarar den", "kind": "ett tal, två utfall eller fler än två klasser"},
+      "example": {"target": "pris", "predictors": ["area", "rum"]}
+    },
+    {
+      "address": "analysis.tree",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:tree"],
+      "summary": {"sv": "Delar raderna efter förklarande kolumner så att målet blir så lika som möjligt (Beslutsträd).", "en": "Splits the rows by explaining columns so that the target is as alike as it can be (Decision tree)."},
+      "description": "Run in R. The rows are how much each column counts.",
+      "parameters": {"type": "object", "properties": {"target": {"type": "string", "description": "the column to name or predict"}, "predictors": {"type": "array", "items": {"type": "string"}, "description": "the columns that explain it"}, "kind": {"type": ["string", "null"], "enum": ["auto", "class", "number"], "description": "whether the target is a class or a number"}, "depth": {"type": ["integer", "null"], "minimum": 1, "maximum": 10, "description": "the most splits after each other"}}, "required": ["target", "predictors", "kind", "depth"], "additionalProperties": false},
+      "arguments_sv": {"target": "kolumnen att bestämma", "predictors": "kolumnerna som förklarar den", "kind": "om målet är en klass eller ett tal", "depth": "högsta antal delningar efter varandra"},
+      "example": {"target": "typ", "predictors": ["area", "höjd"]}
+    },
+    {
+      "address": "analysis.cluster",
+      "for": ["table"],
+      "needs": [],
+      "covers": ["analysis-stats:cluster"],
+      "summary": {"sv": "Delar raderna i grupper som liknar varandra, med k-means (Klustring).", "en": "Splits the rows into groups that are alike, with k-means (Clustering)."},
+      "description": "Run in R. The rows are each group's size and means; which row is in which group is saved on the tab.",
+      "parameters": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}, "description": "the columns of numbers to group by"}, "groups": {"type": ["integer", "null"], "minimum": 2, "maximum": 50, "description": "how many groups (default 3)"}, "scale": {"type": ["boolean", "null"], "description": "give the columns the same weight (default true)"}}, "required": ["columns", "groups", "scale"], "additionalProperties": false},
+      "arguments_sv": {"columns": "talkolumnerna att gruppera efter", "groups": "antal grupper (förval 3)", "scale": "ge kolumnerna samma vikt (förval sant)"},
+      "example": {"columns": ["längd", "vikt"], "groups": 3}
+    },
+    {
+      "address": "analysis.text_summary",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["analysis-text:summary"],
+      "summary": {"sv": "Räknar sidor, stycken och ord per dokument (Översikt).", "en": "Counts pages, paragraphs and words per document (Overview)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"document": {"type": ["string", "null"], "description": "one document's name; left out, all of them"}}, "required": ["document"], "additionalProperties": false},
+      "arguments_sv": {"document": "ett dokuments namn; utelämnat alla"},
+      "example": {}
+    },
+    {
+      "address": "analysis.words",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["analysis-text:words"],
+      "summary": {"sv": "Räknar de vanligaste orden (Ordfrekvens).", "en": "Counts the most common words (Word frequency)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"document": {"type": ["string", "null"], "description": "one document's name; left out, all of them"}, "language": {"type": ["string", "null"], "enum": ["sv", "en", "da", "nb", "nn", "fi", "is", "de"], "description": "the language of the small words left out (default the app's)"}, "keep_small": {"type": ["boolean", "null"], "description": "count the small words too (och, att …)"}, "leave_out": {"type": ["string", "null"], "description": "more words to leave out, with commas"}, "shortest": {"type": ["integer", "null"], "minimum": 1, "maximum": 30, "description": "the shortest word counted (default 2)"}, "numbers": {"type": ["boolean", "null"], "description": "count numbers too"}, "top": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "how many words (default 100)"}}, "required": ["document", "language", "keep_small", "leave_out", "shortest", "numbers", "top"], "additionalProperties": false},
+      "arguments_sv": {"document": "ett dokuments namn; utelämnat alla", "language": "språket på småorden som utelämnas (förval appens)", "keep_small": "räkna också småorden (och, att …)", "leave_out": "fler ord att utelämna, med komma", "shortest": "kortaste ord som räknas (förval 2)", "numbers": "räkna också tal", "top": "hur många ord (förval 100)"},
+      "example": {"language": "sv", "top": 50}
+    },
+    {
+      "address": "analysis.keyword_in_context",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["analysis-text:kwic"],
+      "summary": {"sv": "Letar ett ord och visar orden omkring det (Nyckelord i kontext).", "en": "Finds a word and shows the words round it (Keywords in context)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"word": {"type": "string", "description": "the word or phrase"}, "document": {"type": ["string", "null"], "description": "one document's name; left out, all of them"}, "whole": {"type": ["boolean", "null"], "description": "whole words only"}, "same_case": {"type": ["boolean", "null"], "description": "tell capitals from small letters"}, "regex": {"type": ["boolean", "null"], "description": "read the word as a regular expression"}}, "required": ["word", "document", "whole", "same_case", "regex"], "additionalProperties": false},
+      "arguments_sv": {"word": "ordet eller uttrycket", "document": "ett dokuments namn; utelämnat alla", "whole": "bara hela ord", "same_case": "skilj på stora och små bokstäver", "regex": "läs ordet som ett reguljärt uttryck"},
+      "example": {"word": "brandcell"}
+    },
+    {
+      "address": "analysis.word_pairs",
+      "for": ["document"],
+      "needs": [],
+      "covers": ["analysis-text:pairs"],
+      "summary": {"sv": "Räknar ord som står nära varandra (Samförekomster).", "en": "Counts words that stand near each other (Co-occurrences)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"document": {"type": ["string", "null"], "description": "one document's name; left out, all of them"}, "language": {"type": ["string", "null"], "enum": ["sv", "en", "da", "nb", "nn", "fi", "is", "de"], "description": "the language of the small words left out (default the app's)"}, "leave_out": {"type": ["string", "null"], "description": "more words to leave out, with commas"}, "within": {"type": ["integer", "null"], "minimum": 0, "maximum": 20, "description": "how many words apart; 0 is the same paragraph (default)"}, "top": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000, "description": "how many pairs (default 100)"}}, "required": ["document", "language", "leave_out", "within", "top"], "additionalProperties": false},
+      "arguments_sv": {"document": "ett dokuments namn; utelämnat alla", "language": "språket på småorden som utelämnas (förval appens)", "leave_out": "fler ord att utelämna, med komma", "within": "hur många ord ifrån varandra; 0 är samma stycke (förval)", "top": "hur många par (förval 100)"},
+      "example": {"within": 5}
+    },
+    {
+      "address": "analysis.graph_summary",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:summary"],
+      "summary": {"sv": "Räknar grafens noder, kanter, täthet, grad och komponenter (Sammanfattning).", "en": "Counts a graph's nodes, edges, density, degree and components (Summary)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.degrees",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:degrees"],
+      "summary": {"sv": "Räknar kanterna ut från och in till varje nod (Grad).", "en": "Counts the edges out of and into each node (Degree)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.components",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:components"],
+      "summary": {"sv": "Räknar de delar av grafen som hänger ihop (Komponenter).", "en": "Reckons the parts of a graph that hang together (Components)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.pagerank",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:pagerank"],
+      "summary": {"sv": "Räknar PageRank per nod: hur mycket andra pekar på den (PageRank).", "en": "Reckons PageRank per node: how much others point at it (PageRank)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.communities",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:communities"],
+      "summary": {"sv": "Räknar täta grupper av noder (Samhällen).", "en": "Reckons dense groups of nodes (Communities)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.centrality",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:centrality"],
+      "summary": {"sv": "Räknar hur nära och hur mellanliggande varje nod är (Centralitet).", "en": "Reckons how near and how between each node is (Centrality)."},
+      "description": "Reckoned from a sample of nodes in a large graph.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.shortest_path",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:path"],
+      "summary": {"sv": "Räknar den kortaste vägen mellan två noder (Kortaste väg).", "en": "Reckons the shortest path between two nodes (Shortest path)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"start": {"type": "string", "description": "a node by its id or name"}, "end": {"type": "string", "description": "a node by its id or name"}, "both_ways": {"type": ["boolean", "null"], "description": "follow the edges against their direction too (default true)"}}, "required": ["start", "end", "both_ways"], "additionalProperties": false},
+      "arguments_sv": {"start": "en nod med id eller namn", "end": "en nod med id eller namn", "both_ways": "följ kanterna också mot riktningen (förval sant)"},
+      "example": {"start": "Kök", "end": "Entré"}
+    },
+    {
+      "address": "analysis.graph_pattern",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:pattern"],
+      "summary": {"sv": "Letar noder med en relation mellan sig (Mönster).", "en": "Finds nodes with a relation between them (Pattern)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"first": {"type": ["string", "null"], "description": "the label of the first node; left out, any"}, "relation": {"type": ["string", "null"], "description": "the type of the relation; left out, any"}, "second": {"type": ["string", "null"], "description": "the label of the second node; left out, any"}, "direction": {"type": ["string", "null"], "enum": ["out", "in", "both"], "description": "which way the relation goes from the first"}, "property": {"type": ["string", "null"], "description": "a property of the first node to choose by, such as name"}, "operator": {"type": ["string", "null"], "enum": ["=", "<>", "<", "<=", ">", ">=", "CONTAINS", "STARTS WITH"], "description": "how the property is compared (default =)"}, "value": {"type": ["string", "null"], "description": "what it is compared with"}, "most": {"type": ["integer", "null"], "minimum": 1, "maximum": 5000, "description": "the most rows found (default 200)"}}, "required": ["first", "relation", "second", "direction", "property", "operator", "value", "most"], "additionalProperties": false},
+      "arguments_sv": {"first": "den första nodens etikett; utelämnad vilken som helst", "relation": "relationens typ; utelämnad vilken som helst", "second": "den andra nodens etikett; utelämnad vilken som helst", "direction": "åt vilket håll relationen går från den första", "property": "en egenskap hos den första noden att välja efter, som name", "operator": "hur egenskapen jämförs (förval =)", "value": "vad den jämförs med", "most": "högsta antal rader som söks (förval 200)"},
+      "example": {"first": "IfcSpace", "direction": "both"}
+    },
+    {
+      "address": "analysis.subgraph",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:subgraph"],
+      "summary": {"sv": "Tar ut noderna med vissa etiketter och kanterna mellan dem (Delgraf).", "en": "Takes out the nodes with some labels and the edges between them (Subgraph)."},
+      "description": "The rows are the edges. Makes no dataset: that is done on the tab.",
+      "parameters": {"type": "object", "properties": {"labels": {"type": ["array", "null"], "items": {"type": "string"}, "description": "the nodes' labels; left out, all"}, "types": {"type": ["array", "null"], "items": {"type": "string"}, "description": "the edges' types; left out, all"}}, "required": ["labels", "types"], "additionalProperties": false},
+      "arguments_sv": {"labels": "nodernas etiketter; utelämnade alla", "types": "kanternas typer; utelämnade alla"},
+      "example": {"labels": ["IfcSpace", "IfcDoor"]}
+    },
+    {
+      "address": "analysis.graph_layout",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:layout"],
+      "summary": {"sv": "Räknar nodernas lägen i en ritning av grafen (Layout).", "en": "Reckons where the nodes stand in a drawing of the graph (Layout)."},
+      "description": "The dataset is not changed: the layout is kept on the tab.",
+      "parameters": {"type": "object", "properties": {"rounds": {"type": ["integer", "null"], "minimum": 10, "maximum": 500, "description": "how many rounds (default 60)"}}, "required": ["rounds"], "additionalProperties": false},
+      "arguments_sv": {"rounds": "antal varv (förval 60)"},
+      "example": {"rounds": 100}
+    },
+    {
+      "address": "analysis.graph_table",
+      "for": ["graph"],
+      "needs": [],
+      "covers": ["analysis-graph:tables"],
+      "summary": {"sv": "Ger grafens noder eller kanter som tabell (Tabeller).", "en": "Gives a graph's nodes or edges as a table (Tables)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"part": {"type": ["string", "null"], "enum": ["nodes", "edges"], "description": "which of them (default nodes)"}}, "required": ["part"], "additionalProperties": false},
+      "arguments_sv": {"part": "vilka (förval noderna)"},
+      "example": {"part": "edges"}
+    },
+    {
+      "address": "analysis.image_overview",
+      "for": ["images"],
+      "needs": [],
+      "covers": ["analysis-images:overview"],
+      "summary": {"sv": "Räknar bilderna per typ, kamera, år eller månad (Översikt).", "en": "Counts the pictures per type, camera, year or month (Overview)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"by": {"type": ["string", "null"], "enum": ["type", "camera", "year", "month"], "description": "what they are counted by (default type)"}}, "required": ["by"], "additionalProperties": false},
+      "arguments_sv": {"by": "vad de räknas efter (förval typ)"},
+      "example": {"by": "year"}
+    },
+    {
+      "address": "analysis.image_duplicates",
+      "for": ["images"],
+      "needs": [],
+      "covers": ["analysis-images:duplicates"],
+      "summary": {"sv": "Letar bilder som liknar varandra (Dubbletter).", "en": "Finds pictures that are alike (Duplicates)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"distance": {"type": ["integer", "null"], "minimum": 0, "maximum": 20, "description": "how much they may differ, in bits of 64 (default 5)"}}, "required": ["distance"], "additionalProperties": false},
+      "arguments_sv": {"distance": "hur mycket de får skilja sig, i bitar av 64 (förval 5)"},
+      "example": {"distance": 5}
+    },
+    {
+      "address": "analysis.measure",
+      "for": ["table", "images", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:measure"],
+      "summary": {"sv": "Räknar yta, längd, mittpunkt och utbredning per objekt på kartan (Mått).", "en": "Reckons area, length, centre and extent per object on the map (Measures)."},
+      "description": "The geometry itself is left out of the rows, as in every one of these.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "arguments_sv": {},
+      "example": {}
+    },
+    {
+      "address": "analysis.points_in_areas",
+      "for": ["table", "images", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:points"],
+      "summary": {"sv": "Räknar punkter per område, eller ger varje punkt sitt område (Punkter i områden).", "en": "Counts points per area, or gives each point its area (Points in areas)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"areas": {"type": "string", "description": "a dataset with areas by id or name, or boundary:<id> of the app's own, such as boundary:kommuner"}, "each_point": {"type": ["boolean", "null"], "description": "a row per point with its area instead of a row per area"}, "sum": {"type": ["string", "null"], "description": "a column of numbers to add up per area"}}, "required": ["areas", "each_point", "sum"], "additionalProperties": false},
+      "arguments_sv": {"areas": "en datamängd med ytor med id eller namn, eller boundary:<id> av appens egna, som boundary:kommuner", "each_point": "en rad per punkt med dess område i stället för en rad per område", "sum": "en talkolumn att summera per område"},
+      "example": {"areas": "boundary:kommuner"}
+    },
+    {
+      "address": "analysis.nearest",
+      "for": ["table", "images", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:nearest"],
+      "summary": {"sv": "Räknar det närmaste objektet i en annan datamängd, och avståndet (Närmaste).", "en": "Reckons the nearest object of another dataset, and how far it is (Nearest)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"to": {"type": "string", "description": "the other dataset, by id or name"}}, "required": ["to"], "additionalProperties": false},
+      "arguments_sv": {"to": "den andra datamängden, med id eller namn"},
+      "example": {"to": "Hållplatser"}
+    },
+    {
+      "address": "analysis.buffer",
+      "for": ["table", "images", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:buffer"],
+      "summary": {"sv": "Räknar ytan inom ett avstånd från varje objekt (Buffert).", "en": "Reckons the area within a distance of each object (Buffer)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"radius": {"type": "number", "minimum": 1, "maximum": 1000000, "description": "the distance (m)"}}, "required": ["radius"], "additionalProperties": false},
+      "arguments_sv": {"radius": "avståndet (m)"},
+      "example": {"radius": 500}
+    },
+    {
+      "address": "analysis.overlay",
+      "for": ["table", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:overlay"],
+      "summary": {"sv": "Räknar ytorna som två datamängder har gemensamt, eller det som bara den första har (Överlagring).", "en": "Reckons the areas two datasets have in common, or what only the first has (Overlay)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"other": {"type": "string", "description": "the other dataset, by id or name"}, "keep": {"type": ["string", "null"], "enum": ["intersect", "difference"], "description": "what they have in common, or what only the first has"}}, "required": ["other", "keep"], "additionalProperties": false},
+      "arguments_sv": {"other": "den andra datamängden, med id eller namn", "keep": "det gemensamma, eller det som bara den första har"},
+      "example": {"other": "Naturreservat"}
+    },
+    {
+      "address": "analysis.dissolve",
+      "for": ["table", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:dissolve"],
+      "summary": {"sv": "Slår ihop ytor med samma värde i en kolumn (Sammanslagning).", "en": "Joins areas with the same value in a column (Dissolve)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"by": {"type": ["string", "null"], "description": "the column; left out, all the areas are joined"}}, "required": ["by"], "additionalProperties": false},
+      "arguments_sv": {"by": "kolumnen; utelämnad slås alla ytor ihop"},
+      "example": {"by": "län"}
+    },
+    {
+      "address": "analysis.simplify",
+      "for": ["table", "plan"],
+      "needs": [],
+      "covers": ["analysis-geo:simplify"],
+      "summary": {"sv": "Räknar hur många punkter formerna får med en tolerans (Förenkling).", "en": "Reckons how many points the shapes keep with a tolerance (Simplify)."},
+      "description": "",
+      "parameters": {"type": "object", "properties": {"tolerance": {"type": "number", "minimum": 1, "maximum": 100000, "description": "how far the line may move (m)"}}, "required": ["tolerance"], "additionalProperties": false},
+      "arguments_sv": {"tolerance": "hur långt linjen får flytta sig (m)"},
+      "example": {"tolerance": 100}
+    },
+    {
+      "address": "analysis.terrain_model",
+      "for": ["table", "images", "plan"],
+      "needs": ["net"],
+      "covers": ["analysis-geo:terrain"],
+      "summary": {"sv": "Räknar höjdkurvor ur markhöjdmodellen över det datamängden täcker (Höjdmodell).", "en": "Reckons contours from the national terrain model over what the dataset covers (Terrain model)."},
+      "description": "Asks Lantmäteriet, with the key and the consent of its source.",
+      "parameters": {"type": "object", "properties": {"cell": {"type": ["number", "null"], "minimum": 1, "maximum": 100, "description": "the distance between the heights (m; default 2)"}, "interval": {"type": ["number", "null"], "minimum": 0.1, "maximum": 100, "description": "between the contours (m); left out, after the ground"}}, "required": ["cell", "interval"], "additionalProperties": false},
+      "arguments_sv": {"cell": "avståndet mellan höjderna (m; förval 2)", "interval": "mellan kurvorna (m); utelämnat efter marken"},
+      "example": {"cell": 5, "interval": 1}
+    }
+  ]
+}
+// register:end
+    ;
+    /** What an argument may not be called. */
+    const OWN = ['dataset', 'check', 'analysis', 'arguments', 'args', 'tool', 'note', 'limit'];
+    /** @type {Map<string, any>} */ const ENTRIES = new Map(REGISTER.entries.map((/** @type {any} */ e) => [e.address, e]));
+    /** A post by its address, or by its name and which list it is in. @param {string} name @param {string} [list] 'check' or 'analysis' @returns {any} */
+    const entry = (name, list) => ENTRIES.get(name) || (list && ENTRIES.get(`${list}.${name}`)) || null;
+    /** The posts of one of the lists. @param {string} list @returns {any[]} */
+    const of = (list) => REGISTER.entries.filter((/** @type {any} */ e) => e.address.startsWith(list + '.'));
+    /** What a check or an analysis is called in the app: the words in brackets that end its summary. @param {string} name @param {string} list @returns {string} */
+    function called(name, list) {
+      const e = entry(name, list); const said = e && /\(([^()]+)\)\.$/.exec(e.summary[D.require('ui/i18n').language() === 'sv' ? 'sv' : 'en']);
+      return said ? said[1] : String(name);
+    }
+    return { called, ENTRIES: REGISTER.entries, OWN, entry, of };
+  });
+})();

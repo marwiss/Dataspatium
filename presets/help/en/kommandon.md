@@ -1,12 +1,14 @@
 # Commands
 
-The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.
+The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP), and in the app's Python and R. The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.
 
 - A command that changes something is approved in the app before it runs, except in a flow you start yourself.
 - Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.
 - Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.
 - An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).
 - An old name works but is not listed. The answer gives the new one in `renamed_to`.
+- In the app's Python and R `dm_run` runs a command, `dm_commands` lists them and `dm_help` shows the arguments. In Python `await` stands before it. This is for code that you run yourself: the console, a notebook or a saved script, never a step in a recipe or a chart's code. After a no the run does not ask again.
+- In R an expression that has asked for a command is evaluated again from its start, with the answer in place. Variables, files and random numbers are put back first. So write `answer <- dm_run(…)` on a line of its own when you can, above all in a long loop. A list of a single value is written `list(…)`.
 
 ## Datasets
 
@@ -26,6 +28,14 @@ Example:
 python tools/dataspatium.py run list_datasets
 ```
 
+```python
+await dm_run("list_datasets")
+```
+
+```r
+dm_run("list_datasets")
+```
+
 ### describe_dataset
 
 Describes a dataset: kind, columns with types, rows and the recipe so far.
@@ -42,6 +52,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run describe_dataset --args '{"dataset": "Befolkning"}'
+```
+
+```python
+await dm_run("describe_dataset", dataset="Befolkning")
+```
+
+```r
+dm_run("describe_dataset", dataset = "Befolkning")
 ```
 
 ### read_rows
@@ -68,6 +86,14 @@ Example:
 python tools/dataspatium.py run read_rows --args '{"dataset": "Befolkning", "columns": ["kommun", "antal"], "filters": [{"column": "antal", "op": ">", "value": 1000}], "limit": 10}'
 ```
 
+```python
+await dm_run("read_rows", dataset="Befolkning", columns=["kommun", "antal"], filters=[{"column": "antal", "op": ">", "value": 1000}], limit=10)
+```
+
+```r
+dm_run("read_rows", dataset = "Befolkning", columns = c("kommun", "antal"), filters = list(list(column = "antal", op = ">", value = 1000)), limit = 10)
+```
+
 ### summarize_column
 
 Summarises a column: missing values, min, max, mean, sum and the most common values.
@@ -85,6 +111,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run summarize_column --args '{"dataset": "Befolkning", "column": "antal"}'
+```
+
+```python
+await dm_run("summarize_column", dataset="Befolkning", column="antal")
+```
+
+```r
+dm_run("summarize_column", dataset = "Befolkning", column = "antal")
 ```
 
 ### run_sql
@@ -106,6 +140,14 @@ Example:
 python tools/dataspatium.py run run_sql --args '{"dataset": "Befolkning", "sql": "select kommun, sum(antal) as summa from data group by kommun"}'
 ```
 
+```python
+await dm_run("run_sql", dataset="Befolkning", sql="select kommun, sum(antal) as summa from data group by kommun")
+```
+
+```r
+dm_run("run_sql", dataset = "Befolkning", sql = "select kommun, sum(antal) as summa from data group by kommun")
+```
+
 ### list_items
 
 Lists saved things: flows, charts, dashboards, templates, scripts or lists.
@@ -122,6 +164,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_items --args '{"type": "flows"}'
+```
+
+```python
+await dm_run("list_items", type="flows")
+```
+
+```r
+dm_run("list_items", type = "flows")
 ```
 
 ### run_list
@@ -143,6 +193,14 @@ Example:
 python tools/dataspatium.py run run_list --args '{"list": "Stora kommuner", "name": null}'
 ```
 
+```python
+await dm_run("run_list", list="Stora kommuner", name=None)
+```
+
+```r
+dm_run("run_list", list = "Stora kommuner", name = NULL)
+```
+
 ### refresh_dataset
 
 Fetches a dataset again from its source and replays its recipe.
@@ -161,6 +219,183 @@ Example:
 python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"}'
 ```
 
+```python
+await dm_run("refresh_dataset", dataset="Befolkning")
+```
+
+```r
+dm_run("refresh_dataset", dataset = "Befolkning")
+```
+
+### list_sources
+
+Lists the sources that can be fetched from.
+
+Reads; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `kind` (text, may be left out): only this kind, or null for all: `api`, `database`, `example`, `boundaries`, `sample_model`.
+- `text` (text, may be left out): words that the name or description must have.
+- `source` (text, may be left out): one source's id or exact name, to get its endpoints.
+
+Answer: `sources`, `more`, `endpoints`, `endpoints_more`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_sources --args '{"kind": null, "text": "befolkning", "source": null}'
+```
+
+```python
+await dm_run("list_sources", kind=None, text="befolkning", source=None)
+```
+
+```r
+dm_run("list_sources", kind = NULL, text = "befolkning", source = NULL)
+```
+
+### fetch_source
+
+Fetches from a source into a new dataset.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `source` (text): the source's id or exact name, from list_sources.
+- `endpoint` (text, may be left out): the endpoint's id or exact name, or the database's table; null when there is only one.
+- `values` (text, may be left out): the endpoint's parameters as a JSON object, e.g. {"q": "detaljplan"}.
+- `name` (text, may be left out): the new dataset's name, or null for the source's own.
+- `max_pages` (whole number, may be left out): the most pages to fetch, or null for the source's own limit.
+
+Answer: `id`, `name`, `kind`, `rows`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_source --args '{"source": "geodataportalen", "endpoint": "search", "values": {"q": "detaljplan"}, "name": null, "max_pages": null}'
+```
+
+```python
+await dm_run("fetch_source", source="geodataportalen", endpoint="search", values={"q": "detaljplan"}, name=None, max_pages=None)
+```
+
+```r
+dm_run("fetch_source", source = "geodataportalen", endpoint = "search", values = list(q = "detaljplan"), name = NULL, max_pages = NULL)
+```
+
+### create_dataset
+
+Creates a new, empty model, plan, map layer or table.
+
+Changes.
+
+Arguments:
+
+- `kind` (text): what to make: `model`, `plan`, `detailed_plan`, `layer`, `table`.
+- `name` (text, may be left out): the new dataset's name, or null for the kind's own.
+- `values` (text, may be left out): the kind's fields as a JSON object, or null for the defaults.
+
+Answer: `id`, `name`, `kind`, `rows`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_dataset --args '{"kind": "table", "name": "Inventering", "values": {"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]}}'
+```
+
+```python
+await dm_run("create_dataset", kind="table", name="Inventering", values={"columns": [{"name": "rum", "type": "text"}, {"name": "antal", "type": "integer"}]})
+```
+
+```r
+dm_run("create_dataset", kind = "table", name = "Inventering", values = list(columns = list(list(name = "rum", type = "text"), list(name = "antal", type = "integer"))))
+```
+
+### update_dataset
+
+Changes a dataset's name, folder, tags or description.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `name` (text, may be left out): the new name, or null to keep it.
+- `folder` (text, may be left out): the folder, with / between folders, or null to keep it.
+- `tags` (list, may be left out): all its tags, or null to keep them.
+- `description` (text, may be left out): the new description, or null to keep it.
+
+Answer: `id`, `name`, `folder`, `tags`, `description`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run update_dataset --args '{"dataset": "Huset", "name": null, "folder": "Bygglov/2026", "tags": ["ritningar"], "description": null}'
+```
+
+```python
+await dm_run("update_dataset", dataset="Huset", name=None, folder="Bygglov/2026", tags=["ritningar"], description=None)
+```
+
+```r
+dm_run("update_dataset", dataset = "Huset", name = NULL, folder = "Bygglov/2026", tags = list("ritningar"), description = NULL)
+```
+
+### copy_dataset
+
+Copies a dataset.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `name` (text, may be left out): the copy's name, or null for a name after the original's.
+
+Answer: `id`, `name`, `kind`, `rows`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run copy_dataset --args '{"dataset": "Huset", "name": "Huset, förslag 2"}'
+```
+
+```python
+await dm_run("copy_dataset", dataset="Huset", name="Huset, förslag 2")
+```
+
+```r
+dm_run("copy_dataset", dataset = "Huset", name = "Huset, förslag 2")
+```
+
+### delete_dataset
+
+Moves a dataset to the trash.
+
+Changes.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `id`, `name`, `in_trash`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run delete_dataset --args '{"dataset": "Gammal kopia"}'
+```
+
+```python
+await dm_run("delete_dataset", dataset="Gammal kopia")
+```
+
+```r
+dm_run("delete_dataset", dataset = "Gammal kopia")
+```
+
 ## Operations
 
 ### list_operations
@@ -171,7 +406,7 @@ Reads; was `model_operations`.
 
 Arguments:
 
-- `group` (text, may be left out): table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
+- `group` (text, may be left out): table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code).
 
 Answer: `operations`, `groups`, `form`, `version`.
 
@@ -179,6 +414,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_operations --args '{"group": "model"}'
+```
+
+```python
+await dm_run("list_operations", group="model")
+```
+
+```r
+dm_run("list_operations", group = "model")
 ```
 
 ### describe_operation
@@ -189,14 +432,22 @@ Reads.
 
 Arguments:
 
-- `operation` (text): an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first.
+- `operation` (text): an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first.
 
 Answer: `address`, `id`, `group`, `for`, `title`, `help`, `parameters`, `writes`.
 
 Example:
 
 ```sh
-python tools/dataspatium.py run describe_operation --args '{"operation": "model.create_wall"}'
+python tools/dataspatium.py run describe_operation --args '{"operation": "check.rooms"}'
+```
+
+```python
+await dm_run("describe_operation", operation="check.rooms")
+```
+
+```r
+dm_run("describe_operation", operation = "check.rooms")
 ```
 
 ### apply_operation
@@ -219,6 +470,14 @@ Example:
 python tools/dataspatium.py run apply_operation --args '{"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}'
 ```
 
+```python
+await dm_run("apply_operation", dataset="Befolkning", operation="rename_column", params={"column": "antal", "name": "invånare"})
+```
+
+```r
+dm_run("apply_operation", dataset = "Befolkning", operation = "rename_column", params = list(column = "antal", name = "invånare"))
+```
+
 ### check_xplan
 
 Checks a German plan (XPlanGML) with the app's own checks.
@@ -235,6 +494,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
+```
+
+```python
+await dm_run("check_xplan", dataset="Am Probeweg")
+```
+
+```r
+dm_run("check_xplan", dataset = "Am Probeweg")
 ```
 
 ### undo
@@ -255,6 +522,14 @@ Example:
 python tools/dataspatium.py run undo --args '{"dataset": "Befolkning"}'
 ```
 
+```python
+await dm_run("undo", dataset="Befolkning")
+```
+
+```r
+dm_run("undo", dataset = "Befolkning")
+```
+
 ### replay_recipe
 
 Does the recipe of one dataset again on another.
@@ -272,6 +547,126 @@ Example:
 
 ```sh
 python tools/dataspatium.py run replay_recipe --args '{"from": "Befolkning 2024", "to": "Befolkning 2025"}'
+```
+
+```python
+await dm_run("replay_recipe", from_="Befolkning 2024", to="Befolkning 2025")
+```
+
+```r
+dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
+```
+
+## Checks and analyses
+
+### list_checks
+
+Lists the checks in Check, for a dataset or all of them.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text, may be left out): dataset id or exact name: only those for its kind; null for all.
+
+Answer: `checks`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_checks --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_checks", dataset="Huset")
+```
+
+```r
+dm_run("list_checks", dataset = "Huset")
+```
+
+### run_check
+
+Runs a check on a dataset and gives the findings, and what was not tried.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `check` (text): a check from list_checks, such as check.health.
+- `arguments` (text, may be left out): the check's arguments as JSON (describe_operation), or null for its own defaults.
+- `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `checks`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run run_check --args '{"dataset": "Huset", "check": "check.rooms", "arguments": {"least": 7}}'
+```
+
+```python
+await dm_run("run_check", dataset="Huset", check="check.rooms", arguments={"least": 7})
+```
+
+```r
+dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(least = 7))
+```
+
+### list_analyses
+
+Lists the analyses in Analyse, for a dataset or all of them.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text, may be left out): dataset id or exact name: only those for its kind; null for all.
+
+Answer: `analyses`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_analyses --args '{"dataset": "Huset"}'
+```
+
+```python
+await dm_run("list_analyses", dataset="Huset")
+```
+
+```r
+dm_run("list_analyses", dataset = "Huset")
+```
+
+### run_analysis
+
+Runs an analysis on a dataset and gives its table, and what could not be reckoned.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `analysis` (text): an analysis from list_analyses, such as analysis.trend.
+- `arguments` (text, may be left out): the analysis's arguments as JSON (describe_operation), or null for its own defaults.
+- `limit` (whole number, may be left out): how many rows to answer, at most 200 (default 50).
+
+Answer: `status`, `address`, `dataset`, `summary`, `columns`, `rows`, `total`, `truncated`, `untried`, `notes`, `facts`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run run_analysis --args '{"dataset": "Befolkning", "analysis": "analysis.trend", "arguments": {"period": "år", "value": "antal"}}'
+```
+
+```python
+await dm_run("run_analysis", dataset="Befolkning", analysis="analysis.trend", arguments={"period": "år", "value": "antal"})
+```
+
+```r
+dm_run("run_analysis", dataset = "Befolkning", analysis = "analysis.trend", arguments = list(period = "år", value = "antal"))
 ```
 
 ## Building models
@@ -294,6 +689,161 @@ Example:
 python tools/dataspatium.py run query_model --args '{"dataset": "Huset", "tool": "list_storeys", "arguments": {}}'
 ```
 
+```python
+await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
+```
+
+```r
+dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
+```
+
+### find_elements
+
+Finds elements by class, name, storey and type.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `ifc_class` (text, may be left out): An IFC class, such as IfcDoor.
+- `name` (text, may be left out): A part of the name.
+- `storey` (text, may be left out): The whole name of a storey, with no regard to capitals.
+- `type_name` (text, may be left out): A part of the type's name.
+- `limit` (whole number, may be left out): The most listed (50).
+- `offset` (whole number, may be left out): How many to pass over first (0).
+
+Answer: `count`, `classes`, `elements`, `more`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_elements --args '{"dataset": "Huset", "ifc_class": "IfcDoor", "name": null, "storey": "Plan 1", "type_name": null, "limit": null, "offset": null}'
+```
+
+```python
+await dm_run("find_elements", dataset="Huset", ifc_class="IfcDoor", name=None, storey="Plan 1", type_name=None, limit=None, offset=None)
+```
+
+```r
+dm_run("find_elements", dataset = "Huset", ifc_class = "IfcDoor", name = NULL, storey = "Plan 1", type_name = NULL, limit = NULL, offset = NULL)
+```
+
+### read_element
+
+Reads what the file says of one object.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `id` (whole number, text): Its STEP id or GlobalId.
+
+Answer: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_element --args '{"dataset": "Huset", "id": "2URDdD0Ek1X8xPSrd8IFjh"}'
+```
+
+```python
+await dm_run("read_element", dataset="Huset", id="2URDdD0Ek1X8xPSrd8IFjh")
+```
+
+```r
+dm_run("read_element", dataset = "Huset", id = "2URDdD0Ek1X8xPSrd8IFjh")
+```
+
+### list_rooms
+
+Lists the rooms with their area and height, and what lies in them.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `storey` (text, may be left out): The whole name of a storey, with no regard to capitals.
+- `contents` (yes or no, may be left out): Whether to say what lies in each room (false).
+- `limit` (whole number, may be left out): The most listed (50).
+- `offset` (whole number, may be left out): How many to pass over first (0).
+
+Answer: `count`, `rooms`, `more`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_rooms --args '{"dataset": "Huset", "storey": null, "contents": true, "limit": null, "offset": null}'
+```
+
+```python
+await dm_run("list_rooms", dataset="Huset", storey=None, contents=True, limit=None, offset=None)
+```
+
+```r
+dm_run("list_rooms", dataset = "Huset", storey = NULL, contents = TRUE, limit = NULL, offset = NULL)
+```
+
+### suspect_classes
+
+Lists what seems to have the wrong class, and the steps that would change it.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `rules` (list, may be left out): Only these rules (all).
+- `limit` (whole number, may be left out): The most findings given (200).
+
+Answer: `schema`, `rules`, `findings`, `more`, `steps`, `room_steps`, `bodies`, `unread`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run suspect_classes --args '{"dataset": "Huset", "rules": null, "limit": null}'
+```
+
+```python
+await dm_run("suspect_classes", dataset="Huset", rules=None, limit=None)
+```
+
+```r
+dm_run("suspect_classes", dataset = "Huset", rules = NULL, limit = NULL)
+```
+
+### compare_versions
+
+Compares two versions of a model, element by element.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (text): The earlier version: dataset id or exact name, from list_datasets.
+- `b` (text): The later version, in the same way.
+- `by_guid` (yes or no, may be left out): Compare by GlobalId alone, without STEP ids (false).
+- `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
+- `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
+
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_versions --args '{"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null}'
+```
+
+```python
+await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=None, entries=None)
+```
+
+```r
+dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
 ### check_model_changes
 
 Tries modelling steps without changing the model.
@@ -314,6 +864,14 @@ Example:
 python tools/dataspatium.py run check_model_changes --args '{"dataset": "Huset", "steps": [{"tool": "delete_elements", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "contents": null}], "preview": false}'
 ```
 
+```python
+await dm_run("check_model_changes", dataset="Huset", steps=[{"tool": "delete_elements", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "contents": None}], preview=False)
+```
+
+```r
+dm_run("check_model_changes", dataset = "Huset", steps = list(list(tool = "delete_elements", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), contents = NULL)), preview = FALSE)
+```
+
 ### change_model
 
 Changes a building model with one or more steps as one change set.
@@ -332,6 +890,161 @@ Example:
 
 ```sh
 python tools/dataspatium.py run change_model --args '{"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}'
+```
+
+```python
+await dm_run("change_model", dataset="Huset", steps=[{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], note="Befintlig vägg")
+```
+
+```r
+dm_run("change_model", dataset = "Huset", steps = list(list(tool = "set_status", ids = list("2O2Fr$t4X7Zf8NOew3FLOH"), status = "EXISTING")), note = "Befintlig vägg")
+```
+
+### list_type_libraries
+
+Lists the type libraries and the types in them.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `library` (text, may be left out): a library from this command, to get its types.
+
+Answer: `libraries`, `library`, `types`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_type_libraries --args '{"dataset": "Huset", "library": null}'
+```
+
+```python
+await dm_run("list_type_libraries", dataset="Huset", library=None)
+```
+
+```r
+dm_run("list_type_libraries", dataset = "Huset", library = NULL)
+```
+
+### read_section
+
+Reads a section of the building regulations.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `rule` (text, may be left out): a rule's id, such as ramp-slope.
+- `regulation` (text, may be left out): the regulation, such as BFS 2024:12.
+- `paragraph` (text, may be left out): chapter and section, such as 2-4.
+
+Example:
+
+```sh
+python tools/dataspatium.py run read_section --args '{"rule": null, "regulation": "BFS 2024:12", "paragraph": "2-4"}'
+```
+
+```python
+await dm_run("read_section", rule=None, regulation="BFS 2024:12", paragraph="2-4")
+```
+
+```r
+dm_run("read_section", rule = NULL, regulation = "BFS 2024:12", paragraph = "2-4")
+```
+
+### search_bsdd
+
+Searches for classes in the free dictionaries of bSDD.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier BIM and GIS.
+
+Arguments:
+
+- `text` (text): the words to search for.
+- `limit` (whole number, may be left out): the most classes (10).
+
+Answer: `classes`, `truncated`, `dictionaries`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run search_bsdd --args '{"text": "fire door", "limit": null}'
+```
+
+```python
+await dm_run("search_bsdd", text="fire door", limit=None)
+```
+
+```r
+dm_run("search_bsdd", text = "fire door", limit = NULL)
+```
+
+### render_view
+
+Draws a picture of the model from a view.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `view` (text, may be left out): the named view (iso): `iso`, `top`, `front`, `back`, `left`, `right`, `bottom`.
+- `azimuth` (number, may be left out): degrees clockwise from the model's north, the side the camera looks from.
+- `elevation` (number, may be left out): degrees above the horizon (30).
+- `storey` (text, may be left out): only this storey.
+- `ifc_class` (text, may be left out): only this IFC class, such as IfcWall.
+- `ids` (list, may be left out): STEP ids or GlobalIds to mark, at most 500.
+- `isolate` (yes or no, may be left out): draw only the elements in ids.
+- `projection` (text, may be left out): how the depth is drawn (perspective): `perspective`, `orthographic`.
+
+Answer: `files`, `shows`, `count`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_view --args '{"dataset": "Huset", "view": "front", "azimuth": null, "elevation": null, "storey": null, "ifc_class": null, "ids": null, "isolate": null, "projection": null}'
+```
+
+```python
+await dm_run("render_view", dataset="Huset", view="front", azimuth=None, elevation=None, storey=None, ifc_class=None, ids=None, isolate=None, projection=None)
+```
+
+```r
+dm_run("render_view", dataset = "Huset", view = "front", azimuth = NULL, elevation = NULL, storey = NULL, ifc_class = NULL, ids = NULL, isolate = NULL, projection = NULL)
+```
+
+### render_section
+
+Draws a picture of a storey's plan or a section.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `kind` (text): a storey's plan or a vertical section: `plan`, `section`.
+- `storey` (text, may be left out): the storey; a plan needs it.
+- `cut_height` (number, may be left out): metres above the floor where the plan is cut (1.2).
+- `axis` (text, may be left out): the axis the section runs along (x): `x`, `y`.
+- `at` (number, may be left out): where the section lies on the other axis, in metres (the middle).
+- `start` (list, may be left out): where the section's line begins, [x, y] in metres.
+- `end` (list, may be left out): where the section's line ends, [x, y] in metres.
+
+Answer: `files`, `shows`, `count`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run render_section --args '{"dataset": "Huset", "kind": "plan", "storey": "Plan 1", "cut_height": null, "axis": null, "at": null, "start": null, "end": null}'
+```
+
+```python
+await dm_run("render_section", dataset="Huset", kind="plan", storey="Plan 1", cut_height=None, axis=None, at=None, start=None, end=None)
+```
+
+```r
+dm_run("render_section", dataset = "Huset", kind = "plan", storey = "Plan 1", cut_height = NULL, axis = NULL, at = NULL, start = NULL, end = NULL)
 ```
 
 ## Charts, maps and dashboards
@@ -360,6 +1073,14 @@ Example:
 python tools/dataspatium.py run create_chart --args '{"dataset": "Befolkning", "name": "Per kommun", "type": "bar", "x": "kommun", "y": "antal"}'
 ```
 
+```python
+await dm_run("create_chart", dataset="Befolkning", name="Per kommun", type="bar", x="kommun", y="antal")
+```
+
+```r
+dm_run("create_chart", dataset = "Befolkning", name = "Per kommun", type = "bar", x = "kommun", y = "antal")
+```
+
 ### create_map
 
 Makes and saves a map.
@@ -380,6 +1101,14 @@ Example:
 python tools/dataspatium.py run create_map --args '{"dataset": "Skolor", "name": "Skolorna", "basemap": "none"}'
 ```
 
+```python
+await dm_run("create_map", dataset="Skolor", name="Skolorna", basemap="none")
+```
+
+```r
+dm_run("create_map", dataset = "Skolor", name = "Skolorna", basemap = "none")
+```
+
 ### add_map_layer
 
 Adds a layer to a saved map.
@@ -397,6 +1126,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run add_map_layer --args '{"chart": "Skolorna", "dataset": "Vägar"}'
+```
+
+```python
+await dm_run("add_map_layer", chart="Skolorna", dataset="Vägar")
+```
+
+```r
+dm_run("add_map_layer", chart = "Skolorna", dataset = "Vägar")
 ```
 
 ### render_chart
@@ -419,6 +1156,14 @@ Example:
 python tools/dataspatium.py run render_chart --args '{"chart": "Per kommun", "format": "png"}'
 ```
 
+```python
+await dm_run("render_chart", chart="Per kommun", format="png")
+```
+
+```r
+dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
 ### render_dashboard
 
 Writes a saved dashboard as an HTML file.
@@ -435,6 +1180,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run render_dashboard --args '{"dashboard": "Månaden"}'
+```
+
+```python
+await dm_run("render_dashboard", dashboard="Månaden")
+```
+
+```r
+dm_run("render_dashboard", dashboard = "Månaden")
 ```
 
 ## Documents
@@ -458,6 +1211,14 @@ Example:
 python tools/dataspatium.py run create_document --args '{"name": "Rapport", "body": "# {{datamangd}}\n\n{{tabell}}"}'
 ```
 
+```python
+await dm_run("create_document", name="Rapport", body="# {{datamangd}}\n\n{{tabell}}")
+```
+
+```r
+dm_run("create_document", name = "Rapport", body = "# {{datamangd}}\n\n{{tabell}}")
+```
+
 ### generate_document
 
 Fills a document template with a dataset's data.
@@ -477,6 +1238,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run generate_document --args '{"document": "Rapport", "dataset": "Befolkning", "format": "docx"}'
+```
+
+```python
+await dm_run("generate_document", document="Rapport", dataset="Befolkning", format="docx")
+```
+
+```r
+dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format = "docx")
 ```
 
 ## Files
@@ -500,6 +1269,14 @@ Example:
 python tools/dataspatium.py run export_dataset --args '{"dataset": "Befolkning", "format": "xlsx"}'
 ```
 
+```python
+await dm_run("export_dataset", dataset="Befolkning", format="xlsx")
+```
+
+```r
+dm_run("export_dataset", dataset = "Befolkning", format = "xlsx")
+```
+
 ### list_files
 
 Lists the files the commands have made.
@@ -514,6 +1291,42 @@ Example:
 
 ```sh
 python tools/dataspatium.py run list_files
+```
+
+```python
+await dm_run("list_files")
+```
+
+```r
+dm_run("list_files")
+```
+
+### export_package
+
+Packs datasets into a package to share.
+
+Changes; may have to ask you, so it does not run in a flow at start.
+
+Arguments:
+
+- `datasets` (list, may be left out): dataset ids or exact names, or null for all.
+- `name` (text, may be left out): the package's name.
+- `message` (text, may be left out): a message to the one who opens it.
+
+Answer: `files`, `datasets`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run export_package --args '{"datasets": ["Huset"], "name": "Bygglov", "message": null}'
+```
+
+```python
+await dm_run("export_package", datasets=["Huset"], name="Bygglov", message=None)
+```
+
+```r
+dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = NULL)
 ```
 
 ## Flows
@@ -536,6 +1349,14 @@ Example:
 python tools/dataspatium.py run run_flow --args '{"flow": "Månadsrapport"}'
 ```
 
+```python
+await dm_run("run_flow", flow="Månadsrapport")
+```
+
+```r
+dm_run("run_flow", flow = "Månadsrapport")
+```
+
 ### run_plan
 
 Runs steps once without saving them as a flow.
@@ -553,6 +1374,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run run_plan --args '{"name": "Två läsningar", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]}'
+```
+
+```python
+await dm_run("run_plan", name="Två läsningar", steps=[{"type": "command", "params": {"command": "list_datasets", "args": {}}}])
+```
+
+```r
+dm_run("run_plan", name = "Två läsningar", steps = list(list(type = "command", params = list(command = "list_datasets", args = list()))))
 ```
 
 ## Code
@@ -575,6 +1404,14 @@ Example:
 python tools/dataspatium.py run run_script --args '{"script": "Rensa"}'
 ```
 
+```python
+await dm_run("run_script", script="Rensa")
+```
+
+```r
+dm_run("run_script", script = "Rensa")
+```
+
 ### run_r
 
 Runs R code in the app's R.
@@ -591,6 +1428,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run run_r --args '{"code": "nrow(dm_read(\"Befolkning\"))"}'
+```
+
+```python
+await dm_run("run_r", code="nrow(dm_read(\"Befolkning\"))")
+```
+
+```r
+dm_run("run_r", code = "nrow(dm_read(\"Befolkning\"))")
 ```
 
 ### run_python
@@ -611,6 +1456,14 @@ Example:
 python tools/dataspatium.py run run_python --args '{"code": "print(len(dm_read(\"Befolkning\")))"}'
 ```
 
+```python
+await dm_run("run_python", code="print(len(dm_read(\"Befolkning\")))")
+```
+
+```r
+dm_run("run_python", code = "print(len(dm_read(\"Befolkning\")))")
+```
+
 ## The OpenCDE server
 
 ### cde_list_sources
@@ -629,6 +1482,14 @@ Example:
 python tools/dataspatium.py run cde_list_sources
 ```
 
+```python
+await dm_run("cde_list_sources")
+```
+
+```r
+dm_run("cde_list_sources")
+```
+
 ### cde_list_projects
 
 Lists a server's projects.
@@ -645,6 +1506,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_list_projects --args '{"source": "Dataregium"}'
+```
+
+```python
+await dm_run("cde_list_projects", source="Dataregium")
+```
+
+```r
+dm_run("cde_list_projects", source = "Dataregium")
 ```
 
 ### cde_list_topics
@@ -666,6 +1535,14 @@ Example:
 python tools/dataspatium.py run cde_list_topics --args '{"source": "Dataregium", "project": "Bygglov"}'
 ```
 
+```python
+await dm_run("cde_list_topics", source="Dataregium", project="Bygglov")
+```
+
+```r
+dm_run("cde_list_topics", source = "Dataregium", project = "Bygglov")
+```
+
 ### cde_list_files
 
 Lists a project's files.
@@ -683,6 +1560,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_list_files --args '{"source": "Dataregium", "project": "Bygglov"}'
+```
+
+```python
+await dm_run("cde_list_files", source="Dataregium", project="Bygglov")
+```
+
+```r
+dm_run("cde_list_files", source = "Dataregium", project = "Bygglov")
 ```
 
 ### cde_fetch_file
@@ -703,6 +1588,14 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_fetch_file --args '{"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"}'
+```
+
+```python
+await dm_run("cde_fetch_file", source="Dataregium", project="Bygglov", file="hus.ifc")
+```
+
+```r
+dm_run("cde_fetch_file", source = "Dataregium", project = "Bygglov", file = "hus.ifc")
 ```
 
 ### cde_create_topic
@@ -729,6 +1622,14 @@ Example:
 python tools/dataspatium.py run cde_create_topic --args '{"source": "Dataregium", "project": "Bygglov", "title": "Fukt i källaren", "description": "Mätt 80 %", "status": "Open"}'
 ```
 
+```python
+await dm_run("cde_create_topic", source="Dataregium", project="Bygglov", title="Fukt i källaren", description="Mätt 80 %", status="Open")
+```
+
+```r
+dm_run("cde_create_topic", source = "Dataregium", project = "Bygglov", title = "Fukt i källaren", description = "Mätt 80 %", status = "Open")
+```
+
 ### cde_add_comment
 
 Comments on an issue on the server, after the review before sharing.
@@ -749,3 +1650,671 @@ Example:
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
+
+```python
+await dm_run("cde_add_comment", source="Dataregium", project="Bygglov", topic="Fukt i källaren", comment="Åtgärdat")
+```
+
+```r
+dm_run("cde_add_comment", source = "Dataregium", project = "Bygglov", topic = "Fukt i källaren", comment = "Åtgärdat")
+```
+
+### cde_query_graph
+
+Asks the server's graph of the model a ready-made query.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `query` (text, may be left out): the query's name, or null to list them.
+- `class` (text, may be left out): an IFC class, such as IfcWall.
+- `pset` (text, may be left out): the property set's name.
+- `property` (text, may be left out): the property's name.
+- `global_id` (text, may be left out): an object's GlobalId.
+- `since` (text, may be left out): a version index.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
+```
+
+```python
+await dm_run("cde_query_graph", dataset="Huset", query="storeys", class_=None, pset=None, property=None, global_id=None, since=None)
+```
+
+```r
+dm_run("cde_query_graph", dataset = "Huset", query = "storeys", class = NULL, pset = NULL, property = NULL, global_id = NULL, since = NULL)
+```
+
+## Every check and analysis
+
+Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.
+
+### check.health
+
+Tries whether the model's file is whole: GlobalIds, structure, units, shapes and storeys (Model health).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.design
+
+Tries the design: ways to the rooms, doors, stairs, guards, falls and headroom (Design checks).
+
+For the kinds: `model`.
+
+- `fall` (number, may be left out): the height to fall from which a guard is asked for (m).
+- `guard` (number, may be left out): the least height of a guard (m).
+- `headroom` (number, may be left out): the least free height over a stair (m).
+- `front` (number, may be left out): the free depth asked for before a door (m).
+- `buried` (number, may be left out): how far a part may go into another before it is said (m).
+- `hang` (number, may be left out): how far a part may hang over nothing (m).
+- `toward` (number, may be left out): how far apart two parts may stand and still be taken to meet (m).
+- `bearing` (number, may be left out): the shortest length a beam's end is to rest on (m).
+
+### check.rooms
+
+Tries the rooms: numbers, areas, storeys and planned area against drawn (Rooms).
+
+For the kinds: `model`.
+
+- `differ` (number, may be left out): how much the drawn area may differ from the planned (percent).
+- `least` (number, may be left out): the least area of a room (m²).
+- `only` (text, may be left out): words in the name of the rooms the least area holds for.
+
+### check.furniture
+
+Tries the furniture: free in front, passages and doors that hit it (Furniture).
+
+For the kinds: `model`.
+
+- `front` (number, may be left out): the free depth before a piece (m).
+- `pass` (number, may be left out): the least width of a passage (m).
+
+### check.network
+
+Tries the networks of pipes, ducts and cables: loose ends, sizes, systems and falls (Networks).
+
+For the kinds: `model`.
+
+- `fall` (number, may be left out): the least fall of a waste pipe (mm per m); needs source.
+- `source` (text, may be left out): where the least fall comes from.
+
+### check.import
+
+Tries what usually goes wrong in a file from the program that wrote it (After import).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.suspects
+
+Looks for parts whose class may be another, by shape and place (Suspected class).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.logcheck
+
+Tries the logbook: events, days, waste and recovery (The logbook).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.road_delivery
+
+Tries a road or railway model before delivery (Delivery check).
+
+For the kinds: `model`.
+
+- `ids` (text, may be left out): an IDS file to try too: a dataset of the kind ids by id or name, or the name of one of the app's.
+
+### check.line_report
+
+Tries the lines' elements: gaps, angles, gradients and the drawn curve (Line report).
+
+For the kinds: `model`.
+
+- `gap` (number, may be left out): the largest gap between two elements (mm).
+- `angle` (number, may be left out): the largest turn between two elements (gon).
+
+### check.road_parts
+
+Tries the facts of the road's parts: speed, traffic and type (The road's parts).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.line_check
+
+Tries a road's lines against the requirements in force for a speed (The line's geometry).
+
+For the kinds: `model`.
+
+- `speed` (whole number, may be left out): the reference speed (km/h); left out, the one the model says: `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100`, `110`, `120`.
+- `line` (text, may be left out): a line by its name or GlobalId; left out, all of them.
+- `work` (text, may be left out): a new road or one rebuilt: `new`, `rebuilt`.
+- `tilted` (yes or no, may be left out): the road has crossfall in its curves.
+- `long` (yes or no, may be left out): the vertical curves are long.
+- `lit` (yes or no, may be left out): the road is lit.
+- `bus` (yes or no, may be left out): buses are to run on it.
+
+### check.cant
+
+Tries a track's lines: cant, deficiency, ramps and gradients (Cant).
+
+For the kinds: `model`.
+
+- `speed` (number): the speed (km/h).
+- `category` (whole number, may be left out): the train category.
+- `line` (text, may be left out): a line by its name or GlobalId; left out, all of them.
+- `track` (text, may be left out): the kind of track: `main`, `other`, `side`.
+- `traffic` (text, may be left out): the traffic: `freight`, `passenger`, `parking`.
+- `work` (text, may be left out): a new track or an old one: `new`, `old`.
+- `spike` (yes or no, may be left out): the rails are fastened with spikes.
+
+### check.buried
+
+Tries pipes and cables in the ground: cover, distances, crossings and turns in chambers (Buried pipes).
+
+For the kinds: `model`.
+
+- `pipe` (number, may be left out): the least cover over a pipe (m).
+- `cable` (number, may be left out): the least cover over a cable (m).
+- `along` (number, may be left out): the least distance between two side by side (m).
+- `cross` (number, may be left out): the least distance where two cross (m).
+- `turn` (number, may be left out): the largest turn in a chamber (degrees).
+- `source` (text, may be left out): where the limits come from.
+- `ground` (text, may be left out): a model whose terrain is the ground, by id or name; left out, the model's own.
+
+### check.terrain
+
+Tries the terrain's surface: spikes, holes, double triangles and overlaps (Terrain model).
+
+For the kinds: `model`.
+
+- `spike` (number, may be left out): how far a corner may stand from its neighbours (m).
+
+### check.cloud
+
+Holds the elements against a point cloud (Point cloud against model).
+
+For the kinds: `model`.
+
+- `cloud` (text): the point cloud, a dataset by id or name.
+- `ok` (number, may be left out): the deviation that is accepted (mm).
+- `warn` (number, may be left out): the deviation from which an element is out (mm).
+- `reach` (number, may be left out): how far from an element a point counts (mm).
+
+### check.clearance
+
+Tries the clearance along a line (Clearance).
+
+For the kinds: `model`.
+
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `kind` (text, may be left out): what the height is asked of; auto takes it from each part, own is need: `auto`, `bridge`, `light`, `gantry`, `tunnel`, `wire`, `phase`, `crossing`, `riding`, `walking`, `walksign`, `own`.
+- `need` (number, may be left out): the height asked for with kind own (m).
+- `left` (number, may be left out): the carriageway's width to the left of the line (m).
+- `right` (number, may be left out): the carriageway's width to the right of the line (m).
+- `beside` (number, may be left out): how far outside the edges is looked at (m).
+- `snow` (number, may be left out): the depth of snow and new paving (m).
+- `fall` (number, may be left out): the crossfall (percent).
+- `way` (text, may be left out): the way the road falls: from the middle to both sides, or to one: `both`, `left`, `right`.
+
+### check.sight
+
+Tries the sight along a line or at a crossing (Sight).
+
+For the kinds: `model`.
+
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `other` (text, may be left out): the crossing line by its name or GlobalId, with kind crossing.
+- `kind` (text, may be left out): the sight asked for: to stop, on a rebuilt road, at a target, for buses, to overtake, at a crossing, or need: `car`, `rebuilt`, `target`, `bus`, `overtake`, `crossing`, `own`.
+- `speed` (number, may be left out): the speed (km/h).
+- `need` (number, may be left out): the sight asked for with kind own (m).
+- `eye` (number, may be left out): the eye's height (m).
+- `object` (number, may be left out): the height of what is to be seen (m).
+- `left` (number, may be left out): the carriageway's width to the left of the line (m).
+- `right` (number, may be left out): the carriageway's width to the right of the line (m).
+- `back` (number, may be left out): the eye's distance from the road at a crossing (m).
+- `every` (number, may be left out): how far apart the places are (m).
+- `ground` (yes or no, may be left out): the ground may hide.
+- `parts` (yes or no, may be left out): the elements may hide.
+
+### check.linedev
+
+Holds a road against a point cloud, section by section (Deviation along the line).
+
+For the kinds: `model`.
+
+- `cloud` (text): the point cloud or the table of points, a dataset by id or name.
+- `line` (text, may be left out): the line by its name or GlobalId; left out, the first.
+- `of` (text, may be left out): what is held against the points: the road's layers or every part: `road`, `all`.
+- `left` (number, may be left out): the width to the left of the line (m).
+- `right` (number, may be left out): the width to the right of the line (m).
+- `length` (number, may be left out): a section's length (m).
+- `ok` (number, may be left out): the deviation that is accepted (mm).
+- `reach` (number, may be left out): how far from the surface a point counts (mm).
+- `few` (whole number, may be left out): the least points a section of a table is judged by.
+
+### check.native
+
+Looks for what the model writes in a way of its own where IFC has a place (Native IFC).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.basics
+
+Tries the basic facts: header, coordinate system, names, room numbers, own sets and units (Basic requirements).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.classes
+
+Tries the IFC classes: proxies, USERDEFINED without a name, elements without a type and outside the structure (IFC classes).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.topology
+
+Tries whether the walls close the storeys: rooms, loose ends and external walls per direction (Topology).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.georef
+
+Tries where the model and its linked models lie on the map and what other programs may read differently (Georeferencing).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.naming
+
+Tries the names against the workspace's own naming rules (Naming rules).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.designations
+
+Tries the reference designations and the names of the installations: form, doubles and elements without one (Designations and systems).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.federated
+
+Tries the model against other models: the same GlobalId, the same part twice, storeys, schema, place and grid (Duplicates between models).
+
+For the kinds: `model`.
+
+- `against` (list): the other models, by id or name.
+- `overlap` (number, may be left out): how much of the larger part the other must cover to be the same (percent).
+
+### check.plan
+
+Tries a detailed plan against the catalogue of provisions and the rules for how a plan is built (The detailed plan's check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### check.comprehensive_plan
+
+Tries a comprehensive plan: themes, content, the county board's statement, the catalogue, the links to the text and the rules (The comprehensive plan's check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### check.layers
+
+Tries the geometries of map layers: empty, broken, crossing themselves, doubles and layers without a coordinate system (The map layers' check).
+
+For the kinds: `layers`.
+
+No arguments.
+
+### check.graph
+
+Tries the graph: edges without a node, nodes without edges, ids twice and nodes that look alike (The graph's check).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### check.document
+
+Tries whether the documents' pages have text or need OCR (The documents' check).
+
+For the kinds: `document`.
+
+No arguments.
+
+### check.images
+
+Tries whether the pictures have a place and a time (The pictures' check).
+
+For the kinds: `images`.
+
+No arguments.
+
+### analysis.trend
+
+Reckons a straight line through a value per period: how much it changes (Trend).
+
+For the kinds: `table`.
+
+- `period` (text): the column with the periods, such as years.
+- `value` (text): the column with the numbers.
+- `by` (text, may be left out): how the rows of a period are put together: `mean`, `sum`.
+
+### analysis.crosstab
+
+Reckons how two categories vary together, with a chi² test (Crosstab).
+
+For the kinds: `table`.
+
+- `row` (text): the column on the rows.
+- `column` (text): the column on the columns.
+- `percent` (text, may be left out): shares of the row or the column instead of numbers: `none`, `row`, `column`.
+
+### analysis.correlation
+
+Reckons how strongly columns of numbers go together, in pairs (Correlation).
+
+For the kinds: `table`.
+
+- `columns` (list): two columns of numbers or more.
+- `method` (text, may be left out): spearman reckons on ranks: `pearson`, `spearman`.
+
+### analysis.test
+
+Tries whether a difference may be chance (Hypothesis test).
+
+For the kinds: `table`.
+
+- `kind` (text, may be left out): the test (default t_two: the means of two groups): `t_two`, `t_one`, `t_paired`, `wilcox`, `anova`, `kruskal`.
+- `value` (text): the column with the numbers.
+- `group` (text, may be left out): the column with the groups.
+- `second` (text, may be left out): the second column of numbers, for t_paired.
+- `mean` (number, may be left out): what the mean is held against, for t_one.
+
+### analysis.regression
+
+Reckons how a column depends on others (Regression).
+
+For the kinds: `table`.
+
+- `target` (text): the column to explain.
+- `predictors` (list): the columns that explain it.
+- `kind` (text, may be left out): a number, two outcomes, or more than two classes: `linear`, `logistic`, `multinomial`.
+
+### analysis.tree
+
+Splits the rows by explaining columns so that the target is as alike as it can be (Decision tree).
+
+For the kinds: `table`.
+
+- `target` (text): the column to name or predict.
+- `predictors` (list): the columns that explain it.
+- `kind` (text, may be left out): whether the target is a class or a number: `auto`, `class`, `number`.
+- `depth` (whole number, may be left out): the most splits after each other.
+
+### analysis.cluster
+
+Splits the rows into groups that are alike, with k-means (Clustering).
+
+For the kinds: `table`.
+
+- `columns` (list): the columns of numbers to group by.
+- `groups` (whole number, may be left out): how many groups (default 3).
+- `scale` (yes or no, may be left out): give the columns the same weight (default true).
+
+### analysis.text_summary
+
+Counts pages, paragraphs and words per document (Overview).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+
+### analysis.words
+
+Counts the most common words (Word frequency).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `language` (text, may be left out): the language of the small words left out (default the app's): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `keep_small` (yes or no, may be left out): count the small words too (och, att …).
+- `leave_out` (text, may be left out): more words to leave out, with commas.
+- `shortest` (whole number, may be left out): the shortest word counted (default 2).
+- `numbers` (yes or no, may be left out): count numbers too.
+- `top` (whole number, may be left out): how many words (default 100).
+
+### analysis.keyword_in_context
+
+Finds a word and shows the words round it (Keywords in context).
+
+For the kinds: `document`.
+
+- `word` (text): the word or phrase.
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `whole` (yes or no, may be left out): whole words only.
+- `same_case` (yes or no, may be left out): tell capitals from small letters.
+- `regex` (yes or no, may be left out): read the word as a regular expression.
+
+### analysis.word_pairs
+
+Counts words that stand near each other (Co-occurrences).
+
+For the kinds: `document`.
+
+- `document` (text, may be left out): one document's name; left out, all of them.
+- `language` (text, may be left out): the language of the small words left out (default the app's): `sv`, `en`, `da`, `nb`, `nn`, `fi`, `is`, `de`.
+- `leave_out` (text, may be left out): more words to leave out, with commas.
+- `within` (whole number, may be left out): how many words apart; 0 is the same paragraph (default).
+- `top` (whole number, may be left out): how many pairs (default 100).
+
+### analysis.graph_summary
+
+Counts a graph's nodes, edges, density, degree and components (Summary).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.degrees
+
+Counts the edges out of and into each node (Degree).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.components
+
+Reckons the parts of a graph that hang together (Components).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.pagerank
+
+Reckons PageRank per node: how much others point at it (PageRank).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.communities
+
+Reckons dense groups of nodes (Communities).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.centrality
+
+Reckons how near and how between each node is (Centrality).
+
+For the kinds: `graph`.
+
+No arguments.
+
+### analysis.shortest_path
+
+Reckons the shortest path between two nodes (Shortest path).
+
+For the kinds: `graph`.
+
+- `start` (text): a node by its id or name.
+- `end` (text): a node by its id or name.
+- `both_ways` (yes or no, may be left out): follow the edges against their direction too (default true).
+
+### analysis.graph_pattern
+
+Finds nodes with a relation between them (Pattern).
+
+For the kinds: `graph`.
+
+- `first` (text, may be left out): the label of the first node; left out, any.
+- `relation` (text, may be left out): the type of the relation; left out, any.
+- `second` (text, may be left out): the label of the second node; left out, any.
+- `direction` (text, may be left out): which way the relation goes from the first: `out`, `in`, `both`.
+- `property` (text, may be left out): a property of the first node to choose by, such as name.
+- `operator` (text, may be left out): how the property is compared (default =): `=`, `<>`, `<`, `<=`, `>`, `>=`, `CONTAINS`, `STARTS WITH`.
+- `value` (text, may be left out): what it is compared with.
+- `most` (whole number, may be left out): the most rows found (default 200).
+
+### analysis.subgraph
+
+Takes out the nodes with some labels and the edges between them (Subgraph).
+
+For the kinds: `graph`.
+
+- `labels` (list, may be left out): the nodes' labels; left out, all.
+- `types` (list, may be left out): the edges' types; left out, all.
+
+### analysis.graph_layout
+
+Reckons where the nodes stand in a drawing of the graph (Layout).
+
+For the kinds: `graph`.
+
+- `rounds` (whole number, may be left out): how many rounds (default 60).
+
+### analysis.graph_table
+
+Gives a graph's nodes or edges as a table (Tables).
+
+For the kinds: `graph`.
+
+- `part` (text, may be left out): which of them (default nodes): `nodes`, `edges`.
+
+### analysis.image_overview
+
+Counts the pictures per type, camera, year or month (Overview).
+
+For the kinds: `images`.
+
+- `by` (text, may be left out): what they are counted by (default type): `type`, `camera`, `year`, `month`.
+
+### analysis.image_duplicates
+
+Finds pictures that are alike (Duplicates).
+
+For the kinds: `images`.
+
+- `distance` (whole number, may be left out): how much they may differ, in bits of 64 (default 5).
+
+### analysis.measure
+
+Reckons area, length, centre and extent per object on the map (Measures).
+
+For the kinds: `table`, `images`, `plan`.
+
+No arguments.
+
+### analysis.points_in_areas
+
+Counts points per area, or gives each point its area (Points in areas).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `areas` (text): a dataset with areas by id or name, or boundary:<id> of the app's own, such as boundary:kommuner.
+- `each_point` (yes or no, may be left out): a row per point with its area instead of a row per area.
+- `sum` (text, may be left out): a column of numbers to add up per area.
+
+### analysis.nearest
+
+Reckons the nearest object of another dataset, and how far it is (Nearest).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `to` (text): the other dataset, by id or name.
+
+### analysis.buffer
+
+Reckons the area within a distance of each object (Buffer).
+
+For the kinds: `table`, `images`, `plan`.
+
+- `radius` (number): the distance (m).
+
+### analysis.overlay
+
+Reckons the areas two datasets have in common, or what only the first has (Overlay).
+
+For the kinds: `table`, `plan`.
+
+- `other` (text): the other dataset, by id or name.
+- `keep` (text, may be left out): what they have in common, or what only the first has: `intersect`, `difference`.
+
+### analysis.dissolve
+
+Joins areas with the same value in a column (Dissolve).
+
+For the kinds: `table`, `plan`.
+
+- `by` (text, may be left out): the column; left out, all the areas are joined.
+
+### analysis.simplify
+
+Reckons how many points the shapes keep with a tolerance (Simplify).
+
+For the kinds: `table`, `plan`.
+
+- `tolerance` (number): how far the line may move (m).
+
+### analysis.terrain_model
+
+Reckons contours from the national terrain model over what the dataset covers (Terrain model).
+
+For the kinds: `table`, `images`, `plan`. Needs: the network.
+
+- `cell` (number, may be left out): the distance between the heights (m; default 2).
+- `interval` (number, may be left out): between the contours (m); left out, after the ground.

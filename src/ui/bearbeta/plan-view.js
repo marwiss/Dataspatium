@@ -1284,7 +1284,7 @@
           info.status ? { label: t(isOp && info.land !== 'DE' ? 'plan.field.planhandelse' : 'plan.field.status'), value: isOp ? `${info.status} ${info.datumPlanhandelse || ''}`.trim() : info.status } : null,
           // A foreign plan's own dates and facts, under their own names.
           ...(Array.isArray(info.uppgifter) ? info.uppgifter : []).map((x) => ({ label: String(x.label), value: String(x.value) })),
-          info.datumLagakraft ? { label: t('plan.field.lagakraft'), value: info.datumLagakraft } : null,
+          info.datumLagakraft ? { label: t(info.land && info.land !== 'SE' ? 'plan.field.force' : 'plan.field.lagakraft'), value: info.datumLagakraft } : null,
           info.datumAntagande ? { label: t('plan.field.antagande'), value: info.datumAntagande } : null,
           info.datumOverklagat ? { label: t('plan.field.overklagat'), value: info.datumOverklagat } : null,
           info.datumPaborjat ? { label: t('plan.field.paborjat'), value: info.datumPaborjat } : null,

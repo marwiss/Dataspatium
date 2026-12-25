@@ -31,8 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WAYS = ROOT / "tools" / "ways.json"
 SHARED = ROOT / "presets" / "shared-commands.json"
-VERBS = {"add", "apply", "change", "check", "compare", "compute", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
-         "query", "read", "refresh", "render", "replay", "run", "summarize", "suspect", "undo", "update"}
+VERBS = {"add", "apply", "change", "check", "compare", "compute", "copy", "create", "delete", "describe", "export", "fetch", "find", "generate", "import", "list",
+         "query", "read", "refresh", "render", "replay", "run", "search", "summarize", "suspect", "undo", "update"}
 TIERS = {"documents", "bim-gis", "experimental"}
 
 
@@ -153,6 +153,23 @@ def text_problems(cmd, tier=True):
     return out
 
 
+OWN = {"dataset", "check", "analysis", "arguments", "args", "tool", "limit"}
+
+
+def address_problems(e):
+    """What is missing in the post of a check or an analysis (src/data/check-register.js)."""
+    out = [f"no {lang} summary" for lang in ("sv", "en") if not (e["summary"].get(lang) or "").strip()]
+    if not e["for"] or not e["covers"]:
+        out.append("it says no kind it is for, or covers nothing")
+    if set(e["needs"]) - {"net", "file", "python"}:
+        out.append("needs is net, file or python")
+    p = e["parameters"]
+    if p.get("additionalProperties") is not False or p["required"] != list(p["properties"]):
+        out.append("its arguments are not a strict schema")
+    out += [f"the argument {n} lacks its words" for n, s in p["properties"].items() if not s.get("description") or not e["arguments_sv"].get(n)]
+    return out
+
+
 def server_tools(folder):
     """The names of the server's tools, read from its checkout; nothing in it is run or changed."""
     found = set()
@@ -175,6 +192,7 @@ def main():
     spec.loader.exec_module(pages)
     register = pages.read_register()
     commands = {c["name"]: c for c in register["commands"]}
+    checks_of = pages.read_register(pages.CHECKS)["entries"]
     ways = json.loads(WAYS.read_text(encoding="utf-8"))
     if "--server" in sys.argv[1:]:
         ways["server"] = server_tools(sys.argv[sys.argv.index("--server") + 1])
@@ -205,6 +223,24 @@ def main():
     covered = {}
     for name, c in commands.items():
         for f in c.get("covers", []):
+            covered[f] = name
+            if f not in have:
+                wrong.append(f"c: {name} covers {f}, which the app no longer has")
+    # The checks and analyses are commands by their addresses: their texts, arguments and examples are held to the same rules.
+    seen = set()
+    for e in checks_of:
+        name = e["address"]
+        if not re.fullmatch(r"(check|analysis)\.[a-z][a-z0-9_]*", name) or name in seen:
+            wrong.append(f"e: {name} is no address of a check or an analysis, or stands twice")
+        seen.add(name)
+        args = e["parameters"]["properties"]
+        wrong += [f"a: {name}: {p}" for p in address_problems(e)]
+        wrong += [f"d: the example of {name}: {p}" for p in fits(e["parameters"], e.get("example") or {})]
+        if set(args) & (OWN | {"note"}):
+            wrong.append(f"e: {name} has an argument with a name the address uses: {', '.join(sorted(set(args) & (OWN | {'note'})))}")
+        for f in e["covers"]:
+            if f in covered:
+                wrong.append(f"c: {f} is covered by both {covered[f]} and {name}")
             covered[f] = name
             if f not in have:
                 wrong.append(f"c: {name} covers {f}, which the app no longer has")
@@ -244,6 +280,14 @@ def main():
     if not mine or mine.group(1) != raw["catalogue"]:
         wrong.append("f: src/ai/model-ops.js is of another catalogue than python/ifc-model-ops: run python -I tools/model_ops.py")
     taken = {"dataset", "note", "tool", "arguments", "args"}
+    # Approving and signing are the person's: an operation that does either stands in ai/person-only, so that no AI reaches it.
+    persons = re.search(r"const OPERATIONS = \[([^\]]*)\]", source("src/ai/person-only.js"))
+    persons = set(re.findall(r"'([a-z_]+)'", persons.group(1))) if persons else set()
+    for o in raw["operations"]:
+        first = re.split(r"(?<=[.!?:])\s", o.get("description") or (o.get("tool") or {}).get("description") or "")[0]
+        if o["name"] not in persons and re.search(r"[Aa]pprov|\b[Ss]ign(?:s|ed|ing|ature|atures|-off)?\b", o["name"].replace("_", " ") + " " + first):
+            wrong.append(f"f: model.{o['name']} approves or signs: put it in OPERATIONS in src/ai/person-only.js, so that no AI reaches it")
+    wrong += [f"f: {name} in src/ai/person-only.js is no operation of the core" for name in persons - {o["name"] for o in raw["operations"]}]
     for o in raw["operations"]:
         tool = (o.get("tool") or {}).get("name") or o["name"]
         if not re.search(r'"name": "%s"' % re.escape(tool), app):
@@ -251,6 +295,19 @@ def main():
         clash = taken & set((o.get("tool") or {}).get("properties") or {})
         if clash:
             wrong.append(f"f: model.{o['name']} has an argument with a name the address uses: {', '.join(sorted(clash))}")
+    # The core's reads are commands by their own names, with a dataset for the model and the core's own answer.
+    for r in raw.get("reads", []):
+        got = commands.get(r["name"])
+        if not got:
+            wrong.append(f"f: the core reads {r['name']}, and the register has no such command")
+            continue
+        want = {} if r["takes"] == "versions" else {"dataset": {}}
+        want.update(r["tool"]["properties"])
+        plain = lambda props: {k: {x: y for x, y in v.items() if x != "description"} for k, v in props.items() if k != "dataset"}
+        if set(want) != set(got["parameters"]["properties"]) or plain(want) != plain(got["parameters"]["properties"]):
+            wrong.append(f"f: {r['name']} does not take the core's arguments")
+        if got["returns"] != r["returns"]:
+            wrong.append(f"f: the answer of {r['name']} is not the core's")
     both = set(core) & set(register["model_reads"])
     if both:
         wrong.append("f: both an operation and a read tool: " + ", ".join(sorted(both)))

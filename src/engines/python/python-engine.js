@@ -10,6 +10,10 @@
  * Messages: main -> worker {id, type: init|run|eval|packages|fs}; worker -> main {type: 'result', id, ok, value|error} and
  * {type: 'stream', kind, text} for stdout/stderr lines.
  *
+ * The code's own way to the app's commands (python/dataspatium.py dm_run): worker -> main {type: 'command', id, name, args as JSON text},
+ * main -> worker {type: 'command-reply', id, answer as JSON text}. The Python that asked awaits a promise, so the worker goes on hearing
+ * messages meanwhile, without a SharedArrayBuffer. Who may ask, and what is approved, data/code-commands says. A closed engine has no such way.
+ *
  * Python code in this worker reaches the internet only through the worker's fetch, after the user's consent. The worker shim runs
  * with net 'fetch' (platform/worker-shim): a fetch to anything but an asset, a blob or a data URL asks this thread first (the
  * provider's `net`, allowNet below) and sends the very Request it asked about once the answer allows that address's host (F102 a:
@@ -132,6 +136,12 @@
     /** How far long work has come, told by the Python that does it (python/dataspatium.py `_ifc_tell`). */
     self.dataspatiumTell = function (done, total) { post({ type: 'told', done: Number(done), total: Number(total) }); };
 
+    /** The app's answers to come, by the question's number. */
+    var asked = new Map(); var askedSeq = 0;
+    function askCommand(name, args) {
+      return new Promise(function (resolve) { var id = ++askedSeq; asked.set(id, resolve); post({ type: 'command', id: id, name: String(name), args: String(args) }); });
+    }
+
     var handlers = {
       init: function (msg) {
         return loadLoader().then(function () {
@@ -153,7 +163,7 @@
           var python = pyodide.runPython('import sys; sys.version.split(" ")[0]');
           // The last thing before the first code of the script: see `seal`.
           var value = { value: { version: String(pyodide.version), python: String(python) } };
-          if (!msg.closed) return value;
+          if (!msg.closed) { self.dataspatiumCommand = askCommand; return value; }
           // The policy of the closed frame is tried, not believed: the page's lets this address through, the frame's does not. A
           // browser that did not take it runs no script.
           return self.fetch('data:,').then(function () { return true; }, function () { return false; }).then(function (open) {
@@ -206,6 +216,7 @@
       // The worker shim takes the answers about the internet; one that reaches this handler was made in the worker, and an
       // "Unknown message" result for its id would fail an unrelated request.
       if (msg.type === 'net-reply') return;
+      if (msg.type === 'command-reply') { var told = asked.get(msg.id); if (told) { asked.delete(msg.id); told(String(msg.answer)); } return; }
       var fn = handlers[msg.type];
       if (!fn) { post({ type: 'result', id: msg.id, ok: false, error: 'Unknown message ' + msg.type }); return; }
       Promise.resolve().then(function () { return fn(msg); }).then(function (res) {
@@ -261,10 +272,12 @@
           progress: (/** @type {{received: number, total: number}} */ _info) => {},
           told: (/** @type {{done: number, total: number}} */ _info) => {},
           closed: (/** @type {Error} */ _err) => {},
+          // Nobody answers for the app's commands until the bridge says who does.
+          command: async (/** @type {string} */ _name, /** @type {string} */ _args) => (/** @type {any} */ ({ ok: false, error: D.t('code.command.none') })),
         };
       }
 
-      /** Register a handler: stdout, stderr, progress (downloads), told (how far a job has come), closed (the worker died). */
+      /** Register a handler: stdout, stderr, progress (downloads), told (how far a job has come), closed (the worker died), command (the code asks for one of the app's commands: answers it). */
       on(event, fn) { this.handlers[event] = fn; return this; }
 
       /**
@@ -293,8 +306,8 @@
           this.handlers.progress({ received: sum, total });
         };
         // Runtime and startup wheels: from the component cache, or downloaded after consent.
-        const runtime = await catalog.ensureRuntime({ onProgress, ask });
-        const startup = this.closed ? { assets: [] } : await catalog.ensurePackages(catalog.STARTUP, { onProgress, ask });
+        // One question for them all: it names the whole, so a yes that is not remembered holds for every one of the files.
+        const [runtime, startup] = await consent.during(async () => [await catalog.ensureRuntime({ onProgress, ask }), this.closed ? { assets: [] } : await catalog.ensurePackages(catalog.STARTUP, { onProgress, ask })]);
         const initial = runtime.concat(startup.assets);
         const namespace = this.closed ? 'pyodide-closed' : 'pyodide';
         D.workers.provider(namespace, this.closed ? { initial: async () => initial, request: async () => false } : {
@@ -335,6 +348,7 @@
         if (msg.type === 'stream') { this.handlers[msg.kind === 'stderr' ? 'stderr' : 'stdout'](textOf(msg.text)); return; }
         if (msg.type === 'told') { if (Number.isFinite(msg.done) && msg.total > 0) this.handlers.told({ done: msg.done, total: msg.total }); return; }
         if (msg.type === 'died') { this.crash(textOf(msg.error)); return; }
+        if (msg.type === 'command') { void this.answerCommand(msg); return; }
         if (msg.type !== 'result') return;
         const p = this.pending.get(msg.id);
         if (!p) return;
@@ -344,6 +358,14 @@
         const err = /** @type {any} */ (new Error(textOf(msg.error) || 'Python error'));
         err.pythonType = textOf(msg.errorType);
         p.reject(err);
+      }
+
+      /** The code's question for one of the app's commands, answered to the worker that asked. @param {any} msg */
+      async answerCommand(msg) {
+        if (this.closed) return;
+        const worker = this.worker; let answer;
+        try { answer = await this.handlers.command(textOf(msg.name), textOf(msg.args)); } catch (err) { answer = { ok: false, error: String((err && err.message) || err) }; }
+        if (worker && this.worker === worker) worker.postMessage({ type: 'command-reply', id: msg.id, answer: JSON.stringify(answer) });
       }
 
       /**

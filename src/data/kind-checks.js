@@ -88,6 +88,30 @@
     /** The values the plan's `hit` reads for a row. */
     const planObject = (r) => ({ objektid: str(r.objektid), label: [pg.subscript(r.beteckning), plan.shownTemplate(r.formulering || r.namn || r.innehallstyp)].filter(Boolean).join(' ') || str(r.objektid) });
 
+    // ---- German plans in XPlanGML ---------------------------------------------------------------------------------------
+    /** Whether a dataset is a plan in XPlanGML whose file the app has, with Germany's country package chosen (P-2792). @param {any} meta */
+    const inXplan = (meta) => D.has('data/xplan-ops') && D.require('data/country').shows('view:xplan-edit') && D.require('data/xplan-ops').holds(meta);
+    /** The app's own checks of the plan's file (data/xplan-check): what was found by what is wrong, what was tried and what was not. @param {any} meta @param {any[]} rows */
+    async function xplanFile(meta, rows) {
+      const file = await D.require('data/xplan-ops').fileOf(meta.id); const got = await D.ensure(['xplan'], () => D.require('data/xplan-check')).then((/** @type {any} */ c) => c.check(file.text));
+      const ids = new Set(got.findings.map((/** @type {any} */ f) => f.id)); const byId = new Map();
+      for (const r of rows) { let id = str(r.objektid); while (id && !ids.has(id)) id = id.includes(':') ? id.slice(0, id.lastIndexOf(':')) : ''; if (id && !byId.has(id)) byId.set(id, r); }
+      const groups = new Map();
+      for (const f of got.findings) {
+        const said = D.t('xplan.find.' + f.what, { name: f.name || '', value: typeof f.value === 'number' ? metres(f.value) : str(f.value) }); const key = f.level + '|' + said; const g = groups.get(key) || { f, said, at: [] }; groups.set(key, g);
+        const row = byId.get(f.id); if (row) g.at.push(planObject(row)); else if (f.id) g.at.push({ objektid: '', label: `${f.cls} (${f.id})` });
+      }
+      const list = Array.from(groups.values(), (g) => finding(g.f.level === 'wrong' ? 'fail' : 'warn', 'kindcheck.xplan.find', { what: g.said.charAt(0).toUpperCase() + g.said.slice(1), rule: g.f.what }, g.at));
+      if (got.more) list.push(finding('warn', 'xplan.more.rows', { n: got.more }));
+      if (!list.some((f) => f.status === 'fail')) list.push(finding('ok', 'xplan.check.none'));
+      const words = (/** @type {string} */ k, /** @type {string[]} */ names) => ({ what: names.map((x) => D.t(k + x)).join(', ') });
+      list.push(finding('ok', 'xplan.check.tried', words('xplan.tried.', got.tried.filter((/** @type {string} */ k) => k !== 'cover' || got.cover === 'tried'))));
+      if (got.cover !== 'tried') list.push(finding('info', 'xplan.cover.' + got.cover));
+      if (got.unknown.objects || got.unknown.props || got.seen.curved) list.push(finding('info', 'xplan.check.unknown', { objects: got.unknown.objects, props: got.unknown.props, curved: got.seen.curved }));
+      list.push(finding('info', 'xplan.check.untried', words('xplan.untried.', got.untried)));
+      return { id: 'xplan', title: 'kindcheck.plan.xplan', findings: list };
+    }
+
     // ---- detailed plan ------------------------------------------------------------------------------------------------
     /**
      * A detailed plan's structure (BFS 2020:6) as far as the rows show it, for Kontrollera and for the plan editor while it draws
@@ -194,7 +218,8 @@
       const sections = [];
       // The catalogue: as the tab Plan in Analysera checks it; Swedish plans only.
       const land = meta && meta.plan ? str(meta.plan.land) : '';
-      const cat = land && land !== 'SE' ? null : await plan.checkCatalog(rows).catch(() => null);
+      const abroad = !!land && land !== 'SE'; const german = abroad && inXplan(meta); if (german) sections.push(await xplanFile(meta, rows));
+      const cat = abroad ? null : await plan.checkCatalog(rows).catch(() => null);
       if (cat) {
         const by = (state) => cat.items.filter((i) => i.state === state).map((i) => planObject(i.row));
         const mismatch = cat.items.filter((i) => i.state === 'ok' && i.formulationMatches === false).map((i) => planObject(i.row));
@@ -221,11 +246,12 @@
         // Each gap by the use beside it, which opens where the gap is.
         const at = structure.holes ? structure.holes.gaps.map((g) => { const by = g.near || rows.find((r) => r.objekttyp === 'planomrade'); return { objektid: str(by && by.objektid), label: D.t('kindcheck.plan.gap.at', { area: metres(g.area), name: g.near ? planObject(g.near).label : D.t('kindcheck.plan.gap.boundary') }) }; }) : [];
         const holes = structure.holes ? structure.holes.n : 0;
-        if (share >= GAP_SHARE) list.push(finding('fail', 'kindcheck.plan.gaps', { share }, at));
+        // A plan checked in its own file is held against its cover there.
+        if (german) { /* data/xplan-check */ } else if (share >= GAP_SHARE) list.push(finding('fail', 'kindcheck.plan.gaps', { share }, at));
         else if (holes) list.push(finding('fail', 'kindcheck.plan.gaps.small', { n: holes, area: metres(structure.holes.area) }, at));
         else if (structure.uses) list.push(finding('ok', 'kindcheck.plan.nogaps'));
-        if (structure.overlaps.length) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: structure.overlaps.length }, structure.overlaps.flatMap((p) => p.map(planObject))));
-        if (structure.shared.length) list.push(finding('warn', 'kindcheck.plan.overlaps.shared', { n: structure.shared.length }, structure.shared.flatMap((p) => p.map(planObject))));
+        if (structure.overlaps.length && !german) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: structure.overlaps.length }, structure.overlaps.flatMap((p) => p.map(planObject))));
+        if (structure.shared.length && !german) list.push(finding('warn', 'kindcheck.plan.overlaps.shared', { n: structure.shared.length }, structure.shared.flatMap((p) => p.map(planObject))));
       }
       if (structure.uses) {
         const thin = sliversOf(rows, structure.overlaps.concat(structure.shared));
@@ -234,11 +260,11 @@
         if (thin.narrow.length) list.push(finding('warn', 'kindcheck.plan.narrow', { n: thin.narrow.length }, thin.narrow.map((p) => planObject(p.a))));
         if (!thin.pairs.length && !thin.narrow.length) list.push(finding('ok', 'kindcheck.plan.slivers.ok'));
         const out = structure.propsOutside.map(planObject);
-        list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: structure.props }));
+        if (!abroad) list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: structure.props }));
       }
       // Each property provision linked to the uses it applies to (BFS 2020:5 2 kap. 7 §): said, never failed (older plans lack it).
       const usesById = new Map(rows.filter((r) => r.objekttyp === 'anvandning').map((r) => [pg.idKey(r.objektid), r]));
-      if (usesById.size) {
+      if (usesById.size && !abroad) {
         const unlinked = []; const apart = []; let linked = 0;
         for (const r of rows) {
           if (r.objekttyp !== 'egenskap' || !geo.parseGeometry(r.geometri)) continue;
@@ -296,9 +322,10 @@
         if (!w.has(text)) w.set(text, r);
       }
       const twice = Array.from(words.entries()).filter(([, w]) => w.size > 1);
-      if (twice.length) list.push(finding('fail', 'kindcheck.plan.designation', { n: twice.length, names: twice.map(([k]) => pg.subscript(k.split('\u0000')[1])).slice(0, 8).join(', ') }, twice.flatMap(([, w]) => Array.from(w.values()).map(planObject))));
+      if (abroad) { /* a designation in another country's plan is that country's own */ } else if (twice.length) list.push(finding('fail', 'kindcheck.plan.designation', { n: twice.length, names: twice.map(([k]) => pg.subscript(k.split('\u0000')[1])).slice(0, 8).join(', ') }, twice.flatMap(([, w]) => Array.from(w.values()).map(planObject))));
       else list.push(finding('ok', 'kindcheck.plan.designation.ok'));
-      sections.push({ id: 'structure', title: 'kindcheck.plan.structure', findings: list });
+      const built = { id: 'structure', title: 'kindcheck.plan.structure', findings: list }; if (abroad) built.title = 'kindcheck.plan.structure.abroad';
+      sections.push(built);
       if (!land || land === 'SE') for (const s of sections) for (const f of s.findings) f.requirements = f.needs || requirementsOf(f.key, meta && meta.plan ? meta.plan.datumPaborjat : '');
       return sections;
     }
@@ -340,6 +367,7 @@
         if (!(meta && meta.plan && meta.plan.land) || meta.plan.land === 'SE') outside.requirements = ['OP-055'];
         list.push(outside);
       }
+      if (abroad && inXplan(meta)) sections.unshift(await xplanFile(meta, rows));
       sections.push({ id: 'content', title: 'kindcheck.op.content', findings: list });
       const land = meta && meta.plan ? str(meta.plan.land) : '';
       if (meta && meta.id && (!land || land === 'SE')) {
@@ -397,10 +425,10 @@
       const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
       return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
     }
-    /** Whether a ring crosses itself (rings over 2000 vertices are not checked). */
+    /** Whether a ring crosses itself; a long one by a sweep (data/op-check). */
     function selfCrossing(ring) {
       const n = ring.length - 1;
-      if (n > 2000) return false;
+      if (n > 2000) return opCheck.crossing({ points: ring.slice(0, n), ring: true });
       for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; if (crosses(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true; }
       return false;
     }
@@ -476,8 +504,9 @@
       if (isolated.length) list.push(finding('info', 'kindcheck.graph.isolated', { n: isolated.length }, isolated));
       if (twice.length) list.push(finding('fail', 'kindcheck.graph.ids', { n: twice.length }, twice));
       if (edgeTwice.length) list.push(finding('fail', 'kindcheck.graph.edgeids', { n: edgeTwice.length, names: edgeTwice.slice(0, 8).map((e) => e.label).join(', ') }));
-      const alike = await D.require('data/graph-ops').duplicates(id).catch(() => []);
-      if (alike.length) list.push(finding('info', 'kindcheck.graph.alike', { n: alike.length, names: alike.slice(0, 6).map((g) => `${g.name} (${g.ids.length})`).join(', ') }, alike.flatMap((g) => g.ids.map((x) => ids.get(x)).filter(Boolean).map(node))));
+      const alike = await D.require('data/graph-ops').duplicates(id).catch((err) => { D.log('kind-checks', err); return null; });
+      if (!alike) list.push(finding('info', 'kindcheck.graph.alike.untried'));
+      else if (alike.length) list.push(finding('info', 'kindcheck.graph.alike', { n: alike.length, names: alike.slice(0, 6).map((g) => `${g.name} (${g.ids.length})`).join(', ') }, alike.flatMap((g) => g.ids.map((x) => ids.get(x)).filter(Boolean).map(node))));
       return [{ id: 'graph', title: 'kindcheck.graph.title', findings: list }];
     }
 
@@ -525,6 +554,6 @@
       if (checker === 'images') return images(rows);
       return [];
     }
-    return { NATSPEC_TRIED, NATSPEC_PARTLY, run, geometryProblem, selfCrossing, detailedPlan, planStructure, comprehensivePlan, layers, graph, documents, images, SAMPLES, GAP_SHARE, metres };
+    return { NATSPEC_TRIED, NATSPEC_PARTLY, inXplan, run, geometryProblem, selfCrossing, detailedPlan, planStructure, comprehensivePlan, layers, graph, documents, images, SAMPLES, GAP_SHARE, metres };
   });
 })();

@@ -76,7 +76,7 @@
           return;
         }
         if (!usable(ds)) { replace(fieldsEl, h('dm-empty-state', { icon: 'layers', heading: t('plan.tool.empty'), text: t('plan.tool.empty.hint') })); return; }
-        replace(fieldsEl, h('p', { class: 'dm-help', text: t('plan.tool.about.' + s.tool + (slagOf(ds) === 'oversiktsplan' && (s.tool === 'provisions' || s.tool === 'areas') ? '.op' : '')) }));
+        replace(fieldsEl, h('p', { class: 'dm-help', text: t('plan.tool.about.' + s.tool + (s.tool === 'summary' && !inCatalog(ds) ? '.abroad' : slagOf(ds) === 'oversiktsplan' && (s.tool === 'provisions' || s.tool === 'areas') ? '.op' : '')) }));
       }
 
       async function renderResult() {
@@ -120,7 +120,7 @@
           const list = [
             [t('plan.field.slag'), D.require('data/kinds').planName(ds)], [t('common.name'), info.namn || ds.name], info.beteckning && [t('plan.field.beteckning'), info.beteckning],
             (info.kommun || info.kommunkod) && [t('plan.field.kommun'), [info.kommun, info.kommunkod].filter(Boolean).join(' ')], info.typ && [t('plan.field.typ'), info.typ], info.status && [t('plan.field.status'), info.status],
-            info.datumPaborjat && [t('plan.field.paborjat'), info.datumPaborjat], info.datumAntagande && [t('plan.field.antagande'), info.datumAntagande], info.datumLagakraft && [t('plan.field.lagakraft'), info.datumLagakraft],
+            info.datumPaborjat && [t('plan.field.paborjat'), info.datumPaborjat], info.datumAntagande && [t('plan.field.antagande'), info.datumAntagande], info.datumLagakraft && [t(inCatalog(ds) ? 'plan.field.lagakraft' : 'plan.field.force'), info.datumLagakraft],
             info.genomforandetid && [t('plan.field.genomforandetid'), info.genomforandetid], info.anvandbarhet && [t('plan.field.anvandbarhet'), info.anvandbarhet], info.syfte && [t('plan.field.syfte'), info.syfte],
             [t('plan.field.objects'), i18n.formatNumber(rows.length)],
           ].filter(Boolean);
@@ -208,7 +208,7 @@
         const ds = selected();
         const explain = (text) => h('p', { class: 'dm-help dm-small', text });
         return [
-          { id: 'tool', title: t('plan.tool.' + s.tool), tip: t('plan.catalog.source'), content: explain(t('plan.tool.about.' + s.tool)) },
+          { id: 'tool', title: t('plan.tool.' + s.tool), tip: inCatalog(ds) ? t('plan.catalog.source') : '', content: explain(t('plan.tool.about.' + s.tool + (s.tool === 'summary' && !inCatalog(ds) ? '.abroad' : ''))) },
           { id: 'dataset', title: t('text.dataset'), content: usable(ds) ? explain(t('plan.dataset.about', { name: ds.name, n: i18n.formatNumber(ds.rowCount || 0), slag: D.require('data/kinds').planName(ds) })) : h('p', { class: 'dm-help dm-small', 'data-pane-hint': '', text: t('shell.select.dataset') }) },
         ];
       }

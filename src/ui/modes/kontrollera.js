@@ -432,7 +432,7 @@
         if (!slots) return;
         const busy = running.has(ds.id);
         const runBtn = ui.button({ label: t('kontrollera.run'), icon: 'play', variant: 'primary', title: t('kontrollera.run.kind.hint'), loading: busy, 'data-kontrollera-run': '', onClick: () => runKind(ds, profile) });
-        const parts = [head(ds, runBtn), h('p', { class: 'dm-help', text: t('kindcheck.help.' + (ds.plan && ds.plan.slag === 'oversiktsplan' ? (ds.plan.land && ds.plan.land !== 'SE' ? 'plan.abroad' : 'oversiktsplan') : profile.checker)) })];
+        const parts = [head(ds, runBtn), h('p', { class: 'dm-help', text: t('kindcheck.help.' + (ds.kind === 'plan' && ds.plan && ds.plan.land && ds.plan.land !== 'SE' ? (D.require('data/kind-checks').inXplan(ds) ? 'plan.xplan' : 'plan.abroad') : ds.plan && ds.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : profile.checker)) })];
         if (busy) parts.push(h('dm-progress', { indeterminate: true, label: t('kontrollera.running') }));
         else if (error) parts.push(h('p', { class: 'dm-error dm-small', text: error }));
         else if (kindResult) parts.push(h('div', { class: 'dm-stack', 'data-kontrollera-kind': profile.checker }, kindTree(ds)));
@@ -973,6 +973,6 @@
 
       return { id: 'kontrollera', activate, deactivate, get photo() { return photo; } };
     }
-    return { createMode, checkTable, AUTO_ROWS };
+    return { createMode, checkTable, AUTO_ROWS, FACINGS, CLASS_CHECKS, NATIVE_CHECKS, BASICS_CHECKS };
   });
 })();
