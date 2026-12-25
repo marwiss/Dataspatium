@@ -43,6 +43,17 @@
     const isOf = (x, said) => said === x.value || said.startsWith(nameOf(x) + ' (');
 
     /**
+     * The document a requirement comes from, as the core's `standard` takes it (IfcDocumentInformation): the register's or an own one's name, edition,
+     * address and status, and of another the words the requirement has. A replaced standard gives no address: the register's leads to what replaced it.
+     * @param {any} said a requirement's standard @param {ReturnType<typeof own>} [mine] @returns {{identification: string, name: string, edition?: string, location?: string, status?: string}|null}
+     */
+    function documentOf(said, mine = []) {
+      const text = str(said); if (!text) return null; const x = LIST.find((y) => nameOf(y) === text); const o = x ? null : mine.find((y) => isOf(y, text)); const name = x ? x.name : o ? o.name : text;
+      const edition = str(x ? x.edition : o ? o.edition : ''); const now = !!x && x.state !== 'replaced';
+      return Object.assign({ identification: name, name }, edition ? { edition } : {}, now ? { location: x.url, status: x.state === 'draft' ? 'DRAFT' : 'FINAL' } : {});
+    }
+
+    /**
      * The tables marked as a person's own standards. @param {any[]} list the workspace's datasets
      * @returns {Array<{id: string, value: string, name: string, edition: string, element: string, designation: string, text: string}>}
      */
@@ -80,6 +91,6 @@
       }
       return [...out].map(([designation, texts]) => ({ designation, text: [...texts].join('\n') }));
     }
-    return { READ, LIST, nameOf, ownName, isOf, own, guess, mark, designations };
+    return { READ, LIST, nameOf, ownName, isOf, documentOf, own, guess, mark, designations };
   });
 })();
