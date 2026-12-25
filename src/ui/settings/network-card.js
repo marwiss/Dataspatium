@@ -98,7 +98,8 @@
         h('div', { class: 'dm-stack-sm' }, photon, h('p', { class: 'dm-help dm-small', text: t('mapstart.photon.help') })),
         h('div', { class: 'dm-stack-sm' }, relay, h('p', { class: 'dm-help dm-small', text: t('bridge.relay.help') })),
         h('div', { class: 'dm-stack-sm' }, remoteSw, remoteState,
-          h('div', null, ui.button({ label: t('chat.title'), title: t('chat.tip'), icon: 'terminal', size: 'sm', 'data-chat-open': '', onClick: () => D.ensure(['chat'], () => D.require('ui/settings/chat').open(ctx)).catch((err) => shell.partFailed(err)) })),
+          h('div', { class: 'dm-row' }, ui.button({ label: t('chat.title'), title: t('chat.tip'), icon: 'terminal', size: 'sm', 'data-chat-open': '', onClick: () => D.ensure(['chat'], () => D.require('ui/settings/chat').open(ctx)).catch((err) => shell.partFailed(err)) }),
+            ui.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, size: 'sm', variant: 'ghost', 'data-chat-help': '', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef('ai-chatt')); }).catch((err) => shell.partFailed(err)) })),
           h('p', { class: 'dm-help dm-small', text: t('remote.help') })),
         h('div', { class: 'dm-row' }, h('h4', { class: 'dm-grow', text: t('consent.log.title') }), ui.button({ title: t('tip.netlog'), label: t('consent.log.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', onClick: fillLog })),
         logEl);

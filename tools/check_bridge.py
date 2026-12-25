@@ -28,6 +28,8 @@ Usage:
     python tools/check_bridge.py folder-ps  # the same against the PowerShell bridge (-Folder), on Windows
     python tools/check_bridge.py chat       # only the AI chat (--chat): the one-time link and MCP over HTTP
     python tools/check_bridge.py chat-ps    # the same against the PowerShell bridge (-Chat), on Windows
+    python tools/check_bridge.py start      # the start file of this system and the extension for Claude Desktop open the person's own browser
+                                            # (it does open one: made for GitHub's machines)
     python tools/check_bridge.py convert-ps # the converter against the PowerShell bridge (-DwgConverter), on Windows
 """
 import argparse
@@ -36,12 +38,15 @@ import base64
 import datetime
 import decimal
 import http.client
+import http.server
 import importlib.util
 import io
 import json
 import os
 import pathlib
+import queue
 import re
+import shutil
 import socket
 import ssl
 import struct
@@ -1470,7 +1475,77 @@ def check_chat(kind):
     return 0
 
 
+def check_start():
+    """The start file of this system, as a person starts it, and the extension: the computer's own browser gets the link with its code,
+    to an app on the web and to one in a folder. The page is a stand-in that says what stands after # in its address."""
+    hits = queue.Queue()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/hit?"):
+                hits.put(urllib.parse.unquote(self.path[5:]))
+            data = page.encode() if self.path == "/app/" else b""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    here = "http://127.0.0.1:%d" % server.server_address[1]
+    page = "<!DOCTYPE html><title>x</title><script>new Image().src = '%s/hit?' + encodeURIComponent(location.hash);</script>" % here
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = pathlib.Path(tempfile.mkdtemp())
+    local = folder / "in dex.html"
+    local.write_text(page, encoding="utf-8")
+    failed = 0
+    for what, app in (("web", here + "/app/"), ("folder", local.as_uri())):
+        if os.name == "nt":
+            ways = [("start-bridge.cmd", ["cmd", "/c", str(ROOT / "tools/start-bridge.cmd"), "-App", app], {})]
+        else:
+            ways = [(n, [str(ROOT / "tools" / n), "--app", app], {}) for n in ("start-bridge.sh", "start-bridge.command")]
+        ways.append(("extension", ["node", str(ROOT / "extension/server.js")], {"DATASPATIUM_APP": app}))
+        for name, cmd, env in ways:
+            proc = subprocess.Popen(cmd, env=dict(os.environ, **env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            lines = []
+            threading.Thread(target=lambda out=proc.stdout, to=lines: [to.append(x.decode("utf-8", "replace").rstrip()) for x in out], daemon=True).start()
+            if name == "extension":
+                proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "open_app", "arguments": {}}}) + "\n").encode())
+                proc.stdin.flush()
+            t0 = time.time()
+            token = ""
+            try:
+                got = hits.get(timeout=90)
+                m = re.match(r"^#/hantera/bryggan\?port=(\d+)&kod=([\w-]{24,})$", got)
+                assert m, "the browser got " + repr(got)
+                body = json.dumps({"code": m[2]}).encode()
+                origin = "null" if what == "folder" else here
+                req = urllib.request.Request("http://127.0.0.1:%s/pair" % m[1], data=body, headers={"Origin": origin, "Content-Type": "application/json"})
+                token = json.loads(urllib.request.urlopen(req, timeout=10).read())["token"]
+                port = m[1]
+                print("  ok   %s, %s: the browser came with the code after %.0f s" % (name, what, time.time() - t0))
+            except Exception as err:  # noqa: BLE001 - told, and the next one tried
+                failed += 1
+                print("  FAIL %s, %s: %s %s" % (name, what, type(err).__name__, err))
+                print("       " + " / ".join(re.sub(r"kod=.*|Token: .*", "...", x) for x in lines)[:900])
+            if token and name != "extension":
+                urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%s/stop" % port, data=b"{}", headers={"Authorization": "Bearer " + token}), timeout=10)
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=15)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+    shutil.rmtree(folder, ignore_errors=True)
+    print("check_bridge start: %s" % ("%d failed" % failed if failed else "ok"))
+    return 1 if failed else 0
+
+
 def main():
+    if KIND == "start":
+        return check_start()
     if KIND in ("chat", "chat-ps"):
         return check_chat("ps" if KIND == "chat-ps" else "py")
     if KIND == "drivers":
