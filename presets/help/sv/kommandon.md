@@ -1041,6 +1041,14 @@ Exempel:
 python tools/dataspatium.py run query_plan --args '{"dataset": "Detaljplanen", "tool": "list_provisions", "arguments": {"kind": "anvandning"}}'
 ```
 
+```python
+await dm_run("query_plan", dataset="Detaljplanen", tool="list_provisions", arguments={"kind": "anvandning"})
+```
+
+```r
+dm_run("query_plan", dataset = "Detaljplanen", tool = "list_provisions", arguments = list(kind = "anvandning"))
+```
+
 ### check_plan_changes
 
 Prövar steg i en plan utan att ändra den.
@@ -1058,6 +1066,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_plan_changes --args '{"dataset": "Detaljplanen", "steps": [{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}]}'
+```
+
+```python
+await dm_run("check_plan_changes", dataset="Detaljplanen", steps=[{"tool": "edit_provision", "objektid": "4b1c", "upper": 12}])
+```
+
+```r
+dm_run("check_plan_changes", dataset = "Detaljplanen", steps = list(list(tool = "edit_provision", objektid = "4b1c", upper = 12)))
 ```
 
 ### change_plan
@@ -1080,6 +1096,14 @@ Exempel:
 python tools/dataspatium.py run change_plan --args '{"dataset": "Översiktsplanen", "steps": [{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], "note": "Nytt namn efter samrådet"}'
 ```
 
+```python
+await dm_run("change_plan", dataset="Översiktsplanen", steps=[{"tool": "edit_area", "objektid": "a12", "name": "Norra ängen"}], note="Nytt namn efter samrådet")
+```
+
+```r
+dm_run("change_plan", dataset = "Översiktsplanen", steps = list(list(tool = "edit_area", objektid = "a12", name = "Norra ängen")), note = "Nytt namn efter samrådet")
+```
+
 ### query_layer
 
 Läser ett kartlager med ett av läsverktygen.
@@ -1096,6 +1120,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run query_layer --args '{"dataset": "Vägar", "tool": "list_features", "arguments": {"contains": "Storgatan", "limit": 20}}'
+```
+
+```python
+await dm_run("query_layer", dataset="Vägar", tool="list_features", arguments={"contains": "Storgatan", "limit": 20})
+```
+
+```r
+dm_run("query_layer", dataset = "Vägar", tool = "list_features", arguments = list(contains = "Storgatan", limit = 20))
 ```
 
 ### check_layer_changes
@@ -1115,6 +1147,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_layer_changes --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}]}'
+```
+
+```python
+await dm_run("check_layer_changes", dataset="Vägar", steps=[{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}])
+```
+
+```r
+dm_run("check_layer_changes", dataset = "Vägar", steps = list(list(tool = "set_values", id = "3", values = list(list(field = "namn", value = "Storgatan")))))
 ```
 
 ### change_layer
@@ -1137,6 +1177,14 @@ Exempel:
 python tools/dataspatium.py run change_layer --args '{"dataset": "Vägar", "steps": [{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], "note": "Namnet rättat"}'
 ```
 
+```python
+await dm_run("change_layer", dataset="Vägar", steps=[{"tool": "set_values", "id": "3", "values": [{"field": "namn", "value": "Storgatan"}]}], note="Namnet rättat")
+```
+
+```r
+dm_run("change_layer", dataset = "Vägar", steps = list(list(tool = "set_values", id = "3", values = list(list(field = "namn", value = "Storgatan")))), note = "Namnet rättat")
+```
+
 ### check_drawing_changes
 
 Prövar steg i en DXF-ritning utan att ändra den.
@@ -1154,6 +1202,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run check_drawing_changes --args '{"dataset": "Plan 1", "steps": [{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}]}'
+```
+
+```python
+await dm_run("check_drawing_changes", dataset="Plan 1", steps=[{"tool": "move_objects", "ids": [4, 5], "dx": 100, "dy": 0}])
+```
+
+```r
+dm_run("check_drawing_changes", dataset = "Plan 1", steps = list(list(tool = "move_objects", ids = c(4, 5), dx = 100, dy = 0)))
 ```
 
 ### change_drawing
@@ -1174,6 +1230,14 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run change_drawing --args '{"dataset": "Plan 1", "steps": [{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], "note": "Rummens namn"}'
+```
+
+```python
+await dm_run("change_drawing", dataset="Plan 1", steps=[{"tool": "add_text", "at": [1000, 2000], "text": "Kök", "height": 200, "layer": "Text"}], note="Rummens namn")
+```
+
+```r
+dm_run("change_drawing", dataset = "Plan 1", steps = list(list(tool = "add_text", at = c(1000, 2000), text = "Kök", height = 200, layer = "Text")), note = "Rummens namn")
 ```
 
 ## Diagram, kartor och dashboards
@@ -1291,6 +1355,36 @@ await dm_run("render_chart", chart="Per kommun", format="png")
 
 ```r
 dm_run("render_chart", chart = "Per kommun", format = "png")
+```
+
+### create_dashboard
+
+Skapar och sparar en dashboard av sparade diagram.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): dashboardens namn.
+- `charts` (lista): diagrammen med id eller exakt namn, i ordning.
+- `columns` (heltal, får utelämnas): hur många diagram bredvid varandra, 1 till 3; null är 2.
+- `filters` (lista, får utelämnas): kolumner att filtrera alla diagrammen på, eller null.
+- `description` (text, får utelämnas): vad den visar, eller null.
+
+Svar: `id`, `name`, `charts`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_dashboard --args '{"name": "Månaden", "charts": ["Per kommun"], "columns": 2}'
+```
+
+```python
+await dm_run("create_dashboard", name="Månaden", charts=["Per kommun"], columns=2)
+```
+
+```r
+dm_run("create_dashboard", name = "Månaden", charts = list("Per kommun"), columns = 2)
 ```
 
 ### render_dashboard
@@ -1459,6 +1553,35 @@ dm_run("export_package", datasets = list("Huset"), name = "Bygglov", message = N
 ```
 
 ## Flöden
+
+### create_flow
+
+Skapar och sparar ett flöde av kommandon.
+
+Ändrar.
+
+Argument:
+
+- `name` (text): flödets namn.
+- `steps` (text): stegen som en JSON-lista.
+- `description` (text, får utelämnas): vad flödet gör, eller null.
+- `continue_on_error` (ja eller nej, får utelämnas): fortsätt efter ett steg som misslyckas; null är nej. Ett steg som personen säger nej till avslutar alltid flödet.
+
+Svar: `id`, `name`, `steps`, `asks`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_flow --args '{"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}'
+```
+
+```python
+await dm_run("create_flow", name="Månadsexport", steps=[{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}])
+```
+
+```r
+dm_run("create_flow", name = "Månadsexport", steps = list(list(type = "command", params = list(command = "export_dataset", args = list(dataset = "Befolkning", format = "csv")))))
+```
 
 ### run_flow
 

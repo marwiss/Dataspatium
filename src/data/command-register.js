@@ -501,6 +501,18 @@
       "covers": ["flow:chart"]
     },
     {
+      "name": "create_dashboard",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar en dashboard av sparade diagram.", "en": "Makes and saves a dashboard of saved charts."},
+      "description": "Makes and saves a dashboard of saved charts (create_chart, list_items charts) in the order given; filters are columns that every chart's dataset has. The name must be free. Answers the dashboard's id; render_dashboard writes it as a file.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the dashboard's name"}, "charts": {"type": "array", "items": {"type": "string"}, "description": "the charts by id or exact name, in order"}, "columns": {"type": ["integer", "null"], "minimum": 1, "maximum": 3, "description": "how many charts beside each other, 1 to 3; null is 2"}, "filters": {"type": ["array", "null"], "items": {"type": "string"}, "description": "columns to filter all the charts by, or null"}, "description": {"type": ["string", "null"], "description": "what it shows, or null"}}, "required": ["name", "charts", "columns", "filters", "description"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "charts": {"type": "integer"}}, "required": ["id", "name", "charts"], "additionalProperties": false},
+      "example": {"name": "Månaden", "charts": ["Per kommun"], "columns": 2}
+    },
+    {
       "name": "render_dashboard",
       "group": "charts",
       "tier": "documents",
@@ -566,13 +578,26 @@
       "example": {}
     },
     {
+      "name": "create_flow",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Skapar och sparar ett flöde av kommandon.", "en": "Makes and saves a flow of commands."},
+      "description": "Makes and saves a flow: steps (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text, as run_plan takes them. The person sees every step before the flow is saved, and each step that changes something, sends or runs code asks again when it runs. The name must be free, and the flow never starts by itself. Answers the flow's id and the places of the steps that ask; run_flow runs it.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the flow's name"}, "steps": {"type": "string", "description": "the steps as a JSON array"}, "description": {"type": ["string", "null"], "description": "what the flow does, or null"}, "continue_on_error": {"type": ["boolean", "null"], "description": "go on after a step that fails; null is no. A step the person says no to always ends the flow"}}, "required": ["name", "steps", "description", "continue_on_error"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "steps": {"type": "integer"}, "asks": {"type": "array", "items": {"type": "string"}, "description": "the places of the steps that ask when they run, as 2 or 2.1"}}, "required": ["id", "name", "steps", "asks"], "additionalProperties": false},
+      "example": {"name": "Månadsexport", "steps": [{"type": "command", "params": {"command": "export_dataset", "args": {"dataset": "Befolkning", "format": "csv"}}}]}
+    },
+    {
       "name": "run_flow",
       "group": "flows",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
-      "description": "Runs a saved flow from start to end; answers how each step went and the files it made.",
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made. Each step that changes something, sends or runs code asks the person when it runs.",
       "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
       "example": {"flow": "Månadsrapport"}
