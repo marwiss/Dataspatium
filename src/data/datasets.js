@@ -1404,6 +1404,15 @@
       return importBytes(bytes, meta, { write: true, log: { action: 'copy', details: { from: id, name: record.name } }, finish });
     }
 
+    /**
+     * Do something with a dataset and let go of it again when it was not open before: each open one has an engine and a worker of its own,
+     * and the browser has no memory for some hundreds of them (P-1619). One with something left to save stays open.
+     * @template T @param {string} id @param {() => Promise<T>} fn @returns {Promise<T>}
+     */
+    async function borrow(id, fn) {
+      const was = openHandles.has(id) || opening.has(id);
+      try { return await fn(); } finally { if (!was && !holds(id)) close(id); }
+    }
     function close(id) { const h = openHandles.get(id); if (h) { h.engine.dataset = id; h.engine.terminate(); openHandles.delete(id); unsaved.delete(id); clashes.delete(id); guard(); } }
 
     // ---- storage places (F169 c): a dataset that lives in a folder on the computer -------------------------------------------
@@ -1532,7 +1541,7 @@
       openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
-      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, borrow, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

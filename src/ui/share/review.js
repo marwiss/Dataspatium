@@ -12,6 +12,8 @@
   D.define('ui/share/review', ['ui/base', 'data/share-scan', 'data/review-memory', 'data/file-marks', 'data/word-files', 'docgen/word-clean', 'data/server-privacy'], (base, shareScan, memory, fileMarks, wordFiles, wordClean, privacy) => {
     const { h, t, i18n } = base;
     const SEP = '\u0000';
+    /** So many datasets at a time may be left open. */
+    const MANY = 8;
     /** The app's own name as a BCF file's author (data/bcf-xml): it names nobody, so it needs no question. */
     const TOOL_AUTHOR = 'Dataspatium';
     /** Whether a sender's name names somebody. @param {any} name */
@@ -34,7 +36,9 @@
       const unread = [];
       for (const id of ids) {
         try {
-          const found = await shareScan.inspect(id, o);
+          const look = () => shareScan.inspect(id, o);
+          // A few are kept open, for they are read again when they leave; many are let go of one by one.
+          const found = await (ids.length > MANY ? D.require('data/datasets').borrow(id, look) : look());
           if (found.columns.length || found.parts.length) map.set(id, found);
         } catch (err) { D.log('review', 'scan failed', id, err); unread.push(id); }
       }
