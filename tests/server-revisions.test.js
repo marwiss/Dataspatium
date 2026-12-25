@@ -623,12 +623,12 @@
 
   test('server revisions: a document that ended up wrong goes to the project\'s trash under If-Match, is listed there and comes back (P-2741)', async (assert) => {
     const k = await ready(); const was = w.manager; seed('t1', { title: 'Fel <b>plan</b>' }); w.containers.get('t1').etag = 7;
-    const row = Object.assign(rowOf(k, 't1', 'Fel plan'), { data: { container: true, connectorId: k.connector.id, actions: ['update'], parts: ext.parts, state: 'wip', datasetId: '' } });
+    const row = Object.assign(rowOf(k, 't1', 'Fel plan'), { data: { container: true, connectorId: k.connector.id, actions: ['update', 'trash'], parts: ext.parts, state: 'wip', datasetId: '' } });
     const project = { id: k.projectRow, label: 'Revisionsprojektet', data: { connectorId: k.connector.id, project: true, parts: ext.parts } };
     const has = (/** @type {any} */ node, /** @type {string} */ id) => k.writer.menu(node).find((/** @type {any} */ i) => i.id === id);
     const other = (/** @type {any} */ over) => Object.assign({}, row, { data: Object.assign({}, row.data, over) });
     assert.ok(has(row, 'server-trash') && has(project, 'server-trash-list'));
-    assert.deepEqual([other({ state: 'published' }), other({ actions: ['unlock'] }), other({ parts: ['list'] })].map((x) => !!has(x, 'server-trash')), [false, false, false], 'not for what is published, for one who may not write, or on a server without a trash');
+    assert.deepEqual([other({ actions: ['update', 'upload', 'lock'] }), other({ actions: null }), other({ parts: ['list'] })].map((x) => !!has(x, 'server-trash')), [false, false, false], 'only where the server names the action: not for a writer who is no manager, for what stays, or on a server without a trash');
     assert.ok(!has(Object.assign({}, project, { data: Object.assign({}, project.data, { parts: ['list'] }) }), 'server-trash-list'));
     const refused = () => { const el = /** @type {any} */ (document.querySelector('dialog[open] [data-server-trash-refused]')); return el && !el.hidden ? el.textContent : ''; };
     try {

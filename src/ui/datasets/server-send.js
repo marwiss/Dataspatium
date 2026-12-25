@@ -444,8 +444,8 @@
         // The decision on the latest revision (L4): read by anyone in the project, recorded by its manager when the revision is shared
         // or published.
         if (info.container && Array.isArray(info.parts) && info.parts.includes('decision') && (info.state === 'shared' || info.state === 'published')) items.push({ id: 'server-decision', label: t('cde.decision'), icon: 'square-check', tip: t('permitreview.server.who'), onSelect: () => decision(node) });
-        // The server tells a writer's rights, not who is the project's manager: the dialog says that it takes one, and so does the server.
-        if (info.container && actions && actions.includes('update') && Array.isArray(info.parts) && info.parts.includes('trash') && info.state !== 'published') items.push({ id: 'server-trash', label: t('cde.trash.put'), icon: 'trash-2', onSelect: () => trash('put', node) });
+        // The server names `trash` for a manager alone, and only while the document may go there; no server with the part leaves the action out.
+        if (info.container && actions && actions.includes('trash') && Array.isArray(info.parts) && info.parts.includes('trash')) items.push({ id: 'server-trash', label: t('cde.trash.put'), icon: 'trash-2', onSelect: () => trash('put', node) });
         return items;
       }
 
