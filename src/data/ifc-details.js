@@ -498,24 +498,33 @@
         var triangles = (items[0].a[3] || []).map(function (t) { return t.map(num); }).filter(function (t) { return t.every(function (i) { return i <= n; }); }).map(function (t) { return t.map(function (i) { return i - 1; }); }); if (!triangles.length || !top.every(function (p, i) { return p[2] > under[i][2]; })) return null;
         return { points: top, triangles: triangles, thickness: tidy(top[0][2] - under[0][2]), under: under[0], plumb: top.every(function (p, i) { return Math.hypot(p[0] - under[i][0], p[1] - under[i][1]) < 1e-4; }) };
       }
-      /** Where each segment of an alignment's drawn curve begins: the plan's (IfcCompositeCurve) and the profile's (IfcGradientCurve, x the distance, y the height); null where the file has no such curve. */
+      /** Where each segment of an alignment's drawn curve begins: the plan's (IfcCompositeCurve) the profile's (IfcGradientCurve, x the distance, y the height) and the cant's (IfcSegmentedReferenceCurve, x the distance, y how far the middle of the track is lifted, `lean` radians its up leans to the left); null where the file has no such curve. */
       function drawn() {
         var out = [];
+        // A length told as a parameter is the parent curve's own: an angle on a circle, a share of the vector on a line. A spiral's is written both
+        // ways by the programs, so its length is not known (null).
+        var lengthOf = function (v, curve) {
+          if (!v || v.t !== 'IFCPARAMETERVALUE') return len(v) || 0; var u = num(v); if (!u) return 0; var c = ent(ref(curve));
+          if (c && c.n === 'IFCCIRCLE') return u * A * (len(c.a[1]) || 0); if (c && c.n === 'IFCLINE') { var way = ent(ref(c.a[1])); return u * ((way && len(way.a[1])) || L); } return null;
+        };
         var segmentsOf = function (list) {
           var got = refs(list).map(function (id) {
             var s = ent(id); var p = s && s.n === 'IFCCURVESEGMENT' ? ent(ref(s.a[1])) : null; var o = p ? vec(ref(p.a[0])) : null; if (!o) return null;
             var d = p.n === 'IFCAXIS2PLACEMENT2D' ? vec(ref(p.a[1])) || [1, 0, 0] : p.n === 'IFCAXIS2PLACEMENT3D' ? vec(ref(p.a[2])) || [1, 0, 0] : null; if (!d) return null;
-            return { x: o[0] * L, y: o[1] * L, direction: Math.atan2(d[1], d[0]), length: len(s.a[3]) || 0 };
+            var up = p.n === 'IFCAXIS2PLACEMENT3D' ? vec(ref(p.a[1])) || [0, 0, 1] : null;
+            return { x: o[0] * L, y: o[1] * L, direction: Math.atan2(d[1], d[0]), length: lengthOf(s.a[3], s.a[4]), lean: up ? Math.atan2(up[1], up[2]) : 0 };
           });
           return got.length && got.every(Boolean) ? got : null;
         };
         for (var k = 0; k < f.count; k++) {
           if (f.typeNames[f.types[k]] !== 'IFCALIGNMENT') continue;
-          var one = { id: f.ids[k], plan: null, profile: null }; var shape = ent(ref(S.argsOf(f, k)[6]));
-          refs(shape ? shape.a[2] : null).forEach(function (r) {
+          var one = { id: f.ids[k], plan: null, profile: null, cant: null }; var shape = ent(ref(S.argsOf(f, k)[6]));
+          // Many programs hang the cant's curve, and some the others, on the layout (IfcAlignmentCant ...) and not on the line itself.
+          var held = refs(shape ? shape.a[2] : null); related(f.ids[k], 'IFCRELNESTS', 4, 5).map(ent).forEach(function (x) { if (x && /^IFCALIGNMENT(HORIZONTAL|VERTICAL|CANT)$/.test(x.n)) { var own = ent(ref(x.a[6])); held = held.concat(refs(own ? own.a[2] : null)); } });
+          held.forEach(function (r) {
             refs((ent(r) || { a: [] }).a[3]).forEach(function (item) {
               var c = ent(item);
-              if (c && c.n === 'IFCSEGMENTEDREFERENCECURVE') c = ent(ref(c.a[2]));
+              if (c && c.n === 'IFCSEGMENTEDREFERENCECURVE') { one.cant = one.cant || segmentsOf(c.a[0]); c = ent(ref(c.a[2])); }
               if (c && c.n === 'IFCGRADIENTCURVE') { one.profile = one.profile || segmentsOf(c.a[0]); c = ent(ref(c.a[2])); }
               if (c && c.n === 'IFCCOMPOSITECURVE') one.plan = one.plan || segmentsOf(c.a[0]);
             });
