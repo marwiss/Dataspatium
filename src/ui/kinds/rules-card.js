@@ -33,6 +33,12 @@
     const ORDER = ['fail', 'warn', 'unknown', 'ok', 'measured'];
     const nameOf = library.titleOf;
 
+    /** A rule's measure in words. @param {any} rule @param {number|null} v @param {any} [also] */
+    const valueOf = (rule, v, also) => (rule.form === 'range' && v !== null && also && also[0] !== null
+      ? t('rulelib.value.range', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: i18n.formatNumber(also[0], { maximumFractionDigits: 2 }) }) : rule.also && v !== null && also && also.every((x) => x !== null)
+      ? t('rulelib.value.size', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: also.map((x) => i18n.formatNumber(x, { maximumFractionDigits: 2 })).join(' × ') })
+      : v === null ? t('rulelib.value.none') : rule.unit === 'ratio' && !(v > 0) ? t('rulelib.value.level') : rule.unit === 'ratio' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : rule.unit === 'm2' ? t('rulelib.value.area', { v: i18n.formatNumber(v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
+
     /** @param {any} ctx @param {any} ds the model dataset */
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
@@ -189,10 +195,6 @@
           h('p', { class: 'dm-help dm-xs', text: t(edition() === 'bbr' ? 'fireclass.help.bbr' : 'fireclass.help') }),
           st.buildings.map(buildingPart));
       }
-      const value = (rule, v, also) => (rule.form === 'range' && v !== null && also && also[0] !== null
-        ? t('rulelib.value.range', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: i18n.formatNumber(also[0], { maximumFractionDigits: 2 }) }) : rule.also && v !== null && also && also.every((x) => x !== null)
-        ? t('rulelib.value.size', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: also.map((x) => i18n.formatNumber(x, { maximumFractionDigits: 2 })).join(' × ') })
-        : v === null ? t('rulelib.value.none') : rule.unit === 'ratio' && !(v > 0) ? t('rulelib.value.level') : rule.unit === 'ratio' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : rule.unit === 'm2' ? t('rulelib.value.area', { v: i18n.formatNumber(v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
       /** The section's text in force, its version and source, and whether the rule's words still stand in it. */
       function sectionPart(rule) {
         const s = st.sections[rule.id];
@@ -212,7 +214,7 @@
       function rulePart(r) {
         const rule = r.rule;
         const counts = ['fail', 'warn', 'unknown', 'ok'].filter((k) => r.counts[k]).map((k) => t('rulelib.count.' + k, { n: i18n.formatNumber(r.counts[k]) })).join(' · ');
-        const measured = r.items.filter((x) => x.status === 'measured'); const ends = rule.bare && measured.length ? [measured[0], measured[measured.length - 1]].map((x) => value(rule, x.value, x.also)) : [];
+        const measured = r.items.filter((x) => x.status === 'measured'); const ends = rule.bare && measured.length ? [measured[0], measured[measured.length - 1]].map((x) => valueOf(rule, x.value, x.also)) : [];
         const said = ends.length ? [t('rulelib.count.measured', { n: i18n.formatNumber(measured.length), values: ends[0] === ends[1] ? ends[0] : t('rulelib.value.between', { a: ends[0], b: ends[1] }) }), counts].filter(Boolean).join(' · ') : counts;
         const shown = r.items.filter((x) => x.status !== 'ok').slice(0, SHOWN);
         const rest = r.items.filter((x) => x.status !== 'ok').length - shown.length;
@@ -220,7 +222,7 @@
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: nameOf(rule) }), h('dm-badge', { text: t('rulelib.status.' + r.status), kind: BADGE[r.status] })),
           rule.bare ? null : h('p', { class: 'dm-help dm-xs', text: library.reference(rule) + ' · ' + library.helpOf(rule) }),
           said ? h('p', { class: 'dm-small', 'data-rules-counts': '', text: said }) : null,
-          shown.length ? h('ul', { class: 'dm-stack-xs' }, shown.map((x) => h('li', { class: x.status === 'fail' ? 'dm-small dm-error' : 'dm-small', 'data-rules-item': x.guid, 'data-rules-item-status': x.status, text: `${x.label} (${x.guid}): ${value(rule, x.value, x.also)}` }))) : null,
+          shown.length ? h('ul', { class: 'dm-stack-xs' }, shown.map((x) => h('li', { class: x.status === 'fail' ? 'dm-small dm-error' : 'dm-small', 'data-rules-item': x.guid, 'data-rules-item-status': x.status, text: `${x.label} (${x.guid}): ${valueOf(rule, x.value, x.also)}` }))) : null,
           rest > 0 ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(rest) }) }) : null,
           h('div', { class: 'dm-row-wrap' }, shown.some((x) => x.guid) ? ui.button({ label: t('modelhealth.mark'), icon: 'scan-line', size: 'sm', title: t('modelhealth.mark.hint'), 'data-rules-mark': rule.id, onClick: () => mark(r) }) : null,
             rule.bare ? null : ui.button({ label: t('rulelib.section'), icon: 'book-open', size: 'sm', loading: !!(st.sections[rule.id] && st.sections[rule.id].busy), title: t(rule.foreign ? 'rulelib.section.hint.kept' : 'rulelib.section.hint'), 'data-rules-show': rule.id, onClick: () => show(rule) })),
@@ -279,6 +281,6 @@
         found: (v) => (v.results.every((r) => r.rule.bare) ? { state: 'measured', count: v.results.reduce((n, r) => n + r.counts.measured, 0) } : Object.assign(memory.counted(judged().filter((r) => r.status === 'fail' || r.status === 'warn').length, { tried: judged().filter((r) => r.status !== 'none').length }), { unknown: judged().filter((r) => r.status === 'unknown').length }, metOf())), set: (v) => { if (!st.busy && here(v.results)) { Object.assign(st, v); draw(); } } });
       return el;
     }
-    return { card };
+    return { card, valueOf };
   });
 })();

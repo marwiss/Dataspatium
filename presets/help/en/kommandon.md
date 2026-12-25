@@ -227,6 +227,34 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### compare_saved_version
+
+Compares a dataset with a saved version of it.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number, may be left out): the number of the saved version, or null for the latest; the answer lists them all.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
+```python
+await dm_run("compare_saved_version", dataset="Huset", version=None, limit=None)
+```
+
+```r
+dm_run("compare_saved_version", dataset = "Huset", version = NULL, limit = NULL)
+```
+
 ### list_sources
 
 Lists the sources that can be fetched from.
@@ -535,7 +563,7 @@ dm_run("replay_recipe", from = "Befolkning 2024", to = "Befolkning 2025")
 
 ### list_checks
 
-Lists the checks in Check, for a dataset or all of them.
+Lists the checks there are, for a dataset or all of them.
 
 Reads.
 
@@ -590,7 +618,7 @@ dm_run("run_check", dataset = "Huset", check = "check.rooms", arguments = list(l
 
 ### list_analyses
 
-Lists the analyses in Analyse, for a dataset or all of them.
+Lists the analyses there are, for a dataset or all of them.
 
 Reads.
 
@@ -669,6 +697,93 @@ await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
 
 ```r
 dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
+```
+
+### check_ids
+
+Tries a model against an IDS.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `ids` (text): the IDS: in the app a dataset id or name, on the server a document id.
+- `limit` (whole number, may be left out): at most this many rows in the answer, the specifications counted in, null for 200.
+
+Answer: `title`, `status`, `specifications`, `failed`, `not_applicable`, `results`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_ids --args '{"dataset": "Huset", "ids": "Leveranskrav", "limit": 100}'
+```
+
+```python
+await dm_run("check_ids", dataset="Huset", ids="Leveranskrav", limit=100)
+```
+
+```r
+dm_run("check_ids", dataset = "Huset", ids = "Leveranskrav", limit = 100)
+```
+
+### check_schema
+
+Tries a model against the IFC schema.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): the model: dataset id or exact name.
+- `express_rules` (yes or no, may be left out): also the schema's EXPRESS rules, null for no.
+- `limit` (whole number, may be left out): at most this many findings in the answer, null for 200.
+
+Answer: `errors`, `warnings`, `findings`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_schema --args '{"dataset": "Huset", "express_rules": false}'
+```
+
+```python
+await dm_run("check_schema", dataset="Huset", express_rules=False)
+```
+
+```r
+dm_run("check_schema", dataset = "Huset", express_rules = FALSE)
+```
+
+### find_clashes
+
+Finds clashes between elements in one or two models.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `a` (object): the first set.
+- `b` (object): the second set.
+- `mode` (text): what counts as a clash: `intersection`, `clearance`.
+- `tolerance` (number, may be left out): how deep elements may go into each other, in metres, null for 0.002, the default that the app and the server share.
+- `clearance` (number, may be left out): the distance asked for in mode clearance, null for 0.05.
+- `limit` (whole number, may be left out): at most this many findings in the answer, null for 200.
+
+Answer: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+```
+
+```python
+await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+```
+
+```r
+dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
 ```
 
 ### find_elements
@@ -802,7 +917,7 @@ Arguments:
 - `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
 - `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
 
-Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Example:
 
@@ -816,6 +931,96 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### list_quantities
+
+Lists a model's quantities, by type, storey or material.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `against` (text, may be left out): another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+```python
+await dm_run("list_quantities", dataset="Huset", groups=["type", "storey"], category="byggdel", source=None, against=None, limit=None)
+```
+
+```r
+dm_run("list_quantities", dataset = "Huset", groups = c("type", "storey"), category = "byggdel", source = NULL, against = NULL, limit = NULL)
+```
+
+### create_quantity_list
+
+Saves a model's quantities as a quantity list.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `name` (text, may be left out): the new dataset's name, or null for a name after the model's.
+
+Answer: `id`, `name`, `rows`, `without`, `coverage`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+```python
+await dm_run("create_quantity_list", dataset="Huset", groups=["material"], category="byggdel", source=None, name=None)
+```
+
+```r
+dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### compute_climate
+
+Computes a model's climate impact in the construction stage.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `by` (text, may be left out): the categories of the Swedish declaration or the layers of the building; null for what the country's rules use: `category`, `layer`.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+- `limit` (whole number, may be left out): the most materials named in lacking (200).
+
+Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
+```
+
+```python
+await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None)
+```
+
+```r
+dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
 ### check_model_changes
@@ -2511,3 +2716,432 @@ For the kinds: `table`, `images`, `plan`. Needs: the network.
 
 - `cell` (number, may be left out): the distance between the heights (m; default 2).
 - `interval` (number, may be left out): between the contours (m); left out, after the ground.
+
+### check.defects
+
+Gathers a model's defects from every check in one list, the gravest first (Defects).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.quality
+
+Says how each check made of the model went, and which are not made (Quality report).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.void_provisions
+
+Tries the provisions for void against what goes through them and what they lie in (Provisions for void).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.bsdd
+
+Looks the model's classes up in bSDD and tries what carries them (Classes and values against bSDD).
+
+For the kinds: `model`. Needs: the network.
+
+- `dictionaries` (list, may be left out): what bSDD calls a system without an address, each as system=address.
+
+### check.class_edition
+
+Tries the model's classes against another edition of the same system, from a table of one's own (A new edition of the classification).
+
+For the kinds: `model`.
+
+- `edition` (text): the table with the other edition, by id or name.
+- `system` (text, may be left out): the model's classification system, when it has several.
+
+### check.ventilation
+
+Says whether the building needs the mandatory ventilation control, how often and when the next is due (Ventilation control, OVK).
+
+For the kinds: `model`.
+
+- `building` (text, may be left out): what the building is: small (one or two dwellings), care (school, health care), other: `small`, `care`, `other`, `farm`, `industry`, `defence`.
+- `system` (text, may be left out): how it is ventilated: `S`, `F`, `FX`, `FT`, `FTX`.
+- `last` (text, may be left out): the day of the last control, YYYY-MM-DD.
+- `due` (text, may be left out): the day it was to be made by, YYYY-MM-DD.
+
+### check.plan_fit
+
+Tries the building against a detailed plan: use, heights, areas, land not to be built on and distances (Check against the detailed plan).
+
+For the kinds: `model`.
+
+- `plan` (text, may be left out): the plan, by id or name; left out, the one that holds the place.
+- `complement` (yes or no, may be left out): also as a complementary building without a permit (false).
+
+### check.site_trial
+
+Tries the building on a spot against the plan, the map layers and the buildings around (Try a place).
+
+For the kinds: `model`.
+
+- `east` (number): east in SWEREF 99 TM (m).
+- `north` (number): north in SWEREF 99 TM (m).
+- `turn` (number, may be left out): turned so many degrees (0).
+
+### check.rules
+
+Tries the model against the building rules: access, safety and fire, rule by rule (Rules with their section).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### check.permit
+
+Tries whether the model has what a building permit needs (Ready for a building permit).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.received_package
+
+Tries the files of a received application's package against its list of contents (Review the permit model).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.control_plan
+
+Tries what the control plan lacks: who, method, requirement, documents, organisation and certificates (Control plan).
+
+For the kinds: `model`.
+
+No arguments.
+
+### check.as_built
+
+Compares what was built with the version the permit was granted for: place, areas, heights and elements (Built as permitted).
+
+For the kinds: `model`.
+
+- `approved` (text): the model the permit was granted for, by id or name.
+
+### check.norway
+
+Tries the building against Norwegian rules: height, the plan's heights, the distance to the boundary and what may be built without an application (Check against plan- og bygningsloven).
+
+For the kinds: `model`.
+
+- `fetch` (yes or no, may be left out): also fetch the property boundaries, with the consent for the net (false).
+
+### check.germany
+
+Tries the building against the Bebauungsplan, BauNVO and the state's distances (Check against the Bebauungsplan and HBO).
+
+For the kinds: `model`.
+
+- `plot` (number, may be left out): the plot's area (m²).
+- `side` (number, may be left out): garages, parking and other side areas (m²).
+- `zone` (text, may be left out): the kind of area: trade (Gewerbe- or Industriegebiet) or other: `other`, `trade`.
+- `fetch` (yes or no, may be left out): also fetch the parcels, with the consent for the net (false).
+
+### check.floor_area
+
+Tries the building's floor area against the building right in Denmark, Finland, Åland, the Faroe Islands or Greenland (Floor area).
+
+For the kinds: `model`.
+
+- `country` (text, may be left out): whose rules, when the workspace shows several: `DK`, `FI`, `AX`, `FO`, `GL`.
+- `kind` (text, may be left out): what is built (Denmark, Faroe Islands; etage or other in Greenland): `etage`, `row`, `semi`, `detached`, `summer`, `other`.
+- `plot` (number, may be left out): the plot's area (m²).
+- `allowed` (number, may be left out): what the plan allows: percent in Denmark and the Faroe Islands, else m².
+- `others` (number, may be left out): other buildings on the plot (m²).
+- `homes` (whole number, may be left out): the number of dwellings.
+
+### check.bridge_list
+
+Tries whether each object has the bridge list's 19 facts and whether they can be right (The Swedish Transport Administration's bridge list).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.model_board
+
+Gathers a model's key figures: elements, areas, checks, issues, climate, cost and time (Dashboard).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.road_quantities
+
+Divides a road's quantities by stretches along its line (Quantities along the road).
+
+For the kinds: `model`.
+
+- `step` (whole number, may be left out): metres to a stretch, 0 for the road's own parts (20): `20`, `50`, `100`, `0`.
+- `by` (text, may be left out): what the rows are divided by: namn (name), typnamn (type) or material: `namn`, `typnamn`, `material`.
+- `measured` (yes or no, may be left out): measure the shapes instead of taking the file's quantities (false).
+
+### analysis.areas
+
+Sums the areas of the rooms and storeys (Areas).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `unheated` (yes or no, may be left out): when measured, count a room without a temperature as unheated (false).
+
+### analysis.energy
+
+Reckons the envelope's U-values and the energy against the country's rules (Energy).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): what is reckoned: Um by building part or element, the energy performance number, or a view of another country's rules (parts): `parts`, `elements`, `number`, `frame`, `windows`, `loss`, `change`, `summer`, `transmission`, `measures`, `supply`.
+- `edition` (text, may be left out): the Swedish rules; left out, those that hold on the case's day: `bfs2026`, `bbr29`.
+- `building` (text, may be left out): the kind of building Um is held to (multi): `house1`, `house2`, `multi`, `premises`, `small`.
+- `bridges` (number, may be left out): the loss of the thermal bridges (W/K).
+- `heated_area` (number, may be left out): the heated area for number (m²); left out, measured.
+- `category` (text, may be left out): the use of the building, for number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `municipality` (text, may be left out): the municipality, for number.
+- `electricity` (number, may be left out): electricity bought in a year (kWh), for number.
+- `district_heating` (number, may be left out): district heating in a year (kWh), for number.
+- `district_cooling` (number, may be left out): district cooling in a year (kWh), for number.
+- `biofuel` (number, may be left out): renewable fuels in a year (kWh), for number.
+- `fossil` (number, may be left out): fossil fuels in a year (kWh), for number.
+
+### analysis.building
+
+Reckons daylight, distances for escape, ventilation, reverberation, heating, cooling, solar cells or hours of sun (Building analysis).
+
+For the kinds: `model`.
+
+- `kind` (text): which analysis: `daylight`, `escape`, `air`, `reverberation`, `heat`, `cooling`, `solar`, `sun`.
+- `place` (text, may be left out): the place of the winter temperature or the sun, for heat and solar.
+- `day` (text, may be left out): the day, YYYY-MM-DD, for sun and cooling.
+- `start` (text, may be left out): the hours of sun from this time, HH:MM.
+- `end` (text, may be left out): the hours of sun to this time, HH:MM.
+- `use` (text, may be left out): what the rooms are used for, for air: `dwelling`, `work`.
+- `occupancy` (text, may be left out): the occupancy class of the rules, for escape.
+- `sprinklers` (yes or no, may be left out): whether there are sprinklers, for escape.
+- `room_height` (number, may be left out): the height of the rooms (m), for escape.
+- `transmittance` (number, may be left out): the light the glass lets through, for daylight.
+- `target` (number, may be left out): the reverberation time aimed at (s).
+- `indoor` (number, may be left out): the temperature indoors (°C), for heat.
+- `airflow` (number, may be left out): the air exchanged (l/s), for heat.
+- `recovery` (number, may be left out): the heat recovered from the air (%), for heat.
+
+### analysis.quantity_list
+
+Lists every quantity the file states, summed by class (Quantity list).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.schedule
+
+Makes a schedule, such as doors, windows or rooms (Schedule).
+
+For the kinds: `model`.
+
+- `template` (text, may be left out): one of the app's schedules (doors): `doors`, `windows`, `rooms`, `walls`, `materials`, `finishes`, `finishbuy`, `members`, `cutting`, `bars`, `pipes`, `ducts`, `installations`, `installorder`, `pipecut`, `ductcut`, `strata`, `alongline`, `roadequipment`, `provisions`.
+- `definition` (text, may be left out): a definition of your own as JSON, in place of a template.
+
+### analysis.waste_inventory
+
+Counts what can be reused, waste by fraction and hazardous substances (Material inventory).
+
+For the kinds: `model`.
+
+- `view` (text, may be left out): what is shown: products to reuse, waste by fraction or by layer, hazardous substances, before and after, or every element (reuse): `reuse`, `fractions`, `layers`, `hazards`, `flow`, `elements`.
+- `measure` (text, may be left out): what flow counts (mass): `mass`, `volume`, `per_area`.
+
+### analysis.service_life
+
+Counts when the elements are replaced, by their service lives (Service life and replacements).
+
+For the kinds: `model`.
+
+- `start` (whole number, may be left out): the first year; left out, this year or the one kept.
+- `years` (whole number, may be left out): how many years are counted (50).
+
+### analysis.air_flow
+
+Reckons the flow and the velocity in the ducts by the terminals' flows (Air flow).
+
+For the kinds: `model`.
+
+- `velocity` (number, may be left out): the highest velocity allowed (m/s); left out, the model's.
+- `source` (text, may be left out): where the highest velocity is from.
+
+### analysis.pressure_drop
+
+Reckons the pressure drop through ducts or pipes, part by part (Pressure drop).
+
+For the kinds: `model`.
+
+- `medium` (text, may be left out): what flows; left out, air when the model has ducts: `air`, `water`.
+- `temperature` (number, may be left out): its temperature (°C).
+- `density` (number, may be left out): its density (kg/m³), with the viscosity in place of the temperature.
+- `viscosity` (number, may be left out): its kinematic viscosity (mm²/s).
+- `roughness` (number, may be left out): the roughness of the inside (mm).
+
+### analysis.duct_sound
+
+Reckons the sound of the ventilation in each room (Sound).
+
+For the kinds: `model`.
+
+- `reverberation` (number, may be left out): the rooms' reverberation time (s).
+- `distance` (number, may be left out): how far from the terminal the listener is (m).
+- `highest` (number, may be left out): the highest level allowed, dB(A).
+- `source` (text, may be left out): where the figures are from.
+
+### analysis.electrical_load
+
+Reckons the load, the current and the voltage drop of each circuit (Circuits).
+
+For the kinds: `model`.
+
+- `voltage` (number, may be left out): the phase voltage (V).
+- `phases` (whole number, may be left out): the phases of the circuits that do not say: `1`, `3`.
+- `outlet` (number, may be left out): the load of an outlet (W).
+- `temperature` (number, may be left out): the temperature of the conductors (°C).
+- `highest_drop` (number, may be left out): the highest voltage drop allowed (%).
+- `source` (text, may be left out): where the figures are from.
+
+### analysis.water_way
+
+Shows where the water runs on the ground, from a place or for the whole surface (The water's way).
+
+For the kinds: `model`.
+
+- `ground` (text, may be left out): the ground's name or id; left out, the first.
+- `fill` (number, may be left out): the depth of a hollow that is filled (m).
+- `x` (number, may be left out): x of the place in the model (m).
+- `y` (number, may be left out): y of the place in the model (m).
+
+### analysis.properties
+
+Counts the values of a property, or how far all are filled in (Properties).
+
+For the kinds: `model`.
+
+- `set` (text, may be left out): the property set, when several have the property.
+- `property` (text, may be left out): the property; left out, the fill rate of all.
+
+### analysis.entity_types
+
+Counts the file's objects of each class (Entities).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.drawing_quantities
+
+Counts the number, length and area in a drawing (Quantities).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): what the rows are divided by (layer): `layer`, `type`.
+- `then` (text, may be left out): what they are divided by after that: `layer`, `type`.
+
+### analysis.issue_summary
+
+Counts the project's saved issues by status, type or element (Issues).
+
+For the kinds: `model`.
+
+- `table` (text, may be left out): the saved table of issues; left out, the model's own.
+- `by` (text, may be left out): what they are counted by (status): `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+- `then` (text, may be left out): and by after that: `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+
+### analysis.spatial_structure
+
+Shows the site, the building, the storeys and the rooms as a tree (Spatial structure).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### analysis.property_sets
+
+Makes a table of the properties of all elements of a class (Property sets).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `ifc_class` (text, may be left out): the class, with its subclasses (IfcElement).
+- `quantities` (yes or no, may be left out): also the quantity sets (false).
+
+### analysis.ifc_selection
+
+Selects elements by an expression in IfcOpenShell's selector language (IFC selection).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `query` (text): the expression.
+
+### analysis.geometry
+
+Measures the volume, surface and extents of the elements on their shapes (Geometry measures).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `ifc_class` (text, may be left out): the class, with its subclasses (IfcElement).
+
+### analysis.ifc_graph
+
+Reads the file as a graph of objects and relationships (IFC graph).
+
+For the kinds: `model`.
+
+- `part` (text, may be left out): which table (nodes): `nodes`, `edges`.
+
+### analysis.plan_summary
+
+Summarises the plan: its facts, the number of provisions and the catalogue's answer (Summary).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_provisions
+
+Lists the plan's provisions with their standing in the catalogue (Provisions).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_areas
+
+Sums the plan's areas by use (Areas).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_catalog
+
+Tries every provision against Boverket's catalogue (Catalogue check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_search
+
+Searches Boverket's catalogue of plan provisions (Search the catalogue).
+
+For the kinds: `plan`.
+
+- `query` (text): words of the provision, or its designation.
+- `type` (text, may be left out): the type of provision: `anvandning`, `egenskap`, `administrativ`, `overgang`.
+- `land` (text, may be left out): the kind of land: `Kvartersmark`, `Allmän plats`, `Vattenområde`, `Planområdet`.
+- `expired` (yes or no, may be left out): also provisions no longer in force (false).

@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/energy-panel', 'ui/analysis/building-panel', 'ui/analysis/inventory-panel', 'ui/analysis/clash-panel', 'ui/analysis/board-panel', 'ui/analysis/rule-date', 'analysis/ids-presets', 'platform/tier', 'analysis/schedule', 'data/country', 'analysis/areas', 'analysis/area-measure', 'analysis/energy', 'ai/write-tools', 'analysis/quantity-list', 'analysis/quantity-coverage', 'ui/sign-in', 'data/ruleset-choice'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, energyModule, buildingModule, inventoryModule, clashModule, boardModule, ruleDate, idsPresets, tier, schedule, country, areas, areaMeasure, energy, writeTools, quantityList, quantityCoverage, signIn, choice) => {
+  D.define('ui/analysis/model-panel', ['ui/base', 'ui/basic', 'data/datasets', 'data/model', 'analysis/model', 'data/issues', 'ui/analysis/climate-panel', 'ui/analysis/energy-panel', 'ui/analysis/building-panel', 'ui/analysis/inventory-panel', 'ui/analysis/clash-panel', 'ui/analysis/board-panel', 'ui/analysis/rule-date', 'analysis/ids-presets', 'platform/tier', 'analysis/schedule', 'data/country', 'analysis/energy', 'ai/write-tools', 'analysis/quantity-list', 'analysis/quantity-coverage', 'ui/sign-in', 'data/ruleset-choice', 'analysis/model-tables'], (base, basic, datasets, model, analysis, issuesLogic, climateModule, energyModule, buildingModule, inventoryModule, clashModule, boardModule, ruleDate, idsPresets, tier, schedule, country, energy, writeTools, quantityList, quantityCoverage, signIn, choice, tables) => {
     const { h, t, i18n, replace } = base;
     /** The OpenCDE family, with the group 'cde' (src/boot.js) loaded the first time a tool talks to the server. */
     const openCde = () => D.ensure(['cde'], () => D.require('api/families/opencde'));
@@ -48,8 +48,6 @@
       const key = 'model.tool.' + what + id; if (!RULED[id] || choice.ruledBy(RULED[id], 'SE')) return t(key);
       const own = choice.figures(RULED[id]).values && i18n.has(key + '.country') ? '.country' : '.plain'; return t(i18n.has(key + own) ? key + own : key);
     };
-    /** What the figures of another country's energy rules are for, in a sentence, or '' (P-1504). */
-    const energyWord = () => { const set = choice.figures('energy').set; const key = set && !energy.ruled() ? 'energy.country.' + set.country : ''; return key && i18n.has(key) ? t(key) : ''; };
     /** The group a tool stands in, or '' for a check. @param {string} id @returns {string} */
     const groupOf = (id) => { const g = GROUPS.find(([, tools]) => tools.includes(id)); return g ? String(g[0]) : ''; };
     /** Whether a model has a road's or a railway's line, which the quantities along it need (analysis/road-quantities). @param {any} ds */
@@ -244,7 +242,7 @@
           }
         } else if (s.tool === 'areas') {
           parts.push(h('div', { class: 'dm-row-wrap' },
-            select(t('areas.by'), ['storeys', 'rooms', 'measured', 'measuredRooms'].concat(choice.ruledBy('area', 'DE') ? ['living'] : []).map((v) => ({ value: v, label: t('areas.by.' + v) })), s.areasBy, (v) => { s.areasBy = v; renderFields(); run(); }, { 'data-areas-by': '' }),
+            select(t('areas.by'), tables.areaWays().map((v) => ({ value: v, label: t('areas.by.' + v) })), s.areasBy, (v) => { s.areasBy = v; renderFields(); run(); }, { 'data-areas-by': '' }),
             s.areasBy.startsWith('measured') ? select(t('areas.warm'), ['warm', 'none'].map((v) => ({ value: v, label: t('areas.warm.assume.' + v) })), s.areasWarm, (v) => { s.areasWarm = v; run(); }, { 'data-areas-warm': '', title: t('areas.warm.hint') }) : null));
         } else if (s.tool === 'energy') {
           // Without Swedish rules there is no edition, no kind of building to ask about and no primary energy: Um is measured alone (B-289).
@@ -389,58 +387,35 @@
             out.note = s.source === 'file' && !facts.quantities ? t('model.source.file.none') : t(`model.source.${s.source}.note`);
             out.listOf = { modelId: ds.id, settings: { groups, category: s.category, source: s.source } };
           } else if (s.tool === 'issues') {
-            const tables = issuesLogic.tablesFor(store.get().datasets, ds);
-            if (!tables.some((x) => x.id === s.issuesId)) s.issuesId = tables[0] ? tables[0].id : '';
+            const list = issuesLogic.tablesFor(store.get().datasets, ds);
+            if (!list.some((x) => x.id === s.issuesId)) s.issuesId = list[0] ? list[0].id : '';
             if (!s.issuesId) { replace(resultEl); return; } // the form says what is missing
             else {
-              out = await issuesLogic.summary(s.issuesId, [s.igroup1, s.igroup2]);
-              out.columns = out.columns.map((c, i) => Object.assign({}, c, { label: t(issuesLogic.SUMMARY_GROUPS.includes(c.name) ? 'issues.field.' + c.name : 'model.issues.col.' + c.name) }, BCF_LISTS.includes(c.name) ? { said: new Map(out.rows.map((r) => [r[i], D.require('data/bcf-words').word(c.name, r[i], out.rows.map((x) => x[i]))])) } : {}));
-              out.note = t('model.issues.note', { name: (tables.find((x) => x.id === s.issuesId) || {}).name || '' });
+              out = await tables.issuesTable(list.find((x) => x.id === s.issuesId), [s.igroup1, s.igroup2]);
             }
           } else if (s.tool === 'schedule') {
-            if (!s.schedule.text) s.schedule.text = JSON.stringify(schedule.compact(schedule.template(s.schedule.template)), null, 2);
-            out = await quantityList.compute(ds.id, s.schedule.text, schedule.TOOL);
-            out.note = t('schedule.note', { n: i18n.formatNumber(out.elements), rows: i18n.formatNumber(out.rows.length) });
-            out.name = `${ds.name}: ${out.definition.name || t('model.tool.schedule')}`;
+            if (!s.schedule.text) s.schedule.text = tables.templateText(s.schedule.template);
+            out = await tables.scheduleTable(ds, s.schedule.text);
             out.listOf = { modelId: ds.id, settings: out.definition, tool: schedule.TOOL };
             out.saveLabel = t('schedule.save');
           } else if (s.tool === 'areas') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
             if (s.areasBy === 'living' && !choice.ruledBy('area', 'DE')) { s.areasBy = 'measured'; renderFields(); }
-            if (s.areasBy === 'living') {
-              const living = D.require('analysis/living-area');
-              const got = living.reckon((await areaMeasure.measure(ds.id, { living: true })).rooms);
-              out = living.tableOf(got, t); out.note = living.noteOf(got, t, (n) => i18n.formatNumber(n));
-            } else if (s.areasBy.startsWith('measured')) {
-              const got = await areaMeasure.measure(ds.id, { assume: s.areasWarm });
-              out = areaMeasure.tableOf(got, s.areasBy, t);
-              out.note = areaMeasure.noteOf(got, t, (n) => i18n.formatNumber(n)); if (choice.ruledBy('area', 'SE')) out.rules = choice.stamp(['area']);
-            } else {
-              const got = await areas.areasOf(ds.id);
-              out = areas.tableOf(got, s.areasBy, t);
-              out.note = got.rooms.length ? t(choice.ruledBy('area', 'SE') ? 'areas.note' : 'areas.note.plain', { n: i18n.formatNumber(got.rooms.length) }) : t('areas.none');
-            }
+            out = await tables.areasTable(ds.id, s.areasBy, s.areasWarm);
           } else if (s.tool === 'energy' && s.energyBy === 'number' && energy.ruled()) {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
-            out = await energyPanel().compute(ds); out.rules = choice.stamp(['energy'], { energy: 'se-energy-bfs2026' });
+            out = await energyPanel().compute(ds);
           } else if (s.tool === 'energy' && !energy.ruled() && energyModule.views().includes(s.energyBy)) {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
-            out = await energyPanel().viewOut(s.energyBy, ds); out.rules = choice.stamp(['energy']);
-            out.note = [out.note, choice.basis(choice.figures('energy'), 'energy', t)].join(' ');
+            out = await energyPanel().viewOut(s.energyBy, ds);
           } else if (s.tool === 'building') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
             out = await buildingPanel().compute(ds);
           } else if (s.tool === 'energy') {
             replace(resultEl, h('dm-progress', { indeterminate: true, label: t('model.loading') }));
-            const kase = await energyPanel().partCase(ds); const env = await energyPanel().partEnv(ds, await energy.envelopeOf(ds.id));
-            const sum = energy.summary(env, s.energyRules, s.energyBuilding, await energyPanel().bridges(ds), kase.id, await energyPanel().onDay(ds)); const extra = await energyPanel().partExtra(ds, env, sum);
-            out = energy.tableOf(env, sum, s.energyBy === 'elements' ? 'elements' : 'parts', t); const day = await energyPanel().onDay(ds); const held = choice.current('energy', day).set; if (held || !day) out.rules = choice.stamp(['energy'], energy.ruled() ? { energy: 'se-energy-' + s.energyRules } : day && held ? { energy: held.id } : {}); if (s.energyBy !== 'elements') out.rows.push(...extra.rows);
-            const num = (v, d) => (v === null ? '' : i18n.formatNumber(v, { maximumFractionDigits: d }));
-            out.note = [t('energy.verdict.' + (sum.um !== null ? sum.verdict : /** @type {Record<string, string>} */ ({ incomplete: 'unknown', measured: 'measured.unknown' })[sum.verdict] || sum.verdict), { um: num(sum.um, 3), limit: num(sum.limit, 2), source: sum.source, building: t('energy.building.' + s.energyBuilding), n: i18n.formatNumber(sum.withoutU + sum.withoutArea), missing: sum.missing.map((m) => t('energy.missing.' + m)).join(', ') }), extra.note,
-              env.unknown ? t('energy.unknown', { n: i18n.formatNumber(env.unknown) }) : '', D.require('data/element-standing').goneText(env.gone), sum.verdict === 'empty' ? '' : !energy.ruled() ? t('energy.caveat.measured') : t(sum.bridges === null ? 'energy.caveat' : 'energy.caveat.bridges'), energy.basis(s.energyRules, t, day), energyWord(), kase.note].filter(Boolean).join(' ');
+            out = await energyPanel().umOut(ds, { by: s.energyBy, rules: s.energyRules, building: s.energyBuilding });
           } else if (s.tool === 'list') {
-            out = await analysis.quantityList(ds.id);
-            out.note = (out.rows.length ? t('model.list.note') : t('model.source.file.none')) + (out.provisions ? ' ' + t('coverage.provisions', { n: i18n.formatNumber(out.provisions) }) : '');
+            out = await tables.listTable(ds.id);
           } else if (s.tool === 'properties') {
             await propertiesOf(ds);
             if (my !== seq || !resultEl) return;
@@ -575,8 +550,6 @@
         return { columns: [col('field'), col('value')], rows: rows.filter((r) => r[1] !== ''), note: t('model.tool.about.summary') };
       }
       const labelOf = (c) => (c.label && c.label !== c.name ? c.label : i18n.has('model.col.' + c.name) ? t('model.col.' + c.name) : c.name);
-      /** The columns of issues with a list of the project's, whose default values are shown in words while the rows keep them as they are (P-2473). */
-      const BCF_LISTS = ['topic_status', 'topic_type', 'priority'];
       const CODED = new Set(['niva', 'kategori', 'slag']);
       /** The words of the codes in a table (error, unique_rule, langd), here where they are read; the dataset made keeps the codes. */
       const wordOf = (c, v) => (c.said ? c.said.get(v) || v : typeof v === 'string' && CODED.has(c.name) && i18n.has('model.code.' + v) ? t('model.code.' + v) : v);

@@ -33,9 +33,11 @@
       // Who answers for a file's elements in the merged model (core 1.58.0), but for one that answers for the whole already.
       const parties = inputs.flatMap((x, i) => (x.parties || []).filter((p) => !p.base && p.elements).map((p) => Object.assign({ file: names[i] || '' }, p)));
       const taken = [[host, report && report.units_taken]].concat(inputs.map((x, i) => [names[i] || '', x.units_taken])).flatMap(([name, kinds]) => Object.keys(kinds || {}).map((kind) => ({ name, kind, held: !!kinds[kind].held })));
-      if (!merged.length && !conflicts.length && !loads.length && !parties.length && !taken.length) return null;
+      const untried = (report && report.untried) || []; // what the core could not check of the merged file (core 1.146.1)
+      if (!merged.length && !conflicts.length && !loads.length && !parties.length && !taken.length && !untried.length) return null;
       const fileOf = (c) => names[Number(c.input) - 1] || '';
       return h('div', { class: 'dm-stack-sm', 'data-merge-report': '' },
+        ...untried.map((x) => h('p', { class: 'dm-warn dm-small', 'data-merge-untried': x, text: t('model.federation.merge.untried.' + x) })),
         merged.length ? h('p', { 'data-merge-named': merged.map(([k, c]) => `${k}:${c}`).join(' '), text: t('model.federation.merge.named.done', { list: merged.map(([k, c]) => t('model.federation.merge.named.' + k, { n: n(Number(c)) })).join(', ') }) }) : null,
         conflicts.length ? fold('conflicts', t('model.federation.merge.named.conflicts', { n: n(conflicts.length) }), conflicts.map((c) => t('model.federation.merge.named.conflict', { name: c.name || c.ifc_class, cls: c.ifc_class, file: fileOf(c), differs: (Array.isArray(c.differs) ? c.differs : [c.differs]).filter(Boolean).join(', ') }) + (c.resolution === 'base' ? ' ' + t('model.federation.merge.named.base') : ''))) : null,
         taken.length ? h('ul', { class: 'dm-list dm-small', 'data-merge-units-taken': String(taken.length) }, taken.map((x) => h('li', { class: x.held ? 'dm-warn' : null, text: t('model.federation.merge.taken' + (x.held ? '.held' : ''), { name: x.name, kind: t('model.federation.merge.unitless.' + x.kind) }) }))) : null,

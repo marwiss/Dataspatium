@@ -882,6 +882,7 @@
       // Walls, joints and openings.
       { re: /^wall (.*?) would be so short that its mitred ends cross$/, key: 'core.err.wall.sliver', names: ['wall'] },
       { re: /^walls (.*?) and (.*?) cannot be joined so: their faces do not meet there, or a wall would be shorter than ([-+\d.e]+) m/, key: 'core.err.wall.join.not', names: ['a', 'b', 'least'] },
+      { re: /^the model's (\w+) cannot be read, so its measures cannot be told/, key: 'core.err.unit.unread', names: ['unit'] },
       { re: /^the axis of wall (.*?) cannot be read$/, key: 'core.err.wall.axis', names: ['wall'] },
       // Core 1.127.0: the holes of a profile whose outline changes.
       { re: /^the profile of (.+?) has a hole whose form cannot be read, so it keeps its outline$/, key: 'core.err.hole.unread', names: ['element'] },

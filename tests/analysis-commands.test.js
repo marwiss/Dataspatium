@@ -24,7 +24,7 @@
   async function made(fn) { const ids = /** @type {string[]} */ ([]); const keep = async (/** @type {any} */ p) => { const m = await p; ids.push(m.id); return datasets.get(m.id); }; try { return await fn(keep); } finally { for (const id of ids) await datasets.remove(id).catch(() => {}); } }
 
   test('analysis commands: every post has what runs it, and list_analyses keeps to the dataset\'s kind (P-2783)', async (assert) => made(async (keep) => {
-    const { RUNS } = await D.ensure(['analysera'], () => D.require('data/analysis-runs')); const posts = register.of('analysis');
+    const { RUNS } = await D.ensure(['analysera'], () => D.require('data/model-analysis-runs')); const posts = register.of('analysis');
     assert.deepEqual(posts.map((e) => e.address.slice(9)).sort(), Object.keys(RUNS).sort(), 'the register and the runners');
     for (const e of posts) { assert.equal(commands.check(e.parameters, e.example).join(), '', e.address + ': the example fits'); assert.ok(!Object.keys(e.parameters.properties).some((k) => ['from', 'with', 'in', 'is', 'as', 'for', 'if', 'function'].includes(k)), e.address + ': no argument is a word of Python or R'); }
     const kinds = (/** @type {string} */ name, /** @type {string} */ arg) => register.entry('analysis.' + name).parameters.properties[arg].enum; const stats = D.require('analysis/stats');

@@ -15,11 +15,11 @@
     const COOLING = [['loads', ['coolPerson', 'coolSpace', 'coolLight', 'coolEquip'], [['coolFrom', 'time'], ['coolTo', 'time'], ['coolGains', 'text']]], ['glass', ['coolG', 'coolGlass', 'coolU', 'coolBlind', 'coolAir', 'coolSupply'], []], ['mass', ['coolMass'], [['coolMassFrom', 'text']]], ['skin', ['coolAbsorb', 'coolFilm'], [['coolSkinFrom', 'text']]]];
     /** The analyses set against BFS 2024:7, 2024:8 or 2024:10, which older cases may leave for BBR (P-364). */
     const RULED = ['daylight', 'escape', 'air', 'reverberation'];
-    /** @param {{refresh: () => void, redraw: () => void, place?: (ds: any) => void, change?: (ds: any, steps: any[]) => void}} options refresh: count again; redraw: other fields too; place: where a model is given its place on the map; change: steps to Ändringar */
+    /** @param {{refresh: () => void, redraw: () => void, place?: (ds: any) => void, change?: (ds: any, steps: any[]) => void, given?: Record<string, any>}} options refresh: count again; redraw: other fields too; place: where a model is given its place on the map; change: steps to Ändringar; given: answers that hold over those kept, for a command, which keeps nothing */
     function create(options) {
       let kind = 'daylight'; const open = new Set();
       /** @type {{id: string, v: any, mark?: number}|null} */ let now = null;
-      async function values(ds) { const mark = analysis.ownTarget(); const old = () => !now || now.id !== ds.id || now.mark !== mark; if (old()) { const v = await analysis.kept(ds.id); if (old()) now = { id: ds.id, v, mark }; } return now.v; }
+      async function values(ds) { const mark = analysis.ownTarget(); const old = () => !now || now.id !== ds.id || now.mark !== mark; if (old()) { const v = Object.assign({}, await analysis.kept(ds.id), options.given || {}); if (old()) now = { id: ds.id, v, mark }; } return now.v; }
       function change(ds, v, patch) { Object.assign(v, patch); analysis.keep(ds.id, v).catch((err) => D.log('building-analysis', err)); options.refresh(); }
       /** The fields of the chosen analysis. @param {any} ds @returns {Promise<any[]>} */
       async function fields(ds) {
@@ -70,7 +70,7 @@
           out.issues = h('div', { class: 'dm-row-wrap' }, !got.place && options.place ? basic.button({ label: t('place.button'), icon: 'map-pin', size: 'sm', title: t('banalys.sun.place.tip'), 'data-building-place-model': '', onClick: () => options.place(ds) }) : null,
             options.change ? basic.button({ label: t('banalys.cool.write'), icon: 'save', size: 'sm', disabled: !steps.length, title: t(steps.length ? 'banalys.cool.write.tip' : 'banalys.cool.write.none'), 'data-building-write': '', onClick: () => options.change(ds, steps) }) : null);
         }
-        out.name = `${ds.name}: ${t('banalys.kind.' + asked)}`;
+        out.name = `${ds.name}: ${t('banalys.kind.' + asked)}`; out.without = Array.isArray(got.without) ? got.without.length : got.without || 0;
         const subject = analysis.subjectOf(asked, got.v.use); if (subject) out.rules = rules.stamp([subject]);
         return out;
       }

@@ -227,6 +227,34 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### compare_saved_version
+
+Jämför en datamängd med en sparad version av den.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `version` (heltal, får utelämnas): den sparade versionens nummer, eller null för den senaste; svaret listar alla.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
+```python
+await dm_run("compare_saved_version", dataset="Huset", version=None, limit=None)
+```
+
+```r
+dm_run("compare_saved_version", dataset = "Huset", version = NULL, limit = NULL)
+```
+
 ### list_sources
 
 Listar källorna som går att hämta från.
@@ -671,6 +699,93 @@ await dm_run("query_model", dataset="Huset", tool="list_storeys", arguments={})
 dm_run("query_model", dataset = "Huset", tool = "list_storeys", arguments = list())
 ```
 
+### check_ids
+
+Prövar en modell mot en IDS.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `ids` (text): IDS:en: i appen datamängdens id eller namn, på servern ett dokuments id.
+- `limit` (heltal, får utelämnas): högst så många rader i svaret, specifikationerna inräknade; null för 200.
+
+Svar: `title`, `status`, `specifications`, `failed`, `not_applicable`, `results`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_ids --args '{"dataset": "Huset", "ids": "Leveranskrav", "limit": 100}'
+```
+
+```python
+await dm_run("check_ids", dataset="Huset", ids="Leveranskrav", limit=100)
+```
+
+```r
+dm_run("check_ids", dataset = "Huset", ids = "Leveranskrav", limit = 100)
+```
+
+### check_schema
+
+Prövar en modell mot IFC-schemat.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): modellen: datamängdens id eller exakta namn.
+- `express_rules` (ja eller nej, får utelämnas): också schemats EXPRESS-regler; null för nej.
+- `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+
+Svar: `errors`, `warnings`, `findings`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_schema --args '{"dataset": "Huset", "express_rules": false}'
+```
+
+```python
+await dm_run("check_schema", dataset="Huset", express_rules=False)
+```
+
+```r
+dm_run("check_schema", dataset = "Huset", express_rules = FALSE)
+```
+
+### find_clashes
+
+Söker krockar mellan element i en eller två modeller.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `a` (objekt): den första mängden.
+- `b` (objekt): den andra mängden.
+- `mode` (text): vad som räknas som en krock: `intersection`, `clearance`.
+- `tolerance` (tal, får utelämnas): hur djupt objekt får gå in i varandra, i meter; null för 0,002, som appen och servern har gemensamt.
+- `clearance` (tal, får utelämnas): avståndet som krävs i läget clearance; null för 0,05.
+- `limit` (heltal, får utelämnas): högst så många fynd i svaret; null för 200.
+
+Svar: `count`, `set_a`, `set_b`, `untried`, `clashes`, `truncated`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_clashes --args '{"a": {"dataset": "Huset", "types": ["IfcWall"]}, "b": {"dataset": "Installationer", "types": ["IfcDuctSegment"]}, "mode": "intersection"}'
+```
+
+```python
+await dm_run("find_clashes", a={"dataset": "Huset", "types": ["IfcWall"]}, b={"dataset": "Installationer", "types": ["IfcDuctSegment"]}, mode="intersection")
+```
+
+```r
+dm_run("find_clashes", a = list(dataset = "Huset", types = list("IfcWall")), b = list(dataset = "Installationer", types = list("IfcDuctSegment")), mode = "intersection")
+```
+
 ### find_elements
 
 Hittar byggdelar efter klass, namn, våning och typ.
@@ -802,7 +917,7 @@ Argument:
 - `whole` (ja eller nej, får utelämnas): ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma.
 - `entries` (heltal, får utelämnas): hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler.
 
-Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Exempel:
 
@@ -816,6 +931,96 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### list_quantities
+
+Listar mängderna i en modell, per typ, våning eller material.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `against` (text, får utelämnas): en annan modell (datamängdens id eller exakta namn), eller numret på en sparad version av den här, för att lista det som skiljer.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+```python
+await dm_run("list_quantities", dataset="Huset", groups=["type", "storey"], category="byggdel", source=None, against=None, limit=None)
+```
+
+```r
+dm_run("list_quantities", dataset = "Huset", groups = c("type", "storey"), category = "byggdel", source = NULL, against = NULL, limit = NULL)
+```
+
+### create_quantity_list
+
+Sparar en modells mängder som en mängdlista.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för ett namn efter modellens.
+
+Svar: `id`, `name`, `rows`, `without`, `coverage`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+```python
+await dm_run("create_quantity_list", dataset="Huset", groups=["material"], category="byggdel", source=None, name=None)
+```
+
+```r
+dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### compute_climate
+
+Räknar ut en modells klimatpåverkan i byggskedet.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `by` (text, får utelämnas): den svenska deklarationens kategorier eller byggnadens skikt; null för det som landets regler använder: `category`, `layer`.
+- `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
+- `limit` (heltal, får utelämnas): hur många material som nämns i lacking som mest (200).
+
+Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
+```
+
+```python
+await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None)
+```
+
+```r
+dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
 ### check_model_changes
@@ -2511,3 +2716,432 @@ För slagen: `table`, `images`, `plan`. Behöver: nätet.
 
 - `cell` (tal, får utelämnas): avståndet mellan höjderna (m; förval 2).
 - `interval` (tal, får utelämnas): mellan kurvorna (m); utelämnat efter marken.
+
+### check.defects
+
+Samlar modellens brister ur alla kontroller i en lista, de allvarligaste först (Brister).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.quality
+
+Säger hur det gick i varje kontroll som är gjord av modellen, och vilka som inte är gjorda (Kvalitetsrapport).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.void_provisions
+
+Prövar hålförslagen mot det som går genom dem och det de sitter i (Hålförslag).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.bsdd
+
+Slår upp modellens klasser i bSDD och prövar det som bär dem (Klasser och värden mot bSDD).
+
+För slagen: `model`. Behöver: nätet.
+
+- `dictionaries` (lista, får utelämnas): vad bSDD kallar ett system utan adress, var och en som system=adress.
+
+### check.class_edition
+
+Prövar modellens klasser mot en annan utgåva av samma system, ur en egen tabell (Ny utgåva av klassifikationen).
+
+För slagen: `model`.
+
+- `edition` (text): tabellen med den andra utgåvan, med id eller namn.
+- `system` (text, får utelämnas): modellens klassifikationssystem, när den har flera.
+
+### check.ventilation
+
+Säger om byggnaden behöver OVK, hur ofta och när nästa ska göras (Ventilationskontroll, OVK).
+
+För slagen: `model`.
+
+- `building` (text, får utelämnas): vad byggnaden är: small (en- eller tvåbostadshus), care (skola, vård), other (annat): `small`, `care`, `other`, `farm`, `industry`, `defence`.
+- `system` (text, får utelämnas): hur den ventileras: `S`, `F`, `FX`, `FT`, `FTX`.
+- `last` (text, får utelämnas): dagen för den senaste kontrollen, ÅÅÅÅ-MM-DD.
+- `due` (text, får utelämnas): dagen då den skulle ha varit gjord, ÅÅÅÅ-MM-DD.
+
+### check.plan_fit
+
+Prövar byggnaden mot en detaljplan: användning, höjder, areor, prickmark och avstånd (Pröva mot detaljplanen).
+
+För slagen: `model`.
+
+- `plan` (text, får utelämnas): planen, med id eller namn; utelämnad den som gäller på platsen.
+- `complement` (ja eller nej, får utelämnas): också som komplementbyggnad utan bygglov (false).
+
+### check.site_trial
+
+Provar byggnaden på en plats mot planen, kartlagren och husen runt om (Prova en plats).
+
+För slagen: `model`.
+
+- `east` (tal): öst i SWEREF 99 TM (m).
+- `north` (tal): nord i SWEREF 99 TM (m).
+- `turn` (tal, får utelämnas): vriden så många grader (0).
+
+### check.rules
+
+Prövar modellen mot byggreglerna: tillgänglighet, säkerhet och brand, regel för regel (Regler med paragraf).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### check.permit
+
+Prövar om modellen har det som behövs för ett bygglov (Redo för bygglov).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.received_package
+
+Prövar filerna i ett mottaget ansökningspaket mot innehållsförteckningen (Granska lovmodellen).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.control_plan
+
+Prövar vad kontrollplanen saknar: vem, metod, krav, underlag, organisation och intyg (Kontrollplan).
+
+För slagen: `model`.
+
+Inga argument.
+
+### check.as_built
+
+Jämför det byggda med den version som fick bygglov: läge, areor, höjder och element (Byggt enligt lovet).
+
+För slagen: `model`.
+
+- `approved` (text): modellen som bygglovet gavs för, med id eller namn.
+
+### check.norway
+
+Prövar byggnaden mot norska regler: höjd, planens höjder, avstånd till gränsen och det som får byggas utan ansökan (Pröva mot plan- og bygningsloven).
+
+För slagen: `model`.
+
+- `fetch` (ja eller nej, får utelämnas): hämta också fastighetsgränserna, med samtycke till nätet (false).
+
+### check.germany
+
+Prövar byggnaden mot Bebauungsplan, BauNVO och delstatens krav på avstånd (Pröva mot Bebauungsplan och HBO).
+
+För slagen: `model`.
+
+- `plot` (tal, får utelämnas): tomtens area (m²).
+- `side` (tal, får utelämnas): garage, parkering och biytor (m²).
+- `zone` (text, får utelämnas): områdets slag: trade (Gewerbe- eller Industriegebiet) eller other: `other`, `trade`.
+- `fetch` (ja eller nej, får utelämnas): hämta också fastigheterna, med samtycke till nätet (false).
+
+### check.floor_area
+
+Prövar byggnadens yta mot byggrätten i Danmark, Finland, Åland, Färöarna eller Grönland (Bebyggelsesprocent, Våningsyta, Byggrätt).
+
+För slagen: `model`.
+
+- `country` (text, får utelämnas): vilket lands regler, när arbetsytan visar flera: `DK`, `FI`, `AX`, `FO`, `GL`.
+- `kind` (text, får utelämnas): vad som byggs (Danmark, Färöarna; etage eller other på Grönland): `etage`, `row`, `semi`, `detached`, `summer`, `other`.
+- `plot` (tal, får utelämnas): tomtens yta (m²).
+- `allowed` (tal, får utelämnas): det planen tillåter: procent i Danmark och Färöarna, annars m².
+- `others` (tal, får utelämnas): andra byggnader på tomten (m²).
+- `homes` (heltal, får utelämnas): antalet bostäder.
+
+### check.bridge_list
+
+Prövar om varje objekt har brolistans 19 uppgifter och om de kan stämma (Trafikverkets brolista).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.model_board
+
+Samlar modellens nyckeltal: byggdelar, areor, kontroller, ärenden, klimat, kostnad och tid (Instrumentpanel).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.road_quantities
+
+Delar en vägs mängder per sträcka längs linjen (Mängder längs väg).
+
+För slagen: `model`.
+
+- `step` (heltal, får utelämnas): meter per sträcka, 0 för vägens egna delar (20): `20`, `50`, `100`, `0`.
+- `by` (text, får utelämnas): vad raderna delas efter: namn, typnamn eller material: `namn`, `typnamn`, `material`.
+- `measured` (ja eller nej, får utelämnas): mät formerna i stället för att ta filens mängder (false).
+
+### analysis.areas
+
+Summerar rummens och våningarnas areor (Areor).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `unheated` (ja eller nej, får utelämnas): vid mätning räknas ett rum utan temperatur som ouppvärmt (false).
+
+### analysis.energy
+
+Räknar klimatskalets U-värden och energin mot landets regler (Energi).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): vad som räknas: Um per byggnadsdel (parts) eller objekt (elements), energiprestandatalet (number), eller en vy för ett annat lands regler: `parts`, `elements`, `number`, `frame`, `windows`, `loss`, `change`, `summer`, `transmission`, `measures`, `supply`.
+- `edition` (text, får utelämnas): de svenska reglerna; utelämnade de som gäller ärendets dag: `bfs2026`, `bbr29`.
+- `building` (text, får utelämnas): byggnadsslaget som Um hålls mot (multi): `house1`, `house2`, `multi`, `premises`, `small`.
+- `bridges` (tal, får utelämnas): köldbryggornas förlust (W/K).
+- `heated_area` (tal, får utelämnas): uppvärmd area för number (m²); utelämnad uppmätt.
+- `category` (text, får utelämnas): byggnadens användning, för number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `municipality` (text, får utelämnas): kommunen, för number.
+- `electricity` (tal, får utelämnas): köpt el per år (kWh), för number.
+- `district_heating` (tal, får utelämnas): fjärrvärme per år (kWh), för number.
+- `district_cooling` (tal, får utelämnas): fjärrkyla per år (kWh), för number.
+- `biofuel` (tal, får utelämnas): förnybara bränslen per år (kWh), för number.
+- `fossil` (tal, får utelämnas): fossila bränslen per år (kWh), för number.
+
+### analysis.building
+
+Räknar dagsljus, utrymningsavstånd, ventilation, efterklang, värme, kyla, solceller eller soltimmar (Byggnadsanalys).
+
+För slagen: `model`.
+
+- `kind` (text): vilken analys: `daylight`, `escape`, `air`, `reverberation`, `heat`, `cooling`, `solar`, `sun`.
+- `place` (text, får utelämnas): orten för vintertemperaturen eller solen, för heat och solar.
+- `day` (text, får utelämnas): dagen, ÅÅÅÅ-MM-DD, för sun och cooling.
+- `start` (text, får utelämnas): soltimmarna från den här tiden, TT:MM.
+- `end` (text, får utelämnas): soltimmarna till den här tiden, TT:MM.
+- `use` (text, får utelämnas): vad rummen används till, för air: `dwelling`, `work`.
+- `occupancy` (text, får utelämnas): reglernas verksamhetsklass, för escape.
+- `sprinklers` (ja eller nej, får utelämnas): om det finns sprinkler, för escape.
+- `room_height` (tal, får utelämnas): rummens höjd (m), för escape.
+- `transmittance` (tal, får utelämnas): ljuset som glaset släpper igenom, för daylight.
+- `target` (tal, får utelämnas): efterklangstiden som eftersträvas (s).
+- `indoor` (tal, får utelämnas): temperaturen inne (°C), för heat.
+- `airflow` (tal, får utelämnas): luften som byts (l/s), för heat.
+- `recovery` (tal, får utelämnas): värmen som återvinns ur luften (%), för heat.
+
+### analysis.quantity_list
+
+Listar varje mängd som filen anger, summerad per klass (Mängdlista).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.schedule
+
+Gör en förteckning, som dörrar, fönster eller rum (Förteckning).
+
+För slagen: `model`.
+
+- `template` (text, får utelämnas): en av appens förteckningar (doors): `doors`, `windows`, `rooms`, `walls`, `materials`, `finishes`, `finishbuy`, `members`, `cutting`, `bars`, `pipes`, `ducts`, `installations`, `installorder`, `pipecut`, `ductcut`, `strata`, `alongline`, `roadequipment`, `provisions`.
+- `definition` (text, får utelämnas): en egen definition som JSON, i stället för en mall.
+
+### analysis.waste_inventory
+
+Räknar vad som kan återanvändas, avfall per fraktion och farliga ämnen (Materialinventering).
+
+För slagen: `model`.
+
+- `view` (text, får utelämnas): vad som visas: reuse (återanvändning), fractions (fraktioner), layers (skikt), hazards (farliga ämnen), flow (före och efter) eller elements (alla byggdelar): `reuse`, `fractions`, `layers`, `hazards`, `flow`, `elements`.
+- `measure` (text, får utelämnas): vad flow räknar: mass (massa), volume (volym) eller per_area (per area): `mass`, `volume`, `per_area`.
+
+### analysis.service_life
+
+Räknar när byggdelarna byts, av deras livslängder (Livslängd och byten).
+
+För slagen: `model`.
+
+- `start` (heltal, får utelämnas): det första året; utelämnat i år eller det som sparats.
+- `years` (heltal, får utelämnas): hur många år som räknas (50).
+
+### analysis.air_flow
+
+Räknar flöde och hastighet i kanalerna av donens flöden (Luftflöde).
+
+För slagen: `model`.
+
+- `velocity` (tal, får utelämnas): högsta tillåtna hastighet (m/s); utelämnad modellens.
+- `source` (text, får utelämnas): varifrån den högsta hastigheten kommer.
+
+### analysis.pressure_drop
+
+Räknar tryckfallet genom kanaler eller rör, del för del (Tryckfall).
+
+För slagen: `model`.
+
+- `medium` (text, får utelämnas): vad som strömmar; utelämnat luft (air) när modellen har kanaler, annars water (vatten): `air`, `water`.
+- `temperature` (tal, får utelämnas): temperaturen (°C).
+- `density` (tal, får utelämnas): densiteten (kg/m³), med viskositeten i stället för temperaturen.
+- `viscosity` (tal, får utelämnas): den kinematiska viskositeten (mm²/s).
+- `roughness` (tal, får utelämnas): insidans råhet (mm).
+
+### analysis.duct_sound
+
+Räknar ljudet från ventilationen i varje rum (Ljud).
+
+För slagen: `model`.
+
+- `reverberation` (tal, får utelämnas): rummens efterklangstid (s).
+- `distance` (tal, får utelämnas): hur långt från donet lyssnaren är (m).
+- `highest` (tal, får utelämnas): högsta tillåtna nivå, dB(A).
+- `source` (text, får utelämnas): varifrån talen kommer.
+
+### analysis.electrical_load
+
+Räknar last, ström och spänningsfall för varje grupp (Elgrupper).
+
+För slagen: `model`.
+
+- `voltage` (tal, får utelämnas): fasspänningen (V).
+- `phases` (heltal, får utelämnas): faserna i grupper som inte anger dem: `1`, `3`.
+- `outlet` (tal, får utelämnas): lasten per uttag (W).
+- `temperature` (tal, får utelämnas): ledarnas temperatur (°C).
+- `highest_drop` (tal, får utelämnas): högsta tillåtna spänningsfall (%).
+- `source` (text, får utelämnas): varifrån talen kommer.
+
+### analysis.water_way
+
+Visar vart vattnet rinner på marken, från en plats eller för hela ytan (Vattnets väg).
+
+För slagen: `model`.
+
+- `ground` (text, får utelämnas): markens namn eller id; utelämnat den första.
+- `fill` (tal, får utelämnas): djupet på en svacka som fylls (m).
+- `x` (tal, får utelämnas): platsens x i modellen (m).
+- `y` (tal, får utelämnas): platsens y i modellen (m).
+
+### analysis.properties
+
+Räknar värdena på en egenskap, eller hur ifyllda alla är (Egenskaper).
+
+För slagen: `model`.
+
+- `set` (text, får utelämnas): egenskapsmängden, när flera har egenskapen.
+- `property` (text, får utelämnas): egenskapen; utelämnad ifyllnadsgraden för alla.
+
+### analysis.entity_types
+
+Räknar filens objekt av varje klass (Entiteter).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.drawing_quantities
+
+Räknar antal, längd och area i en ritning (Mängder).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): vad raderna delas efter: layer (lager) eller type (typ): `layer`, `type`.
+- `then` (text, får utelämnas): vad de delas efter sedan: `layer`, `type`.
+
+### analysis.issue_summary
+
+Räknar projektets sparade ärenden per status, typ eller byggdel (Ärenden).
+
+För slagen: `model`.
+
+- `table` (text, får utelämnas): den sparade tabellen med ärenden; utelämnad modellens egen.
+- `by` (text, får utelämnas): vad de räknas efter (status): `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+- `then` (text, får utelämnas): och efter det sedan: `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+
+### analysis.spatial_structure
+
+Visar tomten, byggnaden, våningarna och rummen som ett träd (Rumslig struktur).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### analysis.property_sets
+
+Gör en tabell av egenskaperna för alla element av en klass (Egenskapsmängder).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `ifc_class` (text, får utelämnas): klassen, med dess underklasser (IfcElement).
+- `quantities` (ja eller nej, får utelämnas): också mängduppsättningarna (false).
+
+### analysis.ifc_selection
+
+Väljer element med ett uttryck i IfcOpenShells urvalsspråk (IFC-urval).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `query` (text): uttrycket.
+
+### analysis.geometry
+
+Mäter elementens volym, yta och mått på formen (Geometrimått).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `ifc_class` (text, får utelämnas): klassen, med dess underklasser (IfcElement).
+
+### analysis.ifc_graph
+
+Läser filen som en graf av objekt och relationer (IFC-graf).
+
+För slagen: `model`.
+
+- `part` (text, får utelämnas): vilken tabell: nodes (noder) eller edges (relationer): `nodes`, `edges`.
+
+### analysis.plan_summary
+
+Sammanfattar planen: uppgifter, antal bestämmelser och katalogens svar (Sammanfattning).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_provisions
+
+Listar planens bestämmelser med läget i katalogen (Bestämmelser).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_areas
+
+Summerar planens areor per användning (Areor).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_catalog
+
+Prövar varje bestämmelse mot Boverkets katalog (Katalogkontroll).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_search
+
+Söker i Boverkets katalog över planbestämmelser (Sök i katalogen).
+
+För slagen: `plan`.
+
+- `query` (text): ord i bestämmelsen, eller dess beteckning.
+- `type` (text, får utelämnas): bestämmelsens typ: `anvandning`, `egenskap`, `administrativ`, `overgang`.
+- `land` (text, får utelämnas): slaget av mark: `Kvartersmark`, `Allmän plats`, `Vattenområde`, `Planområdet`.
+- `expired` (ja eller nej, får utelämnas): också bestämmelser som inte gäller längre (false).

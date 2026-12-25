@@ -38,7 +38,7 @@
     const wall = /=IFCWALL\('([^']+)',([^,]*),'([^']*)'/.exec(text); const door = /=IFCDOOR\('([^']+)'/.exec(text); assert.ok(wall && door, 'the fixture has a wall and a door');
     const NEW_DOOR = '0NyDorr000000000000001'; const NEW_WALL = '0NyVagg000000000000001';
     const renamed = text.replace(wall[0], wall[0].slice(0, -wall[3].length - 1) + "Nytt namn'").replace(door[0], door[0].replace(door[1], NEW_DOOR));
-    const at = renamed.lastIndexOf('ENDSEC;'); const later = renamed.slice(0, at) + `#990001=IFCWALL('${NEW_WALL}',$,'Tillagd',$,$,$,$,$,$);\n` + renamed.slice(at);
+    const at = renamed.lastIndexOf('ENDSEC;'); const later = renamed.slice(0, at) + `#990001=IFCWALL('${NEW_WALL}',$,'Tillagd',$,$,#442,$,$,$);\n` + renamed.slice(at);
     const a = await read(text, 'Par tidigare'); const b = await read(later, 'Par senare');
     await bridge.start();
     /** The app's answer in the core's words, with the pair of the same part taken out of the core's added and removed. */
@@ -115,6 +115,13 @@
       assert.deepEqual([empty.total_kg, empty.counted, empty.lacking.length], [null, 0, 2], 'nothing with a figure gives none');
     } finally { if (had === null) await idb.deleteSetting(DB); else await idb.setSetting(DB, had); }
   }, 120000);
+
+  test('commands-figures: a merged file says what of it could not be checked, and one that was checked whole says nothing of it', async (assert) => {
+    await D.ensure(['bearbeta']); const { create } = D.require('ui/bearbeta/merge-report');
+    const el = /** @type {HTMLElement} */ (create({ inputs: [], untried: ['schema', 'rules'] }, []));
+    assert.deepEqual([...el.querySelectorAll('[data-merge-untried]')].map((x) => x.textContent), ['schema', 'rules'].map((x) => t('model.federation.merge.untried.' + x)));
+    assert.equal(create({ inputs: [] }, []), null);
+  });
 
   test('commands-figures: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});

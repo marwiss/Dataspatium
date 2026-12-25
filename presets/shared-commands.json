@@ -1,6 +1,6 @@
 {
  "form": "dataspatium-shared-commands/1",
- "version": "1.1.0",
+ "version": "1.2.0",
  "about": "The commands that the app (Dataspatium) and the server (Dataregium) both have, with the same name, arguments and answer (B-402, F824 a). `parameters` are common to both; `where` says how each names the model and is added to them, or stands in place of an argument with `where_of`. A command with `job` may answer on the server with a job instead of the answer (`server`); the job's result then has the form in `returns`. The app always answers with `returns`. Dataspatium's repository owns the file; Dataregium copies it unchanged and tries itself against it.",
  "job": {
   "type": "object",
@@ -375,7 +375,7 @@
     "sv": "Söker krockar mellan element i en eller två modeller.",
     "en": "Finds clashes between elements in one or two models."
    },
-   "description": "Finds where elements of set a meet elements of set b, within a model or between two: mode intersection for elements that go into each other, clearance for elements closer than the clearance. Lengths are metres. It changes nothing and approves nothing.",
+   "description": "Finds where elements of set a meet elements of set b, within a model or between two: mode intersection for elements that go into each other, clearance for elements closer than the clearance. Lengths are metres. No clashes says nothing of the objects in untried. It changes nothing and approves nothing.",
    "where": {
     "app": {
      "type": "object",
@@ -584,6 +584,10 @@
      "set_b": {
       "type": "integer"
      },
+     "untried": {
+      "type": "integer",
+      "description": "objects without a drawn shape, not tried"
+     },
      "clashes": {
       "type": "array",
       "items": {
@@ -679,6 +683,7 @@
      "count",
      "set_a",
      "set_b",
+     "untried",
      "clashes",
      "truncated"
     ],
