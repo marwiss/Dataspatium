@@ -1699,3 +1699,281 @@ Tries whether each object has the bridge list's 19 facts and whether they can be
 For the kinds: `model`.
 
 No arguments.
+
+### analysis.model_board
+
+Gathers a model's key figures: elements, areas, checks, issues, climate, cost and time (Dashboard).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.road_quantities
+
+Divides a road's quantities by stretches along its line (Quantities along the road).
+
+For the kinds: `model`.
+
+- `step` (whole number, may be left out): metres to a stretch, 0 for the road's own parts (20): `20`, `50`, `100`, `0`.
+- `by` (text, may be left out): what the rows are divided by: namn (name), typnamn (type) or material: `namn`, `typnamn`, `material`.
+- `measured` (yes or no, may be left out): measure the shapes instead of taking the file's quantities (false).
+
+### analysis.areas
+
+Sums the areas of the rooms and storeys (Areas).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): storeys or rooms by what the file says, measured or measured_rooms on the shapes, or living (the German living area): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `unheated` (yes or no, may be left out): when measured, count a room without a temperature as unheated (false).
+
+### analysis.energy
+
+Reckons the envelope's U-values and the energy against the country's rules (Energy).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): what is reckoned: Um by building part or element, the energy performance number, or a view of another country's rules (parts): `parts`, `elements`, `number`, `frame`, `windows`, `loss`, `change`, `summer`, `transmission`, `measures`, `supply`.
+- `edition` (text, may be left out): the Swedish rules; left out, those that hold on the case's day: `bfs2026`, `bbr29`.
+- `building` (text, may be left out): the kind of building Um is held to (multi): `house1`, `house2`, `multi`, `premises`, `small`.
+- `bridges` (number, may be left out): the loss of the thermal bridges (W/K).
+- `heated_area` (number, may be left out): the heated area for number (m²); left out, measured.
+- `category` (text, may be left out): the use of the building, for number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `municipality` (text, may be left out): the municipality, for number.
+- `electricity` (number, may be left out): electricity bought in a year (kWh), for number.
+- `district_heating` (number, may be left out): district heating in a year (kWh), for number.
+- `district_cooling` (number, may be left out): district cooling in a year (kWh), for number.
+- `biofuel` (number, may be left out): renewable fuels in a year (kWh), for number.
+- `fossil` (number, may be left out): fossil fuels in a year (kWh), for number.
+
+### analysis.building
+
+Reckons daylight, distances for escape, ventilation, reverberation, heating, cooling, solar cells or hours of sun (Building analysis).
+
+For the kinds: `model`.
+
+- `kind` (text): which analysis: `daylight`, `escape`, `air`, `reverberation`, `heat`, `cooling`, `solar`, `sun`.
+- `place` (text, may be left out): the place of the winter temperature or the sun, for heat and solar.
+- `day` (text, may be left out): the day, YYYY-MM-DD, for sun and cooling.
+- `start` (text, may be left out): the hours of sun from this time, HH:MM.
+- `end` (text, may be left out): the hours of sun to this time, HH:MM.
+- `use` (text, may be left out): what the rooms are used for, for air: `dwelling`, `work`.
+- `occupancy` (text, may be left out): the occupancy class of the rules, for escape.
+- `sprinklers` (yes or no, may be left out): whether there are sprinklers, for escape.
+- `room_height` (number, may be left out): the height of the rooms (m), for escape.
+- `transmittance` (number, may be left out): the light the glass lets through, for daylight.
+- `target` (number, may be left out): the reverberation time aimed at (s).
+- `indoor` (number, may be left out): the temperature indoors (°C), for heat.
+- `airflow` (number, may be left out): the air exchanged (l/s), for heat.
+- `recovery` (number, may be left out): the heat recovered from the air (%), for heat.
+
+### analysis.quantity_list
+
+Lists every quantity the file states, summed by class (Quantity list).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.schedule
+
+Makes a schedule, such as doors, windows or rooms (Schedule).
+
+For the kinds: `model`.
+
+- `template` (text, may be left out): one of the app's schedules (doors): `doors`, `windows`, `rooms`, `walls`, `materials`, `finishes`, `finishbuy`, `members`, `cutting`, `bars`, `pipes`, `ducts`, `installations`, `installorder`, `pipecut`, `ductcut`, `strata`, `alongline`, `roadequipment`, `provisions`, `waste`.
+- `definition` (text, may be left out): a definition of your own as JSON, in place of a template.
+
+### analysis.waste_inventory
+
+Counts what can be reused, waste by fraction and hazardous substances (Material inventory).
+
+For the kinds: `model`.
+
+- `view` (text, may be left out): what is shown: products to reuse, waste by fraction or by layer, hazardous substances, before and after, or every element (reuse): `reuse`, `fractions`, `layers`, `hazards`, `flow`, `elements`.
+- `measure` (text, may be left out): what flow counts (mass): `mass`, `volume`, `per_area`.
+
+### analysis.service_life
+
+Counts when the elements are replaced, by their service lives (Service life and replacements).
+
+For the kinds: `model`.
+
+- `start` (whole number, may be left out): the first year; left out, this year or the one kept.
+- `years` (whole number, may be left out): how many years are counted (50).
+
+### analysis.air_flow
+
+Reckons the flow and the velocity in the ducts by the terminals' flows (Air flow).
+
+For the kinds: `model`.
+
+- `velocity` (number, may be left out): the highest velocity allowed (m/s); left out, the model's.
+- `source` (text, may be left out): where the highest velocity is from.
+
+### analysis.pressure_drop
+
+Reckons the pressure drop through ducts or pipes, part by part (Pressure drop).
+
+For the kinds: `model`.
+
+- `medium` (text, may be left out): what flows; left out, air when the model has ducts: `air`, `water`.
+- `temperature` (number, may be left out): its temperature (°C).
+- `density` (number, may be left out): its density (kg/m³), with the viscosity in place of the temperature.
+- `viscosity` (number, may be left out): its kinematic viscosity (mm²/s).
+- `roughness` (number, may be left out): the roughness of the inside (mm).
+
+### analysis.duct_sound
+
+Reckons the sound of the ventilation in each room (Sound).
+
+For the kinds: `model`.
+
+- `reverberation` (number, may be left out): the rooms' reverberation time (s).
+- `distance` (number, may be left out): how far from the terminal the listener is (m).
+- `highest` (number, may be left out): the highest level allowed, dB(A).
+- `source` (text, may be left out): where the figures are from.
+
+### analysis.electrical_load
+
+Reckons the load, the current and the voltage drop of each circuit (Circuits).
+
+For the kinds: `model`.
+
+- `voltage` (number, may be left out): the phase voltage (V).
+- `phases` (whole number, may be left out): the phases of the circuits that do not say: `1`, `3`.
+- `outlet` (number, may be left out): the load of an outlet (W).
+- `temperature` (number, may be left out): the temperature of the conductors (°C).
+- `highest_drop` (number, may be left out): the highest voltage drop allowed (%).
+- `source` (text, may be left out): where the figures are from.
+
+### analysis.water_way
+
+Shows where the water runs on the ground, from a place or for the whole surface (The water's way).
+
+For the kinds: `model`.
+
+- `ground` (text, may be left out): the ground's name or id; left out, the first.
+- `fill` (number, may be left out): the depth of a hollow that is filled (m).
+- `x` (number, may be left out): x of the place in the model (m).
+- `y` (number, may be left out): y of the place in the model (m).
+
+### analysis.properties
+
+Counts the values of a property, or how far all are filled in (Properties).
+
+For the kinds: `model`.
+
+- `set` (text, may be left out): the property set, when several have the property.
+- `property` (text, may be left out): the property; left out, the fill rate of all.
+
+### analysis.entity_types
+
+Counts the file's objects of each class (Entities).
+
+For the kinds: `model`.
+
+No arguments.
+
+### analysis.drawing_quantities
+
+Counts the number, length and area in a drawing (Quantities).
+
+For the kinds: `model`.
+
+- `by` (text, may be left out): what the rows are divided by (layer): `layer`, `type`.
+- `then` (text, may be left out): what they are divided by after that: `layer`, `type`.
+
+### analysis.issue_summary
+
+Counts the project's saved issues by status, type or element (Issues).
+
+For the kinds: `model`.
+
+- `table` (text, may be left out): the saved table of issues; left out, the model's own.
+- `by` (text, may be left out): what they are counted by (status): `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+- `then` (text, may be left out): and by after that: `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+
+### analysis.spatial_structure
+
+Shows the site, the building, the storeys and the rooms as a tree (Spatial structure).
+
+For the kinds: `model`. Needs: the app's Python.
+
+No arguments.
+
+### analysis.property_sets
+
+Makes a table of the properties of all elements of a class (Property sets).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `ifc_class` (text, may be left out): the class, with its subclasses (IfcElement).
+- `quantities` (yes or no, may be left out): also the quantity sets (false).
+
+### analysis.ifc_selection
+
+Selects elements by an expression in IfcOpenShell's selector language (IFC selection).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `query` (text): the expression.
+
+### analysis.geometry
+
+Measures the volume, surface and extents of the elements on their shapes (Geometry measures).
+
+For the kinds: `model`. Needs: the app's Python.
+
+- `ifc_class` (text, may be left out): the class, with its subclasses (IfcElement).
+
+### analysis.ifc_graph
+
+Reads the file as a graph of objects and relationships (IFC graph).
+
+For the kinds: `model`.
+
+- `part` (text, may be left out): which table (nodes): `nodes`, `edges`.
+
+### analysis.plan_summary
+
+Summarises the plan: its facts, the number of provisions and the catalogue's answer (Summary).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_provisions
+
+Lists the plan's provisions with their standing in the catalogue (Provisions).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_areas
+
+Sums the plan's areas by use (Areas).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_catalog
+
+Tries every provision against Boverket's catalogue (Catalogue check).
+
+For the kinds: `plan`.
+
+No arguments.
+
+### analysis.plan_search
+
+Searches Boverket's catalogue of plan provisions (Search the catalogue).
+
+For the kinds: `plan`.
+
+- `query` (text): words of the provision, or its designation.
+- `type` (text, may be left out): the type of provision: `anvandning`, `egenskap`, `administrativ`, `overgang`.
+- `land` (text, may be left out): the kind of land: `Kvartersmark`, `Allmän plats`, `Vattenområde`, `Planområdet`.
+- `expired` (yes or no, may be left out): also provisions no longer in force (false).

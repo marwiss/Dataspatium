@@ -1699,3 +1699,281 @@ Prövar om varje objekt har brolistans 19 uppgifter och om de kan stämma (Trafi
 För slagen: `model`.
 
 Inga argument.
+
+### analysis.model_board
+
+Samlar modellens nyckeltal: byggdelar, areor, kontroller, ärenden, klimat, kostnad och tid (Instrumentpanel).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.road_quantities
+
+Delar en vägs mängder per sträcka längs linjen (Mängder längs väg).
+
+För slagen: `model`.
+
+- `step` (heltal, får utelämnas): meter per sträcka, 0 för vägens egna delar (20): `20`, `50`, `100`, `0`.
+- `by` (text, får utelämnas): vad raderna delas efter: namn, typnamn eller material: `namn`, `typnamn`, `material`.
+- `measured` (ja eller nej, får utelämnas): mät formerna i stället för att ta filens mängder (false).
+
+### analysis.areas
+
+Summerar rummens och våningarnas areor (Areor).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): storeys (våningar) eller rooms (rum) enligt filen, measured eller measured_rooms uppmätt på formerna, eller living (tysk boarea): `storeys`, `rooms`, `measured`, `measured_rooms`, `living`.
+- `unheated` (ja eller nej, får utelämnas): vid mätning räknas ett rum utan temperatur som ouppvärmt (false).
+
+### analysis.energy
+
+Räknar klimatskalets U-värden och energin mot landets regler (Energi).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): vad som räknas: Um per byggnadsdel (parts) eller objekt (elements), energiprestandatalet (number), eller en vy för ett annat lands regler: `parts`, `elements`, `number`, `frame`, `windows`, `loss`, `change`, `summer`, `transmission`, `measures`, `supply`.
+- `edition` (text, får utelämnas): de svenska reglerna; utelämnade de som gäller ärendets dag: `bfs2026`, `bbr29`.
+- `building` (text, får utelämnas): byggnadsslaget som Um hålls mot (multi): `house1`, `house2`, `multi`, `premises`, `small`.
+- `bridges` (tal, får utelämnas): köldbryggornas förlust (W/K).
+- `heated_area` (tal, får utelämnas): uppvärmd area för number (m²); utelämnad uppmätt.
+- `category` (text, får utelämnas): byggnadens användning, för number: `house`, `multi`, `office`, `education`, `hospital`, `lodging`, `sport`, `retail`, `other`.
+- `municipality` (text, får utelämnas): kommunen, för number.
+- `electricity` (tal, får utelämnas): köpt el per år (kWh), för number.
+- `district_heating` (tal, får utelämnas): fjärrvärme per år (kWh), för number.
+- `district_cooling` (tal, får utelämnas): fjärrkyla per år (kWh), för number.
+- `biofuel` (tal, får utelämnas): förnybara bränslen per år (kWh), för number.
+- `fossil` (tal, får utelämnas): fossila bränslen per år (kWh), för number.
+
+### analysis.building
+
+Räknar dagsljus, utrymningsavstånd, ventilation, efterklang, värme, kyla, solceller eller soltimmar (Byggnadsanalys).
+
+För slagen: `model`.
+
+- `kind` (text): vilken analys: `daylight`, `escape`, `air`, `reverberation`, `heat`, `cooling`, `solar`, `sun`.
+- `place` (text, får utelämnas): orten för vintertemperaturen eller solen, för heat och solar.
+- `day` (text, får utelämnas): dagen, ÅÅÅÅ-MM-DD, för sun och cooling.
+- `start` (text, får utelämnas): soltimmarna från den här tiden, TT:MM.
+- `end` (text, får utelämnas): soltimmarna till den här tiden, TT:MM.
+- `use` (text, får utelämnas): vad rummen används till, för air: `dwelling`, `work`.
+- `occupancy` (text, får utelämnas): reglernas verksamhetsklass, för escape.
+- `sprinklers` (ja eller nej, får utelämnas): om det finns sprinkler, för escape.
+- `room_height` (tal, får utelämnas): rummens höjd (m), för escape.
+- `transmittance` (tal, får utelämnas): ljuset som glaset släpper igenom, för daylight.
+- `target` (tal, får utelämnas): efterklangstiden som eftersträvas (s).
+- `indoor` (tal, får utelämnas): temperaturen inne (°C), för heat.
+- `airflow` (tal, får utelämnas): luften som byts (l/s), för heat.
+- `recovery` (tal, får utelämnas): värmen som återvinns ur luften (%), för heat.
+
+### analysis.quantity_list
+
+Listar varje mängd som filen anger, summerad per klass (Mängdlista).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.schedule
+
+Gör en förteckning, som dörrar, fönster eller rum (Förteckning).
+
+För slagen: `model`.
+
+- `template` (text, får utelämnas): en av appens förteckningar (doors): `doors`, `windows`, `rooms`, `walls`, `materials`, `finishes`, `finishbuy`, `members`, `cutting`, `bars`, `pipes`, `ducts`, `installations`, `installorder`, `pipecut`, `ductcut`, `strata`, `alongline`, `roadequipment`, `provisions`, `waste`.
+- `definition` (text, får utelämnas): en egen definition som JSON, i stället för en mall.
+
+### analysis.waste_inventory
+
+Räknar vad som kan återanvändas, avfall per fraktion och farliga ämnen (Materialinventering).
+
+För slagen: `model`.
+
+- `view` (text, får utelämnas): vad som visas: reuse (återanvändning), fractions (fraktioner), layers (skikt), hazards (farliga ämnen), flow (före och efter) eller elements (alla byggdelar): `reuse`, `fractions`, `layers`, `hazards`, `flow`, `elements`.
+- `measure` (text, får utelämnas): vad flow räknar: mass (massa), volume (volym) eller per_area (per area): `mass`, `volume`, `per_area`.
+
+### analysis.service_life
+
+Räknar när byggdelarna byts, av deras livslängder (Livslängd och byten).
+
+För slagen: `model`.
+
+- `start` (heltal, får utelämnas): det första året; utelämnat i år eller det som sparats.
+- `years` (heltal, får utelämnas): hur många år som räknas (50).
+
+### analysis.air_flow
+
+Räknar flöde och hastighet i kanalerna av donens flöden (Luftflöde).
+
+För slagen: `model`.
+
+- `velocity` (tal, får utelämnas): högsta tillåtna hastighet (m/s); utelämnad modellens.
+- `source` (text, får utelämnas): varifrån den högsta hastigheten kommer.
+
+### analysis.pressure_drop
+
+Räknar tryckfallet genom kanaler eller rör, del för del (Tryckfall).
+
+För slagen: `model`.
+
+- `medium` (text, får utelämnas): vad som strömmar; utelämnat luft (air) när modellen har kanaler, annars water (vatten): `air`, `water`.
+- `temperature` (tal, får utelämnas): temperaturen (°C).
+- `density` (tal, får utelämnas): densiteten (kg/m³), med viskositeten i stället för temperaturen.
+- `viscosity` (tal, får utelämnas): den kinematiska viskositeten (mm²/s).
+- `roughness` (tal, får utelämnas): insidans råhet (mm).
+
+### analysis.duct_sound
+
+Räknar ljudet från ventilationen i varje rum (Ljud).
+
+För slagen: `model`.
+
+- `reverberation` (tal, får utelämnas): rummens efterklangstid (s).
+- `distance` (tal, får utelämnas): hur långt från donet lyssnaren är (m).
+- `highest` (tal, får utelämnas): högsta tillåtna nivå, dB(A).
+- `source` (text, får utelämnas): varifrån talen kommer.
+
+### analysis.electrical_load
+
+Räknar last, ström och spänningsfall för varje grupp (Elgrupper).
+
+För slagen: `model`.
+
+- `voltage` (tal, får utelämnas): fasspänningen (V).
+- `phases` (heltal, får utelämnas): faserna i grupper som inte anger dem: `1`, `3`.
+- `outlet` (tal, får utelämnas): lasten per uttag (W).
+- `temperature` (tal, får utelämnas): ledarnas temperatur (°C).
+- `highest_drop` (tal, får utelämnas): högsta tillåtna spänningsfall (%).
+- `source` (text, får utelämnas): varifrån talen kommer.
+
+### analysis.water_way
+
+Visar vart vattnet rinner på marken, från en plats eller för hela ytan (Vattnets väg).
+
+För slagen: `model`.
+
+- `ground` (text, får utelämnas): markens namn eller id; utelämnat den första.
+- `fill` (tal, får utelämnas): djupet på en svacka som fylls (m).
+- `x` (tal, får utelämnas): platsens x i modellen (m).
+- `y` (tal, får utelämnas): platsens y i modellen (m).
+
+### analysis.properties
+
+Räknar värdena på en egenskap, eller hur ifyllda alla är (Egenskaper).
+
+För slagen: `model`.
+
+- `set` (text, får utelämnas): egenskapsmängden, när flera har egenskapen.
+- `property` (text, får utelämnas): egenskapen; utelämnad ifyllnadsgraden för alla.
+
+### analysis.entity_types
+
+Räknar filens objekt av varje klass (Entiteter).
+
+För slagen: `model`.
+
+Inga argument.
+
+### analysis.drawing_quantities
+
+Räknar antal, längd och area i en ritning (Mängder).
+
+För slagen: `model`.
+
+- `by` (text, får utelämnas): vad raderna delas efter: layer (lager) eller type (typ): `layer`, `type`.
+- `then` (text, får utelämnas): vad de delas efter sedan: `layer`, `type`.
+
+### analysis.issue_summary
+
+Räknar projektets sparade ärenden per status, typ eller byggdel (Ärenden).
+
+För slagen: `model`.
+
+- `table` (text, får utelämnas): den sparade tabellen med ärenden; utelämnad modellens egen.
+- `by` (text, får utelämnas): vad de räknas efter (status): `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+- `then` (text, får utelämnas): och efter det sedan: `status`, `type`, `priority`, `assigned_to`, `element_type`, `storey`.
+
+### analysis.spatial_structure
+
+Visar tomten, byggnaden, våningarna och rummen som ett träd (Rumslig struktur).
+
+För slagen: `model`. Behöver: appens Python.
+
+Inga argument.
+
+### analysis.property_sets
+
+Gör en tabell av egenskaperna för alla element av en klass (Egenskapsmängder).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `ifc_class` (text, får utelämnas): klassen, med dess underklasser (IfcElement).
+- `quantities` (ja eller nej, får utelämnas): också mängduppsättningarna (false).
+
+### analysis.ifc_selection
+
+Väljer element med ett uttryck i IfcOpenShells urvalsspråk (IFC-urval).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `query` (text): uttrycket.
+
+### analysis.geometry
+
+Mäter elementens volym, yta och mått på formen (Geometrimått).
+
+För slagen: `model`. Behöver: appens Python.
+
+- `ifc_class` (text, får utelämnas): klassen, med dess underklasser (IfcElement).
+
+### analysis.ifc_graph
+
+Läser filen som en graf av objekt och relationer (IFC-graf).
+
+För slagen: `model`.
+
+- `part` (text, får utelämnas): vilken tabell: nodes (noder) eller edges (relationer): `nodes`, `edges`.
+
+### analysis.plan_summary
+
+Sammanfattar planen: uppgifter, antal bestämmelser och katalogens svar (Sammanfattning).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_provisions
+
+Listar planens bestämmelser med läget i katalogen (Bestämmelser).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_areas
+
+Summerar planens areor per användning (Areor).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_catalog
+
+Prövar varje bestämmelse mot Boverkets katalog (Katalogkontroll).
+
+För slagen: `plan`.
+
+Inga argument.
+
+### analysis.plan_search
+
+Söker i Boverkets katalog över planbestämmelser (Sök i katalogen).
+
+För slagen: `plan`.
+
+- `query` (text): ord i bestämmelsen, eller dess beteckning.
+- `type` (text, får utelämnas): bestämmelsens typ: `anvandning`, `egenskap`, `administrativ`, `overgang`.
+- `land` (text, får utelämnas): slaget av mark: `Kvartersmark`, `Allmän plats`, `Vattenområde`, `Planområdet`.
+- `expired` (ja eller nej, får utelämnas): också bestämmelser som inte gäller längre (false).

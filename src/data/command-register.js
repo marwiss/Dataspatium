@@ -43,7 +43,8 @@
       "description": "One dataset: its kind and facts, the columns with their types and labels, the number of rows, and the recipe steps done so far.",
       "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "label": {"type": ["string", "null"]}}, "required": ["name", "type", "label"], "additionalProperties": false}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}, "required": ["label", "value"], "additionalProperties": false}}, "recipe": {"type": "array", "items": {"type": "object", "properties": {"operation": {"type": "string"}, "description": {"type": "string"}}, "required": ["operation", "description"], "additionalProperties": false}}}, "required": ["id", "name", "kind", "rows", "columns", "facts", "recipe"], "additionalProperties": false},
-      "example": {"dataset": "Befolkning"}
+      "example": {"dataset": "Befolkning"},
+      "covers": ["analysis-drawing:summary"]
     },
     {
       "name": "read_rows",

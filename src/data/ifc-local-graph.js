@@ -37,22 +37,28 @@
       return { nodes, edges, directed: true };
     }
     /**
+     * The IFC graph of a model dataset, not saved. @param {string} datasetId a model dataset with its IFC file @param {{onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
+     * @returns {Promise<{graph: any, made: any, file: any}>}
+     */
+    async function make(datasetId, options = {}) {
+      const file = await model.original(datasetId);
+      if (!file) throw new Error(D.t('model.err.nofile'));
+      const made = await ifcStep.graph(file.bytes, { modelId: datasetId, geometry: ifcGraph.GEOMETRY_LABELS, onProgress: options.onProgress });
+      return { graph: toGraph(made, { modelId: datasetId, fileName: file.name || '' }), made, file };
+    }
+    /**
      * Make the IFC graph of a model dataset and save it as a new graph dataset.
      * @param {string} datasetId a model dataset with its IFC file
      * @param {{name?: string, onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
      * @returns {Promise<{meta: any, nodes: number, edges: number, skipped: number, schema: string}>}
      */
     async function build(datasetId, options = {}) {
-      const file = await model.original(datasetId);
-      if (!file) throw new Error(D.t('model.err.nofile'));
-      const modelId = datasetId;
-      const made = await ifcStep.graph(file.bytes, { modelId, geometry: ifcGraph.GEOMETRY_LABELS, onProgress: options.onProgress });
-      const g = toGraph(made, { modelId, fileName: file.name || '' });
+      const { graph: g, made, file } = await make(datasetId, options); const modelId = datasetId;
       const meta = await graph.createGraphDataset({ name: options.name || file.name || datasetId, graph: g,
         description: D.t('ifcgraph.local.description'), source: { kind: 'derived', from: datasetId, format: 'ifc-graph', schema: made.fileSchema },
         meta: { ifcGraph: { modelId, schema: made.fileSchema, formVersion: FORM_VERSION, skipped: made.skipped, unknown: made.unknown, typeParts: made.nodes.filter((n) => n.props.part_of_type !== undefined).length } } });
       return { meta, nodes: made.nodes.length, edges: made.edges.length, skipped: made.skipped, schema: made.fileSchema };
     }
-    return { FORM_VERSION, toGraph, build };
+    return { FORM_VERSION, toGraph, make, build };
   });
 })();
