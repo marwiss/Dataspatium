@@ -108,7 +108,7 @@
     const SCOPES = {
       // Kontrollera: the checks against Swedish law, plans and guidance (PBL, PBF, BFS, Praxi), and the Norwegian one.
       'card:permit-review': 'SE', 'card:plan-check': 'SE', 'card:site-trial': 'SE', 'card:permit': 'SE', 'card:as-built': 'SE',
-      'card:basics': 'SE', 'card:ventilation': 'SE', 'card:bridge-list': 'SE', 'card:base-map': 'SE', 'card:norway-check': 'NO', 'card:floor-area-dk': 'DK', 'card:floor-area-fi': 'FI', 'card:floor-area-ax': 'AX', 'card:floor-area-fo': 'FO', 'card:floor-area-gl': 'GL',
+      'card:basics': 'SE', 'card:ventilation': 'SE', 'card:bridge-list': 'SE', 'card:base-map': 'SE', 'card:norway-check': 'NO', 'card:germany-check': 'DE', 'card:floor-area-dk': 'DK', 'card:floor-area-fi': 'FI', 'card:floor-area-ax': 'AX', 'card:floor-area-fo': 'FO', 'card:floor-area-gl': 'GL',
       // Analysera has no row: every country keeps the tools, which measure and say where the app holds no rules (B-289, data/ruleset-choice).
       // The control plan and its points have no row: every country keeps them, without what only Swedish law asks (P-1642, ui/kinds/control-plan).
       // Bearbeta: the building right meter, the page for the neighbours' hearing.

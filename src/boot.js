@@ -1535,6 +1535,10 @@
       'src/data/norway-check.js',
       'src/api/no-parcels.js',
       'src/ui/kinds/norway-check-card.js',
+      'src/data/germany-boundary.js',
+      'src/data/germany-check.js',
+      'src/api/de-parcels.js',
+      'src/ui/kinds/germany-check-card.js',
       'src/data/crs-check.js',
       'src/data/floor-area-check.js',
       'src/ui/kinds/floor-area-card.js',
@@ -1820,7 +1824,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1900';
+  const BUILD = 'dataspatium-0.2.0-20261225-1902';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
