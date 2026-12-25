@@ -68,6 +68,7 @@
     };
     let wait = read(); said(); await wait; const whole = said(); const n = 230 + 10; assert.ok(whole.includes(t('model.edit.lineredraw.rounds', { n: String(n), max: '200', now: '200' })), whole);
     tool.end(); assert.equal(s.error, ''); assert.equal(added[0].length, 200); assert.equal(added[0][0].tool, 'edit_sections', 'the surface first'); assert.ok(rounds.any(key)); tool.end(); assert.equal(s.error, t('model.edit.lineredraw.room', { n: String(n - 200), max: '200' })); assert.equal(added.length, 1);
+    assert.ok(!said().includes(t('model.edit.lineredraw.rounds', { n: String(n - 200), max: '200', now: '0' })), 'no first 0 changes'); assert.ok(said().includes(t('model.edit.lineredraw.room', { n: String(n - 200), max: '200' })), said());
     carried(); wait = read(); said(); await wait; assert.ok(said().includes(t('model.edit.lineredraw.rest', { n: String(n - 200) })), said()); assert.equal(tool.waits(), true, 'the rest is offered');
     // The line changed anew meanwhile: the rest first.
     ops = [{ tool: 'edit_alignment', id: a.guid, start: [100, 60] }]; tool.end(); assert.equal(s.error, t('model.edit.lineredraw.why.rest', { d: '' })); ops = []; s.error = '';
