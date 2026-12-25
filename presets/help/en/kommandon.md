@@ -1167,6 +1167,28 @@ Example:
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
 
+### cde_query_graph
+
+Asks the server's graph of the model a ready-made query.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `query` (text, may be left out): the query's name, or null to list them.
+- `class` (text, may be left out): an IFC class, such as IfcWall.
+- `pset` (text, may be left out): the property set's name.
+- `property` (text, may be left out): the property's name.
+- `global_id` (text, may be left out): an object's GlobalId.
+- `since` (text, may be left out): a version index.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
+```
+
 ## Every check and analysis
 
 Each is run with `run_check` or `run_analysis`, or by its address as a command: `dataset`, the arguments here and `limit`. What was not tried stands in `untried` with the reason and never counts as no findings. A check reads, and changes nothing.
@@ -1796,25 +1818,3 @@ For the kinds: `table`, `images`, `plan`. Needs: the network.
 
 - `cell` (number, may be left out): the distance between the heights (m; default 2).
 - `interval` (number, may be left out): between the contours (m); left out, after the ground.
-
-### cde_query_graph
-
-Asks the server's graph of the model a ready-made query.
-
-Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
-
-Arguments:
-
-- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
-- `query` (text, may be left out): the query's name, or null to list them.
-- `class` (text, may be left out): an IFC class, such as IfcWall.
-- `pset` (text, may be left out): the property set's name.
-- `property` (text, may be left out): the property's name.
-- `global_id` (text, may be left out): an object's GlobalId.
-- `since` (text, may be left out): a version index.
-
-Example:
-
-```sh
-python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
-```

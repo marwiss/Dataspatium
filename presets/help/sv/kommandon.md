@@ -1167,6 +1167,28 @@ Exempel:
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
 ```
 
+### cde_query_graph
+
+Ställer en färdig fråga till modellens graf på servern.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån Experimentell.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `query` (text, får utelämnas): frågans namn, eller null för att lista dem.
+- `class` (text, får utelämnas): en IFC-klass, som IfcWall.
+- `pset` (text, får utelämnas): egenskapsuppsättningens namn.
+- `property` (text, får utelämnas): egenskapens namn.
+- `global_id` (text, får utelämnas): ett objekts GlobalId.
+- `since` (text, får utelämnas): ett versionsindex.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
+```
+
 ## Varje kontroll och analys
 
 Var och en körs med `run_check` eller `run_analysis`, eller med sin adress som kommando: `dataset`, argumenten här och `limit`. Det som inte är prövat står i `untried` med skälet och räknas aldrig som utan fynd. En kontroll läser, och ändrar inget.
@@ -1796,25 +1818,3 @@ För slagen: `table`, `images`, `plan`. Behöver: nätet.
 
 - `cell` (tal, får utelämnas): avståndet mellan höjderna (m; förval 2).
 - `interval` (tal, får utelämnas): mellan kurvorna (m); utelämnat efter marken.
-
-### cde_query_graph
-
-Ställer en färdig fråga till modellens graf på servern.
-
-Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån Experimentell.
-
-Argument:
-
-- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
-- `query` (text, får utelämnas): frågans namn, eller null för att lista dem.
-- `class` (text, får utelämnas): en IFC-klass, som IfcWall.
-- `pset` (text, får utelämnas): egenskapsuppsättningens namn.
-- `property` (text, får utelämnas): egenskapens namn.
-- `global_id` (text, får utelämnas): ett objekts GlobalId.
-- `since` (text, får utelämnas): ett versionsindex.
-
-Exempel:
-
-```sh
-python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
-```
