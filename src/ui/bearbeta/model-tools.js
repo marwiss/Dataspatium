@@ -1167,7 +1167,7 @@
       }
       /** @param {string} name @param {any} given @param {any} [was] where an opening that is moved was @returns {boolean} */
       function add(name, given, was) {
-        // In a curved wall a door or a window goes along the arc, which the core's straight move does not do (P-2562, data/arc-slide).
+        // In a curved wall a door or a window goes along the arc, as move_opening says how far, so that it is drawn there before the core has laid it (P-2562, data/arc-slide).
         const bent = queued || !/^(transform|copy|array)_elements$/.test(name) ? null : arcSlide.stepsFor(name, given, wallMover.reading);
         if (bent) { if ('error' in bent) { s.error = t('model.edit.arc.' + bent.error); render(); return false; } return addAll(bent.steps); }
         const more = rebuilding || queued ? null : rebuild.stepsFor(name, given, was); if (more) return addRebuilt(more);

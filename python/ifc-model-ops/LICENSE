@@ -4,9 +4,9 @@ ifc-model-ops's core in Dataspatium
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
 (https://github.com/marwiss/ifc-model-ops), copied unchanged, byte for byte:
 
-  commit   971af6a180abf7c02af513adcd4df1541e6ac910 (tagged v1.129.0)
-  version  1.129.0 (__version__), the catalogue model-ops.json 1.111.0
-  SHA-256  e78e9edd3356ae4ac7f8b93f3182f32ef5e76a4511be72fac710e5d618f53f74
+  commit   a80e576a3e73cff7c889c87260a9b98611fe2515 (tagged v1.130.0)
+  version  1.130.0 (__version__), the catalogue model-ops.json 1.111.0
+  SHA-256  ed215f7468e205da514c38696254b07608b9ad7a69a874c5fd2e80ec653a5724
 
 ifc-model-ops is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later with additional terms
 under section 7, and its copyright holder lets Dataspatium use its copy under Dataspatium's own licence (the repository's README,
@@ -22,12 +22,12 @@ tag and updates every place that names them (this file, src/data/python-bridge.j
   python -I tools/take_core.py <commit or tag>
 
 conformance/provhuset.json is the file conformance/provhuset.json of the same commit, copied unchanged in the same way (SHA-256
-86c4a95b6b7f4d8152df5b2d6c09eef9d40974f9abb4663a6d79f6b3339bf32b): Provhuset, the reference house, whose steps and facts the
+b64ad045708f941dbafeed105b88bff8370c7bdd53b1a723b9149e0116283e47): Provhuset, the reference house, whose steps and facts the
 tests hold the write tools, the wheel and dm_changeset to (tests/conformance.test.js, tests/ifcopenshell.test.js,
 tests/python.test.js).
 
 conformance/planering.json of the same commit is copied in the same way (SHA-256
-9c085fae7b1e439b357748f35d0d2a004b4ce0454a6f1fa6cd0757a1d65aedf0): the time, the costs and the basis of a small work, for the
+b57f31777208b22a943b959c76f2ce994227b52f30339d152e4fba78ea4ef011): the time, the costs and the basis of a small work, for the
 same tests.
 
 model-ops.json is the catalogue of the operations, the file model-ops.json of the same commit, copied unchanged in the same way

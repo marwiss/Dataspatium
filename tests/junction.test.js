@@ -298,7 +298,7 @@
   const python = async () => new URLSearchParams(location.search).get('python') === '1' || !!(await D.require('engines/python/catalog').cachedRuntime()); const SKIP = 'skipped: Python components not cached (open the page with ?python=1)';
   /**
    * A junction from the dialog through Förhandsvisa and Godkänn into the file, in the whole app. @param {any} assert
-   * @param {{name: string, text?: string, before?: (id: string) => Promise<void>, fill: (d: {set: (key: string, v: any) => Promise<void>, dq: (sel: string) => any, told: (what: string) => Promise<any>}) => Promise<void>, after: (got: {file: string, bytes: Uint8Array, text: string, id: string, steps: number, rows: (sql: string) => Promise<any[]>}) => Promise<void>}} o
+   * @param {{name: string, text?: string, before?: (id: string) => Promise<void>, fill: (d: {set: (key: string, v: any) => Promise<void>, dq: (sel: string) => any, told: (what: string) => Promise<any>}) => Promise<void>, seen?: (panel: any) => void, after: (got: {file: string, bytes: Uint8Array, text: string, id: string, steps: number, rows: (sql: string) => Promise<any[]>}) => Promise<void>}} o
    */
   async function through(assert, o) {
     await ready(); const root = document.createElement('div'); root.style.cssText = `position:fixed; left:0; top:0; width:${innerWidth}px; height:${innerHeight}px; z-index:9000; background:white;`; document.body.appendChild(root); const made = /** @type {string[]} */ ([]);
@@ -313,7 +313,7 @@
       const set = async (/** @type {string} */ key, /** @type {any} */ v) => { const el = await waitFor(() => dq(`[data-junction-field="${key}"]`), 5000, key); if (typeof v === 'boolean') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); await wait(50); }; await o.fill({ set, dq, told });
       press(dq('[data-junction-save]')); const steps = await waitFor(() => { const e = dq('[data-junction-error]'); if (e && !e.hidden) throw new Error(e.textContent); return !dq('[data-junction-form]') && root.querySelectorAll('.dm-right [data-ai-changes] li').length; }, 60000, 'the steps');
       const said = () => { const e = q('.dm-right [data-changes-error], .dm-right [data-ai-error]'); if (e) throw new Error(String(e.textContent)); }; press(await waitFor(() => { const x = q('.dm-right [data-ai-preview]'); return x && !x.disabled && x; }, 60000, 'Förhandsvisa'));
-      const yes = await waitFor(() => { said(); const x = q('.dm-right [data-ai-approve]'); return x && x.querySelector('button') && !x.querySelector('button').disabled && x; }, 300000, 'the preview'); const found = q('.dm-right [data-ai-findings]'); const report = (q('.dm-right [data-ai-report]') || {}).textContent; console.log(`DATASPATIUM-LOG: junction ${o.name} | ${steps} steps | ${found && found.getAttribute('data-ai-findings')} | ${String(report).slice(0, 600)}`); assert.ok(!found || found.getAttribute('data-ai-findings') === '0', report); press(yes);
+      const yes = await waitFor(() => { said(); const x = q('.dm-right [data-ai-approve]'); return x && x.querySelector('button') && !x.querySelector('button').disabled && x; }, 300000, 'the preview'); const found = q('.dm-right [data-ai-findings]'); const report = (q('.dm-right [data-ai-report]') || {}).textContent; console.log(`DATASPATIUM-LOG: junction ${o.name} | ${steps} steps | ${found && found.getAttribute('data-ai-findings')} | ${String(report).slice(0, 600)}`); assert.ok(!found || found.getAttribute('data-ai-findings') === '0', report); if (o.seen) o.seen(q('.dm-right')); press(yes);
       await waitFor(() => { said(); const ok = dq('.dm-dialog-actions dm-button[variant="danger"] button') || dq('.dm-dialog-actions dm-button[variant="primary"] button'); if (ok) ok.click(); return !q('.dm-right [data-ai-changes] li'); }, 300000, 'the approval');
       const bytes = (await D.require('data/model').original(ds.id)).bytes; const { engine } = await D.require('data/datasets').ensureOpen(ds.id);
       await o.after({ file: new TextDecoder().decode(bytes), bytes, text, id: ds.id, steps, rows: async (sql) => { const got = await engine.exec(sql); return got[0] ? got[0].values : []; } }); return `ok; ${steps} steps`;
@@ -346,6 +346,26 @@
         const [[, volume]] = await volumes(got, 'IfcCourse', name); const flat = 6 * 14 + (1 - Math.PI / 4) * (8 ** 2 + 14 ** 2); // The layer's side against the main road leans, and its underside follows the main road's crossfall out there, so it is not quite the area times the thickness.
         assert.ok(near(volume, 0.05 * flat, 0.2), `${volume} ${0.05 * flat}`); },
     });
+  }, 900000);
+
+  test('junction: with Python a T over a road with markings: the one that goes is told of in the dialog and in the preview, and in the file none is left without what it lies on (P-2611)', async (assert) => {
+    if (!(await python())) return SKIP; const { t } = D.require('ui/i18n');
+    // On the wearing course of Lillgatan (#268), whose first 15.5 m the junction takes: dashes from 1 to 20 m, whose middle is in it, and others farther out.
+    const dash = (/** @type {number} */ a, /** @type {number} */ b) => [[59.95, a, 10.6], [60.05, a, 10.6], [60.05, b, 10.6], [59.95, b, 10.6]];
+    const mark = (/** @type {string} */ name, /** @type {any[]} */ faces) => ({ name, element: 268, kind: 'LINEMARKING', faces, length: null, object_type: null, description: null });
+    return through(assert, { name: 'Markeringar',
+      before: async (id) => {
+        const w = D.require('ai/write-tools'); const cs = w.create('markeringar'); for (const args of [mark('Mittlinje vid korset', [dash(1, 4), dash(9, 12), dash(17, 20)]), mark('Mittlinje bortom', [dash(30, 33), dash(41, 44)])]) { const out = w.call(cs, 'create_surface_feature', args); assert.ok(out.ok, out.error || ''); }
+        await D.require('data/python-bridge').bridge.start(); await D.require('data/recipes').apply(id, 'ifc_changeset', { changes: JSON.stringify(w.toWheel(cs)), changeset_id: cs.id });
+      },
+      fill: async ({ told }) => { const said = (await told('[data-junction-marks]')).textContent; assert.ok(said.includes('Mittlinje vid korset') && !said.includes('Mittlinje bortom'), said); },
+      seen: (panel) => { const said = panel.querySelector('[data-ai-marks-gone]'); assert.ok(said, 'told of before Godkänn'); assert.equal(said.textContent, t('ai.change.report.marks', { n: 1, names: 'Mittlinje vid korset' })); },
+      after: async ({ file }) => {
+        const has = new Set(Array.from(file.matchAll(/^#(\d+)\s*=/gm), (m) => m[1])); const marks = Array.from(file.matchAll(/^#(\d+)\s*=\s*IFCSURFACEFEATURE\('[^']*',[^,]*,'([^']*)'/gm), (m) => [m[1], m[2]]);
+        const rels = Array.from(file.matchAll(/^#\d+\s*=\s*IFCRELADHERESTOELEMENT\([^;]*?,#(\d+),\(([^)]*)\)\);/gm), (m) => [m[1], m[2].match(/\d+/g) || []]);
+        assert.deepEqual(marks.map((x) => x[1]), ['Mittlinje bortom']); assert.deepEqual(rels.map((x) => x[1]), [[marks[0][0]]], 'every relation has a marking, every marking one relation');
+        const carrier = String(rels[0][0]); assert.ok(has.has(carrier) && new RegExp(`^#${carrier}\\s*=\\s*IFCCOURSE\\(`, 'm').test(file), 'and lies on a course that is there'); assert.ok(!file.includes('Mittlinje vid korset'));
+      } });
   }, 900000);
 
   test('junction: with Python a T with both superelevation events and a traffic island goes from the dialog into the same file (P-2315)', async (assert) => {

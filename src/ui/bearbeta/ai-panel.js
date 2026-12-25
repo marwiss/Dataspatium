@@ -1057,6 +1057,12 @@
               Number(rec.more) > 0 ? h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.more', { n: i18n.formatNumber(Number(rec.more)) }) }) : null,
               h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.elements', { created: count(rec.created), changed: count(rec.changed), deleted: count(rec.deleted) }) })));
         }
+        /** The road markings that go with what they lie on, which no step names (P-2611); null when there are none. @param {any} report */
+        function marksGone(report) {
+          const gone = (report.deleted || []).filter((/** @type {any} */ x) => x && x.with && /^IfcSurfaceFeature$/i.test(String(x.ifc_class))); if (!gone.length) return null;
+          const names = Array.from(new Set(gone.map((/** @type {any} */ x) => String(x.name || 'IfcSurfaceFeature'))));
+          return h('p', { class: 'dm-warn dm-small', 'data-ai-marks-gone': String(gone.length), text: t('ai.change.report.marks', { n: gone.length, names: i18n.listOf(names, 6) }) });
+        }
         let stepsEl = null;
         function renderSteps() { if (stepsEl) replace(stepsEl, s.steps.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-steps': '' }, s.steps.map(stepLine)) : null); }
         /**
@@ -1132,6 +1138,7 @@
             options.offers ? options.offers(cs.ops) : null,
             report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },
               h('p', { class: 'dm-small', text: t(none(report) ? 'ai.change.report.other' : 'ai.change.report', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) }) }),
+              marksGone(report),
               s.preview.receipt ? h('p', { class: 'dm-small', role: 'status', 'data-type-receipt': '', text: s.preview.receipt }) : null,
               h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),
               Array.isArray(report.findings) && report.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-finding-list': '' }, findingWords.linesOf(report.findings).slice(0, 10).map((x) => finding(x.finding))) : null,

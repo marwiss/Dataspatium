@@ -769,6 +769,10 @@
       { re: /^the walls enclose no room on (.*?); close the walls first/, key: 'core.err.room.unclosed', names: ['_'] },
       { re: /^opening #(\d+) ['"](.*?)['"] would (.*?); move it within the wall with edit_element/, key: 'core.err.opening.move', names: ['id', 'opening', '_'] },
       { re: /^the copy of opening #(\d+) ['"](.*?)['"] would (.*?); copy it to a place within the wall/, key: 'core.err.opening.copy', names: ['id', 'opening', '_'] },
+      // Doors and windows moved in a curved wall (core 1.130.0).
+      { re: /^opening #\d+ ['"](.*?)['"] would stand (\S+) m off the line of the curved wall (.+?); move_opening with offset (\S+) lays it/, key: 'core.err.bent.near', names: ['opening', 'over', 'wall', 'at'] },
+      { re: /^opening #\d+ ['"](.*?)['"] would stand (\S+) m off the line of the curved wall (.+?); move it along the wall/, key: 'core.err.bent.off', names: ['opening', 'over', 'wall'] },
+      { re: /^opening #\d+ ['"](.*?)['"] would stand across the curved wall (.+?), turned (\S+) degrees/, key: 'core.err.bent.across', names: ['opening', 'wall', 'angle'] },
       { re: /^wall #(\d+) is not drawn as create_wall draws a wall, so its faces cannot be found for a recess$/, key: 'core.err.recess.wall', names: ['wall'] },
       { re: /^a recess holds no door or window/, key: 'core.err.recess.fill', names: [] },
       { re: /^opening (.*?) goes through the wall and has no depth/, key: 'core.err.recess.through', names: ['opening'] },
