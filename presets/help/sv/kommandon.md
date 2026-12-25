@@ -2398,6 +2398,27 @@ För slagen: `model`. Behöver: appens Python.
 
 Inga argument.
 
+### check.drawing
+
+Jämför modellen med ritningarna som ligger som underlag: vad som saknas, är för mycket, är flyttat eller har fel mått (Modellen mot ritningen).
+
+För slagen: `model`.
+
+- `underlay` (text, får utelämnas): en ritning, med datamängdens id eller namn; null för alla som ligger under modellen.
+- `storey` (text, får utelämnas): bara ritningarna under den här våningen.
+- `layers` (lista, får utelämnas): vad lager och block är, när namnen inte säger det.
+- `exact_mm` (tal, får utelämnas): mindre skillnader räknas som lika (20).
+- `near_mm` (tal, får utelämnas): hur långt bort en flyttad del söks (500).
+
+### check.sheet_clashes
+
+Letar texter och märken som krockar på modellens ritblad (Texterna på ritbladen).
+
+För slagen: `model`.
+
+- `drawing` (text, får utelämnas): en ritning, med dess namn; null för alla.
+- `depth_mm` (tal, får utelämnas): hur långt in i varandra två texter måste ligga för att räknas, på papperet (0,2).
+
 ### check.logcheck
 
 Prövar loggboken: händelser, dagar, avfall och återvinning (Loggboken).
