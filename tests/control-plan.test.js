@@ -1563,6 +1563,30 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (P-2572): a point whose elements have no geometry gets no view, and its GlobalIds stand in the description, in the BCF file and on the server', async (assert) => {
+    const plan = D.require('data/control-plan'); const opencde = await D.ensure(['cde'], () => D.require('api/families/opencde'));
+    // One wall without a shape, among walls that have theirs.
+    let bare = ''; const text = fixtures.ifcText({ walls: 2 }).replace(/(IFCWALL\('([^']+)',[^\n]*?'Yttervägg',#\d+),#\d+,/, (_m, head, guid) => { bare = guid; return head + ',$,'; }); assert.ok(bare, 'a wall to take the shape from');
+    const made = await D.require('io/import').run(new File([text], 'utan-form.ifc'), { format: 'model' }, null, 'Utan form'); created.push(made.id);
+    const cols = (await datasets.columns(made.id)).map((c) => c.name); const rows = (await datasets.query(made.id, {})).filter((r) => /wall/i.test(String(r[cols.indexOf('typ')]))).map((r) => ({ id: Number(r[cols.indexOf('id')]), guid: String(r[cols.indexOf('guid')]) }));
+    assert.ok(rows.some((r) => r.guid === bare), 'the wall is an element all the same'); const shaped = /** @type {any} */ (rows.find((r) => r.guid !== bare)).guid; const gone = '0GoneFromTheModel00001';
+    const none = await plan.add(made.id, { title: 'Utan form', elements: [bare] }); const lost = await plan.add(made.id, { title: 'Inte i modellen', elements: [gone] }); const some = await plan.add(made.id, { title: 'Delvis', elements: [bare, shaped] });
+    const read = await bcfXml.read(new Uint8Array(await (await plan.toBcf(await datasets.get(made.id), await plan.list(made.id), { author: 'Prov' })).arrayBuffer()));
+    const inFile = (title) => { const tp = read.topics.find((x) => x.title === title); return { said: plan.readLine(tp.description).elements, chosen: read.components.filter((c) => c.topic_guid === tp.guid).map((c) => c.ifc_guid).sort() }; };
+    assert.deepEqual(inFile('Utan form'), { said: [bare], chosen: [] }, 'said in words, for BCF has no view without a camera'); assert.deepEqual(inFile('Inte i modellen'), { said: [gone], chosen: [] });
+    assert.deepEqual(inFile('Delvis'), { said: undefined, chosen: [bare, shaped].sort() }, 'one with a shape is enough for the camera, and both are chosen');
+    world.topics = []; world.viewpoints = new Map(); realRequest = http.request; http.request = spyRequest;
+    try {
+      await opencde.capabilities(connector, { force: true }); const sent = await plan.send(connector, PROJECT, made.id); assert.equal(sent.created, 3);
+      const there = (title) => { const tp = world.topics.find((x) => x.title === title); return { said: plan.readLine(tp.description).elements, views: (world.viewpoints.get(tp.guid) || []).map((v) => [!!v.perspective_camera, v.components.selection.map((c) => c.ifc_guid).sort()]) }; };
+      assert.deepEqual(there('Utan form'), { said: [bare], views: [] }, 'the server takes no view without a camera, and gets none'); assert.deepEqual(there('Inte i modellen'), { said: [gone], views: [] });
+      assert.deepEqual(there('Delvis'), { said: undefined, views: [[true, [bare, shaped].sort()]] });
+      const again = await plan.send(connector, PROJECT, made.id); assert.deepEqual([again.created, world.topics.length], [0, 3], 'and nothing twice');
+      assert.deepEqual((await plan.list(made.id)).map((p) => [p.guid, p.elements]).sort(), [[none.guid, [bare]], [lost.guid, [gone]], [some.guid, [bare, shaped]]].sort(), 'the points here are as they were');
+    } finally { http.request = realRequest; world.topics = []; world.viewpoints = new Map(); }
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});
