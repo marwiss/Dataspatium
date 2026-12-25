@@ -67,9 +67,37 @@
      */
     function trialOf(report, file) {
       const r = report || {}; const source = D.require('data/ifc-validation').sourcesOf(report);
-      return { state: TRIAL_STATES.includes(r.state) ? r.state : 'failed', kind: r.kind === 'file' || file ? 'file' : 'change_set', commit: typeof r.commit === 'string' ? r.commit : null, id: opencde.trialId(report), applied: Number(r.applied) || 0, count: Number(r.change_count) || 0, issues: Number(r.issue_count) || 0, errors: Number(r.error_count) || 0, error: r.error || '', list: (Array.isArray(r.issues) ? r.issues : []).map((/** @type {any} */ f) => (source(f) ? Object.assign({}, f, { said_by: source(f) }) : f)),
+      return { state: TRIAL_STATES.includes(r.state) ? r.state : 'failed', kind: r.kind === 'file' || file ? 'file' : 'change_set', commit: typeof r.commit === 'string' ? r.commit : null, id: opencde.trialId(report), quick: quickOf(report), applied: Number(r.applied) || 0, count: Number(r.change_count) || 0, issues: Number(r.issue_count) || 0, errors: Number(r.error_count) || 0, error: r.error || '', list: (Array.isArray(r.issues) ? r.issues : []).map((/** @type {any} */ f) => (source(f) ? Object.assign({}, f, { said_by: source(f) }) : f)),
         // Dataregium 3.0.0: the teams whose part the change set touches; one team's part is approved by its responsible.
         teams: Array.isArray(r.teams) ? r.teams.map((/** @type {any} */ x) => ({ id: String(x.team_id || ''), name: String(x.name || x.team_id || '') })) : [], teamsError: String(r.teams_error || '') };
+    }
+    /** How many findings of the quick word are shown, and its reasons for saying nothing that have words here. */
+    const QUICK_SHOWN = 10; const QUICK_WHY = ['form', 'twice', 'schema', 'guid', 'dangling', 'many', 'unread'];
+    /**
+     * The server's quick word on a change while the whole model is tried, or when that could not be done (Dataregium 0.1.1, P-2651): what the
+     * change itself broke. It clears nothing, so it is read only of a trial that is running or failed. ok is null when the server cannot say.
+     * @param {any} report @returns {{ok: boolean|null, errors: number, findings: any[], why: string}|null}
+     */
+    function quickOf(report) {
+      const r = report || {}; const q = r.quick; if (!q || typeof q !== 'object' || Array.isArray(q) || (r.state !== 'running' && r.state !== 'failed')) return null;
+      const said = (/** @type {any} */ x, /** @type {number} */ most) => (x === null || x === undefined ? '' : String(x).slice(0, most));
+      const findings = (Array.isArray(q.findings) ? q.findings : []).filter((/** @type {any} */ f) => f && typeof f === 'object').slice(0, 50).map((/** @type {any} */ f) => ({ level: said(f.level, 20), ifc_class: said(f.ifc_class, 80), id: said(f.id, 20), attribute: said(f.attribute, 80), message: said(f.message, 1000).trim() }));
+      const errors = Math.max(Number(q.errors) || 0, findings.filter((/** @type {any} */ f) => f.level === 'error').length);
+      // A yes beside errors is no yes.
+      return { ok: q.ok === false || errors ? false : q.ok === true ? true : null, errors, findings, why: said(q.why, 300).trim() };
+    }
+    /** The quick word under the trial's line, always as help and never as an approval. @param {any} trial @returns {HTMLElement|null} */
+    function quickView(trial) {
+      const q = trial && trial.quick; if (!q) return null;
+      const key = q.ok === true ? 'ok' : q.ok === false ? 'broken' : 'unknown'; const over = trial.state === 'failed';
+      const why = q.ok !== null ? '' : QUICK_WHY.includes(q.why) ? t('ai.change.quick.why.' + q.why) : q.why;
+      const first = t(key === 'unknown' && why ? 'ai.change.quick.unknown.why' : 'ai.change.quick.' + key, { n: q.errors, why });
+      const line = (/** @type {any} */ f) => { const of = [f.ifc_class, f.id ? '#' + f.id : '', f.attribute].filter(Boolean).join(' '); return `${of}${of && f.message ? ': ' : ''}${f.message}`; };
+      const more = Math.max(q.errors, q.findings.length) - Math.min(q.findings.length, QUICK_SHOWN);
+      return h('div', { class: 'dm-stack-xs', 'data-ai-quick': key },
+        h('p', { class: 'dm-help dm-xs', text: `${first} ${t(over ? 'ai.change.quick.over' : 'ai.change.quick.going')}` }),
+        q.findings.length ? h('ul', { class: 'dm-list dm-xs dm-wrap-anywhere', 'data-ai-quick-findings': String(q.findings.length) }, q.findings.slice(0, QUICK_SHOWN).map((/** @type {any} */ f) => h('li', { class: 'dm-xs', text: line(f) }))) : null,
+        q.findings.length && more > 0 ? h('p', { class: 'dm-help dm-xs', 'data-ai-quick-more': String(more), text: t('ai.change.quick.more', { n: more }) }) : null);
     }
     /** A finding of a trial as a line, with what it comes from (`said_by`, trialOf). @param {any} f */
     const issueLine = (f) => h('li', { class: 'dm-xs', text: `${f.kind || ''}${f.rule ? ' ' + f.rule : ''}${f.step_id ? ' #' + f.step_id : ''}: ${f.message || ''}${f.said_by ? ` (${f.said_by})` : ''}` });
@@ -162,7 +190,7 @@
       /** The server's trial of the proposal, polled until it is final; its failure is a line under the topic, not an error. */
       async function trial(connector, proposalUrl, mine) {
         try {
-          const report = await opencde.proposalTrial(connector, proposalUrl, { onStatus: (state) => { if (s.proposed === mine) { mine.trial = { state, kind: mine.kind || 'change_set' }; render(); } } });
+          const report = await opencde.proposalTrial(connector, proposalUrl, { onStatus: (state, now) => { if (s.proposed === mine) { mine.trial = { state, kind: mine.kind || 'change_set', quick: quickOf(now) }; render(); } } });
           if (s.proposed !== mine) return;
           mine.trial = trialOf(report, mine.kind === 'file'); const state = mine.trial.state;
           host.log(trialText(mine.trial), state === 'clean' ? 'ok' : 'warn');
@@ -304,6 +332,7 @@
         return [
           h('p', { class: 'dm-small', 'data-ai-proposed': p.guid, 'data-ai-proposed-kind': p.kind || 'change_set', text: p.kind === 'file' ? t('ai.change.proposed.file', { title: p.title, file: p.fileName || '' }) : t('ai.change.proposed', { title: p.title }) }),
           tr ? h('p', { class: tr.state === 'issues' || tr.state === 'failed' ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-trial': tr.state, text: trialText(tr) }) : null,
+          quickView(tr),
           tr && (tr.teams || []).length ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams': String(tr.teams.length), text: t(tr.teams.length === 1 ? 'ai.change.trial.team' : 'ai.change.trial.teams', { names: i18n.listOf(tr.teams.map((x) => x.name)) }) }) : null,
           tr && tr.teamsError ? h('p', { class: 'dm-help dm-xs', 'data-ai-trial-teams-error': '', text: t('ai.change.trial.teams.error', { error: tr.teamsError }) }) : null,
           tr && (tr.list || []).length ? h('ul', { class: 'dm-list dm-xs', 'data-ai-trial-issues': '' }, tr.list.slice(0, 10).map(issueLine)) : null,
@@ -323,7 +352,7 @@
       /** What is kept of the proposal beside the draft of its steps, so that it is known again when the model is opened anew (G740). `sent`: the steps it was made of. @param {boolean} [mark] only what tells whether it has changed */
       function kept(mark) {
         const p = s.proposed; if (!p || p.adopted) return null;
-        const small = (/** @type {any} */ v) => (v ? Object.assign({}, v, v.list ? { list: v.list.slice(0, 10) } : {}) : null);
+        const small = (/** @type {any} */ v) => (v ? Object.assign({}, v, v.list ? { list: v.list.slice(0, 10) } : {}, v.quick ? { quick: Object.assign({}, v.quick, { findings: v.quick.findings.slice(0, QUICK_SHOWN) }) } : {}) : null);
         return { kind: p.kind || 'change_set', guid: p.guid, title: p.title, fileName: p.fileName || null, sent: p.sent || '', approveUrl: p.approveUrl || null, proposalUrl: p.proposalUrl || null, schemaUrl: p.schemaUrl || null, trial: small(p.trial), mayApprove: p.mayApprove, approvers: p.approvers || null, approved: p.approved || null,
           changeSet: !mark ? p.changeSet || null : p.changeSet && p.changeSet.base ? p.changeSet.base.version_index : null };
       }
@@ -446,6 +475,6 @@
     }
     /** @param {{role: string, team: string, username: string}|null} a approversOf's, a manager when null */
     const whoText = (a) => (a && a.role === 'team_responsible' ? t(a.username ? 'ai.change.approve.server.team.user' : 'ai.change.approve.server.team', { team: a.team, user: a.username }) : t('ai.change.approve.server.who'));
-    return { approversOf, whoText, create, withoutNames, askWords, refusedWords, trialOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
+    return { approversOf, whoText, create, withoutNames, askWords, refusedWords, trialOf, quickOf, issueLine, trialText, conflictValue, wholeConflict, decideConflicts, reasonOf, twinsOf };
   });
 })();
