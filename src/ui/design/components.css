@@ -623,8 +623,12 @@ dm-view-bar [short] .dm-btn-label { max-width: var(--dm-tool-select-min-w); over
 .dm-model-tool-options :is(dm-select[inline], dm-input[inline]:not([type="number"])) .dm-field { min-width: var(--dm-tool-select-min-w); }
 .dm-model-tool-dock, .dm-view-tool-dock { flex: none; max-height: var(--dm-tool-dock-max-h); overflow: auto; padding: var(--dm-s-2) var(--dm-s-3); border-top: 1px solid var(--dm-border); background: var(--dm-surface); }
 .dm-model-tool-dock[hidden], .dm-view-tool-dock[hidden] { display: none; }
-/* A hint of three rows reaches up over the dock's foot, which can then be scrolled clear of it (P-2564). */
-@media (max-width: 1099px) { .dm-model-tool-dock, .dm-view-tool-dock { padding-bottom: calc(var(--dm-s-2) + var(--dm-hint-over, 0px) - var(--dm-dock-over, 0px)); } }
+/* A hint of three rows reaches up over the dock's foot, which can then be scrolled clear of it (P-2564). The room for that is out of the flow:
+   beside a plan a taller dock would take the plan's height, and the corner the drawing began at with it. */
+@media (max-width: 1099px) {
+  .dm-model-tool-dock, .dm-view-tool-dock { position: relative; }
+  .dm-model-tool-dock::after, .dm-view-tool-dock::after { content: ''; display: block; position: absolute; width: 1px; height: calc(var(--dm-s-2) + var(--dm-hint-over, 0px) - var(--dm-dock-over, 0px)); pointer-events: none; }
+}
 /* Over the 3D view it lies on the view's foot under the tool's line, which rises above it (--dm-dock-over, ui/view-bar), and takes no height (P-1237). */
 .dm-model-pane:has(.dm-model-host:not(.dm-model-plan):not([hidden])):not(:has(> :is(.dm-whole-bar, .dm-model-strip):not([hidden]), .dm-model-plan:not([hidden]))) > .dm-model-tool-dock { position: absolute; inset: auto 0 0; z-index: 1; }
 /* In the small panel the fields stand side by side in even columns, each with its label over it, so that a choice shows whole and the view keeps most of its height. */

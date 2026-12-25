@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/basis-panel', ['ui/base', 'ui/basic', 'data/model-basis', 'data/step-attr', 'ui/bearbeta/record-card', 'ui/bearbeta/op-form', 'ai/model-ops'], (base, basic, basis, stepAttr, recordCard, opForm, catalogue) => {
+  D.define('ui/bearbeta/basis-panel', ['ui/base', 'ui/basic', 'data/model-basis', 'data/step-attr', 'ui/bearbeta/record-card', 'ui/bearbeta/op-form', 'ai/model-ops', 'data/upgrade-cost'], (base, basic, basis, stepAttr, recordCard, opForm, catalogue, cost) => {
     const { h, t, i18n, replace } = base;
     const RELEASES = ['IFC2X3', 'IFC4', 'IFC4X3'];
     /** The most classes named that another schema lacks. */
@@ -34,7 +34,8 @@
      *   name: the model's, for the one Skriv om makes
      */
     function create(ctx, hooks) {
-      const s = { gone: false, key: /** @type {any} */ (null), error: '', read: /** @type {any} */ (null), open: 0, target: '', lacks: /** @type {any} */ (null), checking: false, writing: false };
+      const s = { gone: false, key: /** @type {any} */ (null), error: '', read: /** @type {any} */ (null), open: 0, target: '', lacks: /** @type {any} */ (null), checking: false, writing: false, instances: 0, bytes: 0 };
+      /** Stops the rewriting under way. */ let stopping = /** @type {AbortController|null} */ (null);
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-model-basis': '' });
       const card = recordCard.create(ctx, { add: hooks.add, ops: hooks.ops, canEdit: hooks.canEdit });
       /** The form open: {name, view}. */ let form = /** @type {any} */ (null);
@@ -50,7 +51,7 @@
           if (!file) throw new Error(t('model.structure.nofile'));
           const read = await basis.load(file);
           if (my !== turn || s.gone) return;
-          s.read = read; if (form) openForm(form.name, true);
+          s.read = read; s.bytes = file.byteLength; s.instances = Object.values(read.counts).reduce((n, x) => n + x, 0); if (form) openForm(form.name, true);
           if (s.target) await compare(s.target);
           if (my !== turn || s.gone) return;
           if (s.open) card.show({ id: s.open, key, bytes });
@@ -121,19 +122,19 @@
       async function rewrite() {
         const schema = /** @type {any} */ (LATER)[s.target];
         if (!schema || !bytesOf || s.writing) return null;
-        s.writing = true; s.error = ''; render();
+        s.writing = true; s.error = ''; const mine = stopping = new AbortController(); render();
         try {
           const bytes = await bytesOf();
           if (!bytes) throw new Error(t('model.structure.nofile'));
           const name = `${(hooks.name && hooks.name()) || (s.read.project && s.read.project.name) || 'IFC'} (${s.target})`;
           const intake = D.require('data/model-intake');
-          const up = await intake.upgrade(bytes, name + '.ifc', schema);
+          const up = await intake.upgrade(bytes, name + '.ifc', schema, mine.signal);
           const made = await D.require('io/import').run(new File([up.bytes], name + '.ifc'), { format: 'model' }, null, name);
           const facts = intake.upgradeFacts(up.info);
           ctx.ui.toast.show(t('basis.rewrite.done', { name }), { kind: 'ok' });
           if (facts.length && ctx.ui.dialog) void ctx.ui.dialog.open({ title: name, body: h('div', { class: 'dm-stack-sm', 'data-basis-rewritten': '' }, h('p', { text: t('basis.rewrite.told') }), h('dl', { class: 'dm-small' }, facts.map((f) => [h('dt', { text: f.label }), h('dd', { text: f.value })]))), actions: [{ label: t('common.close'), value: null, primary: true }] });
           return made;
-        } catch (err) { ctx.ui.toast.show(opForm.said((err && err.message) || err), { kind: 'error' }); return null; } finally { s.writing = false; render(); }
+        } catch (err) { ctx.ui.toast.show(mine.signal.aborted ? t('basis.rewrite.stopped') : opForm.said((err && err.message) || err), { kind: mine.signal.aborted ? 'info' : 'error' }); return null; } finally { s.writing = false; stopping = null; render(); }
       }
       const row = (id, text, more, tip) => h('div', { class: 'dm-row-wrap', 'data-basis-record': String(id) },
         basic.button({ label: text, size: 'sm', variant: 'ghost', pressed: String(s.open === id), title: tip || t('basis.open.tip'), 'data-basis-open': String(id), onClick: () => open(id) }), more ? h('span', { class: 'dm-small dm-muted', text: more }) : null);
@@ -165,8 +166,8 @@
             b.contexts.length ? b.contexts.map(contextRow) : h('p', { class: 'dm-small dm-muted', text: t('basis.contexts.none') }), cardOf(b.contexts.map((c) => c.id), ''), formPart('context', 'basis.context.new'), formPart('north', 'basis.north.set'), northOff()),
           h('div', { class: 'dm-stack-xs', 'data-basis-schema': String(from || b.schema) }, heading('basis.schema'), h('p', { class: 'dm-small', text: b.schema || '–' }),
             from ? h('div', { class: 'dm-model-tool-fields' }, basic.select(t('basis.schema.compare'), [{ value: '', label: '–' }].concat(others.map((x) => ({ value: x, label: x }))), s.target, (v) => { void compare(v); }, { inline: '', title: t('basis.schema.compare.tip'), 'data-basis-target': '' })) : null,
-            from && LATER[s.target] && RELEASES.indexOf(s.target) > RELEASES.indexOf(from) ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('basis.rewrite', { schema: s.target }), size: 'sm', variant: 'ghost', icon: 'copy', disabled: s.writing ? '' : null, title: t('basis.rewrite.tip'), 'data-basis-rewrite': s.target, onClick: () => { void rewrite(); } })) : null,
-            s.writing ? h('dm-progress', { indeterminate: true, label: t('basis.rewrite.busy') }) : null,
+            from && LATER[s.target] && RELEASES.indexOf(s.target) > RELEASES.indexOf(from) ? h('div', { class: 'dm-stack-xs', 'data-basis-cost': '' }, cost.words(s.instances, s.bytes).map((w) => h('p', { class: w.kind === 'warn' ? 'dm-warn dm-small' : 'dm-help dm-small', text: w.text })), basic.button({ label: t('basis.rewrite', { schema: s.target }), size: 'sm', variant: 'ghost', icon: 'copy', disabled: s.writing ? '' : null, title: t('basis.rewrite.tip'), 'data-basis-rewrite': s.target, onClick: () => { void rewrite(); } })) : null,
+            s.writing ? h('div', { class: 'dm-stack-xs' }, h('dm-progress', { indeterminate: true, label: t('basis.rewrite.busy') }), h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t('basis.rewrite.stop.tip'), disabled: stopping && stopping.signal.aborted ? '' : null, 'data-basis-rewrite-stop': '', onClick: () => { if (stopping) { stopping.abort(); render(); } } }))) : null,
             s.checking ? h('dm-progress', { indeterminate: true, label: t('basis.schema.checking') }) : null,
             lacks ? h('p', { class: 'dm-small', role: 'status', 'data-basis-lacks': String(lacks.length), text: lacks.length ? t('basis.schema.lacks', { schema: s.target, n: i18n.formatNumber(lacks.length) }) : t('basis.schema.whole', { schema: s.target }) }) : null,
             lacks && lacks.length ? h('ul', { class: 'dm-small' }, lacks.slice(0, MOST).map((x) => h('li', { 'data-basis-lack': x.cls, text: `${x.cls} (${i18n.formatNumber(x.n)})` }))) : null,

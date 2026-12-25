@@ -15,7 +15,7 @@
     const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     /** Left alone: what starts a heavy engine or a device, prints, or starts the app anew. */
     const ALONE = /spela in|kamera|\bVR\b|ege[nt] fönster|helskärm|skriv ut|starta om|ladda om|exempel/i;
-    const V = { p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, allow: /** @type {Set<string>} */ (new Set()) };
+    const V = { folders: /** @type {string[]} */ ([]), p: /** @type {any} */ (null), ids: /** @type {Record<string, string>} */ ({}), before: /** @type {Set<string>} */ (new Set()), undo: /** @type {Array<() => any>} */ ([]), stray: /** @type {string[]} */ ([]), doors: 0, allow: /** @type {Set<string>} */ (new Set()) };
 
     const roots = () => [V.p.root].concat(Array.from(document.querySelectorAll('dialog[open], .dm-menu, .dm-toasts, body > .dm-floating')));
     const shown = (el) => { if (!el || !el.isConnected || !a11y.exposed(el)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -112,6 +112,7 @@
     async function begin() {
       if (V.p) return;
       V.before = new Set((await datasets.list('all')).map((d) => d.id));
+      V.folders = Array.from(D.require('ui/dataset-list').folders.list());
       V.p = await start();
       await refuse(); listen();
       // On the screen, so that what is hidden behind something counts as it would for a person.
@@ -279,6 +280,8 @@
       V.undo = [];
       await V.p.leave(); D.require('viz/model-draw').clearCache(); await datasets.flushSaves();
       for (const d of await datasets.list('all')) if (!V.before.has(d.id)) await datasets.remove(d.id).catch(() => {});
+      // The folders the walk made with Ny mapp: they hold nothing, so they do not go with the datasets.
+      const made = D.require('ui/dataset-list').folders; made.swap(made.list(), V.folders);
       V.p = null; V.ids = {}; V.allow.clear();
       return `${V.doors} dialogs left`;
     }

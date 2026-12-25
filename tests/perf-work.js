@@ -4,14 +4,15 @@
  * What takes the whole of a large model, measured on demand. With tests/perf.html?part=large&work=<n>: the material passport and its IDS file
  * (P-2457), the material flow and what looks wrong among the climate figures (P-2555), and a picture of the 3D view for a film (P-2481), with a
  * real house of 80 MB (tools/fetch_service_models.py --house) and a facility model of n MB, and a guardrail of 1 km on both sides (P-2228).
- * With &compare=<n>: two versions of a facility model of that size, and walls of the same size in a later schema (P-2088, P-2143). The steps are
+ * With &compare=<n>: two versions of a facility model of that size, and walls of the same size in a later schema (P-2088, P-2143). With &upgrade=<n> only the later
+ * schema, from IFC4 and from IFC2X3, with what Python's memory has grown to (P-2684). The steps are
  * told as in tests/perf-large.js. On GitHub: a commit whose message has [perf-large=work-100,compare-350]; with [firefox] in Firefox too.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness'); const { step, log, lost } = D.require('tests/perf-step');
-  const params = new URLSearchParams(location.search); const WORK = Number(params.get('work')) || 0; const COMPARE = Number(params.get('compare')) || 0;
+  const params = new URLSearchParams(location.search); const WORK = Number(params.get('work')) || 0; const COMPARE = Number(params.get('compare')) || 0; const UPGRADE = Number(params.get('upgrade')) || 0;
   const importer = D.require('io/import'); const datasets = D.require('data/datasets'); const facility = () => D.require('tests/fixtures/facility');
   const turns = () => D.require('platform/turns');
   const python = async () => { const { bridge } = await D.ensure(['engines'], () => D.require('data/python-bridge')); await bridge.start(); return bridge; };
@@ -107,6 +108,18 @@
       if (!await step('räcket: geometrin', () => D.require('viz/model-draw').meshesOf(ds.id))) failed.push('räcket: geometrin');
     } finally { await datasets.remove(ds.id).catch(() => {}); D.require('viz/model-draw').clearCache(); } return ended(assert, failed);
   }, 1800000, { serial: true });
+
+  if (UPGRADE) test(`perf upgrade: ${UPGRADE} MB to a later schema (P-2684)`, async (assert) => {
+    const failed = /** @type {string[]} */ ([]); await D.ensure(['model', 'import']); const bridge = await python(); const grid = D.require('tests/fixtures/wall-grid'); const each = grid.ifcText({ walls: 10000, storeys: 10 }).length / 10000; const text = grid.ifcText({ walls: Math.round((UPGRADE * 1e6) / each), storeys: 10 });
+    const old = text.replace("FILE_SCHEMA(('IFC4'))", "FILE_SCHEMA(('IFC2X3'))").replace(/(=IFCWALL\(.*),\$\);/g, '$1);'); const count = (/** @type {string} */ s) => { let n = 0; for (let at = s.indexOf('\n#'); at >= 0; at = s.indexOf('\n#', at + 1)) n++; return n; };
+    const grown = async () => { const r = await bridge.run('import pyodide_js\nfor name, n in (("HEAP8", 1), ("HEAPU8", 1), ("HEAPF64", 8), ("HEAP32", 4)):\n    try:\n        print(round(getattr(pyodide_js._module, name).length * n / 1e6))\n        break\n    except Exception:\n        pass'); return r.entries.filter((/** @type {any} */ e) => e.kind === 'stdout').map((/** @type {any} */ e) => e.text).join(' ').trim() || '?'; };
+    log(`uppgradera: Pythons minne före ${await grown()} MB`);
+    for (const [from, to, words] of [['IFC4', 'IFC4X3_ADD2', text], ['IFC2X3', 'IFC4', old]]) {
+      const bytes = new TextEncoder().encode(words); const label = `uppgradera ${from} till ${to}, ${(bytes.length / 1e6).toFixed(1)} MB, ${count(words)} poster`;
+      const up = await step(label, () => bridge.runIfcUpgrade(bytes, 'vaggar.ifc', to), 1500); if (up) log(`${label}: Pythons minne ${await grown()} MB, ${up.info.instances} poster, ${JSON.stringify(up.info.mapped)}`); else { failed.push(label); break; }
+    }
+    return ended(assert, failed);
+  }, 3600000, { serial: true });
 
   if (COMPARE) test(`perf compare: two versions of ${COMPARE} MB, and a later schema (P-2088, P-2143)`, async (assert) => {
     const failed = /** @type {string[]} */ ([]); const of = `jämför ${COMPARE} MB`; await D.ensure(['model', 'draw', 'import']); const bridge = await python(); const road = await facility().road(); const made = /** @type {string[]} */ ([]);

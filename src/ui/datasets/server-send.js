@@ -322,7 +322,7 @@
         const version = made.version || {};
         await cdeSend.remember(await reviewed(choice.value()), connector, cont.document_id || version.document_id, version.version_index || 1);
         await follow(opencde, connector, at, d, { documentId: String(cont.document_id || version.document_id || ''), versionIndex: Number(version.version_index) || 1, fileName: sent });
-        toast(t('cde.container.new.done', { name: cont.information_id || body.title, server: connector.name }));
+        toast(t('cde.container.new.done', { name: cont.information_id || body.title, server: connector.name }) + await checked(opencde, connector, made.version, d, String(cont.document_id || version.document_id || '')));
         return true;
       }
 
@@ -370,7 +370,7 @@
         await cdeSend.remember(file, connector, docId, version.version_index || 1);
         const listed = docId ? await opencde.projectOfDocument(connector, docId, await opencde.projects(connector).catch(() => []), at.project) : null;
         await follow(opencde, connector, listed ? Object.assign({}, at, { project: listed.project_id }) : at, d, { documentId: docId, versionIndex: Number(version.version_index) || 1, fileName: file.name });
-        toast(t('cde.send.done.document', { name: version.title || file.name, version: String(version.version_number || version.version_index) }) + cdeSend.landedElsewhere(listed, chosen));
+        toast(t('cde.send.done.document', { name: version.title || file.name, version: String(version.version_number || version.version_index) }) + cdeSend.landedElsewhere(listed, chosen) + await checked(opencde, connector, version, d, docId));
         return true;
       }
 
@@ -387,6 +387,13 @@
         try { await datasets.appendLog(meta, 'shared', { name: t('cde.send.log', { host: opencde.hostOf(connector.baseUrl) }) }); datasets.scheduleSave(d.id); } catch (err) { D.log('server-send', err); }
         // The own copy's document says which shared one it belongs to, for the person's other computer (P-2300).
         await D.require('data/home-link').write(connector, d.id);
+      }
+
+      /** What is said of a version the server has not checked in full (P-2679), with a space before it; followed while Hantera is shown. @param {any} opencde @param {any} connector @param {any} version @param {any} d @param {string} documentId */
+      async function checked(opencde, connector, version, d, documentId) {
+        const mode = store.get().mode;
+        const text = await D.require('ui/datasets/check-follow').sent(ctx, opencde, connector, version, { cde: { documentId }, name: d.name, datasetId: d.id, alive: () => store.get().mode === mode });
+        return text ? ' ' + text : '';
       }
 
       /** What a container's row offers, from its `actions` and the parts the server has built. @param {any} node */
@@ -1379,7 +1386,7 @@
           const id = String((made.container && made.container.document_id) || (made.version && made.version.document_id) || ''); const n = Number(made.version && made.version.version_index) || 1;
           await cdeSend.remember(file, connector, id, n);
           await follow(opencde, connector, where(), ds, { documentId: id, versionIndex: n, fileName: file.name });
-          toast(t('cde.container.new.done', { name: ds.name, server: connector.name }));
+          toast(t('cde.container.new.done', { name: ds.name, server: connector.name }) + await checked(opencde, connector, made.version, ds, id));
           return made;
         } catch (err) { if (!(err && err.name === 'AbortError') && !(await refusedFor(err, ds.id))) fail(err); return null; }
       }
@@ -1442,7 +1449,7 @@
             if (version.merged) done += ' ' + t('cde.send.merged', { other: String(version.merged.withVersion) });
             if (version.renumbered) done += ' ' + t(version.merged ? 'cde.send.renumbered.also' : 'cde.send.renumbered', { n: version.renumbered.count });
           } else await follow(opencde, connector, at, d, { documentId: at.doc, versionIndex: Number(version.version_index) || 1, fileName: file.name });
-          toast(done);
+          toast(done + await checked(opencde, connector, version, d, String(at.doc)));
           reload(at.projectRow);
           return version;
         } catch (err) {

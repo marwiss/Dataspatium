@@ -357,7 +357,8 @@
         sel.options = list; sel.value = st.target;
         sel.addEventListener('change', () => { st.target = sel.value; fillBar(); });
         const drawing = st.drawing ? [
-          basic.button({ label: t('plan.edit.draw.finish'), icon: 'check', size: 'sm', title: t('plan.edit.draw.finish.hint'), 'data-plan-draw-finish': '', onClick: () => finishDraw() }),
+          // A point is done with its press.
+          st.drawing === 'point' ? null : basic.button({ label: t('plan.edit.draw.finish'), icon: 'check', size: 'sm', title: t('plan.edit.draw.finish.hint'), 'data-plan-draw-finish': '', onClick: () => finishDraw() }),
           basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.edit.draw.cancel.hint'), 'data-plan-draw-cancel': '', onClick: () => stopDrawing() }),
         ] : [];
         // A shape being edited is kept or let go here (its tool pressed again keeps it too).
@@ -948,7 +949,7 @@
       }
       function finishDraw() {
         if (!drawing) return;
-        if (!st.drawShape && drawing.sketch && !drawLock.enough(drawing.sketch)) { ui.toast.show(t('measure.exact.err.few'), { kind: 'warn' }); return; }
+        if (!drawing.sketch || (!st.drawShape && !drawLock.enough(drawing.sketch))) { ui.toast.show(t('measure.exact.err.few'), { kind: 'warn' }); return; }
         drawing.draw.finishDrawing();
       }
       /** How many shapes drawn are being kept, and the word to the view when none is and nothing is drawn. */
