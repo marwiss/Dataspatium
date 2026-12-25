@@ -525,12 +525,7 @@
           if (options.written) wheel.written = options.written;
           // The libraries the steps name (append_type, update_type; data/type-library): each an IFC file, by its key.
           const libPaths = [];
-          for (const [i, lib] of (options.libraries || []).entries()) {
-            const path = `/data/step/library-${i}.in`;
-            await this.engine.writeFile(path, lib.bytes);
-            libPaths.push(path, `/data/step/library-${i}.ifc`);  // the wheel's copy of its IFC file (_ifc_libraries)
-            wheel.libraries = Object.assign(wheel.libraries || {}, { [String(lib.key)]: { path, name: lib.name || null, uri: lib.uri || null, version: lib.version || null, date: lib.date || null } });
-          }
+          if ((options.libraries || []).length) wheel.libraries = await this.giveLibraries(options.libraries, libPaths);
           await this.ensurePackages(changesetPackages(changes).concat(options.express ? ['pytest'] : [], idsPath || large ? ['ifctester'] : []), options.express ? Object.assign({ why: D.t('consent.why.express') }, options) : options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.in", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
@@ -591,6 +586,37 @@
             return await this.engine.evalJson('_dataspatium._ifc_basics_file("/data/step/model.in", "/data/step/basics.json")');
           } finally {
             for (const p of [MODEL, MODEL + '.json', '/data/step/basics-in.ifc', '/data/step/basics.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
+      /** Libraries of types put where the wheel opens them (`_ifc_libraries`), each an IFC file; their paths go in `paths`, to be removed after. @param {any[]} libraries @param {string[]} paths */
+      async giveLibraries(libraries, paths) {
+        const out = /** @type {Record<string, any>} */ ({});
+        for (const [i, lib] of libraries.entries()) {
+          const path = `/data/step/library-${i}.in`; await this.engine.writeFile(path, lib.bytes);
+          paths.push(path, `/data/step/library-${i}.ifc`);  // the wheel's copy of its IFC file
+          out[String(lib.key)] = { path, name: lib.name || null, uri: lib.uri || null, version: lib.version || null, date: lib.date || null, terms: lib.terms || null };
+        }
+        return out;
+      }
+
+      /**
+       * What making a type as its library's is would do (P-2640; the wheel's `_ifc_library_update_file`): the core's facts, or {refused, step?}.
+       * Read-only. @param {any} bytes the model as `give` takes it @param {{id: number|string, library: string, steps: any[]}} given
+       * @param {any[]} libraries data/type-library forChanges' @returns {Promise<any>}
+       */
+      async runIfcLibraryUpdate(bytes, given, libraries) {
+        return this.ifcJob(async () => {
+          const paths = /** @type {string[]} */ ([]);
+          await this.give(MODEL, bytes);
+          try {
+            const all = Object.assign({}, given, { libraries: await this.giveLibraries(libraries, paths) });
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson(`_dataspatium._ifc_library_update_file("/data/step/model.in", ${JSON.stringify(JSON.stringify(all))}, "/data/step/update.json")`);
+          } finally {
+            for (const p of [MODEL, MODEL + '.json', '/data/step/update-in.ifc', '/data/step/update.json', ...paths]) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
           }
         });
       }

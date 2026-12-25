@@ -296,6 +296,30 @@
     assert.deepEqual(steps[1], ['lift_type', { library: lib, type: DOOR }], 'lifted from the model chosen');
   });
 
+  test('type library P-2640: an update from the library is told before it is a step, with the parts and the types that follow or stay, and cancelled it is none', async (assert) => {
+    await ready(); await D.ensure(['bearbeta']); const { t } = D.require('ui/i18n'); const update = D.require('ui/bearbeta/type-update'); const until = async (/** @type {() => any} */ f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); return f(); };
+    const facts = { type: { id: WALL, name: 'Skylt' }, elements: 3, differs: ['shape', 'parts'], compared: true, occurrences: 3, follow: 3, moved: ['Tavla'], retyped: [], removed: ['Fundament'], added: ['Lampa'], kept: [{ name: 'Tavla', why: 'place' }], untied: [],
+      types: { new: ['Lampa'], updated: [{ type: { name: 'Stolpe' }, differs: ['shape'], elements: 1 }], kept: [{ id: DOOR, name: 'Bult', differs: ['material'] }] } };
+    const words = (/** @type {any} */ got, pending = false) => { const box = document.createElement('div'); document.body.append(box); box.append(...update.told(got, pending)); const text = String(box.textContent); box.remove(); return text; };
+    const said = words(facts, true); for (const x of [t('model.types.ask.count', { n: 3 }), t('model.types.differs.shape') + ', ' + t('model.types.differs.parts'), t('object.follow.why.place'), t('model.types.ask.updated.row', { name: 'Stolpe', what: t('model.types.differs.shape'), n: 1 }),
+      t('model.types.ask.kept.row', { name: 'Bult', what: t('model.types.differs.material') }), t('object.follow.pending')]) assert.ok(said.includes(x), x + ' in ' + said);
+    const none = { type: { name: 'V' }, elements: 1, differs: [], compared: true, types: { new: [], updated: [], kept: [] } }; assert.ok(words(none).includes(t('model.types.ask.same')), 'as it is already');
+    const other = words(Object.assign({}, none, { compared: false })); assert.ok(other.includes(t('model.types.ask.units')) && !other.includes(t('model.types.ask.same')), 'in other units it is not said to be the same');
+    // The panel: the question first, and the step only when it is wanted.
+    const taken = await importer.run(new File([TAKEN], 'hus-2.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Huset som frågar'); made.push(taken.id);
+    const steps = /** @type {any[]} */ ([]); const asked = /** @type {any[]} */ ([]); let may = false;
+    const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => taken.id, marked: () => [], add: (tool, args) => { steps.push([tool, args]); return true; }, ask: async (type, library) => { asked.push([type.guid, library]); return may; } });
+    await until(() => !panel.state.loading); const press = () => /** @type {HTMLElement} */ (panel.el.querySelector('[data-type-library-stale-update]')).click();
+    press(); await until(() => asked.length === 1); await new Promise((r) => setTimeout(r, 50)); assert.deepEqual([asked, steps], [[[WALL, made[1]]], []], 'asked, and not wanted: no step');
+    may = true; press(); await until(() => steps.length); assert.deepEqual(steps, [['update_type', { id: WALL, library: made[1] }]]);
+    // The dialog names the type and the library, and nothing can be updated until it is known.
+    let give = /** @type {any} */ (null); const answer = update.ask({ name: 'Skylt', library: 'Vägtyper', pending: false, read: () => new Promise((r) => { give = r; }) }); const go = () => /** @type {any} */ (document.querySelector('dialog [data-type-follow-go]')); await until(go);
+    assert.ok(go().disabled !== false && String(go().closest('dialog').textContent).includes(t('model.types.ask.title', { name: 'Skylt', library: 'Vägtyper' })), 'not yet'); give(facts); await until(() => go().disabled === false); go().click(); assert.equal(await answer, true);
+    // What the core is to write of a library's terms comes from whom the dataset credits.
+    await datasets.updateMeta(made[1], { source: { attribution: 'Provbolaget', license: 'CC BY 4.0' } }); const [given] = await D.require('data/type-library').forChanges([{ tool: 'append_type', library: made[1], type: WALL }]);
+    assert.equal(given.terms, 'Provbolaget, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/');
+  });
+
   test('type library: lift_type, rotate_elements, mirror_elements and copy_elements are checked and described, a copy with a ref per element (core 1.11.0)', async (assert) => {
     await ready();
     const writeTools = D.require('ai/write-tools');

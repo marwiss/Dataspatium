@@ -1681,6 +1681,7 @@
           modelRead: () => (!ds || isDxf() || (typesRead === ds.id && s.planRead) ? null : Promise.all([typesRead === ds.id ? null : loadModelTypes(), readPlanForSnapping()])),
           pieceTypes: () => pieceTypes, placeTypes: () => setsOut().list(), readBlocks: (/** @type {any} */ x) => { void setsOut().blocks(x); },
           // In plan the marked are the plan's own choice (a whole without a body of its own too); in 3D the view's.
+          askUpdate,
           datasetId: () => (ds ? ds.id : null), marked: () => (recordOnly() ? [] : plan ? s.picked.slice() : handle ? (s.picked.some((id) => wholes().isWhole(id) && !handle.meshes.byElement.has(Number(id))) ? s.picked.slice() : handle.marked()) : (s.selected ? [s.selected] : [])), setMarked: keepMarked, remark: () => { if (handle) handle.select(s.picked, { fit: false }); if (plan) plan.select(s.picked); }, onFetch: () => ctx.shell.activate('inhamta'), onShareLibrary: (library) => D.require('ui/share/library-send').send(ctx, library, ds.id),
           overlay: () => (slots ? slots.center.querySelector('[data-model-pane]') : null),
           planOf: (name) => storeyInFile(s.planRead, name),
@@ -3428,6 +3429,11 @@
           if (!(await D.require('ui/bearbeta/type-follow').ask({ name, pending: steps.length > 0, read: () => D.require('data/ifc-ops').typeFollowOf(of, ref, steps) })) || !ds || ds.id !== of) return;
           const done = await toolAdd('update_type_from_element', { id: ref }); if (done && done.error) shell.ctx.ui.toast(done.error, { kind: 'error' });
         })());
+      }
+      /** What a type's update from a library does, told before it is a step (P-2640). @param {{guid: string, name: string|null}} type @param {string} library @returns {Promise<boolean>} */
+      async function askUpdate(type, library) {
+        if (!ds) return false; const of = ds.id; const cs = ai && ai.state ? ai.state.changeset : null; const steps = cs && cs.ops.length ? D.require('ai/write-tools').toModel(cs) : [];
+        return D.require('ui/bearbeta/type-update').ask({ name: type.name || t('model.types.unnamed'), library: D.require('data/type-library').nameOf(library), pending: steps.length > 0, read: () => D.require('data/ifc-ops').libraryUpdateOf(of, type.guid, library, steps) });
       }
       /** Placera on a type of the model or the change set (P-2635): back in the model, with the tool that sets it out. @param {number} id @returns {(() => void)|null} */
       function placeTypeOf(id) {

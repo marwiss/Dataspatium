@@ -984,7 +984,7 @@ def _ifc_given_model(in_file, work, hold=False):
 
 def _ifc_libraries(given, folder):
     """The libraries a change set's steps name, opened for ifc-model-ops (ChangeSet's libraries): {key: {file, uri, name,
-    version, date}}, from {key: {path, name, uri, version, date}} where path is the library's IFC file, or its dataset as a SQLite file;
+    version, date, terms}}, from {key: {path, name, uri, version, date, terms}} where path is the library's IFC file, or its dataset as a SQLite file;
     None without any."""
     if not isinstance(given, dict) or not given:
         return None
@@ -993,7 +993,7 @@ def _ifc_libraries(given, folder):
         if not isinstance(lib, dict) or not lib.get("path"):
             continue
         entry = {"file": _ifc_given_model(lib["path"], os.path.join(folder, "library-%d.ifc" % n))[1]}
-        for k in ("name", "uri", "version", "date"):
+        for k in ("name", "uri", "version", "date", "terms"):
             if lib.get(k) not in (None, ""):
                 entry[k] = str(lib[k])
         out[str(key)] = entry
@@ -6865,14 +6865,19 @@ def _ifc_rule_measures_file(in_file, out_file):
     return text
 
 
-def _ifc_type_follow_file(in_file, given_json, out_file):
-    """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
-    {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
-    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
-    from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
+def _ifc_library_update_file(in_file, given_json, out_file):
+    """What update_type would do with a type and a library (the core's library_update_facts, catalogue 1.118.0), for the question before it: given_json
+    is {id: the type, library: its key, libraries (as _ifc_libraries takes them), steps: the change set's steps before it}. As _ifc_type_follow_file."""
     given = json.loads(given_json)
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
-    cs = _ChangeSet(model)
+    folder = os.path.dirname(out_file)
+    _, model = _ifc_given_model(in_file, os.path.join(folder, "update-in.ifc"))
+    return _ifc_told_after(model, given, lambda cs: cs.library_update_facts(given["id"], given["library"]), out_file, _ifc_libraries(given.get("libraries"), folder))
+
+
+def _ifc_told_after(model, given, ask, out_file, libraries=None):
+    """What the core tells (ask) of the model once the steps that wait are carried out on it in memory, or {refused: why}, with step: true when one
+    of those steps cannot be; written as JSON to out_file and returned."""
+    cs = _ChangeSet(model, libraries=libraries) if libraries else _ChangeSet(model)
     out = None
     if given.get("steps"):
         try:
@@ -6881,13 +6886,23 @@ def _ifc_type_follow_file(in_file, given_json, out_file):
             out = {"refused": str(exc), "step": True}
     if out is None:
         try:
-            out = cs.type_update_facts(given["id"])
+            out = ask(cs)
         except ModelOpsError as exc:
             out = {"refused": str(exc)}
     text = json.dumps(out, ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text
+
+
+def _ifc_type_follow_file(in_file, given_json, out_file):
+    """What update_type_from_element would do (the core's type_update_facts, catalogue 1.115.0), for the question in Objekt: given_json is
+    {id: the occurrence, steps: the change set's steps before it}, which are carried out on a copy in memory first. Gives the facts, or
+    {refused: why} with the core's words, and {refused, step: true} when a step before it cannot be carried out. The original IFC is read
+    from the SQLite file, nothing is written back, and the JSON is written to out_file and returned."""
+    given = json.loads(given_json)
+    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "follow-in.ifc"))
+    return _ifc_told_after(model, given, lambda cs: cs.type_update_facts(given["id"]), out_file)
 
 
 def _ifc_phases_file(in_file, out_file):

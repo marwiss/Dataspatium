@@ -1192,7 +1192,7 @@
       'src/analysis/route.js',
       'src/ui/bearbeta/pipe-tool.js',
       // Armeringsjärn, Byglar, Element från annan fil, Rördelar and Regelstomme (P-753).
-      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js', 'src/ui/bearbeta/type-follow.js',
+      'src/ui/bearbeta/bar-fields.js', 'src/ui/bearbeta/rebar-tool.js', 'src/ui/bearbeta/copy-in-tool.js', 'src/ui/bearbeta/type-place.js', 'src/ui/bearbeta/type-placing.js', 'src/ui/bearbeta/type-follow.js', 'src/ui/bearbeta/type-update.js',
       'src/data/insulation.js', 'src/data/demolition-materials.js', 'src/data/layer-parts.js', 'src/ui/bearbeta/port-tool.js',
       'src/ui/bearbeta/run-tools.js',
       'src/ui/bearbeta/insulate-tool.js',
