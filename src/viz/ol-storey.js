@@ -604,7 +604,7 @@
 
       const view = new ol.View({ projection, center: [0, 0], resolution: 0.05, constrainResolution: false, constrainRotation: false });
       const arrow = olMod.northButton('storey', '', () => { if (options.onNorth) options.onNorth(); });
-      const map = new ol.Map({ ...olMod.touchOptions(), target: el, view, layers, controls: [arrow.control], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) });
+      const map = olMod.trueAim(new ol.Map({ ...olMod.touchOptions(), target: el, view, layers, controls: [arrow.control], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) }));
       /** @type {any} */ (el)._dmMap = map;
       // The grid's tags follow the view's edge (P-869).
       if (gridLines.length) map.on('moveend', () => gridLayer.changed());

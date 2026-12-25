@@ -656,6 +656,29 @@
     }
   }, 120000);
 
+  test('map aim: a press falls where OpenLayers has it on a scaled, zoomed, turned or finer map and in a pinch, and where the picture has it when the map has just been made lower', async (assert) => {
+    const ol = await D.require('viz/ol').ensure(); const { trueAim } = D.require('viz/ol'); const own = ol.Map.prototype.getEventPixel;
+    for (const [name, css, ratio, turn] of /** @type {Array<[string, string, number, number]>} */ ([['plain', '', 1, 0], ['whole and a half', 'width:600.5px; height:400.5px;', 1, 0], ['scaled', 'transform:scale(0.8); transform-origin:0 0;', 1, 0], ['scaled unevenly', 'transform:scale(1.25, 0.5); transform-origin:10px 20px;', 1, 0], ['zoomed', 'zoom:1.25;', 1, 0], ['turned', '', 1, 0.7], ['finer pixels', '', 2, 0], ['finer, scaled and turned', 'transform:scale(1.5); transform-origin:0 0;', 1.5, -0.4]])) {
+      const el = document.createElement('div'); el.style.cssText = 'position:fixed; left:12px; top:9px; width:600px; height:400px; z-index:9000; background:white;' + css; document.body.appendChild(el);
+      const map = trueAim(new ol.Map({ target: el, pixelRatio: ratio, layers: [], controls: [], view: new ol.View({ center: [1000, 2000], resolution: 2, rotation: turn, constrainResolution: false }), interactions: ol.interaction.defaults.defaults({ zoomDuration: 0 }) }));
+      try {
+        map.updateSize(); map.renderSync(); const vp = map.getViewport(); const r = vp.getBoundingClientRect(); const near = (/** @type {number[]} */ x, /** @type {number[]} */ y, d = 0.01) => Math.hypot(x[0] - y[0], x[1] - y[1]) <= d;
+        const spot = (/** @type {number} */ fx, /** @type {number} */ fy) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy });
+        for (const at of [spot(0, 0), spot(0.3, 0.8), spot(1, 1)]) for (const ev of [at, new PointerEvent('pointerdown', at), { changedTouches: [at] }]) assert.ok(near(map.getEventPixel(ev), own.call(map, ev)), `${name}: ${map.getEventPixel(ev)} for ${own.call(map, ev)}`);
+        // Two fingers drawn apart round their middle: what lies there stays there.
+        const mid = spot(0.25, 0.75); const held = map.getEventCoordinate(mid); const was = map.getView().getResolution();
+        const finger = (/** @type {string} */ type, /** @type {number} */ id, /** @type {number} */ dx) => (type === 'pointerup' ? document : vp).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, pointerId: id, pointerType: 'touch', isPrimary: id === 11, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: mid.clientX + dx, clientY: mid.clientY }));
+        vp.setPointerCapture = () => {}; vp.releasePointerCapture = () => {};
+        finger('pointerdown', 11, -20); finger('pointerdown', 12, 20); for (const d of [25, 30, 35, 40]) { finger('pointermove', 11, -d); finger('pointermove', 12, d); }
+        map.renderSync(); const now = map.getEventCoordinate(mid); assert.ok(map.getView().getResolution() < was * 0.9, `${name}: the pinch came nearer: ${map.getView().getResolution()}`); assert.ok(Math.hypot(now[0] - held[0], now[1] - held[1]) < was * 3, `${name}: round the fingers: ${held} → ${now}`);
+        finger('pointerup', 11, -40); finger('pointerup', 12, 40);
+        // Lower in this moment, and nothing drawn since: the picture stands as it did, and so does what is pressed in it.
+        const point = spot(0.5, 0.75); const seen = map.getEventPixel(point); el.style.height = '330px'; assert.ok(vp.getBoundingClientRect().height < r.height * 0.9, 'lower'); assert.ok(near(map.getEventPixel(point), seen, 0.6), `${name}: lower: ${map.getEventPixel(point)} for ${seen}, OpenLayers ${own.call(map, point)}`);
+      } finally { map.setTarget(null); el.remove(); }
+    }
+    return 'ok';
+  }, 60000);
+
   test('map view: Bearbeta draws its map in OpenLayers without a Blob worker or a lookup over the net, a large layer as VectorImage, a label as a text tooltip, a click in the inspector, the fit button beside the zoom and the view bar', async (assert) => {
     const LABEL = '<b>Plats</b> 7';
     const rows = Array.from({ length: 1600 }, (_, i) => [i === 7 ? LABEL : 'Plats ' + i, 16 + (i % 40) * 0.01, 59 + Math.floor(i / 40) * 0.01]);
