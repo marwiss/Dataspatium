@@ -42,7 +42,7 @@ import sys
 import threading
 
 FORM = "dataspatium-tools/1"
-__version__ = "1.137.0"
+__version__ = "1.139.0"
 # How far the end of a wall's Axis may lie off its x and still be straight, in metres: Bonsai leaves a few micrometres (1.43.0).
 AXIS_SKEW = 1e-5
 # Corners of an outline closer than this, in metres, are one corner: walls of other programs that meet a few micrometres apart
@@ -1286,7 +1286,7 @@ OPERATION_FIELDS = {
     "set_port_sizes": "ids",
     "append_element": "library element storey at z rotation name:200",
     "create_wall_framing": "id spacing thickness layer top_plates header name:200 material material_category",
-    "layers_to_parts": "ids layers(layer as spacing thickness top_plates header fill width material material_category)",
+    "layers_to_parts": "ids layers(layer as spacing thickness top_plates header direction fill width material material_category)",
     "parts_to_layers": "ids lose",
     "fill_to_parts": "type",
     "parts_to_fill": "type lose",
@@ -1909,6 +1909,24 @@ def _cs_kept_form(element):
     low, high = sorted((sorted(pts[:2]), sorted(pts[2:])), key=lambda f: f[0][1])
     return {"slant": 0.0, "base": float(box[0].Corner.Coordinates[2]), "height": float(box[0].ZDim), "arc": None,
             "lo": (low[0][0], high[0][0]), "hi": (low[1][0], high[1][0]), "y0": low[0][1], "y1": high[0][1]}
+
+
+def _cs_kept_slab(element):
+    """The representation of a slab that layers_to_parts has built up in parts (1.138.0) that keeps its solid: Reference, one IfcExtrudedAreaSolid, beside
+    a FootPrint and no Body. None for a slab with a body or without parts."""
+    if not any(r.is_a("IfcRelAggregates") for r in getattr(element, "IsDecomposedBy", None) or ()):
+        return None
+    reps = {r.RepresentationIdentifier: r for r in (element.Representation.Representations if getattr(element, "Representation", None) is not None else ())}
+    kept = reps.get("Reference")
+    return kept if "Body" not in reps and "FootPrint" in reps and kept is not None and [i.is_a() for i in kept.Items or ()] == ["IfcExtrudedAreaSolid"] else None
+
+
+def _cs_bodies(element):
+    """The Body representations of an element, or what a slab that is built up in parts keeps of its own (_cs_kept_slab)."""
+    rep = getattr(element, "Representation", None)
+    out = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+    kept = _cs_kept_slab(element) if rep is not None and not out and element.is_a("IfcSlab") else None
+    return out if kept is None else [kept]
 
 
 def _cs_wall_body(element):
@@ -4130,6 +4148,8 @@ class _SolidForms:
         elements = self.elements(op)
         if len({e.id() for e in elements}) != len(elements):
             raise DataspatiumError("ids must not name an element twice")
+        for e in elements:
+            self.not_built_up(e)
         if op.get("remove"):
             if op.get("by") is not None or op.get("keep") is not None:
                 raise DataspatiumError("remove takes all clipping off the elements of ids; leave by and keep null")
@@ -4742,6 +4762,7 @@ class _SolidForms:
         """edit_element on an opening create_slab_opening made: outline ([x, y] corners in metres in the storey's plane), a round one's diameter about its centre and, for a recess,
         its depth from the face it is cut from."""
         from shapely.geometry import Polygon
+        self.not_built_up(slab, self.CUTS_JOISTS)
         wrong = [k for k in self.EDITS["opening"] if op.get(k) is not None and k not in ("outline", "depth", "diameter")]
         if wrong:
             raise DataspatiumError("opening %s is in a slab, so it takes outline, diameter, depth or name, not %s" % (self.element_label(opening), ", ".join(wrong)))
@@ -9195,7 +9216,7 @@ class _FillMoves:
         if m is None or rep is None:
             return []
         rel = _cs_compose(_cs_invert(frame), m)
-        return [_cs_at(rel, (list(p) + [0.0])[:3]) for r in (rep.Representations or ()) if (r.RepresentationIdentifier or "") == "Body"
+        return [_cs_at(rel, (list(p) + [0.0])[:3]) for r in _cs_bodies(e)
                 for i in (r.Items or ()) for p in _cs_item_points(i)]
 
     def flush_side(self, e, frame, half):
@@ -20287,22 +20308,24 @@ class _LayerParts:
     LAYER_AS = ("frame",) + tuple(LAYER_PARTS) + ("none",)
     RECIPE = "the layers of its type are the recipe of its parts"
     CUTS_PARTS = "the studs stand round its openings as they are"
-    FRAME_RULES = ("spacing", "thickness", "top_plates", "header", "fill", "material", "material_category")
+    CUTS_JOISTS = "the joists lie round its openings as they are"
+    FRAME_RULES = ("spacing", "thickness", "top_plates", "header", "direction", "fill", "material", "material_category")
 
     def not_built_up(self, wall, why="its form cannot be changed as it stands"):
-        """Refuses what changes the form of a wall that is built up in parts, and says the way back."""
-        if wall.is_a("IfcWall") and _cs_kept_form(wall) is not None:
-            raise DataspatiumError("wall %s is built up in parts, so %s: take it back to layers with parts_to_layers, change it, and build it up again with layers_to_parts" % (self.element_label(wall), why))
+        """Refuses what changes the form of a wall or a slab that is built up in parts, and says the way back."""
+        built = "wall" if wall.is_a("IfcWall") and _cs_kept_form(wall) is not None else "slab" if self.built_slab(wall) else None
+        if built:
+            raise DataspatiumError("%s %s is built up in parts, so %s: take it back to layers with parts_to_layers, change it, and build it up again with layers_to_parts" % (built, self.element_label(wall), why))
 
     def layer_rules(self, op):
         """layers_to_parts' rules checked: {the layer's place in the layer set from 1: rule}."""
         given, rules = op.get("layers"), {}
         if not isinstance(given, (list, tuple)) or not given:
-            raise DataspatiumError("layers is a list with a rule per layer, {layer, as}: layer its place in the wall's layer set from 1, as one of %s" % ", ".join(self.LAYER_AS))
+            raise DataspatiumError("layers is a list with a rule per layer, {layer, as}: layer its place in the layer set from 1, as one of %s" % ", ".join(self.LAYER_AS))
         for r in given:
             n = r.get("layer") if isinstance(r, dict) else None
             if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-                raise DataspatiumError("layer is a layer's place in the wall's layer set, from 1, not %r" % (n,))
+                raise DataspatiumError("layer is a layer's place in the layer set, from 1, not %r" % (n,))
             if n in rules:
                 raise DataspatiumError("layer %d has two rules" % n)
             if r.get("as") not in self.LAYER_AS:
@@ -20311,13 +20334,15 @@ class _LayerParts:
             if odd:
                 raise DataspatiumError("layer %d: %s goes with as: %s" % (n, ", ".join(odd), "sheet" if odd == ["width"] else "frame"))
             if r.get("width") is not None and r["as"] not in ("sheet", "cladding"):
-                raise DataspatiumError("layer %d: width, a sheet's along the wall, goes with as: sheet or cladding" % n)
+                raise DataspatiumError("layer %d: width, a sheet's, goes with as: sheet or cladding" % n)
             if r.get("width") is not None and _cs_num(r, "width", positive=True) < 0.1:
                 raise DataspatiumError("layer %d: a sheet is at least 0.1 m wide" % n)
             if r.get("fill") not in (None, True, False):
                 raise DataspatiumError("layer %d: fill is true (the layer's material fills the bays between the studs), false or null" % n)
             if r.get("fill") and not str(r.get("material") or "").strip():
                 raise DataspatiumError("layer %d: its material fills the bays between the studs, so give material, what the studs are of" % n)
+            if r.get("direction") is not None:
+                _cs_num(r, "direction")
             category = str(r.get("material_category") or "").strip().lower() or None
             if category is not None and category not in self.MATERIAL_CATEGORIES:
                 raise DataspatiumError("layer %d: material_category must be one of %s, or null" % (n, ", ".join(self.MATERIAL_CATEGORIES)))
@@ -20327,9 +20352,16 @@ class _LayerParts:
     def layer_plan(self, wall, rules):
         """What layers_to_parts reads of a wall before anything changes: its frame (wall_frame), usage, type and bands, [(place, layer, y from, y to)]."""
         import ifcopenshell.util.element as el
-        if not wall.is_a("IfcWall") or _is_piece(wall):
-            raise DataspatiumError("ids must name walls, not the %s %s" % (wall.is_a(), self.element_label(wall)))
+        if wall.is_a("IfcSlab"):
+            return self.slab_layer_plan(wall, rules)
         label = self.element_label(wall)
+        if wall.is_a("IfcRoof") and any(p.is_a("IfcSlab") for p in self.direct_parts(wall)):
+            raise DataspatiumError("roof %s has its layers in its slabs: name those, %s" % (label, ", ".join(self.element_label(p) for p in self.direct_parts(wall) if p.is_a("IfcSlab"))))
+        if not wall.is_a("IfcWall") or _is_piece(wall):
+            raise DataspatiumError("ids must name walls and slabs, not the %s %s" % (wall.is_a(), label))
+        turned = [n for n, r in rules.items() if r.get("direction") is not None]
+        if turned:
+            raise DataspatiumError("layer %d: direction is the joists' in a slab; the studs of wall %s stand" % (turned[0], label))
         if _cs_kept_form(wall) is not None:
             raise DataspatiumError("wall %s is built up in parts already" % label)
         usage = next((r.RelatingMaterial for r in (getattr(wall, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial.is_a("IfcMaterialLayerSetUsage")), None)
@@ -20368,7 +20400,7 @@ class _LayerParts:
         return out
 
     def op_layers_to_parts(self, op):
-        """Walls of layers built up in parts, by a rule for each layer (1.134.0): frame, studs and plates as create_wall_framing lays them, with fill the
+        """Walls and slabs of layers built up in parts, by a rule for each layer (1.134.0; slabs, _SlabParts, 1.138.0): frame, studs and plates as create_wall_framing lays them, with fill the
         layer's own material in the bays between them; sheet, an IfcPlate SHEET, or one for each `width`; insulation, IfcBuildingElementPart INSULATION;
         cladding and membrane, IfcCovering; solid, an IfcBuildingElementPart with the material's name as its ObjectType; none, no part. A layer without a rule is solid, or none
         when it is ventilated or has no material. The parts are the wall's (IfcRelAggregates), each with its material, and the wall's openings cut them (IfcRelVoidsElement on
@@ -20380,7 +20412,7 @@ class _LayerParts:
             self.seat(w)
             self.own_shapes(w)
         for plan in [self.layer_plan(w, rules) for w in walls]:
-            self.build_layers(plan, rules)
+            (self.build_slab if "slab" in plan else self.build_layers)(plan, rules)
 
     def build_layers(self, plan, rules):
         import ifcopenshell.guid
@@ -20525,19 +20557,21 @@ class _LayerParts:
         return e
 
     def layer_type(self, plan):
-        """The type that keeps the recipe of a wall that had its layers only in its usage: its own type, or an IfcWallType named after the layer set."""
+        """The type that keeps the recipe of a wall or a slab that had its layers only in its usage: its own type, or an IfcWallType or IfcSlabType named after the layer set."""
         import ifcopenshell.guid
         wall, layers = plan["wall"], plan["usage"].ForLayerSet
         if plan["type"] is not None:
             self.associate(plan["type"], layers)
             return
-        t = next((t for t in self.m.by_type("IfcWallType") if any(r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial == layers for r in t.HasAssociations or ())), None)
+        cls, kind = ("IfcSlabType", "slab") if wall.is_a("IfcSlab") else ("IfcWallType", "wall")
+        value = "ROOF" if plan.get("roof") else "NOTDEFINED"
+        t = next((t for t in self.m.by_type(cls) if (kind == "wall" or (t.PredefinedType == "ROOF") == (value == "ROOF")) and any(r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial == layers for r in t.HasAssociations or ())), None)
         if t is None:
-            t = self.root("IfcWallType", (_ifc_text(layers.LayerSetName) or _ifc_text(wall.Name) or "Wall")[:self.IFC_TEXT])
-            t.PredefinedType = "NOTDEFINED"
+            t = self.root(cls, (_ifc_text(layers.LayerSetName) or _ifc_text(wall.Name) or kind.capitalize())[:self.IFC_TEXT])
+            t.PredefinedType = value
             self.associate(t, layers)
             self.register(t, ref=False)
-            self.notes.append("wall %s had no type, so %s keeps its layers" % (self.element_label(wall), self.element_label(t)))
+            self.notes.append("%s %s had no type, so %s keeps its layers" % (kind, self.element_label(wall), self.element_label(t)))
         rel = next(iter(getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()), None)
         if rel is None:
             self.m.create_entity("IfcRelDefinesByType", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=[wall], RelatingType=t)
@@ -20567,7 +20601,12 @@ class _LayerParts:
             self.leave_list(r, "RelatedObjects", wall)
         if not self.m.get_total_inverses(usage):
             self.m.remove(usage)
-        for r in self.qto_rels(wall, "Qto_WallBaseQuantities"):
+        self.drop_volumes(wall, "Qto_WallBaseQuantities")
+
+    def drop_volumes(self, wall, name):
+        """The volumes gone from an element's base quantities: they are its parts'."""
+        import ifcopenshell.util.element as el
+        for r in self.qto_rels(wall, name):
             qto = r.RelatingPropertyDefinition
             if len(r.RelatedObjects) == 1 and self.base_method(qto):  # the volume is its parts'
                 gone = [q for q in qto.Quantities if q.Name in ("GrossVolume", "NetVolume")]
@@ -20608,6 +20647,8 @@ class _LayerParts:
         if not (e.is_a("IfcPlate") or e.is_a("IfcCovering") or e.is_a("IfcMember") or e.is_a("IfcBeam")):
             return None
         wall = self.whole_of(e)
+        if self.built_slab(wall):
+            return self.slab_part_quantities(e, wall)
         if wall is None or not wall.is_a("IfcWall") or _cs_kept_form(wall) is None:
             return None
         solids = self.part_solids(e, wall)
@@ -20652,12 +20693,12 @@ class _LayerParts:
         if op.get("lose") not in (None, True, False):
             raise DataspatiumError("lose is true (what the layers cannot say of the parts may be lost), false or null")
         walls = list({e.id(): e for e in self.elements(op)}.values())
-        plans = [self.unbuild_plan(w) for w in walls]
+        plans = [self.slab_unbuild_plan(w) if self.built_slab(w) else self.unbuild_plan(w) for w in walls]
         lost = [x for p in plans for x in p["lost"]]
         if lost and op.get("lose") is not True:
             raise DataspatiumError("the layers cannot say this of the parts, so it would be lost: %s%s. Give lose true when it may be" % ("; ".join(lost[:12]), "; and %d more" % (len(lost) - 12) if len(lost) > 12 else ""))
         for p in plans:
-            self.unbuild(p)
+            (self.unbuild_slab if "slab" in p else self.unbuild)(p)
         if lost:
             self.notes.append("lost with the parts: %s" % "; ".join(lost))
 
@@ -20666,7 +20707,7 @@ class _LayerParts:
         import ifcopenshell.util.element as el
         form = _cs_kept_form(wall) if wall.is_a("IfcWall") else None
         if form is None:
-            raise DataspatiumError("%s is no wall that layers_to_parts built up" % self.full_label(wall))
+            raise DataspatiumError("%s is no wall or slab that layers_to_parts built up" % self.full_label(wall))
         label, s, near = self.element_label(wall), self.scale, self.u(0.001)
         t = el.get_type(wall)
         layers = self.type_layers(t) if t is not None else None
@@ -21171,6 +21212,533 @@ class _FillParts:
             self.notes.append("types that were parts of type %s stay in the model, as they are used or have something of their own: %s" % (_ifc_text(t.Name), ", ".join(kept)))
         if lost:
             self.notes.append("lost with the parts: %s" % "; ".join(lost))
+
+
+class _SlabParts:
+    """A slab of layers, of a floor or a face of a roof, built up in parts, and taken back (1.138.0). Its solid stays as it is in a representation named
+    Reference, which is no body and is not drawn, so that what comes back is what was (_cs_kept_slab); its parts are slices of that solid. A FootPrint
+    shows its outline from above and says the way the layers lie: counter-clockwise when the first is lowest, clockwise when it is uppermost."""
+    SLAB_SIDES_AS = {(True, False): "FLOORING", (True, True): "ROOFING", (False, False): "CEILING", (False, True): "CEILING"}  # (its outer side up, a roof's)
+
+    @staticmethod
+    def built_slab(e):
+        """Whether an element is a slab that layers_to_parts has built up."""
+        return e is not None and e.is_a("IfcSlab") and _cs_kept_slab(e) is not None
+
+    def slab_solid(self, slab, item):
+        """How a slab's solid lies: its axes in the slab's coordinates, its extrusion as a unit vector there and in the profile's, and its thickness at right angles."""
+        A, d = _cs_axes(item.Position), _cs_unit([float(c) for c in item.ExtrudedDirection.DirectionRatios])
+        return {"slab": slab, "item": item, "A": A, "d": d, "way": _cs_turn(A, d), "depth": float(item.Depth), "thick": float(item.Depth) * abs(d[2]), "level": abs(abs(A[2][2]) - 1.0) < 1e-9}
+
+    def slab_layer_plan(self, slab, rules):
+        """What layers_to_parts reads of a slab before anything changes: its solid (slab_solid), plane (slab_plane), usage, type and bands."""
+        import ifcopenshell.util.element as el
+        label, s = self.element_label(slab), self.scale
+        if self.built_slab(slab):
+            raise DataspatiumError("slab %s is built up in parts already" % label)
+        for n, r in rules.items():
+            odd = [k for k in ("top_plates", "header") if r.get(k) is not None]
+            if odd:
+                raise DataspatiumError("layer %d: %s goes with a wall's studs, not with the joists of slab %s" % (n, ", ".join(odd), label))
+        usage = next((r.RelatingMaterial for r in (getattr(slab, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial.is_a("IfcMaterialLayerSetUsage")), None)
+        if usage is None or usage.LayerSetDirection != "AXIS3":
+            raise DataspatiumError("slab %s has no layers through it to build up: give it a type with layers first (define_type, then change_type)" % label)
+        _, item = self.body_item(slab)
+        f = self.slab_plane(slab, refuse=False)
+        why = "falls toward drains" if f is not None and f.get("falls") else "is cut by another element or a plane" if item is not None and item.is_a("IfcBooleanResult") else \
+            "is not one outline drawn through its thickness" if f is None or item.is_a() != "IfcExtrudedAreaSolid" or not self.slab_rings(item) else None
+        if why:
+            raise DataspatiumError("slab %s %s, and only slabs of one outline and one thickness, level or sloping one way, are built up in parts so far" % (label, why))
+        layers = list(usage.ForLayerSet.MaterialLayers or ())
+        if max(rules) > len(layers):
+            raise DataspatiumError("layer %d: slab %s has %d layers" % (max(rules), label, len(layers)))
+        g, total = self.slab_solid(slab, item), sum(float(x.LayerThickness or 0.0) for x in layers)
+        if abs(g["way"][2]) < 1e-6:
+            raise DataspatiumError("slab %s stands on edge in its own coordinates, so the app cannot tell which way its layers lie" % label)
+        g["down"] = usage.DirectionSense == "NEGATIVE"  # the first layer is the uppermost
+        far, offset = g["down"] == (g["way"][2] > 0), float(usage.OffsetFromReferenceLine)
+        start = g["A"][3][2] + (g["way"][2] * g["depth"] if far else 0.0) if g["level"] else 0.0
+        if abs(total - g["thick"]) * s > 0.001 or abs(start - offset) * s > 0.001:
+            raise DataspatiumError("the layers of slab %s do not fill its body from face to face (%.4g m of %.4g m), so its parts would not be the slab" % (label, total * s, g["thick"] * s))
+        t = el.get_type(slab)
+        own = next((r.RelatingMaterial for r in (getattr(t, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial.is_a("IfcMaterialLayerSet")), None)
+        alike = lambda a: [(x.Material, round(float(x.LayerThickness or 0.0), 9)) for x in a.MaterialLayers]  # noqa: E731
+        if own is not None and own != usage.ForLayerSet and alike(own) != alike(usage.ForLayerSet):
+            raise DataspatiumError("slab %s has other layers than its type %s, which keeps the recipe: change its type first" % (label, self.element_label(t)))
+        frames = [(n, r) for n, r in rules.items() if r["as"] == "frame"]
+        if (frames or any(r.get("width") is not None for r in rules.values())) and any(_cs_curved(c) for c in self.slab_rings(item)):
+            raise DataspatiumError("slab %s has a curved edge, along which joists and sheets of a width are not laid so far: make its layers solid, insulation or whole sheets" % label)
+        roof = self.roof_of(slab) is not None or str(getattr(slab, "PredefinedType", None) or getattr(t, "PredefinedType", None) or "") == "ROOF"
+        plan = {"slab": slab, "g": g, "f": f, "usage": usage, "type": t, "own": own, "roof": roof, "bands": self.slab_bands(layers, g)}
+        plan["laid"] = {n: self.slab_joists(plan, r, next(b for b in plan["bands"] if b[0] == n)) for n, r in frames}
+        plan["along"] = self.joist_way(plan, next((r for _, r in frames if r.get("direction") is not None), {}))
+        return plan
+
+    @staticmethod
+    def slab_rings(item):
+        """The outline of a slab's solid and its holes as corners with their arcs, in the profile's plane; None for a profile of another form."""
+        profile = item.SweptArea
+        if profile.is_a() in ("IfcRectangleProfileDef", "IfcCircleProfileDef"):
+            outer = _cs_profile_corners(profile) if profile.is_a() == "IfcCircleProfileDef" else [tuple(p[:2]) for p in _cs_profile_points(profile)]
+        else:
+            outer = _cs_curve_corners(getattr(profile, "OuterCurve", None)) if profile.is_a("IfcArbitraryClosedProfileDef") else None
+        inner = [_cs_hole_corners(c) for c in getattr(profile, "InnerCurves", None) or ()]
+        return [outer] + inner if outer and all(inner) else None
+
+    @staticmethod
+    def slab_bands(layers, g):
+        """[(place from 1, layer, from, to)] of the layers through a slab, as shares of its extrusion."""
+        far, total, out, at = g["down"] == (g["way"][2] > 0), sum(float(x.LayerThickness or 0.0) for x in layers), [], 0.0
+        for n, x in enumerate(layers, 1):
+            to = at + float(x.LayerThickness or 0.0) / total
+            out.append((n, x, 1.0 - to, 1.0 - at) if far else (n, x, at, to))
+            at = to
+        return out
+
+    def slab_heights(self, g, a, b):
+        """The offsets along the profile plane's normal between which a band of a slab lies, file units."""
+        return tuple(sorted(v * g["depth"] * g["d"][2] for v in (a, b)))
+
+    def slab_cuts(self, slab, g, f, a, b, narrow=False):
+        """[(opening, its outline (shapely) as it meets a band of a slab, (from, to) along the normal)], in the profile's plane; an opening the app
+        cannot read is refused. With narrow the outline is wide enough for a sloping slab whose edges are plumb all through the band."""
+        from shapely.affinity import translate
+        from shapely.ops import unary_union
+        low, high = self.slab_heights(g, a, b)
+        out = []
+        for r in getattr(slab, "HasOpenings", None) or ():
+            o = r.RelatedOpeningElement
+            got = self.slab_hole(o, slab, f)
+            if got is None:
+                raise DataspatiumError("opening %s in %s is not one outline drawn square through the slab, so the app cannot tell what of the parts it takes" % (self.element_label(o), self.element_label(slab)))
+            poly, w0, w1 = got
+            if min(w1, high) - max(w0, low) <= self.u(1e-4):
+                continue
+            back = lambda w: translate(poly, -g["d"][0] * w / g["d"][2], -g["d"][1] * w / g["d"][2])  # noqa: E731
+            out.append((o, unary_union([back(low), back(high)]).convex_hull if narrow and not g["level"] else back((low + high) / 2.0), (max(w0, low), min(w1, high))))
+        return out
+
+    # -- the joists
+    def joist_way(self, plan, rule):
+        """The unit vector the joists run along in the plane of a slab's profile: rule's direction, degrees in the storey's plane; else up a slope, and in a
+        level slab across its shorter side."""
+        f, given = plan["f"], rule.get("direction")
+        if plan["g"]["level"]:
+            if given is not None:
+                a = math.radians(float(given))
+                p, q = self.plane_point(f, (0.0, 0.0)), self.plane_point(f, (math.cos(a), math.sin(a)))
+                return _cs_unit([q[0] - p[0], q[1] - p[1], 0.0])[:2]
+            ring = list(f["outline"].minimum_rotated_rectangle.exterior.coords)
+            sides = sorted(((round(math.dist(p, q), 6), i, p, q) for i, (p, q) in enumerate(zip(ring[:2], ring[1:3]))), key=lambda x: x[:2])
+            _, _, p, q = sides[0]
+            u = _cs_unit([q[0] - p[0], q[1] - p[1], 0.0])
+        else:
+            if given is not None:
+                raise DataspatiumError("slab %s slopes, and its rafters run up the slope: leave direction null" % self.element_label(plan["slab"]))
+            W = f["world"]
+            u = _cs_unit([W[0][2], W[1][2], 0.0])
+        return tuple(-c if u[0] < -1e-9 or abs(u[0]) <= 1e-9 and u[1] < 0 else c for c in u[:2])
+
+    def slab_joists(self, plan, rule, band):
+        """The members of the frame in one layer of a slab: [(name, outline (shapely) in the profile's plane)] as joist_layout lays them."""
+        label, g = self.element_label(plan["slab"]), plan["g"]
+        thick, spacing = _cs_num(rule, "thickness", 0.045, positive=True), _cs_num(rule, "spacing", 0.6, positive=True)
+        if not 0.01 <= thick <= 0.3:
+            raise DataspatiumError("thickness, a joist's across the slab, must be 0.01 to 0.3 m")
+        if spacing < 2.0 * thick or spacing > 5.0:
+            raise DataspatiumError("spacing must be from two joists' thickness, %g m, to 5 m, between the joists' middles" % (2.0 * thick))
+        if (band[3] - band[2]) * g["thick"] * self.scale < 0.02:
+            raise DataspatiumError("layer %d is %g m thick, too thin for a frame" % (band[0], (band[3] - band[2]) * g["thick"] * self.scale))
+        cuts = [c[1] for c in self.slab_cuts(plan["slab"], g, plan["f"], band[2], band[3], narrow=True)]
+        out = self.joist_layout(self.slab_area(g["item"]), cuts, self.joist_way(plan, rule), self.u(thick), self.u(spacing))
+        if len(out) > self.MAX_FRAME_PARTS:
+            raise DataspatiumError("the frame of slab %s would have %d parts, at most %d; space the joists wider or split the slab" % (label, len(out), self.MAX_FRAME_PARTS))
+        if not out:
+            raise DataspatiumError("slab %s is too narrow for joists %g m thick" % (label, thick))
+        return out
+
+    def slab_area(self, item):
+        """A slab's profile, holes and all, as a shapely polygon in its plane, arcs as short chords."""
+        from shapely.geometry import Polygon
+        rings = [_cs_chords(r, step=math.radians(1.0)) if _cs_curved(r) else [p[:2] for p in r] for r in self.slab_rings(item)]
+        area = Polygon(rings[0], rings[1:])
+        return area if area.is_valid else area.buffer(0)
+
+    def joist_layout(self, area, cuts, u, thick, spacing):
+        """A frame over an area (shapely) whose joists run along the unit vector u: a member along each edge, those the joists end against first; on both sides of each
+        opening a trimmer as long as the joists, with headers between them; and joists at `spacing` from the first edge. No member lies in another, and one
+        that would have to be sawn thinner than the rest to find room is left out."""
+        from shapely.affinity import affine_transform
+        from shapely.geometry import Polygon, box
+        from shapely.geometry.polygon import orient
+        from shapely.ops import unary_union
+        turn = lambda p: affine_transform(p, [u[0], u[1], -u[1], u[0], 0.0, 0.0])  # noqa: E731  x along the joists, y across them
+        back = lambda p: affine_transform(p, [u[0], -u[1], u[1], u[0], 0.0, 0.0])  # noqa: E731
+        near, field = self.u(1e-4), orient(turn(area))
+        x0, y0, x1, y1 = field.bounds
+        rings = [list(field.exterior.coords)] + [list(r.coords) for r in field.interiors]
+        boxes = [box(*turn(c).bounds) for c in cuts if c.intersects(area)] + [box(*Polygon(r).bounds) for r in rings[1:]]
+        gaps, taken, out = unary_union(boxes) if boxes else Polygon(), Polygon(), []
+
+        def lay(name, shape, touches=None, across=1):
+            nonlocal taken
+            left = shape.intersection(field).difference(taken).difference(gaps)
+            # a hair left beside a member by the rounding of a turned outline is none of it
+            left = left.buffer(-near / 10.0, join_style=2, mitre_limit=20.0).buffer(near / 10.0, join_style=2, mitre_limit=20.0)
+            for p in sorted((p for p in getattr(left, "geoms", [left]) if p.geom_type == "Polygon"), key=lambda p: p.bounds):
+                p = p.simplify(near / 10.0)
+                if p.area < near * thick or touches is not None and p.distance(touches) > near:
+                    continue
+                wide = p.bounds[2 + across] - p.bounds[across] if across is not None else thick
+                if wide < 0.98 * thick or p.area < 0.25 * thick * thick:
+                    continue
+                out.append((name, p))
+                taken = taken.union(p)
+
+        from shapely.geometry import LineString
+        edges = [(p, q) for p, q in zip(rings[0], rings[0][1:]) if math.dist(p, q) > thick / 2.0]
+        lean = lambda e: abs(e[1][0] - e[0][0]) / math.dist(*e)  # noqa: E731
+        for p, q in sorted(edges, key=lambda e: round(lean(e), 6)):
+            k = math.dist(p, q)
+            d = ((q[0] - p[0]) / k, (q[1] - p[1]) / k)
+            a, b = (p[0] - thick * d[0], p[1] - thick * d[1]), (q[0] + thick * d[0], q[1] + thick * d[1])  # on past its ends, to close an inner corner
+            n = (-thick * d[1], thick * d[0])  # inwards: the outline runs counter-clockwise
+            lay("Rim joist" if lean((p, q)) < 0.7 else "Edge joist", Polygon([a, b, (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])]), LineString([p, q]), None)
+        for b in sorted(boxes, key=lambda b: b.bounds):
+            _, by0, _, by1 = b.bounds
+            for y in (by0 - thick, by1):
+                lay("Trimmer", box(x0, y, x1, y + thick), b)
+        for b in sorted(boxes, key=lambda b: b.bounds):
+            bx0, by0, bx1, by1 = b.bounds
+            for x in (bx0 - thick, bx1):
+                lay("Header", box(x, by0, x + thick, by1), b, 0)
+        for i in range(1, int(math.ceil((y1 - y0) / spacing)) + 1):
+            y = y0 + i * spacing
+            if y + thick / 2.0 <= y1 + near and i <= 10000:
+                lay("Joist", box(x0, y - thick / 2.0, x1, y + thick / 2.0))
+        return [(name, back(p)) for name, p in out]
+
+    def slab_bays(self, area, members, cuts):
+        """What the members of a frame leave free of a slab's profile, but for what lies in an opening through it; one that an opening only cuts stays whole, since the
+        slab's opening cuts its parts."""
+        from shapely.ops import unary_union
+        free = area.difference(unary_union(members))
+        out = []
+        for p in getattr(free, "geoms", [free]):
+            p = p.buffer(-self.u(0.002), join_style=2).buffer(self.u(0.002), join_style=2)  # slivers between members go
+            out += [q for q in getattr(p, "geoms", [p]) if q.geom_type == "Polygon" and not q.is_empty and not any(c.buffer(self.u(0.002)).covers(q) for c in cuts)]
+        return sorted(out, key=lambda p: p.bounds)
+
+    # -- the parts
+    def slab_profile(self, area):
+        """An area (shapely) in the plane of a slab's profile as a profile of its own."""
+        from shapely.geometry.polygon import orient
+        area = orient(area.simplify(self.u(1e-6)))
+        ring = lambda r: self.closed([(round(x, 6), round(y, 6)) for x, y in list(r.coords)[:-1]])  # noqa: E731
+        return self.holed_profile(ring(area.exterior), [ring(r) for r in area.interiors])
+
+    def slab_slice(self, g, a, b, profile):
+        """The solid of a profile between two shares of a slab's extrusion."""
+        at = [c + g["way"][i] * g["depth"] * a for i, c in enumerate(g["A"][3])]
+        return self.m.createIfcExtrudedAreaSolid(profile, self.placement_of(g["A"][:3] + [at], False), self.direction(*[round(c, 12) + 0.0 for c in g["d"]]), round(g["depth"] * (b - a), 9))
+
+    def slab_member(self, g, a, b, area):
+        """The solid of a joist: its section drawn along it when it is a straight beam with square ends, else a slice of the slab."""
+        ring = list(area.minimum_rotated_rectangle.exterior.coords)[:-1]
+        if abs(g["d"][2]) < 1.0 - 1e-9 or len(ring) != 4 or area.interiors or abs(area.minimum_rotated_rectangle.area - area.area) > 1e-6 * area.area:
+            return self.slab_slice(g, a, b, self.slab_profile(area))
+        if math.dist(ring[0], ring[1]) < math.dist(ring[1], ring[2]):
+            ring = ring[1:] + ring[:1]
+        (p, q, _, w), s = ring, self.scale
+        long, wide = math.dist(p, q), math.dist(p, w)
+        d, x = [(q[i] - p[i]) / long for i in (0, 1)] + [0.0], [(w[i] - p[i]) / wide for i in (0, 1)] + [0.0]
+        z = g["d"][2] * g["depth"] * (a + b) / 2.0
+        at = _cs_at(g["A"], ((p[0] + w[0]) / 2.0, (p[1] + w[1]) / 2.0, z))
+        section = self.m.createIfcRectangleProfileDef("AREA", None, self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None), round(wide, 6), round(g["thick"] * (b - a), 9))
+        return self.solid(section, [c * s for c in at], _cs_turn(g["A"], d), _cs_turn(g["A"], x), round(long, 6) * s)
+
+    def joist_part(self, plan, name, area, a, b):
+        """One member of a slab's frame, an IfcBeam JOIST, in a sloping slab an IfcMember RAFTER up the slope and MEMBER across it."""
+        slab, g = plan["slab"], plan["g"]
+        cls, value = ("IfcBeam", "JOIST") if g["level"] else ("IfcMember", "RAFTER" if name in ("Joist", "Trimmer", "Edge joist") else "MEMBER")
+        e = self.root(cls, name if g["level"] else {"Joist": "Rafter", "Edge joist": "Edge rafter", "Rim joist": "Eaves or ridge board"}.get(name, name))
+        if _ifc_enum_items(self.check_class(cls)) is None:
+            e.ObjectType = value
+        else:
+            self.predefined(e, value)
+        e.ObjectPlacement = self.placement(slab.ObjectPlacement, 0, 0, 0)
+        e.Representation = self.shape(self.slab_member(g, a, b, area))
+        self.register(e, self.container(slab), ref=False)
+        return e
+
+    def build_slab(self, plan, rules):
+        import ifcopenshell.util.element as el
+        from shapely.affinity import affine_transform
+        from shapely.geometry import box
+        slab, g, s = plan["slab"], plan["g"], self.scale
+        label, count, bare, made = self.element_label(slab), {}, [], []
+        area = self.slab_area(g["item"])
+        many = lambda k, n=1: count.__setitem__(k, count.get(k, 0) + n)  # noqa: E731
+        for n, layer, a, b in plan["bands"]:
+            air = str(getattr(layer, "IsVentilated", None)) in ("True", "1") or layer.Material is None
+            rule = rules.get(n) or {"as": "none" if air else "solid"}
+            kind = rule["as"]
+            if kind == "none":
+                continue
+            if (b - a) * g["thick"] <= 1e-6:
+                bare.append(n)
+                continue
+            if layer.Material is None and not (kind == "frame" and rule.get("material")):
+                raise DataspatiumError("layer %d of slab %s has no material, so nothing can be made of it: give as none" % (n, label))
+            title = (_ifc_text(getattr(layer, "Name", None)) or (_ifc_text(layer.Material.Name) if layer.Material is not None else "") or "Layer %d" % n)[:self.IFC_TEXT]
+            if kind == "frame":
+                members = [self.joist_part(plan, name, p, a, b) for name, p in plan["laid"][n]]
+                name = str(rule.get("material") or "").strip()[:255]
+                own = self.named_material(name, None if self.m.schema == "IFC2X3" else str(rule.get("material_category") or "").strip().lower() or None) if name else layer.Material
+                self.associate(members[0], own).RelatedObjects = members
+                made += members
+                many("joists, trimmers and headers" if g["level"] else "rafters, trimmers and headers", len(members))
+                if rule.get("fill"):
+                    low, high = self.slab_heights(g, a, b)
+                    cuts = [c[1] for c in self.slab_cuts(slab, g, plan["f"], a, b) if c[2][1] - c[2][0] >= high - low - self.u(1e-4)]
+                    bays = self.slab_bays(area, [p for _, p in plan["laid"][n]], cuts)
+                    if bays:
+                        made.append(self.layer_part(slab, "insulation", title, layer.Material, [self.slab_slice(g, a, b, self.slab_profile(p)) for p in bays]))
+                        many("insulation")
+                continue
+            if rule.get("width") is None:
+                pieces = [el.copy_deep(self.m, g["item"].SweptArea)]
+            else:
+                u, step = plan["along"], self.u(_cs_num(rule, "width", positive=True))
+                turned = affine_transform(area, [u[0], u[1], -u[1], u[0], 0.0, 0.0])
+                x0, y0, x1, y1 = turned.bounds
+                rows = max(1, math.ceil((x1 - x0) / step - 1e-6))
+                if rows > self.MAX_FRAME_PARTS:
+                    raise DataspatiumError("a layer would be %d sheets, at most %d; make them wider" % (rows, self.MAX_FRAME_PARTS))
+                pieces = []
+                for i in range(rows):
+                    cut = turned.intersection(box(x0 + i * step, y0, min(x1, x0 + (i + 1) * step), y1))
+                    pieces += [self.slab_profile(affine_transform(p, [u[0], -u[1], u[1], u[0], 0.0, 0.0])) for p in getattr(cut, "geoms", [cut]) if p.geom_type == "Polygon" and p.area * s * s > 1e-6]
+            upper = ((a + b) / 2.0 > 0.5) == (g["way"][2] > 0)
+            for i, profile in enumerate(pieces):
+                e = self.layer_part(slab, kind, title if rule.get("width") is None else "%s %d" % (title[:240], i + 1), layer.Material, [self.slab_slice(g, a, b, profile)])
+                if kind == "cladding":
+                    value = self.SLAB_SIDES_AS[(upper, plan["roof"])]
+                    if e.ObjectType is not None:
+                        e.ObjectType = value
+                    if getattr(e, "PredefinedType", None) is not None:
+                        self.predefined(e, value)
+                made.append(e)
+                many(kind)
+        if not made:
+            raise DataspatiumError("slab %s would have no parts: no layer of it is built" % label)
+        self.aggregate(made, slab)
+        if plan["own"] is None:
+            self.layer_type(dict(plan, wall=slab))
+        self.keep_slab(plan)
+        if slab.is_a() != "IfcSlab":  # IfcSlabStandardCase must have a layer set usage
+            self.notes.append("%s is an IfcSlab now: an %s must have its layers in one body" % (label, slab.is_a()))
+            slab = self.reclass(slab, "IfcSlab")
+        self.touch(slab)
+        self.notes.append("slab %s is built up in %d parts (%s) and keeps its GlobalId, openings and the layers of its type; parts_to_layers takes it back" % (
+            label, len(made), ", ".join("%d %s" % (v, k) for k, v in count.items())))
+        if bare:
+            self.notes.append("layer %s of slab %s is 0 m thick, so it is no part of its own; the type's layers still say it" % (", ".join(map(str, bare)), label))
+
+    def keep_slab(self, plan):
+        """The slab's Body named Reference, its outline from above as a FootPrint, and its layer set usage and volumes gone."""
+        import ifcopenshell.api.geometry
+        slab, g, usage, shape = plan["slab"], plan["g"], plan["usage"], plan["slab"].Representation
+        rep, _ = self.body_item(slab)
+        flat = [_cs_moved(r if g["level"] else [c[:2] for c in _cs_chords(r)], lambda x, y: tuple(round(c, 9) for c in _cs_at(g["A"], (x, y, 0.0))[:2])) for r in self.slab_rings(g["item"])]
+        if (_cs_signed([(x, y, 0.0) for x, y in _cs_chords(flat[0])]) > 0) == g["down"]:
+            flat[0] = _cs_reversed(flat[0])
+        foot = self.m.createIfcShapeRepresentation(self.footprint_context(), "FootPrint", "Curve2D" if len(flat) == 1 else "GeometricCurveSet",
+                                                   [self.outline_curve(flat[0])] if len(flat) == 1 else [self.m.createIfcGeometricCurveSet([self.outline_curve(r) for r in flat])])
+        old = [r for r in shape.Representations if r.RepresentationIdentifier in ("FootPrint", "Reference")]
+        if old:
+            self.notes.append("the %s that slab %s had is replaced" % (" and ".join(r.RepresentationIdentifier for r in old), self.element_label(slab)))
+        shape.Representations = [r for r in shape.Representations if r not in old] + [foot]
+        for r in old:
+            ifcopenshell.api.geometry.remove_representation(self.m, representation=r)
+        rep.ContextOfItems, rep.RepresentationIdentifier = self.sub_context("Model", "Reference", "MODEL_VIEW"), "Reference"
+        for r in [r for r in slab.HasAssociations if r.is_a("IfcRelAssociatesMaterial") and r.RelatingMaterial == usage]:
+            self.leave_list(r, "RelatedObjects", slab)
+        if not self.m.get_total_inverses(usage):
+            self.m.remove(usage)
+        self.drop_volumes(slab, "Qto_SlabBaseQuantities")
+
+    # -- what a part of a built-up slab measures
+    def slab_part_solids(self, part, g):
+        """[(outline (shapely) in the plane of the slab's profile, as at the start of its extrusion, from, to along the normal)] of a slab's part, file units; None
+        for a part of another form."""
+        from shapely.geometry import MultiPoint, Polygon
+        P, S = _cs_placement(getattr(part, "ObjectPlacement", None)), _cs_placement(g["slab"].ObjectPlacement)
+        reps = [r for r in (part.Representation.Representations if getattr(part, "Representation", None) is not None else ()) if r.RepresentationIdentifier == "Body"]
+        if P is None or len(reps) != 1 or not all(i.is_a() == "IfcExtrudedAreaSolid" for i in reps[0].Items):
+            return None
+        rel, out, near = _cs_compose(_cs_invert(_cs_compose(S, g["A"])), P), [], self.u(1e-5)
+        flat = lambda p: (p[0] - g["d"][0] * p[2] / g["d"][2], p[1] - g["d"][1] * p[2] / g["d"][2])  # noqa: E731
+        for i in reps[0].Items:
+            m, rings = _cs_compose(rel, _cs_axes(i.Position)), self.slab_rings(i)
+            d = _cs_unit([float(c) for c in i.ExtrudedDirection.DirectionRatios])
+            if rings is None or d is None:
+                return None
+            way = [c * float(i.Depth) for c in _cs_turn(m, d)]
+            rings = [[_cs_at(m, (x, y, 0.0)) for x, y in (_cs_chords(r, step=math.radians(1.0)) if _cs_curved(r) else [p[:2] for p in r])] for r in rings]
+            zs = [p[2] for p in rings[0]]
+            if max(zs) - min(zs) <= near and math.dist(flat(rings[0][0]), flat([a + b for a, b in zip(rings[0][0], way)])) <= near:  # a slice of the slab
+                area = Polygon([flat(p) for p in rings[0]], [[flat(p) for p in r] for r in rings[1:]])
+                low, high = sorted((zs[0], zs[0] + way[2]))
+            else:
+                pts = [q for p in rings[0] for q in (p, [a + b for a, b in zip(p, way)])]
+                area, low, high = MultiPoint([flat(p) for p in pts]).convex_hull, min(p[2] for p in pts), max(p[2] for p in pts)
+                own = abs(_cs_dot(_cs_unit(way), m[2])) * float(i.Depth) * Polygon([p[:2] for p in _cs_chords(self.slab_rings(i)[0])]).area
+                if area.geom_type != "Polygon" or abs(area.area * (high - low) - own) > 1e-3 * own:
+                    return None
+            out.append((area, low, high))
+        return out
+
+    def slab_part_quantities(self, e, slab):
+        """built_quantities for a part of a built-up slab."""
+        g, f = self.slab_solid(slab, _cs_kept_slab(slab).Items[0]), self.slab_plane(slab, refuse=False)
+        solids = self.slab_part_solids(e, g)
+        if not solids or f is None:
+            return None
+        s, volume, taken, cuts = self.scale, 0.0, 0.0, True
+        for area, low, high in solids:
+            volume += area.area * (high - low)
+            try:
+                for _, hole, (a, b) in self.slab_cuts(slab, g, f, *sorted(v / (g["depth"] * g["d"][2]) for v in (low, high))):
+                    taken += area.intersection(hole).area * (b - a)
+            except DataspatiumError:
+                cuts = False
+        volume, taken = volume * s ** 3, taken * s ** 3
+        net = lambda values: values if cuts else {k: v for k, v in values.items() if not k.startswith("Net")}  # noqa: E731
+        area, low, high = solids[0]
+        if e.is_a("IfcMember") or e.is_a("IfcBeam"):
+            name = "Qto_MemberBaseQuantities" if e.is_a("IfcMember") else "Qto_BeamBaseQuantities"
+            own = self.qto_profile(e) if g["d"][2] ** 2 > 1.0 - 1e-9 else None
+            if own and taken < 1e-9:
+                return name, net(own)
+            ring = list(area.minimum_rotated_rectangle.exterior.coords)
+            return name, net({"Length": ("length", max(math.dist(ring[0], ring[1]), math.dist(ring[1], ring[2])) * s), "GrossVolume": ("volume", volume), "NetVolume": ("volume", volume - taken)})
+        thick = (high - low) * s
+        values = {"Width": ("length", thick), "GrossArea": ("area", volume / thick), "NetArea": ("area", (volume - taken) / thick)}
+        if e.is_a("IfcPlate"):
+            values.update({"Perimeter": ("length", area.exterior.length * s), "GrossVolume": ("volume", volume), "NetVolume": ("volume", volume - taken)})
+        return "Qto_PlateBaseQuantities" if e.is_a("IfcPlate") else "Qto_CoveringBaseQuantities", net(values)
+
+    # -- the way back
+    def slab_unbuild_plan(self, slab):
+        """What parts_to_layers reads of a slab before anything changes, as unbuild_plan does of a wall."""
+        import ifcopenshell.util.element as el
+        from shapely.geometry import Polygon
+        label, s, near = self.element_label(slab), self.scale, self.u(0.001)
+        rep = _cs_kept_slab(slab)
+        g, f = self.slab_solid(slab, rep.Items[0]), self.slab_plane(slab, refuse=False)
+        t = el.get_type(slab)
+        layers = self.type_layers(t) if t is not None else None
+        items = list(layers.MaterialLayers or ()) if layers is not None else []
+        total = sum(float(x.LayerThickness or 0.0) for x in items)
+        if not items or abs(total - g["thick"]) > near:
+            raise DataspatiumError("the type of slab %s has %s, so the slab cannot be taken back to its layers" % (
+                label, "no layers" if not items else "layers of %.4g m, and the slab is %.4g m thick" % (total * s, g["thick"] * s)))
+        foot = next(r for r in slab.Representation.Representations if r.RepresentationIdentifier == "FootPrint").Items[0]
+        ring = _cs_curve_corners(foot if not foot.is_a("IfcGeometricSet") else foot.Elements[0])
+        if not ring:
+            raise DataspatiumError("the FootPrint of slab %s is of another form than layers_to_parts draws, so the app cannot tell which way its layers lie" % label)
+        g["down"] = _cs_signed([(x, y, 0.0) for x, y in _cs_chords(ring)]) < 0
+        area, lost, going, held = self.slab_area(rep.Items[0]), [], [], {}
+        around, bands = area.buffer(near), [(n, x) + self.slab_heights(g, a, b) for n, x, a, b in self.slab_bands(items, g)]
+        low, high = min(b[2] for b in bands), max(b[3] for b in bands)
+        for p in self.direct_parts(slab):
+            solids, what = self.slab_part_solids(p, g), self.part_facts(p)
+            ours = p.is_a("IfcPlate") or p.is_a("IfcCovering") or p.is_a("IfcMember") or p.is_a("IfcBeam") or p.is_a("IfcBuildingElementPart")
+            if solids is None:  # of another form: by the box round it
+                back = _cs_invert(_cs_compose(_cs_placement(slab.ObjectPlacement), g["A"]))
+                pts = [_cs_at(back, [c / s for c in q]) for q in self.world_points(p)]
+                if not pts:
+                    continue
+                xs, ys, zs = zip(*pts)
+                solids = [(Polygon([(min(xs), min(ys)), (max(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys))]).buffer(1e-9), min(zs), max(zs))]
+                ours = False
+            if not all(a >= low - near and b <= high + near and around.covers(q) for q, a, b in solids):
+                if ours and any(min(b, high) - max(a, low) > near and q.intersection(area).area > near * near for q, a, b in solids):
+                    lost.append("%s, which reaches out of the slab and will stay a part of it, lying partly in its body" % self.full_label(p))
+                continue
+            going.append(p)
+            n = next((b[0] for b in bands if all(q[1] >= b[2] - near and q[2] <= b[3] + near for q in solids)), None)
+            if n is None or not ours:
+                lost.append("%s, which is of none of the slab's layers" % self.full_label(p))
+            elif what:
+                lost.append("%s of %s" % (", ".join(what), self.full_label(p)))
+            if n is not None:
+                held.setdefault(n, []).append((p, solids))
+        joists = set()
+        for n, layer, a, b in bands:
+            parts = held.get(n) or []
+            frame = [(p, q) for p, q in parts if p.is_a("IfcMember") or p.is_a("IfcBeam")]
+            rest = [(p, q) for p, q in parts if not (p.is_a("IfcMember") or p.is_a("IfcBeam"))]
+            if frame and not self.joists_as_laid(slab, g, f, [q for _, q in frame], [p for p, _ in frame], a, b):
+                lost.append("the frame of slab %s in layer %d (%s), which is not as the rules lay it" % (label, n, self.count_of(len(frame), "part")))
+            joists |= {m.Name for m in (el.get_material(p, should_inherit=False) for p, _ in frame) if m is not None and m != layer.Material and m.is_a("IfcMaterial")}
+            lost += ["the material of %s" % self.full_label(p) for p, _ in rest if el.get_material(p, should_inherit=False) != layer.Material]
+            if rest and not frame and abs(sum(q[0].area * (q[2] - q[1]) for _, x in rest for q in x) - area.area * (b - a)) > 0.001 * area.area * (b - a):
+                lost.append("the parts of layer %d of slab %s, which do not fill the layer as it was built" % (n, label))
+        return {"slab": slab, "g": g, "rep": rep, "layers": layers, "going": going, "lost": lost, "joists": sorted(joists)}
+
+    def joists_as_laid(self, slab, g, f, solids, parts, low, high):
+        """Whether the members in a layer lie as joist_layout lays them with some spacing."""
+        near = self.u(0.002)
+        if f is None or any(len(q) != 1 or abs(q[0][1] - low) > near or abs(q[0][2] - high) > near for q in solids):
+            return False
+        areas = [q[0][0] for q in solids]
+        try:
+            cuts = [c[1] for c in self.slab_cuts(slab, g, f, *sorted(v / (g["depth"] * g["d"][2]) for v in (low, high)), narrow=True)]
+        except DataspatiumError:
+            return False
+        run = next((a for a, p in zip(areas, parts) if _ifc_text(p.Name) in ("Joist", "Rafter")), None)
+        run = run if run is not None else next((a for a, p in zip(areas, parts) if _ifc_text(p.Name) in ("Trimmer", "Edge joist", "Edge rafter")), None)
+        if run is None:
+            return False
+        ring = list(run.minimum_rotated_rectangle.exterior.coords)
+        p, q, r = ring[:3] if math.dist(ring[0], ring[1]) >= math.dist(ring[1], ring[2]) else ring[1:4]
+        u, thick = _cs_unit([q[0] - p[0], q[1] - p[1], 0.0])[:2], math.dist(q, r)
+        u = tuple(-c if u[0] < -1e-9 or abs(u[0]) <= 1e-9 and u[1] < 0 else c for c in u)
+        across = lambda c: -u[1] * c[0] + u[0] * c[1]  # noqa: E731
+        area = self.slab_area(g["item"])
+        y0 = min(across(c) for c in area.exterior.coords)
+        mids = sorted(across((a.centroid.x, a.centroid.y)) - y0 for a, p in zip(areas, parts) if _ifc_text(p.Name) in ("Joist", "Rafter"))
+        ways = list(dict.fromkeys(round(self.scale * y / n, 4) for y in mids for n in range(1, 40) if 2.0 * thick - near <= y / n <= self.u(5.0)))[:400] or [5.0]
+        key = lambda a: tuple(round(c * self.scale, 3) for c in a.bounds) + (round(a.area * self.scale ** 2, 3),)  # noqa: E731
+        have = sorted(map(key, areas))
+        for way in ways:
+            laid = sorted(key(a) for _, a in self.joist_layout(area, cuts, u, round(thick, 6), self.u(way)))
+            if len(laid) == len(have) and all(max(abs(x - y) for x, y in zip(a, b)) <= 0.0031 for a, b in zip(laid, have)):
+                return True
+        return False
+
+    def unbuild_slab(self, plan):
+        """A slab's solid its body again, its layer set usage and its quantities, and its parts gone."""
+        import ifcopenshell.api.geometry
+        slab, g, rep, shape = plan["slab"], plan["g"], plan["rep"], plan["slab"].Representation
+        label = self.element_label(slab)
+        old = [r for r in shape.Representations if r.RepresentationIdentifier == "FootPrint"]
+        shape.Representations = [rep] + [r for r in shape.Representations if r not in old and r != rep]
+        for r in old:
+            ifcopenshell.api.geometry.remove_representation(self.m, representation=r)
+        rep.ContextOfItems, rep.RepresentationIdentifier = self.body(), "Body"
+        far = g["down"] == (g["way"][2] > 0)
+        start = g["A"][3][2] + (g["way"][2] * g["depth"] if far else 0.0) if g["level"] else 0.0
+        self.associate(slab, self.m.create_entity("IfcMaterialLayerSetUsage", ForLayerSet=plan["layers"], LayerSetDirection="AXIS3", DirectionSense="NEGATIVE" if g["down"] else "POSITIVE", OffsetFromReferenceLine=round(start, 9) + 0.0))
+        if plan["going"]:
+            self.op_delete_elements({"ids": [p.id() for p in plan["going"]], "confirm": True})
+        self.touch(slab)
+        left = self.direct_parts(slab)
+        self.notes.append("slab %s is one body of layers again; %s went%s" % (label, self.count_of(len(plan["going"]), "part"), ", and %s stay, being outside it" % self.count_of(len(left), "part") if left else ""))
+        if plan["joists"]:
+            self.notes.append("the layers of slab %s do not say what its joists were of: %s" % (label, ", ".join(_ifc_text(x) for x in plan["joists"])))
 
 
 class _Rebars:
@@ -24800,6 +25368,7 @@ class _SlabSplits:
         whole = op.get("across")
         if whole not in (None, "whole"):
             raise DataspatiumError("across must be whole, or null")
+        self.not_built_up(slab)
         clips = self.take_clips(slab)
         for x in self.with_fillings(slab):
             self.seat(x)
@@ -24952,7 +25521,7 @@ class _Created(list):
         return self._of.get(i, ())
 
 
-class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules, _Costs, _Units, _Actors, _Many, _Landscape, _Shapes, _CurtainGrid, _FormsBack, _Calendars, _CostEdits, _FillMoves, _WallPieces, _NestedHeld, _CoveringFits, _Constituents, _StairParts, _TurningStairs, _Alignments, _SecondBoundaries, _Structures, _Resources, _Objectives, _Layers, _FaceStyles, _Pipes, _Networks, _Insulation, _Takeovers, _Framing, _LayerParts, _Rebars, _RoomFinishes, _RoomParts, _Earthworks, _Grading, _Leaders, _DrawingAxes, _Pictures, _PlanSymbols, _Arrays, _Wholes, _Alike, _Requests, _References, _ServiceLives, _SlabSplits):
+class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms, _Schedules, _Costs, _Units, _Actors, _Many, _Landscape, _Shapes, _CurtainGrid, _FormsBack, _Calendars, _CostEdits, _FillMoves, _WallPieces, _NestedHeld, _CoveringFits, _Constituents, _StairParts, _TurningStairs, _Alignments, _SecondBoundaries, _Structures, _Resources, _Objectives, _Layers, _FaceStyles, _Pipes, _Networks, _Insulation, _Takeovers, _Framing, _LayerParts, _SlabParts, _Rebars, _RoomFinishes, _RoomParts, _Earthworks, _Grading, _Leaders, _DrawingAxes, _Pictures, _PlanSymbols, _Arrays, _Wholes, _Alike, _Requests, _References, _ServiceLives, _SlabSplits):
     """Applies a change set to an IfcOpenShell model and reports what it created, changed and deleted.
 
     The operations are the form "dataspatium-tools/1", which Dataregium takes in a change proposal as well; new operations and fields
@@ -25105,8 +25674,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         update_type {id, library}
             the model's type made as the library's type of the same GlobalId is now, in place: its attributes, property sets and
             material, the occurrences' layer set usages moved to the new layers, walls and slabs of the type made anew to its
-            thickness, and its library reference to the library's version; representation maps are not replaced, which a note says
-            (op_update_type).
+            thickness, and its library reference to the library's version; its form and parts too since 1.139.0 (op_update_type).
         change_type {ids, type}
             occurrences given another type of their class, in place: a wall or slab of create_wall's or create_slab's form takes the
             type's layers and thickness (edit_element's type), and other elements, whose shape is their own, the type alone; a door
@@ -25135,7 +25703,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             item), the connections are made anew (op_copy_elements, copy_product).
         lift_type {library, type}
             a type of another model, opened like a library, copied into this model, a library of types, keeping its GlobalId and
-            declared to its IfcProjectLibrary (made, named as the project, when it has none), without an origin
+            declared to its IfcProjectLibrary (made, named as the project, when it has none), without an origin of its own
             (op_lift_type, project_library).
 
     Since 1.12.0 (catalogue 1.8.0; a door's and a window's lining and panels), one new operation:
@@ -26222,6 +26790,15 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         migrate_schema(progress=) tells a function how far it has come.
         fill_to_parts {type}: a plain door or window type's body divided into frame, leaf or sash, glass, handle and threshold, each a type of its own.
         parts_to_fill {type, lose}: such a type drawn as one body again; what would be lost is told first. fill_split_facts tells a form of both.
+
+    Since 1.138.0 (catalogue 1.117.0):
+        layers_to_parts and parts_to_layers take slabs too, of floors and of roofs: joists or rafters round the openings, along `direction`.
+
+    Since 1.139.0 (catalogue 1.118.0):
+        append_type and lift_type take a type made of parts with its parts and the types they are of; one that is here already is used as it is.
+        update_type gives a type the library's form, profile and parts too, by update_type_from_element's rule for what an occurrence keeps, and updates the
+            types of its parts that came from the same library; library_update_facts tells a form what it would do.
+        lift_type keeps where a type came from before, and a library's terms (libraries: terms) are its IfcLibraryInformation's Description.
     """
 
     CREATES = ("create_wall", "fill_wall_opening", "create_line", "create_annotation", "create_surface_feature", "create_slab", "create_roof", "create_dormer", "create_opening", "create_spaces", "define_type", "create_element", "append_type", "copy_elements", "lift_type", "split_wall", "split_slab", "split_space", "create_footings", "create_assembly", "create_pavement", "split_along", "create_surface_layer", "array_along", "array_elements", "create_coverings", "split_segment", "create_fitting", "insert_in_segment", "append_element", "create_wall_framing", "create_reinforcing_bar", "create_stirrups", "create_slab_opening", "define_type_from_element", "create_separation_line", "create_terrain", "create_building", "create_existing_building", "create_property_line", "copy_building", "create_drawing", "create_phase", "create_site", "create_grid", "create_dimension", "create_spatial", "create_group", "create_port", "create_work_schedule", "copy_work_schedule", "create_task", "create_cost_schedule", "create_cost_item", "create_work_calendar", "create_context", "create_elements", "create_geographic_element", "create_alignment", "create_structural_model", "create_structural_connection", "create_structural_member", "create_load_group", "create_structural_load", "create_resource", "create_objective", "add_classification", "create_action_request", "create_project_order")
@@ -27860,6 +28437,8 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         host = self.entity(op.get("roof_id"))
         if not host.is_a("IfcRoof"):
             raise DataspatiumError("roof_id must name a roof (IfcRoof), not %s" % host.is_a())
+        for x in self.direct_parts(host):
+            self.not_built_up(x, self.CUTS_JOISTS)
         if self.dormer_of(host) is not None:
             raise DataspatiumError("roof #%d is itself a dormer; put the dormer on the main roof" % host.id())
         if self.roof_shape(host) not in ("gable", "hip", "shed"):
@@ -28306,6 +28885,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                                    % (slab.id(), _ifc_text(slab.Name) or ""))
         if not slab.is_a("IfcSlab"):
             raise DataspatiumError("slab_id must name a slab (IfcSlab, a roof's slab too), not %s; an opening in a wall is create_opening's" % slab.is_a())
+        self.not_built_up(slab, self.CUTS_JOISTS)
         f = self.slab_plane(slab)
         local = self.plane_outline(f, self.slab_opening_plan(op) if op.get("stair") in (None, "") else self.stair_well(op, slab, f))
         hole, area = Polygon(_cs_chords(local)), self.scale * self.scale
@@ -28377,8 +28957,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         "sweep": the extrusion (x, y, z) in the plane's coordinates, so that the face at offset z is the profile moved by x and y}.
         A slab of another form is refused, or with refuse false gives None."""
         from shapely.geometry import Polygon
-        rep = getattr(slab, "Representation", None)
-        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        bodies = _cs_bodies(slab)
         items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
         item = items[0] if len(items) == 1 else None
         while item is not None and item.is_a("IfcBooleanResult"):
@@ -28683,7 +29262,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         rep = getattr(product, "Representation", None)
         if m is None or rep is None:
             return None
-        items = [i for r in (rep.Representations or ()) if (r.RepresentationIdentifier or "Body") == "Body" for i in (r.Items or ())]
+        items = [i for r in [r for r in (rep.Representations or ()) if (r.RepresentationIdentifier or "Body") == "Body"] or _cs_bodies(product) for i in (r.Items or ())]
         while len(items) == 1 and items[0].is_a("IfcBooleanResult"):
             items = [items[0].FirstOperand]
         if len(items) == 1 and items[0].is_a() == "IfcFacetedBrep" and product.is_a("IfcSlab"):  # create_slab's falls, up to its edges (1.57.0)
@@ -28740,7 +29319,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         if m is None or rep is None:
             return []
         s = self.scale
-        return [[c * s for c in _cs_at(m, p)] for r in (rep.Representations or ()) if (r.RepresentationIdentifier or "Body") == "Body"
+        return [[c * s for c in _cs_at(m, p)] for r in [r for r in (rep.Representations or ()) if (r.RepresentationIdentifier or "Body") == "Body"] or _cs_bodies(e)
                 for item in (r.Items or ()) for p in _cs_item_points(item)]
 
     def host_of(self, e):
@@ -30384,18 +30963,23 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
     def library_reference(self, r):
         """The IfcLibraryReference of a library's entry ({library, version, date, library_uri, uri, code, name}), made or the
         model's own of the same library, code, address (and name, without a code) reused; with an IfcLibraryInformation for the
-        version when the address does not name it, and always in IFC4 and IFC2X3, where IfcLibraryReference has no Description to
+        version when the address does not name it, for its terms (1.139.0: the licence, in its Description), and always in IFC4 and IFC2X3, where IfcLibraryReference has no Description to
         name the library in. IFC2X3's reference has only Location, ItemReference (the code) and Name, and its IfcLibraryInformation
         (without a Location: the library's address is then the reference's when the entry has none of its own) lists its references
         in LibraryReference, its date an IfcCalendarDate."""
         x2 = self.m.schema == "IFC2X3"
         uri = r["uri"] or r["library_uri"]
-        info_needed = self.m.schema in ("IFC4", "IFC2X3") or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
+        terms = r.get("terms")
+        if terms and x2:
+            self.note_once("IFC2X3 has no place for the terms of library %r (IfcLibraryInformation.Description), so they are left out: %s" % (r["library"], terms))
+            terms = None
+        info_needed = bool(terms) or self.m.schema in ("IFC4", "IFC2X3") or bool((r["version"] and r["version"] not in (uri or "")) or (r["date"] and not uri))
         when = (r["date"] + "T00:00:00") if r["date"] else None
         info = None
         if info_needed:
             info = next((x for x in self.m.by_type("IfcLibraryInformation") if str(x.Name or "") == r["library"]
-                         and (x.Version or None) == r["version"] and (x2 or (x.Location or None) == r["library_uri"])), None)
+                         and (x.Version or None) == r["version"] and (x2 or (x.Location or None) == r["library_uri"])
+                         and (not terms or (x.Description or None) in (None, terms))), None)
             if x2 and when:
                 y, mo, d = (int(v) for v in r["date"].split("-"))
                 when = self.m.create_entity("IfcCalendarDate", DayComponent=d, MonthComponent=mo, YearComponent=y) if info is None or not info.VersionDate else None
@@ -30406,6 +30990,8 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                     info = self.m.create_entity("IfcLibraryInformation", Name=r["library"], Version=r["version"], VersionDate=when, Location=r["library_uri"])
             elif when and not info.VersionDate:
                 info.VersionDate = when
+            if terms and not info.Description:
+                info.Description = terms
         description = None if info is not None else r["library"]
 
         def same(x):
@@ -30468,7 +31054,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         for e in moved:
             host = self.host_of(e)
             if host is not None and all(x.id() != host.id() for x in moved):
-                self.not_built_up(host, self.CUTS_PARTS)
+                self.not_built_up(host, self.CUTS_JOISTS if host.is_a("IfcSlab") else self.CUTS_PARTS)
         if self.follows(op) and (dx or dy):
             (dx, dy), ends = self.following(moved, (dx, dy))
         flow = [e for e in moved if e.is_a("IfcDistributionElement") and not e.is_a("IfcPort")]
@@ -30876,6 +31462,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                 f = self.arc_frame(e) or self.wall_frame(e)
                 self.edit_wall(e, dict({"start": mirrored(f["end"]), "end": mirrored(f["start"])}, **({"through": mirrored(f["through"])} if "through" in f else {})), mirror=True)
             elif self.edit_kind(e) == "slab":
+                self.not_built_up(e)
                 holes = self.slab_holes(e)
                 if self.sloping_slab(e) or self.falls_body(e) is not None:  # catalogue 1.34.0: its exact mirror image, placed in its frame's and its shape mirrored
                     if not self.movable(e):
@@ -32575,8 +33162,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         storey = self.container(slab)
         S = _cs_placement(storey.ObjectPlacement) if storey is not None else None
         P = _cs_placement(getattr(slab, "ObjectPlacement", None))
-        rep = getattr(slab, "Representation", None)
-        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        bodies = _cs_bodies(slab)
         items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
         item = items[0] if len(items) == 1 and items[0].is_a("IfcExtrudedAreaSolid") else None
         profile = item.SweptArea if item is not None else None
@@ -32624,6 +33210,8 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
 
     def change_slab(self, slab, op, fit=None):
         """edit_slab without what is nested in the slab."""
+        if fit is not None or any(op.get(k) is not None for k in ("outline", "thickness", "slope", "falls", "level", "type")):
+            self.not_built_up(slab)
         self.seat(slab)
         self.own_shapes(slab)
         if fit is None and op.get("top") is not None:  # catalogue 1.48.0
@@ -32787,8 +33375,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             why = "it has no roof slabs"
         for slab in parts if why is None else ():
             P = _cs_placement(getattr(slab, "ObjectPlacement", None))
-            rep = getattr(slab, "Representation", None)
-            bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+            bodies = _cs_bodies(slab)
             items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
             item = items[0] if len(items) == 1 and items[0].is_a("IfcExtrudedAreaSolid") and items[0].SweptArea.is_a() == "IfcArbitraryClosedProfileDef" else None
             inner = _cs_compose(_cs_invert(R), P) if P is not None else None
@@ -32831,7 +33418,13 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         down with the face it sits on (settle_nested, 1.82.0)."""
         slabs = [o for r in (getattr(roof, "IsDecomposedBy", None) or ()) for o in r.RelatedObjects if o.is_a("IfcSlab")]
         held = [h for x in slabs for h in self.hold_nested([x])] + self.hold_nested([roof], slabs)
-        self.redraw_roof(roof, op, held)
+        if any(self.built_slab(x) for x in slabs):  # it can be lifted, and no more (1.138.0)
+            if any(op.get(k) is not None for k in self.EDITS["roof"] if k != "base"):
+                for x in slabs:
+                    self.not_built_up(x)
+            self.lift_roof(roof, op)
+        else:
+            self.redraw_roof(roof, op, held)
         self.settle_nested(held, [o for r in (roof.IsDecomposedBy or ()) for o in r.RelatedObjects if o.is_a("IfcSlab")])
 
     def redraw_roof(self, roof, op, held):
@@ -33363,8 +33956,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
     @staticmethod
     def body_item(element):
         """An element's Body representation and its one item, or (None, None)."""
-        rep = getattr(element, "Representation", None)
-        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        bodies = _cs_bodies(element)
         items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
         return (bodies[0], items[0]) if len(items) == 1 else (None, None)
 
@@ -42871,6 +43463,13 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             self.window_geometry(t, merged)
         new_depth = self.fill_lining(t, kind)["depth"] or merged.get("lining_depth") or self.LINING
         occ = [o for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()) for o in (rel.RelatedObjects or ())]
+        self.seat_fills(t, kind, occ, old_depth, new_depth)
+        self.touch(t)
+        if occ:
+            self.notes.append("type %s: its %d %s%s follow%s it" % (_ifc_text(t.Name), len(occ), kind, "" if len(occ) == 1 else "s", "s" if len(occ) == 1 else ""))
+
+    def seat_fills(self, t, kind, occ, old_depth, new_depth):
+        """The doors or windows of a type kept flush with their wall's face when its lining's depth changes (metres)."""
         for o in occ:
             fills = list(getattr(o, "FillsVoids", None) or ())
             if fills and abs(new_depth - old_depth) > 1e-9 and o.ObjectPlacement is not None and o.ObjectPlacement.is_a("IfcLocalPlacement"):
@@ -42888,9 +43487,6 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                     self.notes.append("the lining of type %s (%.3g m) is deeper than wall %s (%.3g m), so %s %s stands out of its other face"
                                       % (_ifc_text(t.Name), new_depth, _ifc_text(wall.Name), deep, kind, _ifc_text(o.Name)))
             self.touch(o)
-        self.touch(t)
-        if occ:
-            self.notes.append("type %s: its %d %s%s follow%s it" % (_ifc_text(t.Name), len(occ), kind, "" if len(occ) == 1 else "s", "s" if len(occ) == 1 else ""))
 
     def fill_type(self, op, fill):
         """For create_opening with a type: {type, fill, width, height, depth, map}, the fill from the type's class (a fill given must
@@ -42964,7 +43560,8 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
 
     def library(self, op):
         """The library a step names (op["library"]), as the host opened it: {file (an ifcopenshell.file), uri (its address, with its
-        version when the address names it), name, version, date (YYYY-MM-DD)}; only file is required, and name is the one given."""
+        version when the address names it), name, version, date (YYYY-MM-DD), terms (its licence, as the reader is to see it)}; only file is
+        required, and name is the one given."""
         given = op.get("library")
         if not isinstance(given, str) or not given.strip() or len(given) > self.LIBRARY_TEXT:
             raise DataspatiumError("library must name a library that is open here, a text of 1 to %d characters" % self.LIBRARY_TEXT)
@@ -42981,7 +43578,10 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         date = text("date", 10)
         if date is not None and not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
             date = None
-        return {"file": lib["file"], "library": text("name") or name[:255], "library_uri": text("uri", self.LIBRARY_TEXT), "version": text("version"), "date": date}
+        terms = str(lib.get("terms") or "").strip() or None
+        if terms is not None and len(terms) > LIMITS["description_length"]:
+            raise DataspatiumError("the terms of library %r are %d characters, over %d: give the licence's name and address, so that nothing of it is cut off" % (name, len(terms), LIMITS["description_length"]))
+        return {"file": lib["file"], "library": text("name") or name[:255], "library_uri": text("uri", self.LIBRARY_TEXT), "version": text("version"), "date": date, "terms": terms}
 
     def library_type(self, lib, given, guid=None):
         """The type a step names in a library: the one of the GlobalId guid, else of the GlobalId given, else the one of the name given,
@@ -43089,27 +43689,400 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         if held is not None:
             raise DataspatiumError("the model holds %s %r (#%d) with the GlobalId of the library's type already; update_type takes the library's version of it"
                                    % (held.is_a(), _ifc_text(getattr(held, "Name", None)), held.id()))
+        t, _new = self.take_types(lib, lt)
+        self.library_cite(t, lib, lt)
+        self.register(t)
+
+    # -- a library's type made of parts (1.139.0; Dataspatium's P-2640): its parts and the types they are of come with it
+    def held(self, guid):
+        """What the model has of a GlobalId, or None."""
+        try:
+            return self.m.by_guid(guid)
+        except Exception:
+            return None
+
+    def library_types(self, lt, stop=None, above=()):
+        """A library's type and the types its parts are of, all the way down, inner ones first and each once; with stop, not what is within a type it holds
+        for. Refuses parts that cannot come along, before anything is written."""
+        import ifcopenshell.util.element as el
+        name, out = _ifc_text(lt.Name) or lt.is_a(), []
+        if lt.id() in above:
+            raise DataspatiumError("the library's type %r is a part of itself" % name)
+        for h in self.own_parts(lt):
+            own, label = el.get_type(h), _ifc_text(h.Name) or h.is_a()
+            if getattr(h, "Representation", None) is not None or own is None:
+                raise DataspatiumError("the part %r of the library's type %r has %s, so it cannot be set out here: give it a type in the library" % (
+                    label, name, "no type" if own is None else "a shape of its own instead of its type's"))
+            if self.own_parts(h) or _cs_placement(getattr(h, "ObjectPlacement", None)) is None:
+                raise DataspatiumError("the part %r of the library's type %r has %s, so it cannot be set out here" % (label, name, "parts that no type holds" if self.own_parts(h) else "no local placement"))
+            if stop is None or not stop(own):
+                out += [x for x in self.library_types(own, stop, tuple(above) + (lt.id(),)) if x not in out]
+        return out + [lt]
+
+    def same_class(self, t, lt):
+        """Refuse a library's type whose GlobalId something else has here."""
+        if t.is_a() != lt.is_a():
+            raise DataspatiumError("the library's type %r is an %s, and the model has an %s with its GlobalId" % (_ifc_text(lt.Name) or "", lt.is_a(), t.is_a()))
+
+    def take_types(self, lib, lt, cite=True):
+        """(a library's type copied into the model, the types its parts are of that came with it). A type of a part that the model has already is used as it
+        is, and a note says so when the library's is otherwise."""
+        inner, new = self.library_types(lt, lambda x: self.held(x.GlobalId) is not None)[:-1], []
+        used = {x.id(): x for x in self.library_part_types(lt, inner) if self.held(x.GlobalId) is not None}
+        for lx in used.values():
+            self.same_class(self.held(lx.GlobalId), lx)
+        for lx in used.values():
+            self.say_reused(self.held(lx.GlobalId), lx, lib)
+        for lx in inner:
+            t = self.bring_type(lib, lx)
+            if cite:
+                self.library_cite(t, lib, lx)
+            self.register(t, ref=False)
+            new.append(t)
+        t = self.bring_type(lib, lt)
+        if self.own_parts(t):
+            self.notes.append("type %r came with its %d parts and %d new types of them" % (_ifc_text(t.Name) or "", len(self.own_parts(t)), len(new)))
+        return t, new
+
+    def library_part_types(self, lt, inner):
+        """The types that the parts of a library's type, and of the types within it that come along, are of."""
+        import ifcopenshell.util.element as el
+        return [el.get_type(h) for x in inner + [lt] for h in self.own_parts(x)]
+
+    def bring_type(self, lib, lt):
+        """A library's type copied into the model with its parts; the types they are of are here already."""
+        import ifcopenshell.guid
         top = int(self.m.get_max_id() or 0)
         self.plan_along(x for x in lib["file"].traverse(lt) if x.is_a("IfcShapeRepresentation"))
         t = self.append_assets(self.m, lib["file"], [lt])[0]
         self.adopt(top)
         self.taken_units(lib["file"], top)
-        self.library_cite(t, lib, lt)
-        self.told_parts(lt, t)
-        self.register(t)
+        holders = [self.library_part(h, lib) for h in self.own_parts(lt)]
+        if holders:
+            self.m.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingObject=t, RelatedObjects=holders)
+        return t
 
-    def told_parts(self, lt, t):
-        """Say that a type made of parts came without them (1.133.0)."""
-        n = len(self.own_parts(lt)) - len(self.own_parts(t))
-        if n > 0:
-            self.notes.append("type %s is made of %d parts in the other file, which do not come with it yet, so it has no shape here" % (_ifc_text(t.Name), n))
+    def library_place(self, h, lib):
+        """Where a part of a library's type stands in it, in the model's units."""
+        import ifcopenshell.util.unit as uu
+        m, k = _cs_placement(h.ObjectPlacement), float(uu.calculate_unit_scale(lib["file"]) or 1.0) / self.scale
+        return [list(r) for r in m[:3]] + [[c * k for c in m[3]]]
+
+    def library_part(self, h, lib):
+        """A part of a library's type made as a part of a type here, of the model's type with the GlobalId of its own; it belongs to nothing yet."""
+        import ifcopenshell.util.element as el
+        x = self.root(h.is_a(), h.Name)
+        if self.held(h.GlobalId) is None:
+            x.GlobalId = h.GlobalId
+        for a in ("Description", "Tag", "ObjectType", "PredefinedType"):
+            if getattr(h, a, None) is not None:
+                setattr(x, a, getattr(h, a))
+        self.fill_required(x, h)
+        x.ObjectPlacement = self.placement(None, 0, 0, 0)
+        self.set_local(x.ObjectPlacement, self.library_place(h, lib))
+        self.relate_type(x, self.held(el.get_type(h).GlobalId))
+        if getattr(h, "HasAssociations", None) or any(r.is_a("IfcRelDefinesByProperties") for r in (getattr(h, "IsDefinedBy", None) or ())):
+            self.note_once("the part %r has properties or a material of its own in the library's type, beside those of its type; they are left out" % (_ifc_text(h.Name) or ""))
+        return x
+
+    def say_reused(self, t, lt, lib):
+        """Say that a type of a part is the model's own although the library's is otherwise."""
+        differs = self.type_differs(t, lt, lib)
+        if differs:
+            self.notes.append("type %r is here already and is used as it is; the library's is otherwise in its %s (update_type takes it)" % (_ifc_text(t.Name) or "", ", ".join(differs)))
+        if not self.same_units(lib["file"]):
+            self.note_once("the library counts in other units, so the properties of type %r here and there were not compared" % (_ifc_text(t.Name) or ""))
+
+    # -- what a type is, here and in a library
+    def same_units(self, other):
+        """Whether another file counts lengths, areas, volumes and angles as the model does."""
+        import ifcopenshell.util.unit as uu
+        size = lambda f, what: float(uu.calculate_unit_scale(f, what) or 1.0)  # noqa: E731
+        return all(math.isclose(size(other, v[0]), size(self.m, v[0]), rel_tol=1e-9) for v in self.UNIT_KINDS.values())
+
+    @classmethod
+    def near(cls, a, b):
+        """Whether two values read with _version_value are the same but for the rounding of numbers."""
+        if isinstance(a, dict) and isinstance(b, dict):
+            return a.keys() == b.keys() and all(cls.near(v, b[k]) for k, v in a.items())
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+            return len(a) == len(b) and all(cls.near(x, y) for x, y in zip(a, b))
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
+            return abs(a - b) <= 1e-7 * max(1.0, abs(a))
+        return a == b
+
+    @staticmethod
+    def map_kind(rmap):
+        """What a representation map is of: its representation's identifier and its context's target view."""
+        r = rmap.MappedRepresentation
+        return str(r.RepresentationIdentifier or ""), str(getattr(r.ContextOfItems, "TargetView", None) or "")
+
+    def map_value(self, rmap):
+        """The form of a representation map as a value: its origin, its items and their looks."""
+        items = rmap.MappedRepresentation.Items or ()
+        looks = [[_version_value(y.Styles, 12) for y in (getattr(i, "StyledByItem", None) or ())] for i in items]
+        return [_version_value(rmap.MappingOrigin, 6), [_version_value(i, 60) for i in items], looks]
+
+    def paired_maps(self, had, new):
+        """([(a map, the new one of the same kind)], the new ones without one, the old ones without one)."""
+        pool, pairs, left = list(new), [], []
+        for m in had:
+            n = next((x for x in pool if self.map_kind(x) == self.map_kind(m)), None)
+            if n is None:
+                left.append(m)
+            else:
+                pool.remove(n)
+                pairs.append((m, n))
+        return pairs, pool, left
+
+    def forms_alike(self, had, new):
+        """Whether a type has every form that the library's has, as it is there."""
+        pairs, pool, _ = self.paired_maps(had, new)
+        return not pool and all(self.near(self.map_value(m), self.map_value(n)) for m, n in pairs)
+
+    def library_maps(self, lib, lt):
+        """Copies of the representation maps of a library's type, in the model's units and contexts and with their looks, that no type has yet: they come with a
+        type that holds nothing else, made in the library for as long as it takes."""
+        import ifcopenshell.guid
+        f, top = lib["file"], int(self.m.get_max_id() or 0)
+        only = f.create_entity(lt.is_a(), GlobalId=ifcopenshell.guid.new(), Name=lt.Name, RepresentationMaps=list(lt.RepresentationMaps or ()))
+        try:
+            self.plan_along(x for x in f.traverse(only) if x.is_a("IfcShapeRepresentation"))
+            n = self.append_assets(self.m, f, [only])[0]
+        finally:
+            f.remove(only)
+        self.adopt(top)
+        self.taken_units(f, top)
+        maps = list(n.RepresentationMaps or ())
+        n.RepresentationMaps = None
+        self.m.remove(n)
+        return maps
+
+    def drop_map(self, rmap):
+        """A representation map nothing has removed with its form."""
+        for a in list(getattr(rmap, "HasShapeAspects", None) or ()):
+            self.drop_aspect(a)
+        if not self.m.get_total_inverses(rmap):
+            context = rmap.MappedRepresentation.ContextOfItems
+            self.drop(rmap, keep=[context])
+
+    def new_form(self, t, lt, lib):
+        """The library's maps for a type here when its form is otherwise there (library_maps), else None."""
+        had, theirs = list(t.RepresentationMaps or ()), list(lt.RepresentationMaps or ())
+        if not theirs or self.same_units(lib["file"]) and self.forms_alike(had, theirs):
+            return None
+        new = self.library_maps(lib, lt)
+        if self.forms_alike(had, new):
+            for m in new:
+                self.drop_map(m)
+            return None
+        return new
+
+    def give_form(self, t, new):
+        """A type given another form, `new` representation maps: those of a kind it has take that one's place, so that its occurrences, which map them, follow; one of
+        a kind it lacks is added, to the occurrences that map the type's too. A kind only the model's type has, such as a plan symbol, stays."""
+        occurrences = [o for o in self.type_occurrences(t) if not _is_placeholder(o)]  # which have no shape, whatever their type has
+        mapping = [o for o in occurrences if self.mapped_from(o, t)]
+        pairs, more, left = self.paired_maps(list(t.RepresentationMaps or ()), new)
+        for m, n in pairs:
+            rep, was, origin = n.MappedRepresentation, m.MappedRepresentation, m.MappingOrigin
+            for a in list(getattr(m, "HasShapeAspects", None) or ()):
+                self.drop_aspect(a)
+            rep.ContextOfItems = was.ContextOfItems
+            m.MappedRepresentation, m.MappingOrigin = rep, n.MappingOrigin
+            for a in list(getattr(n, "HasShapeAspects", None) or ()):
+                a.PartOfProductDefinitionShape = m
+            self.m.remove(n)
+            self.drop(was, keep=[was.ContextOfItems])
+            self.drop(origin)
+        if more:
+            had = bool(t.RepresentationMaps)
+            t.RepresentationMaps = list(t.RepresentationMaps or ()) + more
+            for o in occurrences:
+                if getattr(o, "Representation", None) is None and not had:
+                    o.Representation = self.mapped_shape(t)
+                elif o in mapping:
+                    o.Representation.Representations = list(o.Representation.Representations) + [self.map_rep(m) for m in more]
+        own = [o for o in occurrences if getattr(o, "Representation", None) is not None and not self.mapped_from(o, t)]
+        name = _ifc_text(t.Name) or ""
+        self.notes.append("type %r has the library's form now, and the %d of its elements that are drawn by it follow" % (name, len([o for o in occurrences if self.mapped_from(o, t)])))
+        if own:
+            self.notes.append("%d elements of type %r have a shape of their own, and keep it: %s" % (len(own), name, _ifc_list([self.element_label(o) for o in own], 8)))
+        if left:
+            self.notes.append("type %r keeps its %s, which the library's type has none of" % (name, ", ".join(" ".join(x for x in self.map_kind(m) if x) or "shape" for m in left)))
+
+    def type_points(self, t, scale, depth=0):
+        """The corners of a type's body in its own coordinates, in metres, those of its parts with them; [] for what the app cannot read."""
+        import ifcopenshell.util.element as el
+        out = [[c * scale for c in p] for m in (t.RepresentationMaps or ()) if self.map_kind(m)[0] == "Body" for i in (m.MappedRepresentation.Items or ()) for p in _cs_item_points(i)]
+        for h in self.own_parts(t) if depth < 16 else ():
+            own, at = el.get_type(h), _cs_placement(getattr(h, "ObjectPlacement", None))
+            if own is not None and at is not None:
+                at = [list(r) for r in at[:3]] + [[c * scale for c in at[3]]]
+                out += [_cs_at(at, p) for p in self.type_points(own, scale, depth + 1)]
+        return out
+
+    def check_fill_size(self, t, lt, lib):
+        """Refuse a door or window type of another size than the model's when doors or windows of it stand in openings, which would need other ones. The rule of
+        update_type_from_element."""
+        import ifcopenshell.util.unit as uu
+        if t.is_a() not in self.FILL_TYPES or not any(getattr(o, "FillsVoids", None) for o in self.type_occurrences(t)):
+            return
+        here, there = self.type_points(t, self.scale), self.type_points(lt, float(uu.calculate_unit_scale(lib["file"]) or 1.0))
+        if not here or not there:
+            return
+        ends = [[(min(p[k] for p in points), max(p[k] for p in points)) for k in (0, 2)] for points in (here, there)]
+        if any(abs(a - b) > 0.001 for one, other in zip(*ends) for a, b in zip(one, other)):
+            size = lambda e: "%.4g x %.4g m" % tuple(z - a for a, z in e)  # noqa: E731
+            raise DataspatiumError("the library's type %r fills %s and the model's %s, or lies elsewhere about its origin: another size would need other openings where it stands. Take it as a type of its own"
+                                   % (_ifc_text(lt.Name) or "", size(ends[1]), size(ends[0])))
+
+    def material_value(self, t, scale):
+        """What a type's own material is, by names and sizes in metres, to compare two files."""
+        import ifcopenshell.util.element as el
+        m = el.get_material(t)
+        if m is None:
+            return None
+        name = lambda x: _ifc_text(x.Name) if x is not None else None  # noqa: E731
+        if m.is_a("IfcMaterialLayerSet"):
+            return [m.is_a()] + [[name(x.Material), float(x.LayerThickness or 0.0) * scale] for x in m.MaterialLayers]
+        if m.is_a("IfcMaterialProfileSet"):
+            return [m.is_a()] + [[name(x.Material), self.profile_value(x.Profile, scale)] for x in m.MaterialProfiles]
+        if m.is_a("IfcMaterialConstituentSet"):
+            return [m.is_a()] + sorted([str(name(x) or ""), str(name(x.Material) or "")] for x in m.MaterialConstituents or ())
+        return [m.is_a()] + [name(x) for x in (m.Materials if m.is_a("IfcMaterialList") else [m])]
+
+    @staticmethod
+    def profile_value(profile, scale):
+        """A profile by its class, name and measures, in metres."""
+        if profile is None:
+            return None
+        info = profile.get_info(recursive=False, include_identifier=False)
+        return [profile.is_a(), _ifc_text(profile.ProfileName)] + [[k, v if k.endswith(("Slope", "Angle")) else v * scale] for k, v in sorted(info.items()) if isinstance(v, float)]
+
+    def type_differs(self, t, lt, lib, write=True):
+        """What of a library's type is otherwise than in the model's type of the same GlobalId: some of name, shape, material, properties and parts. In files that
+        count in other units the properties are not compared, and the shape only when copies may be made to do it (write)."""
+        import ifcopenshell.util.element as el
+        import ifcopenshell.util.unit as uu
+        out, same, scale = [], self.same_units(lib["file"]), float(uu.calculate_unit_scale(lib["file"]) or 1.0)
+        if any((getattr(t, a, None) or None) != (getattr(lt, a, None) or None) for a in self.TYPE_ATTRIBUTES if hasattr(t, a) and hasattr(lt, a)):
+            out.append("name")
+        if same:
+            if lt.RepresentationMaps and not self.forms_alike(list(t.RepresentationMaps or ()), list(lt.RepresentationMaps)):
+                out.append("shape")
+        elif write:
+            new = self.new_form(t, lt, lib)
+            if new:
+                out.append("shape")
+                for m in new:
+                    self.drop_map(m)
+        if not self.near(self.material_value(t, self.scale), self.material_value(lt, scale)):
+            out.append("material")
+        if same:
+            sets = lambda x: {k: {n: v for n, v in p.items() if n != "id"} for k, p in el.get_psets(x).items()}  # noqa: E731
+            if not self.near(sets(t), sets(lt)):
+                out.append("properties")
+        if self.own_parts(t) or self.own_parts(lt):
+            plan = self.part_changes(t, lt, lib)
+            if any(plan[k] for k in ("moved", "retyped", "removed", "added", "renamed")):
+                out.append("parts")
+        return out
+
+    def part_changes(self, t, lt, lib):
+        """What making a type's parts as the library's are would change, as type_changes says it of an occurrence: the parts find each other by GlobalId, else by
+        name and class. In retyped is the GlobalId of the new type, which may not be here yet, in added the library's parts, and in renamed [(the part, its name)]."""
+        import ifcopenshell.util.element as el
+        holders, theirs = self.own_parts(t), self.own_parts(lt)
+        by = {x.GlobalId: x for x in theirs}
+        pair = {h.id(): by[h.GlobalId] for h in holders if h.GlobalId in by}
+        for h in holders:
+            if h.id() not in pair:
+                x = next((x for x in theirs if x not in pair.values() and (x.Name, x.is_a()) == (h.Name, h.is_a())), None)
+                if x is not None:
+                    pair[h.id()] = x
+        plan = {"t": t, "moved": [], "retyped": [], "removed": [], "added": [x for x in theirs if x not in pair.values()], "renamed": [], "others": [], "untied": []}
+        for h in holders:
+            x = pair.get(h.id())
+            if x is None:
+                plan["removed"].append(h)
+                continue
+            was, now = el.get_type(h), el.get_type(x)
+            same = was is not None and was.GlobalId == now.GlobalId
+            if h.is_a() != x.is_a() or not same and (was is None or self.own_parts(was) or self.own_parts(now)):
+                plan["removed"].append(h)  # another thing in its place
+                plan["added"].append(x)
+                continue
+            if not same:
+                plan["retyped"].append((h, now.GlobalId))
+            place = self.library_place(x, lib)
+            if not self.stands_as(place, _cs_placement(h.ObjectPlacement)):
+                plan["moved"].append((h, place))
+            if (h.Name or None) != (x.Name or None):
+                plan["renamed"].append((h, x.Name))
+        plan["added"] = [x for x in theirs if x in plan["added"]]
+        return self.follow_rows(plan, holders)
+
+    def from_library(self, t, lib):
+        """Whether a type here says that it came from the library."""
+        return any(r.is_a("IfcRelAssociatesLibrary") and r.RelatingLibrary.is_a("IfcLibraryReference") and self.library_of(r.RelatingLibrary) == lib["library"] for r in (getattr(t, "HasAssociations", None) or ()))
+
+    def library_update(self, t, lt, lib, write=True):
+        """What update_type does, read and refused before anything is written: {"new": the library's types of parts that come, "update": [(the model's type, the
+        library's, what differs, the plan of its parts)], inner ones first and t itself last, "kept": [(the model's type, what differs)] of types of parts from
+        elsewhere, which stay}."""
+        mine = lambda x: self.held(x.GlobalId) is not None and not self.from_library(self.held(x.GlobalId), lib)  # noqa: E731
+        inner, out = self.library_types(lt, mine)[:-1], {"new": [], "update": [], "kept": []}
+        for lx in {x.id(): x for x in self.library_part_types(lt, inner)}.values():
+            if lx not in inner:
+                h = self.held(lx.GlobalId)
+                self.same_class(h, lx)
+                differs = self.type_differs(h, lx, lib, write)
+                if differs:
+                    out["kept"].append((h, differs))
+        for lx in inner + [lt]:
+            h = t if lx == lt else self.held(lx.GlobalId)
+            if h is None:
+                out["new"].append(lx)
+                continue
+            self.same_class(h, lx)
+            here, there = bool(self.own_parts(h)), bool(self.own_parts(lx))
+            if here != there and (here or h.RepresentationMaps):
+                raise DataspatiumError("type %r is made of parts %s and has a shape of its own %s: the one cannot follow the other. Take the library's as a type of its own"
+                                       % (_ifc_text(h.Name) or "", *(("here", "in the library") if here else ("in the library", "here"))))
+            differs = self.type_differs(h, lx, lib, write)
+            if differs or lx == lt:
+                self.check_fill_size(h, lx, lib)
+                out["update"].append((h, lx, differs, self.part_changes(h, lx, lib) if here or there else None))
+        return out
+
+    def library_update_facts(self, given, library):
+        """What update_type would do with a type (its GlobalId, id or ref) and a library, for a form to say before anything is written, or the refusal it would
+        give: type_update_facts of its parts (nothing for a type without), with elements: how many it has, differs: what is otherwise in the library (name,
+        shape, material, properties, parts), compared: whether shape and properties could be compared, which they cannot in other units, and types: {new: names,
+        updated: the same rows of the types of its parts, kept: [{id, name, differs}] of those from elsewhere, which stay}."""
+        t = self.entity(given)
+        lib = self.library({"library": library})
+        plan = self.library_update(t, self.updated_from(t, lib), lib, write=False)
+        rows = [dict(self.plan_facts(parts) if parts else {"type": {"id": h.GlobalId, "name": _ifc_text(h.Name) or ""}}, differs=differs,
+                     elements=len([o for o in self.type_occurrences(h) if not _is_placeholder(o)])) for h, _lx, differs, parts in plan["update"]]
+        return dict(rows[-1], compared=self.same_units(lib["file"]), types={"new": [_ifc_text(x.Name) or "" for x in plan["new"]], "updated": rows[:-1],
+                                                                           "kept": [{"id": h.GlobalId, "name": _ifc_text(h.Name) or "", "differs": differs} for h, differs in plan["kept"]]})
+
+    def updated_from(self, t, lib):
+        """The library's type that a type here is updated from."""
+        if not t.is_a("IfcTypeObject"):
+            raise DataspatiumError("id must name a type, not the %s #%d" % (t.is_a(), t.id()))
+        lt = self.library_type(lib, None, guid=t.GlobalId)
+        if lt.is_a() != t.is_a():
+            raise DataspatiumError("the library's type is an %s and the model's an %s: append_type takes it as a new type" % (lt.is_a(), t.is_a()))
+        return lt
 
     def op_lift_type(self, op):
         """A type of another model (opened like a library, `library`) copied into this model, which is a library of types, keeping its
         GlobalId so that the model it came from can take updates of it later (update_type), and declared to this library's
-        IfcProjectLibrary (project_library) instead of its project. No origin is written, since this library is where the type comes
-        from now, and the references to other libraries it came with are left out."""
-        import ifcopenshell.api.project
+        IfcProjectLibrary (project_library) instead of its project, as are the new types of its parts. No origin is written for the model it is
+        lifted from, since this library is where the type comes from now, but where it came from before that, and on what terms, stays (1.139.0)."""
         lib = self.library(op)
         lt = self.library_type(lib, op.get("type"))
         try:
@@ -43120,20 +44093,14 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             raise DataspatiumError("this library holds %s %r (#%d) with the type's GlobalId already; update the type here with update_type, the model it came from named as its library"
                                    % (held.is_a(), _ifc_text(getattr(held, "Name", None)), held.id()))
         plib = self.project_library()
-        top = int(self.m.get_max_id() or 0)
-        self.plan_along(x for x in lib["file"].traverse(lt) if x.is_a("IfcShapeRepresentation"))
-        t = self.append_assets(self.m, lib["file"], [lt])[0]
-        self.adopt(top)
-        self.taken_units(lib["file"], top)
-        for rel in list(getattr(t, "HasAssociations", None) or ()):
-            if rel.is_a("IfcRelAssociatesLibrary"):
-                ref = rel.RelatingLibrary
-                rest = [x for x in rel.RelatedObjects if x != t]
-                if rest:
-                    rel.RelatedObjects = rest
-                else:
-                    self.m.remove(rel)
-                self.drop_unused(ref)
+        t, new = self.take_types(lib, lt, cite=False)
+        for x in new + [t]:
+            self.declare_type(x, plib)
+        self.register(t)
+
+    def declare_type(self, t, plib):
+        """A type declared to a project library, and to nothing else."""
+        import ifcopenshell.api.project
         for rel in list(getattr(t, "HasContext", None) or ()):
             if rel.RelatingContext != plib:
                 rest = [x for x in rel.RelatedDefinitions if x != t]
@@ -43143,8 +44110,6 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                     self.m.remove(rel)
         if not any(rel.RelatingContext == plib for rel in (getattr(t, "HasContext", None) or ())):
             ifcopenshell.api.project.assign_declaration(self.m, definitions=[t], relating_context=plib)
-        self.told_parts(lt, t)
-        self.register(t)
 
     def project_library(self, name=None, what="the type"):
         """The model's IfcProjectLibrary that a lifted type, or a template (`what`), is declared to: the one of the name given (made
@@ -43173,15 +44138,26 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
 
     def op_update_type(self, op):
         """The model's type made as the library's of the same GlobalId is now (see the class's notes), keeping its GlobalId."""
-        import ifcopenshell.api.material
-        import ifcopenshell.util.element as el
         t = self.entity(op.get("id"))
-        if not t.is_a("IfcTypeObject"):
-            raise DataspatiumError("id must name a type, not the %s #%d" % (t.is_a(), t.id()))
         lib = self.library(op)
-        lt = self.library_type(lib, None, guid=t.GlobalId)
-        if lt.is_a() != t.is_a():
-            raise DataspatiumError("the library's type is an %s and the model's an %s: append_type takes it as a new type" % (lt.is_a(), t.is_a()))
+        plan = self.library_update(t, self.updated_from(t, lib), lib)
+        for h, differs in plan["kept"]:
+            self.notes.append("type %r did not come from this library and stays as it is; the library's is otherwise in its %s" % (_ifc_text(h.Name) or "", ", ".join(differs)))
+        for lx in plan["new"]:
+            x = self.bring_type(lib, lx)
+            self.library_cite(x, lib, lx)
+            self.register(x, ref=False)
+        for h, lx, differs, parts in plan["update"]:
+            if h != t:
+                self.notes.append("type %r, which a part is of, is made as the library's too, in its %s; %d elements in the model have it" % (
+                    _ifc_text(h.Name) or "", ", ".join(differs), len([o for o in self.type_occurrences(h) if not _is_placeholder(o)])))
+            self.update_from(h, lx, lib, parts)
+
+    def update_from(self, t, lt, lib, parts):
+        """A type made as the library's lt is: its attributes, property sets, material, form and parts (`parts`, part_changes), and its occurrences with it."""
+        import ifcopenshell.util.element as el
+        lining = self.fill_lining(t, self.FILL_TYPES[t.is_a()])["depth"] if t.is_a() in self.FILL_TYPES else None
+        form = self.new_form(t, lt, lib)
         for attr in self.TYPE_ATTRIBUTES:
             if hasattr(t, attr) and hasattr(lt, attr):
                 setattr(t, attr, getattr(lt, attr))
@@ -43199,13 +44175,14 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                 rel.RelatedObjects = rest
             else:
                 self.m.remove(rel)
+        profiled = old is not None and new is not None and old.is_a("IfcMaterialProfileSet") and new.is_a("IfcMaterialProfileSet") and len(old.MaterialProfiles) == len(new.MaterialProfiles) == 1
         made = self.m.add(new) if new is not None else None
         if made is not None:
             import ifcopenshell.guid
             self.m.create_entity("IfcRelAssociatesMaterial", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatedObjects=[t], RelatingMaterial=made)
         self.adopt(top)
         self.taken_units(lib["file"], top, added=True)
-        occurrences = [o for rel in (getattr(t, "Types", None) or getattr(t, "ObjectTypeOf", None) or ()) for o in (rel.RelatedObjects or ())]
+        occurrences = [o for o in self.type_occurrences(t) if not _is_placeholder(o)]
         if old is not None and old.is_a("IfcMaterialLayerSet"):
             total = lambda s: sum(float(x.LayerThickness or 0.0) for x in (s.MaterialLayers or ()))  # noqa: E731
             for usage in [u for u in self.m.by_type("IfcMaterialLayerSetUsage") if u.ForLayerSet == old]:
@@ -43218,14 +44195,44 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                 for layer in list(old.MaterialLayers or ()):
                     self.m.remove(layer)
                 self.m.remove(old)
+        if profiled:
+            self.follow_profile(t, old, made)
         for o in occurrences:
             if self.edit_kind(o) in ("wall", "slab") and made is not None and made.is_a("IfcMaterialLayerSet"):
                 self.op_edit_element({"id": o.id(), "type": t.id()})
             self.touch(o)
-        if lt.RepresentationMaps and len(lt.RepresentationMaps or ()) != len(t.RepresentationMaps or ()):
-            self.notes.append("update_type: the representation maps of type %r were kept as they were" % _ifc_text(t.Name))
+        if form:
+            self.give_form(t, form)
+        elif t.RepresentationMaps and not lt.RepresentationMaps:
+            self.notes.append("type %r keeps its form: the library's type has none" % (_ifc_text(t.Name) or ""))
+        if t.is_a() in self.FILL_TYPES:
+            now = self.fill_lining(t, self.FILL_TYPES[t.is_a()])["depth"]
+            if lining is not None and now is not None:
+                self.seat_fills(t, self.FILL_TYPES[t.is_a()], [o for o in occurrences if o.is_a("IfcElement")], lining, now)
+        if parts:
+            self.follow_library(parts, lib)
         self.library_cite(t, lib, lt)
         self.touch(t)
+
+    def follow_library(self, plan, lib):
+        """A type's parts made as the library's are (part_changes), and its occurrences with it but for what is their own; the types they are of are here."""
+        t, name = plan["t"], _ifc_text(plan["t"].Name) or ""
+        for h, new in plan["renamed"]:
+            for r in getattr(h, "Declares", None) or ():
+                for p in r.RelatedObjects:
+                    if p.Name == h.Name:
+                        p.Name = new
+                        self.touch(p)
+            h.Name = new
+        if not any(plan[k] for k in ("moved", "retyped", "removed", "added")):
+            return
+        plan["retyped"] = [(h, self.held(g)) for h, g in plan["retyped"]]
+        follow = self.followers(plan)
+        self.notes.append("the parts of type %r are made as the library's are: %s; %d of its %d occurrences follow" % (
+            name, ", ".join("%d parts %s" % (len(plan[k]), k) for k in ("moved", "retyped", "removed", "added") if plan[k]), len(follow), len(plan["others"]) + len(plan["untied"])))
+        self.say_kept(plan)
+        self.change_parts(plan, follow)
+        self.join_parts(plan, follow, [self.library_part(x, lib) for x in plan["added"]])
 
     def op_change_type(self, op):
         """Occurrences given another type of their class (see the class's notes), keeping their GlobalIds."""
@@ -43528,6 +44535,30 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         was = item.Profile
         label = shape.get("section") or str(op["profile"].get("section") or "").strip()[:60] or name or _ifc_text(t.Name)
         new = self.profile_def(shape, self.m.createIfcAxis2Placement2D(self.point(0.0, 0.0), None), label)
+        self.fit_profile(t, item, new)
+
+    def follow_profile(self, t, old, made):
+        """The elements drawn with the profile of a type's old profile set given the library's, `made`, which the type has now; the old set goes when nothing has it."""
+        for usage in [u for u in self.m.get_inverse(old) if u.is_a("IfcMaterialProfileSetUsage")]:
+            usage.ForProfileSet = made
+        item, was = made.MaterialProfiles[0], old.MaterialProfiles[0].Profile
+        new = item.Profile
+        if was is not None and new is not None:
+            if self.near(_version_value(was, 30), _version_value(new, 30)):
+                item.Profile = was  # the same one: the elements have it already
+                self.drop(new)
+            elif not [x for r in self.m.get_inverse(old) if r.is_a("IfcRelAssociatesMaterial") for x in r.RelatedObjects]:
+                item.Profile = was
+                self.fit_profile(t, item, new, keep=True)
+                old.MaterialProfiles[0].Profile = None
+                self.drop(was)
+            else:
+                self.notes.append("the profile of type %r is also another type's, so its elements keep the shape they have" % (_ifc_text(t.Name) or ""))
+        self.drop(old)
+
+    def fit_profile(self, t, item, new, keep=False):
+        """A type's profile (item, an IfcMaterialProfile) made another one, and the elements drawn with it; keep leaves the old one to the caller."""
+        was, rectangle = item.Profile, new.is_a("IfcRectangleProfileDef")
         relaid = {e.id() for e in self.type_occurrences(t) if was is not None and (self.relay_path(e, was, new) or self.relay_swept(e, was, new))}
         swept = [x for x in self.m.get_inverse(was) if x.is_a("IfcSweptAreaSolid")] if was is not None else []
         item.Profile = new
@@ -43545,12 +44576,13 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                 continue
             P = _cs_placement(e.ObjectPlacement)
             if e.is_a("IfcFooting") and was.is_a("IfcRectangleProfileDef") and P is not None and abs(_cs_compose(P, _cs_axes(mine[0].Position))[1][2]) > 1.0 - 1e-6:
-                deeper = self.u(shape["y"]) - float(was.YDim)
+                deeper = float(new.YDim) - float(was.YDim) if rectangle else 0.0
                 self.shift(e, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]], (0.0, 0.0, -deeper / 2.0))
-                if abs(self.u(shape["x"]) - float(was.XDim)) > 1e-9 and (getattr(e, "ConnectedTo", None) or getattr(e, "ConnectedFrom", None)):
+                if rectangle and abs(float(new.XDim) - float(was.XDim)) > 1e-9 and (getattr(e, "ConnectedTo", None) or getattr(e, "ConnectedFrom", None)):
                     cut.append(e)
             self.touch(e)
-        self.drop(was)
+        if not keep:
+            self.drop(was)
         if loose:
             self.notes.append("type %s: %s drawn with a shape of %s own, not the type's profile, and kept it"
                               % (_ifc_text(t.Name), ", ".join(self.element_label(x) for x in loose[:10]) + (" and %d more were" % (len(loose) - 10) if len(loose) > 10 else " was" if len(loose) == 1 else " were"),
@@ -44190,12 +45222,20 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                     raise DataspatiumError("the parts of %s no longer fill its %.4g x %.4g m: another size would need other openings where the type %r stands. Keep the outer measures, or make a type of its own of it"
                                            % (label, size[0] * self.scale, size[1] * self.scale, name))
         plan = {"e": e, "t": t, "tied": tied, "moved": moved, "retyped": retyped, "removed": removed, "added": added, "others": [], "untied": []}
-        goes, turns, stays = {h.id() for h in removed}, {h.id(): x for h, x in retyped}, {h.id(): x for h, x in moved}
+        return self.follow_rows(plan, holders, e)
+
+    def follow_rows(self, plan, holders, skip=None):
+        """A plan of a type's change (type_changes, part_changes) with what each occurrence but `skip` does: its rows in "others", and in "untied" the
+        occurrences whose parts do not say which of the type's they are. The one rule for what an occurrence keeps."""
+        import ifcopenshell.util.element as el
+        t = plan["t"]
+        goes, turns, stays = {h.id() for h in plan["removed"]}, {h.id() for h, _ in plan["retyped"]}, {h.id() for h, _ in plan["moved"]}
         for o in el.get_types(t):
-            if o == e or _is_placeholder(o):
+            if o == skip or _is_placeholder(o):
                 continue
             theirs, _ = self.tied_parts(o, holders)
-            if not theirs or self.other_shape(o) or not self.movable(o):
+            bare = not holders and not self.own_parts(o)  # the type had no parts before
+            if not (theirs or bare) or self.other_shape(o) or not self.movable(o):
                 plan["untied"].append(o)
                 continue
             row = {"e": o, "move": [], "retype": [], "remove": [], "kept": []}
@@ -44235,7 +45275,10 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         it would give: {type: {id, name}, occurrences: how many others the type has, follow: how many of them change, moved, retyped, removed and
         added: the names of the type's parts that do, kept: [{occurrence, part: GlobalIds, name, why: place, type, shape, missing or own}] of what an occurrence
         keeps that the change would else reach, untied: the GlobalIds of occurrences that cannot follow}."""
-        plan = self.type_changes(given)
+        return self.plan_facts(self.type_changes(given))
+
+    def plan_facts(self, plan):
+        """A plan of a type's change as type_update_facts tells it."""
         name = lambda x: _ifc_text(x.Name) or x.is_a()[3:]  # noqa: E731
         return {"type": {"id": plan["t"].GlobalId, "name": _ifc_text(plan["t"].Name) or ""}, "occurrences": len(plan["others"]) + len(plan["untied"]),
                 "follow": len(self.followers(plan)), "moved": [name(h) for h, _ in plan["moved"]], "retyped": [name(h) for h, _ in plan["retyped"]],
@@ -44281,12 +45324,43 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         name = _ifc_text(t.Name) or ""
         self.notes.append("type %r is made as %s is: %s; %d of its %d other occurrences follow" % (
             name, self.element_label(e), ", ".join("%d parts %s" % (len(plan[k]), k) for k in ("moved", "retyped", "removed", "added") if plan[k]), len(follow), len(plan["others"]) + len(plan["untied"])))
+        self.say_kept(plan)
+        self.change_parts(plan, follow)
+        new = []
+        # The new parts before the old ones go, so that the type is never without any.
+        if plan["added"]:
+            self.type_loose(plan["added"])
+            taken = {str(x.Name or "").strip() for x in self.own_parts(t) if x not in plan["removed"]}
+            back = _cs_invert(_cs_placement(e.ObjectPlacement))
+            for p in plan["added"]:
+                base = str(p.Name or "").strip() or p.is_a()[3:]
+                p.Name = next(n for n in [base] + ["%s %d" % (base, k) for k in range(2, len(taken) + 3)] if n not in taken)
+                taken.add(p.Name)
+                for r in list(getattr(p, "IsDeclaredBy", None) or ()):  # a copy of a tied part, or one of another kind than the type's
+                    rest = [x for x in r.RelatedObjects if x != p]
+                    if rest:
+                        r.RelatedObjects = rest
+                    else:
+                        self.m.remove(r)
+                h = self.placeholder(p, p.Name, back)
+                self.tie_part(p, h)
+                self.touch(p)
+                new.append(h)
+        self.join_parts(plan, follow, new)
+        self.touch(e)
+
+    def say_kept(self, plan):
+        """What the occurrences keep in a type's change, and those that cannot follow, as notes."""
+        name = _ifc_text(plan["t"].Name) or ""
         kept = [(p if p is not None else h, row["e"], why) for row in plan["others"] for p, h, why in row["kept"]]
         if kept:
             said = {"missing": "is not there", "place": "stands elsewhere", "type": "is of another type", "shape": "has a shape of its own", "own": "has something of its own"}
             self.notes.append("%d parts are kept as they are in their occurrences: %s" % (len(kept), _ifc_list(["%r of %s %s" % (_ifc_text(p.Name) or "", self.element_label(o), said[why]) for p, o, why in kept], 8)))
         if plan["untied"]:
             self.notes.append("%d occurrences of type %r have parts that do not say which of the type's they are, and are left as they are: %s" % (len(plan["untied"]), name, _ifc_list([self.element_label(o) for o in plan["untied"]], 5)))
+
+    def change_parts(self, plan, follow):
+        """The parts that move or change type, or go, in the occurrences that follow, and those that move or change type in the type itself."""
         # The occurrences first, while the type's parts still say what was.
         places, types = {h.id(): m for h, m in plan["moved"]}, {h.id(): x for h, x in plan["retyped"]}
         for row in follow:
@@ -44302,33 +45376,23 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             self.give_part_type(h, x)
         for h, m in plan["moved"]:
             self.set_local(h.ObjectPlacement, m)
-        # The new parts before the old ones go, so that the type is never without any.
-        if plan["added"]:
-            self.type_loose(plan["added"])
-            taken = {str(x.Name or "").strip() for x in self.own_parts(t) if x not in plan["removed"]}
-            back, new = _cs_invert(_cs_placement(e.ObjectPlacement)), []
-            for p in plan["added"]:
-                base = str(p.Name or "").strip() or p.is_a()[3:]
-                p.Name = next(n for n in [base] + ["%s %d" % (base, k) for k in range(2, len(taken) + 3)] if n not in taken)
-                taken.add(p.Name)
-                for r in list(getattr(p, "IsDeclaredBy", None) or ()):  # a copy of a tied part, or one of another kind than the type's
-                    rest = [x for x in r.RelatedObjects if x != p]
-                    if rest:
-                        r.RelatedObjects = rest
-                    else:
-                        self.m.remove(r)
-                h = self.placeholder(p, p.Name, back)
-                self.tie_part(p, h)
-                self.touch(p)
-                new.append(h)
-            rel = next(r for r in t.IsDecomposedBy if r.is_a("IfcRelAggregates"))
-            rel.RelatedObjects = list(rel.RelatedObjects) + new
+
+    def join_parts(self, plan, follow, new):
+        """New parts of a type (`new`, its placeholders) given to it and set out in the occurrences that follow, and those that go taken from it."""
+        import ifcopenshell.guid
+        t = plan["t"]
+        if new:
+            rel = next((r for r in (t.IsDecomposedBy or ()) if r.is_a("IfcRelAggregates")), None)
+            if rel is None:
+                self.m.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), OwnerHistory=self.owner, RelatingObject=t, RelatedObjects=new)
+            else:
+                rel.RelatedObjects = list(rel.RelatedObjects) + new
             for row in follow:
                 self.set_out(row["e"], t, self.container(row["e"]), new)
         for h in plan["removed"]:
             self.remove_object(h)
-        for x in [e] + [row["e"] for row in follow]:
-            self.touch(x)
+        for row in follow:
+            self.touch(row["e"])
         self.touch(t)
 
     def type_class_of(self, e):
@@ -45402,10 +46466,14 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         map's own context; None without a type or its maps."""
         reps = []
         for rmap in (getattr(typ, "RepresentationMaps", None) or ()) if typ is not None else ():
-            target = self.m.createIfcCartesianTransformationOperator3D(self.direction(1, 0, 0), self.direction(0, 1, 0), self.point(0, 0, 0), 1.0, self.direction(0, 0, 1))
-            old = rmap.MappedRepresentation
-            reps.append(self.m.createIfcShapeRepresentation(old.ContextOfItems, old.RepresentationIdentifier, "MappedRepresentation", [self.m.createIfcMappedItem(rmap, target)]))
+            reps.append(self.map_rep(rmap))
         return self.m.createIfcProductDefinitionShape(None, None, reps) if reps else None
+
+    def map_rep(self, rmap):
+        """A representation that maps a type's map as it is, in its context."""
+        target = self.m.createIfcCartesianTransformationOperator3D(self.direction(1, 0, 0), self.direction(0, 1, 0), self.point(0, 0, 0), 1.0, self.direction(0, 0, 1))
+        old = rmap.MappedRepresentation
+        return self.m.createIfcShapeRepresentation(old.ContextOfItems, old.RepresentationIdentifier, "MappedRepresentation", [self.m.createIfcMappedItem(rmap, target)])
 
     def profile_axis(self, e, along, depth):
         """The 'Axis' (Curve3D) IFC4.3 asks of an element with an IfcMaterialProfileSetUsage, beside its body: the line its profile's
@@ -47348,6 +48416,10 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             thick = self.insulation_thickness(e) if around is not None else None
             if thick is not None:  # its sides do not tell how thick it is, nor its volume what it covers (1.92.0)
                 sets["Qto_CoveringBaseQuantities"] = self.insulation_quantities(around, thick)
+            drawn_as = [r.RepresentationIdentifier for r in (e.Representation.Representations if e.Representation else ())]
+            if getattr(e, "IsDecomposedBy", None) and not set(drawn_as) - {"Reference", "Axis", "FootPrint", "Box"}:  # it has no body: the volume is its parts' (1.138.0)
+                sets = {k: {q: v for q, v in values.items() if q not in ("GrossVolume", "NetVolume")} for k, values in sets.items()}
+                sets, open_ = {k: values for k, values in sets.items() if values}, {}
             wrote = gone = False
             for name, keys in open_.items():  # nothing is written, and what an earlier count wrote goes (1.123.0)
                 for rel in self.qto_rels(e, name):
@@ -47592,8 +48664,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         create_element makes (_cs_param_face): the profile's area, less its holes (1.127.0), and
         outer perimeter in its own plane, the thickness at right angles to it, its sides when it is a rectangle along its axes, the z of its
         plane's normal, which projects it to the ground, and the extrusion's depth along its direction; None for another form."""
-        rep = getattr(slab, "Representation", None)
-        bodies = [r for r in (rep.Representations if rep is not None else ()) if (r.RepresentationIdentifier or "") == "Body"]
+        bodies = _cs_bodies(slab)
         items = list(bodies[0].Items or ()) if len(bodies) == 1 else []
         m = _cs_placement(getattr(slab, "ObjectPlacement", None))
         if len(items) != 1 or not items[0].is_a("IfcExtrudedAreaSolid") or m is None or items[0].SweptArea.is_a() not in self.FACE_PROFILES:
@@ -47647,7 +48718,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
                 sides = sorted(sides, reverse=True)
             values.update({k: ("length", v) for k, v in zip(self.SLAB_SIDES, sides)})
         elif face[4] < 0.5:  # the same of a section of another form
-            pts = _cs_profile_points(slab.Representation.Representations[[r.RepresentationIdentifier for r in slab.Representation.Representations].index("Body")].Items[0].SweptArea)
+            pts = _cs_profile_points(self.body_item(slab)[1].SweptArea)
             across = [max(q[k] for q in pts) - min(q[k] for q in pts) for k in (0, 1)] if pts else []
             values["Width"] = ("length", min([width] + [a * self.scale for a in across]))
         if not (getattr(slab, "HasOpenings", None) or ()):
@@ -47656,6 +48727,8 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
             net = self.slab_net(slab, area, width)
             if net is not None:
                 values.update({"NetArea": ("area", net[0]), "NetVolume": ("volume", net[1])})
+        if self.built_slab(slab):  # the volume is its parts' (1.138.0)
+            values = {k: v for k, v in values.items() if k not in ("GrossVolume", "NetVolume")}
         return values
 
     def slab_net(self, slab, area, width):
@@ -48792,6 +49865,7 @@ class _ChangeSet(_FillParts, _Handrails, _StairRailings, _WallForms, _SolidForms
         """An IfcOpeningElement through a host at a frame of fill_frame, as create_opening draws one: a box, or the outline (x, z in
         the frame, metres) through the host's thickness and REPAIR_MARGIN past its faces, placed relative to the host."""
         import ifcopenshell.api.feature
+        self.not_built_up(host, self.CUTS_JOISTS if host.is_a("IfcSlab") else self.CUTS_PARTS)
         opening = self.root("IfcOpeningElement", name)
         opening.ObjectPlacement = self.placement(host.ObjectPlacement, 0, 0, 0)
         x, n, z, at = frame["frame"]
@@ -56509,7 +57583,8 @@ def _view_quantities(model):
     without, got, rows, unsure = [], 0, [], 0
     for e in elements:
         name, values = own.reckoned.get(e.id()) or (None, {})
-        holed = bool(getattr(e, "HasOpenings", None))
+        built = e.is_a("IfcWall") and _cs_kept_form(e) is not None or e.is_a("IfcSlab") and _cs_kept_slab(e) is not None  # its volume is its parts'
+        holed = bool(getattr(e, "HasOpenings", None)) and not built
         solid = "Qto_WallBaseQuantities" if e.is_a("IfcWall") else "Qto_SlabBaseQuantities" if e.is_a("IfcSlab") else None
         sets = [r.RelatingPropertyDefinition for r in getattr(e, "IsDefinedBy", None) or () if r.is_a("IfcRelDefinesByProperties") and r.RelatingPropertyDefinition.is_a("IfcElementQuantity")]
         name = name or solid or next((q.Name for q in sets if str(q.Name).startswith("Qto_") and any(x.Name in ("GrossVolume", "NetVolume") for x in q.Quantities or ())), None)

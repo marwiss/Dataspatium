@@ -27,15 +27,15 @@
         Object.assign(/** @type {any} */ (h('dm-kv', { 'data-type-follow-lists': '' })), { items: lists.map(([label, value]) => ({ label, value })) }),
         ...((got.untied || []).length ? [p('untied', t('object.follow.untied', { n: got.untied.length }))] : []), ...(pending ? [h('p', { class: 'dm-help dm-small', text: t('object.follow.pending') })] : [])];
     }
-    /** @param {{name: string, pending: boolean, read: () => Promise<any>}} o @returns {Promise<boolean>} whether the type is to be updated */
+    /** `told`, `title` and `reading` are another question's words (ui/bearbeta/type-update). @param {{name: string, pending: boolean, read: () => Promise<any>, told?: (got: any, pending: boolean) => HTMLElement[], title?: string, reading?: string}} o @returns {Promise<boolean>} whether the type is to be updated */
     async function ask(o) {
-      const body = h('div', { class: 'dm-stack-sm', 'data-type-follow': 'reading', 'aria-live': 'polite' }, h('p', { class: 'dm-help', text: t('object.follow.reading') })); let may = false;
+      const body = h('div', { class: 'dm-stack-sm', 'data-type-follow': 'reading', 'aria-live': 'polite' }, h('p', { class: 'dm-help', text: o.reading || t('object.follow.reading') })); let may = false;
       const button = () => { const d = body.closest('dialog'); return d ? /** @type {any} */ (d.querySelector('[data-type-follow-go]')) : null; };
-      const done = overlays.dialog.open({ title: t('object.follow.title', { name: o.name }), size: 'sm', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('object.follow.go'), variant: 'primary', value: true, primary: true, attrs: { 'data-type-follow-go': '', disabled: '' }, check: () => may }] });
+      const done = overlays.dialog.open({ title: o.title || t('object.follow.title', { name: o.name }), size: 'sm', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('object.follow.go'), variant: 'primary', value: true, primary: true, attrs: { 'data-type-follow-go': '', disabled: '' }, check: () => may }] });
       const show = (/** @type {string} */ state, /** @type {HTMLElement[]} */ rows) => { body.setAttribute('data-type-follow', state); body.replaceChildren(...rows); const b = button(); if (b) b.disabled = !may; };
-      Promise.all([o.read(), D.ensure(['ai'])]).then(([got]) => { may = !got.refused; show(may ? 'told' : 'refused', told(got, o.pending)); }).catch((err) => { D.log('type-follow', err); show('failed', [h('p', { class: 'dm-error', role: 'alert', text: String((err && err.message) || err) })]); });
+      Promise.all([o.read(), D.ensure(['ai'])]).then(([got]) => { may = !got.refused; show(may ? 'told' : 'refused', (o.told || told)(got, o.pending)); }).catch((err) => { D.log('type-follow', err); show('failed', [h('p', { class: 'dm-error', role: 'alert', text: String((err && err.message) || err) })]); });
       return (await done) === true;
     }
-    return { ask, told };
+    return { ask, told, counted };
   });
 })();

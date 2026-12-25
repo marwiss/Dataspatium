@@ -360,6 +360,16 @@
       return (await bridge()).runIfcTypeFollow(await whole(handle.engine), { ask: 'origin', id, share: to.share, x_axis: to.xAxis, steps: steps || [] });
     }
     /**
+     * What update_type would do with a type and a library, with the steps that wait counted in (python/ `_ifc_library_update_file`, the core's
+     * library_update_facts), or {refused, step?}. Python starts as for basicsOf; neither the model nor the library is touched.
+     * @param {string} datasetId @param {number|string} id the type @param {string} library @param {any[]} steps the change set's, as the core takes them @returns {Promise<any>}
+     */
+    async function libraryUpdateOf(datasetId, id, library, steps) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId); const all = (steps || []).concat({ tool: 'update_type', id, library }); const { file, libraries } = await parts(handle.engine, all);
+      return (await bridge()).runIfcLibraryUpdate(file, { id, library, steps: steps || [] }, libraries);
+    }
+    /**
      * What fill_to_parts would do with a door or window type, or parts_to_fill with one made of parts, the steps that wait counted in (P-2641; the
      * core's fill_split_facts): {type, kind, to: 'parts'|'one', occurrences, parts, lost, stay}, or {refused, step?}. As typeFollowOf otherwise.
      * @param {string} datasetId @param {number|string} id @param {any[]} steps @returns {Promise<any>}
@@ -521,6 +531,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, fillSplitOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, facts, hold, previewChangeset, forgetPreview, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, copyOf, editInfoOf, templatesOf, basicsOf, ruleMeasuresOf, phasesOf, typeFollowOf, originFactsOf, libraryUpdateOf, fillSplitOf, refuseExpress, stepsSinceFetch, askedAi, whatOf, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

@@ -21,7 +21,7 @@
   D.define('ui/bearbeta/type-library-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-library', 'ui/bearbeta/type-gallery', 'ui/thing-words', 'data/element-names', 'data/model'], (base, basic, overlays, typeLibrary, typeGallery, thingWords, elementNames, model) => {
     const { h, t, i18n, replace } = base;
     /** A type's label: its name and what it is a type of, in the person's language. @param {any} x */
-    const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${thingWords.classWord(String(x.ifcClass || '').replace(/(Type|Style)$/, ''))}`;
+    const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${thingWords.classWord(String(x.ifcClass || '').replace(/(Type|Style)$/, ''))}${x.parts ? ' · ' + t('model.types.parts', { n: x.parts }) : ''}`;
     /** Whether an element of a class takes a type: `of` is the type's kind (data/type-library kindOf) or its class. What IFC2X3 calls by a general name takes any but a building part's. @param {string} cls @param {string} of */
     function fits(cls, of) {
       const base = cls.replace(/(StandardCase|ElementedCase)$/, ''); const kind = typeLibrary.kindOf({ ifcClass: base + 'Type' });
@@ -45,9 +45,9 @@
 
     /**
      * The panel. `datasetId` gives the model's dataset, `marked` the elements marked in the view (their ids), `add(tool, args)` puts
-     * a step in the change set and returns whether it was taken, `types` the change set's own types ({ref, name}), `onFetch`
+     * a step in the change set and returns whether it was taken, `ask` tells what an update does and resolves with whether it is to be done, `types` the change set's own types ({ref, name}), `onFetch`
      * goes to Inhämta to read a library in, and `onShare(library)` puts one on the model's server (P-532) and resolves with what was done.
-     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>}} options
+     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, ask?: (type: any, library: string) => Promise<boolean>, types?: () => any[], onFetch?: () => void, onShare?: (library: string) => Promise<string|null>}} options
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
@@ -114,6 +114,8 @@
         return [...new Set(marked.map((x) => classes.get(Number(x)) || ''))].filter(Boolean);
       }
       function step(tool, args) { if (options.add(tool, args)) { s.error = ''; render(); } }
+      /** A type made as its library's is, once what that does is told and wanted. @param {any} type @param {string} library */
+      async function update(type, library) { const id = options.datasetId(); if (options.ask && !(await options.ask(type, library)) || options.datasetId() !== id) return; step('update_type', { id: type.guid, library }); }
       /** Byt typ på markerade: those that have the type already are left out, and said (G310). */
       async function change() {
         const id = options.datasetId(); const marked = options.marked(); const guid = s.target; s.error = ''; s.at = '';
@@ -143,10 +145,10 @@
             h('h5', { text: t('model.types.stale') }),
             ...s.stale.map((x) => h('div', { class: 'dm-row-wrap', 'data-type-library-stale-type': x.guid },
               h('span', { class: 'dm-small', text: t('model.types.stale.item', { name: labelOf(x), library: x.libraryName, was: versionText(x.was), now: versionText(x.now) }) }),
-              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: () => step('update_type', { id: x.guid, library: x.library }) })))) : null,
+              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: () => { void update(x, x.library); } })))) : null,
           up.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.update.type'), up.map((x) => ({ value: x.guid, label: labelOf(x) })), s.update, (v) => { s.update = v; }, { inline: '', 'data-type-library-update-type': '' }),
-            basic.button({ label: t('model.types.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.update.tip'), 'data-type-library-update': '', onClick: () => step('update_type', { id: s.update, library: s.lib }) })) : null,
+            basic.button({ label: t('model.types.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.update.tip'), 'data-type-library-update': '', onClick: () => { void update(up.find((x) => x.guid === s.update), s.lib); } })) : null,
           to.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.change.type'), to, s.target, (v) => { s.target = v; }, { inline: '', 'data-type-library-target': '' }),
             basic.button({ label: t('model.types.change', { n: marked.length }), icon: 'repeat', size: 'sm', title: t('model.types.change.tip'), disabled: marked.length && s.target ? null : true, 'data-type-library-change': '',
