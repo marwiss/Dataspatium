@@ -3,7 +3,7 @@
 /**
  * Tests for changing elements in place (recommendation 7 of the Praxi study, 17 of the native IFC study): edit_element is a write
  * tool without a ref whose step holds only the fields given, checked per kind of element and against the change set's refs and
- * types; the step list describes it in all seven languages; and the change text tells the AI to edit elements instead of deleting
+ * types; the step list describes it in every language; and the change text tells the AI to edit elements instead of deleting
  * and recreating them; the read tool get_parameters never starts Python. With the real Pyodide (`?python=1` or cached components)
  * get_parameters reads a box's walls from their axes, its door, window, slab and roof, and the wheel moves an inner wall, gives an outer wall a
  * thicker type, widens a door, lowers a window, enlarges a slab and steepens a roof in a second change set, keeping every GlobalId,
@@ -147,11 +147,11 @@
     return 'ok';
   });
 
-  test('ai edit: the step list describes edit_element in all seven languages', async (assert) => {
+  test('ai edit: the step list describes edit_element in every language', async (assert) => {
     const cs = writeTools.create('edit-languages');
     assert.ok(edit(cs, { id: 21, name: 'Mitt', start: [7, 0], end: [7, 8] }).ok && edit(cs, { id: 22, pitch: 45, overhang: 0.5, base: 3 }).ok && edit(cs, { id: 23, offset: 3, width: 1.2, height: 2.1, sill: 0 }).ok && edit(cs, { id: 24, outline: [[0, 0], [1, 0], [1, 1]], thickness: 0.3 }).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {

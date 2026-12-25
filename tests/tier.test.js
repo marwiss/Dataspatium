@@ -420,8 +420,8 @@
       table = await datasets.create({ name: 'Nivå kommandon', columns: [{ name: 'namn', type: 'text' }, { name: 'lon', type: 'number' }, { name: 'lat', type: 'number' }], rows: [[' a ', 18.06, 59.33]] });
       await tier.set('documents');
       const names = commands.list().map((c) => c.name);
-      assert.ok(!names.includes('create_map') && !names.includes('add_map_layer') && !names.includes('cde_topics') && !names.includes('cde_create_topic'), 'the maps and the BCF topics go: ' + names.join(', '));
-      assert.ok(names.includes('create_chart') && names.includes('make_document') && names.includes('cde_files') && names.includes('cde_fetch_file'), 'the charts, documents and the CDE\'s files stay');
+      assert.ok(!names.includes('create_map') && !names.includes('add_map_layer') && !names.includes('cde_list_topics') && !names.includes('cde_create_topic'), 'the maps and the BCF topics go: ' + names.join(', '));
+      assert.ok(names.includes('create_chart') && names.includes('generate_document') && names.includes('cde_list_files') && names.includes('cde_fetch_file'), 'the charts, documents and the CDE\'s files stay');
       assert.ok(commands.list({ all: true }).some((c) => c.name === 'create_map'), 'every command on request');
       assert.ok(!commands.tools().some((x) => x.name === 'cde_create_topic'), 'and the assistant is not offered them');
       const map = await commands.run('create_map', { dataset: table.id, name: 'Karta', basemap: null }, { trusted: true });
@@ -450,7 +450,7 @@
       assert.deepEqual(runner.hiddenBy({ kind: 'api', family: 'opencde', connectorId: 'cde-x', opencde: { kind: 'topics', projectId: 'p' } }), { entry: 'cde.bcf', options: { server: 'cde-x' } });
       assert.equal(runner.hiddenBy({ kind: 'api', family: 'opencde', connectorId: 'cde-x', opencde: { kind: 'admin', admin: 'users' } }), null, 'the administration\'s lists stay in Dokument');
       await tier.set('bim-gis');
-      assert.ok(commands.list().some((c) => c.name === 'create_map') && commands.list().some((c) => c.name === 'cde_topics'), 'BIM och GIS lists them again');
+      assert.ok(commands.list().some((c) => c.name === 'create_map') && commands.list().some((c) => c.name === 'cde_list_topics'), 'BIM och GIS lists them again');
       assert.equal(runner.hiddenBy({ kind: 'api', connectorId: 'naturvardsregistret' }), null);
       assert.ok(runner.hiddenBy({ kind: 'api', family: 'opencde', connectorId: 'cde-x', opencde: { kind: 'admin', admin: 'graph' } }), 'the administration\'s graph query is Experimentell');
       return 'ok';
@@ -944,7 +944,7 @@
       const bcf = t('tier.hidden', { feature: t('tier.feature.cde.bcf'), tier: name(2), current: name(2) }) + ' ' + t('tier.capped.server', { tier: name(1) });
       assert.equal(tier.hiddenText('cde.bcf', { server: docs.id }), bcf);
       let refused = null;
-      try { tier.guard('cmd:cde_topics', { server: docs.id }); } catch (err) { refused = err; }
+      try { tier.guard('cmd:cde_list_topics', { server: docs.id }); } catch (err) { refused = err; }
       assert.ok(refused && refused.message === bcf, 'a command for the server says the same: ' + (refused && refused.message));
       const notice = tierUi.notice({}, 'cde.bcf', { server: docs.id });
       assert.ok(notice.textContent.includes(t('tier.hidden', { feature: t('tier.feature.cde.bcf'), tier: name(2), current: name(2) })), 'the notice names the app\'s tier');

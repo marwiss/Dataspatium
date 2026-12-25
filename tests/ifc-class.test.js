@@ -201,6 +201,8 @@
     try {
       const got = await tools.call(ds.id, 'search_bsdd', { text: 'wall', limit: null });
       assert.ok(!got.error && asked.length === 1, JSON.stringify(got));
+      const personal = await tools.call(ds.id, 'search_bsdd', { text: 'wall nagon@example.test', limit: null });
+      assert.ok(/personal data/.test(personal.error || '') && asked.length === 1, 'a text with personal data never reaches the service');
       const query = new URLSearchParams(asked[0].slice(asked[0].indexOf('?') + 1));
       assert.deepEqual(query.getAll('DictionaryUris'), OPEN, 'the service is asked for the open dictionaries only, each as a parameter of its own');
       assert.deepEqual(got.classes.map((c) => [c.code, c.dictionary, c.edition, c.source, c.dictionary_uri, c.license]),

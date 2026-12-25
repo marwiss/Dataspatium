@@ -15,7 +15,7 @@
   D.define('ui/help', ['ui/base', 'ui/basic', 'ui/overlays', 'docgen/markdown', 'ui/tree', 'ui/help/feedback'], (base, basic, overlays, markdown, tree, feedback) => {
     const { h, t, i18n, replace } = base;
     /** Documents in reading order (file names without .md; the name of a text is docs/<lang>/<name>.md wherever its file lies). */
-    const DOCS = ['kom-igang', 'testa', 'ifc-klasser', 'fraga-modellen', 'ofullstandigt-underlag', 'anvandarguide', 'lagen', 'soka', 'bearbeta', 'visualisera', 'anteckningsbok', 'regex', 'format', 'api-konfiguration', 'kallor', 'snabbstart', 'r-guide', 'python', 'dokument', 'kartor', 'raster', 'planer', 'grafer', 'cad-bim', 'modelloperationer', 'floden', 'statistik', 'insamling', 'dokumentmallar', 'dela', 'mobil', 'faq', 'licenser', 'sakerhet'];
+    const DOCS = ['kom-igang', 'testa', 'ifc-klasser', 'fraga-modellen', 'ofullstandigt-underlag', 'anvandarguide', 'lagen', 'soka', 'bearbeta', 'visualisera', 'anteckningsbok', 'regex', 'format', 'api-konfiguration', 'kallor', 'snabbstart', 'r-guide', 'python', 'dokument', 'kartor', 'raster', 'planer', 'grafer', 'cad-bim', 'modelloperationer', 'kommandon', 'floden', 'statistik', 'insamling', 'dokumentmallar', 'dela', 'mobil', 'faq', 'licenser', 'sakerhet'];
     /** Modes with a document of their own; the others open the chapter of docs/lagen.md that carries the mode's name. */
     const MODE_DOCS = { soka: 'soka', bearbeta: 'bearbeta', rita: 'bearbeta', visualisera: 'visualisera', dela: 'dela' };
     /** What is drawn and changed has a document by its kind, in the modes where that is done (G767). */

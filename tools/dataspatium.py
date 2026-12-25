@@ -6,11 +6,13 @@ The app runs in the browser and cannot listen, so a program on the computer reac
 (tools/db_bridge.py or tools/db-bridge.ps1, started with --allow-commands / -AllowCommands): the program queues a command,
 the app picks it up when Styrning utifrån is on (Hantera -> Internetåtkomst), runs it under its own rules (a command that
 changes something is approved by the person in the app) and answers back. The commands are the app's own (data/commands):
-`list` prints them with their JSON Schemas.
+`list` prints them with their JSON Schemas, and `run <command> --help` tells of one from the app's own register, without the app or
+the bridge. An operation is a command too, by its address: `table.rename_column`, `model.create_wall`.
 
 Usage:
     python tools/dataspatium.py list
     python tools/dataspatium.py run <command> [--args '{"dataset": "Befolkning"}'] [--timeout 300]
+    python tools/dataspatium.py run <command> --help
     python tools/dataspatium.py plan <flow.json> [--name "Månadsrapport"]
     python tools/dataspatium.py mcp
     python tools/dataspatium.py open [--profile DIR] [--browser edge|chrome]
@@ -139,7 +141,7 @@ class Mcp:
             desc = str(c.get("description") or "")
             if c.get("writes"):
                 desc += " Changes the app: the person approves it in the app before it runs."
-            out.append({"name": c["name"], "description": desc, "inputSchema": schema})
+            out.append({"name": c["name"], "description": desc, "inputSchema": schema, "annotations": {"readOnlyHint": not c.get("writes")}})
         if not cat.get("connected"):
             sys.stderr.write("dataspatium mcp: no app is connected to the bridge yet\n")
         return out
@@ -152,7 +154,7 @@ class Mcp:
             wanted = str(params.get("protocolVersion") or "")
             version = wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[-1]
             return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "dataspatium", "version": VERSION},
-                                                            "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app. For a building model (IFC), model_operations lists the modelling operations, query_model reads the model, check_model_changes tries steps without changing anything, and change_model applies them as one undoable change set."}}
+                                                            "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app. For a building model (IFC), list_operations with group model lists the modelling operations and describe_operation gives one's arguments, query_model reads the model, check_model_changes tries steps without changing anything, and change_model applies them as one undoable change set."}}
         if method == "notifications/initialized" or (method or "").startswith("notifications/"):
             return None
         if method == "ping":
@@ -302,6 +304,46 @@ def local(a):
     return 1 if counts.get("failed") or counts.get("errors") else 0
 
 
+# ---------------------------------------------------------------------------- help without the app
+def register():
+    """The app's register of commands (src/data/command-register.js): the JSON between its marker lines."""
+    text = (ROOT / "src" / "data" / "command-register.js").read_text(encoding="utf-8")
+    return json.loads(text.split("// register:begin\n", 1)[1].split("// register:end", 1)[0])
+
+
+def help_lines(schema):
+    out = []
+    for name, s in (schema.get("properties") or {}).items():
+        kinds = s.get("type") or []
+        kinds = [kinds] if isinstance(kinds, str) else kinds
+        may = " (may be left out)" if "null" in kinds or name not in (schema.get("required") or []) else ""
+        values = " One of: %s." % ", ".join(str(v) for v in s["enum"]) if s.get("enum") else ""
+        out.append("  %s  %s%s\n      %s%s" % (name, " or ".join(k for k in kinds if k != "null") or "any", may, s.get("description") or "", values))
+    return out
+
+
+def command_help(name):
+    """What a command or a modelling operation is, as text; None when there is no such one. `table.` operations are told of by the app."""
+    reg = register()
+    for c in reg["commands"]:
+        if name == c["name"] or name in c.get("replaces", []):
+            head = [c["name"] + (" (%s is its old name)" % name if name != c["name"] else ""), "", c["description"], ""]
+            head.append("Changes the app: the person approves it there first." if c["writes"] else "Only reads.")
+            args = help_lines(c["parameters"])
+            fields = ", ".join((c["returns"].get("properties") or {}).keys())
+            given = " --args '%s'" % json.dumps(c["example"], ensure_ascii=False) if c["example"] else ""
+            return "\n".join(head + ["", "Arguments:" if args else "No arguments."] + args + (["", "Answer: " + fields] if fields else []) + ["", "Example:", "  run %s%s" % (c["name"], given)])
+    if name.startswith("model."):
+        for op in json.loads((ROOT / "python" / "ifc-model-ops" / "model-ops.json").read_text(encoding="utf-8"))["operations"]:
+            if op["name"] == name[len("model."):]:
+                tool = op.get("tool") or {}
+                schema = tool.get("parameters") or tool
+                return "\n".join([name, "", op.get("description") or op.get("summary") or "", "", "Changes the model: the person approves it in the app first.", "", "Arguments:", "  dataset  string\n      dataset id or exact name, from list_datasets"] + help_lines(schema))
+    if name.startswith("table."):
+        return "%s\n\nAn operation of Bearbeta. With the app open: run describe_operation --args '{\"operation\": \"%s\"}'" % (name, name)
+    return None
+
+
 # ---------------------------------------------------------------------------- the command line
 def main(argv=None):
     # Pipes get UTF-8, which programs expect (the MCP client, a shell script); a console keeps its own code page.
@@ -311,6 +353,14 @@ def main(argv=None):
                 stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
+    given = list(sys.argv[1:] if argv is None else argv)
+    if "run" in given and given[-1] in ("--help", "-h") and not given[given.index("run") + 1].startswith("-"):
+        name = given[given.index("run") + 1]
+        text = command_help(name)
+        if text is None:
+            sys.exit("There is no command %s; `list` gives them all." % name)
+        print(text)
+        return 0
     p = argparse.ArgumentParser(description="Dataspatium through the database bridge: list, run, cancel, plan or serve MCP; or open the app, run it without a window and schedule that")
     p.add_argument("--bridge", default=os.environ.get("DATASPATIUM_BRIDGE", "http://127.0.0.1:8765"))
     p.add_argument("--token", default=os.environ.get("DATASPATIUM_TOKEN", ""))

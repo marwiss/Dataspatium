@@ -298,10 +298,9 @@
             if (!cmd) return [];
             if (cmd.attended) return [t('flows.block.attended', { name: cmd.name })];
             try {
-              const args = commands.present(conditions.fill(argsOf(p.args), {}));
+              const args = commands.present(commands.resolve(p.command, conditions.fill(argsOf(p.args), {})).args);
               if (cmd.step && STEPS[cmd.step.type].blockers) return await STEPS[cmd.step.type].blockers(await cmd.step.toParams(args));
               if (cmd.name === 'run_python' || cmd.name === 'run_r') return await codeBlockers(cmd.name === 'run_python' ? 'python' : 'r', args.code);
-              if (cmd.name === 'make_document') return await documentBlockers((await documents.list()).find((d) => d.id === args.document || d.name === args.document) || null);
               if (cmd.name === 'apply_operation') return await recipeBlockers([{ op: args.operation, params: JSON.parse(args.params || '{}') }]);
             } catch (_err) { /* an argument that names nothing yet: the run says so, and asks for nothing */ }
             return [];
@@ -361,6 +360,8 @@
       function cleanStep(s, depth = 0) {
         const type = STEP_TYPES.includes(s.type) ? s.type : 'export';
         const out = { type, params: Object.assign({}, s.params || {}), targetId: s.targetId || undefined };
+        // An old name of a command becomes the one of today; an address and model_operations, whose answer was another, stand.
+        if (type === 'command' && out.params.command && D.has('data/command-register')) { const now = D.require('data/command-register').resolve(out.params.command); if (now.old && !now.form) out.params.command = now.name; }
         if (s.id && NAME.test(String(s.id))) out.id = String(s.id);
         for (const b of STEPS[type].branches || []) out[b] = depth < MAX_DEPTH && Array.isArray(s[b]) ? s[b].map((x) => cleanStep(x || {}, depth + 1)) : [];
         return out;

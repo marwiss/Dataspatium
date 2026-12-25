@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+"""Write the handbook's page of the app's commands from the register (src/data/command-register.js, B-402 and B-404), so that no
+command is described by hand: presets/help/sv/kommandon.md and presets/help/en/kommandon.md. Each command with what it does, whether
+it changes something, may ask or sends words away, its tier, its arguments, its answer and an example from the command line. The
+register's descriptions are in English, for an AI; the Swedish text of each argument is kept here (SV), and an argument without one
+stops the tool. Run tools/wrap_local.py afterwards, as after any change to the help.
+
+Usage, from the repository's root:
+
+    python -I tools/commands.py            write the two pages
+    python -I tools/commands.py --check    exit 1 when one of them is not what the register gives
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTER = ROOT / "src" / "data" / "command-register.js"
+DOC = "kommandon.md"
+
+# What each argument is, in Swedish, by its English text in the register.
+SV = {
+    "Python code": "Pythonkod",
+    "R code": "R-kod",
+    "a read tool, such as get_model_overview or query_elements": "ett läsverktyg, som get_model_overview eller query_elements",
+    "also try the steps on a copy of the model (needs the app's Python running)": "pröva också stegen på en kopia av modellen (kräver att appens Python är igång)",
+    "an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first": "en adress ur list_operations, som table.rename_column eller model.create_wall; utan grupp söks table först",
+    "chart id or name": "diagrammets id eller namn",
+    "column name": "kolumnens namn",
+    "column names, or null for all": "kolumnernas namn, eller null för alla",
+    "column to make one chart per value of": "kolumn som ger ett diagram per värde",
+    "column to make one document per value of": "kolumn som ger ett dokument per värde",
+    "column to sort by": "kolumn att ordna efter",
+    "conditions that must all hold, or null": "villkor som alla ska gälla, eller null",
+    "dashboard id or name": "dashboardens id eller namn",
+    "dataset id or exact name, from list_datasets": "datamängdens id eller exakta namn, ur list_datasets",
+    "dataset id or name, or null for all": "datamängdens id eller namn, eller null för alla",
+    "dataset it is done on": "datamängden det görs på",
+    "dataset whose recipe is used": "datamängden vars recept används",
+    "file format": "filformat",
+    "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)": "filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument)",
+    "flow id or name": "flödets id eller namn",
+    "its arguments as a JSON object, or null": "dess argument som ett JSON-objekt, eller null",
+    "list id or name": "listans id eller namn",
+    "none (also null) or osm": "none (också null) eller osm",
+    "priority": "prioritet",
+    "rows to return, 1–200": "antal rader, 1–200",
+    "rows to skip": "rader att hoppa över",
+    "script id or name, from list_items scripts": "skriptets id eller namn, ur list_items scripts",
+    "sort from the largest": "ordna från det största",
+    "operation id from list_operations": "åtgärdens id ur list_operations",
+    "template id or name": "mallens id eller namn",
+    "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import": "OpenCDE-källans id eller namn (cde_list_sources); den ska vara inloggad under Inhämta",
+    "the aggregate for y, or null": "sammanräkningen för y, eller null",
+    "the chart type": "diagramtypen",
+    "the chart's name": "diagrammets namn",
+    "the column on the x axis": "kolumnen på x-axeln",
+    "the column on the y axis, or null to count rows": "kolumnen på y-axeln, eller null för att räkna rader",
+    "the column that colours the series, or null": "kolumnen som färgar serierna, eller null",
+    "the comment": "kommentaren",
+    "the description": "beskrivningen",
+    "the file's exact name or document id": "filens exakta namn eller dokument-id",
+    "the map chart's id or exact name": "kartans id eller exakta namn",
+    "the map's name": "kartans namn",
+    "the new dataset's name, or null for the list's": "den nya datamängdens namn, eller null för listans",
+    "the project's id or exact name (cde_list_projects)": "projektets id eller exakta namn (cde_list_projects)",
+    "the statement": "satsen",
+    "the steps as a JSON array": "stegen som en JSON-lista",
+    "the template's name": "mallens namn",
+    "the template: Markdown with tags": "mallen: Markdown med taggar",
+    "the title": "rubriken",
+    "the topic's guid or exact title": "ärendets guid eller exakta rubrik",
+    "topic_status": "status (topic_status)",
+    "topic_type": "typ (topic_type)",
+    "what the plan is called": "vad planen heter",
+    "what to list": "vad som ska listas",
+    "why, in a sentence, kept with the step": "varför, i en mening som sparas med steget",
+    "table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)": "table (också null): allt som apply_operation kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)",
+    "the parameters as a JSON object, e.g. {\"column\": \"a\", \"name\": \"b\"}": "parametrarna som ett JSON-objekt, till exempel {\"column\": \"a\", \"name\": \"b\"}",
+    "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made": "stegen som en JSON-lista av {\"tool\": operationens namn, argumenten bredvid}; new-1, new-2 … betecknar det som tidigare steg gjort",
+}
+WORDS = {
+    "sv": {
+        "title": "Kommandon", "groups": {"datasets": "Datamängder", "operations": "Åtgärder och operationer", "model": "Byggnadsmodeller", "charts": "Diagram, kartor och dashboards", "documents": "Dokument", "files": "Filer", "flows": "Flöden", "code": "Kod", "server": "OpenCDE-servern"},
+        "intro": "Kommandona är appens funktioner utan gränssnitt: i flöden, från kommandoraden och för en AI (genom MCP). Samma sak heter samma överallt. Sidan skrivs ur appens register. På kommandoraden ger `python tools/dataspatium.py run <kommando> --help` samma sak, också när appen är stängd.",
+        "rules": ["Ett kommando som ändrar något godkänns i appen innan det körs, utom i ett flöde som du själv startar.",
+                  "Text som skickas till en server går först genom granskningen före delning. Utan någon vid skärmen skickas inget.",
+                  "Argument som får vara null kan utelämnas. Argument som är JSON kan skrivas som text eller som objekt och listor.",
+                  "En åtgärd eller operation är också ett kommando med sin adress: `table.rename_column` eller `model.create_wall`, med `dataset` och operationens argument. Modellens operationer står i [Modelloperationer](modelloperationer.md).",
+                  "Ett gammalt namn fungerar, men visas inte i listorna. Svaret säger det nya i `renamed_to`."],
+        "writes": "Ändrar", "reads": "Läser", "attended": "kan behöva fråga dig, och körs därför inte i ett flöde vid start", "sends": "skickar text från appen",
+        "tier": {"documents": "Dokument", "bim-gis": "BIM och GIS", "experimental": "Experimentell"}, "from": "från nivån", "old": "hette", "args": "Argument", "none": "Inga argument.", "answer": "Svar", "example": "Exempel", "may": "får utelämnas", "or": "eller",
+        "types": {"string": "text", "integer": "heltal", "number": "tal", "boolean": "ja eller nej", "array": "lista", "object": "objekt"}},
+    "en": {
+        "title": "Commands", "groups": {"datasets": "Datasets", "operations": "Operations", "model": "Building models", "charts": "Charts, maps and dashboards", "documents": "Documents", "files": "Files", "flows": "Flows", "code": "Code", "server": "The OpenCDE server"},
+        "intro": "The commands are the app's functions without its interface: in flows, from the command line and for an AI (through MCP). The same thing has the same name everywhere. This page is written from the app's register. On the command line `python tools/dataspatium.py run <command> --help` gives the same, also when the app is closed.",
+        "rules": ["A command that changes something is approved in the app before it runs, except in a flow you start yourself.",
+                  "Text sent to a server goes through the review before sharing first. With nobody at the screen nothing is sent.",
+                  "Arguments that may be null can be left out. Arguments that are JSON can be written as text or as objects and lists.",
+                  "An operation is also a command by its address: `table.rename_column` or `model.create_wall`, with `dataset` and the operation's arguments. The model's operations are in [Model operations](modelloperationer.md).",
+                  "An old name works but is not listed. The answer gives the new one in `renamed_to`."],
+        "writes": "Changes", "reads": "Reads", "attended": "may have to ask you, so it does not run in a flow at start", "sends": "sends text from the app",
+        "tier": {"documents": "Documents", "bim-gis": "BIM and GIS", "experimental": "Experimental"}, "from": "from the tier", "old": "was", "args": "Arguments", "none": "No arguments.", "answer": "Answer", "example": "Example", "may": "may be left out", "or": "or",
+        "types": {"string": "text", "integer": "whole number", "number": "number", "boolean": "yes or no", "array": "list", "object": "object"}},
+}
+
+
+def read_register(path=REGISTER):
+    """The register: strict JSON between the two marker lines of the script."""
+    text = path.read_text(encoding="utf-8")
+    return json.loads(text.split("// register:begin\n", 1)[1].split("// register:end", 1)[0])
+
+
+def types_of(schema):
+    kinds = schema.get("type") or []
+    return [kinds] if isinstance(kinds, str) else kinds
+
+
+def argument(name, schema, w, lang):
+    kinds = [w["types"][k] for k in types_of(schema) if k != "null"]
+    text = schema.get("description") or ""
+    if lang == "sv" and text:
+        if text not in SV:
+            raise SystemExit(f"tools/commands.py: no Swedish text (SV) for the argument {name}: {text}")
+        text = SV[text]
+    facts = [", ".join(kinds)] + ([w["may"]] if "null" in types_of(schema) else [])
+    values = ": " + ", ".join(f"`{v}`" for v in schema["enum"]) if schema.get("enum") else ""
+    return f"- `{name}` ({', '.join(facts)}): {text}{values}."
+
+
+def page(register, lang):
+    w = WORDS[lang]
+    out = [f"# {w['title']}", "", w["intro"], ""] + [f"- {r}" for r in w["rules"]] + [""]
+    for group, heading in w["groups"].items():
+        mine = [c for c in register["commands"] if c["group"] == group]
+        if not mine:
+            continue
+        out += [f"## {heading}", ""]
+        for c in mine:
+            facts = [w["writes"] if c["writes"] else w["reads"]] + [w[k] for k in ("attended", "sends") if c.get(k)]
+            if c["tier"] != "documents":
+                facts.append(f"{w['from']} {w['tier'][c['tier']]}")
+            if c.get("replaces"):
+                facts.append(f"{w['old']} " + f" {w['or']} ".join(f"`{o}`" for o in c["replaces"]))
+            out += [f"### {c['name']}", "", c["summary"][lang], "", "; ".join(facts) + ".", ""]
+            args = c["parameters"]["properties"]
+            out += [f"{w['args']}:", ""] + [argument(n, s, w, lang) for n, s in args.items()] + [""] if args else [w["none"], ""]
+            fields = (c["returns"].get("properties") or {}).keys()
+            if fields:
+                out += [f"{w['answer']}: " + ", ".join(f"`{f}`" for f in fields) + ".", ""]
+            given = f" --args '{json.dumps(c['example'], ensure_ascii=False)}'" if c["example"] else ""
+            out += [f"{w['example']}:", "", "```sh", f"python tools/dataspatium.py run {c['name']}{given}", "```", ""]
+    left = {c["group"] for c in register["commands"]} - set(w["groups"])
+    if left:
+        raise SystemExit("tools/commands.py: a group without a heading: " + ", ".join(sorted(left)))
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    register = read_register()
+    wrong = 0
+    for lang in WORDS:
+        path = ROOT / "presets" / "help" / lang / DOC
+        text = page(register, lang)
+        if "--check" in sys.argv[1:]:
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                print(f"commands: {path.relative_to(ROOT).as_posix()} is not what the register gives; run python -I tools/commands.py")
+                wrong = 1
+        else:
+            path.write_text(text, encoding="utf-8", newline="\n")
+    if not wrong:
+        print(f"commands: {len(register['commands'])} commands, the pages are current")
+    return wrong
+
+
+if __name__ == "__main__":
+    sys.exit(main())

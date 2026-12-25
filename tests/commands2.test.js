@@ -10,6 +10,7 @@
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const commands = D.require('data/commands');
+  commands.setStrict(true); // every answer is compared with the register
   const datasets = D.require('data/datasets');
   const charts = D.require('viz/charts');
   const documents = D.require('docgen/documents');
@@ -52,7 +53,7 @@
     assert.ok(doc.ok, doc.error);
     docIds.push(doc.result.id);
     assert.ok((await documents.list()).some((d) => d.id === doc.result.id && d.name === 'Kommandoprov mall'));
-    const made = await commands.run('make_document', { document: 'Kommandoprov mall', dataset: meta.id, format: 'html' }, trusted);
+    const made = await commands.run('generate_document', { document: 'Kommandoprov mall', dataset: meta.id, format: 'html' }, trusted);
     assert.ok(made.ok, made.error);
     const name = made.result.files[0];
     assert.ok(/\.html$/.test(name), name);
@@ -63,7 +64,7 @@
   });
 
   test('commands: the CDE calls list the sources, refuse one that is not signed in, and go to the server through the family when it is', async (assert) => {
-    const before = (await commands.run('list_cde_sources', {})).result.sources.length;
+    const before = (await commands.run('cde_list_sources', {})).result.sources.length;
     // A source as the registry would list it, beside the real ones; the family's calls are replaced on the module.
     const connector = { id: 'cde-cmd-test', name: 'Kommandoserver', baseUrl: 'https://cde.example.test/', family: { type: 'opencde' }, endpoints: [], auth: { type: 'none' } };
     const realList = connectors.list;
@@ -71,9 +72,9 @@
     const stubbed = {};
     const stub = (name, fn) => { stubbed[name] = opencde[name]; opencde[name] = fn; };
     try {
-      const listed = await commands.run('list_cde_sources', {});
+      const listed = await commands.run('cde_list_sources', {});
       assert.ok(listed.ok && listed.result.sources.length === before + 1 && listed.result.sources.some((s) => s.id === 'cde-cmd-test' && s.host === 'cde.example.test' && s.signed_in === false), JSON.stringify(listed.result));
-      const out = await commands.run('cde_projects', { source: 'Kommandoserver' });
+      const out = await commands.run('cde_list_projects', { source: 'Kommandoserver' });
       assert.ok(!out.ok && out.error === t('commands.err.cde.signin', { name: 'Kommandoserver' }), 'not signed in: ' + out.error);
       stub('signedIn', (c) => c.id === 'cde-cmd-test');
       stub('projects', async () => [{ project_id: 'p1', name: 'Bygglov' }, { project_id: 'p2', name: 'Rivning' }]);
@@ -86,24 +87,24 @@
       stub('createComment', async (_c, projectId, guid, body) => { calls.push(['comment', projectId, guid, body]); return { guid: 'c1' }; });
       stub('filesList', async () => [{ filename: 'hus.ifc', documentId: 'd1', versionIndex: 2, date: '2026-11-11', model: true, reference: 'r1' }]);
       stub('importFile', async (_c, project, entry) => { calls.push(['import', project.project_id, entry.filename]); return { id: 'ds-x', name: 'hus', kind: 'model' }; });
-      const projects = await commands.run('cde_projects', { source: 'cde-cmd-test' });
+      const projects = await commands.run('cde_list_projects', { source: 'cde-cmd-test' });
       assert.deepEqual(projects.result.projects, [{ id: 'p1', name: 'Bygglov' }, { id: 'p2', name: 'Rivning' }]);
-      const table = await commands.run('cde_topics', { source: 'Kommandoserver', project: 'Bygglov' });
+      const table = await commands.run('cde_list_topics', { source: 'Kommandoserver', project: 'Bygglov' });
       assert.ok(table.ok && table.result.columns.includes('title') && table.result.rows.length === 1 && table.result.rows[0][table.result.columns.indexOf('labels')] === 'a, b', JSON.stringify(table.result));
       const made = await commands.run('cde_create_topic', { source: 'Kommandoserver', project: 'p1', title: 'Fukt i källaren', description: 'Mätt 80 %', status: 'Open', priority: null, type: null }, trusted);
       assert.ok(made.ok && made.result.guid === 'g2' && made.result.number === 'ISSUE-0002', JSON.stringify(made));
       assert.deepEqual(calls[0], ['topic', 'p1', { title: 'Fukt i källaren', description: 'Mätt 80 %', topic_status: 'Open' }]);
-      const comment = await commands.run('cde_comment', { source: 'Kommandoserver', project: 'Bygglov', topic: 'Spricka i vägg', comment: 'Åtgärdat' }, trusted);
+      const comment = await commands.run('cde_add_comment', { source: 'Kommandoserver', project: 'Bygglov', topic: 'Spricka i vägg', comment: 'Åtgärdat' }, trusted);
       assert.ok(comment.ok && comment.result.guid === 'c1' && calls[1][2] === 'g1' && calls[1][3].comment === 'Åtgärdat', JSON.stringify(comment));
       const needs = await commands.run('cde_create_topic', { source: 'Kommandoserver', project: 'p1', title: 'x', description: null, status: null, priority: null, type: null });
       assert.ok(!needs.ok && needs.refused, 'a writing command needs approval');
-      const files = await commands.run('cde_files', { source: 'Kommandoserver', project: 'Rivning' });
+      const files = await commands.run('cde_list_files', { source: 'Kommandoserver', project: 'Rivning' });
       assert.ok(files.ok && files.result.files[0].name === 'hus.ifc' && files.result.files[0].model === true && files.result.files[0].version === 2);
       const fetched = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'hus.ifc' }, trusted);
       assert.ok(fetched.ok && fetched.result.id === 'ds-x' && calls[2][0] === 'import' && calls[2][1] === 'p1', JSON.stringify(fetched));
       const missing = await commands.run('cde_fetch_file', { source: 'Kommandoserver', project: 'Bygglov', file: 'finns-inte.ifc' }, trusted);
       assert.ok(!missing.ok && missing.error === t('commands.err.missing', { what: t('commands.what.file'), ref: 'finns-inte.ifc' }));
-      const noProject = await commands.run('cde_topics', { source: 'Kommandoserver', project: 'Okänt' });
+      const noProject = await commands.run('cde_list_topics', { source: 'Kommandoserver', project: 'Okänt' });
       assert.ok(!noProject.ok && /Okänt/.test(noProject.error));
     } finally {
       for (const [name, fn] of Object.entries(stubbed)) opencde[name] = fn;
@@ -112,14 +113,72 @@
     return 'ok';
   });
 
+  test('commands: what a command writes to a CDE goes through the review of personal data, whoever asks for it', async (assert) => {
+    const overlays = D.require('ui/overlays'); const flows = D.require('data/flows');
+    const connector = { id: 'cde-review-test', name: 'Granskningsserver', baseUrl: 'https://cde.example.test/', family: { type: 'opencde' }, endpoints: [], auth: { type: 'none' } };
+    const kept = { list: connectors.list, open: overlays.dialog.open }; const stubbed = {}; const calls = [];
+    const stub = (name, fn) => { stubbed[name] = opencde[name]; opencde[name] = fn; };
+    connectors.list = async (...args) => (await kept.list.apply(connectors, args)).concat([connector]);
+    let shown = 0; let answer = async (/** @type {any} */ _body) => true;
+    overlays.dialog.open = async (o) => { if (!o.body.matches('[data-review-issue]')) throw new Error('another dialog'); shown++; return answer(o.body); };
+    try {
+      stub('signedIn', (c) => c.id === connector.id);
+      stub('projects', async () => { calls.push('projects'); return [{ project_id: 'p1', name: 'Bygglov' }]; });
+      stub('allTopics', async () => [{ guid: 'g1', title: 'Spricka' }]);
+      stub('createTopic', async (_c, _p, body) => { calls.push(body); return Object.assign({ guid: 'g2' }, body); });
+      stub('createComment', async (_c, _p, _g, body) => { calls.push(body); return { guid: 'c1' }; });
+      const sent = () => calls.filter((x) => x !== 'projects');
+      const at = { source: connector.name, project: 'p1' };
+      const topic = Object.assign({ title: 'Fukt', description: 'Ring 070-123 45 67', status: 'Open', priority: null, type: null }, at);
+      const comment = Object.assign({ topic: 'g1', comment: 'Skriv till nagon@example.test' }, at);
+      // The bridge, MCP and the assistant: approved, then reviewed; masked unless the person keeps it, and the answer says so.
+      let out = await commands.run('cde_create_topic', topic, { approve: yes });
+      assert.ok(out.ok && shown === 1, JSON.stringify(out));
+      assert.ok(sent()[0].title === 'Fukt' && sent()[0].topic_status === 'Open' && sent()[0].description.includes('[***]') && !sent()[0].description.includes('070'), JSON.stringify(sent()[0]));
+      assert.deepEqual(out.result.changed_in_review, ['description']);
+      answer = async (body) => { const sel = body.querySelector('[data-review-issue-texts]'); sel.value = 'keep'; sel.dispatchEvent(new Event('change')); return true; };
+      out = await commands.run('cde_add_comment', comment, { approve: yes });
+      assert.ok(out.ok && sent()[1].comment === comment.comment && !out.result.changed_in_review, JSON.stringify(out));
+      // Cancelled in the review, or stopped by the program while it is open: nothing is sent.
+      answer = async () => false;
+      out = await commands.run('cde_add_comment', comment, { approve: yes });
+      assert.ok(!out.ok && out.refused && out.error === t('commands.err.review'), JSON.stringify(out));
+      const stop = new AbortController(); answer = async () => { stop.abort(); return true; };
+      out = await commands.run('cde_add_comment', comment, { approve: yes, signal: stop.signal });
+      assert.ok(!out.ok && out.error === t('commands.err.cancelled'), JSON.stringify(out));
+      assert.equal(sent().length, 2);
+      // A flow run by hand, whose steps are not approved one by one, is reviewed too; one that nobody watches is refused before the net.
+      answer = async () => true; shown = 0;
+      const flow = Object.assign(flows.blank('Granskas'), { id: 'flow_review_test', steps: [{ type: 'command', params: { command: 'cde_add_comment', args: comment } }] });
+      const ran = await flows.run(flow, {});
+      assert.ok(ran.ok && shown === 1 && sent()[2].comment.includes('[***]'), JSON.stringify(ran));
+      const before = calls.length; shown = 0;
+      for (const [name, args] of [['cde_create_topic', topic], ['cde_add_comment', comment]]) {
+        out = await commands.run(name, args, { trusted: true, unattended: true });
+        assert.ok(!out.ok && out.error === t('commands.err.attended', { name }), JSON.stringify(out));
+      }
+      assert.deepEqual([calls.length, shown], [before, 0]);
+      // Nothing personal: no question.
+      out = await commands.run('cde_add_comment', Object.assign({}, comment, { comment: 'Åtgärdat' }), { approve: yes });
+      assert.ok(out.ok && shown === 0);
+      // Every command that sends is marked, and one that is not attended cannot be defined.
+      assert.deepEqual(commands.list({ all: true }).map((c) => c.name).filter((n) => commands.get(n).sends), ['cde_create_topic', 'cde_add_comment']);
+      let refused = ''; try { commands.define({ name: 'send_test', writes: true, sends: true, description: '', parameters: {}, run: async () => null }); } catch (err) { refused = err.message; }
+      assert.ok(/attended/.test(refused) && !commands.get('send_test'), 'a command that sends must be attended');
+    } finally {
+      for (const [name, fn] of Object.entries(stubbed)) opencde[name] = fn;
+      connectors.list = kept.list; overlays.dialog.open = kept.open;
+    }
+  });
+
   test('commands: the modelling operations for programs on the computer: the catalogue, local reads, steps checked without change, and a change applied as an undoable change set after approval and a clean preview (PLAN AE)', async (assert) => {
     const recipes = D.require('data/recipes');
     const ifcOps = D.require('data/ifc-ops');
     const modelTools = D.require('ai/model-tools');
     const reads = commands.list({ writes: false }).map((c) => c.name);
-    for (const n of ['model_operations', 'query_model', 'check_model_changes']) assert.ok(reads.includes(n), n + ' reads');
+    for (const n of ['list_operations', 'describe_operation', 'query_model', 'check_model_changes']) assert.ok(reads.includes(n), n + ' reads');
     assert.ok(commands.list({ writes: true }).some((c) => c.name === 'change_model'), 'change_model writes');
-    // The catalogue: the operations without the panel's manage_changeset, and only the read tools that stay in the app.
+    // The catalogue under its old name, which keeps its answer: the operations without the panel's manage_changeset, and only the read tools that stay in the app.
     const cat = await commands.run('model_operations', { name: null });
     assert.ok(cat.ok, cat.error);
     const opNames = cat.result.operations.map((x) => x.name);

@@ -1,0 +1,542 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The register of commands (B-402, B-404): what every way into the app is written from. One post per command: its name (English
+ * snake_case, verb first; `cde_` before the verb for the server), group, tier, whether it writes, may have to ask (`attended`) or
+ * lets words leave the app (`sends`), its old names (`replaces`: understood, never listed), the arguments that are JSON as text and
+ * also take the object or list itself (`json`), a summary in Swedish and English, the description for an AI, its arguments and its
+ * answer as JSON Schema, an example, and the app's own functions it stands for (`covers`, "list:id", see tools/check_ways.py).
+ * data/commands adds what each one does. tools/commands.py, tools/check_ways.py and tools/dataspatium.py read the JSON between the
+ * two marker lines, so it stays strict JSON. After a change: `python -I tools/commands.py` and `python -I tools/wrap_local.py`.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/command-register', [], () => {
+    /** @type {any} */
+    const REGISTER =
+// register:begin
+{
+  "form": "dataspatium-commands/1",
+  "version": "1.0.0",
+  "model_reads": ["get_model_overview", "list_storeys", "query_elements", "get_element", "get_view_context", "get_site_rules", "check_plan", "check_rules", "get_topology", "get_parameters", "search_ifc_class", "get_class_report", "get_class_suspects"],
+  "commands": [
+    {
+      "name": "list_datasets",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Listar arbetsytans datamängder.", "en": "Lists the datasets of the workspace."},
+      "description": "The datasets in the workspace: id, name, kind (table, graph, document, images, model, plan …), rows and columns.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "integer"}}, "required": ["id", "name", "kind", "rows", "columns"], "additionalProperties": false}}}, "required": ["datasets"], "additionalProperties": false},
+      "example": {}
+    },
+    {
+      "name": "describe_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Beskriver en datamängd: slag, kolumner med typer, antal rader och receptets steg.", "en": "Describes a dataset: kind, columns with types, rows and the recipe so far."},
+      "description": "One dataset: its kind and facts, the columns with their types and labels, the number of rows, and the recipe steps done so far.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}, "columns": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "label": {"type": ["string", "null"]}}, "required": ["name", "type", "label"], "additionalProperties": false}}, "facts": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}, "required": ["label", "value"], "additionalProperties": false}}, "recipe": {"type": "array", "items": {"type": "object", "properties": {"operation": {"type": "string"}, "description": {"type": "string"}}, "required": ["operation", "description"], "additionalProperties": false}}}, "required": ["id", "name", "kind", "rows", "columns", "facts", "recipe"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning"}
+    },
+    {
+      "name": "read_rows",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Läser rader, med filter och ordning.", "en": "Reads rows, filtered and in order."},
+      "description": "Rows of a dataset that match every filter, in the order asked for. columns null gives all columns; limit at most 200 (default 50). Answers columns, rows (each a list in the order of the columns), total (rows that match) and truncated.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "columns": {"type": ["array", "null"], "items": {"type": "string"}, "description": "column names, or null for all"}, "filters": {"type": ["array", "null"], "items": {"type": "object", "properties": {"column": {"type": "string", "description": "column name"}, "op": {"type": "string", "enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "starts_with", "is_null", "not_null"], "description": "comparison"}, "value": {"type": ["string", "number", "boolean", "null"], "description": "value to compare with; null for is_null and not_null"}}, "required": ["column", "op", "value"], "additionalProperties": false}, "description": "conditions that must all hold, or null"}, "order_by": {"type": ["string", "null"], "description": "column to sort by"}, "descending": {"type": ["boolean", "null"], "description": "sort from the largest"}, "limit": {"type": ["integer", "null"], "description": "rows to return, 1–200"}, "offset": {"type": ["integer", "null"], "description": "rows to skip"}}, "required": ["dataset", "columns", "filters", "order_by", "descending", "limit", "offset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "truncated": {"type": "boolean"}, "total": {"type": "integer"}}, "required": ["columns", "rows", "truncated", "total"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "columns": ["kommun", "antal"], "filters": [{"column": "antal", "op": ">", "value": 1000}], "limit": 10},
+      "covers": ["search:sok"]
+    },
+    {
+      "name": "summarize_column",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "replaces": ["column_stats"],
+      "summary": {"sv": "Sammanfattar en kolumn: saknade värden, minsta, största, medel, summa och de vanligaste värdena.", "en": "Summarises a column: missing values, min, max, mean, sum and the most common values."},
+      "description": "Summary of one column: rows, values, missing, distinct values, min, max, mean, sum and the most common values.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "column": {"type": "string", "description": "column name"}}, "required": ["dataset", "column"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"column": {"type": "string"}, "type": {"type": "string"}, "rows": {"type": "integer"}, "values": {"type": "integer"}, "missing": {"type": "integer"}, "distinct": {"type": "integer"}, "min": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "max": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "mean": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "sum": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "top": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the most common values with their counts"}}, "required": ["column", "type", "rows", "values", "missing", "distinct", "min", "max", "mean", "sum", "top"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "column": "antal"},
+      "covers": ["analysis-stats:describe"]
+    },
+    {
+      "name": "run_sql",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Kör en SQL-fråga som bara läser.", "en": "Runs an SQL statement that only reads."},
+      "description": "One SQLite statement that only reads (SELECT, WITH … SELECT or VALUES) on a dataset's table \"data\"; other datasets can be named by their short names. Anything that would change data is refused. At most 200 rows come back.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "sql": {"type": "string", "description": "the statement"}}, "required": ["dataset", "sql"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "truncated": {"type": "boolean"}}, "required": ["columns", "rows", "truncated"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "sql": "select kommun, sum(antal) as summa from data group by kommun"},
+      "covers": ["search:fraga"]
+    },
+    {
+      "name": "list_items",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Listar det sparade: flöden, diagram, dashboards, mallar, skript eller listor.", "en": "Lists saved things: flows, charts, dashboards, templates, scripts or lists."},
+      "description": "Saved things by type: flows, charts, dashboards, documents (templates), scripts (R and Python) or lists (from Söka), with id and name.",
+      "parameters": {"type": "object", "properties": {"type": {"type": "string", "enum": ["flows", "charts", "dashboards", "documents", "scripts", "lists"], "description": "what to list"}}, "required": ["type"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "language": {"type": "string"}, "dataset": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}}}, "required": ["items"], "additionalProperties": false},
+      "example": {"type": "flows"}
+    },
+    {
+      "name": "run_list",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "replaces": ["list_to_dataset"],
+      "summary": {"sv": "Kör en sparad lista eller fråga och sparar träffarna som en datamängd.", "en": "Runs a saved list or question and keeps its hits as a dataset."},
+      "description": "Runs a saved list or question from Söka and keeps its hits as a dataset.",
+      "parameters": {"type": "object", "properties": {"list": {"type": "string", "description": "list id or name"}, "name": {"type": ["string", "null"], "description": "the new dataset's name, or null for the list's"}}, "required": ["list", "name"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"list": "Stora kommuner", "name": null},
+      "covers": ["flow:list", "search:listor"]
+    },
+    {
+      "name": "refresh_dataset",
+      "group": "datasets",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Hämtar en datamängd på nytt från sin källa och gör om receptet.", "en": "Fetches a dataset again from its source and replays its recipe."},
+      "description": "Fetches a dataset again from its source and replays its recipe, as the button Uppdatera; dataset null fetches every dataset from an API. Asks for consent to the network.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": ["string", "null"], "description": "dataset id or name, or null for all"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning"},
+      "covers": ["flow:refresh"]
+    },
+    {
+      "name": "list_operations",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Listar åtgärderna på tabeller, geometri och grafer, eller modelleringens operationer.", "en": "Lists the operations on tables, geometry and graphs, or the modelling operations."},
+      "description": "The operations by address: of Bearbeta on tables, geometry, graphs and plans (group table), or the modelling operations and read tools of a building model (group model). An address such as model.create_wall is also a command of its own on the command line and in flows: its arguments are dataset and the operation's.",
+      "parameters": {"type": "object", "properties": {"group": {"type": ["string", "null"], "description": "table (also null): everything apply_operation runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)"}}, "required": ["group"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"operations": {"type": "array", "items": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "writes"], "additionalProperties": false}}, "groups": {"type": "array", "items": {"type": "string"}, "description": "the groups to ask for"}, "form": {"type": "string"}, "version": {"type": "string"}}, "required": ["operations", "groups"], "additionalProperties": false},
+      "example": {"group": "model"},
+      "replaces": ["model_operations"]
+    },
+    {
+      "name": "describe_operation",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Beskriver en åtgärd eller operation med dess argument.", "en": "Describes an operation with its arguments."},
+      "description": "One operation, by its address: what it does and its arguments as JSON Schema. For a modelling operation lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.",
+      "parameters": {"type": "object", "properties": {"operation": {"type": "string", "description": "an address from list_operations, such as table.rename_column or model.create_wall; without a group, table's comes first"}}, "required": ["operation"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"address": {"type": "string"}, "id": {"type": "string"}, "group": {"type": ["string", "null"]}, "for": {"type": "string"}, "title": {"type": "string"}, "help": {"type": ["string", "null"]}, "parameters": {"type": "object"}, "writes": {"type": "boolean"}}, "required": ["address", "id", "group", "for", "title", "help", "parameters", "writes"], "additionalProperties": false},
+      "example": {"operation": "model.create_wall"}
+    },
+    {
+      "name": "apply_operation",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "json": ["params"],
+      "summary": {"sv": "Gör en åtgärd på en datamängd, som ett steg i receptet som går att ångra.", "en": "Runs an operation on a dataset, as a recipe step that can be undone."},
+      "description": "Runs one operation of Bearbeta on a dataset, as a recipe step that can be undone. params is a JSON object as text, with the parameters describe_operation gives; what is left out gets its default. remove_duplicates with columns leaves rows where a chosen column is empty (leaveBlank true), since two empty cells are not the same value: give leaveBlank false only when the person wants them removed too.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "operation": {"type": "string", "description": "operation id from list_operations"}, "params": {"type": "string", "description": "the parameters as a JSON object, e.g. {\"column\": \"a\", \"name\": \"b\"}"}}, "required": ["dataset", "operation", "params"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "rows": {"type": ["integer", "null"]}, "columns": {"type": ["integer", "null"]}, "changed": {"type": ["number", "null"]}}, "required": ["done", "rows", "columns", "changed"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}
+    },
+    {
+      "name": "undo",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Ångrar det senaste steget i en datamängds recept.", "en": "Undoes the last step of a dataset's recipe."},
+      "description": "Undoes the last recipe step on a dataset in this session.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"undone": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}, "required": ["undone"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning"}
+    },
+    {
+      "name": "replay_recipe",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Gör om en datamängds recept på en annan.", "en": "Does the recipe of one dataset again on another."},
+      "description": "Does the recipe of one dataset again on another.",
+      "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "dataset whose recipe is used"}, "to": {"type": "string", "description": "dataset it is done on"}}, "required": ["from", "to"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"from": "Befolkning 2024", "to": "Befolkning 2025"},
+      "covers": ["flow:recipe"]
+    },
+    {
+      "name": "query_model",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["arguments"],
+      "summary": {"sv": "Läser en byggnadsmodell med ett av läsverktygen.", "en": "Reads a building model with one of the read tools."},
+      "description": "Runs one of the model's read tools (list_operations with group model lists them with writes false) on an IFC model dataset and answers its data. arguments is a JSON object as text. Tools that need the app's Python say so when it is not running.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "tool": {"type": "string", "description": "a read tool, such as get_model_overview or query_elements"}, "arguments": {"type": ["string", "null"], "description": "its arguments as a JSON object, or null"}}, "required": ["dataset", "tool", "arguments"], "additionalProperties": false},
+      "returns": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"], "description": "the read tool's own answer"},
+      "example": {"dataset": "Huset", "tool": "list_storeys", "arguments": {}},
+      "covers": ["analysis-model:summary"]
+    },
+    {
+      "name": "check_model_changes",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "json": ["steps"],
+      "summary": {"sv": "Prövar steg i en modell utan att ändra den.", "en": "Tries modelling steps without changing the model."},
+      "description": "Checks modelling steps as change_model would take them, without changing anything: per step its description in words and the ref it gets, or what is wrong with it. With preview true, and the app's Python already running, the steps are also applied to a copy of the model and the schema's findings and what they create, change and delete are answered.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}, "preview": {"type": ["boolean", "null"], "description": "also try the steps on a copy of the model (needs the app's Python running)"}}, "required": ["dataset", "steps", "preview"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["steps", "wrong"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "steps": [{"tool": "delete_elements", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "contents": null}], "preview": false}
+    },
+    {
+      "name": "change_model",
+      "group": "model",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "attended": true,
+      "json": ["steps"],
+      "summary": {"sv": "Ändrar en byggnadsmodell med ett eller flera steg som ett ändringsset.", "en": "Changes a building model with one or more steps as one change set."},
+      "description": "Changes an IFC model dataset with modelling steps, as the AI panel's approved change set does: the steps are checked, tried on a copy, and applied only when nothing is wrong and the schema check finds no errors; the result is a recipe step that can be undone (undo) and a new version of the model. Answers what was created, changed and deleted with their GlobalIds, and the findings. Check the steps with check_model_changes first.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "steps": {"type": "string", "description": "the steps as a JSON array of {\"tool\": operation name, its arguments beside it}; refs new-1, new-2 … name what earlier steps made"}, "note": {"type": ["string", "null"], "description": "why, in a sentence, kept with the step"}}, "required": ["dataset", "steps", "note"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "errors": {"type": "integer"}, "findings": {"type": "array", "items": {"type": "object"}}, "created": {"type": "array", "items": {"type": "object"}}, "changed": {"type": "array", "items": {"type": "object"}}, "deleted": {"type": "array", "items": {"type": "object"}}, "notes": {"type": "array", "items": {"type": "string"}}, "losses": {"type": ["object", "null"]}, "changeset_id": {"type": "string"}, "wrong": {"type": "integer"}, "preview": {"type": "object"}}, "required": ["done", "steps"], "additionalProperties": false},
+      "example": {"dataset": "Huset", "steps": [{"tool": "set_status", "ids": ["2O2Fr$t4X7Zf8NOew3FLOH"], "status": "EXISTING"}], "note": "Befintlig vägg"}
+    },
+    {
+      "name": "create_chart",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar ett diagram.", "en": "Makes and saves a chart."},
+      "description": "Makes and saves a chart of a dataset in the chart builder (Vega-Lite): type one of bar, barh, line, timeseries, area, point, histogram, heatmap, boxplot, pie; x and y are column names (y null counts the rows for bar, barh, histogram and pie), color a column that gives one series per value or null, aggregate sum, mean, median, min, max, count, distinct or none for y (null: the type's own). Answers the chart's id; the person finds it under Visualisera.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "name": {"type": "string", "description": "the chart's name"}, "type": {"type": "string", "enum": ["bar", "barh", "line", "timeseries", "area", "point", "histogram", "heatmap", "boxplot", "pie"], "description": "the chart type"}, "x": {"type": "string", "description": "the column on the x axis"}, "y": {"type": ["string", "null"], "description": "the column on the y axis, or null to count rows"}, "color": {"type": ["string", "null"], "description": "the column that colours the series, or null"}, "aggregate": {"type": ["string", "null"], "description": "the aggregate for y, or null"}}, "required": ["dataset", "name", "type", "x", "y", "color", "aggregate"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string"}}, "required": ["id", "name", "type"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "name": "Per kommun", "type": "bar", "x": "kommun", "y": "antal"}
+    },
+    {
+      "name": "create_map",
+      "group": "charts",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Skapar och sparar en karta.", "en": "Makes and saves a map."},
+      "description": "Makes and saves a map chart with one layer from a dataset that has geometry or coordinates; basemap none or osm (OpenStreetMap, drawn after the person's consent). Answers the chart's id.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "name": {"type": "string", "description": "the map's name"}, "basemap": {"type": ["string", "null"], "description": "none (also null) or osm"}}, "required": ["dataset", "name", "basemap"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "layers": {"type": "integer"}}, "required": ["id", "name", "layers"], "additionalProperties": false},
+      "example": {"dataset": "Skolor", "name": "Skolorna", "basemap": "none"}
+    },
+    {
+      "name": "add_map_layer",
+      "group": "charts",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Lägger ett lager i en sparad karta.", "en": "Adds a layer to a saved map."},
+      "description": "Adds a layer from a dataset with geometry or coordinates to a saved map chart (by id or exact name). Answers the number of layers.",
+      "parameters": {"type": "object", "properties": {"chart": {"type": "string", "description": "the map chart's id or exact name"}, "dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["chart", "dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "layers": {"type": "integer"}}, "required": ["id", "layers"], "additionalProperties": false},
+      "example": {"chart": "Skolorna", "dataset": "Vägar"}
+    },
+    {
+      "name": "render_chart",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Ritar ett sparat diagram som en fil.", "en": "Draws a saved chart as a file."},
+      "description": "Draws a saved chart with today's data as a file; with group_column one chart per value, in a ZIP.",
+      "parameters": {"type": "object", "properties": {"chart": {"type": "string", "description": "chart id or name"}, "format": {"type": "string", "enum": ["png", "svg", "pdf"], "description": "file format"}, "group_column": {"type": ["string", "null"], "description": "column to make one chart per value of"}}, "required": ["chart", "format", "group_column"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"chart": "Per kommun", "format": "png"},
+      "covers": ["flow:chart"]
+    },
+    {
+      "name": "render_dashboard",
+      "group": "charts",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "replaces": ["dashboard_html"],
+      "summary": {"sv": "Skriver en sparad dashboard som en HTML-fil.", "en": "Writes a saved dashboard as an HTML file."},
+      "description": "Writes a saved dashboard as a standalone HTML file.",
+      "parameters": {"type": "object", "properties": {"dashboard": {"type": "string", "description": "dashboard id or name"}}, "required": ["dashboard"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"dashboard": "Månaden"},
+      "covers": ["flow:dashboard"]
+    },
+    {
+      "name": "create_document",
+      "group": "documents",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Sparar en dokumentmall.", "en": "Saves a document template."},
+      "description": "Saves a document template (Markdown with the app's tags, such as {{tabell}}, {{diagram:namn}} or {{antal}}) under Dokument; generate_document fills it with a dataset. Answers the template's id.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "the template's name"}, "body": {"type": "string", "description": "the template: Markdown with tags"}}, "required": ["name", "body"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false},
+      "example": {"name": "Rapport", "body": "# {{datamangd}}\n\n{{tabell}}"}
+    },
+    {
+      "name": "generate_document",
+      "group": "documents",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Fyller en dokumentmall med en datamängds data.", "en": "Fills a document template with a dataset's data."},
+      "description": "Fills a document template (by id or exact name) with a dataset's data and makes a file: format docx, pdf, html, md, or tex (LaTeX with its pictures, in a ZIP); with group_column one document per value, in a ZIP. The file stays in the app until the person fetches it (list_files).",
+      "parameters": {"type": "object", "properties": {"document": {"type": "string", "description": "template id or name"}, "dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["docx", "pdf", "html", "md", "tex"], "description": "file format"}, "group_column": {"type": ["string", "null"], "description": "column to make one document per value of"}}, "required": ["document", "dataset", "format", "group_column"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"document": "Rapport", "dataset": "Befolkning", "format": "docx"},
+      "replaces": ["make_document"],
+      "covers": ["flow:document"]
+    },
+    {
+      "name": "export_dataset",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
+      "description": "Writes a dataset as a file.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"dataset": "Befolkning", "format": "xlsx"},
+      "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "flow:export"]
+    },
+    {
+      "name": "list_files",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "summary": {"sv": "Listar filerna som kommandona har gjort.", "en": "Lists the files the commands have made."},
+      "description": "The files the commands have made in this session (exports, charts, documents), which the person fetches from the app.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "size": {"type": "integer"}, "type": {"type": "string"}}, "required": ["name", "size", "type"], "additionalProperties": false}}}, "required": ["files"], "additionalProperties": false},
+      "example": {}
+    },
+    {
+      "name": "run_flow",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Kör ett sparat flöde.", "en": "Runs a saved flow."},
+      "description": "Runs a saved flow from start to end; answers how each step went and the files it made.",
+      "parameters": {"type": "object", "properties": {"flow": {"type": "string", "description": "flow id or name"}}, "required": ["flow"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}}, "required": ["ok", "steps", "files"], "additionalProperties": false},
+      "example": {"flow": "Månadsrapport"}
+    },
+    {
+      "name": "run_plan",
+      "group": "flows",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "json": ["steps"],
+      "summary": {"sv": "Kör steg en gång utan att spara dem som ett flöde.", "en": "Runs steps once without saving them as a flow."},
+      "description": "Runs a plan once without saving it: steps as flows store them (command, if, each over a list or a dataset, repeat, stop, ask) as a JSON array in text. Answers how each step went and the files it made. The person approves the whole plan once.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "what the plan is called"}, "steps": {"type": "string", "description": "the steps as a JSON array"}}, "required": ["name", "steps"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"ok": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object"}}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "stopped": {"type": ["string", "null"]}}, "required": ["ok", "steps", "files", "stopped"], "additionalProperties": false},
+      "example": {"name": "Två läsningar", "steps": [{"type": "command", "params": {"command": "list_datasets", "args": {}}}]},
+      "covers": ["flow:command", "flow:if", "flow:each", "flow:repeat", "flow:stop", "flow:ask"]
+    },
+    {
+      "name": "run_script",
+      "group": "code",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Kör ett sparat R- eller Pythonskript.", "en": "Runs a saved R or Python script."},
+      "description": "Runs a saved R or Python script from Analysera; datasets it writes with dm_write() become datasets.",
+      "parameters": {"type": "object", "properties": {"script": {"type": "string", "description": "script id or name, from list_items scripts"}}, "required": ["script"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
+      "example": {"script": "Rensa"},
+      "covers": ["flow:code"]
+    },
+    {
+      "name": "run_r",
+      "group": "code",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Kör R-kod i appens R.", "en": "Runs R code in the app's R."},
+      "description": "Runs R code in the app's R (WebR) with the datasets under /data, as the R console in Analysera; tables written with dm_write() become datasets. Answers the printed output, new datasets and the number of plots.",
+      "parameters": {"type": "object", "properties": {"code": {"type": "string", "description": "R code"}}, "required": ["code"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"output": {"type": "string"}, "cut": {"type": "boolean"}, "datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}}, "plots": {"type": "integer"}}, "required": ["output", "cut", "datasets", "plots"], "additionalProperties": false},
+      "example": {"code": "nrow(dm_read(\"Befolkning\"))"}
+    },
+    {
+      "name": "run_python",
+      "group": "code",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "summary": {"sv": "Kör Pythonkod i appens Python.", "en": "Runs Python code in the app's Python."},
+      "description": "Runs Python code in the app's Python (Pyodide) with the datasets under /data, as the Python console in Analysera; tables written with dm_write() become datasets. Python starts when the person approves. Answers the printed output, new datasets and the number of plots.",
+      "parameters": {"type": "object", "properties": {"code": {"type": "string", "description": "Python code"}}, "required": ["code"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"output": {"type": "string"}, "cut": {"type": "boolean"}, "datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}}, "plots": {"type": "integer"}}, "required": ["output", "cut", "datasets", "plots"], "additionalProperties": false},
+      "example": {"code": "print(len(dm_read(\"Befolkning\")))"}
+    },
+    {
+      "name": "cde_list_sources",
+      "group": "server",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "replaces": ["list_cde_sources"],
+      "summary": {"sv": "Listar OpenCDE-källorna och om de är inloggade.", "en": "Lists the OpenCDE sources and whether they are signed in."},
+      "description": "The OpenCDE sources the app knows (Dataregium and other servers): id, name, host, and whether each is signed in. Signing in happens under Import, never here.",
+      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"sources": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "host": {"type": "string"}, "signed_in": {"type": "boolean"}}, "required": ["id", "name", "host", "signed_in"], "additionalProperties": false}}}, "required": ["sources"], "additionalProperties": false},
+      "example": {}
+    },
+    {
+      "name": "cde_list_projects",
+      "group": "server",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "attended": true,
+      "replaces": ["cde_projects"],
+      "summary": {"sv": "Listar en servers projekt.", "en": "Lists a server's projects."},
+      "description": "The projects of a signed-in OpenCDE source: id and name.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}}, "required": ["source"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"], "additionalProperties": false}}}, "required": ["projects"], "additionalProperties": false},
+      "example": {"source": "Dataregium"}
+    },
+    {
+      "name": "cde_list_topics",
+      "group": "server",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": false,
+      "attended": true,
+      "replaces": ["cde_topics"],
+      "summary": {"sv": "Listar ett projekts ärenden.", "en": "Lists a project's issues."},
+      "description": "The BCF topics (issues) of a project as a table: number, guid, title, type, status, priority, assigned to and dates; at most 200 rows.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"columns": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}}}, "truncated": {"type": "boolean"}, "total": {"type": "integer"}}, "required": ["columns", "rows", "truncated", "total"], "additionalProperties": false},
+      "example": {"source": "Dataregium", "project": "Bygglov"}
+    },
+    {
+      "name": "cde_list_files",
+      "group": "server",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": false,
+      "attended": true,
+      "replaces": ["cde_files"],
+      "summary": {"sv": "Listar ett projekts filer.", "en": "Lists a project's files."},
+      "description": "The files of a project on the server: name, whether it is a model, its version, date and document id.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}}, "required": ["source", "project"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "model": {"type": "boolean"}, "version": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "date": {"type": ["string", "null"]}, "document_id": {"type": ["string", "null"]}}, "required": ["name", "model", "version", "date", "document_id"], "additionalProperties": false}}}, "required": ["files"], "additionalProperties": false},
+      "example": {"source": "Dataregium", "project": "Bygglov"}
+    },
+    {
+      "name": "cde_fetch_file",
+      "group": "server",
+      "tier": "documents",
+      "since": "0.1.0",
+      "writes": true,
+      "attended": true,
+      "summary": {"sv": "Hämtar en fil från servern till en datamängd.", "en": "Fetches a file from the server as a dataset."},
+      "description": "Fetches a project file (by exact name or document id) into the app as a dataset of its kind: a model, a document, a table. Answers the dataset's id and name.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "file": {"type": "string", "description": "the file's exact name or document id"}}, "required": ["source", "project", "file"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}}, "required": ["id", "name", "kind"], "additionalProperties": false},
+      "example": {"source": "Dataregium", "project": "Bygglov", "file": "hus.ifc"},
+      "covers": ["source:opencde"]
+    },
+    {
+      "name": "cde_create_topic",
+      "group": "server",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "attended": true,
+      "sends": true,
+      "summary": {"sv": "Skapar ett ärende på servern, efter granskningen före delning.", "en": "Creates an issue on the server, after the review before sharing."},
+      "description": "Creates a BCF topic (issue) in a project: a title, and optionally a description, a status, a priority and a type among the values the server allows. Answers the topic's guid and number. The texts go through the review of personal data first: the person may have e-mail addresses, phone and identity numbers masked, and changed_in_review then names the fields.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "title": {"type": "string", "description": "the title"}, "description": {"type": ["string", "null"], "description": "the description"}, "status": {"type": ["string", "null"], "description": "topic_status"}, "priority": {"type": ["string", "null"], "description": "priority"}, "type": {"type": ["string", "null"], "description": "topic_type"}}, "required": ["source", "project", "title", "description", "status", "priority", "type"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"guid": {"type": "string"}, "number": {"type": ["string", "number", "integer", "boolean", "null", "array", "object"]}, "title": {"type": "string"}, "changed_in_review": {"type": "array", "items": {"type": "string"}}}, "required": ["guid", "number", "title"], "additionalProperties": false},
+      "example": {"source": "Dataregium", "project": "Bygglov", "title": "Fukt i källaren", "description": "Mätt 80 %", "status": "Open"},
+      "covers": ["share:issues"]
+    },
+    {
+      "name": "cde_add_comment",
+      "group": "server",
+      "tier": "bim-gis",
+      "since": "0.1.0",
+      "writes": true,
+      "attended": true,
+      "sends": true,
+      "replaces": ["cde_comment"],
+      "summary": {"sv": "Kommenterar ett ärende på servern, efter granskningen före delning.", "en": "Comments on an issue on the server, after the review before sharing."},
+      "description": "Adds a comment to a BCF topic (by guid or exact title) in a project. Answers the comment's guid. The texts go through the review of personal data first: the person may have e-mail addresses, phone and identity numbers masked, and changed_in_review then names the fields.",
+      "parameters": {"type": "object", "properties": {"source": {"type": "string", "description": "the OpenCDE source's id or name (cde_list_sources); it must be signed in under Import"}, "project": {"type": "string", "description": "the project's id or exact name (cde_list_projects)"}, "topic": {"type": "string", "description": "the topic's guid or exact title"}, "comment": {"type": "string", "description": "the comment"}}, "required": ["source", "project", "topic", "comment"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"guid": {"type": "string"}, "topic": {"type": "string"}, "changed_in_review": {"type": "array", "items": {"type": "string"}}}, "required": ["guid", "topic"], "additionalProperties": false},
+      "example": {"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}
+    }
+  ]
+}
+// register:end
+    ;
+    /** @type {Map<string, any>} */ const ENTRIES = new Map(REGISTER.commands.map((/** @type {any} */ c) => [c.name, c]));
+    /** @type {Map<string, string>} */ const OLD = new Map(REGISTER.commands.flatMap((/** @type {any} */ c) => (c.replaces || []).map((/** @type {string} */ o) => [o, c.name])));
+    /** The read tools of a model that stay in the app: none asks a service or draws a picture. @type {string[]} */
+    const MODEL_READS = REGISTER.model_reads;
+
+    /** A command's post, by its name of today. @param {string} name @returns {any} */
+    const entry = (name) => ENTRIES.get(name) || null;
+    /**
+     * What a caller asked for, as the command that does it: an old name is the new one, and an address (`table.rename_column`,
+     * `model.create_wall`) is apply_operation, query_model or change_model with one step. Nothing is checked here.
+     * @param {string} name @param {any} [args]
+     * @returns {{name: string, args: any, old?: string, address?: string, form?: string}} form: the old answer that name gave
+     */
+    function resolve(name, args) {
+      const asked = String(name); const a = args === undefined || args === null ? {} : args;
+      const plain = typeof a === 'object' && !Array.isArray(a);
+      const at = plain ? /^(table|model)\.([a-z][a-z0-9_]*)$/.exec(asked) : null;
+      if (at) {
+        const rest = Object.assign({}, a); delete rest.dataset;
+        const to = 'dataset' in a ? { dataset: a.dataset } : {};
+        if (at[1] === 'table') return { name: 'apply_operation', args: Object.assign(to, { operation: at[2], params: JSON.stringify(rest) }), address: asked };
+        if (MODEL_READS.includes(at[2])) return { name: 'query_model', args: Object.assign(to, { tool: at[2], arguments: JSON.stringify(rest) }), address: asked };
+        const note = rest.note === undefined ? null : rest.note; delete rest.note;
+        return { name: 'change_model', args: Object.assign(to, { steps: JSON.stringify([Object.assign({}, rest, { tool: at[2] })]), note }), address: asked };
+      }
+      if (asked === 'model_operations') return Object.assign(plain && a.name ? { name: 'describe_operation', args: { operation: 'model.' + a.name } } : { name: 'list_operations', args: { group: 'model' } }, { old: asked, form: asked });
+      const now = OLD.get(asked);
+      return now ? { name: now, args: a, old: asked } : { name: asked, args: a };
+    }
+    return { COMMANDS: REGISTER.commands, MODEL_READS, entry, resolve };
+  });
+})();

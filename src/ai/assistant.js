@@ -137,7 +137,7 @@
      */
     function toFlow(steps, name) {
       const flow = flows.blank(name);
-      flow.steps = steps.filter((s) => s.ok && s.writes).map((s) => ({ type: 'command', params: { command: s.command, args: commands.laid(s.command, s.args || {}) } }));
+      flow.steps = steps.filter((s) => s.ok && s.writes).map((s) => ({ type: 'command', params: { command: commands.resolve(s.command, s.args).name, args: commands.laid(s.command, s.args || {}) } }));
       return flow;
     }
 

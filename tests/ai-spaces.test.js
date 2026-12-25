@@ -4,7 +4,7 @@
  * Tests for create_spaces, the write tool that makes the rooms the walls enclose into IfcSpace (decision B-57.1, Dataregium's F37 a):
  * a call with listed rooms lands as one step with a ref per room after the earlier creates, the checks refuse what the wheel could not
  * place, rooms null gets no refs and the person's word for a room, remove_last gives the refs back, and the description names the
- * rooms in all seven languages. With the real Pyodide (`?python=1` or cached components) the wheel builds a 12 × 8 m box with an inner
+ * rooms in every language. With the real Pyodide (`?python=1` or cached components) the wheel builds a 12 × 8 m box with an inner
  * wall and a door in it on the fixture model, names the rooms Kök and Vardagsrum by a point inside each, and the preview has the two
  * spaces among the created, a boundary from each to its four walls and to the door (external where the wall is), and no schema error.
  * The boundaries are first level with their faces (PLAN.md item 5): in IFC4X3, IFC4 and IFC2X3 every one has an IfcCurveBoundedPlane in
@@ -84,11 +84,11 @@
     return 'ok';
   });
 
-  test('ai spaces: the description names the rooms in all seven languages', async (assert) => {
+  test('ai spaces: the description names the rooms in every language', async (assert) => {
     const { cs } = box('spaces-languages');
     const every = { tool: 'create_spaces', storey: null, rooms: null, height: 2.5, default_name: null, refs: [] };
     const codes = i18n.LANGUAGES.map((l) => l.code);
-    assert.equal(codes.length, 7, codes.join(','));
+    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const listed = []; const all = [];
     try {
