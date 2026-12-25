@@ -39,7 +39,7 @@
     // Struktur is a section of the object panel (B-155), not a tab.
     // Rita has the drawn views only; the code, the graph and the table are Bearbeta's.
     const rita = !!document.querySelector('.dm-mode-btn[data-mode="rita"][aria-current="page"]');
-    assert.deepEqual(tabs.map((x) => x.textContent.trim()), [t('bearbeta.tab.model'), t('model.tab.2d'), ...(innerWidth < 1100 ? [] : [t('model.tab.both')]), ...(rita ? [] : [t('model.tab.step'), t('model.tab.graph'), t('bearbeta.tab.table')])], 'the tabs 3D, 2D, STEP-kod, Graf and Tabell');
+    assert.deepEqual(tabs.map((x) => x.textContent.trim()), [t('bearbeta.tab.model'), t('model.tab.2d'), ...(innerWidth < 1100 ? [] : [t('model.tab.both')]), ...(rita ? [t('object.tab')] : [t('model.tab.step'), t('model.tab.graph'), t('bearbeta.tab.table')])], 'the tabs 3D, 2D, STEP-kod, Graf and Tabell');
     const hr = head.getBoundingClientRect();
     for (const tab of tabs) {
       const r = tab.getBoundingClientRect();
