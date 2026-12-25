@@ -219,7 +219,7 @@
       await f.draw(); assert.ok(told(), 'said in the dialog'); assert.ok(told().classList.contains('dm-warn') && told().textContent.includes('Mitt') && !told().textContent.includes('Lång') && !/\{\w+\}|junction\./.test(told().textContent), told().textContent);
       await f.draw(); assert.equal(asked, 1, 'read once');
       state.cut = false; await f.draw(); assert.equal(told(), null, 'nothing is cut, so nothing goes'); state.cut = true;
-      assert.notEqual(t('junction.fact.marks', { n: 2, m: formatNumber(4), names: 'A, B' }), t('junction.fact.marks', { n: 1, m: formatNumber(4), names: 'A' }));
+      assert.ok(t('junction.fact.marks', { n: 2, m: formatNumber(4), names: 'A, B' }) !== t('junction.fact.marks', { n: 1, m: formatNumber(4), names: 'A' }));
     } finally { f.state.turn++; f.node.remove(); }
     return 'ok';
   }, 60000);
