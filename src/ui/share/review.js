@@ -457,10 +457,10 @@
     /**
      * Whether to go on when nothing can be changed in what leaves, as when a workspace is pushed to GitHub: a pseudonymised
      * copy could not be fetched back. Shows what is there, and the datasets marked sensitive; nothing to show means yes.
-     * @param {any} ctx @param {string[]} ids @param {{open?: boolean, to?: any, server?: string|null}} [options] @returns {Promise<boolean>}
+     * @param {any} ctx @param {string[]} ids @param {{open?: boolean, to?: any, server?: string|null, files?: string[]}} [options] files: files that go along and that nobody has read, by name @returns {Promise<boolean>}
      */
     async function warn(ctx, ids, options = {}) {
-      const { found, unread } = await scan(ids);
+      const { found, unread: closed } = await scan(ids); const unread = closed.concat(options.files || []);
       const sensitive = marked(ctx, ids, options.open);
       const alike = shareAlike(ctx, ids);
       if (!found.size && !unread.length && !sensitive.length && !alike) return true;

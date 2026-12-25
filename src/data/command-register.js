@@ -605,17 +605,30 @@
       "covers": ["flow:document"]
     },
     {
+      "name": "import_file",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Läser in en fil, en text eller en webbadress som datamängd.", "en": "Reads a file, a text or a web address in as a dataset."},
+      "description": "Reads data into the app as one or more datasets: a file's content as base64, a text, or a web address, which the person consents to. Its format is recognised by the name's ending and by the content (tables, geodata, building models, plans, documents, pictures). Only data: packages, charts, notebooks and flows are added by the person in the app.",
+      "parameters": {"type": "object", "properties": {"name": {"type": ["string", "null"], "description": "the file's name with its ending, such as kommuner.csv; the dataset is named after it"}, "address": {"type": ["string", "null"], "description": "a web address (https) to fetch the file from"}, "text": {"type": ["string", "null"], "description": "the content as text, such as CSV, JSON or IFC"}, "content_base64": {"type": ["string", "null"], "description": "the content of any file as base64, at most 64 MB"}}, "required": ["name", "address", "text", "content_base64"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"datasets": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string"}, "rows": {"type": "integer"}}, "required": ["id", "name", "kind", "rows"], "additionalProperties": false}}, "notes": {"type": "array", "items": {"type": "string"}, "description": "what the import has to say, such as values that did not fit their type"}, "skipped": {"type": "array", "items": {"type": "string"}, "description": "files in a ZIP that the app does not read"}}, "required": ["datasets"], "additionalProperties": false},
+      "example": {"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"},
+      "covers": ["source:file", "source:paste", "source:url"]
+    },
+    {
       "name": "export_dataset",
       "group": "files",
       "tier": "documents",
       "since": "0.1.0",
       "writes": true,
       "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
-      "description": "Writes a dataset as a file.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original", "xplangml"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "description": "Writes a dataset as a file, in any format of the app's Export. The file stays in the app: list_files names it, the person fetches it there, and fetch_file hands it to the program that asks.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["xlsx", "csv", "pdf", "ods", "json", "geojson", "kml", "gpx", "gpkg", "dxf", "xml", "sqlite", "datapackage", "dcat", "quality", "parquet", "sav", "dta", "rds", "graphml", "gexf", "graph-json", "cypher", "graph-csv", "ifcx-original", "document-originals", "document-text", "images-zip", "images-sheet", "plan-sheet", "plan-sheet-svg", "plan-provisions", "plan-description", "plan-interpretation", "plan-original", "plan-xplan", "plan-delivery", "plan-detaljplan", "plan-oversiktsplan", "model-original", "model-view-reference", "model-view-transfer", "model-ifczip", "model-ifcxml", "model-ifcjson", "model-selection", "model-storeys", "model-landxml", "model-properties", "model-quantities", "model-svg", "model-pdf", "model-quantities-xlsx", "model-glb", "model-glb-elements", "model-obj", "model-stl", "model-usdz", "model-3mf", "model-drawings", "model-drawings-svg", "model-drawings-dxf", "model-drawings-bonsai", "model-bip", "model-trafikverket", "model-cityjson", "model-byggnad", "model-control-plan", "model-ifcx-changes", "model-ifcx-layers", "raster-original", "raster-image", "ids-original", "schedule-pdf", "original"], "description": "file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has"}}, "required": ["dataset", "format"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"dataset": "Befolkning", "format": "xlsx"},
-      "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "export:plan-original", "export:plan-xplan", "flow:export"]
+      "covers": ["export:xlsx", "export:csv", "export:pdf", "export:ods", "export:json", "export:geojson", "export:kml", "export:gpx", "export:gpkg", "export:dxf", "export:xml", "export:sqlite", "export:datapackage", "export:dcat", "export:quality", "export:parquet", "export:sav", "export:dta", "export:rds", "export:graphml", "export:gexf", "export:graph-json", "export:cypher", "export:graph-csv", "export:ifcx-original", "export:document-originals", "export:document-text", "export:images-zip", "export:images-sheet", "export:plan-sheet", "export:plan-sheet-svg", "export:plan-provisions", "export:plan-description", "export:plan-interpretation", "export:plan-original", "export:plan-xplan", "export:plan-delivery", "export:plan-detaljplan", "export:plan-oversiktsplan", "export:model-original", "export:model-view-reference", "export:model-view-transfer", "export:model-ifczip", "export:model-ifcxml", "export:model-ifcjson", "export:model-selection", "export:model-storeys", "export:model-landxml", "export:model-properties", "export:model-quantities", "export:model-svg", "export:model-pdf", "export:model-quantities-xlsx", "export:model-glb", "export:model-glb-elements", "export:model-obj", "export:model-stl", "export:model-usdz", "export:model-3mf", "export:model-drawings", "export:model-drawings-svg", "export:model-drawings-dxf", "export:model-drawings-bonsai", "export:model-bip", "export:model-trafikverket", "export:model-cityjson", "export:model-byggnad", "export:model-control-plan", "export:model-ifcx-changes", "export:model-ifcx-layers", "export:raster-original", "export:raster-image", "export:ids-original", "export:schedule-pdf", "flow:export"]
     },
     {
       "name": "list_files",
@@ -628,6 +641,18 @@
       "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "size": {"type": "integer"}, "type": {"type": "string"}}, "required": ["name", "size", "type"], "additionalProperties": false}}}, "required": ["files"], "additionalProperties": false},
       "example": {}
+    },
+    {
+      "name": "fetch_file",
+      "group": "files",
+      "tier": "documents",
+      "since": "0.3.0",
+      "writes": true,
+      "summary": {"sv": "Lämnar ut en fil som ett kommando har gjort.", "en": "Hands out a file that a command has made."},
+      "description": "Hands the content of one of the files in list_files to the program that asks: text as utf-8, anything else as base64. The person approves each file and reviews its personal data first, so the file may come back with other values than it had. The file also stays in the app.",
+      "parameters": {"type": "object", "properties": {"file": {"type": "string", "description": "the file's exact name, from list_files"}}, "required": ["file"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}, "size": {"type": "integer"}, "encoding": {"type": "string", "enum": ["utf-8", "base64"]}, "content": {"type": "string"}, "changed_in_review": {"type": "boolean", "description": "true when the person had personal data replaced or taken out"}}, "required": ["name", "type", "size", "encoding", "content"], "additionalProperties": false},
+      "example": {"file": "Befolkning.xlsx"}
     },
     {
       "name": "create_flow",
