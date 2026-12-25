@@ -161,6 +161,26 @@ Exempel:
 python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"}'
 ```
 
+### compare_saved_version
+
+Jämför en datamängd med en sparad version av den.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `version` (heltal, får utelämnas): den sparade versionens nummer, eller null för den senaste; svaret listar alla.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
 ### list_sources
 
 Listar källorna som går att hämta från.
@@ -582,6 +602,72 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run compare_versions --args '{"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null}'
+```
+
+### list_quantities
+
+Listar mängderna i en modell, per typ, våning eller material.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `against` (text, får utelämnas): en annan modell (datamängdens id eller exakta namn), eller numret på en sparad version av den här, för att lista det som skiljer.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+### create_quantity_list
+
+Sparar en modells mängder som en mängdlista.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för ett namn efter modellens.
+
+Svar: `id`, `name`, `rows`, `without`, `coverage`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+### compute_climate
+
+Räknar ut en modells klimatpåverkan i byggskedet.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `by` (text, får utelämnas): den svenska deklarationens kategorier eller byggnadens skikt; null för det som landets regler använder: `category`, `layer`.
+- `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
+- `limit` (heltal, får utelämnas): hur många material som nämns i lacking som mest (200).
+
+Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
 ```
 
 ### check_model_changes
@@ -1165,6 +1251,28 @@ Exempel:
 
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
+```
+
+### cde_query_graph
+
+Ställer en färdig fråga till modellens graf på servern.
+
+Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån Experimentell.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `query` (text, får utelämnas): frågans namn, eller null för att lista dem.
+- `class` (text, får utelämnas): en IFC-klass, som IfcWall.
+- `pset` (text, får utelämnas): egenskapsuppsättningens namn.
+- `property` (text, får utelämnas): egenskapens namn.
+- `global_id` (text, får utelämnas): ett objekts GlobalId.
+- `since` (text, får utelämnas): ett versionsindex.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
 ```
 
 ## Varje kontroll och analys
@@ -1796,25 +1904,3 @@ För slagen: `table`, `images`, `plan`. Behöver: nätet.
 
 - `cell` (tal, får utelämnas): avståndet mellan höjderna (m; förval 2).
 - `interval` (tal, får utelämnas): mellan kurvorna (m); utelämnat efter marken.
-
-### cde_query_graph
-
-Ställer en färdig fråga till modellens graf på servern.
-
-Läser; kan behöva fråga dig, och körs därför inte i ett flöde vid start; från nivån Experimentell.
-
-Argument:
-
-- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
-- `query` (text, får utelämnas): frågans namn, eller null för att lista dem.
-- `class` (text, får utelämnas): en IFC-klass, som IfcWall.
-- `pset` (text, får utelämnas): egenskapsuppsättningens namn.
-- `property` (text, får utelämnas): egenskapens namn.
-- `global_id` (text, får utelämnas): ett objekts GlobalId.
-- `since` (text, får utelämnas): ett versionsindex.
-
-Exempel:
-
-```sh
-python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
-```

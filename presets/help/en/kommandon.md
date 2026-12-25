@@ -161,6 +161,26 @@ Example:
 python tools/dataspatium.py run refresh_dataset --args '{"dataset": "Befolkning"}'
 ```
 
+### compare_saved_version
+
+Compares a dataset with a saved version of it.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number, may be left out): the number of the saved version, or null for the latest; the answer lists them all.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
 ### list_sources
 
 Lists the sources that can be fetched from.
@@ -582,6 +602,72 @@ Example:
 
 ```sh
 python tools/dataspatium.py run compare_versions --args '{"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null}'
+```
+
+### list_quantities
+
+Lists a model's quantities, by type, storey or material.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `against` (text, may be left out): another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+### create_quantity_list
+
+Saves a model's quantities as a quantity list.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `name` (text, may be left out): the new dataset's name, or null for a name after the model's.
+
+Answer: `id`, `name`, `rows`, `without`, `coverage`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+### compute_climate
+
+Computes a model's climate impact in the construction stage.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `by` (text, may be left out): the categories of the Swedish declaration or the layers of the building; null for what the country's rules use: `category`, `layer`.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+- `limit` (whole number, may be left out): the most materials named in lacking (200).
+
+Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
 ```
 
 ### check_model_changes
@@ -1165,6 +1251,28 @@ Example:
 
 ```sh
 python tools/dataspatium.py run cde_add_comment --args '{"source": "Dataregium", "project": "Bygglov", "topic": "Fukt i källaren", "comment": "Åtgärdat"}'
+```
+
+### cde_query_graph
+
+Asks the server's graph of the model a ready-made query.
+
+Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `query` (text, may be left out): the query's name, or null to list them.
+- `class` (text, may be left out): an IFC class, such as IfcWall.
+- `pset` (text, may be left out): the property set's name.
+- `property` (text, may be left out): the property's name.
+- `global_id` (text, may be left out): an object's GlobalId.
+- `since` (text, may be left out): a version index.
+
+Example:
+
+```sh
+python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
 ```
 
 ## Every check and analysis
@@ -1796,25 +1904,3 @@ For the kinds: `table`, `images`, `plan`. Needs: the network.
 
 - `cell` (number, may be left out): the distance between the heights (m; default 2).
 - `interval` (number, may be left out): between the contours (m); left out, after the ground.
-
-### cde_query_graph
-
-Asks the server's graph of the model a ready-made query.
-
-Reads; may have to ask you, so it does not run in a flow at start; from the tier Experimental.
-
-Arguments:
-
-- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
-- `query` (text, may be left out): the query's name, or null to list them.
-- `class` (text, may be left out): an IFC class, such as IfcWall.
-- `pset` (text, may be left out): the property set's name.
-- `property` (text, may be left out): the property's name.
-- `global_id` (text, may be left out): an object's GlobalId.
-- `since` (text, may be left out): a version index.
-
-Example:
-
-```sh
-python tools/dataspatium.py run cde_query_graph --args '{"dataset": "Huset", "query": "storeys", "class": null, "pset": null, "property": null, "global_id": null, "since": null}'
-```

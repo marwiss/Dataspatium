@@ -1,0 +1,146 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The commands for a dataset against its saved versions, a model's quantities and its climate impact (P-2765, B-404). data/commands
+ * calls `add` with its own `define` and references; the posts are in data/command-register. Each asks the module that the interface
+ * asks, and none starts Python or the net. Two model datasets are compared by the core (compare_versions); here a dataset of any kind
+ * is held against a version saved of itself, and its kind says what is told beside the rows and columns: the elements, groups,
+ * schedules and costs of a model (data/model-diff), what the kind counts of the others (data/version-diff). What has no figure is told
+ * as lacking, never as nought.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/commands-figures', ['data/datasets', 'data/model'], (datasets, model) => {
+    const t = (k, p) => D.t(k, p);
+    /** The most lines of a list when nothing is asked for. */
+    const MAX = 200;
+    const GROUPS = { type: 'typ', storey: 'vaning', material: 'material', type_name: 'typnamn', classification: 'klassificering' };
+    const LAYER = 'layer'; const CATEGORY = 'category';
+
+    /** @param {{define: (what: any) => any, dataset: (ref: string) => Promise<any>, modelDataset: (ref: string) => Promise<any>}} own */
+    function add({ define, dataset, modelDataset }) {
+      const some = (list, most) => ({ list: list.slice(0, most), more: Math.max(0, list.length - most) });
+      const element = (e) => ({ guid: e.guid, ifc_class: e.typ || '', name: e.namn || null, storey: e.vaning || null });
+      const fieldsOf = (e) => (e.fields || []).map((f) => ({ name: f.name, then: f.there === undefined || f.there === null ? null : String(f.there), now: f.here === undefined || f.here === null ? null : String(f.here) }));
+      /** A comparison of data/model-diff or data/group-diff as then and now: here is now. */
+      const told = (d, most) => {
+        const lists = { added: some(d.onlyHere, most), removed: some(d.onlyThere, most), changed: some(d.changed, most) };
+        const n = d.counts ? { added: d.counts.onlyHere, removed: d.counts.onlyThere, changed: d.counts.changed } : { added: d.onlyHere.length, removed: d.onlyThere.length, changed: d.changed.length };
+        return { counts: n, added: lists.added.list.map(element), removed: lists.removed.list.map(element), changed: lists.changed.list.map((e) => Object.assign(element(e), { fields: fieldsOf(e) })),
+          truncated: n.added > lists.added.list.length || n.removed > lists.removed.list.length || n.changed > lists.changed.list.length };
+      };
+
+      // ---------------------------------------------------------------------------- the versions
+      define({
+        name: 'compare_saved_version',
+        async run(a, ctx = {}) {
+          const d = await dataset(a.dataset); const saved = await datasets.lookVersions(d.id); const most = a.limit || MAX;
+          const about = (v) => ({ number: v.n, label: v.label || t('datasets.version.n', { n: v.n }), saved_at: v.ts || null });
+          if (!saved.length) throw new Error(t('commands.err.version.none', { name: d.name }));
+          const v = a.version ? saved.find((x) => x.n === a.version) : saved.reduce((x, y) => (y.n > x.n ? y : x));
+          if (!v) throw new Error(t('commands.err.version', { n: a.version, list: saved.map((x) => x.n).join(', ') }));
+          const c = await datasets.compareVersion(d.id, v.n);
+          const out = { dataset: d.name, kind: d.kind || 'table', version: about(v), versions: saved.map(about), rows: { then: c.rowsThen, now: c.rowsNow },
+            columns: { added: c.added, removed: c.removed, retyped: c.retyped.map((x) => ({ name: x.name, then: x.from, now: x.to })) } };
+          if (!model.isModel(d) || model.isDxf(d)) {
+            return Object.assign(out, { parts: (c.own || []).map((x) => ({ what: t(x.label), then: x.then, now: x.now, added: x.added, removed: x.removed, more_added: x.moreAdded, more_removed: x.moreRemoved })) });
+          }
+          const diff = await D.ensure(['bearbeta'], () => D.require('data/model-diff').diff(d.id, { datasetId: d.id, snapshot: v.n }, { signal: ctx.signal }));
+          Object.assign(out, { elements: told(diff, most), new_guids: some(diff.renewed || [], most).list.map((e) => Object.assign(element(e), { was: e.guidThere, sure: !!e.sure })) });
+          if (diff.groups) Object.assign(out, { groups: told(diff.groups, most) }, Object.fromEntries(Object.entries(diff.plans || {}).map(([k, x]) => [k, told(x, most)])));
+          // What could not be compared is said, so that silence is not taken for sameness.
+          const unread = (diff.shapes ? [] : ['shapes']).concat(diff.groups ? [] : ['groups', 'templates', 'schedules', 'costs']);
+          return Object.assign(out, { shapes_unsure: diff.shapes ? diff.shapes.unsure : null, not_compared: unread.concat((diff.apart || []).map((x) => x.kind)) });
+        },
+      });
+
+      // ---------------------------------------------------------------------------- the quantities
+      /** What a take-off is asked by, as the tool Mängder keeps it. */
+      function settingsOf(a) {
+        const groups = Array.from(new Set(a.groups || ['type']));
+        if (groups.length > 2) throw new Error(t('commands.err.quantities.groups'));
+        return { groups: groups.map((g) => GROUPS[g]), category: a.category || '', source: a.source || 'file' };
+      }
+      /** The model, refused when it is a drawing: its lengths and areas are of layers, not of elements. */
+      async function building(ref) {
+        const d = await modelDataset(ref);
+        if (model.isDxf(d)) throw new Error(t('commands.err.quantities.drawing', { name: d.name }));
+        return d;
+      }
+      define({
+        name: 'list_quantities',
+        async run(a) {
+          const d = await building(a.dataset); const settings = settingsOf(a); const most = a.limit || MAX;
+          const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
+          const table = (out) => { const rows = some(out.rows, most); return { columns: out.columns.map((c) => ({ name: c.name, type: c.type })), rows: rows.list, more: rows.more }; };
+          if (a.against) {
+            const refs = await D.ensure(['bearbeta'], () => D.require('data/model-diff').choices(d.id));
+            const ref = /^\d+$/.test(a.against) ? refs.find((x) => x.datasetId === d.id && x.snapshot === Number(a.against)) : { datasetId: (await building(a.against)).id };
+            if (!ref || (ref.datasetId === d.id && !ref.snapshot)) throw new Error(t('commands.err.version', { n: a.against, list: refs.filter((x) => x.snapshot).map((x) => x.snapshot).join(', ') || '–' }));
+            const out = await D.require('analysis/quantity-diff').against(d.id, ref, settings);
+            // A saved version has its file's quantities only, so that both sides are then of the files.
+            return Object.assign({ dataset: d.name, source: out.fromFile ? 'file' : settings.source }, table(out), { differences: out.counts });
+          }
+          const out = await lists.compute(d.id, settings); const c = out.coverage;
+          return Object.assign({ dataset: d.name, source: settings.source }, table(out), { elements: c.elements, measured: c.calculated, without: c.without, coverage: D.require('analysis/quantity-coverage').lines(c) });
+        },
+      });
+      define({
+        name: 'create_quantity_list',
+        async run(a) {
+          const d = await building(a.dataset); const settings = settingsOf(a);
+          const lists = await D.ensure(['draw'], () => D.require('analysis/quantity-list'));
+          const made = await lists.create(d.id, settings, String(a.name || '').trim() || t('commands.quantities.name', { name: d.name }));
+          return { id: made.id, name: made.name, rows: made.rowCount || 0, without: made.source.coverage.without, coverage: D.require('analysis/quantity-coverage').lines(made.source.coverage) };
+        },
+      });
+
+      // ---------------------------------------------------------------------------- the climate
+      /** Why a row has no figure, or '' when it has one. */
+      const lacks = (r, choices) => (r.gwp && r.gwp.a1a3 !== null ? '' : choices[r.key] === '' ? 'none_chosen' : r.asks === 'grade' ? 'strength_class' : r.asks === 'lambda' ? 'thermal_conductivity' : r.asks ? 'count' : !r.resource ? 'no_resource' : !r.gwp ? 'no_quantity' : 'no_value');
+      define({
+        name: 'compute_climate',
+        async run(a, ctx = {}) {
+          const d = await building(a.dataset); const most = a.limit || MAX;
+          const [climate, source, declaration, choice, standing, turns, kept] = await D.ensure(['analysera'], () => ['analysis/climate', 'analysis/climate-source', 'analysis/climate-declaration', 'data/ruleset-choice', 'data/element-standing', 'platform/turns', 'analysis/climate-kept'].map((x) => D.require(x)));
+          const swedish = choice.ruledBy('climate', 'SE'); const by = a.by || (swedish ? CATEGORY : LAYER);
+          if (by === CATEGORY && !swedish) throw new Error(t('commands.err.climate.category'));
+          // The values are fetched, or taken in from the authority's file, by the person: without them there is no figure to give.
+          const { basis, db } = await source.current(d.id);
+          if (!db) throw new Error(t('commands.err.climate.source', { why: source.sourceText(null, basis) }));
+          const value = basis || db.margin ? 'conservative' : a.value || 'conservative';
+          const [choices, settled, data, area, site] = await Promise.all([kept.choices(d.id, basis), kept.settled(d.id), climate.gather(d.id), declaration.modelArea(d.id), declaration.site(d.id, basis)]);
+          const [specific, transport] = await Promise.all([declaration.specificFor(d.id, data.posts, basis), declaration.transportFor(d.id, db)]);
+          const decided = await turns.through(climate.decideSteps(data, { settled }));
+          const rows = await turns.through(climate.computeSteps(decided.posts, { db, choices: choices || {}, value, specific, transport }));
+          if (ctx.signal && ctx.signal.aborted) throw new Error(t('commands.err.cancelled'));
+          const per = declaration.areaOf(site, area).value; const energy = declaration.energyOf(site, db); const inSum = (r) => by === LAYER || climate.DECLARED.includes(r.category);
+          const round = (v) => climate.round(v, 1); const keyOf = (r) => (by === LAYER ? (r.layer ? String(r.layer) : '') : r.category);
+          /** A sum over the rows that have a figure; null when none has. */
+          const sum = (list, k) => { const has = list.filter((r) => r.gwp && r.gwp[k] !== null); return has.length ? round(has.reduce((n, r) => n + r.gwp[k], 0)) : null; };
+          const of = (list) => { const counted = list.filter((r) => !lacks(r, choices || {})); return { total_kg: sum(counted, 'total'), a1_a3_kg: sum(counted, 'a1a3'), a4_kg: sum(counted, 'a4'), a5_kg: sum(counted, 'a5'), rows: list.length, counted: counted.length }; };
+          const names = new Map(climate.summarize(rows, by).map((g) => [g.group, g.label]));
+          const groups = Array.from(names.keys()).filter((g) => g !== 'total').map((g) => { const mine = rows.filter((r) => keyOf(r) === g); return Object.assign({ group: g || 'unknown', label: String(names.get(g)), in_total: by === LAYER || climate.DECLARED.includes(g), elements: new Set(mine.map((r) => r.id)).size }, of(mine)); }).filter((g) => g.rows);
+          const declared = rows.filter(inSum); const total = of(declared);
+          // The building site's energy is a part of the Swedish declaration's sum, when the person has entered any.
+          const siteEnergy = by === CATEGORY && energy.rows.length ? { total_kg: energy.counted ? round(energy.total) : null, rows: energy.rows.length, counted: energy.counted } : null;
+          const all = total.total_kg === null && !(siteEnergy && siteEnergy.counted) ? null : round((total.total_kg || 0) + ((siteEnergy && siteEnergy.total_kg) || 0));
+          const missing = new Map();
+          for (const r of declared) { const why = lacks(r, choices || {}); if (!why) continue; const k = r.key + '|' + why; const m = missing.get(k) || { material: r.label, reason: why, ids: new Set() }; m.ids.add(r.id); missing.set(k, m); }
+          const lacking = some(Array.from(missing.values()).map((m) => ({ material: m.material, reason: m.reason, elements: m.ids.size })).sort((x, y) => y.elements - x.elements), most);
+          const counted = declared.filter((r) => !lacks(r, choices || {}));
+          return {
+            dataset: d.name, by, source: { text: source.sourceText(db, basis), indicator: source.shortText(db), version: db.version === undefined ? null : String(db.version), year: db.year === undefined ? null : Number(db.year), fetched_at: db.fetchedAt || null }, value,
+            total_kg: all, complete: !missing.size && !!declared.length && decided.elements.every((e) => e.category !== 'oklar' || by === LAYER) && !(siteEnergy && siteEnergy.counted < siteEnergy.rows),
+            area_m2: per === null ? null : round(per), per_m2_kg: all === null || !per ? null : climate.round(all / per, 2), groups, site_energy: siteEnergy,
+            rows: total.rows, counted: total.counted, lacking: lacking.list, lacking_more: lacking.more,
+            without_a4: counted.filter((r) => r.gwp.a4 === null).length, without_a5: counted.filter((r) => r.gwp.a5 === null).length, proposed: counted.filter((r) => !r.chosen && !r.specific).length,
+            undecided: decided.elements.filter((e) => e.category === 'oklar').length, uncertain: decided.elements.filter((e) => e.uncertain).length, left_out: standing.text(standing.summary(decided.left, decided.elements)) || null,
+          };
+        },
+      });
+    }
+    return { add, GROUPS };
+  });
+})();
