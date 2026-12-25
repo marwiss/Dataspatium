@@ -87,6 +87,7 @@
       assert.equal(q('[data-object-hits]').textContent, '· ' + t('object.hits.types', { types: t('object.hits.ntypes', { n: 1 }), objects: t('object.hits.nobjects', { n: 2 }) }));
       assert.deepEqual(Array.from(root.querySelectorAll('[data-object-level]')).map((x) => x.textContent.trim()), ['Ytterdörr 1']);
       await waitFor(() => used().getAttribute('data-object-used') === String(ids.lock1), 10000, 'the lock chosen'); assert.equal(used().querySelector('[data-object-used-whole]').textContent.trim(), t('object.times', { name: 'YD 10x21', n: 2 }));
+      assert.ok(canvas.hasAttribute('data-model-own-colours'), 'a part with a form and parts of its own too');
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await waitFor(() => at() === ids.door1, 10000, 'out again');
       // The rest faint; in plan on its storey.
       press('[data-object-faint]'); await wait(100); assert.equal(q('[data-object-faint] button').getAttribute('aria-pressed'), 'true');

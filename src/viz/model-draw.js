@@ -1050,8 +1050,8 @@
       /** @type {Array<{color: string, ids: number[]}>} */ let colorGroups = [];
       /** @type {number[]} */
       let marked = [];
-      /** The elements that keep their own colours while just they are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null;
-      function setOwnColours(/** @type {number[]|null} */ ids) { const next = ids ? new Set(ids.filter((id) => meshes.byElement.has(id))) : null; if (!next && !ownColours) return; ownColours = next; select(chosenIds); }
+      /** The elements that keep their own colours while just they, or `self` among them, are marked: the object that Objekt shows (P-2638). @type {Set<number>|null} */ let ownColours = null; let ownSelf = /** @type {number|null} */ (null);
+      function setOwnColours(/** @type {number[]|null} */ ids, /** @type {number|null} */ self = null) { ownSelf = self; const next = ids ? new Set(ids.filter((id) => meshes.byElement.has(id))) : null; if (!next && !ownColours) return; ownColours = next; select(chosenIds); }
       /** Marks elements; `fit` aims the camera at them too. */
       function select(ids, opts = {}) {
         marked = (ids || []).filter((id) => meshes.byElement.has(id)); sides.changed();
@@ -1062,7 +1062,7 @@
         if (roomsMarked.size || roomsBefore) drawRooms();
         paintDims();
         while (highlight.children.length) dropPart(highlight.children.pop());
-        const list = marked; const plain = !!ownColours && list.length > 0 && list.length === ownColours.size && list.every((id) => ownColours && ownColours.has(id));
+        const list = marked; const plain = !!ownColours && list.length > 0 && (list.length === ownColours.size || (ownSelf !== null && list.includes(ownSelf))) && list.every((id) => ownColours && ownColours.has(id));
         canvas.toggleAttribute('data-model-own-colours', plain);
         if (list.length && !plain) {
           indexesFor(meshes, list).forEach((index, no) => { if (index.length) highlight.add(drawnPart(no, index, highlightMaterial, highlightPoints)); });
