@@ -15,7 +15,7 @@
  * divided by and the energy of the building site, *Material och resurser* the environmental product declarations, and
  * *Uppgifter till formuläret* takes what Boverket's form asks for beside the figures (P-861, analysis/climate-form), and
  * *Underlag för deklarationen* shows the whole, as a dataset or a report (docgen/climate-report). Nothing is sent to Boverket.
- * Under Danish rules the person can choose the values of BR18, annex 2, out of the authority's files (P-1421, analysis/climate-br18):
+ * Under Danish and Finnish rules the person can choose the country's own values out of the authority's files (P-1421, P-1767, analysis/climate-source):
  * the choices, the energy and the transports are then kept apart from those made with Boverket's database.
  * *Spara som XML* there writes the same as the file Boverket's e-service reads in (P-2544, ui/analysis/climate-xml-dialog).
  * *Hela livscykeln (underlag)* is a view of its own (P-1091, ui/analysis/climate-life-panel).
@@ -23,7 +23,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-br18', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, br18, turns, standing, leftOut, climateKept, sources, doubts, doubtCard) => {
+  D.define('ui/analysis/climate-panel', ['ui/base', 'ui/basic', 'analysis/climate', 'api/klimatdatabas', 'analysis/climate-declaration', 'analysis/climate-form', 'analysis/climate-transport', 'docgen/climate-report', 'data/ruleset-choice', 'analysis/climate-composite', 'analysis/climate-source', 'platform/turns', 'data/element-standing', 'ui/analysis/left-out', 'analysis/climate-kept', 'ui/analysis/climate-sources', 'analysis/climate-doubt', 'ui/analysis/climate-doubt-card'], (base, basic, climate, klimatdb, declaration, form, transport, report, choice, composite, source, turns, standing, leftOut, climateKept, sources, doubts, doubtCard) => {
     const { h, t, i18n, replace } = base;
     const VIEWS = ['summary', 'layers', 'elements', 'materials', 'site', 'settle', 'form', 'declaration', 'life'];
     /** Without the Swedish declaration's rules (B-289): what is measured, with every element counted; its categories, form and basis are not shown. */
@@ -46,7 +46,7 @@
       /** The model's facts, per dataset and version: {key, promise}. @type {{key: string, promise: Promise<any>}|null} */ let gathered = null;
       /** IsExternal from the topology, per dataset and version. @type {{key: string, map: Map<number, boolean>}|null} */ let topo = null;
       /** The kept database: undefined until read, null when there is none. @type {any} */ let db;
-      /** Which database counts: '' for Boverket's, 'br18' for the Danish values. */ let basis = '';
+      /** Which database counts: '' for Boverket's, else the word of the country's own (analysis/climate-source). */ let basis = '';
       /** @type {Record<string, string>|null} */ let choices = null;
       /** @type {Record<string, string>|null} */ let settled = null;
       /** What is said of the EPDs: of those in models, and of this model's materials. @type {Record<string, any>|null} */ let epds = null;
@@ -62,9 +62,7 @@
       /** What the inspector says of the values, null until it has been drawn: it is drawn before the values are read. */ let said = /** @type {string|null} */ (null);
       const sourced = () => (db || basis ? sourceText() : t('climate.inspector.source'));
       async function load(ds) {
-        const now = await br18.basis();
-        if (now !== basis) { basis = now; db = undefined; }
-        if (basis) db = await br18.db(ds.id); else if (db === undefined) db = await klimatdb.cached();
+        basis = await source.basis(); db = await source.db(basis, ds.id);
         if (said !== null && said !== sourced()) { said = null; if (options.told) options.told(); }
         choices = await climate.choices(ds.id, basis);
         settled = await climate.settled(ds.id);
@@ -91,7 +89,9 @@
         } catch (err) { D.log('climate-panel', err); return null; }
       }
       const derivedFor = (ds) => (topo && topo.key === keyOf(ds) ? topo.map : null);
-      const sourceText = () => (basis ? (db ? br18.sourceText(db) : t('climate.br18.none')) : db ? t('climate.db.source', { version: db.version, date: D.require('ui/i18n').formatDate(db.fetchedAt || '') }) : t('climate.db.none'));
+      const sourceText = () => source.sourceText(db || null, basis);
+      /** A text of the source that counts: the country's own, or Boverket's. @param {string} id @param {string} otherwise @param {any} [p] */
+      const wording = (id, otherwise, p) => t(basis ? `climate.${basis}.${id}` : otherwise, p);
       /** Walls, doors and windows whose IsExternal the file does not give. */
       const missingExternal = (data) => data.elements.filter((e) => !e.left && e.external === null && OPENINGS.test(String(e.cls || '').toUpperCase())).length;
 
@@ -103,13 +103,13 @@
         const derived = derivedFor(ds);
         const decided = data && data.hasFile ? await turns.through(climate.decideSteps(data, { derived, settled })) : null;
         const out = decided ? climate.stepsOf(decided.elements) : null;
-        const mats = decided && db ? climate.materialStepsOf(decided.posts, db, choices || {}, basis ? { library: br18.LIBRARY, uri: br18.PAGES.t7 } : await klimatdb.library(db.version).catch(() => null), data.materialProps) : null;
-        const steps = (out ? out.steps : []).concat(mats ? mats.steps : []);
+        const mats = decided && db ? climate.materialStepsOf(decided.posts, db, choices || {}, await source.library(db), data.materialProps) : null;
+        const steps = (out ? out.steps : []).concat(mats ? mats.steps : []); const national = source.own();
         return [
           h('div', { class: 'dm-row-end' },
             basic.select(t('climate.view'), views().map((v) => ({ value: v, label: t('climate.view.' + v) })), s.view, (v) => { s.view = v; refresh(); }, { 'data-climate-view': '' }),
-            choice.ruledBy('climate', 'DK') ? basic.select(t('climate.br18.choose'), ['boverket', br18.BASIS].map((v) => ({ value: v, label: t('climate.br18.choose.' + v) })), basis || 'boverket', async (v) => { await br18.setSource(v); refresh(); refocus('[data-climate-source]'); }, { 'data-climate-source': '', title: t('climate.br18.choose.tip') }) : null,
-            basis ? null : basic.select(t('climate.value'), ['conservative', 'typical'].map((v) => ({ value: v, label: t('climate.value.' + v) })), s.value, (v) => { s.value = v; refresh(); }, { 'data-climate-value': '', title: t('climate.value.hint') }),
+            national ? basic.select(t('climate.br18.choose'), ['boverket', national.BASIS].map((v) => ({ value: v, label: t('climate.br18.choose.' + v) })), basis || 'boverket', async (v) => { await national.setSource(v); refresh(); refocus('[data-climate-source]'); }, { 'data-climate-source': '', title: t(`climate.${national.BASIS}.choose.tip`) }) : null,
+            basis || (db && db.margin) ? null : basic.select(t('climate.value'), ['conservative', 'typical'].map((v) => ({ value: v, label: t('climate.value.' + v) })), s.value, (v) => { s.value = v; refresh(); }, { 'data-climate-value': '', title: t('climate.value.hint') }),
             s.view === 'declaration' ? basic.select(t('climate.report.format'), [{ value: 'docx', label: 'Word (DOCX)' }, { value: 'pdf', label: 'PDF' }, { value: 'html', label: 'HTML' }], s.format, (v) => { s.format = v; }, { 'data-climate-format': '' }) : null,
             s.view === 'declaration' ? ui.button({ label: t('climate.report.save'), icon: 'file-text', size: 'sm', title: t('climate.report.save.tip'), 'data-climate-report': '', onClick: () => saveReport(ds) }) : null,
             s.view === 'declaration' && swedish() && !basis ? ui.button({ label: t('climate.xml.save'), icon: 'download', size: 'sm', title: t('climate.xml.tip'), 'data-climate-xml-save': '', onClick: () => saveXml(ds) }) : null),
@@ -117,27 +117,27 @@
           h('div', { class: 'dm-row-wrap' },
             h('span', { class: 'dm-help dm-grow', 'data-climate-db': '', text: sourceText() }),
             basis ? null : ui.button({ label: t(db ? 'climate.db.refetch' : 'climate.db.fetch'), icon: 'download', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t(db ? 'climate.db.refetch.hint' : 'climate.db.fetch.hint'), 'data-climate-fetch': '', onClick: () => fetchDb() }),
-            basis ? danish(ds) : null,
+            basis ? nationalFiles(ds) : null,
             missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
             steps.length ? ui.button({ label: t('climate.write'), icon: 'save', size: 'sm', title: t('climate.write.hint', { n: i18n.formatNumber(out ? out.written : 0), m: i18n.formatNumber(mats ? mats.written : 0), kept: i18n.formatNumber(out ? out.kept : 0) }), 'data-climate-write': String(out ? out.written : 0), 'data-climate-write-materials': String(mats ? mats.written : 0), onClick: () => writeSteps(ds, steps) }) : null),
         ];
       }
 
-      /** The Danish files: taken in from the person's computer, as the authority's server lets no page fetch them, and the year the building is completed. */
-      function danish(ds) {
-        const page = (id) => ui.button({ label: t('climate.br18.page.' + id), icon: 'external-link', size: 'sm', variant: 'ghost', title: t('climate.br18.page.tip'), 'data-climate-br18-page': br18.PAGES[id], onClick: () => window.open(br18.PAGES[id], '_blank', 'noopener') });
-        const year = /** @type {any} */ (h('dm-input', { type: 'number', min: '2000', max: '2100', step: '1', label: t('climate.br18.year'), help: t('climate.br18.year.help'), 'data-climate-br18-year': '' })); year.value = db ? String(db.year) : '';
-        year.addEventListener('change', async () => { const n = Number(String(year.value || '').trim()); await br18.setYear(ds.id, n || null); refresh(); refocus('[data-climate-br18-year]'); });
-        return h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.br18.take'), icon: 'upload', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t('climate.br18.take.tip'), 'data-climate-br18-take': '', onClick: takeFiles }), page('t7'), page('t8'), db && db.energy.some((r) => r.now !== undefined) ? year : null);
+      /** The country's own files: taken in from the person's computer, as the authority's server lets no page fetch them, and the year the building is completed. */
+      function nationalFiles(ds) {
+        const from = source.of(basis); const page = (/** @type {string} */ id) => ui.button({ label: wording('page.' + id, ''), icon: 'external-link', size: 'sm', variant: 'ghost', title: wording('page.tip', ''), 'data-climate-page': from.PAGES[id], onClick: () => window.open(from.PAGES[id], '_blank', 'noopener') });
+        const year = /** @type {any} */ (h('dm-input', { type: 'number', min: '2000', max: '2100', step: '1', label: wording('year', ''), help: wording('year.help', ''), 'data-climate-year': '' })); year.value = db ? String(db.year) : '';
+        year.addEventListener('change', async () => { const n = Number(String(year.value || '').trim()); await from.setYear(ds.id, n || null); refresh(); refocus('[data-climate-year]'); });
+        return h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.br18.take'), icon: 'upload', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: wording('take.tip', ''), 'data-climate-take': '', onClick: takeFiles }), Object.keys(from.PAGES).map(page), db && db.energy.some((r) => r.now !== undefined) ? year : null);
       }
       async function takeFiles() {
         if (s.busy) return;
-        const files = await ctx.services.files.pick({ accept: '.xlsx,.xlsm,.xls,.ods', multiple: true }); if (!files.length) return;
+        const from = source.of(basis); const files = await ctx.services.files.pick({ accept: from.ACCEPT, multiple: true }); if (!files.length) return;
         s.busy = 'db'; refresh(); const say = (msg, kind) => { shell.log(msg, kind); ui.toast.show(msg, { kind }); };
         try {
-          const { taken, unknown } = await br18.take(files);
-          if (taken.length) say(t('climate.br18.taken', { list: taken.map((x) => t('climate.br18.taken.one', { table: t('climate.br18.table.' + x.table), n: i18n.formatNumber(x.n) })).join(', ') }), 'ok');
-          if (unknown.length) say(t('climate.br18.unknown', { list: unknown.join(', ') }), 'error');
+          const { taken, unknown } = await from.take(files);
+          if (taken.length) say(t('climate.br18.taken', { list: taken.map((/** @type {any} */ x) => t('climate.br18.taken.one', { table: x.table ? t('climate.br18.table.' + x.table) : x.file, n: i18n.formatNumber(x.n) })).join(', ') }), 'ok');
+          if (unknown.length) say(t(`climate.${from.BASIS}.unknown`, { list: unknown.join(', ') }), 'error');
         } catch (err) { say(String((err && err.message) || err), 'error'); }
         s.busy = ''; refresh();
       }
@@ -213,8 +213,8 @@
           if (waiting) out.push(t('climate.note.waiting', { n: i18n.formatNumber(waiting) }));
           if (proposed) out.push(t('climate.note.proposals', { n: i18n.formatNumber(proposed) }));
           if (!brief) out.push(sourceText());
-          if (basis && db.left) out.push(t('climate.br18.left', { n: db.left }));
-        } else out.push(t(basis ? 'climate.br18.none' : 'climate.note.nodb'));
+          if (basis && db.left) out.push(wording('left', '', { n: db.left }));
+        } else out.push(wording('none', 'climate.note.nodb'));
         if (!brief && swedish()) out.push(t('climate.note.uplift'));
         if (!brief) out.push(choice.basis(choice.figures('climate'), 'climate', t));
         return out.filter(Boolean).join(' ');
@@ -267,7 +267,7 @@
           return;
         }
         if (s.view === 'site') { siteView(ds, resultEl, data, site); return; }
-        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
+        if (s.view === 'life') { await D.require('ui/analysis/climate-life-panel').show(ctx, ds, resultEl, { decided, rows, site, area: declaration.areaOf(site, data.area).value, db, standing: { db, choices: choices || {}, settled, derived: derivedFor(ds), value: basis ? 'conservative' : s.value } }, { isCurrent: hooks.isCurrent, refresh, refocus, createDataset: hooks.createDataset }); return decided; }
         if (s.view === 'declaration') {
           const ref = s.against ? (await versionsOf(ds)).find((c) => refKey(c) === s.against) : null;
           let against = null; let failed = '';
@@ -338,7 +338,7 @@
         /** Insulation declared by its resistance: the class in the product's name gives its λ, and without one the person does. */
         const lambdaBadge = (r) => (r && (r.unit === 'R1' || r.lambda) ? h('dm-badge', { kind: r.lambda ? 'ok' : 'warn', 'data-climate-lambda-state': r.lambda ? 'ok' : 'missing', text: r.lambda ? t('climate.br18.lambda.is', { value: number(r.lambda, 3) }) : t('climate.br18.lambda.missing') }) : null);
         const lambdaField = (r) => { if (!r || !r.ask) return null; const el = /** @type {any} */ (h('dm-input', { label: t('climate.br18.lambda'), inputmode: 'decimal', 'data-climate-lambda': r.id })); el.value = r.lambda ? number(r.lambda, 3) : '';
-          el.addEventListener('change', async () => { const typed = String(el.value || '').trim().replace(',', '.'); const v = typed ? Number(typed) : null; if (v !== null && !br18.lambdaOk(v)) { el.error = t('climate.br18.lambda.err'); return; } el.error = ''; await br18.setLambda(r.code, v); refresh(); refocus(`[data-climate-lambda="${CSS.escape(r.id)}"]`); }); return el; };
+          el.addEventListener('change', async () => { const typed = String(el.value || '').trim().replace(',', '.'); const v = typed ? Number(typed) : null; if (v !== null && !source.of('br18').lambdaOk(v)) { el.error = t('climate.br18.lambda.err'); return; } el.error = ''; await source.of('br18').setLambda(r.code, v); refresh(); refocus(`[data-climate-lambda="${CSS.escape(r.id)}"]`); }); return el; };
         /** What a proposal or a choice still lacks: the concrete's strength class, or how many storeys, kW or kWh each piece has (P-2240). */
         const askBadge = (m, pick) => { const why = pick.asks || (pick.resource && pick.resource.asks && composite.timesOf(choices, m.key) === null ? pick.resource.asks : ''); return why ? h('dm-badge', { kind: 'warn', 'data-climate-asks': why, text: t('climate.br18.asks.missing.' + why + (pick.byGrade ? '.some' : '')), title: why === 'grade' ? t('climate.br18.asks.grade.tip') : null }) : null; };
         /** Where the strength class came from, when the elements say it themselves (P-2246). */
@@ -376,12 +376,12 @@
             .concat(resources.filter((r) => !ids.has(r.id) && climate.compatible(r, m.kinds)).map((r) => ({ value: r.id, label: r.name, group: r.category || t('climate.resource.other') })));
           const sel = basic.select('', opts, several ? OWN_GRADE : pick.resource ? pick.resource.id : '', (v) => choose(ds, { [m.key]: v === OWN_GRADE ? null : v, [composite.timesKeyOf(m.key)]: null }, m.key), { 'aria-label': t('climate.resource', { name: m.label }), 'data-climate-material': m.key, inline: true });
           return h('div', { class: 'dm-row-wrap dm-state-row', 'data-climate-material-row': m.key }, said, mixed ? shareField(m) : null, mixed ? restField(m) : null, lambdaField(own), lambdaField(pick.resource), timesField(m, pick.resource), sel,
-            (pick.resource || several) && !pick.chosen ? h('dm-badge', { text: t('climate.choice.proposal'), title: t(basis ? 'climate.br18.proposal.hint' : 'climate.choice.proposal.hint') }) : null, epdButton, pick.resource || several || site.transports[m.key] ? wayButton(m, pick.resource) : null, rest ? wayButton(rest, other) : null);
+            (pick.resource || several) && !pick.chosen ? h('dm-badge', { text: t('climate.choice.proposal'), title: wording('proposal.hint', 'climate.choice.proposal.hint') }) : null, epdButton, pick.resource || several || site.transports[m.key] ? wayButton(m, pick.resource) : null, rest ? wayButton(rest, other) : null);
         });
         // A class the elements say is this model's, and is not kept for the material in every model.
         const open = list.filter((m) => { const p = picked.get(m.key); return p && p.resource && !p.chosen && !p.byGrade && !(layered(m) && composite.shareOf(choices, m.key) === null); });
         const head = h('div', { class: 'dm-row-wrap', 'data-climate-result': 'materials' },
-          h('span', { class: 'dm-help dm-grow', text: (db ? t(basis ? 'climate.br18.materials' : 'climate.note.materials') + ' ' : '') + notes(data, decided, rows, '', site, true) }),
+          h('span', { class: 'dm-help dm-grow', text: (db ? wording('materials', 'climate.note.materials') + ' ' : '') + notes(data, decided, rows, '', site, true) }),
           db ? ui.button({ label: t('climate.accept'), icon: 'check', size: 'sm', title: t('climate.accept.hint'), disabled: !open.length, 'data-climate-accept': '', onClick: () => choose(ds, Object.fromEntries(open.map((m) => [m.key, picked.get(m.key).resource.id]))) }) : null);
         const found = inModel.length ? h('div', { class: 'dm-stack-sm', 'data-climate-model-epds': String(inModel.length) }, h('h4', { text: t('impact.epd') }), h('p', { class: 'dm-help dm-small', text: t('climate.epd.model.help') }),
           inModel.map((g) => h('div', { class: 'dm-row-wrap dm-state-row' },
@@ -413,7 +413,7 @@
         if (had) actions.push({ label: t('climate.epd.remove'), value: 'remove' });
         actions.push({ label: t('common.save'), variant: 'primary', primary: true, value: true,
           check: () => { const v = /** @type {any} */ (values()); const bad = own ? '' : !v.number ? 'number' : !Number.isFinite(v.perUnit) ? 'value' : ''; wrong.hidden = !bad; wrong.textContent = bad ? t('climate.epd.err.' + bad) : ''; return !bad; } });
-        const got = await ui.dialog.open({ title: own ? t('climate.epd.title.model', { name: declaration.epdName(label) }) : t('climate.epd.title', { name: label }), size: 'md', body: h('div', { class: 'dm-stack', 'data-epd-dialog': '' }, h('p', { class: 'dm-help', text: t(basis ? 'climate.br18.epd.help' : 'climate.epd.help') }),
+        const got = await ui.dialog.open({ title: own ? t('climate.epd.title.model', { name: declaration.epdName(label) }) : t('climate.epd.title', { name: label }), size: 'md', body: h('div', { class: 'dm-stack', 'data-epd-dialog': '' }, h('p', { class: 'dm-help', text: t(basis ? `climate.${basis}.epd.help` : 'climate.epd.help') }),
           own ? null : h('div', { class: 'dm-form-grid' }, f.number, f.value, f.unit), f.indicator, f.reviewed.row, f.waste.row, h('p', { class: 'dm-help dm-small', text: t('climate.epd.waste.help') }), wrong), actions });
         if (got !== true && got !== 'remove') return;
         epds = await declaration.setEpd(ds.id, key, got === true ? values() : null);
@@ -463,8 +463,8 @@
         if (had) actions.push({ label: t('climate.transport.generic'), value: 'remove' });
         actions.push({ label: t('common.save'), variant: 'primary', primary: true, value: true, check: () => { const ok = transport.whole(now, db); wrong.hidden = ok; wrong.textContent = ok ? '' : t('climate.transport.err'); return ok; } });
         draw();
-        const got = await ui.dialog.open({ title: t('climate.transport.title', { name: m.label }), size: 'md', body: h('div', { class: 'dm-stack', 'data-transport-dialog': '' }, h('p', { class: 'dm-help', text: t(basis ? 'climate.br18.transport.help' : 'climate.transport.help') }),
-          cars.length ? null : h('p', { class: 'dm-warn dm-small', text: t(basis ? 'climate.br18.transport' : 'climate.transport.olddb') }), way, body, sum, wrong), actions });
+        const got = await ui.dialog.open({ title: t('climate.transport.title', { name: m.label }), size: 'md', body: h('div', { class: 'dm-stack', 'data-transport-dialog': '' }, h('p', { class: 'dm-help', text: wording('transport.help', 'climate.transport.help') }),
+          cars.length ? null : h('p', { class: 'dm-warn dm-small', text: wording('transport', 'climate.transport.olddb') }), way, body, sum, wrong), actions });
         if (got !== true && got !== 'remove') return;
         const all = Object.assign({}, site.transports);
         if (got === true) all[m.key] = now; else delete all[m.key];
@@ -506,7 +506,7 @@
         const energyCard = h('div', { class: 'dm-card dm-stack-sm' }, h('h4', { text: t('climate.energy') }), h('p', { class: 'dm-help dm-small', text: t('climate.energy.help') }), lines,
           lines.length ? h('p', { 'data-climate-energy-total': '', text: t('climate.energy.total', { value: number(counted.total) }) }) : null,
           list.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.energy.add'), icon: 'plus', size: 'sm', title: t('climate.energy.add.tip'), 'data-climate-energy-add': '', onClick: () => keep({ energy: site.energy.concat([{ resource: list[0].id, amount: null, unit: list[0].unit }]) }, `[data-climate-energy="${site.energy.length}"] [data-energy="resource"]`) }))
-            : h('p', { class: 'dm-warn dm-small', 'data-climate-energy-nodb': '', text: t(basis ? 'climate.br18.noenergy' : db ? 'climate.open.olddb' : 'climate.open.nodb') }));
+            : h('p', { class: 'dm-warn dm-small', 'data-climate-energy-nodb': '', text: wording('noenergy', db ? 'climate.open.olddb' : 'climate.open.nodb') }));
         replace(resultEl, h('div', { class: 'dm-stack', 'data-climate-result': 'site' }, areaCard, energyCard));
       }
       /**

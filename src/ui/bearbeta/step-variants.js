@@ -80,7 +80,7 @@
       }
 
       /** Why a figure has no value, by what is missing: what has not been fetched or counted is another matter than what the model lacks (P-1377). @param {string} missing */
-      const lacks = (missing) => t(missing === 'climate' || missing === 'climatebr18' ? 'variants.unfetched' : missing === 'step' ? 'variants.uncounted' : 'variants.missing');
+      const lacks = (missing) => t(/^climate/.test(missing) ? 'variants.unfetched' : missing === 'step' ? 'variants.uncounted' : 'variants.missing');
       /** A figure of a variant: its number with the difference to the step as it is, or in words why there is none. @param {any} col @param {string} id @param {any} first the figures of the step as it is */
       function cell(col, id, first) {
         const attrs = { class: 'dm-num', 'data-variants-cell': id }; const f = col.figures.find((/** @type {any} */ x) => x.id === id);

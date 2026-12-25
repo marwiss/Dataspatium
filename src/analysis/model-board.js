@@ -28,11 +28,11 @@
      * @param {any} ds @returns {Promise<{total: any, groups: any[], missing?: string, source?: string}>} `source` whose values, and the indicator
      */
     async function climateOf(ds) {
-      const br18 = D.require('analysis/climate-br18'); const { basis, db, missing } = await br18.current(ds.id); if (!db) return { total: null, groups: [], missing };
+      const from = D.require('analysis/climate-source'); const { basis, db, missing } = await from.current(ds.id); if (!db) return { total: null, groups: [], missing };
       const [choices, settled, data] = await Promise.all([climate.choices(ds.id, basis), climate.settled(ds.id), climate.gather(ds.id)]);
       const declaration = D.require('analysis/climate-declaration');
       const [specific, transport] = await Promise.all([declaration.specificFor(ds.id, data.posts, basis), declaration.transportFor(ds.id, db)]);
-      const decided = await turns.through(climate.decideSteps(data, { settled })); const standing = D.require('data/element-standing'); const s = standing.summary(decided.left, decided.elements); const source = [br18.shortText(db), s.n ? D.t('standing.head', { n: D.require('ui/i18n').formatNumber(s.n) }) : ''].filter(Boolean).join('. ');
+      const decided = await turns.through(climate.decideSteps(data, { settled })); const standing = D.require('data/element-standing'); const s = standing.summary(decided.left, decided.elements); const source = [from.shortText(db), s.n ? D.t('standing.head', { n: D.require('ui/i18n').formatNumber(s.n) }) : ''].filter(Boolean).join('. ');
       // The categories, and what counts, are the Swedish declaration's: elsewhere every element counts, by the layer it stands in (B-289).
       const swedish = ruleChoice.ruledBy('climate', 'SE');
       const sums = climate.summarize(await turns.through(climate.computeSteps(decided.posts, { db, choices, specific, transport })), swedish ? 'category' : 'layer');

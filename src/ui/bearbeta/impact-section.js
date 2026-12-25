@@ -62,14 +62,14 @@
         const ds = o.dataset(); const id = o.element();
         const fold = /** @type {any} */ (el.closest('dm-collapsible'));
         if (!ds || id === null || (fold && !fold.open)) return;
-        const br18 = await D.ensure(['analysera'], () => D.require('analysis/climate-br18')).catch(() => null);
-        const key = [keyOf(ds), id, swedish(), br18 ? await br18.stamp(ds.id) : ''].join(':');
+        const from = await D.ensure(['analysera'], () => D.require('analysis/climate-source')).catch(() => null);
+        const key = [keyOf(ds), id, swedish(), from ? await from.stamp(ds.id) : ''].join(':');
         if (shown === key) return;
         const my = ++seq; shown = key; error = '';
         replace(el, h('p', { class: 'dm-help dm-small', text: t('impact.reading') }));
         try {
           const mine = read(ds);
-          const [data, rows, impact, { db, basis }, climate] = await Promise.all([mine.load, model.properties(ds.id, id), D.ensure(['analysera'], () => D.require('analysis/element-impact')), D.ensure(['analysera'], () => D.require('analysis/climate-br18').current(ds.id)), D.ensure(['analysera'], () => D.require('analysis/climate'))]);
+          const [data, rows, impact, { db, basis }, climate] = await Promise.all([mine.load, model.properties(ds.id, id), D.ensure(['analysera'], () => D.require('analysis/element-impact')), D.ensure(['analysera'], () => D.require('analysis/climate-source').current(ds.id)), D.ensure(['analysera'], () => D.require('analysis/climate'))]);
           const chosen = data.elements.find((e) => e.id === id);
           // A door or a window is one product in the declaration and its materials in the inventory; what is not new is in the inventory only (P-2483).
           const apart = !!chosen && (!!chosen.left || /^Ifc(Door|Window)/i.test(chosen.typ)); if (apart && !mine.waste) mine.waste = D.require('analysis/inventory').gather(ds.id);
@@ -80,7 +80,7 @@
           const entities = await mine.docs;
           if (my !== seq) return;
           const epd = impact.epdOf(rows);
-          draw({ ds, id, impact, climate, db, basis, source: db ? D.require('analysis/climate-br18').shortText(db) : '', epd, documents: impact.epdDocuments(entities, id, epd ? epd.source : ''), got: impact.of(id, { data, waste, db, choices, settled, specific, transport, every: !swedish() }), guid: chosen ? chosen.guid : null });
+          draw({ ds, id, impact, climate, db, basis, source: db ? D.require('analysis/climate-source').shortText(db) : '', epd, documents: impact.epdDocuments(entities, id, epd ? epd.source : ''), got: impact.of(id, { data, waste, db, choices, settled, specific, transport, every: !swedish() }), guid: chosen ? chosen.guid : null });
         } catch (err) {
           if (my !== seq) return;
           shown = ''; error = String((err && err.message) || err);
@@ -114,7 +114,7 @@
             { label: t('impact.total'), value: got.total === null ? '–' : t('impact.co2', { value: n(got.total) }) },
             ...got.posts.slice(0, 20).map((p) => ({ label: p.label, value: p.resource ? `${p.gwp ? t('impact.co2', { value: n(p.gwp.total) }) + ' · ' : ''}${p.resource.name}${p.chosen ? '' : ' ' + t('impact.proposed')}${p.undivided ? ' · ' + t('climate.composite.whole') : ''}${p.specific ? ' · ' + t('climate.epd.of', { number: p.epd.number }) : ''}` : t('impact.noresource') }))])),
             got.left ? h('p', { class: 'dm-small', 'data-impact-left': got.left, text: [t('standing.one.' + got.left), got.hosted ? t('standing.one.hosted') : ''].filter(Boolean).join(' ') }) : h('p', { class: 'dm-help dm-xs', text: swedish() ? got.ruleText : t('impact.every') }));
-          if (!x.db) parts.push(h('p', { class: 'dm-help dm-small', 'data-impact-nodb': '', text: x.basis ? t('board.missing.climatebr18') : word('impact.nodb') }));
+          if (!x.db) parts.push(h('p', { class: 'dm-help dm-small', 'data-impact-nodb': '', text: x.basis ? t('board.missing.climate' + x.basis) : word('impact.nodb') }));
           else parts.push(h('p', { class: 'dm-help dm-small', 'data-impact-source': x.basis || 'boverket', text: t('livefig.source', { source: x.source }) }));
           if (x.db && got.missing) parts.push(h('p', { class: 'dm-help dm-small', text: word('impact.missing', { n: got.missing }) }));
           parts.push(h('h4', { text: t('impact.waste') }), h('div', { 'data-impact-waste': got.fractions.map((f) => f.fraction).join(' ') }, got.fractions.length ? kv(got.fractions.map((f) => ({ label: t('inventory.fraction.' + f.fraction),

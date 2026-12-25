@@ -102,17 +102,10 @@
     async function kept() { return (await idb.getSetting(KEY, null)) || {}; }
     /** The source chosen in a workspace under Danish rules: the files once they are taken in, unless the person has said otherwise. @returns {Promise<string>} 'br18' or 'boverket' */
     async function source() { const k = await kept(); return k.use || (k.files && k.files.t7 ? BASIS : 'boverket'); }
-    /** The database that counts here: '' for Boverket's, 'br18' where Danish rules hold and the Danish values are chosen. @returns {Promise<string>} */
-    async function basis() { return D.require('data/ruleset-choice').ruledBy('climate', 'DK') && (await source()) === BASIS ? BASIS : ''; }
-    /**
-     * The database that counts for a model, the same in every view that shows a climate figure (P-2213): one house never has two figures
-     * without a word of why. @param {string} id @returns {Promise<{basis: string, db: any|null, missing: string}>} `missing` the board's word for none
-     */
-    async function current(id) { const b = await basis(); const v = b ? await db(id) : await D.require('api/klimatdatabas').cached(); return { basis: b, db: v || null, missing: v ? '' : b ? 'climatebr18' : 'climate' }; }
-    /** What a figure read earlier rests on, small enough to compare: the database, its files, the year and the choices. @param {string} id */
-    async function stamp(id) { const [b, k] = await Promise.all([basis(), kept()]); return JSON.stringify([b, b ? [Object.values(k.files || {}).map((x) => x.taken), k.lambda, (k.years || {})[id]] : 0, await D.require('analysis/climate-kept').of(id)]); }
-    /** Whose values a figure is counted with, and in which indicator, in a few words. @param {any} v a database */
-    const shortText = (v) => (is(v) ? D.t('climate.br18.short', { edition: v.version }) : D.t('climate.db.short', { version: v.version }));
+    /** What a figure read earlier rests on (analysis/climate-source `stamp`). @param {any} k kept's @param {string} id */
+    const mark = (k, id) => [Object.values(k.files || {}).map((x) => x.taken), k.lambda, (k.years || {})[id]];
+    /** Whose values a figure is counted with, and in which indicator, in a few words. @param {any} v db's */
+    const shortText = (v) => D.t('climate.br18.short', { edition: v.version });
     /** @param {string} use */
     const setSource = (use) => idb.changeSetting(KEY, {}, (was) => Object.assign({}, was, { use: use === BASIS ? BASIS : 'boverket' }));
     const thisYear = () => new Date().getFullYear();
@@ -178,12 +171,11 @@
     }
     /** The database of the files taken in, for a model. @param {string} [id] */
     const db = async (id) => make(await kept(), id);
-    const is = (/** @type {any} */ v) => !!v && v.basis === BASIS;
     /** The files, their editions and the day they were taken in. @param {any} v db's */
     function sourceText(v) {
       const i18n = D.require('ui/i18n'); const date = (/** @type {any} */ x) => (x ? i18n.formatDate(x) : D.t('climate.br18.nodate'));
       return D.t('climate.br18.source', { list: v.files.map((/** @type {any} */ x) => D.t('climate.br18.file', { table: D.t('climate.br18.table.' + x.table), file: x.file, edition: date(x.modified), taken: date(x.taken) })).join('; ') });
     }
-    return { BASIS, INDICATOR, KEY, LIBRARY, PAGES, TABLES, recognise, take, kept, source, setSource, setYear, setLambda, lambdaOk, lambdaIn, normal, make, db, basis, current, stamp, is, shortText, sourceText, forget };
+    return { BASIS, INDICATOR, KEY, LIBRARY, PAGES, ACCEPT: '.xlsx,.xlsm,.xls,.ods', TABLES, recognise, take, kept, source, setSource, setYear, setLambda, lambdaOk, lambdaIn, normal, make, db, mark, shortText, sourceText, forget };
   });
 })();
