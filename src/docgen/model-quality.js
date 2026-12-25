@@ -115,7 +115,7 @@
 
     /** The findings approved in a model, the latest first, each with its elements in words. @param {string} id @returns {Promise<Array<{check: string, element: string, why: string, who: string, at: string}>>} */
     async function approvedOf(id) {
-      const given = Array.from(await clashes.approvals(id), ([key, by]) => Object.assign({ by }, findings.readKey(key)));
+      const given = Array.from(await clashes.approvals(id)).filter(([key]) => !key.startsWith('loin/')).map(([key, by]) => Object.assign({ by }, findings.readKey(key)));
       const r = given.length ? await (await datasets.ensureOpen(id)).engine.exec("select guid, trim(coalesce(typ, '') || ' ' || coalesce(namn, '')) from data where guid in (select value from json_each(?))", [JSON.stringify(given.flatMap((x) => x.guids))]) : [];
       const names = new Map((r[0] ? r[0].values : []).map((x) => [String(x[0]), String(x[1])]));
       return given.sort((a, b) => (a.by.at < b.by.at ? 1 : -1)).map((x) => ({ check: x.check, element: x.guids.map((g) => (names.has(g) ? `${names.get(g)} (${g})` : g)).join(' – ') || t('approve.whole'), why: x.by.why || t('approve.noreason'), who: x.by.who || t('comments.anonymous'), at: x.by.at }));

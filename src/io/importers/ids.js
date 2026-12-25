@@ -204,7 +204,7 @@
       const original = { name: file.name, kind: 'original', type: 'application/xml', bytes: new Uint8Array(await file.arrayBuffer()) };
       return D.require('data/dataset-files').createDataset({
         name: name || r.info.title || baseName(file), kind: 'ids', columns: COLUMNS, rows: r.specifications.map(rowOf), files: [original],
-        source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'ids' },
+        source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'ids', ...(options.beside ? { beside: true } : {}) },
         meta: { ids: Object.assign({ file: file.name }, r.info) },
       });
     }

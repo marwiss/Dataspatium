@@ -138,7 +138,7 @@
       <requirements>${s.requires.join('')}</requirements>
     </specification>`;
     }
-    /** A whole IDS file. @param {{title: string, description?: string, date?: string, specs: string[]}} o */
+    /** A whole IDS file. @param {{title: string, description?: string, date?: string, purpose?: string, milestone?: string, specs: string[]}} o */
     function file(o) {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(o.date || '')) ? String(o.date) : new Date().toISOString().slice(0, 10);
       return `<?xml version="1.0" encoding="UTF-8"?>
@@ -146,7 +146,7 @@
   <info>
     <title>${esc(o.title)}</title>
 ${o.description ? `    <description>${esc(o.description)}</description>\n` : ''}    <date>${date}</date>
-  </info>
+${o.purpose ? `    <purpose>${esc(o.purpose)}</purpose>\n` : ''}${o.milestone ? `    <milestone>${esc(o.milestone)}</milestone>\n` : ''}  </info>
   <specifications>
 ${o.specs.join('\n')}
   </specifications>
