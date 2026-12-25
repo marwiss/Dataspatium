@@ -5521,6 +5521,8 @@
     'designs.compare.none': 'The elements of the alternatives are not in the model.',
     'designs.compare.source': 'Volume, area and length are the file\'s own quantities (IfcElementQuantity). Net is with the openings cut, gross before them.',
     'designs.compare.partly': '* Some of the elements lack the quantity; Compute quantities adds it.',
+    'designs.compare.told': 'counted once',
+    'designs.compare.told.help': 'An element and the parts that fill it are measured once, so that volume, area and length are not doubled.',
     'designs.measure.count': '{cls}, number',
     'designs.measure.volume': '{cls}, net volume (m³)',
     'designs.measure.area': '{cls}, net area (m²)',
