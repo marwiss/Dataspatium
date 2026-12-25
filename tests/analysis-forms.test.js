@@ -37,7 +37,7 @@
     for (const schema of ['IFC2X3', 'IFC4']) {
       const got = await reader.load(bytesOf(schema)); const core = D.require('tests/fixtures/analysis-models')[schema];
       assert.deepEqual(byId(got.resources), byId(core.resources), schema + ': resources');
-      assert.deepEqual(byId(got.objectives), byId(core.objectives), schema + ': objectives');
+      const none = { intent: null, creating_actor: null, standard: null }; assert.deepEqual(byId(got.objectives), byId(core.objectives).map((/** @type {any} */ { metrics, objects, ...rest }) => ({ ...rest, ...none, metrics, objects })), schema + ': objectives');
       assert.deepEqual(got.tasks.map((x) => x.name).sort(), ['Frame', 'Walls']);
       assert.equal(got.names[got.objectives[0].objects[0]].name, 'Post', 'what it holds for, by name');
     }

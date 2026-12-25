@@ -29,7 +29,7 @@
       const { store, shell } = ctx; const datasets = D.require('data/datasets'); const model = ds.kind === 'model' ? ds : null;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin-need' });
       const s = states.get(ds.id) || { list: model ? '' : ds.id, lists: /** @type {any[]} */ ([]), rows: /** @type {any[]} */ ([]), counts: /** @type {Map<string, number[]>} */ (new Map()), far: /** @type {any[]} */ ([]), stated: /** @type {any[]|null} */ (null), own: /** @type {any[]} */ ([]), designations: /** @type {any[]} */ ([]), texts: /** @type {Map<string, string>} */ (new Map()),
-        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', unread: '', need: '', rest: false, busy: false, all: false, at: '', live: null };
+        values: /** @type {Record<string, string>} */ ({}), tables: /** @type {any} */ (null), pick: /** @type {any} */ (null), columns: /** @type {any[]} */ ([]), open: /** @type {Record<string, boolean>} */ ({ new: true }), error: '', actor: '', unread: '', need: '', rest: false, busy: false, all: false, at: '', live: null };
       states.set(ds.id, s); s.live = draw; if (s.at !== str(ds.updatedAt)) { s.at = str(ds.updatedAt); s.stated = null; }
       const workspace = () => store.get().datasets.filter((/** @type {any} */ d) => !d.trashed);
       const schema = () => { const x = str(model && model.model && model.model.schema).toUpperCase(); return x.startsWith('IFC2X') ? 'IFC2X3' : x.startsWith('IFC4') && !x.startsWith('IFC4X3') ? 'IFC4' : 'IFC4X3'; };
@@ -73,8 +73,9 @@
       });
       const put = (/** @type {any} */ r) => {
         const ids = s.counts.get(whatOf(r)) || []; if (!ids.length) return; const stated = s.stated || []; const old = schema() === 'IFC2X3';
+        if (/@/.test(s.actor)) { s.error = t('loin.need.err.actor'); draw('stalls'); return; } s.error = '';
         if (inModel.holds(stated, inModel.stepsOf(r, ids, old))) { overlays.toast.show(t('loin.need.put.already'), { kind: 'info' }); return; }
-        openIn.open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, old, stated.map((/** @type {any} */ o) => o.name)) } });
+        openIn.open(ctx, ds.id, { openModelAi: { datasetId: ds.id, mode: 'change', steps: inModel.stepsOf(r, ids, old, stated.map((/** @type {any} */ o) => o.name), { actor: s.actor, standard: standards.documentOf(r.standard, s.own) }) } });
       };
 
       const fold = (/** @type {string} */ key, /** @type {any} */ heading, /** @type {any} */ count, /** @type {any[]} */ ...parts) => {
@@ -93,6 +94,12 @@
           inModel.ASPECTS.filter(([k]) => r[k]).map(([k]) => h('p', { class: 'dm-xs', 'data-loin-need-aspect': k, text: `${t('loin.matrix.col.' + k)}: ${r[k]}` })),
           far && far.of ? h('p', { class: 'dm-small', 'data-loin-need-far': `${far.done}/${far.of}/${far.no}`, text: [t('loin.review.far', { done: i18n.formatNumber(far.done), of: i18n.formatNumber(far.of) }), far.no ? t('loin.review.far.no', { n: i18n.formatNumber(far.no) }) : ''].filter(Boolean).join(' ') }) : null,
           model && ids.length ? h('div', { class: 'dm-row-wrap' }, at && openIn.hasRita() ? basic.button({ label: t('loin.review.look'), icon: 'shapes', size: 'sm', variant: 'ghost', title: t('loin.review.look.tip'), 'data-loin-need-look': '', onClick: () => { openIn.open(ctx, ds.id, { openModelObject: { datasetId: ds.id, id: at, needs: true } }); } }) : null, basic.button({ label: t('loin.need.put'), icon: 'box', size: 'sm', variant: 'ghost', title: t('loin.need.put.tip'), 'data-loin-need-put': '', onClick: () => put(r) })) : null);
+      }
+
+      /** The organisation that sets the requirements put in the model: said once for the card, never guessed from who needs the information. */
+      function actor() {
+        const x = /** @type {any} */ (h('dm-input', { label: t('loin.need.actor'), title: t('loin.need.actor.tip'), help: t('loin.need.actor.help'), maxlength: '200', 'data-loin-need-field': 'stalls' })); x.value = s.actor;
+        x.addEventListener('input', () => { s.actor = str(x.value); }); return x;
       }
 
       /** The schemas' tables, once: for the form's suggestions and the IDS file. @param {string} [focus] */
@@ -171,6 +178,9 @@
       /** The mark is read from the dataset's own metadata, which the store's list follows a moment later. */
       async function afterMark() { const now = await datasets.list(); s.own = standards.own(now); if (s.values.standard && !s.own.some((o) => o.value === s.values.standard) && !standards.LIST.some((x) => standards.nameOf(x) === s.values.standard)) s.values.standard = s.values.beteckning = ''; await readTexts(); await readDesignations(); }
 
+      /** What a requirement in the model says of its purpose, who sets it and its document. @param {any} o */
+      const told = (o) => [o.intent ? h('p', { class: 'dm-xs', 'data-loin-stated-intent': '', text: `${t('loin.matrix.col.syfte')}: ${o.intent}` }) : null, o.actor ? h('p', { class: 'dm-xs', 'data-loin-stated-actor': '', text: `${t('loin.need.actor')}: ${o.actor}` }) : null,
+        o.document ? h('p', { class: 'dm-xs', 'data-loin-stated-document': '' }, `${t('loin.need.document')}: `, o.document.url ? h('a', { href: o.document.url, target: '_blank', rel: 'noopener noreferrer', title: o.document.url, text: o.document.name }) : o.document.name, o.document.status ? ` (${t('ai.change.objective.status.' + o.document.status)})` : '') : null];
       /** @param {string} [focus] the field that keeps the focus */
       function draw(focus) {
         if (s.live !== draw) { s.live(focus); return; } // The mode has drawn a newer card of the same.
@@ -181,11 +191,12 @@
           model ? h('div', { class: 'dm-row-wrap' }, s.lists.length ? basic.select(t('loin.need.list'), s.lists.map((d) => ({ value: d.id, label: d.name })), s.list, (/** @type {string} */ v) => { s.list = v; void load(); }, { title: t('loin.need.list.tip'), 'data-loin-need-list': '' }) : null,
             basic.button({ label: t('loin.need.list.new'), icon: 'plus', size: 'sm', title: t('loin.need.list.new.tip'), 'data-loin-need-new': '', onClick: newList }),
             s.list ? basic.button({ label: t('import.open.bearbeta'), icon: 'table', size: 'sm', variant: 'ghost', title: t('loin.need.open.tip'), 'data-loin-need-open': '', onClick: () => { openIn.open(ctx, s.list); } }) : null) : null,
+          model && s.rows.some((r) => (s.counts.get(whatOf(r)) || []).length) ? actor() : null,
           rows.length ? h('ul', { class: 'dm-stack-sm', 'data-loin-need-rows': String(s.rows.length) }, rows.map(requirement)) : h('p', { class: 'dm-help dm-small', 'data-loin-need-none': '', text: t('loin.need.none') }),
           s.rows.length > rows.length ? basic.button({ label: t('loin.need.more', { n: i18n.formatNumber(s.rows.length - rows.length) }), size: 'sm', variant: 'ghost', title: t('tip.more'), onClick: () => { s.all = true; draw(); } }) : null,
           fold('new', t('loin.need.new'), null, form()), s.rows.some((r) => r.egenskap) ? fold('ids', t('loin.ids.title'), null, idsPart()) : null,
           model && s.stated && s.stated.length ? fold('stated', t('loin.need.stated'), s.stated.length, h('p', { class: 'dm-help dm-small', text: t('loin.need.stated.help') }), h('ul', { class: 'dm-stack-sm' }, s.stated.map((o) => h('li', { class: 'dm-stack-xs', 'data-loin-stated': String(o.id) },
-            h('strong', { class: 'dm-small', text: o.name || '#' + o.id }), o.source ? h('p', { class: 'dm-small', 'data-loin-stated-source': '', text: o.source }) : null, o.text ? h('p', { class: 'dm-help dm-xs', text: o.text }) : null,
+            h('strong', { class: 'dm-small', text: o.name || '#' + o.id }), o.source ? h('p', { class: 'dm-small', 'data-loin-stated-source': '', text: o.source }) : null, told(o), o.text ? h('p', { class: 'dm-help dm-xs', text: o.text }) : null,
             o.aspects.map((/** @type {any} */ a) => h('p', { class: 'dm-xs', 'data-loin-stated-aspect': a.key, text: `${a.key ? t('loin.matrix.col.' + a.key) : a.name}: ${a.value}` })), h('p', { class: 'dm-help dm-xs', text: t('loin.need.count', { n: o.objects }) }))))) : null,
           fold('own', t('loin.own.title'), s.own.length, ownPart()), fold('register', t('loin.std.title'), standards.LIST.length, register()));
         if (key) { const f = el.querySelector(`[data-loin-need-field="${key}"] :is(input, select)`); if (f) /** @type {any} */ (f).focus({ preventScroll: true }); }
