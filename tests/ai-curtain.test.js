@@ -191,7 +191,7 @@
     const cs = writeTools.create('curtain-languages');
     for (const [name, args] of STEPS) assert.ok(writeTools.call(cs, name, args).ok, name);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [new Set(), new Set()];
     try {

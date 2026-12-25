@@ -34,7 +34,7 @@
     return { store, toasts, activate(id) { store.set({ mode: id }); }, log() {}, toast(message, options) { toasts.push({ message, options }); } };
   }
 
-  test('course: every step has its texts in all seven languages', async (assert) => {
+  test('course: every step has its texts in all languages', async (assert) => {
     for (const l of i18n.LANGUAGES) await i18n.loadLanguage(l.code);
     assert.equal(courseMod.STEPS.length, 13);
     assert.deepEqual(courseMod.shownSteps(), courseMod.STEPS, 'every step where Rita shows; tests/rita has the course without it');

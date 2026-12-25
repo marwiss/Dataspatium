@@ -12,7 +12,7 @@
 
   test('glossary: the shared glossary is embedded, complete in every language, and equal to the translations', async (assert) => {
     const data = JSON.parse(await D.assets.loadText('presets/i18n-shared.json'));
-    assert.deepEqual(data.languages, ['sv', 'en', 'da', 'de', 'nb', 'nn', 'fi', 'is']);
+    assert.deepEqual(data.languages, ['sv', 'en', 'de']);
     // The dictionaries are loaded on demand; the comparison needs them all, whatever ran before this test.
     for (const code of data.languages) assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
     const keys = Object.keys(data.keys);

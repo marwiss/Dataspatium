@@ -151,7 +151,7 @@
     const cs = writeTools.create('edit-languages');
     assert.ok(edit(cs, { id: 21, name: 'Mitt', start: [7, 0], end: [7, 8] }).ok && edit(cs, { id: 22, pitch: 45, overhang: 0.5, base: 3 }).ok && edit(cs, { id: 23, offset: 3, width: 1.2, height: 2.1, sill: 0 }).ok && edit(cs, { id: 24, outline: [[0, 0], [1, 0], [1, 1]], thickness: 0.3 }).ok);
     const codes = i18n.LANGUAGES.map((x) => x.code);
-    assert.ok(codes.length >= 8 && codes.includes('de'), codes.join(','));
+    assert.ok(codes.length === 3 && codes.includes('de'), codes.join(','));
     const before = i18n.language();
     const seen = [];
     try {
