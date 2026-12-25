@@ -15,7 +15,8 @@ Go to *Import*, choose *Sample models* and press *Import* at AC20-FZK-Haus (KIT)
 
 ## 2. Add a provider
 
-1. Press *Ask AI* and then *Providers*.
+1. Open *Ask AI* at the top of the panel to the right and press *Providers*. In a narrow window the panel is closed: open it with
+   *Show or hide the properties panel* at the top right.
 2. Press *Add provider*. Choose the service in *Start from*, fill in the *API key* and press *Try the key*.
 3. Press *Save*. Where the key ends up is told in [The key and the model](cad-bim.md#the-key-and-the-model).
 

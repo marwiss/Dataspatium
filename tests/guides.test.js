@@ -61,14 +61,22 @@
     // A source's name is followed by what it is, in the same button.
     return all.find((/** @type {Element} */ el) => squash(a11y.nameOf(el)) === name || squash(el.textContent) === name) || all.find((/** @type {Element} */ el) => squash(a11y.nameOf(el)).startsWith(name + ' ')) || null;
   }
+  /** A panel in sight: in a narrow window it is a sheet that its button at the top opens. @param {'left'|'right'} side */
+  async function pane(side) {
+    if (shown(await waitFor(() => V.p.see('.dm-' + side), 10000, 'the panel ' + side))) return;
+    await press(t('shell.toggle.' + side)); await waitFor(() => shown(V.p.see('.dm-' + side)), 5000, 'the panel ' + side + ' in sight');
+  }
   /** @param {string} name @param {string} [inside] @param {number} [ms] */
   async function press(name, inside, ms = 15000) {
+    if (inside && inside.startsWith('.dm-left')) await pane('left'); else if (inside && /^(\.dm-right|\[data-ai-panel)/.test(inside)) await pane('right');
     const el = await waitFor(() => { const x = named(name, inside); return x && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && !x.closest('[data-held]') ? x : null; }, ms, `"${name}"${inside ? ' in ' + inside : ''}`)
       .catch((/** @type {any} */ err) => { throw new Error(err.message + '; there is: ' + Array.from(new Set(V.p.all((inside ? inside + ' ' : '') + ':is(' + PRESSED + ')').filter(shown).map((/** @type {Element} */ x) => squash(a11y.nameOf(x)).slice(0, 40)))).slice(0, 80).join(' | ')); });
     /** @type {any} */ (el).click(); await wait(80);
   }
+  /** Fråga AI, first in the panel to the right. */
+  const askAi = () => press(t('ai.button'), '.dm-right', 60000);
   /** A field of the app by its label. @param {string} label */
-  const field = (label) => V.p.all('dm-input, dm-select, dm-switch').reverse().find((/** @type {any} */ x) => shown(x) && squash(x.getAttribute('label') || x.label) === label) || null;
+  const field = (label) => V.p.all('dm-input, dm-select, dm-switch').reverse().find((/** @type {any} */ x) => shown(x) && squash(x.getAttribute('label') || x.label || x.getAttribute('aria-label')) === label) || null;
   /** @param {string} label @param {string} value the text of a choice, or what is written */
   async function fill(label, value) {
     const el = await waitFor(() => field(label), 10000, `the field "${label}"`);
@@ -99,11 +107,13 @@
     const proxies = async () => (await rowsOf(house.id, "select namn from data where typ = 'IfcBuildingElementProxy' order by namn")).map((/** @type {any} */ r) => r.namn);
     say('proxies: ' + (await proxies()).join(', '));
     await p.mode('kontrollera');
+    await press(t('kontrollera.classes'), '', 30000);
     await press(t('kontrollera.classes.run'), '', 30000);
     await waitFor(() => p.see('[data-classes-summary], [data-classes-error]'), 400000, 'the report');
     say('the card: ' + squash(p.see('[data-card="classes"]').textContent));
     assert.equal(p.see('[data-classes-check="proxies"]').getAttribute('data-classes-count'), '3');
-    await p.mode('bearbeta');
+    await p.mode('rita');
+    await pane('left');
     const section = await waitFor(() => p.see('.dm-left dm-collapsible[data-pane-section="structure"]'), 60000, 'Struktur');
     if (!section.details.open) section.querySelector('summary').click();
     await waitFor(() => p.see('[data-model-structure-tree] [role="treeitem"]'), 60000, 'the tree');
@@ -146,8 +156,8 @@
     const p = await begin();
     const ds = await example(t('samples.title'), FZK);
     await p.mode('bearbeta');
-    await press(t('ai.button'), '', 60000);
-    await waitFor(() => p.see('[data-ai-panel]'), 10000, 'the panel');
+    await askAi();
+    await waitFor(() => p.see('[data-ai-panel]'), 10000, 'the panel'); await pane('right');
     say('the panel, no provider: ' + squash(p.see('[data-ai-panel]').textContent));
     await press(t('ai.providers.manage'));
     await press(t('ai.providers.add'));
@@ -163,7 +173,8 @@
     await mocked([{ id: 'm1', content: [{ type: 'tool_use', id: 'u1', name: 'query_elements', input: { ifc_class: 'IfcDoor' } }], stop_reason: 'tool_use', usage: { input_tokens: 80, output_tokens: 30 } },
       words(`Modellen har 5 dörrar: ${doors.map((/** @type {number} */ x) => '#' + x).join(', ')}.`)]);
     // The provider is added: the panel opened anew knows it.
-    await press(t('ai.button')); await wait(200); if (!p.see('[data-ai-panel]')) await press(t('ai.button'));
+    await askAi(); await wait(200); if (!p.see('[data-ai-panel]')) await askAi();
+    await pane('right');
     await waitFor(() => p.see('[data-ai-panel] [data-ai-run], [data-ai-panel] dm-button') && field(t('ai.mode')), 10000, 'the provider in the panel');
     await fill(t('ai.question'), 'Hur många dörrar har modellen, och i vilka våningar står de?');
     await press(t('ai.ask'), '[data-ai-panel]');
@@ -184,14 +195,14 @@
     say('the form: ' + V.p.all('.dm-center :is(dm-input, dm-select, dm-switch, dm-button)').filter(shown).map((/** @type {any} */ x) => x.getAttribute('label') || squash(x.textContent)).join(' | '));
     await press(t('newmodel.create'));
     await press(t('newmodel.build'), '', 60000);
-    await waitFor(() => p.see('[data-ai-form-box]'), 60000, 'Bygg från beskrivning');
+    await waitFor(() => p.see('[data-ai-form-box]'), 60000, 'Bygg från beskrivning'); await pane('right');
     say('the panel: ' + p.all('[data-ai-panel] :is(dm-input, dm-select, dm-switch, dm-button)').filter(shown).map((/** @type {any} */ x) => x.getAttribute('label') || x.label || squash(x.textContent)).join(' | '));
     await fill(t('ai.build.form.storeys'), '2'); await fill(t('ai.build.form.length'), '9'); await fill(t('ai.build.form.width'), '7');
     await fill(t('ai.build.purpose'), t('ai.build.purpose.volume')); await fill(t('ai.build.stage'), t('ai.build.stage.existing'));
     world.script = [{ id: 'm1', content: [{ type: 'tool_use', id: 'u1', name: 'ask_person', input: { question: 'Hur hög är en våning?', options: [{ label: '2,7 m', description: null }, { label: 'Vet inte', description: null }], allow_free: true } }], stop_reason: 'tool_use', usage: { input_tokens: 80, output_tokens: 30 } }, words('Jag antar 2,7 m.')];
     world.bodies = [];
     await press(t('ai.build.run'), '[data-ai-panel]');
-    await waitFor(() => p.see('[data-ai-question]') || /Hur hög är en våning/.test(p.see('[data-ai-panel]').textContent), 20000, 'the question');
+    await waitFor(() => /Hur hög är en våning/.test(p.see('[data-ai-panel]').textContent), 20000, 'the question');
     say('the question: ' + squash(p.see('[data-ai-panel]').textContent).slice(0, 500));
     const first = JSON.parse(world.bodies[0]); say('the brief sent: ' + squash(JSON.stringify(first.messages[0].content)));
     assert.ok(/1920/.test(world.bodies[0]) && /9/.test(world.bodies[0]), 'what was written and filled in goes along');

@@ -11,7 +11,7 @@ Gå till *Inhämta*, välj *Exempeldata* och tryck på *Importera* vid Hus i Bj�
 
 ## 2. Kör kontrollen
 
-Gå till *Kontrollera* och tryck på *Kontrollera IFC-klasserna*. Första gången frågar appen om den får hämta Python, som läser modellen.
+Gå till *Kontrollera*, välj *IFC-klasser* i listan över kontroller och tryck på *Kontrollera IFC-klasserna*. Första gången frågar appen om den får hämta Python, som läser modellen.
 Kortet räknar fem saker och visar exempel på var och en:
 
 | Fynd | Vad det betyder |
@@ -31,7 +31,7 @@ Ett fynd är en fråga, inte alltid ett fel. Exemplet har tre proxyelement:
 
 ## 4. Byt klass
 
-1. Gå till *Bearbeta*. Öppna *Struktur* till vänster, skriv `sand bedding` i *Sök i strukturen* och välj byggdelen.
+1. Gå till *Rita*, där modellen kan ändras. Öppna *Struktur* till vänster, skriv `sand bedding` i *Sök i strukturen* och välj byggdelen.
 2. Tryck på *Ändra* till höger och leta upp *Sök IFC-klass*. Skriv ett ord, här `fill`.
 3. Välj IfcEarthworksFill i *Byt klass* och SUBGRADEBED i *Fördefinierad typ*.
 4. Tryck på *Lägg i Ändringar*. Inget är ändrat än.

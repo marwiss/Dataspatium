@@ -11,7 +11,7 @@ Go to *Import*, choose *Example data* and press *Import* at House in Björreds v
 
 ## 2. Run the check
 
-Go to *Check* and press *Check the IFC classes*. The first time, the app asks whether it may fetch Python, which reads the model. The card
+Go to *Check*, choose *IFC classes* in the list of checks and press *Check the IFC classes*. The first time, the app asks whether it may fetch Python, which reads the model. The card
 counts five things and shows examples of each:
 
 | Finding | What it means |
@@ -31,7 +31,7 @@ A finding is a question, not always a fault. The example has three proxy element
 
 ## 4. Change a class
 
-1. Go to *Process*. Open *Structure* to the left, write `sand bedding` in *Search the structure* and choose the element.
+1. Go to *Draw*, where the model can be changed. Open *Structure* to the left, write `sand bedding` in *Search the structure* and choose the element.
 2. Press *Change* to the right and find *Find an IFC class*. Write a word, here `fill`.
 3. Choose IfcEarthworksFill in *Change class* and SUBGRADEBED in *Predefined type*.
 4. Press *Add to Changes*. Nothing has changed yet.
