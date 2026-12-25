@@ -115,7 +115,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
-    assert.equal(CORE.commit, 'f4f76e8d0b1f2d227317469143c6eb205817cd1d');
+    assert.equal(CORE.commit, '44a5df5d69389b8dc981632e0f2fe411dc06ea22');
     for (const lang of ['sv', 'en']) {
       const doc = await D.assets.loadText(`docs/${lang}/licenser.md`);
       assert.ok(doc.includes(CORE.commit) && doc.includes(CORE.sha256), `the licences (${lang}) give the commit and the SHA-256 of the copy`);

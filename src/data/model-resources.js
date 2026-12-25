@@ -15,8 +15,8 @@
     /** The steps' units: the kind and one of it in SI. */
     const UNITS = { m: ['LENGTHUNIT', 1], m2: ['AREAUNIT', 1], m3: ['VOLUMEUNIT', 1], kg: ['MASSUNIT', 1], t: ['MASSUNIT', 1000], h: ['TIMEUNIT', 3600], d: ['TIMEUNIT', 86400] };
     const QUANTITY = { IFCQUANTITYLENGTH: 'm', IFCQUANTITYAREA: 'm2', IFCQUANTITYVOLUME: 'm3', IFCQUANTITYWEIGHT: 'kg', IFCQUANTITYTIME: 'h' };
-    const WHAT = { classes: ['IFCPROJECT', 'IFCUNITASSIGNMENT', 'IFCTASK', 'IFCRELNESTS', 'IFCRELASSIGNSTOPROCESS', 'IFCOBJECTIVE'].concat(Object.keys(KINDS)),
-      follow: ['IFCRESOURCETIME', 'IFCCOSTVALUE', 'IFCAPPLIEDVALUE', 'IFCQUANTITYCOUNT', 'IFCQUANTITYNUMBER', 'IFCMETRIC', 'IFCREFERENCE'].concat(Object.keys(QUANTITY), basis.UNITS), names: ['IFCRELASSOCIATESCONSTRAINT'] };
+    const WHAT = { classes: ['IFCPROJECT', 'IFCUNITASSIGNMENT', 'IFCTASK', 'IFCRELNESTS', 'IFCRELASSIGNSTOPROCESS', 'IFCOBJECTIVE', 'IFCEXTERNALREFERENCERELATIONSHIP'].concat(Object.keys(KINDS)),
+      follow: ['IFCRESOURCETIME', 'IFCCOSTVALUE', 'IFCAPPLIEDVALUE', 'IFCQUANTITYCOUNT', 'IFCQUANTITYNUMBER', 'IFCMETRIC', 'IFCREFERENCE', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCDOCUMENTREFERENCE', 'IFCDOCUMENTINFORMATION'].concat(Object.keys(QUANTITY), basis.UNITS), names: ['IFCRELASSOCIATESCONSTRAINT'] };
     const tidy = (v) => Number(v.toPrecision(12)) + 0;
     /** An ISO 8601 duration in hours; null for one with years or months. @param {any} text */
     function hoursOf(text) {
@@ -25,7 +25,7 @@
     }
     /**
      * @typedef {{id: string, name: string|null, identification: string|null, description: string|null, kind: string, predefined_type: string|null, parent: string|null, tasks: string[], work: number|null, usage: number|null, actual_work: number|null, completion: number|null, quantity: {value: number, unit: string|null}|null, costs: any[]}} Resource
-     * @typedef {{id: number, name: string|null, description: string|null, source: string|null, grade: string|null, qualifier: string|null, aggregator: string|null, metrics: any[], objects: string[]}} Objective
+     * @typedef {{id: number, name: string|null, description: string|null, source: string|null, grade: string|null, qualifier: string|null, aggregator: string|null, intent: string|null, creating_actor: string|null, standard: {identification: string|null, name: string|null, edition: string|null, location: string|null, status: string|null}|null, metrics: any[], objects: string[]}} Objective
      */
     /** The resources and the objectives of picked records. @param {any} got @returns {{schema: string, currency: string, resources: Resource[], own: Record<string, {step: number, start: string|null, finish: string|null}>, objectives: Objective[], tasks: Array<{id: string, name: string}>, names: Record<string, {id: number, name: string}>}} */
     function read(got) {
@@ -66,7 +66,17 @@
         const n = got.names[id] || (byId.get(id) ? [byId.get(id)[1], text(byId.get(id)[2][0]), text(byId.get(id)[2][2])] : null);
         if (n && n[1] && n[0] !== 'IFCPROJECT') { objects.set(refsOf(a[6])[0], (objects.get(refsOf(a[6])[0]) || []).concat(n[1])); names[n[1]] = { id, name: n[2] || n[0] }; }
       }
-      const objectives = of('IFCOBJECTIVE').map(([id, , a]) => ({ id, name: text(a[0]), description: text(a[1]), source: text(a[3]), grade: enumOf(a[2]), qualifier: enumOf(a[9]), aggregator: old ? null : enumOf(a[8]),
+      /** What an objective is for, not when it only repeats its name, as IFC2X3 requires; the first where several are said. @param {number} id @param {string|null} name */
+      const intentOf = (id, name) => of('IFCRELASSOCIATESCONSTRAINT').filter(([, , a]) => refsOf(a[6])[0] === id).sort((x, y) => x[0] - y[0]).map(([, , a]) => (text(a[5]) || '').trim()).find((x) => x && x !== name) || null;
+      /** The organisation that set it; a person's name is never told. @param {any} v */
+      const actorOf = (v) => { let r = rec(v); if (r && r[1] === 'IFCPERSONANDORGANIZATION') r = rec(r[2][1]); return r && r[1] === 'IFCORGANIZATION' ? text(r[2][1]) : null; };
+      /** Its document: of the reference's own, else the reference. @param {number} id */
+      const standardOf = (id) => {
+        const rel = of('IFCEXTERNALREFERENCERELATIONSHIP').filter(([, , a]) => refsOf(a[3]).includes(id) && (rec(a[2]) || [])[1] === 'IFCDOCUMENTREFERENCE').sort((x, y) => x[0] - y[0])[0]; if (!rel) return null;
+        const ref = rec(rel[2][2]); const doc = rec(ref[2][4]); const a = (doc || ref)[2];
+        return doc ? { identification: text(a[0]), name: text(a[1]), edition: text(a[7]), location: text(a[3]), status: enumOf(a[16]) } : { identification: text(a[1]), name: text(a[2]), edition: null, location: text(a[0]), status: null };
+      };
+      const objectives = of('IFCOBJECTIVE').map(([id, , a]) => ({ id, name: text(a[0]), description: text(a[1]), source: text(a[3]), grade: enumOf(a[2]), qualifier: enumOf(a[9]), aggregator: old ? null : enumOf(a[8]), intent: intentOf(id, text(a[0])), creating_actor: actorOf(a[4]), standard: old ? null : standardOf(id),
         metrics: refsOf(a[7]).map((x) => byId.get(x)).filter((m) => m && m[1] === 'IFCMETRIC').map((m) => {
           const v = m[2][9]; const with_ = rec(v); let value = plain(v); let u = v && v.t === 'IFCCOUNTMEASURE' ? 'pcs' : null;
           if (with_ && with_[1] === 'IFCMEASUREWITHUNIT') { const x = measure(with_); u = x.unit; value = u ? x.value : null; }

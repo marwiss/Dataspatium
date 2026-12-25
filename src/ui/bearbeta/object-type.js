@@ -13,11 +13,12 @@
     /** From the front left and above, as a 3D view opens. */ const SEEN = [0.6, 0.5, 0.62];
     /**
      * @param {{host: () => HTMLElement|null, file: () => {key: string, bytes: () => Promise<Uint8Array|null>}|null, guid: (type: number) => string, parts: (type: number) => number[], log: (err: any) => void}} options
+     *   its result's `origin`: the box of the shape shown in the type's own coordinates, and a place proposed for its origin drawn (P-2707)
      *   host: the 3D view's element; file: the file drawn; guid: a type's GlobalId; parts: the types of the parts it is made of, in every level (P-2635)
      */
     function create(options) {
       const el = h('div', { class: 'dm-object-type-view', 'data-object-type-view': '', role: 'group', 'aria-label': t('object.type.view') });
-      let view = /** @type {any} */ (null); let shown = ''; let turn = 0; let layers = /** @type {Array<{name: string, thickness: number}>} */ ([]);
+      let view = /** @type {any} */ (null); let proxyShown = 0; let shown = ''; let turn = 0; let layers = /** @type {Array<{name: string, thickness: number}>} */ ([]);
       function clear() { if (view) { view.destroy(); view = null; } shown = ''; layers = []; el.removeAttribute('data-object-type-shown'); el.remove(); }
       const say = (/** @type {string} */ text) => base.replace(el, h('p', { class: 'dm-help dm-small', role: 'status', 'data-object-type-said': '', text }));
       /** Shows a type, or null: nothing. @param {number|null} type @returns {Promise<Array<{name: string, thickness: number}>>} its layers */
@@ -37,11 +38,13 @@
           if (proxy === undefined) { say(t('object.type.noshape')); return layers; }
           base.replace(el); const drawn = await modelDraw.render(el, { bytes: /** @type {any} */ (made).bytes, visible: [proxy] });
           if (my !== turn) { drawn.destroy(); return []; }
-          view = drawn; view.setVisible([proxy]); view.fit([proxy], SEEN); el.setAttribute('data-object-type-shown', String(type));
+          view = drawn; proxyShown = proxy; view.setVisible([proxy]); view.fit([proxy], SEEN); el.setAttribute('data-object-type-shown', String(type));
         } catch (err) { if (my === turn) { options.log(err); say(t('object.type.noshape')); } }
         return layers;
       }
-      return { show, el, adapter: () => (view ? view.adapter : null), destroy: () => { turn++; clear(); } };
+      const SELF = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+      const box = () => (view ? view.boundsAlong([proxyShown], SELF) : null); const mark = (/** @type {number[]|null} */ better) => { if (view) view.setOwnPlacement(SELF, [proxyShown], better); };
+      return { show, box, mark, el, adapter: () => (view ? view.adapter : null), destroy: () => { turn++; clear(); } };
     }
     return { create };
   });

@@ -21,9 +21,25 @@
   const sentTo = async (g) => { await g.show(x.ds, 'dela'); await g.press('Till CDE'); await wait(800); };
 
   step('Skicka, sedan Skicka som nytt dokument', async (assert, g) => {
-    await world(); await sentTo(g); g.say('Till CDE: ' + g.read().slice(0, 700)); const first = await waitFor(() => g.seen('.dm-center [data-cde-send]')[0], 20000, 'the button; ' + g.read()); assert.equal(await g.at(first.querySelector('button') || first), ''); await through(g, () => x.world.versions.length === 1, 60000, 'sent'); await wait(1500); g.say('after: ' + g.read().slice(0, 900));
+    await world(); await sentTo(g); g.say('Till CDE: ' + g.read().slice(0, 700)); const first = await waitFor(() => g.seen('.dm-center [data-cde-send]')[0], 20000, 'the button; ' + g.read());
+    // The reminder of a backup, as it comes when the workspace has gone long without one: it is in no one's way, or can be closed.
+    D.require('ui/overlays').toast.show(D.t('backup.due.never'), { kind: 'warn', timeout: 15000, reminder: true, action: { label: D.t('backup.now'), onClick: () => {} } }); await wait(300);
+    assert.equal(await g.at(first.querySelector('button') || first), ''); await through(g, () => x.world.versions.length === 1, 60000, 'sent'); await wait(1500); g.say('after: ' + g.read().slice(0, 900));
     const files = () => x.world.requests.filter((r) => /upload-documents$/.test(r.url)).map((r) => JSON.parse(String(r.body)).files[0]); const n = files().length; if (!g.names().includes('Skicka som nytt dokument')) await sentTo(g); await g.press('Skicka som nytt dokument', { ms: 20000 }); await through(g, () => files().length > n, 40000, 'the new document'); await wait(2500); const last = files().pop(); g.say('the server got: ' + JSON.stringify(last)); assert.ok(!last.document_id, 'no document named: ' + JSON.stringify(last)); return `versions ${x.world.versions.length}; ${g.read('.dm-toast')}`;
   }, 180000);
+  step('Meddelanden över Dela, Till CDE: de som inte får plats viker undan, ett fel och ett med Ångra står kvar', async (assert, g) => {
+    await world(); await sentTo(g); await waitFor(() => g.seen('.dm-center [data-cde-send], .dm-center button')[0], 20000, 'the page; ' + g.read()); const { toast } = D.require('ui/overlays'); const box = () => /** @type {HTMLElement} */ (document.querySelector('.dm-toasts')); const center = /** @type {HTMLElement} */ (document.querySelector('.dm-shell > .dm-center'));
+    const covered = () => { if (!box() || !box().childElementCount) return []; const a = box().getBoundingClientRect(); return Array.from(center.querySelectorAll('button, input, select')).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((x) => x.textContent || x.tagName); };
+    const said = /** @type {HTMLElement[]} */ ([]); const clear = () => { for (const el of said.splice(0)) el.remove(); }; clear(); for (const el of document.querySelectorAll('.dm-toast')) el.remove(); const log = () => /** @type {HTMLElement} */ (document.querySelector('.dm-log')).textContent || '';
+    const say = (/** @type {string} */ text, /** @type {any} */ o) => { said.push(toast.show(text, Object.assign({ timeout: 0 }, o))); }; const place = () => { const r = box().getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join() + (box().hasAttribute('data-folded') ? ' folded' : ''); }; const told = /** @type {string[]} */ ([]);
+    try {
+      const both = [D.t('backup.due.never'), 'Kvittot på det som nyss sparades i arbetsytan.']; say(both[0], { kind: 'warn', reminder: true, action: { label: D.t('backup.now'), onClick: () => {} } }); say(both[1], { kind: 'ok' }); await wait(300);
+      told.push(`two: ${said.map((x) => x.isConnected).join()} ${place()}`); assert.deepEqual(covered(), [], 'two messages: ' + place()); said.forEach((x, i) => assert.ok(x.isConnected || log().includes(both[i]), 'what gave way stands in the log: ' + both[i])); clear();
+      say('Servern tog inte emot filen. Den är större än vad projektet tillåter, och inget har sparats där. Prova med en mindre modell eller fråga den som sköter projektet.', { kind: 'error' }); await wait(300); told.push('error: ' + place()); assert.ok(said[0].isConnected, 'the error stays'); assert.deepEqual(covered(), [], 'an error: ' + place()); clear();
+      say('Dokumentet togs bort ur listan.', { kind: 'info', action: { label: D.t('common.undo'), onClick: () => {} } }); await wait(300); told.push('undo: ' + place()); assert.ok(said[0].isConnected, 'the one with Undo stays'); assert.deepEqual(covered(), [], 'one with Undo: ' + place());
+    } finally { clear(); }
+    return `${innerWidth}: ${told.join('; ')}`;
+  }, 90000);
   step('Gå tillbaka till version', async (assert, g) => {
     await world(); const own = await datasets.get(x.ds.id); g.say('the model is at ' + JSON.stringify(own.source.cde || null).slice(0, 300)); const at = x.world.versions.length; assert.ok(at >= 1, 'sent before'); assert.ok(own.source.cde && own.source.cde.documentId, 'the model is on the server');
     // A second version of the document, stored on the server and said to be the model's own: one can only go back from a later one.

@@ -81,6 +81,27 @@
     }
   }, 60000);
 
+  test('loin in the model: the purpose, who sets it and its document, in the step and read from a model', async (assert) => {
+    await load(); const m = D.require('data/loin-model'); const s = D.require('data/loin-standards'); const w = D.require('ai/write-tools');
+    assert.deepEqual(s.documentOf('SIMBA 2.1'), { identification: 'SIMBA', name: 'SIMBA', edition: '2.1', location: 'https://simba.statsbygg.no/kravene/geometrikrav', status: 'FINAL' });
+    assert.equal(/** @type {any} */ (s.documentOf('ISO 7817-2')).status, 'DRAFT'); assert.deepEqual(s.documentOf('EN 17412-1 2020'), { identification: 'EN 17412-1', name: 'EN 17412-1', edition: '2020' }, 'a replaced one gives no address of another');
+    const mine = [Object.assign({ id: 'x', element: '', text: '', designation: 'n' }, { name: 'Husets krav', edition: '3', value: s.ownName({ name: 'Husets krav', edition: '3' }) })];
+    assert.deepEqual([s.documentOf(mine[0].value, mine), s.documentOf('Programmet för huset'), s.documentOf('')], [{ identification: 'Husets krav', name: 'Husets krav', edition: '3' }, { identification: 'Programmet för huset', name: 'Programmet för huset' }, null]);
+    const row = { element: 'IfcWall', standard: 'SIMBA 2.1', syfte: 'Mängder', mottagare: 'Kalkyl', uppbyggnad: 'Hel' }; const more = { actor: 'Provbolaget', standard: s.documentOf('SIMBA 2.1') };
+    const [plain] = m.stepsOf(row, [1]); assert.equal(plain.args.intent, 'Mängder'); assert.ok(!('creating_actor' in plain.args) && !('standard' in plain.args), 'nothing is guessed from who needs it');
+    const [told] = m.stepsOf(row, [1], false, [], more); assert.deepEqual([told.args.creating_actor, told.args.standard], ['Provbolaget', more.standard]); assert.ok(!('standard' in m.stepsOf(row, [1], true, [], more)[0].args), 'IFC2X3 has no place for it');
+    assert.equal(m.stepsOf(Object.assign({}, row, { syfte: 'Brandskydd '.repeat(30) }), [1])[0].args.intent.length, 200);
+    // A model as another program writes it: the organisation by a person's side, an address that is no web page, and an Intent that only repeats the name.
+    const text = D.require('tests/fixtures/analysis-models').IFC4.text; const wall = /#(\d+)=\s*IFCCOLUMN\(/i.exec(text); assert.ok(wall);
+    const lines = (/** @type {number} */ id, /** @type {string} */ name, /** @type {string} */ intent, /** @type {string} */ actor, /** @type {string} */ at) => `#${id}=IFCOBJECTIVE('${name}',$,.HARD.,'K 1',${actor},$,$,$,$,.REQUIREMENT.,$);\n#${id + 1}=IFCRELASSOCIATESCONSTRAINT('${id}vctVUKr0kugbFTf53O',$,$,$,(#${/** @type {any} */ (wall)[1]}),'${intent}',#${id});\n#${id + 2}=IFCDOCUMENTINFORMATION('K 1','Husets krav',$,'${at}',$,$,$,'3',$,$,$,$,$,$,$,$,.DRAFT.);\n#${id + 3}=IFCDOCUMENTREFERENCE($,'K 1',$,$,#${id + 2});\n#${id + 4}=IFCEXTERNALREFERENCERELATIONSHIP($,$,#${id + 3},(#${id}));\n`;
+    const file = text.replace(/ENDSEC;\s*END-ISO/, `#90001=IFCPERSON($,'Efternamn','Förnamn',$,$,$,$,$);\n#90002=IFCORGANIZATION($,'Provbolaget',$,$,$);\n#90003=IFCPERSONANDORGANIZATION(#90001,#90002,$);\n${lines(91000, 'Krav A', 'Mängder', '#90003', 'https://exempel.invalid/krav')}${lines(92000, 'Krav B', 'Krav B', '#90001', 'javascript:alert(1)')}ENDSEC;\nEND-ISO`);
+    const ds = keep(await importer.run(new File([file], 'krav.ifc'), { format: 'model' }, null, 'Med krav')); const got = await m.stated(ds.id); const of = (/** @type {string} */ name) => { const o = got.find((/** @type {any} */ x) => x.name === name); return o && [o.intent, o.actor, o.document]; };
+    assert.deepEqual(of('Krav A'), ['Mängder', 'Provbolaget', { name: 'Husets krav 3', url: 'https://exempel.invalid/krav', status: 'DRAFT' }]);
+    assert.deepEqual(of('Krav B'), ['', '', { name: 'Husets krav 3', url: '', status: 'DRAFT' }], 'no person is named, no address that is no web page');
+    const cs = w.create('loin-krav-1135'); const out = w.call(cs, 'create_objective', Object.assign({}, told.args, { ids: await m.elementsFor(ds.id, 'IfcColumn') })); assert.ok(out.ok, JSON.stringify(out));
+    const step = JSON.stringify(w.toWheel(cs)); assert.ok(['"intent":"Mängder"', '"creating_actor":"Provbolaget"', '"edition":"2.1"'].every((x) => step.includes(x)), step);
+  }, 60000);
+
   test('loin card: a requirement against a standard and one against an own table, in Kontrollera, put in Ändringar', async (assert) => {
     await load(); const person = await D.require('tests/person').start(); const { shell, root } = person;
     const q = (/** @type {string} */ x) => /** @type {any} */ (root.querySelector('[data-card="loin-need"] ' + x)); const s = D.require('data/loin-standards');
@@ -106,7 +127,9 @@
       q('[data-loin-need-add]').click(); await until(() => q('[data-loin-need-rows="2"]'), 'the second'); assert.equal((await until(() => q('[data-loin-need-text]'), 'the text beside it')).textContent, 'Väggen är delad i skikt');
       const card = root.querySelector('[data-card="loin-need"]'); assert.ok(card && !/loin\.\w+\.|\{\w+\}|undefined/.test(String(card.textContent)), String(card && card.textContent).slice(0, 600));
       assert.deepEqual(Array.from(card ? card.querySelectorAll('dm-button, dm-input, dm-select') : []).filter((b) => !(b.getAttribute('title') || b.getAttribute('data-tip') || b.querySelector('[data-tip]'))).map((b) => b.outerHTML.slice(0, 160)), [], 'every control has its tip');
-      q('[data-loin-need-put]').click(); await until(() => /** @type {any} */ (root.querySelector('.dm-right') || root).textContent.includes('SIMBA 2.1, X'), 'the step in Ändringar', 30000);
+      say('stalls', 'namn@exempel.invalid'); q('[data-loin-need-put]').click(); assert.ok((await until(() => q('[data-loin-need-error]'), 'an organisation, not an address')).textContent.includes(t('loin.need.err.actor')));
+      say('stalls', 'Provbolaget'); q('[data-loin-need-put]').click(); const right = () => /** @type {any} */ (root.querySelector('.dm-right') || root).textContent; await until(() => right().includes('SIMBA 2.1, X'), 'the step in Ändringar', 30000);
+      for (const x of [t('ai.change.objective.intent', { value: 'Mängder' }), t('ai.change.objective.actor', { value: 'Provbolaget' })]) assert.ok(right().includes(x), x);
     } finally { await person.leave(); }
   }, 180000);
 
@@ -119,11 +142,12 @@
     for (const schema of ['IFC4', 'IFC2X3']) {
       const ds = keep(await importer.run(new File([D.require('tests/fixtures/analysis-models')[schema].text], schema + '.ifc'), { format: 'model' }, null, schema + ' krav')); const some = await m.elementsFor(ds.id, 'IfcColumn'); assert.ok(some.length, 'columns');
       const row = { element: 'IfcColumn', standard: 'SIMBA 2.1', beteckning: 'X', syfte: 'Mängder', uppbyggnad: 'Hel', dokument: 'Produktblad' }; const cs = w.create('loin-' + schema);
-      for (const x of m.stepsOf(row, some, schema === 'IFC2X3')) assert.ok(w.call(cs, x.tool, x.args).ok);
+      const more = { actor: 'Provbolaget', standard: D.require('data/loin-standards').documentOf(row.standard) }; for (const x of m.stepsOf(row, some, schema === 'IFC2X3', [], more)) assert.ok(w.call(cs, x.tool, x.args).ok);
       const out = await D.require('data/ifc-ops').previewChangeset(ds.id, w.toWheel(cs), { changesetId: cs.id }); assert.equal(out.report.errors, 0, schema + ': ' + JSON.stringify(out.report.findings));
       const after = keep(await importer.run(new File([out.bytes], 'efter.ifc'), { format: 'model' }, null, schema + ' efter')); const got = (await m.stated(after.id)).filter((/** @type {any} */ o) => o.source === 'SIMBA 2.1, X');
       assert.deepEqual(got.flatMap((/** @type {any} */ o) => o.aspects.map((/** @type {any} */ a) => [a.key, a.value])), [['uppbyggnad', 'Hel'], ['dokument', 'Produktblad']], schema); assert.ok(got.every((/** @type {any} */ o) => o.objects === some.length), schema);
       assert.ok(m.holds(got, m.stepsOf(row, some, schema === 'IFC2X3')) && !m.holds(got, m.stepsOf(Object.assign({}, row, { uppbyggnad: 'Delad' }), some, schema === 'IFC2X3')), schema + ': known as already there');
+      assert.ok(got.every((/** @type {any} */ o) => o.intent === 'Mängder' && o.actor === 'Provbolaget'), schema + ': ' + JSON.stringify(got)); assert.deepEqual(got.map((/** @type {any} */ o) => o.document && [o.document.name, o.document.url === more.standard.location, o.document.status]), schema === 'IFC2X3' ? [null, null] : [['SIMBA 2.1', true, 'FINAL']]);
     }
     return 'ok';
   }, 300000);

@@ -116,6 +116,7 @@
       await waitFor(() => rows().length === 4, 10000, 'Delar'); assert.deepEqual(rows().map((x) => x[1]).sort(), [1, 1, 1, 3], 'the door and its three kinds of parts, the hinges as one');
       const used = () => q('.dm-right [data-object-used]'); await waitFor(() => used() && used().getAttribute('data-object-used') === String(ids.door1), 10000, 'Används i');
       assert.equal(used().querySelector('[data-object-used-type]').textContent, t('object.used.type', { name: 'YD 10x21', n: 2 })); assert.equal(used().querySelector('[data-object-used-wholes]').textContent, t('object.used.nowhole'));
+      assert.ok(q('.dm-right [data-object-origin="fill"] [data-object-origin-now]'), 'where its origin lies, by its own width and height (P-2707)');
       assert.ok(canvas.hasAttribute('data-model-own-colours'), 'the object itself, chosen, keeps its colours');
       const line = q('[data-object-bar]').getBoundingClientRect(); const said = q('[data-model-said]'); if (said && !said.hidden) assert.ok(said.getBoundingClientRect().top >= line.bottom, 'the measures clear of the line');
       // Into the lock from the tree, and out with Esc.
