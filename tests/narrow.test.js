@@ -1,0 +1,112 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Every mode and every one of its views in English, in the dark theme and with the keyboard, in the window the page has: run at 768 × 1024
+ * it is the narrow layout, with the object panel and the inspector as sheets (P-1126). In each view nothing may be cut off, lie over
+ * something else, be faint or too small for a finger (tests/screen-audit), no text may be left in Swedish, names and fields follow
+ * tests/a11y, and what the Tab key stops at is in sight, shows that it has the focus and comes in the order it stands on the screen.
+ * The datasets have names without å, ä and ö, so that what is left of those is the app's own.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const { waitFor, wait } = D.require('tests/person');
+  const { V, begin, calm, open, end } = D.require('tests/walk');
+  const a11y = D.require('tests/a11y');
+  const i18n = D.require('ui/i18n'); const theme = D.require('ui/theme');
+  const MODES = ['inhamta', 'hantera', 'soka', 'rita', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
+  const squash = (/** @type {any} */ x) => String(x || '').replace(/\s+/g, ' ').trim();
+  const STOPS = 'a[href], button, input, select, textarea, summary, [tabindex]';
+  const seen = (/** @type {any} */ el) => { if (!a11y.exposed(el)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const was = { language: i18n.language(), theme: theme.get() };
+  /** Each Swedish text that English says otherwise, and the English texts. @type {{swedish: Map<string, string>, english: Set<string>}|null} */ let words = null;
+
+  async function start() {
+    if (words) return;
+    await i18n.loadLanguage('sv'); await i18n.loadLanguage('en');
+    const [sv, en] = [D.require('i18n/sv'), D.require('i18n/en')]; const english = new Set(Object.values(en).map(squash));
+    words = { english, swedish: new Map(Object.keys(sv).filter((k) => squash(sv[k]) !== squash(en[k]) && squash(sv[k]).length > 1 && !english.has(squash(sv[k]))).map((k) => [squash(sv[k]), k])) };
+    i18n.setLanguage('en', { persist: false }); theme.set('dark');
+    await begin();
+    const take = async (/** @type {string} */ kind, /** @type {File} */ file, /** @type {any} */ how, /** @type {string} */ name) => { const ds = await D.require('io/import').run(file, how, null, name); V.p.made = (V.p.made || []).concat(ds.id); V.ids[kind] = ds.id; await waitFor(() => V.p.shell.store.get().datasets.some((/** @type {any} */ d) => d.id === ds.id), 8000, name); };
+    await take('table', new File(['Town;People;Day;Lat;Lon\nOrebro;91916;2026-01-05;63.8258;20.263\nBoden;28048;2026-01-07;65.8252;21.6887\nKiruna;22000;2026-01-06;67.85;20.22\n'], 'towns.csv', { type: 'text/csv' }), {}, 'Towns');
+    await take('model', new File([D.require('tests/fixtures/drawing-house').ifcText({})], 'mill.ifc'), { format: 'model' }, 'Mill');
+  }
+
+  /** What is still in Swedish in a part of the page: its texts, tips and names. @param {Element} root @returns {string[]} */
+  function swedish(root) {
+    const out = new Set(); const own = 'table, dm-table, pre, code, .CodeMirror, [data-user-text]';
+    const look = (/** @type {string} */ text, /** @type {Element} */ el, /** @type {string} */ how) => { const x = squash(text); if (!x) return; const key = /** @type {any} */ (words).swedish.get(x); if (key) out.add(`SWEDISH ${how} "${x.slice(0, 80)}" (${key})`); else if (/[åäöÅÄÖ]/.test(x) && !/** @type {any} */ (words).english.has(x)) out.add(`SWEDISH? ${how} "${x.slice(0, 120)}" in ${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`); };
+    for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+      if (el.closest(own) || !seen(el)) continue;
+      for (const n of Array.from(el.childNodes)) if (n.nodeType === 3) look(String(n.nodeValue), el, 'text');
+      for (const name of ['data-tip', 'aria-label', 'placeholder', 'title']) if (el.hasAttribute(name)) look(String(el.getAttribute(name)), el, name);
+    }
+    return Array.from(out);
+  }
+
+  const word = (/** @type {any} */ el) => { const host = el.closest('[data-card], [data-pane-section], .dm-topbar, .dm-modebar, .dm-toolrow, .dm-left, .dm-right, .dm-center'); return `${el.tagName.toLowerCase()} "${(a11y.nameOf(el) || squash(el.textContent)).slice(0, 50)}" in ${host ? (host.getAttribute('data-card') || host.getAttribute('data-pane-section') || String(host.className).split(' ')[0]) : 'the page'}`; };
+  /** Goes from stop to stop as the Tab key does. @param {Element} root @returns {Promise<string[]>} */
+  async function keyboard(root) {
+    const out = new Set(); let last = /** @type {{el: any, r: DOMRect}|null} */ (null);
+    const look = (/** @type {any} */ el) => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.textDecorationLine].join('|'); };
+    const about = (/** @type {any} */ el) => { const list = []; for (let p = el, i = 0; p && i < 3; p = p.parentElement, i++) list.push(look(p)); return list; };
+    const stops = /** @type {any[]} */ (Array.from(root.querySelectorAll(STOPS))).filter((el) => el.tabIndex >= 0 && !el.disabled && seen(el) && !el.closest('[inert], .CodeMirror, .ol-viewport') && !(el.type === 'radio' && !el.checked));
+    for (const el of stops) {
+      if (!el.isConnected || !seen(el)) continue;
+      if (document.activeElement && document.activeElement !== document.body) /** @type {any} */ (document.activeElement).blur();
+      const before = about(el); el.focus({ focusVisible: true });
+      if (document.activeElement !== el) { if (el.isConnected && seen(el)) out.add('NOFOCUS ' + word(el)); continue; }
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      const r = el.getBoundingClientRect(); const after = about(el);
+      if (!after.some((x, i) => x !== before[i])) out.add('UNSEEN focus ' + word(el));
+      const [x, y] = [r.left + r.width / 2, r.top + Math.min(r.height / 2, 40)];
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) out.add(`OUTSIDE the window with the focus ${word(el)} ${Math.round(x)},${Math.round(y)}`);
+      else { const at = document.elementFromPoint(x, y); if (at && !el.contains(at) && !at.contains(el) && !at.closest('.dm-tooltip, .dm-toasts') && !(el.labels && Array.from(el.labels).some((/** @type {any} */ l) => l.contains(at))) && !(el.closest('label') && el.closest('label').contains(at))) out.add(`COVERED with the focus ${word(el)} by ${at.tagName.toLowerCase()}.${String(at.className && at.className.baseVal !== undefined ? '' : at.className).split(' ')[0]}`); }
+      // In one row the focus goes from left to right.
+      if (last && last.el.isConnected && Math.abs(last.r.top - r.top) < 3 && Math.abs(last.r.height - r.height) < 3 && r.left < last.r.left - 2 && last.el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') === el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row') && el.closest('.dm-topbar, .dm-toolrow, .dm-row-wrap, .dm-row')) out.add(`ORDER ${word(el)} stands before ${word(last.el)}`);
+      last = { el, r };
+    }
+    if (document.activeElement) /** @type {any} */ (document.activeElement).blur();
+    return Array.from(out);
+  }
+
+  /** @param {string} where @param {Set<string>} faults */
+  async function check(where, faults, { keys = true } = {}) {
+    const root = V.p.root; const add = (/** @type {string} */ x) => { if (!Array.from(faults).some((y) => y.endsWith(': ' + x))) faults.add(`${where}: ${x}`); };
+    await calm(); await wait(150);
+    for (const x of D.require('tests/screen-audit').audit(root)) if (!/^SCROLL/.test(x)) add(x);
+    for (const x of swedish(root)) add(x);
+    for (const x of a11y.audit(root)) add(`${x.rule} ${x.element}`);
+    if (keys) for (const x of await keyboard(root)) add(x);
+  }
+
+  for (const kind of ['table', 'model']) for (const mode of MODES) {
+    test(`narrow: ${mode} with the ${kind} in English, dark and by the keyboard (P-1126)`, async (assert) => {
+      await start(); await open(mode, V.ids[kind]); const { root, shell } = V.p; const faults = /** @type {Set<string>} */ (new Set()); const shellEl = root.querySelector('.dm-shell');
+      const tabs = () => { const el = root.querySelector('.dm-center dm-tabs'); return el ? /** @type {any[]} */ (Array.from(el.querySelectorAll('[role="tab"]'))).filter(seen) : []; };
+      const names = tabs().map((x) => squash(x.textContent)); const small = innerWidth < 1100;
+      for (const name of names.length ? names : ['']) {
+        const tab = tabs().find((x) => squash(x.textContent) === name); if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await wait(200); }
+        if (shell.store.get().mode !== mode) { await open(mode, V.ids[kind]); continue; }
+        if (small && shellEl.getAttribute('data-right') === 'sheet') shellEl.setAttribute('data-right', 'closed');
+        await check(name || mode, faults);
+        if (small) for (const side of ['right', 'left']) {
+          if (side === 'left' && innerWidth >= 760) continue;
+          const b = root.querySelector(`[data-panel-toggle="${side}"] button`) || root.querySelector(`[data-panel-toggle="${side}"]`); if (!b || !seen(b)) continue;
+          b.click(); await wait(400); if (shellEl.getAttribute('data-' + side) !== 'sheet') { faults.add(`${name || mode}: the ${side} panel did not open`); continue; }
+          await check(`${name || mode}, ${side} sheet`, faults); shellEl.setAttribute('data-' + side, 'closed'); await wait(100);
+        }
+      }
+      assert.deepEqual(Array.from(faults), [], `${names.length || 1} views at ${innerWidth} px`);
+      return `${names.length || 1} views`;
+    }, 240000);
+  }
+
+  test('narrow: cleanup', async () => {
+    const made = (V.p && V.p.made) || []; i18n.setLanguage(was.language, { persist: false }); theme.set(was.theme); const said = await end();
+    for (const id of made) await D.require('data/datasets').remove(id).catch(() => {});
+    return said;
+  }, 60000);
+})();
