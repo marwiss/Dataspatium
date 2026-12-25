@@ -11904,7 +11904,7 @@
     'coverage.net.differs': 'Filens nettovolym stämmer inte med geometrin när hålen är uttagna: {n} element ({names}). Filens värde är använt och inte ändrat.',
     'coverage.without': 'Utan mängder, räknade bara i antalet: {n} element.',
     'coverage.without.schedule': 'Saknar någon av förteckningens mängder: {n} element.',
-    'coverage.parts': 'Delar av ett annat element i listan: {n}. Helheten och delarna räknas var för sig, så kontrollera att mängden inte finns två gånger.',
+    'coverage.parts': 'Delar av ett annat element i listan: {n}. Där delarna fyller helheten räknas mängden en gång i varje summa. Det som läggs utanpå, till exempel en panel, räknas till.',
     'coverage.demolish': 'Ska rivas (Status DEMOLISH) men räknas med: {n} element.',
     'coverage.doubles': 'Dubbletter: {n}. Ett likadant element står redan på samma plats, så mängden räknas två gånger. Modellhälsa visar vilka de är.',
     'coverage.provisions': 'Håltagningsförslag är inte med, för de är frågor och ingenting byggt: {n}.',

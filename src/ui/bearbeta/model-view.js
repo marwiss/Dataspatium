@@ -3513,7 +3513,7 @@
             : kind === 'schedule4d'
             ? D.require('ui/bearbeta/schedule-view').create(Object.assign(same, { onDay: applyDay, coming: opsToCome, still: () => (handle && ((!s.plan && s.view === '3d') || both()) ? handle.still() : null), drawn: () => ((!s.plan && s.view === '3d') || both() ? drawn() : Promise.resolve(true)), datasetId: () => id, addAll: allSteps('schedule'), fields: () => { renderInspector(); },
               make: () => { if (!phasesPanel) togglePhases(); } }))
-            : kind === 'logbook' ? D.require('ui/bearbeta/logbook-view').create(Object.assign(same, { ctx, datasetId: () => id, coming: opsToCome, addAll: allSteps('') })) : D.require('ui/bearbeta/costs-view').create(Object.assign(same, { quantities: (ids) => (s.preview && s.preview.bytes ? D.require('data/model-costs').quantitiesIn(s.preview.bytes, ids) : model.quantitiesOf(id, ids)), coming: opsToCome, addAll: allSteps('costs'), elements: async () => { const standing = D.require('data/element-standing'); const [rows, there] = await Promise.all([model.rowsOf(id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(id).then((d) => standing.among(standing.askOf(d.engine), ['EXISTING']))]); return rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r)); } })) };
+            : kind === 'logbook' ? D.require('ui/bearbeta/logbook-view').create(Object.assign(same, { ctx, datasetId: () => id, coming: opsToCome, addAll: allSteps('') })) : D.require('ui/bearbeta/costs-view').create(Object.assign(same, { quantities: (ids) => (s.preview && s.preview.bytes ? D.require('data/model-costs').quantitiesIn(s.preview.bytes, ids) : model.quantitiesOf(id, ids)), wholes: (ids) => D.require('analysis/element-quantities').wholesOf(id, { measure: true, among: ids }), coming: opsToCome, addAll: allSteps('costs'), elements: async () => { const standing = D.require('data/element-standing'); const [rows, there] = await Promise.all([model.rowsOf(id, "select id, typ, typnamn, namn from data where kategori = 'byggdel'"), datasets.ensureOpen(id).then((d) => standing.among(standing.askOf(d.engine), ['EXISTING']))]); return rows.map((r) => (there.has(Number(r.id)) ? Object.assign({ status: 'EXISTING' }, r) : r)); } })) };
           const pane = slots.center.querySelector('[data-model-pane]');
           if (kind !== 'linedrive' && kind !== 'viewfilm') stripSplit(strip.view.el);
           D.require('ui/basic').showErrors(strip.view.el); if (pane) pane.insertBefore(strip.view.el, dockEl && dockEl.parentElement === pane ? dockEl : barEl);
@@ -3751,7 +3751,7 @@
       }
       /** The marked elements with their class and what their own files say of length, area and volume (P-956). @param {number[]} ids */
       async function quantitiesOfMarked(ids) {
-        const { fromFile, voidsOf } = D.require('analysis/element-quantities'); const holes = new Set(); const known = new Set(); const by = new Map(); const own = ds;
+        const { fromFile, voidsOf, wholesOf } = D.require('analysis/element-quantities'); const covers = new Map(); const holes = new Set(); const known = new Set(); const by = new Map(); const own = ds;
         for (const id of ids) { const x = fed.split(id); if (!by.has(x.slot)) by.set(x.slot, []); by.get(x.slot).push(x.id); }
         const types = new Map((await namesOf(ids)).map((r) => [Number(r.id), r.typ])); const values = new Map();
         for (const [slot, list] of by) {
@@ -3760,9 +3760,11 @@
           const got = file ? await fromFile(file.id, list).catch(() => new Map()) : new Map();
           for (const [id, x] of got) values.set(fed.idOf(slot, id), x);
           const voids = file ? await voidsOf(file.id).catch(() => null) : null;
+          // The marked wholes that are counted in their parts (P-2650).
+          if (file && list.length > 1) for (const [whole, parts] of await wholesOf(file.id, { measure: true, among: list }).catch(() => new Map())) covers.set(fed.idOf(slot, whole), parts.map((/** @type {number} */ x) => fed.idOf(slot, x)));
           if (voids) for (const id of list) { known.add(fed.idOf(slot, id)); if (voids.has(id)) holes.add(fed.idOf(slot, id)); }
         }
-        return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined }));
+        return ids.map((id) => ({ id, typ: types.get(id) || null, file: values.get(id) || null, hal: known.has(id) ? holes.has(id) : undefined, delar: covers.get(id) }));
       }
       /** Planen på platsen: on and off, in the 3D view. */
       function toggleSite() {

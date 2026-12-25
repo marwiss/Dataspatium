@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/costs-view', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-costs', 'data/datasets', 'ui/bearbeta/op-form', 'ai/model-ops', 'ui/bearbeta/cost-item-form', 'ui/bearbeta/cost-curve'], (base, basic, overlays, costs, datasets, opForm, catalogue, itemForm, costCurve) => {
+  D.define('ui/bearbeta/costs-view', ['ui/base', 'ui/basic', 'ui/overlays', 'data/model-costs', 'data/datasets', 'ui/bearbeta/op-form', 'ai/model-ops', 'ui/bearbeta/cost-item-form', 'ui/bearbeta/cost-curve', 'data/counted-once'], (base, basic, overlays, costs, datasets, opForm, catalogue, itemForm, costCurve, once) => {
     const { h, t, i18n, replace } = base;
     /** The most rows drawn at once, and the most items a schedule may have to open unfolded. */
     const MOST = 1000; const FOLD_FROM = 200;
@@ -26,7 +26,7 @@
 
     /**
      * @param {{name: () => string, folder?: () => string, leadTo?: (made: any) => {label: string, onClick: () => void}, choose: (item: any, ids: number[]) => void, ops?: () => any[], coming?: () => any[], picked?: () => number[], addAll?: (steps: any[]) => Promise<{added: number, refused: any}>, elements?: () => Promise<any[]>, mark?: (ids: number[]) => void, add: (tool: string, args: any) => Promise<any>, onClose: () => void,
-     *   quantities: (ids: number[]) => Promise<Array<{id: number, namn: string, varde: number}>>, locked?: (item: any) => string|null}} options
+     *   quantities: (ids: number[]) => Promise<Array<{id: number, namn: string, varde: number}>>, wholes?: (ids: number[]) => Promise<Map<number, number[]>>, locked?: (item: any) => string|null}} options
      *   addAll: many steps at once, whole or not at all; elements: the model's building elements; mark: elements marked in the view
      *   quantities: the elements' quantities in SI, one per element and name; locked: why an item cannot be changed now;
      *   ops: the change set's steps; coming: those not yet in the file shown, so that no step is added twice
@@ -67,6 +67,8 @@
           const model = await costs.load(file);
           const ids = [...new Set([...model.items.values()].flatMap((k) => (k.quantities.length === 1 ? k.elements : [])))];
           const rows = ids.length ? await options.quantities(ids).catch(() => []) : [];
+          // An item that covers a whole and the parts it is counted in has their quantity once (P-2650).
+          const covers = ids.length > 1 && options.wholes ? await options.wholes(ids).catch(() => new Map()) : new Map();
           if (my !== turn || s.gone) return;
           s.model = model;
           const by = new Map();
@@ -75,7 +77,7 @@
           for (const k of model.items.values()) {
             const sums = {};
             // A sum only where every element has the quantity: a part of them says nothing.
-            for (const name of k.quantities.map((x) => x.name)) { const list = k.elements.map((id) => (by.get(id) || {})[name]); if (list.length && list.every((v) => typeof v === 'number')) sums[name] = list.reduce((n, v) => n + v, 0); }
+            for (const name of k.quantities.map((x) => x.name)) { const left = once.leftOut(k.elements.filter((id) => typeof (by.get(id) || {})[name] === 'number'), covers); const list = k.elements.filter((id) => !left.has(id)).map((id) => (by.get(id) || {})[name]); if (list.length && list.every((v) => typeof v === 'number')) sums[name] = list.reduce((n, v) => n + v, 0); }
             const got = costs.follow(k, sums);
             if (got) s.now.set(k.id, got);
           }
