@@ -92,13 +92,13 @@
     /** What the climate choices give each element, in tonnes. @param {string} id @param {Map<any, any>} parts @returns {Promise<Shares>} */
     async function climateShares(id, parts) {
       return D.ensure(['analysera'], async () => {
-        const br18 = D.require('analysis/climate-br18'); const { basis, db, missing } = await br18.current(id); if (!db) return { of: new Map(), missing, unit: '', rest: 0 };
+        const from = D.require('analysis/climate-source'); const { basis, db, missing } = await from.current(id); if (!db) return { of: new Map(), missing, unit: '', rest: 0 };
         const climate = D.require('analysis/climate'); const [choices, settled, data] = await Promise.all([climate.choices(id, basis), climate.settled(id), climate.gather(id)]);
         const declaration = D.require('analysis/climate-declaration'); const [specific, transport] = await Promise.all([declaration.specificFor(id, data.posts, basis), declaration.transportFor(id, db)]);
         const of = new Map(); let rest = 0; let any = false; const decided = await turns.through(climate.decideSteps(data, { settled }));
         const standing = D.require('data/element-standing'); const s = standing.summary(decided.left, decided.elements);
         for (const r of await turns.through(climate.computeSteps(decided.posts, { db, choices, specific, transport }))) { if (!r.gwp) continue; any = true; const v = r.gwp.total / 1000; if (parts.has(r.id)) of.set(r.id, (of.get(r.id) || 0) + v); else rest += v; }
-        return any ? { of, unit: 't CO₂e', rest, source: [br18.shortText(db), s.n ? D.t('standing.head', { n: D.require('ui/i18n').formatNumber(s.n) }) : ''].filter(Boolean).join('. ') } : { of, missing: 'resources', unit: '', rest };
+        return any ? { of, unit: 't CO₂e', rest, source: [from.shortText(db), s.n ? D.t('standing.head', { n: D.require('ui/i18n').formatNumber(s.n) }) : ''].filter(Boolean).join('. ') } : { of, missing: 'resources', unit: '', rest };
       });
     }
 
@@ -184,8 +184,8 @@
       }
       return { figures, drafted, left };
     }
-    /** What the climate figure rests on beside the model (analysis/climate-br18). @param {string} id @returns {Promise<string>} */
-    const stamp = (id) => D.ensure(['analysera'], () => D.require('analysis/climate-br18').stamp(id));
+    /** What the climate figure rests on beside the model (analysis/climate-source). @param {string} id @returns {Promise<string>} */
+    const stamp = (id) => D.ensure(['analysera'], () => D.require('analysis/climate-source').stamp(id));
     /** The climate read anew the next time: the choices for the materials are not in the model. */
     const forget = () => { if (kept) delete kept.shares.climate; };
     return { FIGURES, MOST, chosen, choose, measure, sized, follow, roomsAfter, elementCosts, of, stamp, forget };

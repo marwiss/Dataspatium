@@ -47,7 +47,12 @@
     const DIBK = 'https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/';
     const VTEK = { id: 'NO-VTEK17', name: 'Veiledning til TEK17', from: '2017-07-01', url: DIBK + '11/iv/11-13' };
     const DKFIRE = { id: 'DK-BR18-5-VEJL', name: 'Vejledning til BR18 kap. 5, kapitel 2 (08.02.2021)', from: '2021-02-08', url: 'https://www.bygningsreglementet.dk/tekniske-bestemmelser/05/vejledninger/generel_brand/kapitel-2/' };
+    // P-1766, read 2026-12-25: what the rooms are asked for in the guidance to § 13-8, and the guidance's chapters on the spread of fire and on the rescue service.
+    const VTEK8 = Object.assign({}, VTEK, { id: 'NO-VTEK17-13-8', name: 'Veiledning til TEK17 § 13-8', url: DIBK + '13/v/13-8' });
+    const DKSPREAD = { id: 'DK-BR18-5-4-VEJL', name: 'Vejledning til BR18 kap. 5, kapitel 4 (15.01.2021)', from: '2021-01-15', url: 'https://www.bygningsreglementet.dk/tekniske-bestemmelser/05/vejledninger/generel_brand/kapitel-4/' };
+    const DKRESCUE = { id: 'DK-BR18-5-5-VEJL', name: 'Vejledning til BR18 kap. 5, kapitel 5 (04.03.2021)', from: '2021-03-04', url: 'https://www.bygningsreglementet.dk/tekniske-bestemmelser/05/vejledninger/generel_brand/kapitel-5/' };
     const BK17 = { id: 'FO2016-72', name: 'Kunngerð nr. 72 frá 27. juni 2016', short: 'BK17', from: '2017-01-01', url: 'https://logir.fo/kunngerd/72-fra-27-06-2016-um-um-bygningskunngerd-2017' };
+    const FIAIR = { id: 'FI-IV-OPAS-2019', name: 'Opas asuinrakennusten ilmanvaihdon mitoitukseen (30.11.2019)', from: '2019-11-30', url: 'https://ym.fi/rakentamismaaraykset' };
     const BR06 = { id: 'GL2006-13', name: 'Hjemmestyrets bekendtgørelse nr. 13 af 18. august 2006', short: 'BR06', from: '2006-09-01', url: 'https://nalunaarutit.gl/groenlandsk-lovgivning/2006/bkg-13-2006?sc_lang=da' };
     const YM413 = [{ id: 'FI-YM-4-13', name: 'YMa 4/13', from: '2013-06-01', url: 'https://www.finlex.fi/fi/viranomaiset/maarayskokoelmat/ymparistoministerio/2013/40799' }, { id: 'FI-YM-2-17', name: 'YMa 2/17', from: '2017-06-01', url: 'https://www.finlex.fi/fi/viranomaiset/maarayskokoelmat/ymparistoministerio/2017/43242' }];
     const AXBBS = { id: 'AX2015-5', name: 'LF 2015:5', from: '', url: AX + '20155', amended: '2025/55', amendedFrom: '2025-09-01' };
@@ -206,11 +211,13 @@
       { id: 'no-permit-pbl', key: 'pbl', country: 'NO', subject: 'permit', name: 'pbl § 29-4, SAK10 § 4-1', terms: 'act', read: '2026-12-15', acts: [{ id: 'LOV-2008-06-27-71', name: 'pbl', from: '', url: 'https://lovdata.no/lov/2008-06-27-71' }, { id: 'FOR-2010-03-26-488', name: 'SAK10', from: '', url: 'https://lovdata.no/forskrift/2010-03-26-488' }],
         // pbl § 29-4 første og andre ledd: the heights where no plan says otherwise, and the least distance to the boundary; SAK10
         // § 4-1 første ledd bokstav a: a free-standing building without application.
-        values: { heights: { eaves: 8, ridge: 9, distance: 4 }, exempt: { area: 50, ridge: 4, eaves: 3, boundary: 1 } } },
-      set('NO', 'access', 'tek17', 'TEK17 kap. 8, 12', [TEK17], { rules: true }),
+        values: { heights: { eaves: 8, ridge: 9, distance: 4 }, exempt: { area: 50, ridge: 4, eaves: 3, boundary: 1 },
+          // The same paragraph's letters b, d and f as last changed 2024-12-18 (in force 2025-01-01, read 2026-12-25): an extension, a terrace at the building, and a screen wall, which may stand at the boundary when it is no longer than `short`.
+          small: { extension: { area: 15, storeys: 2 }, terrace: { height: 1, reach: 4, boundary: 1 }, screen: { height: 1.8, length: 10, short: 5, boundary: 1 } } } },
+      set('NO', 'access', 'tek17', 'TEK17 kap. 8, 12', [TEK17, VTEK8], { rules: true }),
       set('NO', 'safety', 'tek17', 'TEK17 kap. 12', [TEK17, Object.assign({}, VTEK, { id: 'NO-VTEK17-12-14', url: DIBK + '12/iii/12-14' })], { rules: true }),
       // The guidance to § 11-13, table 1: the longest way in a fire cell to the nearest exit by risk class (class 4 has none), here along the way, and the escape windows.
-      set('NO', 'fire', 'vtek17', 'Veiledning til TEK17 § 11-13', [VTEK], { rules: true, guide: true, escape: { NO1: 50, NO2: 50, NO3: 30, NO5: 30, NO6: 25 }, level: 1 }),
+      set('NO', 'fire', 'vtek17', 'Veiledning til TEK17 § 11-13', [VTEK, TEK17], { rules: true, guide: true, escape: { NO1: 50, NO2: 50, NO3: 30, NO5: 30, NO6: 25 }, level: 1 }),
       // The guidance to § 13-7: the mean daylight factor of a room, and for dwellings glass of at least 0.07 of the floor over the glass's transmittance.
       set('NO', 'daylight', 'vtek17', 'Veiledning til TEK17 § 13-7', [Object.assign({}, VTEK, { id: 'NO-VTEK17-13', url: DIBK + '13/v/13-7' })], { guide: true, mean: 2, clear: 0.07 }),
       // §§ 13-2 and 13-3: 1.2 and 2.5 m³/h per m², 26 m³/h per bed and per person; here in litres per second.
@@ -240,9 +247,11 @@
       set('DK', 'safety', 'br18', 'BR18 kap. 2', BR18, { rules: true }),
       // The guidance's chapter on evacuation, 2.3.2: 30 m, 45 m in offices, and 60 m in offices with an alarm or sprinklers, a warning system and the top floor at most 22 m up (annex 3, table 2.3.1); a part that leads one
       // way only counts one and a half times. The act itself gives no way.
-      set('DK', 'fire', 'vejl-5', 'Vejledning til BR18 kap. 5, evakuering', [DKFIRE], { rules: true, guide: true, escape: { DK30: 30, DK45: 45, DK60: 60 }, level: 1, way: { common: 1.5, guide: true } }),
-      // § 379 stk. 2: glass of a tenth of the floor.
-      set('DK', 'daylight', 'br18', 'BR18 § 379', BR18, { glass: 0.1 }),
+      set('DK', 'fire', 'vejl-5', 'Vejledning til BR18 kap. 5, evakuering', [DKFIRE, DKSPREAD, DKRESCUE], { rules: true, guide: true, escape: { DK30: 30, DK45: 45, DK60: 60 }, level: 1, way: { common: 1.5, guide: true } }),
+      // § 379 stk. 2: glass of a tenth of the floor. The guidance of 11 January 2019 says how the glass counts (`counts`): by its light transmittance over 0.75, more for a roof light (at most 60° from level) and for
+      // windows in several faces (the least at least 0.3 of the largest), less in a dwelling's room that reaches more than 6 m in. Its tables for thick walls and shade are not here: those are for a person.
+      set('DK', 'daylight', 'br18', 'BR18 § 379', [...BR18, { id: 'DK-BR18-18-VEJL', name: 'Vejledning om 10 procent-reglen (11.01.2019)', from: '2019-01-11', url: 'https://www.bygningsreglementet.dk/media/akxpf4xm/vejledning-dagslys-10-pct-regel-tbst_110119-a.pdf' }],
+        { glass: 0.1, counts: { light: 0.75, roof: 1.4, lean: 60, faces: 1.2, least: 0.3, deep: 0.9, over: 6 } }),
       set('DK', 'air', 'br18', 'BR18 § 443', BR18, { area: 0.3 }),
       // Annex 2 table 1 as of BEK 1673/2023 (a door with a function requirement may have 1.4); windows by their energy balance (§ 258), which is no U-value.
       set('DK', 'energy', 'br18', 'BR18 §§ 257–264, bilag 2', [BR18[0], ...[['2020', '1872', '07/12/2020', '2021-01-01'], ['2021', '1282', '11/06/2021', '2021-06-30'], ['2023', '1673', '11/12/2023', '2024-01-01']].map(([year, no, day, from]) => ({ id: `BEK${year}-${no}`, name: `BEK nr ${no} af ${day}`, from, url: RETS + `${year}/${no}` })), BR18[1]], { um: {}, alter: { wall: 0.3, roof: 0.2, floor: 0.2, door: 1 },
@@ -256,7 +265,7 @@
       // ---- Finland ----
       { id: 'fi-area-751', key: '751-2023', country: 'FI', subject: 'area', name: 'Rakentamislaki 9 §', from: '2025-01-01', terms: 'act', read: '2026-12-23',
         acts: [{ id: 'FI2023-751', name: '751/2023', from: '2025-01-01', url: 'https://www.finlex.fi/fi/lainsaadanto/2023/751' }], values: { floor: true } },
-      set('FI', 'access', '241-2017', 'VNa 241/2017', [finlex('241/2017')], { rules: true }, '2018-01-01'),
+      set('FI', 'access', '241-2017', 'VNa 241/2017', [finlex('241/2017'), Object.assign(finlex('631/2024'), { from: '2025-01-01' })], { rules: true }, '2018-01-01'),
       set('FI', 'safety', '1007-2017', 'YMa 1007/2017', [finlex('1007/2017')], { rules: true }, '2018-01-01'),
       // 848/2017 32 § and table 10, read in the consolidated text: metres by the area's use and by its protection (none; a fire alarm by smoke or
       // sprinklers; both). A pair goes from a mean room height of 3 m or less to one of 10 m or more, linearly. The shortest way that can be walked is
@@ -268,8 +277,8 @@
       // 631/2024 replaced 1008/2017 with the same figure; 11 §: what was pending on 2025-01-01 keeps the older one.
       Object.assign(set('FI', 'daylight', '1008-2017', 'YMa 1008/2017 5 §', [finlex('1008/2017')], { glass: 0.1 }, '2018-01-01'), { before: '2025-01-01', cases: 'fi1008' }),
       set('FI', 'daylight', '631-2024', 'YMa 631/2024 5 §', [Object.assign(finlex('631/2024'), { from: '2025-01-01' })], { glass: 0.1 }, '2025-01-01'),
-      // 9 §: 6 l/s per person, and at least 0.35 l/s per m² of the whole building.
-      set('FI', 'air', '1009-2017', 'YMa 1009/2017 9 §', [finlex('1009/2017')], { area: 0.35, person: 6, unit: 18 }, '2018-01-01'),
+      // 9 §: 6 l/s per person, and at least 0.35 l/s per m² of the whole building. The guide's table 2 (`room`, `bed`, `large`): 8 l/s to a room people live in, and 12 to the largest bedroom and to every one over 11 m².
+      set('FI', 'air', '1009-2017', 'YMa 1009/2017 9 §', [finlex('1009/2017'), FIAIR], { area: 0.35, person: 6, unit: 18, room: 8, bed: 12, large: 11 }, '2018-01-01'),
       set('FI', 'workair', '1009-2017', 'YMa 1009/2017 9 §', [finlex('1009/2017')], { area: 0.35, person: 6, larger: true }, '2018-01-01'),
       // The E-value, kWh/m² heated net area a year, by § 4 of each decree; the older may be followed until every new building must meet 868/2026 (39 §: public ones from 2028-01-01).
       Object.assign(set('FI', 'energy', '1010-2017', 'YMa 1010/2017', [finlex('1010/2017'), finlex('788/2017'), ...YM413], { um: {}, alter: {}, frame: evalue('1010/2017 4 §', '788/2017', [1.2, 0.5, 0.28, 0.5, 1], [[200, -0.6], [116, -0.04], 92, 105, 90, 100, 135, 160, 100, 100, 320], 5), loss: heatloss('1010/2017 23–26 §', '1010/2017 33 §', 1),

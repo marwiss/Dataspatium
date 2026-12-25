@@ -4,7 +4,8 @@
  * The card *Pröva mot plan- og bygningsloven* in Kontrollera for an IFC model while the country for modelling is Norway (PLAN 9 d,
  * B-131): on the person's press the building is measured from the model (data/plan-meter partsOf, over the model's own finished
  * ground when it draws one) and judged by data/norway-check: the eaves and ridge heights against pbl § 29-4 første ledd, the
- * distance to the boundary each facade needs (andre ledd), and a free-standing building without application after SAK10 § 4-1 a. Each finding names its section and what
+ * distance to the boundary each facade needs (andre ledd), and a free-standing building, an extension, a terrace and a screen wall without
+ * application after SAK10 § 4-1 a, b, d and f. Each finding names its section and what
  * was assumed, and the card says that it is a support: a plan's own provisions go before § 29-4, and the municipality decides.
  * *Hämta gränser från Kartverket* fetches the parcels and boundary lines round the building (api/no-parcels, after the consent) and
  * checks again with the distance each facade has and the boundary's accuracy (P-719). The regulated heights of the workspace's Norwegian plans hold where the building stands on them, and a
@@ -42,7 +43,10 @@
         if (!parts.place || !outline.length || !outline.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) throw new Error(t('norway.boundary.err.place'));
         near = boundary.measure(building, await noParcels.fetchAround(outline));
       }
-      return Object.assign(norway.check(building, { groundAt, finished, boundary: near, existingAt: terrain ? terrain.at : null, plans }), { terrain: terrain ? terrain.name : '', building, plansHere: await plansAt(building, o.list || []) });
+      // Terraces and screens are found by their names; a geometry that cannot be read leaves them out.
+      const small = await D.ensure(['draw'], () => D.require('analysis/rule-geometry').measure(id)).catch((err) => { D.log('norway-check', err); return null; });
+      const got = norway.check(building, { groundAt, finished, boundary: near, existingAt: terrain ? terrain.at : null, plans }); got.findings.push(...norway.smallOf(got.measures, small));
+      return Object.assign(got, { terrain: terrain ? terrain.name : '', building, plansHere: await plansAt(building, o.list || []) });
     }
     /** The Norwegian detailed plans the building stands in, with or without regulated heights (G661). @param {any} building @param {any[]} list @returns {Promise<string[]>} */
     async function plansAt(building, list) {
@@ -108,14 +112,14 @@
       const hasOf = (has) => (!has ? t('norway.has.none') : t('norway.has', { distance: m(has.distance) }) + ' ' + (has.aid ? t('norway.has.aid') : has.dispute ? t('norway.has.dispute')
         : has.accuracy === null ? t('norway.has.unknown') : t('norway.has.accuracy', { accuracy: m(has.accuracy) })));
       function findingOf(f) {
-        const head = h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('norway.check.' + f.check) + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')' }),
+        const head = h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('norway.check.' + f.check) + (f.label ? ' ' + f.label : '') + ' (' + f.rule.replace(/§ /g, '§\u00a0') + ')' }),
           h('dm-badge', { text: t('norway.status.' + f.status), kind: BADGE[f.status] }));
         const body = f.check === 'plan' ? h('ul', { class: 'dm-stack-xs' }, f.measures.map(planLine)) : f.check === 'height' ? h('ul', { class: 'dm-stack-xs' }, f.measures.map((x) => line(x, 'norway.height.')))
           : f.check === 'distance' ? h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-small', 'data-norway-needs': String(f.needs), text: t(f.parcel ? 'norway.distance.parcel' : 'norway.distance.needs', { needs: m(f.needs), parcel: f.parcel || '' }) }),
             f.facades.length ? h('ul', { class: 'dm-stack-xs' }, f.facades.map((x) => h('li', { class: 'dm-small', 'data-norway-facade': String(x.bearing), 'data-status': x.status || null },
               x.status ? h('dm-badge', { text: t('norway.status.' + x.status), kind: BADGE[x.status] }) : null, x.status ? ' ' : null,
               t('norway.distance.facade', { bearing: x.bearing, height: m(x.height), needs: m(x.needs) }), x.status ? ' ' + hasOf(x.has) : null))) : null)
-            : h('ul', { class: 'dm-stack-xs' }, f.conditions.map((x) => line(x, 'norway.exempt.')));
+            : h('ul', { class: 'dm-stack-xs' }, f.conditions.map((x) => line(x, f.check === 'exempt' ? 'norway.exempt.' : f.check === 'extension' ? 'norway.extension.' : 'norway.small.')));
         return h('div', { class: 'dm-stack-xs', 'data-norway-finding': f.check, 'data-status': f.status }, head, body,
           h('p', { class: 'dm-help dm-xs', text: f.assume.filter((a) => a !== 'sunk').map((a) => t('norway.assume.' + a)).join(' ') }));
       }

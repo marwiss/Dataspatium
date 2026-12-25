@@ -47,7 +47,10 @@
      */
     function judge(o, v, limit) {
       const { uses, storeys } = picked(v, limit); if (!uses.length) return null;
-      const out = leftOut(o.elements || [], v.skip || []); const input = Object.assign({}, o, { rows: o.rows.filter((r) => !out.has(r.id)), swap: v.swap }, v.waste ? { siteEnergy: NONE } : {});
+      const out = leftOut(o.elements || [], v.skip || []);
+      // The Finnish limit is the building's alone: the values of the building site (`ground`) are left out (751/2023 § 38 a).
+      const ground = new Set(((o.db && o.db.standards) || []).filter((/** @type {any} */ x) => x.ground).map((/** @type {any} */ x) => x.id)); const std = o.choice.standard;
+      const input = Object.assign({}, o, std && ground.size ? { choice: Object.assign({}, o.choice, { standard: { ids: std.ids.filter((/** @type {string} */ x) => !ground.has(x)), area: std.area } }) } : {}, { rows: o.rows.filter((r) => !out.has(r.id)), swap: v.swap }, v.waste ? { siteEnergy: NONE } : {});
       const areas = uses.map((u) => u.area || (uses.length === 1 && !v.net ? o.area : null) || null); const area = areas.every(Boolean) ? areas.reduce((s, a) => s + a, 0) : null; const yearly = !!v.yearly;
       const line = (id, kind, modules, most, d, by, spread = false) => {
         const list = d.modules.filter((m) => modules.includes(m.id)); const known = list.filter((m) => m.value !== null);
@@ -61,7 +64,7 @@
         /** The building as one use has it. */
         const part = (u, k) => { const of = (r) => (storeys[r.vaning] ? Number(storeys[r.vaning] === u.kind) : k); const times = (n) => (n === null || n === undefined ? n : n * k);
           return life.build(Object.assign({}, input, { rows: input.rows.filter((r) => of(r) > 0), share: of, told: Object.fromEntries(Object.entries(o.told || {}).map(([c, n]) => [c, n * k])), siteEnergy: Object.assign({}, input.siteEnergy, { total: input.siteEnergy.total * k }),
-            choice: Object.assign({}, o.choice, { energy: o.choice.energy.map((e) => Object.assign({}, e, { kwh: times(e.kwh) })), own: o.choice.own.map((x) => Object.assign({}, x, { amount: times(x.amount) })) }) })); };
+            choice: Object.assign({}, input.choice, { energy: input.choice.energy.map((e) => Object.assign({}, e, { kwh: times(e.kwh) })), own: input.choice.own.map((x) => Object.assign({}, x, { amount: times(x.amount) })) }, input.choice.standard ? { standard: { ids: input.choice.standard.ids, area: times(input.choice.standard.area) } } : {}) })); };
         return { uses, area, lines: uses.map((u, i) => line('life', u.kind, v.modules, v.limits[u.kind], part(u, area ? areas[i] / area : 1), area ? areas[i] : null, spread)) };
       }
       const d = life.build(input); const most = uses.length === 1 ? v.limits[uses[0].kind] : area ? uses.reduce((s, u, i) => s + v.limits[u.kind] * areas[i], 0) / area : null;

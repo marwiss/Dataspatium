@@ -15,6 +15,9 @@
  * - a free-standing building without application (byggesaksforskriften SAK10 § 4-1 første ledd bokstav a): BYA at most 50 m² (BRA
  *   as well, which a person reads), ridge at most 4.0 m, eaves at most 3.0 m, one storey without cellar, at least 1.0 m from the
  *   boundary and from other buildings, not for living in: the measures the model gives are judged, the rest is said;
+ * - an extension, a terrace at the building and a screen wall without application (SAK10 § 4-1 første ledd bokstav b, d and f, P-1766):
+ *   the first is told of only when the whole model is no larger than an extension may be, the others for each part whose name says that
+ *   it is one, by what analysis/rule-geometry measures. The letters c and e and the rest of f are not tried;
  * - BYA as the building area seen from above, BTA from the storeys' gross areas; TEK17 kapittel 5 refers to NS 3940:2012, which is
  *   not at hand, so the areas are told as measured and not as the standard's own.
  * - a plan's own regulated heights where the building stands (data/no-plan-heights, P-748), which go before § 29-4 for the height
@@ -28,7 +31,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/norway-check', ['data/plan-check', 'data/norway-boundary', 'data/rulesets'], (planCheck, boundary, rulesets) => {
     /** The figures of pbl § 29-4 and of SAK10 § 4-1 (data/rulesets): where no plan says otherwise, and a building without application. */
-    const { heights: PBL, exempt: EXEMPT } = rulesets.valuesOf('no-permit-pbl');
+    const { heights: PBL, exempt: EXEMPT, small: SMALL } = rulesets.valuesOf('no-permit-pbl');
     /** How much an eaves line may rise along a facade and still be one (a gable rises to the ridge). */
     const LEVEL = 0.5;
     /** Metres within which a measure is too near its limit to say. */
@@ -146,6 +149,21 @@
       return { measures: { bya, bta, eaves, ridge, top, level, ground, buried, sunk: !!building.sunk, finished: !!o.finished }, findings };
     }
 
-    return { PBL, EXEMPT, LEVEL, TOL, eavesOf, check };
+    /**
+     * The other small measures without application, each with its conditions: what the model gives is judged, the rest a person reads.
+     * @param {{bya: number|null}} measures check's @param {{terraces?: any[], screens?: any[]}|null} [read] analysis/rule-geometry's @returns {any[]} findings
+     */
+    function smallOf(measures, read) {
+      const c = (/** @type {string} */ what, /** @type {number|null} */ value, /** @type {number|null} */ limit) => ({ what, value, limit, status: value === null || limit === null ? 'unknown' : statusOf(value, limit) });
+      // Never free of application by the app alone: a condition that fails settles it, and the rest a person reads.
+      const of = (/** @type {string} */ check, /** @type {string} */ letter, /** @type {any[]} */ conditions, more = {}) => Object.assign({ check, rule: 'SAK10 § 4-1 første ledd bokstav ' + letter, status: conditions.some((x) => x.status === 'fail') ? 'fail' : 'unknown', conditions, assume: ['small'] }, more);
+      const out = [];
+      if (measures.bya !== null && measures.bya <= SMALL.extension.area + TOL) out.push(of('extension', 'b', [c('area', measures.bya, SMALL.extension.area), c('bra', null, SMALL.extension.area), c('storeys', null, SMALL.extension.storeys)]));
+      for (const x of (read && read.terraces) || []) out.push(of('terrace', 'd', [c('height', x.height, SMALL.terrace.height), c('reach', x.reach, SMALL.terrace.reach), c('open', null, null), c('boundary', null, SMALL.terrace.boundary)], { label: x.label, guid: x.guid }));
+      for (const x of (read && read.screens) || []) out.push(of('screen', 'f', [c('height', x.height, SMALL.screen.height), c('length', x.length, SMALL.screen.length), c(x.length !== null && x.length <= SMALL.screen.short - TOL ? 'short' : 'boundary', null, SMALL.screen.boundary)], { label: x.label, guid: x.guid }));
+      return out;
+    }
+
+    return { smallOf, PBL, EXEMPT, SMALL, LEVEL, TOL, eavesOf, check };
   });
 })();

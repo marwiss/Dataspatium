@@ -211,10 +211,10 @@
         const at = (sel) => /** @type {any} */ (root.querySelector(sel)); const there = (sel, ms = 20000) => f.waitFor(() => at(sel), ms, sel); const press = (el) => (el.querySelector('button') || el).click();
         const pick = async (sel, v) => { const el = await there(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
         await there('[data-climate-result="summary"]', 60000); assert.ok(!at('[data-climate-source]'), 'no Danish values under Swedish rules');
-        await country.set('DK'); await pick('[data-climate-view]', 'materials'); await pick('[data-climate-source]', 'br18'); await there('[data-climate-br18-take]');
+        await country.set('DK'); await pick('[data-climate-view]', 'materials'); await pick('[data-climate-source]', 'br18'); await there('[data-climate-take]');
         assert.ok(at('[data-climate-db]').textContent === D.t('climate.br18.none') && !at('[data-climate-value]') && !at('[data-climate-fetch]'), 'nothing to fetch, no choice of value');
-        assert.ok(Array.from(root.querySelectorAll('[data-climate-br18-page]')).every((x) => /^https:\/\/www\.bygningsreglementet\.dk\//.test(/** @type {any} */ (x).dataset.climateBr18Page)));
-        files.pick = async () => books(); press(at('[data-climate-br18-take]')); await f.waitFor(() => at('[data-climate-db]') && at('[data-climate-db]').textContent.includes('tabel-7-prov.xlsx'), 20000, 'the file and its edition');
+        assert.ok(Array.from(root.querySelectorAll('[data-climate-page]')).every((x) => /^https:\/\/www\.bygningsreglementet\.dk\//.test(/** @type {any} */ (x).dataset.climatePage)));
+        files.pick = async () => books(); press(at('[data-climate-take]')); await f.waitFor(() => at('[data-climate-db]') && at('[data-climate-db]').textContent.includes('tabel-7-prov.xlsx'), 20000, 'the file and its edition');
         await f.waitFor(() => Array.from(root.querySelectorAll('.dm-right p')).some((x) => /GWP-total/.test(x.textContent || '')), 20000, 'the inspector says which values are used');
         // The model's insulation, first a row without a λ.
         const row = await f.waitFor(() => Array.from(root.querySelectorAll('[data-climate-material]')).find((x) => /** @type {any} */ (x).options.some((o) => o.value === '#D9003')), 20000, 'a material by volume'); const key = /** @type {any} */ (row).dataset.climateMaterial; const line = `[data-climate-material-row="${CSS.escape(key)}"]`;

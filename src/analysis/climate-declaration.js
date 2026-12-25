@@ -347,7 +347,7 @@
     /** The model's version in words. @param {any} d build */
     const versionText = (d) => [d.version.file, d.version.saved ? t('climate.version.saved', { date: i18n.formatDateTime(d.version.saved) }) : '', d.version.version ? t('climate.version.latest', { name: d.version.version }) : ''].filter(Boolean).join(' · ');
     /** Where the figures come from, in a sentence. @param {any} d build */
-    const sourceOf = (d) => (d.db && d.db.basis ? D.require('analysis/climate-br18').sourceText(d.db) : d.db ? t('climate.db.source', { version: d.db.version, date: i18n.formatDate(d.db.fetchedAt || '') }) : t('climate.db.none'));
+    const sourceOf = (d) => D.require('analysis/climate-source').sourceText(d.db || null, '');
     /** The declaration as a dataset: section, figure, number, unit and text. The builder is in the report only. @param {any} d build */
     function table(d) {
       const col = (name, type, width) => ({ name, type, width, label: t('climate.dcol.' + name) });

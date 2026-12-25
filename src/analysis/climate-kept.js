@@ -5,7 +5,7 @@
  * `climateValues`, so that a value for "Gips" in one project never counts in another, where the same name may be another product.
  *   - `epd`: material key → an environmental product declaration's value for A1–A3 (analysis/climate-declaration);
  *   - `life`: material key → the values of the other modules and the service life (analysis/climate-life);
- *   - `res`, `res:br18`: material key → the resource the person chose in Boverket's database and in BR18's tables ('' for none), and under
+ *   - `res`, `res:br18`, `res:co2data`: material key → the resource the person chose in Boverket's database, in BR18's tables and in CO2data ('' for none), and under
  *     keys of their own the share of a layer, what its rest is and a count (analysis/climate-composite);
  *   - `settled`: GlobalId → the category the person settled for an element, and GlobalId#layer → whether a surface layer counts;
  *   - `right`: a finding of analysis/climate-doubt → the person's reason that the figure is right, and which figure it was said of (P-2551);
@@ -25,8 +25,10 @@
     const KEY = 'climateValues';
     /** Where the browser had the values for every model. */
     const OLD = { epd: 'klimat:epd', life: 'klimat:livscykel:material', res: 'klimat:resurser', 'res:br18': 'klimat:resurser:br18', settled: 'klimat:kategorier' };
-    const PARTS = ['epd', 'life', 'later', 'right']; const CHOICES = ['res', 'res:br18', 'settled'];
-    /** Where the choices of a database are: `basis` (analysis/climate-br18) for another than Boverket's. */ const partOf = (basis = '') => (basis ? 'res:' + basis : 'res');
+    const PARTS = ['epd', 'life', 'later', 'right']; const CHOICES = ['res', 'res:br18', 'res:co2data', 'settled'];
+    /** Where the choices of a database are: `basis` (analysis/climate-source) for another than Boverket's. */ const partOf = (basis = '') => (basis ? 'res:' + basis : 'res');
+    /** What the browser had of a part; a database that came after P-2510 never had anything there. @param {string} part @returns {Promise<Record<string, any>>} */
+    const before = async (part) => { const key = OLD[/** @type {'epd'} */ (part)]; return key ? object(await idb.getSetting(key, null)) : {}; };
     const finite = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v);
     const text = (/** @type {any} */ v) => (typeof v === 'string' ? v : '').slice(0, 1000);
     const object = (/** @type {any} */ v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -38,7 +40,7 @@
       right: (/** @type {any} */ x) => ({ reason: text(x.reason), of: text(x.of) }),
       later: (/** @type {any} */ x) => ({ indicator: text(x.indicator), values: Object.fromEntries(Object.entries(object(x.values)).filter(([, v]) => finite(v))) }),
     };
-    /** @param {any} v @returns {{epd: Record<string, any>, life: Record<string, any>, later: Record<string, any>, right: Record<string, {reason: string, of: string}>, res: Record<string, string>, 'res:br18': Record<string, string>, settled: Record<string, string>}} */
+    /** @param {any} v @returns {{epd: Record<string, any>, life: Record<string, any>, later: Record<string, any>, right: Record<string, {reason: string, of: string}>, res: Record<string, string>, 'res:br18': Record<string, string>, 'res:co2data': Record<string, string>, settled: Record<string, string>}} */
     const clean = (v) => /** @type {any} */ (Object.fromEntries(CHOICES.map((p) => [p, Object.fromEntries(Object.entries(object(object(v)[p])).filter(([, x]) => typeof x === 'string').map(([k, x]) => [k, text(x)]))]).concat(PARTS.map((p) => [p, Object.fromEntries(Object.entries(object(object(v)[p])).filter(([, x]) => x && typeof x === 'object').map(([k, x]) => [k, CLEAN[/** @type {'epd'} */ (p)](x)]))]))));
     /** What is kept with a model. @param {string} id */
     async function of(id) { return clean((await datasets.ensureOpen(id)).meta[KEY]); }
@@ -74,10 +76,10 @@
     async function earlier(id, keys, basis, guids = []) {
       const own = await of(id); const out = { epd: {}, life: {}, res: {}, settled: {} }; const mine = keys.filter((k) => !isDeclaration(k)); const found = new Set();
       for (const part of /** @type {Array<'epd'|'life'>} */ (['epd', 'life'])) {
-        const old = object(await idb.getSetting(OLD[part], null));
+        const old = await before(part);
         for (const k of mine) if (old[k] && !own[part][k]) { out[part][/** @type {never} */ (k)] = /** @type {never} */ (old[k]); found.add(k); }
       }
-      const part = /** @type {'res'} */ (partOf(basis)); const old = object(await idb.getSetting(OLD[part], null));
+      const part = /** @type {'res'} */ (partOf(basis)); const old = await before(part);
       for (const k of mine) {
         const all = composite.keysOf(k); if (all.some((x) => typeof own[part][x] === 'string')) continue;
         for (const x of all) if (typeof old[x] === 'string') { out.res[/** @type {never} */ (x)] = /** @type {never} */ (old[x]); found.add(k); }
@@ -93,7 +95,7 @@
     async function forget(keys, basis, guids = []) {
       const gone = keys.filter((k) => !isDeclaration(k)).flatMap(composite.keysOf);
       const without = (/** @type {string} */ part, /** @type {string[]} */ list) => idb.changeSetting(OLD[/** @type {'epd'} */ (part)], {}, (/** @type {any} */ was) => { const all = Object.assign({}, was); for (const k of list) delete all[k]; return all; });
-      if (gone.length) for (const part of ['epd', 'life', partOf(basis)]) await without(part, gone);
+      if (gone.length) for (const part of ['epd', 'life', partOf(basis)]) if (part in OLD) await without(part, gone);
       const old = Object.keys(await settledBefore(guids)); if (old.length) await without('settled', old);
     }
     return { KEY, isDeclaration, of, set, choices, choose, settled, settle, earlier, anyLeft, adopt, forget };

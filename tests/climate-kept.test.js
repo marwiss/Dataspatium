@@ -51,7 +51,7 @@
     t.deepEqual([await a1a3(one.id), await a1a3(two.id), (await kept.earlier(one.id, keys)).keys, (await kept.earlier(two.id, keys)).keys], [5, null, [], ['m:gips']]);
     await kept.forget(keys); t.deepEqual([await a1a3(one.id), (await kept.earlier(two.id, keys)).keys, Object.keys(await idb.getSetting('klimat:epd', {})).sort()], [5, [], ['e:X|m3|1', 'm:annat']], 'thrown away, and the model keeps its own');
     await datasets.updateMeta(two.id, { [kept.KEY]: { epd: { 'm:gips': { number: { a: 1 }, perUnit: '9', reviewed: 'ja' }, 'm:x': 3 }, later: { 'e:Y': { indicator: 'GWP-fossil', values: { c3: 'x', c4: 1 } } }, life: [] } }, { quiet: true });
-    t.deepEqual(await kept.of(two.id), { res: {}, 'res:br18': {}, settled: {}, epd: { 'm:gips': { number: '', perUnit: null, unitId: '', indicator: '', reviewed: false, waste: false } }, life: {}, later: { 'e:Y': { indicator: 'GWP-fossil', values: { c4: 1 } } }, right: {} });
+    t.deepEqual(await kept.of(two.id), { res: {}, 'res:br18': {}, 'res:co2data': {}, settled: {}, epd: { 'm:gips': { number: '', perUnit: null, unitId: '', indicator: '', reviewed: false, waste: false } }, life: {}, later: { 'e:Y': { indicator: 'GWP-fossil', values: { c4: 1 } } }, right: {} });
   }), 60000);
 
   /** A made-up climate database with two boards. */
@@ -68,7 +68,9 @@
     t.equal(await counted(two.id), plain, 'not counted'); t.deepEqual((await kept.earlier(one.id, [k])).keys, [], 'the model has its own choice'); const was = await kept.earlier(two.id, [k]); t.deepEqual([was.keys, was.res], [[k], { [k]: '2', ['andel:' + k]: '0.5', ['rest:' + k]: '1', ['antal:' + k]: '4' }]);
     await kept.adopt(two.id, [k]); t.deepEqual([await climate.choices(two.id), await climate.choices(two.id, 'br18'), (await kept.earlier(two.id, [k])).keys, (await kept.earlier(two.id, [k], 'br18')).res], [was.res, {}, [], { [k]: '#D1' }], 'only of the database that was asked for');
     await kept.forget([k]); t.deepEqual([await idb.getSetting('klimat:resurser', {}), await idb.getSetting('klimat:resurser:br18', {}), await climate.choices(two.id)], [{ 'm:annat': '1' }, { [k]: '#D1' }, was.res]);
-    const stamp = () => D.require('analysis/climate-br18').stamp(two.id); const before = await stamp(); await climate.choose(two.id, { [k]: '1' }); t.ok(before !== await stamp(), 'the figures beside the drawing are counted again');
+    // Finland's database came later (P-1767): its choices have a place of their own, and the browser never had any.
+    await climate.choose(two.id, { [k]: '9004' }, 'co2data'); t.deepEqual([await climate.choices(two.id, 'co2data'), await climate.choices(two.id), (await kept.earlier(one.id, [k], 'co2data')).res], [{ [k]: '9004' }, was.res, {}]); await kept.forget([k], 'co2data'); t.deepEqual(await climate.choices(two.id, 'co2data'), { [k]: '9004' });
+    const stamp = () => D.require('analysis/climate-source').stamp(two.id); const before = await stamp(); await climate.choose(two.id, { [k]: '1' }); t.ok(before !== await stamp(), 'the figures beside the drawing are counted again');
   }), 60000);
 
   test('climate values: what is settled of an element is the model\'s own, kept through an undo, and the earlier settlements wait (P-559)', async (t) => apart(async (open) => {

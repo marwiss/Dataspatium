@@ -37,7 +37,7 @@
 
       async function load() {
         const my = ++seq; s.model = null; s.key = ''; s.error = ''; s.busy = !!s.id; draw(); if (!s.id) return;
-        try { const [model, { basis }] = await Promise.all([fits.read(s.id), D.require('analysis/climate-br18').current(s.id)]); if (my !== seq) return; s.model = model; s.basis = basis; if (!s.indicator) { s.indicator = indicatorFor(epd, basis); s.as = s.indicator === 'GWP' ? '' : s.indicator; } }
+        try { const [model, { basis }] = await Promise.all([fits.read(s.id), D.require('analysis/climate-source').current(s.id)]); if (my !== seq) return; s.model = model; s.basis = basis; if (!s.indicator) { s.indicator = indicatorFor(epd, basis); s.as = s.indicator === 'GWP' ? '' : s.indicator; } }
         catch (err) { if (my !== seq) return; D.log('epd', err); s.error = String((err && err.message) || err); }
         s.busy = false; draw();
       }

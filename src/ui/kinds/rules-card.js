@@ -192,7 +192,7 @@
       const value = (rule, v, also) => (rule.form === 'range' && v !== null && also && also[0] !== null
         ? t('rulelib.value.range', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: i18n.formatNumber(also[0], { maximumFractionDigits: 2 }) }) : rule.also && v !== null && also && also.every((x) => x !== null)
         ? t('rulelib.value.size', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: also.map((x) => i18n.formatNumber(x, { maximumFractionDigits: 2 })).join(' × ') })
-        : v === null ? t('rulelib.value.none') : rule.unit === 'ratio' && !(v > 0) ? t('rulelib.value.level') : rule.unit === 'ratio' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
+        : v === null ? t('rulelib.value.none') : rule.unit === 'ratio' && !(v > 0) ? t('rulelib.value.level') : rule.unit === 'ratio' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : rule.unit === 'm2' ? t('rulelib.value.area', { v: i18n.formatNumber(v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
       /** The section's text in force, its version and source, and whether the rule's words still stand in it. */
       function sectionPart(rule) {
         const s = st.sections[rule.id];

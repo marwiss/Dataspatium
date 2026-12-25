@@ -20,17 +20,18 @@
 
     /**
      * @param {any} ctx @param {any} ds @param {HTMLElement} host
-     * @param {{decided: any, rows: any[], site: any, area: number|null, db: any}} from the climate panel's: decide (with what is left out), compute, the site, the area and the database
+     * @param {{decided: any, rows: any[], site: any, area: number|null, db: any, standing?: any}} from the climate panel's: decide (with what is left out), compute, the site, the area and the database
      * @param {{isCurrent: () => boolean, refresh: () => void, refocus: (selector: string) => void, createDataset: (out: any) => void}} hooks
      */
     async function show(ctx, ds, host, from, hooks) {
-      const { ui, store, shell } = ctx; const basis = (from.db && from.db.basis) || '';
+      const { ui, store, shell } = ctx; const basis = (from.db && from.db.basis) || ''; const wording = (/** @type {string} */ id, /** @type {string} */ otherwise) => t(basis ? `climate.${basis}.${id}` : otherwise);
       const [all, choice, { lives, given }, told, inModel] = await Promise.all([life.entries(ds.id), life.choice(ds.id, basis), life.livesOf(ds.id), life.toldOf(ds.id), life.modelOf(ds.id)]);
       if (!hooks.isCurrent()) return;
-      const parents = new Map(from.decided.elements.filter((e) => e.parent !== null && e.parent !== undefined).map((e) => [e.id, e.parent]));
-      const input = { rows: from.rows, lives, parents, entries: all, choice, siteEnergy: declaration.energyOf(from.site, from.db), area: from.area, db: from.db, told, model: inModel, given };
+      const stands = await life.standing(ds.id, choice, from.standing || {}); if (!hooks.isCurrent()) return;
+      const parents = new Map(from.decided.elements.concat(stands.elements).filter((e) => e.parent !== null && e.parent !== undefined).map((e) => [e.id, e.parent]));
+      const input = { rows: from.rows.concat(stands.rows), lives, parents, entries: all, choice, siteEnergy: declaration.energyOf(from.site, from.db), area: from.area, db: from.db, told, model: inModel, given };
       const d = /** @type {any} */ (await turns.through(life.buildSteps(input))); if (!hooks.isCurrent()) return;
-      const held = limits.current(); const judged = held ? limits.judge(Object.assign({ elements: from.decided.elements }, input), held.values, choice.limit) : null; if (held) d.limit = limits.lines(held, judged);
+      const held = limits.current(); const judged = held ? limits.judge(Object.assign({ elements: from.decided.elements.concat(stands.elements) }, input), held.values, choice.limit) : null; if (held) d.limit = limits.lines(held, judged);
       const standing = D.require('data/element-standing'); const notNew = standing.lines(standing.summary(from.decided.left, from.decided.elements));
       const rows = from.rows.filter(life.inScope); const materials = climate.materialsOf(rows);
       // The fields still shown are read from the same choice, so a second change before the redraw keeps the first.
@@ -78,8 +79,11 @@
           h('div', { class: 'dm-grow dm-stack-xs' }, h('span', { text: `${m.label} · ${t('climate.material.elements', { n: i18n.formatNumber(m.elements) })} · ${yearsOf(m.key)}` }),
             values.length ? h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: reason ? 'warn' : 'ok', text: reason ? t('climate.life.why.' + reason) : t('climate.life.has', { kind: t('climate.life.kind.' + e.kind), list: values.map((k) => life.nameOf(k).split(',')[0]).join(', ') }), 'data-life-state': reason || 'ok' })) : null),
           ui.button({ label: e && e.source ? e.source : t('climate.life.values'), icon: 'file-text', size: 'sm', variant: 'ghost', title: t('climate.life.values.tip'), 'data-life-material': m.key, onClick: () => openEntry(m) })); };
-      const lifeCard = card(t('climate.life.section.data'), h('p', { class: 'dm-help dm-small', text: t(basis ? 'climate.br18.data.help' : 'climate.life.data.help') }),
-        h('div', { class: 'dm-row-end' }, basic.select(t('climate.life.count'), life.COUNTS.map((c) => ({ value: c, label: t('climate.life.count.' + c) })), choice.count, (v) => change({ count: v }, '[data-life-count]'), { 'data-life-count': '', title: t('climate.life.count.tip') }),
+      /** Whether what stands already counts too, where the country's method has it and the model has such parts. */
+      const standsBox = () => { const n = from.decided.left.filter((/** @type {any} */ e) => e.status === 'EXISTING').length; if (!n || !life.mayStand()) return null; const box = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', 'data-life-stands': String(n) })); box.checked = !!choice.stays; box.addEventListener('change', () => change({ stays: box.checked }, '[data-life-stands]'));
+        return h('label', { class: 'dm-check', 'data-tip': t('climate.life.stands.tip') }, box, h('span', { text: t('climate.life.stands', { n: i18n.formatNumber(n) }) })); };
+      const lifeCard = card(t('climate.life.section.data'), h('p', { class: 'dm-help dm-small', text: wording('data.help', 'climate.life.data.help') }),
+        h('div', { class: 'dm-row-end' }, basic.select(t('climate.life.count'), life.COUNTS.map((c) => ({ value: c, label: t('climate.life.count.' + c) })), choice.count, (v) => change({ count: v }, '[data-life-count]'), { 'data-life-count': '', title: t('climate.life.count.tip') }), standsBox(),
           ui.button({ label: t('model.tool.service'), icon: 'calendar-days', size: 'sm', title: t('climate.life.service.tip'), 'data-life-service': '', onClick: () => { store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'service' } }); shell.activate('analysera', { redraw: true }); } })),
         materials.map(material));
 
@@ -106,7 +110,7 @@
         h('div', { class: 'dm-row-wrap' }, why(counted.reason) || h('span', { class: 'dm-small', text: t('impact.co2', { value: number(counted.gwp) }) }))); };
       // What the tool Energi has and is not here yet; the climate value of each is the person's choice.
       const left = Object.keys(told).filter((c) => !choice.energy.some((e) => e.carrier === c));
-      const energyCard = card(t('climate.life.section.energy'), h('p', { class: 'dm-help dm-small', text: t(basis ? 'climate.br18.energy.help' : 'climate.life.energy.help') }), choice.energy.map(energyLine),
+      const energyCard = card(t('climate.life.section.energy'), h('p', { class: 'dm-help dm-small', text: wording('energy.help', 'climate.life.energy.help') }), choice.energy.map(energyLine),
         h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.energy.add'), icon: 'plus', size: 'sm', title: t('climate.life.energy.add.tip'), 'data-life-energy-add': '',
           onClick: () => change({ energy: choice.energy.concat([{ out: false, resource: sources.length ? sources[0].value : '', name: '', kwh: null, factor: null, source: '' }]) }, `[data-life-energy="${choice.energy.length}"] [data-life="resource"]`) }),
           left.length ? ui.button({ label: t('climate.life.energy.fetch'), icon: 'download', size: 'sm', title: t('climate.life.energy.fetch.tip', { list: left.map((c) => t('energy.n.carrier.' + c)).join(', ') }), 'data-life-energy-fetch': left.join(' '),
@@ -126,12 +130,12 @@
       const ownCard = card(t('climate.life.section.own'), h('p', { class: 'dm-help dm-small', text: t('climate.life.own.help') }), choice.own.map(ownLine),
         h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('climate.life.own.add'), icon: 'plus', size: 'sm', title: t('climate.life.own.add.tip'), 'data-life-own-add': '', onClick: () => change({ own: choice.own.concat([{ module: free, amount: null, per: 'm2', kind: 'default', source: '' }]) }, `[data-life-own="${choice.own.length}"] [data-life="module"]`) })));
 
-      // ---- the standard values for the installations, in the Danish file
+      // ---- the values per heated area, in the Danish and the Finnish file; of those that stand for the same thing (`one`) only one counts
       const standards = (from.db && from.db.standards) || []; const std = () => choice.standard || { ids: [], area: null }; const now = std();
-      const standardCard = standards.length ? card(t('climate.br18.standard'), h('p', { class: 'dm-help dm-small', text: t('climate.br18.standard.help') }),
-        h('div', { class: 'dm-row-end' }, field(t('climate.br18.heated'), now.area, (el) => change({ standard: { ids: std().ids, area: read(el) } }, '[data-life-heated]'), { type: 'number', min: '0', step: 'any', 'data-life-heated': '' })),
+      const standardCard = standards.length ? card(wording('standard', ''), h('p', { class: 'dm-help dm-small', text: wording('standard.help', '') }),
+        h('div', { class: 'dm-row-end' }, field(wording('heated', ''), now.area, (el) => change({ standard: { ids: std().ids, area: read(el) } }, '[data-life-heated]'), { type: 'number', min: '0', step: 'any', 'data-life-heated': '' })),
         h('div', { class: 'dm-stack-xs' }, standards.map((x) => { const box = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', 'data-life-standard': x.id })); box.checked = now.ids.includes(x.id); const counted = d.standard.find((y) => y.id === x.id);
-          box.addEventListener('change', () => change({ standard: { ids: box.checked ? std().ids.concat([x.id]) : std().ids.filter((y) => y !== x.id), area: std().area } }, `[data-life-standard="${CSS.escape(x.id)}"]`));
+          box.addEventListener('change', () => change({ standard: { ids: box.checked ? std().ids.filter((y) => !x.one || !standards.some((z) => z.id === y && z.one === x.one)).concat([x.id]) : std().ids.filter((y) => y !== x.id), area: std().area } }, `[data-life-standard="${CSS.escape(x.id)}"]`));
           return h('div', { class: 'dm-row-wrap' }, h('label', { class: 'dm-check' }, box, h('span', { text: x.name })), counted ? why(counted.reason) || h('span', { class: 'dm-small', text: t('impact.co2', { value: number(counted.gwp) }) }) : null); }))) : null;
 
       const ruled = () => { const c = D.require('data/ruleset-choice'); return c.basis(c.figures('lifecycle'), 'lifecycle', t); };
@@ -172,7 +176,7 @@
         if (had) actions.push({ label: t('climate.life.remove'), value: 'remove' });
         actions.push({ label: t('common.save'), variant: 'primary', primary: true, value: true, check: () => { const b = bad(); wrong.hidden = !b; wrong.textContent = b ? t('climate.life.err.' + b) : ''; if (b) wrong.scrollIntoView({ block: 'nearest' }); return !b; } });
         const got = await ui.dialog.open({ title: t('climate.life.title', { name: m.label }), size: 'md', body: h('div', { class: 'dm-stack', 'data-life-dialog': '' }, h('p', { class: 'dm-help', text: t('climate.life.values.help') }),
-          h('div', { class: 'dm-form-grid' }, f.kind, f.source, f.unitId, f.indicator, f.life), basis ? h('p', { class: 'dm-help dm-small', text: t('climate.br18.basis.help') }) : [h('label', { class: 'dm-check' }, box, h('span', { text: t('climate.life.nobio') })), h('p', { class: 'dm-help dm-small', text: t('climate.life.nobio.help') })],
+          h('div', { class: 'dm-form-grid' }, f.kind, f.source, f.unitId, f.indicator, f.life), basis ? h('p', { class: 'dm-help dm-small', text: wording('basis.help', '') }) : [h('label', { class: 'dm-check' }, box, h('span', { text: t('climate.life.nobio') })), h('p', { class: 'dm-help dm-small', text: t('climate.life.nobio.help') })],
           h('div', { class: 'dm-form-grid' }, Object.values(values)), h('p', { class: 'dm-help dm-small', text: t('climate.life.fields.help') }), wrong), actions });
         if (got !== true && got !== 'remove') return;
         await life.setEntry(ds.id, m.key, got === 'remove' ? null : { kind: f.kind.value, source: f.source.value, unitId: f.unitId.value, indicator: f.indicator.value, noBio: box.checked, life: read(f.life), values: Object.fromEntries(Object.entries(values).map(([k, el]) => [k, read(el)])) });

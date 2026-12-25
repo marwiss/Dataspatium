@@ -268,7 +268,7 @@
           var half = w.hu * Math.abs(w.u[2]); if (half > 0.01) { var under = Math.min(1, Math.max(0, (m.lo + HEIGHT - w.c[2] + half) / (2 * half))); W *= 1 - under + under * ref.floor; }
           if (h > 0.3) { var ox = w.out * w.n[0] / h; var oy = w.out * w.n[1] / h; var q = w.c.map(function (v, j) { return v + w.out * (w.thick + 0.4) * w.n[j]; }); for (open = 80; open > 0; open -= 5) { if (sky(q[0], q[1], q[2], ox * Math.cos((open - 2.5) * R) || 1e-9, oy * Math.cos((open - 2.5) * R) || 1e-9, Math.sin((open - 2.5) * R), Infinity) < Infinity) break; } }
           var C = TABLE[Math.floor(open / 10)] + (open % 10) / 10 * ((TABLE[Math.floor(open / 10) + 1] || 5) - TABLE[Math.floor(open / 10)]);
-          irc += W / (A * (1 - mean)) * (C * low + 5 * high);
+          w.shade = open; irc += W / (A * (1 - mean)) * (C * low + 5 * high);
         });
         var df = pts.map(function (p) {
           var sum = 0;
@@ -287,7 +287,11 @@
           }
           return 100 * sum / dirs.length + irc;
         });
-        return { id: room.id, points: pts.length, assessed: pts.length * (box[3] - box[0]) * (box[4] - box[1]) / nx / ny, mean: df.reduce(function (s, v) { return s + v; }, 0) / df.length, median: median(df), share: df.filter(function (v) { return v >= LIMIT; }).length / df.length, windows: own.length, glass: glass, floor: m.floor };
+        // Each window of its own towards the sky: its area, the way it faces, how far it leans from level and what rises before it, in degrees; and how far the floor reaches from the nearest.
+        var seen = own.filter(function (w) { return !w.inner; });
+        var faces = seen.map(function (w) { var h = Math.hypot(w.n[0], w.n[1]); return { id: w.id, area: 4 * w.ha * w.hu, tilt: Math.atan2(h, Math.abs(w.n[2])) / R, bearing: Math.atan2(w.out * w.n[0], w.out * w.n[1]) / R, shade: w.shade || 0 }; });
+        var depth = !seen.length ? null : EDGE + pts.reduce(function (far, p) { return Math.max(far, seen.reduce(function (near2, w) { var h = Math.hypot(w.n[0], w.n[1]); return Math.min(near2, h > 0.5 ? Math.abs((p[0] - w.c[0]) * w.n[0] + (p[1] - w.c[1]) * w.n[1]) / h : Math.hypot(p[0] - w.c[0], p[1] - w.c[1])); }, Infinity)); }, 0);
+        return { id: room.id, faces: faces, depth: depth, points: pts.length, assessed: pts.length * (box[3] - box[0]) * (box[4] - box[1]) / nx / ny, mean: df.reduce(function (s, v) { return s + v; }, 0) / df.length, median: median(df), share: df.filter(function (v) { return v >= LIMIT; }).length / df.length, windows: own.length, glass: glass, floor: m.floor };
       }) };
     }
 

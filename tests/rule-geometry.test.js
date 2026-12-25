@@ -123,6 +123,27 @@
     return 'ok';
   });
 
+  test('rule geometry: rooms people stay in, dwellings, buildings apart, and the rescue service\'s places (P-1766)', async (assert) => {
+    const g = await geometry(); const { ROOMS } = D.require('analysis/building-model');
+    const sloped = item(5, 'room', [10, 0, 3, 14, 4, 5.5], { stay: true }); sloped.pos[14] = 4.5; sloped.pos[23] = 4.5;
+    const got = named(g.dataspatiumRuleGeometry({ rooms: true, items: [item(1, 'ground', [-50, -50, -0.2, 70, 50, 0]), item(2, 'floor', [0, 0, 2.8, 14, 4, 3]), item(3, 'wall', [0, -0.3, 0, 14, 0, 5.6], { house: 100 }), item(11, 'wall', [5, 3.7, 0, 9, 4, 3], { house: 100 }), item(9, 'wall', [0, -6.6, 0, 14, -6.3, 4], { house: 101 }),
+      item(4, 'room', [0, 0, 3, 5, 4, 5.4], { stay: true, living: true, home: 200 }), sloped, item(6, 'room', [5, 0, 3, 7, 2, 5.4], { store: true, home: 200 }), item(7, 'window', [1, -0.2, 3.9, 2, -0.1, 5]), item(8, 'window', [3, -0.2, 3.6, 4.5, -0.1, 5], { exit: true }),
+      item(10, 'floor', [5, 4, 0.7, 9, 7, 0.9], { tag: 'terrace' }), item(12, 'wall', [20, 0, 0, 26, 0.1, 1.9], { tag: 'screen' }), item(13, 'floor', [30, 0, 0, 42, 5, 0.1], { tag: 'rescue' }), item(14, 'floor', [30, 10, 0, 60, 12.5, 0.1], { tag: 'road' })] }));
+    assert.deepEqual(got.stays.map((x) => [x.id, x.height, x.floor, x.living, x.sill, x.windows]), [[4, 2.4, 20, 1, 0.6, 2], [5, 2, 16, 0, null, 0]], 'the mean height under a sloping ceiling: ' + JSON.stringify(got.stays));
+    assert.ok(Math.abs(got.stays[0].free - 6.1) < 0.11, 'the wall opposite, lower than the window or not: ' + got.stays[0].free);
+    assert.deepEqual([got.homes, got.gaps].map((l) => l.map(({ guid, ...x }) => x)), [[{ id: 200, area: 24, store: 4 }], [{ id: 100, distance: 6, other: 101 }, { id: 101, distance: 6, other: 100 }]]);
+    assert.deepEqual([got.roads, got.ladders, got.terraces, got.screens].map((l) => l.map(({ guid, ...x }) => x)), [[{ id: 14, slope: 0, width: 2.5 }], [{ id: 13, slope: 0, short: 5, long: 12 }], [{ id: 10, height: 0.9, reach: 3 }], [{ id: 12, height: 1.9, length: 6 }]]);
+    assert.equal(got.windows.find((w) => w.id === 8).rise, 3.6, 'over the ground outside'); assert.ok(got.drops.some((x) => x.id === 10), 'a terrace is still a floor with edges');
+    const says = (k, words) => words.map((x) => ROOMS[k].test(x));
+    assert.deepEqual([says('STAY', ['Kök', 'Stue/kjøkken', 'Soverom 1', 'Værelse', 'Olohuone', 'Grovkjøkken', 'Badeværelse', 'Farstue', 'Bad']), says('STORE', ['Bod', 'Sportsbod', 'Förråd', 'Bodega', 'Bostad'])], [[true, true, true, true, true, false, false, false, false], [true, true, true, false, false]]);
+    assert.deepEqual(['Brandvej', 'Räddningsväg 1', 'Brandredningsareal', 'Altan', 'Levegg', 'Vägg'].map(g.tagOf), ['road', 'road', 'rescue', 'terrace', 'screen', '']);
+    // Norway's small measures without application rest on them.
+    await D.ensure(['kontrollera']); const no = D.require('data/norway-check'); const small = no.smallOf({ bya: 14 }, got);
+    assert.deepEqual(small.map((f) => [f.check, f.status, f.conditions.map((c) => c.status[0]).join('')]), [['extension', 'unknown', 'ouu'], ['terrace', 'unknown', 'oouu'], ['screen', 'fail', 'fou']], 'never free of application by the app alone');
+    assert.deepEqual(no.smallOf({ bya: 90 }, null), [], 'a house is no extension');
+    return 'ok';
+  });
+
   test('rule geometry: a house read as a model, its rules in the card, and a word where the geometry cannot be read (P-250)', async (assert) => {
     const g = await geometry(); const ops = D.require('data/ifc-ops'); const real = ops.ruleMeasuresOf;
     const made = D.require('tests/house-fixture').house();

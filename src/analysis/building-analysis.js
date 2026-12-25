@@ -52,13 +52,11 @@
     /** The subject of the register each analysis is held against, and what of it the workspace uses (its choice and own figures, data/ruleset-choice). */
     const subjectOf = (kind, use) => ({ daylight: 'daylight', escape: 'fire', air: use === 'work' ? 'workair' : 'air', reverberation: 'acoustics' }[kind] || '');
     const rulesFor = (kind, use) => { const subject = subjectOf(kind, use); return subject ? choice.figures(subject) : null; };
-    /** Rooms where people stay more than briefly: company, cooking, meals, sleep and rest. */
-    const STAY = /sovrum|vardagsrum|allrum|storstuga|kök|matplats|matrum|kokvrå|gästrum|(^|[^a-zåäö])(bed ?room|living|kitchen|dining|lounge|family room|studio)/i;
+    const { STAY, BED, LIVING, UNIT } = shared.ROOMS;
     /** Places outdoors, by their name. */
     const PATIO = /uteplats|balkong|altan|terrass|loggia|(^|[^a-zåäö])(patio|balcony|terrace|veranda)/i;
     /** The rooms whose name says that they are a stairwell or a corridor. */
     const STAIRWELL = /trapphus|trapprum|stair ?(well|case)/i; const CORRIDOR = /korridor|corridor/i;
-    const UNIT = /lägenhet|lgh|bostad|bruksenhet|apartment|dwelling|flat/i;
     const TRUE = /^(true|t|1|sant|ja|\.t\.)$/i;
     const num = number.num;
     const sum = (list, f) => list.reduce((a, x) => a + (f(x) || 0), 0);
@@ -127,6 +125,30 @@
       if (alpha.floor === null || alpha.ceiling === null || alpha.wall === null) return { absorption: null, time: null, need };
       const absorption = room.floor * alpha.floor + room.ceiling * alpha.ceiling + room.wall * alpha.wall + room.floor * (alpha.furniture || 0);
       return { absorption, time: absorption > 0 ? 0.161 * room.volume / absorption : null, need };
+    }
+    /**
+     * The glass of a room as Denmark's guidance to BR18 § 379 counts it: each window's glass by its light transmittance, more for roof lights and for windows in several faces, less in a deep room.
+     * Neither thick walls nor what shades a window are taken off. @param {any} room room-core's answer with `faces` and `depth` @param {Map<number, any>} windows building-model's by id @param {any} c the set's `counts` @returns {number} m²
+     */
+    function countedGlass(room, windows, c) {
+      const sides = [];
+      for (const f of room.faces || []) {
+        const w = windows.get(f.id); if (!w) continue; const roof = f.tilt <= c.lean; const area = f.area * w.glass * w.light / c.light * (roof ? c.roof : 1);
+        const turn = (/** @type {number} */ b) => { const d = Math.abs(b - f.bearing) % 360; return Math.min(d, 360 - d); };
+        const same = sides.find((s) => s.roof === roof && (roof || turn(s.bearing) < 45)); if (same) same.area += area; else sides.push({ roof, bearing: f.bearing, area });
+      }
+      const areas = sides.map((s) => s.area); const sum2 = areas.reduce((a, x) => a + x, 0);
+      return sum2 * (areas.length > 1 && Math.min(...areas) >= c.least * Math.max(...areas) ? c.faces : 1) * (room.depth !== null && room.depth > c.over ? c.deep : 1);
+    }
+    /**
+     * The least outdoor air to each room by the guide the set names (Finland, 2019): `room` to one people live in, `bed` to the dwelling's largest bedroom and to every one larger than `large`.
+     * @param {any[]} rooms with `floor`, `unit` and names @param {any} f the set's figures @returns {Map<number, number>} l/s by the room's id
+     */
+    function roomAir(rooms, f) {
+      const out = new Map(); if (!f || !f.room) return out; const says = (/** @type {RegExp} */ re, /** @type {any} */ r) => re.test(`${r.name} ${r.longName}`); const largest = new Map();
+      for (const r of rooms) if (says(BED, r)) { const now = largest.get(r.unit); if (!now || r.floor > now.floor) largest.set(r.unit, r); }
+      for (const r of rooms) if (says(BED, r) || says(LIVING, r)) out.set(r.id, says(BED, r) && (r.floor > f.large || largest.get(r.unit) === r) ? f.bed : f.room);
+      return out;
     }
     const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     /**
@@ -216,8 +238,8 @@
       }
       if (kind === 'daylight') {
         const { windows, solids, ...glass } = await glassOf(id, bodies, v); const asked = /** @type {any} */ (rulesFor(kind)).values; const light0 = Object.assign({ factor: 1, share: null }, asked); // BBR gives a factor and no share: measured, not judged
-        const light = await compute({ task: 'daylight', rooms: shapes, windows, solids, reflectance: REFLECTANCE, limit: light0.factor }); const all = join(light.rooms); const bent = light.opaque.length;
-        return { kind, v, rooms: all, without, windows: windows.length - bent, own: glass.own, glass: Object.assign(glass, { panels: glass.panels - bent, bent }), units: daylightSum(all), least: light0.share, factor: light0.factor, pane: light0.glass || null, atleast: light0.atleast || 0, mean: light0.mean || null, clear: light0.clear ? light0.clear / (num(v.tau) || 1) : null, work: !!light0.work, named: all.some((r) => r.stay) };
+        const light = await compute({ task: 'daylight', rooms: shapes, windows, solids, reflectance: REFLECTANCE, limit: light0.factor }); const all = join(light.rooms); if (light0.counts) { const by = new Map(windows.map((w) => [w.id, w])); for (const r of all) /** @type {any} */ (r).counted = countedGlass(r, by, light0.counts); } const bent = light.opaque.length;
+        return { kind, v, rooms: all, without, windows: windows.length - bent, own: glass.own, glass: Object.assign(glass, { panels: glass.panels - bent, bent }), units: daylightSum(all), least: light0.share, counts: light0.counts || null, shaded: light0.counts ? all.filter((/** @type {any} */ r) => r.stay && (r.faces || []).some((/** @type {any} */ f) => f.shade > 0)).length : 0, factor: light0.factor, pane: light0.glass || null, atleast: light0.atleast || 0, mean: light0.mean || null, clear: light0.clear ? light0.clear / (num(v.tau) || 1) : null, work: !!light0.work, named: all.some((r) => r.stay) };
       }
       const got = join((await compute({ task: 'rooms', rooms: shapes })).rooms);
       if (kind === 'reverberation') {
@@ -228,10 +250,11 @@
       }
       // Pset_SpaceOccupancyRequirements, and Pset_SpaceThermalRequirements / Pset_SpaceHVACDesign, whose rates are air changes per hour.
       const said = await stated(id, ['OccupancyNumber', 'NaturalVentilationRate', 'MechanicalVentilationRate']);
-      return { kind, v, without, rooms: got.map((r) => {
+      const least = v.use === 'dwelling' ? roomAir(got, /** @type {any} */ (rulesFor('air', v.use)).values) : new Map();
+      return { kind, v, without, least: least.size, rooms: got.map((r) => {
         const x = said.get(r.id) || {}; const { floor, volume } = /** @type {any} */ (r); const people = x.OccupancyNumber === undefined ? null : x.OccupancyNumber;
         const rate = x.NaturalVentilationRate === undefined && x.MechanicalVentilationRate === undefined ? null : (x.NaturalVentilationRate || 0) + (x.MechanicalVentilationRate || 0);
-        const need = airNeed(v.use, floor, people);
+        const own = airNeed(v.use, floor, people); const need = own === null ? null : Math.max(own, least.get(r.id) || 0);
         return Object.assign(r, { people, need, given: rate === null ? null : rate * volume / 3.6, changes: need === null || !(volume > 0) ? null : need * 3.6 / volume });
       }) };
     }
@@ -268,8 +291,8 @@
       if (got.kind === 'cooling') return cooling.tableOf(got, t);
       const cols = (list) => list.map(([name, type]) => ({ name, type: type || 'number', label: t('banalys.col.' + name) }));
       const head = [['vaning', 'text'], ['namn', 'text'], ['langt_namn', 'text']]; const first = (r) => [r.storey, r.name, r.longName];
-      if (got.kind === 'daylight') return { columns: cols(head.concat([['vistelserum', 'text'], ['golv_m2'], ['fonster'], ['glas_m2'], ['df_medel'], ['df_median'], ['andel_ljus']])),
-        rows: got.rooms.map((r) => [...first(r), t(r.stay ? 'common.yes' : 'common.no'), round(r.floor), r.windows, round(r.glass), round(r.mean, 2), round(r.median, 2), r.points ? round(r.share * 100, 0) : null]) };
+      if (got.kind === 'daylight') return { columns: cols(head.concat([['vistelserum', 'text'], ['golv_m2'], ['fonster'], ['glas_m2'], ...(got.counts ? [['glas_raknat_m2']] : []), ['df_medel'], ['df_median'], ['andel_ljus']])),
+        rows: got.rooms.map((r) => [...first(r), t(r.stay ? 'common.yes' : 'common.no'), round(r.floor), r.windows, round(r.glass), ...(got.counts ? [round(r.counted, 2)] : []), round(r.mean, 2), round(r.median, 2), r.points ? round(r.share * 100, 0) : null]) };
       if (got.kind === 'escape') return { columns: cols(head.concat([['golv_m2'], ['avstand_m'], ['nivaskillnad_m'], ['till', 'text'], ['langst_m'], ['bedomning', 'text']])),
         rows: got.rooms.map((r) => {
           // The storey's own exits; from another storey the way goes down a stair, which 7 kap. 16 § is about.
@@ -320,9 +343,9 @@
         // A share of the floor in glass (P-1504), where the country asks for that: of the rooms people stay in.
         const stay = got.rooms.filter((/** @type {any} */ r) => r.stay && r.floor > 0);
         const dim = stay.filter((/** @type {any} */ r) => !(r.mean >= got.mean - 1e-6));
-        const verdict = !got.windows ? t('banalys.nowindows') : !got.named ? t('banalys.nostay') : got.mean ? t('banalys.daylight.mean', { low: n(dim.length), n: n(stay.length), factor: n(got.mean), share: n(got.clear * 100, 0), both: n(dim.filter((/** @type {any} */ r) => r.glass < got.clear * r.floor - 1e-6).length) }) : got.pane ? t(got.work ? 'banalys.daylight.pane.work' : got.atleast ? 'banalys.daylight.pane.least' : 'banalys.daylight.pane', { area: n(got.atleast), low: n(stay.filter((/** @type {any} */ r) => r.glass < Math.max(got.pane * r.floor, got.atleast) - 1e-6).length), n: n(stay.length), share: n(got.pane * 100, 0) }) : got.least === null || got.least === undefined ? t('banalys.daylight.measured', { list: got.units.map((u) => n(u.share * 100, 0) + ' %').join(', '), factor: n(got.factor, 2) }) : got.units.length === 1 ? t('banalys.daylight.one', { share: n(got.units[0].share * 100, 0), area: n(got.units[0].area) })
+        const verdict = !got.windows ? t('banalys.nowindows') : !got.named ? t('banalys.nostay') : got.mean ? t('banalys.daylight.mean', { low: n(dim.length), n: n(stay.length), factor: n(got.mean), share: n(got.clear * 100, 0), both: n(dim.filter((/** @type {any} */ r) => r.glass < got.clear * r.floor - 1e-6).length) }) : got.pane ? t(got.counts ? 'banalys.daylight.pane.counted' : got.work ? 'banalys.daylight.pane.work' : got.atleast ? 'banalys.daylight.pane.least' : 'banalys.daylight.pane', { area: n(got.atleast), low: n(stay.filter((/** @type {any} */ r) => (got.counts ? r.counted : r.glass) < Math.max(got.pane * r.floor, got.atleast) - 1e-6).length), n: n(stay.length), share: n(got.pane * 100, 0) }) : got.least === null || got.least === undefined ? t('banalys.daylight.measured', { list: got.units.map((u) => n(u.share * 100, 0) + ' %').join(', '), factor: n(got.factor, 2) }) : got.units.length === 1 ? t('banalys.daylight.one', { share: n(got.units[0].share * 100, 0), area: n(got.units[0].area) })
           : t('banalys.daylight.units', { low: n(got.units.filter((u) => u.share < got.least).length), n: n(got.units.length) });
-        return say([verdict, t('banalys.note.daylight', { tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
+        return say([verdict, got.counts ? t('banalys.daylight.counts', { shaded: n(got.shaded) }) : '', t('banalys.note.daylight', { tau: n(num(v.tau), 2), glazing: n(num(v.glazing), 2), own: n(got.own), windows: n(got.glass.count) }), got.glass.doors + got.glass.panels ? t('banalys.glass.more', { doors: got.glass.doors, panels: got.glass.panels }) : '',
           got.glass.guessed ? t('banalys.glass.guessed', { n: got.glass.guessed }) : '', got.glass.unsaid ? t('banalys.glass.unsaid', { n: got.glass.unsaid }) : '', got.glass.bent ? t('banalys.glass.bent', { n: got.glass.bent }) : '', got.glass.shades ? t('banalys.shades', { n: got.glass.shades }) : '', shape, source]);
       }
       if (got.kind === 'sun') {
@@ -335,7 +358,7 @@
       if (got.kind === 'air') {
         const silent = got.rooms.filter((r) => r.people === null).length;
         if (got.rooms.every((r) => r.need === null) && rules && !rules.values) return say([t('banalys.air.measured', { area: n(sum(got.rooms, (r) => r.floor)), volume: n(sum(got.rooms, (r) => r.volume)) }), t('banalys.note.air'), shape, source]);
-        return say([t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) }), silent ? t('banalys.nopeople.' + v.use, { n: n(silent) }) : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', t('banalys.note.air'), shape, source]);
+        return say([t('banalys.air.total.' + v.use, { need: n(sum(got.rooms, (r) => r.need)), area: n(sum(got.rooms, (r) => r.floor)) }), silent ? t('banalys.nopeople.' + v.use, { n: n(silent) }) : '', v.use === 'dwelling' && rules && rules.values && rules.values.unit ? t('banalys.air.unit', { flow: n(rules.values.unit) }) : '', got.least && rules && rules.values && rules.values.room ? t('banalys.air.rooms', { n: n(got.least), room: n(rules.values.room), bed: n(rules.values.bed), large: n(rules.values.large) }) : '', t('banalys.note.air'), shape, source]);
       }
       const halls = got.halls ? got.rooms.filter((/** @type {any} */ r) => r.most !== null) : []; const timed = halls.filter((/** @type {any} */ r) => r.time !== null);
       const judged = !got.halls ? '' : !halls.length ? t('banalys.halls.none') : say([timed.length ? t('banalys.halls', { over: n(timed.filter((/** @type {any} */ r) => r.time > r.most + 1e-9).length), n: n(timed.length) }) : '', halls.length > timed.length ? t('banalys.halls.open', { n: n(halls.length - timed.length) }) : '', t('banalys.halls.only')]);
@@ -345,6 +368,6 @@
     const occupancies = () => Object.keys((escapeRules() || {}).escape || {}).sort();
     /** Whether the rules in effect lengthen the way where there are sprinklers. */
     const sprinklers = () => !!(escapeRules() || {}).sprinkler;
-    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, escapeLimit, byProtection, wayVerdict, airNeed, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts };
+    return { subjectOf, occupancies, sprinklers, ownTarget, KINDS, DEFAULTS, OCCUPANCY: Object.keys(FIRE.escape).sort(), tables, kept, keep, daylightSum, escapeLimit, byProtection, wayVerdict, airNeed, roomAir, countedGlass, reverberation, heating, tilted, nearest, sunsOf, run, tableOf, noteOf, sunParts };
   });
 })();

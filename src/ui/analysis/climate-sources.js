@@ -54,7 +54,7 @@
       const look = async () => {
         const left = await kept.anyLeft(); const of = !!what.materials && left.materials; if (!left.settled && !of) return null;
         const r = (await (await D.require('data/datasets').ensureOpen(id)).engine.exec("select guid from data where guid is not null and guid <> ''"))[0]; const guids = r ? r.values.map((/** @type {any[]} */ x) => String(x[0])) : [];
-        const { basis, db } = of ? await D.require('analysis/climate-br18').current(id) : { basis: '', db: null };
+        const { basis, db } = of ? await D.require('analysis/climate-source').current(id) : { basis: '', db: null };
         const materials = of ? Array.from(new Map((await D.require('analysis/climate').gather(id)).posts.map((/** @type {any} */ p) => [p.key, p])).values()) : [];
         const earlier = await kept.earlier(id, materials.map((/** @type {any} */ m) => m.key), basis, guids);
         return earlier.keys.length || earlier.elements ? earlierCard({ ui }, { id }, earlier, { materials, db, basis, guids }, () => { replace(el); el.hidden = true; done(); }, what.about) : null;
