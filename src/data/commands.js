@@ -19,14 +19,14 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country', 'data/check-answer', 'data/commands-places', 'data/commands-sources', 'data/commands-shared', 'data/commands-flows', 'data/command-files', 'data/commands-figures'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country, checkAnswer, commandsPlaces, sourceCommands, sharedCommands, flowCommands, commandFiles, figureCommands) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
       const MAX_FILES = 50;
       /** @type {Map<string, any>} */ const registry = new Map();
-      /** @type {Map<string, Blob>} */ const outputs = new Map();
+      /** What each file is made of is kept with it, for the review when a program fetches it. @type {Map<string, {blob: Blob, made: any}>} */ const outputs = new Map();
       /** In the tests: an answer that is not what the register says is an error. */
       let strict = false;
 
@@ -99,22 +99,22 @@
       const item = async (type, ref, what) => pick(await ITEMS[type](), ref, what);
 
       // ---------------------------------------------------------------------------- files
-      /** Keeps what a command made, under a name not yet taken; the person fetches it later. */
-      function keep(files) {
+      /** Keeps what a command made, under a name not yet taken; the person fetches it later. @param {any[]} files @param {any} [made] what they are made of (data/command-files origin), null when it is not known */
+      function keep(files, made = null) {
         const names = [];
         for (const f of files || []) {
           let name = f.name; let n = 2;
           while (outputs.has(name)) { name = String(f.name).replace(/(\.[^.]+)?$/, ` ${n}$1`); n++; }
-          outputs.set(name, f.blob);
+          outputs.set(name, { blob: f.blob, made });
           names.push(name);
         }
         while (outputs.size > MAX_FILES) outputs.delete(outputs.keys().next().value);
         return names;
       }
       /** The files commands have made and not yet handed over. */
-      function files() { return Array.from(outputs.entries()).map(([name, blob]) => ({ name, size: blob.size, type: blob.type })); }
+      function files() { return Array.from(outputs.entries()).map(([name, { blob }]) => ({ name, size: blob.size, type: blob.type })); }
       /** A file a command made, handed to the person once. @param {string} name @returns {{name: string, blob: Blob}|null} */
-      function take(name) { const blob = outputs.get(name); if (!blob) return null; outputs.delete(name); return { name, blob }; }
+      function take(name) { const kept = outputs.get(name); if (!kept) return null; outputs.delete(name); return { name, blob: kept.blob }; }
 
       // ---------------------------------------------------------------------------- the registry
       /**
@@ -233,16 +233,19 @@
         if (asked.address && places.of(asked.address) && cmd.writes) { try { await places.guard(asked.address, given.dataset); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
         // What is wrong with what is to be made is told before the person is asked.
         if (cmd.before) { try { await cmd.before(present(given), { ai: !!options.ai }); } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; } }
+        let shownAs = /** @type {any} */ (null);
         if (cmd.writes && !options.trusted) {
           if (!options.approve) return { ok: false, refused: true, error: t('commands.err.approval', { name: cmd.name }) };
           let yes = false;
-          try { yes = (await options.approve({ name: cmd.name, description: cmd.description }, given)) === true; } catch (_e) { yes = false; }
+          // A command that stands for others is shown with them (run_flow its steps), and what was shown is what may run.
+          try { shownAs = cmd.shows ? await cmd.shows(given) : null; } catch (err) { return { ok: false, error: D.require('data/query').words(err) }; }
+          try { yes = (await options.approve({ name: cmd.name, description: cmd.description }, shownAs ? shownAs.args : given)) === true; } catch (_e) { yes = false; }
           if (!yes) return { ok: false, refused: true, error: t('commands.err.refused', { name: cmd.name }) };
         }
         if (options.signal && options.signal.aborted) return { ok: false, error: t('commands.err.cancelled') };
         if (options.unattended && cmd.attended) return { ok: false, error: t('commands.err.attended', { name: cmd.name }) };
         try {
-          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve });
+          const made = asked.form ? await modelOperations(args && args.name, !!options.ai) : await cmd.run(present(given), { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, trusted: !!options.trusted, approve: options.approve, approved: shownAs });
           const result = made === undefined ? null : JSON.parse(JSON.stringify(made));
           if (strict && !asked.form && cmd.returns) { const off = check(cmd.returns, result); if (off.length) throw new Error('The answer of ' + cmd.name + ' is not what the register says: ' + off.slice(0, 5).join('; ')); }
           // One operation by its address either happened or did not; the steps of change_model say which of them was wrong.
@@ -631,12 +634,24 @@
        * A command from a flow step: the same code, with references by id or name and the files kept here. `step` tells data/flows
        * which step it is, so that a flow at start checks what that step needs.
        */
+      /** What a step's file is made of, before it is made. A chart of code or a map, and a document with its charts, may hold more than their dataset. @param {string} type @param {any} p */
+      async function madeOf(type, p) {
+        if (type === 'export') {
+          // `original` is the format the dataset's own file has.
+          const own = p.format === 'original' ? D.require('io/export').originalFormat(await datasets.get(p.datasetId)) : null;
+          return commandFiles.origin([p.datasetId], { format: p.format === 'original' ? (own && own.id) || '' : p.format });
+        }
+        if (type === 'document') return commandFiles.origin([p.datasetId]);
+        if (type === 'chart') { const c = await charts.get(p.chartId); return commandFiles.origin([(c && c.datasetId) || ''], { all: !!(c && c.datasetId && ['vega', 'd3'].includes(c.kind)) }); }
+        return null;
+      }
       function fromStep(type, name, toParams) {
         define({
           name, step: { type, toParams },
           async run(a, ctx) {
-            const out = await flows.STEPS[type].run(await toParams(a), { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
-            const made = keep(out.files);
+            const params = await toParams(a); const from = await madeOf(type, params);
+            const out = await flows.STEPS[type].run(params, { signal: ctx.signal, step: {}, unattended: !!ctx.unattended, ai: !!ctx.ai });
+            const made = keep(out.files, from);
             return Object.assign({ done: out.message || '' }, made.length ? { files: made } : {}, out.problems && out.problems.length ? { problems: out.problems } : {});
           },
         });
@@ -669,11 +684,39 @@
         async (a) => ({ documentId: (await item('documents', a.document, 'document')).id, datasetId: (await dataset(a.dataset)).id, format: a.format, groupColumn: a.group_column || '' }));
       fromStep('export', 'export_dataset',
         async (a) => ({ datasetId: (await dataset(a.dataset)).id, format: a.format }));
+      define({ name: 'import_file', attended: true, run: (a, ctx = {}) => commandFiles.bring(a, ctx) });
+      define({
+        name: 'fetch_file', attended: true, sends: true,
+        async run(a, ctx = {}) {
+          const kept = outputs.get(String(a.file));
+          if (!kept) throw new Error(t('commands.err.missing', { what: t('commands.what.file'), ref: String(a.file) }));
+          return commandFiles.handOut(String(a.file), kept, ctx);
+        },
+      });
+      /** What a yes to a flow is given to: which flow, its steps and how it goes on. @param {any} flow */
+      const markOf = (flow) => JSON.stringify([flow.id, flow.steps.map((s) => bare(s)), !!flow.continueOnError, !!flow.asks]);
+      /** A step without the target a run finds, which is no change of the person's. @param {any} s @returns {any} */
+      const bare = (s) => ({ type: s.type, id: s.id, params: s.params, steps: (s.steps || []).map(bare), otherwise: (s.otherwise || []).map(bare) });
       define({
         name: 'run_flow',
+        /** Every step in the words of the command it is, for the approval of the whole, and the mark of what was shown. */
+        async shows(a) {
+          const flow = await flows.get((await item('flows', a.flow, 'flow')).id); const all = await datasets.list(); const steps = JSON.parse(JSON.stringify(flow.steps));
+          const every = /** @type {any[]} */ ([]); D.require('data/step-words').walk(steps, (s) => every.push(s));
+          for (const s of every) {
+            const as = s.type === 'command' ? null : await stepAs(s.type, s.params || {});
+            if (as) { s.type = 'command'; s.params = { command: as.cmd.name, args: as.args }; }
+            if (s.type !== 'command') continue;
+            let args = s.params.args; if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_e) { continue; } }
+            const at = args && all.find((d) => d.id === args.dataset); if (at) s.params.args = Object.assign({}, args, { dataset: at.name });
+          }
+          return { mark: markOf(flow), args: { flow: flow.name, description: flow.description || undefined, continue_on_error: !!flow.continueOnError, asks: !!flow.asks, steps } };
+        },
         async run(a, ctx = {}) {
-          const flow = await item('flows', a.flow, 'flow');
-          const r = await flows.run(await flows.get(flow.id), { unattended: !!ctx.unattended, ai: !!ctx.ai, asks: !ctx.trusted, approve: ctx.approve });
+          const flow = await flows.get((await item('flows', a.flow, 'flow')).id);
+          // A yes is to the steps that were shown: a flow changed since then is asked about anew.
+          if (!ctx.trusted && (!ctx.approved || ctx.approved.mark !== markOf(flow))) throw Object.assign(new Error(t('commands.err.flow.changed', { name: flow.name })), { refused: true });
+          const r = await flows.run(flow, { signal: ctx.signal, unattended: !!ctx.unattended, ai: !!ctx.ai, asks: ctx.trusted ? false : 'unseen', approve: ctx.approve });
           const out = await flows.output(flow.id);
           return { ok: r.ok, steps: r.steps.map((s) => ({ type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
         },
@@ -688,7 +731,7 @@
           if (problem) throw new Error(problem);
           // A plan is a flow that is never stored: its own id keeps its files apart, and run() writes nothing back for it.
           const flow = Object.assign(flows.blank(String(a.name || '')), { id: 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), steps });
-          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai });
+          const r = await flows.run(flow, { signal: options.signal, unattended: !!options.unattended, ai: !!options.ai, asks: options.trusted ? false : 'unseen', approve: options.approve });
           if (r.aborted && options.signal && options.signal.aborted) throw new Error(t('commands.err.aborted'));
           const out = await flows.output(flow.id);
           return { ok: r.ok, stopped: r.stopped || null, steps: r.steps.map((s) => ({ path: s.path, type: s.type, ok: s.ok, remark: s.warn || undefined, message: s.message })), files: out ? keep([out]) : [] };
@@ -881,6 +924,8 @@
       sharedCommands.add({ define, dataset, modelDataset });
       // A flow and a dashboard from scratch (data/commands-flows).
       flowCommands.add({ define, pick, get, validate, resolve });
+      // A dataset against its saved versions, a model's quantities and its climate impact (data/commands-figures).
+      figureCommands.add({ define, dataset, modelDataset });
 
       return { define, get, list, tools, validate, run, explain, stepCommand, stepAs, personsPart, resolve, laid, check, present, files, take, operationSchema, MAX_ROWS, ITEM_TYPES: Object.keys(ITEMS), CHART_TYPES,
         /** The answers checked against the register, for the tests. @param {boolean} on */ setStrict: (on) => { strict = !!on; } };

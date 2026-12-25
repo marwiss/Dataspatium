@@ -227,6 +227,34 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### compare_saved_version
+
+Compares a dataset with a saved version of it.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+- `version` (whole number, may be left out): the number of the saved version, or null for the latest; the answer lists them all.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
+```python
+await dm_run("compare_saved_version", dataset="Huset", version=None, limit=None)
+```
+
+```r
+dm_run("compare_saved_version", dataset = "Huset", version = NULL, limit = NULL)
+```
+
 ### list_sources
 
 Lists the sources that can be fetched from.
@@ -915,7 +943,7 @@ Arguments:
 - `whole` (yes or no, may be left out): true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same.
 - `entries` (whole number, may be left out): The most elements each list names (200); truncated says when there are more.
 
-Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+Answer: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Example:
 
@@ -929,6 +957,96 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### list_quantities
+
+Lists a model's quantities, by type, storey or material.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `against` (text, may be left out): another model (dataset id or exact name), or the number of a saved version of this one, to list what differs from it.
+- `limit` (whole number, may be left out): the most rows of each list (200).
+
+Answer: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+```python
+await dm_run("list_quantities", dataset="Huset", groups=["type", "storey"], category="byggdel", source=None, against=None, limit=None)
+```
+
+```r
+dm_run("list_quantities", dataset = "Huset", groups = c("type", "storey"), category = "byggdel", source = NULL, against = NULL, limit = NULL)
+```
+
+### create_quantity_list
+
+Saves a model's quantities as a quantity list.
+
+Changes; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `groups` (list, may be left out): what the rows are of, at most two (type, the IFC class).
+- `category` (text, may be left out): only this category of the model's table, such as byggdel (building elements), or null for all.
+- `source` (text, may be left out): the file's quantity sets, the file and the geometry for what it lacks, or the geometry (file): `file`, `mixed`, `geometry`.
+- `name` (text, may be left out): the new dataset's name, or null for a name after the model's.
+
+Answer: `id`, `name`, `rows`, `without`, `coverage`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+```python
+await dm_run("create_quantity_list", dataset="Huset", groups=["material"], category="byggdel", source=None, name=None)
+```
+
+```r
+dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### compute_climate
+
+Computes a model's climate impact in the construction stage.
+
+Reads; from the tier BIM and GIS.
+
+Arguments:
+
+- `dataset` (text): an IFC model: dataset id or exact name, from list_datasets.
+- `by` (text, may be left out): the categories of the Swedish declaration or the layers of the building; null for what the country's rules use: `category`, `layer`.
+- `value` (text, may be left out): which of Boverket's two A1-A3 values (conservative); other databases have one: `conservative`, `typical`.
+- `limit` (whole number, may be left out): the most materials named in lacking (200).
+
+Answer: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
+```
+
+```python
+await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None)
+```
+
+```r
+dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
 ### check_model_changes
@@ -1586,6 +1704,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Files
 
+### import_file
+
+Reads a file, a text or a web address in as a dataset.
+
+Changes.
+
+Arguments:
+
+- `name` (text, may be left out): the file's name with its ending, such as kommuner.csv; the dataset is named after it.
+- `address` (text, may be left out): a web address (https) to fetch the file from.
+- `text` (text, may be left out): the content as text, such as CSV, JSON or IFC.
+- `content_base64` (text, may be left out): the content of any file as base64, at most 64 MB.
+
+Answer: `datasets`, `notes`, `skipped`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Writes a dataset as a file.
@@ -1595,7 +1742,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`, `xplangml`.
+- `format` (text): file format; original: the file as it was read in, unchanged; plan-xplan: a German plan with the changes made in the app; those of a kind (model-, plan-, raster-, graph formats) only for a dataset of that kind, and the error lists what this one has: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Answer: `done`, `files`, `problems`.
 
@@ -1635,6 +1782,32 @@ await dm_run("list_files")
 
 ```r
 dm_run("list_files")
+```
+
+### fetch_file
+
+Hands out a file that a command has made.
+
+Changes.
+
+Arguments:
+
+- `file` (text): the file's exact name, from list_files.
+
+Answer: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
 ```
 
 ### export_package

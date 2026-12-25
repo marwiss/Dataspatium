@@ -13,6 +13,8 @@ Usage:
     python tools/dataspatium.py list
     python tools/dataspatium.py run <command> [--args '{"dataset": "Befolkning"}'] [--timeout 300]
     python tools/dataspatium.py run <command> --help
+    python tools/dataspatium.py run import_file --file kommuner.csv
+    python tools/dataspatium.py run fetch_file --args '{"file": "Kommuner.xlsx"}' --out Kommuner.xlsx
     python tools/dataspatium.py plan <flow.json> [--name "Månadsrapport"]
     python tools/dataspatium.py mcp
     python tools/dataspatium.py open [--profile DIR] [--browser edge|chrome]
@@ -21,6 +23,8 @@ Usage:
 
 The bridge's address and token come from --bridge and --token, else from DATASPATIUM_BRIDGE and DATASPATIUM_TOKEN
 (the bridge prints both when it starts). Answers are JSON on stdout; the exit code is 1 when a command fails.
+`--file` sends a file of this computer as import_file's content, and `--out` writes the file that fetch_file answers with, never over
+one that is there; the person approves both in the app, and reviews the personal data in what goes out.
 `mcp` speaks the Model Context Protocol over stdio (newline-delimited JSON-RPC), so that an AI tool on the computer
 sees the app's commands as its tools. Standard library only.
 
@@ -33,6 +37,7 @@ did not finish). `schedule` prints the command that makes the computer's schedul
 itself. Close the app's window with that profile before a run: a browser holds its profile.
 """
 import argparse
+import base64
 import json
 import os
 import pathlib
@@ -124,6 +129,27 @@ def flow_steps(path):
     if isinstance(data, list):
         return "", data
     raise SystemExit("The file holds neither a flow nor a list of steps: " + path)
+
+
+MAX_FILE = 64 * 1024 * 1024
+
+
+def with_file(args, path):
+    """import_file's arguments with a file of this computer as its content, under its own name unless one is given."""
+    if os.path.getsize(path) > MAX_FILE:
+        raise SystemExit("%s is larger than %d MB, the most a command takes in" % (path, MAX_FILE // 1024 // 1024))
+    with open(path, "rb") as f:
+        return dict({"name": os.path.basename(path)}, **dict(args, content_base64=base64.b64encode(f.read()).decode("ascii")))
+
+
+def save_file(out, path):
+    """Writes the file that fetch_file answered with to `path`, and gives the answer without its content."""
+    result = dict(out["result"])
+    content = result.pop("content")
+    data = base64.b64decode(content) if result.get("encoding") == "base64" else content.encode("utf-8")
+    with open(path, "xb") as f:
+        f.write(data)
+    return dict(out, result=dict(result, saved=os.path.abspath(path)))
 
 
 # ---------------------------------------------------------------------------- MCP over stdio
@@ -370,6 +396,8 @@ def main(argv=None):
     r = sub.add_parser("run", help="run one command")
     r.add_argument("command")
     r.add_argument("--args", default="{}", help="the arguments as a JSON object")
+    r.add_argument("--file", help="a file of this computer that import_file reads into the app")
+    r.add_argument("--out", help="where the file that fetch_file hands out is written; it must not exist")
     c = sub.add_parser("cancel", help="cancel a queued or running command by its id")
     c.add_argument("id")
     pl = sub.add_parser("plan", help="run a flow file as a plan (the person approves it once in the app)")
@@ -408,7 +436,13 @@ def main(argv=None):
                 args = json.loads(a.args)
             except ValueError:
                 sys.exit("--args must be a JSON object")
-            out = client.run(a.command, args)
+            if a.file and a.command != "import_file" or a.out and a.command != "fetch_file":
+                sys.exit("--file belongs to import_file and --out to fetch_file")
+            if a.out and os.path.exists(a.out):
+                sys.exit("%s exists already" % a.out)
+            out = client.run(a.command, with_file(args, a.file) if a.file else args)
+            if a.out and out.get("ok"):
+                out = save_file(out, a.out)
         else:
             name, steps = flow_steps(a.file)
             out = client.run("run_plan", {"name": a.name or name or os.path.basename(a.file), "steps": json.dumps(steps, ensure_ascii=False)})

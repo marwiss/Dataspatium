@@ -558,7 +558,8 @@
       }
       /**
        * A server handed over by a deep link (#/inhamta/opencde?server=…&project=…&document=…&version=…) or by a model's IFC graph: a
-       * server the workspace already has as a source opens directly, a new one opens the source's form with the address filled in.
+       * server the workspace already has as a source opens directly, a new one opens the source's form with the address filled in; one
+       * on this computer is known by its port, and a new one opens on its card with Anslut (P-2814). Nothing is called before a press.
        * A named project and document wait in the store for the source's view (ui/api/opencde-view), which chooses and fetches them.
        */
       async function consumePendingSource(state) {
@@ -567,7 +568,13 @@
         if (!p || !p.baseUrl) return;
         const family = p.family || 'opencde';
         const same = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
-        const known = (await connectors.list()).find((c) => c.family && c.family.type === family && same(c.baseUrl) === same(p.baseUrl));
+        const list = await connectors.list();
+        let known = list.find((c) => c.family && c.family.type === family && same(c.baseUrl) === same(p.baseUrl));
+        if (family === 'opencde') {
+          await D.ensure(['sources']);
+          const local = D.require('api/families/opencde-local');
+          if (local.fits(p.baseUrl)) known = local.sourceOn(list, local.portIn(p.baseUrl)) || known;
+        }
         const then = (connector) => {
           if (p.projectId || p.documentId) store.set({ pendingCde: { connectorId: connector.id, projectId: p.projectId || null, documentId: p.documentId || null, versionIndex: p.versionIndex == null ? null : p.versionIndex, at: Date.now() } });
         };

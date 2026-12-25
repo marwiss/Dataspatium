@@ -227,6 +227,34 @@ await dm_run("refresh_dataset", dataset="Befolkning")
 dm_run("refresh_dataset", dataset = "Befolkning")
 ```
 
+### compare_saved_version
+
+Jämför en datamängd med en sparad version av den.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `version` (heltal, får utelämnas): den sparade versionens nummer, eller null för den senaste; svaret listar alla.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `kind`, `version`, `versions`, `rows`, `columns`, `parts`, `elements`, `new_guids`, `groups`, `templates`, `schedules`, `costs`, `shapes_unsure`, `not_compared`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_saved_version --args '{"dataset": "Huset", "version": null, "limit": null}'
+```
+
+```python
+await dm_run("compare_saved_version", dataset="Huset", version=None, limit=None)
+```
+
+```r
+dm_run("compare_saved_version", dataset = "Huset", version = NULL, limit = NULL)
+```
+
 ### list_sources
 
 Listar källorna som går att hämta från.
@@ -915,7 +943,7 @@ Argument:
 - `whole` (ja eller nej, får utelämnas): ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma.
 - `entries` (heltal, får utelämnas): hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler.
 
-Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `unread`, `unread_count`, `read`, `why`.
 
 Exempel:
 
@@ -929,6 +957,96 @@ await dm_run("compare_versions", a="Huset", b="Huset ny", by_guid=None, whole=No
 
 ```r
 dm_run("compare_versions", a = "Huset", b = "Huset ny", by_guid = NULL, whole = NULL, entries = NULL)
+```
+
+### list_quantities
+
+Listar mängderna i en modell, per typ, våning eller material.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `against` (text, får utelämnas): en annan modell (datamängdens id eller exakta namn), eller numret på en sparad version av den här, för att lista det som skiljer.
+- `limit` (heltal, får utelämnas): hur många rader varje lista har som mest (200).
+
+Svar: `dataset`, `source`, `columns`, `rows`, `more`, `elements`, `measured`, `without`, `coverage`, `differences`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_quantities --args '{"dataset": "Huset", "groups": ["type", "storey"], "category": "byggdel", "source": null, "against": null, "limit": null}'
+```
+
+```python
+await dm_run("list_quantities", dataset="Huset", groups=["type", "storey"], category="byggdel", source=None, against=None, limit=None)
+```
+
+```r
+dm_run("list_quantities", dataset = "Huset", groups = c("type", "storey"), category = "byggdel", source = NULL, against = NULL, limit = NULL)
+```
+
+### create_quantity_list
+
+Sparar en modells mängder som en mängdlista.
+
+Ändrar; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `groups` (lista, får utelämnas): vad raderna gäller, högst två (type, IFC-klassen).
+- `category` (text, får utelämnas): bara den här kategorin i modellens tabell, som byggdel, eller null för alla.
+- `source` (text, får utelämnas): filens mängder, filens och geometrins för det som saknas, eller geometrins (file): `file`, `mixed`, `geometry`.
+- `name` (text, får utelämnas): den nya datamängdens namn, eller null för ett namn efter modellens.
+
+Svar: `id`, `name`, `rows`, `without`, `coverage`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run create_quantity_list --args '{"dataset": "Huset", "groups": ["material"], "category": "byggdel", "source": null, "name": null}'
+```
+
+```python
+await dm_run("create_quantity_list", dataset="Huset", groups=["material"], category="byggdel", source=None, name=None)
+```
+
+```r
+dm_run("create_quantity_list", dataset = "Huset", groups = list("material"), category = "byggdel", source = NULL, name = NULL)
+```
+
+### compute_climate
+
+Räknar ut en modells klimatpåverkan i byggskedet.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): en IFC-modell: datamängdens id eller exakta namn, ur list_datasets.
+- `by` (text, får utelämnas): den svenska deklarationens kategorier eller byggnadens skikt; null för det som landets regler använder: `category`, `layer`.
+- `value` (text, får utelämnas): vilket av Boverkets två värden för A1-A3 (conservative); andra databaser har ett: `conservative`, `typical`.
+- `limit` (heltal, får utelämnas): hur många material som nämns i lacking som mest (200).
+
+Svar: `dataset`, `by`, `source`, `value`, `total_kg`, `complete`, `area_m2`, `per_m2_kg`, `groups`, `site_energy`, `rows`, `counted`, `lacking`, `lacking_more`, `without_a4`, `without_a5`, `proposed`, `undecided`, `uncertain`, `left_out`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compute_climate --args '{"dataset": "Huset", "by": null, "value": null, "limit": null}'
+```
+
+```python
+await dm_run("compute_climate", dataset="Huset", by=None, value=None, limit=None)
+```
+
+```r
+dm_run("compute_climate", dataset = "Huset", by = NULL, value = NULL, limit = NULL)
 ```
 
 ### check_model_changes
@@ -1586,6 +1704,35 @@ dm_run("generate_document", document = "Rapport", dataset = "Befolkning", format
 
 ## Filer
 
+### import_file
+
+Läser in en fil, en text eller en webbadress som datamängd.
+
+Ändrar.
+
+Argument:
+
+- `name` (text, får utelämnas): filens namn med ändelse, till exempel kommuner.csv; datamängden får namn efter den.
+- `address` (text, får utelämnas): en webbadress (https) att hämta filen från.
+- `text` (text, får utelämnas): innehållet som text, till exempel CSV, JSON eller IFC.
+- `content_base64` (text, får utelämnas): innehållet i vilken fil som helst som base64, högst 64 MB.
+
+Svar: `datasets`, `notes`, `skipped`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run import_file --args '{"name": "kommuner.csv", "text": "kommun;antal\nAle;10\nBorås;3"}'
+```
+
+```python
+await dm_run("import_file", name="kommuner.csv", text="kommun;antal\nAle;10\nBorås;3")
+```
+
+```r
+dm_run("import_file", name = "kommuner.csv", text = "kommun;antal\nAle;10\nBorås;3")
+```
+
 ### export_dataset
 
 Skriver en datamängd som en fil.
@@ -1595,7 +1742,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument); xplangml: en tysk plan med ändringarna gjorda i appen: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`, `xplangml`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad; plan-xplan: en tysk plan med ändringarna som gjorts i appen; de som hör till ett slag (modell-, plan-, raster- och grafformat) bara för en datamängd av det slaget, och felet räknar upp vad den här har: `xlsx`, `csv`, `pdf`, `ods`, `json`, `geojson`, `kml`, `gpx`, `gpkg`, `dxf`, `xml`, `sqlite`, `datapackage`, `dcat`, `quality`, `parquet`, `sav`, `dta`, `rds`, `graphml`, `gexf`, `graph-json`, `cypher`, `graph-csv`, `ifcx-original`, `document-originals`, `document-text`, `images-zip`, `images-sheet`, `plan-sheet`, `plan-sheet-svg`, `plan-provisions`, `plan-description`, `plan-interpretation`, `plan-original`, `plan-xplan`, `plan-delivery`, `plan-detaljplan`, `plan-oversiktsplan`, `model-original`, `model-view-reference`, `model-view-transfer`, `model-ifczip`, `model-ifcxml`, `model-ifcjson`, `model-selection`, `model-storeys`, `model-landxml`, `model-properties`, `model-quantities`, `model-svg`, `model-pdf`, `model-quantities-xlsx`, `model-glb`, `model-glb-elements`, `model-obj`, `model-stl`, `model-usdz`, `model-3mf`, `model-drawings`, `model-drawings-svg`, `model-drawings-dxf`, `model-drawings-bonsai`, `model-bip`, `model-trafikverket`, `model-cityjson`, `model-byggnad`, `model-control-plan`, `model-ifcx-changes`, `model-ifcx-layers`, `raster-original`, `raster-image`, `ids-original`, `schedule-pdf`, `original`.
 
 Svar: `done`, `files`, `problems`.
 
@@ -1635,6 +1782,32 @@ await dm_run("list_files")
 
 ```r
 dm_run("list_files")
+```
+
+### fetch_file
+
+Lämnar ut en fil som ett kommando har gjort.
+
+Ändrar.
+
+Argument:
+
+- `file` (text): filens exakta namn, ur list_files.
+
+Svar: `name`, `type`, `size`, `encoding`, `content`, `changed_in_review`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run fetch_file --args '{"file": "Befolkning.xlsx"}'
+```
+
+```python
+await dm_run("fetch_file", file="Befolkning.xlsx")
+```
+
+```r
+dm_run("fetch_file", file = "Befolkning.xlsx")
 ```
 
 ### export_package
