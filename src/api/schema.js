@@ -25,7 +25,7 @@
     // opencde: a buildingSMART OpenCDE server (BCF API, Documents API) browsed after an OAuth2 sign-in.
     const FAMILIES = ['pxweb', 'socialstyrelsen', 'statbank', 'fhi', 'geodata', 'geoportal', 'neo4j', 'opencde'];
     /** Countries and regions a connector can belong to (the filter in Inhämta); labels are i18n keys country.<code>. */
-    const COUNTRIES = ['SE', 'DK', 'NO', 'FI', 'IS', 'FO', 'GL', 'AX', 'NORDIC', 'EU', 'INT'];
+    const COUNTRIES = ['SE', 'DK', 'NO', 'FI', 'IS', 'FO', 'GL', 'AX', 'DE', 'NORDIC', 'EU', 'INT'];
     const ID = { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]*$' };
 
     const paramSchema = {

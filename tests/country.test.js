@@ -322,7 +322,7 @@
   test('country: applies, shows and the table of scopes, the IDS templates and the terms by the package', async (assert) => keeping(async () => {
     assert.deepEqual(country.CODES, D.require('api/schema').COUNTRIES, 'the scopes are the presets\' codes');
     assert.ok(country.PACKAGES.every((c) => country.CODES.includes(c.code) && !['NORDIC', 'EU'].includes(c.code)), 'a package per country and area, and Internationellt');
-    assert.deepEqual(country.PACKAGES.map((c) => c.code).sort(), ['AX', 'DK', 'FI', 'FO', 'GL', 'INT', 'IS', 'NO', 'SE'], 'every area with its own laws (F594 a)');
+    assert.deepEqual(country.PACKAGES.map((c) => c.code).sort(), ['AX', 'DE', 'DK', 'FI', 'FO', 'GL', 'INT', 'IS', 'NO', 'SE'], 'every area with its own laws (F594 a)');
     assert.ok(Object.values(country.SCOPES).every((s) => country.CODES.includes(s) || D.require('data/rulesets').countriesOf(...s.slice(6).split('.')).length), 'every row of the table has a known code, or a figure some country has in the register');
     for (const c of country.PACKAGES) assert.ok(D.require('ui/i18n').has('country.' + c.code), 'a name for ' + c.code);
     await country.set(null);
@@ -342,7 +342,7 @@
     assert.equal(country.term('bta', 'DK'), 'etageareal');
     assert.equal(country.term('bta', 'GL'), null, 'no word where none was read');
     assert.ok(country.PACKAGES.filter((c) => !c.law.length).every((c) => c.code === 'INT'), 'every country has its laws');
-    const laws = country.PACKAGES.flatMap((c) => c.law);
+    const laws = country.PACKAGES.flatMap((c) => c.law.concat((c.states || []).flatMap((s) => s.law)));
     assert.ok(Object.entries(country.LAW_URLS).every(([name, url]) => laws.includes(name) && url.startsWith('https://')), 'every address belongs to a law of a package');
     const greenland = country.PACKAGES.find((c) => c.code === 'GL').law;
     assert.ok(greenland.length === 3 && greenland.every((l) => country.LAW_URLS[l].startsWith('https://nalunaarutit.gl/')), 'Greenland\'s laws open in the official collection');

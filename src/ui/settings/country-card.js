@@ -34,6 +34,11 @@
       } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
     }
 
+    /** Choose a state of the package, whose building act the rules are. @param {any} ctx @param {string} code '' for none @param {() => void} [after] */
+    async function chooseState(ctx, code, after) {
+      try { await country.setState(code || null); said(ctx, t('country.state.changed', { place: country.nameOf(t) }), after); } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+    }
+
     /** What a package governs, in one line. @param {any} c a package of data/country */
     function governs(c) {
       if (c.code === country.INT) return t('country.INT.sub');
@@ -45,12 +50,18 @@
 
     /** The laws of the package in effect that the official collection has a page for, and its technical words; null for none. */
     function lawsAndTerms() {
-      const laws = country.profile().law.filter((l) => country.LAW_URLS[l]);
+      const laws = country.laws().filter((l) => country.LAW_URLS[l]);
       const words = country.terms();
       if (!laws.length && !words.length) return null;
       return h('div', { class: 'dm-stack', 'data-country-mapped': '' },
         laws.length ? h('ul', { class: 'dm-help', 'data-country-laws': '' }, laws.map((l) => h('li', null, h('a', { href: country.LAW_URLS[l], target: '_blank', rel: 'noopener', text: l })))) : null,
         words.length ? h('p', { class: 'dm-help', 'data-country-terms': '' }, t('country.terms', { terms: words.map((w) => t('country.term.' + w) + ': ' + country.term(w)).join('; ') })) : null);
+    }
+
+    /** Why the building regulations are not tried, for a country whose states have them; null when they are. @returns {HTMLElement|null} */
+    function lackingPart() {
+      const why = country.lacking(); const s = country.state();
+      return why ? h('p', { class: 'dm-warn dm-small', 'data-country-lacking': why, text: t('country.state.' + why, { state: s ? s.name : '' }) }) : null;
     }
 
     /** The card Land och regler. @param {any} ctx @param {() => void} [rerender] @returns {HTMLElement} */
@@ -73,6 +84,9 @@
         h('h3', null, icons.icon('globe', 18), ' ', t('country.title')),
         h('p', { class: 'dm-help', text: t('country.hint') }),
         h('div', { class: 'dm-list', role: 'radiogroup', 'aria-label': t('country.title') }, items),
+        country.states().length ? basic.select(t('country.state'), [{ value: '', label: t('country.state.nochoice') }].concat(country.states().map((s) => ({ value: s.code, label: s.law.length ? s.name : t('country.state.without', { state: s.name }) }))), country.state() ? country.state().code : '',
+          (v) => chooseState(ctx, v, rerender), { 'data-country-state': '', title: t('country.state.hint') }) : null,
+        lackingPart(),
         language,
         lawsAndTerms(),
         h('p', { class: 'dm-help dm-small', text: note(now) }));
@@ -90,6 +104,6 @@
         h('div', { class: 'dm-row' }, basic.button({ label: t('country.notice.button'), icon: 'globe', size: 'sm', title: t('country.notice.button.tip'), 'data-country-change': '', onClick: () => ctx.shell.openSetting('country') })));
     }
 
-    return { countryCard, notice, choose, chooseLanguage };
+    return { countryCard, notice, lackingPart, choose, chooseLanguage, chooseState };
   });
 })();
