@@ -27,6 +27,12 @@ Alla finns i *Inhämta*, under *Övriga källor*. Knappen *Importera* gör en da
 
 De två första följer med appen. De två andra hämtas från GitHub, efter ditt samtycke. Egna filer stannar på din dator.
 
+### Dela en exempelfil med en länk
+
+Lägg `#/inhamta?hamta=<https-adress>` efter appens adress. Länken öppnar ett kort i *Inhämta* med filens värd och namn, och storlek och
+licens när de är kända. Inget hämtas förrän du trycker på "Hämta filen" och tillåter värden. Skriv filens direkta https-adress, kodad med
+`encodeURIComponent`: omdirigeringar följs inte, och värden måste tillåta hämtning från webbläsaren (CORS).
+
 ## Så blir ett prov lätt att upprepa
 
 Skriv upp versionen (den står längst ned i hjälpen), webbläsaren, exemplet eller filen och stegen i ordning. Pröva gärna samma steg

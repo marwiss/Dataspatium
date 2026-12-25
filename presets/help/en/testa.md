@@ -27,6 +27,12 @@ All of them are in *Import*, under *Other sources*. The button *Import* makes a 
 
 The first two come with the app. The other two are fetched from GitHub, after your consent. Your own files stay on your computer.
 
+### Share an example file with a link
+
+Put `#/inhamta?hamta=<https address>` after the app's address. The link opens a card in *Import* with the file's host and name, and its size
+and licence when they are known. Nothing is fetched until you press "Fetch the file" and allow the host. Give the file's direct https
+address, encoded with `encodeURIComponent`: redirects are not followed, and the host must allow fetching from the browser (CORS).
+
 ## How to make a trial easy to repeat
 
 Write down the version (it stands at the bottom of the help), the browser, the example or the file, and the steps in order. Try the same
