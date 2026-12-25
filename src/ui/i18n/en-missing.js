@@ -244,6 +244,7 @@
     'datasets.clash.place.copy.what': 'Yours becomes a new dataset in the browser, and the one in {place} stays.',
     'datasets.clash.place.mine.what': 'Yours is written over the file in {place}, and that cannot be undone.',
     'datasets.clash.first': 'The dataset has been changed in two places. Choose first what to keep.',
+    'datasets.err.restless': 'The dataset was changed all the time during the update, which was therefore not made. Try again when nothing else changes it.',
     'sync.saved.place': 'The dataset "{name}" has been changed in {place} by another computer or program and has been reloaded.',
     'sync.trashed': 'The dataset "{name}" was moved to the trash in another tab.',
     'sync.restored': 'The dataset "{name}" was put back from the trash in another tab.',

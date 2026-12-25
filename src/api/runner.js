@@ -145,14 +145,15 @@
         if (secret) throw new Error(D.t('api.refresh.secret', { step: secret.description }));
         const table = await (options.fetch || refetch)(source, Object.assign({}, options, { datasetId: id }));
         const { columns, rows } = typedTable(table, (meta.importOptions && meta.importOptions.decimal) || 'point', (meta.importOptions && meta.importOptions.zones) || {});
-        const before = await datasets.rebuild(id, { columns, rows, source: Object.assign({}, source, { fetchedAt: new Date().toISOString(), rows: rows.length }, table.file ? { size: table.file.size, lastModified: table.file.lastModified ? new Date(table.file.lastModified).toISOString() : null } : {}) });
-        let done = 0;
-        try {
-          for (const step of steps) { await recipes.apply(id, step.op, step.params, { noUndo: true, noLog: true, ask: options.ask }); done++; }
-        } catch (err) {
-          await datasets.replaceBytes(id, before, null);
-          throw new Error(D.t('api.refresh.replay.failed', { step: steps[done].description, message: (err && err.message) || String(err) }));
-        }
+        const fresh = { columns, rows, source: Object.assign({}, source, { fetchedAt: new Date().toISOString(), rows: rows.length }, table.file ? { size: table.file.size, lastModified: table.file.lastModified ? new Date(table.file.lastModified).toISOString() : null } : {}) };
+        // With a recipe the new table is made ready in a copy, so that nobody meets it before its last step (P-2624); a step that names the dataset itself means the copy.
+        if (!steps.length) await datasets.rebuild(id, fresh);
+        else await datasets.aside(id, async (copyId) => {
+          await datasets.rebuild(copyId, fresh); let done = 0;
+          try {
+            for (const step of steps) { await recipes.apply(copyId, step.op, JSON.parse(JSON.stringify(step.params || {}).replaceAll(id, copyId)), { noUndo: true, noLog: true, ask: options.ask }); done++; }
+          } catch (err) { throw new Error(D.t('api.refresh.replay.failed', { step: steps[done].description, message: (err && err.message) || String(err) })); }
+        });
         const handle = await datasets.ensureOpen(id);
         await datasets.appendLog(handle, 'refresh', { source: { kind: source.kind, connectorName: source.connectorName || source.label || source.fileName, endpointName: source.endpointName }, rows: handle.meta.rowCount, steps: steps.length });
         await datasets.save(id);

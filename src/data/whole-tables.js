@@ -18,9 +18,9 @@
     /**
      * @param {any} engine @param {Record<string, string[]>} tables each table with the columns that are written
      * @param {Record<string, string[]>} [made] the tables that are made anew with other columns: their definitions, as SQL
-     * @returns {Promise<{name: (table: string) => string, insert: (table: string, rows: any[][]) => Promise<any>, swap: (more?: Statements|(() => Statements)) => Promise<any>, drop: () => Promise<any>}>}
+     * @returns {Promise<{name: (table: string) => string, add: () => Promise<any>, insert: (table: string, rows: any[][]) => Promise<any>, swap: (more?: Statements|(() => Statements)) => Promise<any>, drop: () => Promise<any>}>}
      *   `name` is where the new rows of a table are meanwhile, `insert` puts rows beside the old ones, `swap` lets them take their place, with `more` in the same moment (a function is asked just then, and
-     *   may set what the page itself holds of the tables), and `drop` lets go of them: what fails outside a savepoint does that itself
+     *   may set what the page itself holds of the tables), `add` puts them after the old ones instead, and `drop` lets go of them: what fails outside a savepoint does that itself
      * @typedef {Array<string|{sql: string, params?: any[]}>} Statements
      */
     async function staged(engine, tables, made = {}) {
@@ -41,6 +41,7 @@
             ...names.map((x) => `insert into main.${q(x)} (${list(x)}) select ${list(x)} from ${besides(x)} order by _rowid_`),
             ...indexes.map((/** @type {any[]} */ x) => String(x[1])), ...last, ...gone]);
         },
+        add() { engine.epoch++; return engine.execMany(names.map((x) => `insert into main.${q(x)} (${list(x)}) select ${list(x)} from ${besides(x)} order by _rowid_`).concat(gone)); },
         async drop() { try { await engine.execMany(gone); } catch (_e) { /* the engine is closed */ } },
       };
     }

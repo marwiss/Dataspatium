@@ -521,6 +521,7 @@
     'datasets.clash.place.copy.what': 'Din blir en ny datamängd i webbläsaren, och den i {place} står kvar.',
     'datasets.clash.place.mine.what': 'Din skriver över filen i {place}, och det går inte att ångra.',
     'datasets.clash.first': 'Datamängden har ändrats på två håll. Välj först vad som ska gälla.',
+    'datasets.err.restless': 'Datamängden ändrades hela tiden under uppdateringen, som därför inte gjordes. Försök igen när inget annat ändrar den.',
     'sync.saved': 'Datamängden "{name}" sparades i en annan flik och har lästs om.',
     'sync.saved.place': 'Datamängden "{name}" har ändrats i {place} av en annan dator eller ett annat program och har lästs om.',
     'sync.created': 'Datamängden "{name}" lades till i en annan flik.',

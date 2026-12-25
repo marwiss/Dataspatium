@@ -321,7 +321,7 @@
       }
       const copy = choice === 'copy' ? await duplicate(id, { name: options.name }) : null;
       // As when it is removed: a save under way here stops, and no new one finds the handle.
-      clearTimeout(saveTimers.get(id)); saveTimers.delete(id);
+      clearTimeout(saveTimers.get(id)); saveTimers.delete(id); aids.delete(id);
       handle.removed = true; close(id);
       // The name and the rest of what the other computer wrote stand in its file, and are read with it.
       if (c.file) await ensureOpen(id);
@@ -479,6 +479,7 @@
         handle.steps = steps[steps.length - 1].index;
         try { await (await STEPPED[record.kind]()).replay(handle, steps.map((s) => s.data)); } catch (err) { engine.terminate(); throw err; }
       }
+      for (const [key, x] of aids.get(id) || []) await layMeta(handle, key, x.now);
       openHandles.set(id, handle);
       return handle;
     }
@@ -514,6 +515,7 @@
     async function saveSteps(id, steps) {
       const handle = await ensureOpen(id);
       // With nothing else of its own here the caller does it once more on the newest; what else is held must not be closed for that.
+      if (await aidsMove(id, handle)) return false;
       const held = holds(id);
       if (!held) { try { await untouched(handle); } catch (_err) { return false; } }
       if (held || handle.meta.place || handle.importing || (handle.steps || 0) + steps.length > MOST_STEPS) { await save(id); return true; }
@@ -778,6 +780,8 @@
     /** @type {Map<string, number>} */
     const saveTimers = new Map();
     const SAVE_DELAY = 1500;
+    /** The rows that go to the engine in one message (engines/sqlite insertRows). */
+    const ONE_MESSAGE = 20000;
     /** A marker that changes whenever a dataset's content may have changed (saves and unsaved edits alike). */
     async function version(id) {
       const open = openHandles.get(id);
@@ -803,7 +807,7 @@
       }
     }
     function scheduleSave(id, delay = SAVE_DELAY) {
-      const open = openHandles.get(id); aidsOnly.delete(id);
+      const open = openHandles.get(id); if (open && open.passing) return; aidsOnly.delete(id); aids.delete(id);
       if (open) open.revision = (open.revision || 0) + 1;
       notify('dirty', { id });
       const existing = saveTimers.get(id);
@@ -817,11 +821,31 @@
       if (saveTimers.has(id) && !aidsOnly.has(id)) return; clearTimeout(saveTimers.get(id)); aidsOnly.add(id);
       saveTimers.set(id, setTimeout(() => { saveNow(id).catch(() => {}); }, SAVE_DELAY)); guard();
     }
+    /** The viewing aids that wait, with what each was before. @type {Map<string, Map<string, {was: string|undefined, now: any}>>} */
+    const aids = new Map();
+    /** A fact written in an open dataset. @param {any} handle @param {string} key @param {any} value */
+    const layMeta = (handle, key, value) => { handle.meta[key] = value; return handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', [key, typeof value === 'string' ? value : JSON.stringify(value)]); };
+    /**
+     * Whether another tab has saved the dataset while only viewing aids waited here, and left those as they were: then the dataset is read again
+     * and the aids go on top of it (openHandle), and nobody has to choose (P-2584). @param {string} id @param {any} handle
+     */
+    async function aidsMove(id, handle) {
+      const own = aids.get(id); if (!own || handle.meta.place || unsaved.has(id) || saving.has(id)) return false;
+      const now = healRecord(await idb.getDataset(id)); if (!now || idb.stampOf(now) === handle.base) return false;
+      return Array.from(own).every(([key, x]) => [x.was, JSON.stringify(x.now)].includes(JSON.stringify(now[key])));
+    }
+    /** @param {string} id */
+    async function writeAids(id) {
+      let handle = await ensureOpen(id); const own = aids.get(id);
+      if (await aidsMove(id, handle)) { close(id); handle = await ensureOpen(id); notify('remote', { action: 'saved', id, name: handle.meta.name }); }
+      const record = await persist(handle); if (aids.get(id) === own && !saveTimers.has(id)) aids.delete(id);
+      return record;
+    }
     /** What waits for a dataset is written now; a refusal is said (`refused`) and thrown. @param {string} id */
     async function saveNow(id) {
-      clearTimeout(saveTimers.get(id)); saveTimers.delete(id); const handle = openHandles.get(id); const aid = aidsOnly.delete(id) && handle && !unsaved.has(id);
+      clearTimeout(saveTimers.get(id)); saveTimers.delete(id); const handle = openHandles.get(id); const aid = aidsOnly.delete(id) && !unsaved.has(id);
       // Removed while it was written: nothing is left to save, and the page would ask before it is left for good.
-      try { return await (aid ? persist(handle) : begun(save(id))); } catch (err) { if (leaving.has(id) || (handle && handle.removed)) return undefined; await refused(id, err); throw err; }
+      try { return await begun(aid ? writeAids(id) : save(id)); } catch (err) { if (leaving.has(id) || (handle && handle.removed)) return undefined; await refused(id, err); throw err; }
     }
     /** The datasets being removed. @type {Set<string>} */
     const leaving = new Set();
@@ -1123,7 +1147,8 @@
       await handle.engine.run('savepoint dm_append');
       try {
         const names = handle.columns.map((c) => c.name);
-        if (options.mode === 'replace') { const next = await wholeTables.staged(handle.engine, { data: names }); await next.insert('data', rows); await next.swap(); } else await handle.engine.insertRows('data', names, rows);
+        // More rows than go in one message are gathered beside the others first, so that nobody meets some of them (P-2624).
+        if (options.mode === 'replace' || rows.length > ONE_MESSAGE) { const next = await wholeTables.staged(handle.engine, { data: names }); await next.insert('data', rows); await (options.mode === 'replace' ? next.swap() : next.add()); } else await handle.engine.insertRows('data', names, rows);
         await handle.engine.run('release dm_append');
       } catch (err) {
         handle.engine.epoch++;
@@ -1140,13 +1165,33 @@
       return { rows: rows.length, skipped, missing, ignored };
     }
 
+    /**
+     * Works on a copy of a dataset that is open for `work` alone, and lets the copy take the dataset's place in one message to the engine, so
+     * that nobody meets what is between the steps (P-2624). What fails leaves the dataset as it was. One that somebody changes meanwhile is
+     * copied and worked on again. @template T @param {string} id @param {(copyId: string) => Promise<T>} work @returns {Promise<T>}
+     */
+    async function aside(id, work) {
+      const marks = async () => { const { engine } = await ensureOpen(id); return engine.epoch + ' ' + (await engine.exec('select total_changes()'))[0].values[0][0]; };
+      for (let left = 3; left; left--) {
+        const handle = await ensureOpen(id); const was = await marks(); const bytes = await exported(handle); const own = newId();
+        const copy = /** @type {any} */ ({ engine: await newEngine(bytes), columns: structuredClone(handle.columns), meta: Object.assign(structuredClone(handle.meta), { id: own }), passing: true });
+        openHandles.set(own, copy);
+        try {
+          const out = await work(own); const made = await exported(copy);
+          if ((await ensureOpen(id)) !== handle || (await marks()) !== was) continue;
+          for (const key of ['source', 'importOptions']) handle.meta[key] = copy.meta[key];
+          await replaceBytes(id, made, null); return out;
+        } finally { abortImport(copy); }
+      }
+      throw new Error(D.t('datasets.err.restless'));
+    }
     /** Write the current state to IndexedDB. */
     async function save(id) {
       saving.set(id, (saving.get(id) || 0) + 1);
       try { return await stored(id); } finally { const n = (saving.get(id) || 1) - 1; if (n) saving.set(id, n); else saving.delete(id); }
     }
     async function stored(/** @type {string} */ id) {
-      const handle = await ensureOpen(id);
+      const handle = await ensureOpen(id); if (handle.passing) return handle.meta;
       handle.meta.updatedAt = new Date().toISOString();
       await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', ['updatedAt', handle.meta.updatedAt]);
       return writeOut(id, handle);
@@ -1214,12 +1259,13 @@
       if (patch.folder !== undefined) patch = Object.assign({}, patch, { folder: normalizeFolder(patch.folder) });
       if (patch.tags !== undefined) patch = Object.assign({}, patch, { tags: normalizeTags(patch.tags) });
       if (patch.sensitivity !== undefined && patch.sensitivity !== '' && !SENSITIVITIES.includes(patch.sensitivity)) throw new Error('unknown sensitivity: ' + String(patch.sensitivity));
+      const own = options.quiet && options.later && (!saveTimers.has(id) || aidsOnly.has(id)) ? new Map(aids.get(id) || []) : null;
       for (const [k, v] of Object.entries(patch)) {
         if (!META_KEYS.includes(k) || k === 'id') continue;
-        handle.meta[k] = v;
-        await handle.engine.run('insert or replace into _meta (key, value) values (?, ?)', [k, typeof v === 'string' ? v : JSON.stringify(v)]);
+        if (own) own.set(k, { was: own.has(k) ? own.get(k).was : JSON.stringify(handle.meta[k]), now: v });
+        await layMeta(handle, k, v);
       }
-      if (options.quiet && options.later) { scheduleAid(id); return handle.meta; }
+      if (options.quiet && options.later) { if (own) aids.set(id, own); scheduleAid(id); return handle.meta; }
       if (options.quiet) return persist(handle);
       await appendLog(handle, 'meta', patch);
       return save(id);
@@ -1235,7 +1281,7 @@
           await placeVersions.follow(placed, 'purge');
         } catch (err) { D.log('datasets', 'place file not removed', err); }
       }
-      clearTimeout(saveTimers.get(id)); saveTimers.delete(id); unsaved.delete(id); clashes.delete(id); guard();
+      clearTimeout(saveTimers.get(id)); saveTimers.delete(id); unsaved.delete(id); clashes.delete(id); aids.delete(id); guard();
       const shut = () => { const handle = openHandles.get(id); if (handle) { handle.removed = true; handle.engine.dataset = id; handle.engine.terminate(); openHandles.delete(id); } };
       leaving.add(id); shut();
       // Same lock as persist(): a save in flight finishes first and cannot re-create the entry afterwards.
@@ -1546,7 +1592,7 @@
       contentMarker, notify, unlessRemoved, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, saveSteps, settle, scheduleSave, flushSaves, hasPendingSaves, holds, inClash, clashOf, resolveClash,
       isOpen: (id) => openHandles.has(id),
       /** An open dataset's record as it is now, before the lists have read it again; null for one that is not open. @param {string} id */
-      openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
+      openMeta: (id) => (openHandles.get(id) || {}).meta || null, replaceBytes, rebuild, snapshot, listVersions, lookVersions, versionBytes, restoreVersion, aside, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, setZones, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, whole, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
       widen, widenToText, updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, isOpen, subscribe, lookAgain, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
