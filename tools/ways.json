@@ -3,7 +3,7 @@
     {
       "task": "P-2765",
       "reason": "byggs i P-2765: in, ut, IDS, schema, krockar, versioner, mängder och klimat",
-      "most": 80,
+      "most": 79,
       "functions": [
         "export:pdf",
         "export:kml",
@@ -73,7 +73,6 @@
         "export:schedule-pdf",
         "check:validation",
         "check:clash",
-        "check:compare",
         "analysis-model:quantities",
         "analysis-model:climate",
         "analysis-model:validate",

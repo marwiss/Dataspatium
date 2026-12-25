@@ -42,7 +42,7 @@ from ifc_model_ops import (
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
     TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, __version__ as _CORE_VERSION, facts, georeference_report, named_in, new_model, _kernel_scale, header_facts, migrate_schema, set_header, to_view,
-    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, suspect_classes, volumes_along,
+    _csg_copy, _kernel_mesh, _mesh_volume, _solids_along, _stray_caps, compare_versions, find_elements, list_rooms, read_element, suspect_classes, volumes_along,
 )
 
 
@@ -6209,14 +6209,18 @@ def _ifc_native_report(model, limit=50):
                  "material": material, "land": land, "georef": georef, "steps": steps + more_steps}, **more)
 
 
-def _ifc_suspects_file(in_file, out_file, limit):
-    """What seems to have the wrong class (the core's suspect_classes) in the model kept in a dataset file, for the card Misstänkt fel
-    klass in Kontrollera: the original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""
-    _, model = _ifc_given_model(in_file, os.path.join(os.path.dirname(out_file), "suspects-in.ifc"))
-    text = json.dumps(suspect_classes(model, limit=limit), ensure_ascii=False, default=str)
-    with open(out_file, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    return text
+_CORE_READS = {f.__name__: f for f in (find_elements, read_element, list_rooms, suspect_classes, compare_versions)}
+
+
+def _ifc_read_files(name, in_files, args):
+    """One of the core's reads (the catalogue's reads) of the model kept in a dataset file, or of two for compare_versions, for the
+    command of the same name. An argument that is None takes the core's own value. Returns the JSON text."""
+    given = {k: v for k, v in args.items() if v is not None}
+    if name == "compare_versions":
+        out = compare_versions(*[_ifc_given(p, p + ".ifc")[1] for p in in_files], **given)
+    else:
+        out = _CORE_READS[name](_ifc_given_model(in_files[0], in_files[0] + ".ifc")[1], **given)
+    return json.dumps(out, ensure_ascii=False, default=str)
 
 
 def _ifc_native_report_file(in_file, out_file):

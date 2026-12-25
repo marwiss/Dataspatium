@@ -356,6 +356,113 @@ Exempel:
 python tools/dataspatium.py run query_model --args '{"dataset": "Huset", "tool": "list_storeys", "arguments": {}}'
 ```
 
+### find_elements
+
+Hittar byggdelar efter klass, namn, våning och typ.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `ifc_class` (text, får utelämnas): en IFC-klass, som IfcDoor.
+- `name` (text, får utelämnas): en del av namnet.
+- `storey` (text, får utelämnas): en vånings hela namn, oavsett stora och små bokstäver.
+- `type_name` (text, får utelämnas): en del av typens namn.
+- `limit` (heltal, får utelämnas): hur många som listas som mest (50).
+- `offset` (heltal, får utelämnas): hur många som hoppas över först (0).
+
+Svar: `count`, `classes`, `elements`, `more`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run find_elements --args '{"dataset": "Huset", "ifc_class": "IfcDoor", "name": null, "storey": "Plan 1", "type_name": null, "limit": null, "offset": null}'
+```
+
+### read_element
+
+Läser vad filen säger om ett objekt.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `id` (heltal, text): objektets STEP-id eller GlobalId.
+
+Svar: `id`, `global_id`, `ifc_class`, `name`, `predefined_type`, `storey`, `type`, `attributes`, `properties`, `quantities`, `type_properties`, `cut`, `materials`, `classifications`, `relations`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run read_element --args '{"dataset": "Huset", "id": "2URDdD0Ek1X8xPSrd8IFjh"}'
+```
+
+### list_rooms
+
+Listar rummen med area och höjd, och vad som finns i dem.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `storey` (text, får utelämnas): en vånings hela namn, oavsett stora och små bokstäver.
+- `contents` (ja eller nej, får utelämnas): om svaret ska säga vad som finns i varje rum (nej).
+- `limit` (heltal, får utelämnas): hur många som listas som mest (50).
+- `offset` (heltal, får utelämnas): hur många som hoppas över först (0).
+
+Svar: `count`, `rooms`, `more`, `unread`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run list_rooms --args '{"dataset": "Huset", "storey": null, "contents": true, "limit": null, "offset": null}'
+```
+
+### suspect_classes
+
+Listar det som verkar ha fel klass, och stegen som ändrar det.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+- `rules` (lista, får utelämnas): bara dessa regler (alla).
+- `limit` (heltal, får utelämnas): hur många fynd som ges som mest (200).
+
+Svar: `schema`, `rules`, `findings`, `more`, `steps`, `room_steps`, `bodies`, `unread`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run suspect_classes --args '{"dataset": "Huset", "rules": null, "limit": null}'
+```
+
+### compare_versions
+
+Jämför två versioner av en modell, del för del.
+
+Läser; från nivån BIM och GIS.
+
+Argument:
+
+- `a` (text): den tidigare versionen: datamängdens id eller exakta namn, ur list_datasets.
+- `b` (text): den senare versionen, på samma sätt.
+- `by_guid` (ja eller nej, får utelämnas): jämför bara efter GlobalId, utan STEP-id (nej).
+- `whole` (ja eller nej, får utelämnas): ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma.
+- `entries` (heltal, får utelämnas): hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler.
+
+Svar: `by`, `unit_scale`, `added`, `removed`, `changed`, `replaced`, `replaced_count`, `truncated`, `unplaced`, `unplaced_count`, `shared`, `shared_count`, `same`, `dangling`, `dangling_count`, `nameless`, `nameless_count`, `read`, `why`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run compare_versions --args '{"a": "Huset", "b": "Huset ny", "by_guid": null, "whole": null, "entries": null}'
+```
+
 ### check_model_changes
 
 Prövar steg i en modell utan att ändra den.

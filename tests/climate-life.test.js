@@ -165,6 +165,7 @@
     for (const k of KEYS) { saved[k] = await idb.getSetting(k, null); await idb.deleteSetting(k); }
     // A modal dialog that a test before this left open would keep the focus from the page.
     for (const x of document.querySelectorAll('dialog[open]')) /** @type {HTMLDialogElement} */ (x).close();
+    let late = () => {};
     const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root);
     try {
       history.replaceState(null, '', location.pathname + location.search);
@@ -217,10 +218,14 @@
       await f.waitFor(() => at('[data-life-own="0"] [data-life-why="source"]'), 20000, 'a figure without its source does not count'); await pick('[data-life-own="0"] [data-life="source"]', 'Provtabell 1');
       assert.equal((await module('c1', 'whole')).dataset.value, '240');
       // Denmark's limits, where Sweden has none (P-1628).
-      assert.ok(!at('[data-life-limit]'), 'no limits in Sweden'); await country.set('DK'); await pick('[data-life-count]', 'whole'); await there('[data-life-table="whole"]'); await there('[data-life-limit-kind]');
+      assert.ok(!at('[data-life-limit]'), 'no limits in Sweden'); await country.set('DK');
+      // The focus comes back to the choice a while after it, as when a large model is counted (P-2791).
+      const frame = window.requestAnimationFrame; late = () => { window.requestAnimationFrame = frame; }; window.requestAnimationFrame = (cb) => frame.call(window, () => { setTimeout(() => cb(performance.now()), 150); });
+      await pick('[data-life-count]', 'whole'); await there('[data-life-table="whole"]'); await there('[data-life-limit-kind]');
       // The page stays where the person is when the building type is chosen (G507).
       const paneOf = (el) => { let e = el.parentElement; while (e && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; };
       const pane = paneOf(at('[data-life-limit]')); assert.ok(pane, 'the page scrolls'); at('[data-life-limit]').scrollIntoView({ block: 'start' }); const was = pane.scrollTop; assert.ok(was > 100, 'scrolled to the limit: ' + was);
+      await f.waitFor(() => at('[data-life-count]').contains(document.activeElement), 5000, 'the count has the focus again'); await new Promise((r) => setTimeout(r, 400)); late(); assert.ok(Math.abs(pane.scrollTop - was) < 5, `a page scrolled meanwhile stays: ${pane.scrollTop}, ${was} before`);
       // What stands over the result comes with it, not after it (P-2569): nothing is pushed down once the result is seen.
       const over = () => { const area = at('[data-climate-result="life"]').parentElement; return Array.from(area.children).findIndex((x) => x.matches('[data-climate-result]')); }; const had = over(); assert.ok(had > 0, 'a card stands over the result');
       await pick('[data-life-limit-kind]', 'house');
@@ -245,6 +250,7 @@
       press(at('[data-life-service]'));
       await f.waitFor(() => at('[data-service-row]'), 60000, 'Livslängd och byten');
     } finally {
+      late();
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
       root.remove(); await country.set(before); D.require('viz/model-draw').clearCache();
       for (const k of KEYS) { if (saved[k] === null) await idb.deleteSetting(k); else await idb.setSetting(k, saved[k]); }

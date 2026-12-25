@@ -21,6 +21,21 @@ DOC = "kommandon.md"
 
 # What each argument is, in Swedish, by its English text in the register.
 SV = {
+    "An IFC class, such as IfcDoor": "en IFC-klass, som IfcDoor",
+    "A part of the name": "en del av namnet",
+    "The whole name of a storey, with no regard to capitals": "en vånings hela namn, oavsett stora och små bokstäver",
+    "A part of the type's name": "en del av typens namn",
+    "The most listed (50)": "hur många som listas som mest (50)",
+    "How many to pass over first (0)": "hur många som hoppas över först (0)",
+    "Its STEP id or GlobalId": "objektets STEP-id eller GlobalId",
+    "Whether to say what lies in each room (false)": "om svaret ska säga vad som finns i varje rum (nej)",
+    "Only these rules (all)": "bara dessa regler (alla)",
+    "The most findings given (200)": "hur många fynd som ges som mest (200)",
+    "The earlier version: dataset id or exact name, from list_datasets": "den tidigare versionen: datamängdens id eller exakta namn, ur list_datasets",
+    "The later version, in the same way": "den senare versionen, på samma sätt",
+    "Compare by GlobalId alone, without STEP ids (false)": "jämför bara efter GlobalId, utan STEP-id (nej)",
+    "true always reads the whole files and false only what the changed rows concern; null chooses, and the answer is the same": "ja läser alltid hela filerna och nej bara det som de ändrade raderna rör; null väljer själv, och svaret är detsamma",
+    "The most elements each list names (200); truncated says when there are more": "hur många objekt varje lista nämner som mest (200); truncated säger när det finns fler",
     "an address, such as table.rename_column, model.create_wall, check.health or analysis.trend; without a group, table's comes first": "en adress, som table.rename_column, model.create_wall, check.health eller analysis.trend; utan grupp söks table först",
     "table (also null): everything apply_operation runs; check: the checks run_check runs; analysis: the analyses run_analysis runs; model: the modelling operations of ifc-model-ops and the model's read tools; or one part of table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)": "table (också null): allt som apply_operation kör; check: kontrollerna som run_check kör; analysis: analyserna som run_analysis kör; model: modelleringens operationer i ifc-model-ops och modellens läsverktyg; eller en del av table (column, values, rows, structure, calc, timeseries, regex, geo, graph, model_file, plan, code)",
     "dataset id or exact name: only those for its kind; null for all": "datamängdens id eller exakta namn: bara det som gäller dess slag; null för alla",

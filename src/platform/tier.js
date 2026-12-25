@@ -98,6 +98,7 @@
       'cmd:create_map': 'map.view', 'cmd:add_map_layer': 'map.view',
       // The modelling operations for programs on the computer (PLAN AE) are the model's (DS-48).
       'cmd:query_model': 'kind.model', 'cmd:check_model_changes': 'kind.model', 'cmd:change_model': 'kind.model',
+      'cmd:find_elements': 'kind.model', 'cmd:read_element': 'kind.model', 'cmd:list_rooms': 'kind.model', 'cmd:suspect_classes': 'kind.model', 'cmd:compare_versions': 'kind.model',
       'cmd:cde_list_topics': 'cde.bcf', 'cmd:cde_create_topic': 'cde.bcf', 'cmd:cde_add_comment': 'cde.bcf',
       // BCF files (bcf, bcfzip) are read by the BCF client only (DS-38).
       'import:bcf': 'cde.bcf',

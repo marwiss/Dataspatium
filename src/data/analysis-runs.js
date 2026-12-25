@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/analysis-runs', ['data/datasets', 'analysis/stats', 'analysis/tool-tables', 'data/check-answer'], (datasets, stats, tables, answers) => {
+  D.define('data/analysis-runs', ['data/datasets', 'analysis/stats', 'analysis/tool-tables', 'analysis/geo-tables', 'data/check-args'], (datasets, stats, tables, geoTables, answers) => {
     const t = (/** @type {string} */ k, /** @type {any} */ p) => D.t(k, p); const need = (/** @type {string} */ name) => D.require(name);
     const left = (/** @type {string} */ why, /** @type {string} */ reason) => ({ why, reason, checks: [] }); const { given, other } = answers;
     /** An answer from a tool's table. @param {any} out {columns, rows, note?, total?} @param {{summary?: string, facts?: any[], untried?: any[], notes?: any[]}} [o] */
@@ -49,7 +49,7 @@
     /** A tool of the tab Geo; its rows without the geometry, as the tab's table shows them. @param {any} ds @param {string} tool @param {any} [form] */
     async function geo(ds, tool, form = {}) {
       const columns = await datasets.columns(ds.id); if (!need('viz/leaflet').mappable(columns)) return { absent: t('geo.err.nogeometry', { name: ds.name }) };
-      const out = await tables.geoTable(ds.id, tool, form); const keep = out.columns.map((/** @type {any} */ c, /** @type {number} */ i) => (c.name === 'geometry' ? -1 : i)).filter((/** @type {number} */ i) => i >= 0);
+      const out = await geoTables.geoTable(ds.id, tool, form); const keep = out.columns.map((/** @type {any} */ c, /** @type {number} */ i) => (c.name === 'geometry' ? -1 : i)).filter((/** @type {number} */ i) => i >= 0);
       return told({ columns: keep.map((/** @type {number} */ i) => out.columns[i]), rows: out.rows.map((/** @type {any[]} */ r) => keep.map((/** @type {number} */ i) => r[i])), note: out.note }, { untried: [out.failed ? left('form', t('geo.failed', { n: out.failed })) : null, out.truncated ? left('rows', t('commands.check.cut', { n: need('analysis/geo').MAX_ROWS })) : null] });
     }
     /** The dataset's own columns that an argument names. @param {any} ds @param {string|undefined} name */
