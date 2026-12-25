@@ -13,6 +13,8 @@
     'app.version': 'Útgáfa {version}',
     'mode.inhamta': 'Sækja',
     'mode.hantera': 'Umsjón',
+    'mode.rita': 'Teikna',
+    'examples.title': 'Sýnidæmi',
     'mode.bearbeta': 'Vinna',
     'mode.kontrollera': 'Athuga',
     'mode.analysera': 'Greina',

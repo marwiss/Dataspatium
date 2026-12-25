@@ -116,6 +116,17 @@
     } finally { await idb.deleteSetting(KEY); await clearAll(); }
   }, 120000);
 
+  test('plan web many: Dela lets go of each plan when it has been read, for the browser has no memory for an engine to each of some hundreds (P-1619)', async (assert) => {
+    await load(); const own = D.require('ui/share/plan-web-many'); const idb = D.require('platform/storage/idb'); const list = []; const KEY = 'plan-web.alla.testkoping'; let most = 0; let made = null;
+    const ctx = { ui: { button: D.require('ui/basic').button, toast: { show() {} }, dialog: { open: async (o) => o.actions.find((a) => a.primary).value } }, shell: { log() {} }, store: { get: () => ({ datasets: list, trash: [], selectedId: list[0].id }) }, services: { datasets, files: { safeName: (n, e) => `${n}.${e}`, download() {}, pick: async () => [] } } };
+    const count = () => list.filter((d) => datasets.isOpen(d.id)).length; const off = datasets.subscribe(() => { most = Math.max(most, count()); });
+    try {
+      await idb.deleteSetting(KEY); for (let i = 0; i < 10; i++) list.push(await datasets.get((await make('Plan ' + i, Object.assign({}, EAST, { shift: [0.005 * i, 0], prefix: `n${i}-`, facts: { objektid: `n${i}-dp-1`, namn: 'Plan ' + i } }))).id));
+      await datasets.flushSaves(); for (const d of list.slice(1)) datasets.close(d.id); most = 0; made = await own.create(ctx); assert.ok(made && JSON.parse(dec(made.entries['data/detaljplaner-i-testkoping.geojson'])).features.length > 10);
+      assert.deepEqual([datasets.isOpen(list[0].id), count()], [true, 1], 'the one that was open is, and no other'); assert.ok(most <= 2, 'open at a time: ' + most);
+    } finally { off(); await idb.deleteSetting(KEY); await clearAll(); }
+  }, 120000);
+
   test('plan web: what is another in the planbeskrivning than in the earlier one, section by section and word by word', async (assert) => {
     await load(); const c = D.require('data/text-changes'); const S = (title, ...lines) => ({ title, lines });
     assert.deepEqual(c.compare([S('1 Syfte', 'Som förr.'), S('2 Buller', 'Vägen hörs lite här.', 'Bort med det gamla.'), S('3 Lera', 'x')], [S('1 Bakgrund', 'Ny text.'), S('2 Syfte', 'Som  förr.'), S('3 Buller', 'Vägen hörs mycket här.')]), [

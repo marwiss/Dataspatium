@@ -45,7 +45,7 @@
       shell.log(t('planweb.reading')); const models = []; let masked = 0;
       for (const { ds } of chosen) {
         const tr = reviewed.transform[ds.id] || {}; const own = /** @type {any} */ ((await idb.getSetting(dialog.keyOf(ds), null)) || {}); if (tr.side && tr.side._sections === 'mask') masked++;
-        const copy = await services.datasets.importBytes(await shareScan.copy(ds.id, tr), { name: await shareScan.nameOf(ds, tr) }, { quiet: true });
+        const copy = await services.datasets.importBytes(await services.datasets.borrow(ds.id, () => shareScan.copy(ds.id, tr)), { name: await shareScan.nameOf(ds, tr) }, { quiet: true });
         try { models.push({ model: await detail.gather(copy.id), site: planWeb.versionAddress(own.address) }); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
       }
       const model = many.join(models, { kommun }); const texts = planWeb.textsOf(model); const found = await shareScan.personalTexts(Object.fromEntries(texts.map((x, i) => [String(i), x])));

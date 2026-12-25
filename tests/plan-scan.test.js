@@ -162,6 +162,22 @@
     return 'ok';
   }, 90000);
 
+  test('plan sheet: a page further in a PDF is placed as a picture is, by its own resolution and with its page kept (P-1189)', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const scan = await load(); const mm = (/** @type {number} */ px) => (px / sheet.DPI) * 25.4; const size = [mm(sheet.WIDTH), mm(sheet.HEIGHT)];
+    const JsPdf = await D.ensure(['export'], () => D.require('viz/export').ensurePdfLibs()); const doc = new JsPdf({ unit: 'mm', format: size, orientation: 'landscape' }); doc.text('Beslut', 20, 20); doc.addPage(size, 'landscape'); doc.addImage(sheet.canvas(), 'PNG', 0, 0, size[0], size[1]);
+    const docs = await D.require('io/import').runFiles([new File([doc.output('arraybuffer')], 'akt.pdf', { type: 'application/pdf' })], { format: 'documents' }, 'Akten'); created.push(docs.id);
+    const plan = await D.require('data/plan-new').createDetailed({ name: 'Ur akten', kommunkod: '1880', kind: 'older', typ: 'stadsplan', datumLagakraft: '1965-06-10' }); created.push(plan.id);
+    const found = scan.candidates(await datasets.list()).find((/** @type {any} */ c) => c.id === docs.id); assert.ok(found && found.kind === 'pdf', JSON.stringify(found));
+    const item = { dataset: docs.id, kind: 'pdf', file: 'akt.pdf', page: 2 }; const got = await scan.sheet(item); const k = got.canvas.width / sheet.WIDTH;
+    assert.ok(near(Number(got.dpi), sheet.DPI * k, 1) && near(got.canvas.height / sheet.HEIGHT, k, 0.01) && k > 1, JSON.stringify([got.dpi, got.canvas.width, got.canvas.height]));
+    const pairs = sheet.pairs(FIVE).map((/** @type {any} */ p) => Object.assign({}, p, { u: p.u * k, v: p.v * k })); const f = scan.fit(pairs); const scale = scan.scaleOf(f, got.dpi, 1000); assert.ok(near(scale.scale, 1000, 5), JSON.stringify(scale));
+    const p = sheet.at(45, 40); const c = /** @type {any} */ (got.canvas.getContext('2d')).getImageData(Math.round(p[0] * k), Math.round(p[1] * k), 1, 1).data; assert.ok(c[0] > 150 && c[1] < 90, 'the red patch: ' + c);
+    const kept = await scan.keep(plan.id, Object.assign({}, item, { pairs, transform: 'helmert', scale: 1000, dpi: got.dpi }), got.canvas, f, 3006); created.push(kept.raster.id);
+    const notes = (await datasets.ensureOpen(plan.id)).meta.planWork.scans[0]; assert.deepEqual([notes.kind, notes.file, notes.page, notes.used], ['pdf', 'akt.pdf', 2, 5]); assert.ok(near(Number(kept.uncertainty), 0.5, 0.2), String(kept.uncertainty));
+    return `${got.canvas.width} × ${got.canvas.height}, ${Math.round(Number(got.dpi))} dpi`;
+  }, 90000);
+
   test('plan sheet: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

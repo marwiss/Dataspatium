@@ -13,6 +13,8 @@
     'app.version': 'Versio {version}',
     'mode.inhamta': 'Nouda',
     'mode.hantera': 'Hallitse',
+    'mode.rita': 'Piirrä',
+    'examples.title': 'Esimerkkiaineistot',
     'mode.bearbeta': 'Muokkaa',
     'mode.kontrollera': 'Tarkista',
     'mode.analysera': 'Analysoi',

@@ -13,6 +13,8 @@
     const { issue, picker, signs } = issueReview;
     const { h, t, i18n } = base;
     const SEP = '\u0000';
+    /** So many datasets at a time may be left open. */
+    const MANY = 8;
 
     /**
      * Column findings for one dataset.
@@ -31,7 +33,9 @@
       const unread = [];
       for (const id of ids) {
         try {
-          const found = await shareScan.inspect(id, o);
+          const look = () => shareScan.inspect(id, o);
+          // A few are kept open, for they are read again when they leave; many are let go of one by one.
+          const found = await (ids.length > MANY ? D.require('data/datasets').borrow(id, look) : look());
           if (found.columns.length || found.parts.length) map.set(id, found);
         } catch (err) { D.log('review', 'scan failed', id, err); unread.push(id); }
       }

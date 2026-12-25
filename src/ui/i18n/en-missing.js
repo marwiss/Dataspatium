@@ -10,7 +10,6 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('i18n/en-missing', [], () => ({
-    'mode.rita': 'Draw',
     'mode.rita.desc': 'Change the form of a building model, a drawing, a plan or a map layer.',
     'shell.sheet.close': 'Close the panel',
     'shell.textsize': 'Text size',
@@ -26635,7 +26634,6 @@
     'apifile.drop.hint': 'or click to choose a JSON file',
     'boundaries.lead': 'Simplified municipal and regional boundaries for thematic maps ship with the app: Sweden (SCB, CC0), Denmark (DAGI), Norway (Kartverket, CC BY 4.0) and Finland (Statistics Finland, CC BY 4.0). Nothing is fetched from the internet.',
     'boundaries.right': 'The boundaries become a dataset with a code, a name and a geometry in longitude and latitude (WGS 84). Join it to your statistics by the code and show it on a map in Visualise.',
-    'examples.title': 'Example data',
     'examples.hint': 'Open data to try the app with',
     'examples.lead': 'Small open datasets that ship with the app, so that you can try the modes without files of your own. The comprehensive plan, the detailed plan and the house lie in the same place in Lomma. Each example says where it comes from and under which licence. Nothing is fetched from the internet.',
     'examples.attribution': 'Credit and changes',
