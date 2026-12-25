@@ -398,7 +398,7 @@
         + (op.start ? t('ai.change.alignment.start', { x: fmt(op.start[0]), y: fmt(op.start[1]) }) : '') + (has(op.direction) ? t('ai.change.alignment.direction', { angle: fmt(op.direction) }) : '')
         + (op.vertical ? (op.vertical.length ? t('ai.change.alignment.profile', { n: op.vertical.length }) : t('ai.change.alignment.noprofile')) : '') + (has(op.start_height) ? t('ai.change.alignment.height', { height: fmt(op.start_height) }) : '')
         + (op.cant ? (op.cant.length ? t('ai.change.alignment.cant', { n: op.cant.length }) : t('ai.change.alignment.nocant')) : '');
-      const offsets = (op) => (op.offset_lateral ? t(op.offset_lateral > 0 ? 'ai.change.along.left' : 'ai.change.along.right', { d: fmt(Math.abs(op.offset_lateral)) }) : '') + (op.offset_vertical ? t('ai.change.along.up', { d: fmt(op.offset_vertical) }) : '') + (op.follow ? t('ai.change.along.follow.' + op.follow) : '');
+      const offsets = (op) => (op.offset_lateral ? t(op.offset_lateral > 0 ? 'ai.change.along.left' : 'ai.change.along.right', { d: fmt(Math.abs(op.offset_lateral)) }) : '') + (op.offset_vertical ? t(op.offset_vertical > 0 ? 'ai.change.along.up' : 'ai.change.along.down', { d: fmt(Math.abs(op.offset_vertical)) }) : '') + (op.follow ? t('ai.change.along.follow.' + op.follow) : '');
       /** A surface feature's kind in words, or as the file says it when the app has none. @param {any} op */
       const wordFor = (op) => { const key = 'model.edit.roadmark.kind.' + op.kind; const word = t(key); return word === key ? op.object_type || op.kind : word.toLowerCase(); };
       /** How wide the ground across a line is, from the narrowest to the widest. @param {number[][][]} rows */

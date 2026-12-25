@@ -312,7 +312,7 @@
             title: why || t('costs5d.take.tip', { n: number(now.now, 3), unit: now.quantity.unit }), onClick: () => { void update([k]); } }) : null,
           // A price per m² without a quantity is in no sum (G477), and what lies under an item with a price of its own is not in its sum (G340).
           h('span', k.unmeasured ? { class: 'dm-muted', 'data-costs5d-unmeasured': '', 'data-tip': t('costs5d.unmeasured.tip', { unit: k.unmeasured }), text: t('costs5d.unmeasured') } : { text: k.quantities.length && k.quantity === null ? t('costs5d.mixed') : number(k.quantity, 3) })),
-          h('td', { text: k.unit || k.unmeasured }), h('td', Object.assign({ text: number(k.rate) }, num)),
+          h('td', { text: k.unit || k.unmeasured || (costs.counted(k) ? t('ai.change.cost.pcs') : '') }), h('td', Object.assign({ text: number(k.rate) }, num)),
           h('td', Object.assign({ 'data-costs5d-sum': k.total === null ? '' : String(k.total), 'data-costs5d-apart': k.apart ? '' : null, 'data-tip': k.apart ? t('costs5d.apart.tip') : null, text: (k.total === null ? (k.values.length ? t('costs5d.unknown') : '') : number(k.total)) + (k.apart && k.total !== null ? ' ' + t('costs5d.apart') : '') + (k.left && k.total !== null ? ` (${t('costs5d.left', { n: k.left })})` : '') }, num)),
           h('td', Object.assign({ text: k.elements.length ? i18n.formatNumber(k.elements.length) : '' }, num)));
       }

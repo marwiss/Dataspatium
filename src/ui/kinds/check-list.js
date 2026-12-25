@@ -60,7 +60,7 @@
         return [x.typ, x.namn, x.guid || (x.id !== null ? '#' + x.id : ''), detail].filter(Boolean).join(' · ');
       }
       function found(c) {
-        const box = /** @type {any} */ (h('dm-collapsible', { heading: `${word(c.id)} (${c.id})`, count: fmt(c.count), closed: '', ...at('check', c.id), ...at('count', String(c.count)), ...at('severity', c.severity) },
+        const box = /** @type {any} */ (h('dm-collapsible', { heading: `${word(c.id)} (${c.id})`, count: t('checklist.found', { n: c.count }), closed: '', ...at('check', c.id), ...at('count', String(c.count)), ...at('severity', c.severity) },
           h('div', { class: 'dm-stack-xs' },
             h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: BADGE[c.severity], text: t('modelhealth.severity.' + c.severity) })),
             h('p', { class: 'dm-help dm-xs', text: t(health.wordKey(o.key, c, 'why')) }),
@@ -83,7 +83,7 @@
           s.error ? h('p', { class: 'dm-error dm-small', ...at('error'), text: s.error }) : null,
           r ? h('p', { class: 'dm-help dm-small', ...at('summary'), text: o.summary(r) }) : null,
           r ? h('div', { class: 'dm-row-wrap', ...at('counts', health.SEVERITIES.map((x) => r.counts[x]).join(',')) },
-            health.SEVERITIES.filter((x) => r.counts[x]).map((x) => h('dm-badge', { kind: BADGE[x], text: `${t('modelhealth.severity.' + x)} ${fmt(r.counts[x])}` })),
+            health.SEVERITIES.filter((x) => r.counts[x]).map((x) => h('dm-badge', { kind: BADGE[x], text: t('checklist.checks', { severity: t('modelhealth.severity.' + x), n: r.counts[x] }) })),
             shown.length || r.checks.some((c) => c.status === 'unread') ? null : !triedOf(r).tried ? h('dm-badge', { text: t('modelquality.state.empty') }) : h('dm-badge', { kind: 'ok', text: t('modelhealth.none') })) : null,
           o.parts ? o.parts.flatMap((p) => { const own = shown.filter(p.has); return own.length ? [h('h4', { ...at('part', p.id), text: p.title }), ...own.map(found)] : []; }) : shown.map(found),
           passed.length ? h('p', { class: 'dm-help dm-xs', ...at('passed', passed.map((c) => c.id).join(',')), text: t('modelhealth.passed', { list: passed.map((c) => `${word(c.id)} (${c.id})`).join(' · ') }) }) : null,

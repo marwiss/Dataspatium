@@ -197,5 +197,16 @@
     'course.test.js': 0.6,
     'tier.test.js': 2.3,
     'model-drawings.test.js': 40.0,
+    'gang-export.test.js': 4.1,
+    'gang-share.test.js': 25.6,
+    'gang-shell.test.js': 30.8,
+    'gang-energy.test.js': 35.3,
+    'gang-server.test.js': 25.6,
+    'gang-bsdd.test.js': 14.1,
+    'gang-graph.test.js': 11.7,
+    'gang-drawings.test.js': 25.4,
+    'gang-model.test.js': 24.6,
+    'gang-homes.test.js': 39.4,
+    'gang-containers.test.js': 8.1,
   }));
 })();

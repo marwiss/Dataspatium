@@ -26,6 +26,8 @@
     /** A tool or command in words: its own text when the app has one, otherwise its name. @param {string} name @param {any} [args] */
     function describeTool(name, args) {
       const key = 'ai.tool.' + String(name || '');
+      // A command of the app says itself what it does with what it is given, an operation of Bearbeta too (P-2674).
+      if (D.has('data/step-words') && (!i18n.has(key) || (name === 'apply_operation' && args && args.operation))) { const said = D.require('data/step-words').title(String(name || ''), args); if (said !== String(name || '')) return said; }
       const what = i18n.has(key) ? t(key) : /^server_/.test(String(name || '')) ? t('ai.tool.server', { name: String(name).slice(7, 67) }) : t('ai.tool.other', { name: String(name || '').slice(0, 60) });
       const a = args && typeof args === 'object' ? args : {};
       const detail = DETAIL_ARGS.map((k) => a[k]).find((v) => typeof v === 'string' && v.trim());

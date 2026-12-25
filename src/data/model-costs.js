@@ -153,12 +153,14 @@
       return { quantity: q, now, differs, step: differs && !q.shared ? { tool: 'set_entity_attributes', args: { id: q.id, attributes: { [q.attribute]: now } } } : null };
     }
 
+    /** Whether an item's quantity is a number of things, which the file gives no unit: st. @param {Item} k */
+    const counted = (k) => k.quantity !== null && !k.unit && k.quantities.length > 0 && k.quantities.every((x) => x.cls === 'IFCQUANTITYCOUNT');
     /** The schedule as a table's columns and rows. @param {any} model @param {number} schedule @param {(key: string) => string} t */
     function tableOf(model, schedule, t) {
       const columns = [['niva', 'integer'], ['beteckning', 'text'], ['namn', 'text'], ['mangd', 'real'], ['enhet', 'text'], ['a_pris', 'real'], ['summa', 'real'], ['valuta', 'text'], ['element', 'integer'], ['guid', 'text']].map(([name, type]) => ({ name, type, label: t('costs5d.col.' + name) }));
-      const rows = rowsOf(model, schedule).map(({ item: k, depth }) => [depth + 1, k.identification || null, k.name || null, k.quantity, k.unit || null, k.rate, k.total, model.currency || null, k.elements.length, k.guid || null]);
+      const rows = rowsOf(model, schedule).map(({ item: k, depth }) => [depth + 1, k.identification || null, k.name || null, k.quantity, k.unit || (counted(k) ? t('ai.change.cost.pcs') : null), k.rate, k.total, model.currency || null, k.elements.length, k.guid || null]);
       return { columns, rows };
     }
-    return { WHAT, QUANTITY, read, load, rowsOf, follow, quantitiesIn, heldIn, tableOf };
+    return { WHAT, QUANTITY, read, load, rowsOf, follow, quantitiesIn, heldIn, counted, tableOf };
   });
 })();

@@ -188,6 +188,17 @@
     } finally { f.form.el.remove(); }
   }, 30000);
 
+  test('type maker: Ny typ offers only the PredefinedTypes that the file\'s schema has (P-2674)', async (assert) => {
+    await ai(); const maker = D.require('ui/bearbeta/type-maker'); const lacking = (/** @type {string} */ kind) => maker.PREDEFINED[kind].filter((/** @type {string} */ v) => !maker.offeredFor(kind, 'IFC2X3').includes(v));
+    // Read from the enumerations of IFC2X3 TC1 by hand.
+    assert.deepEqual([lacking('covering'), lacking('column'), lacking('beam'), lacking('pipe_segment'), lacking('slab'), lacking('member')], [['MOLDING', 'SKIRTINGBOARD'], ['PILASTER'], ['HOLLOWCORE', 'SPANDREL'], ['CULVERT'], [], []]);
+    for (const schema of ['IFC4', 'IFC4X3_ADD2']) for (const kind of Object.keys(maker.PREDEFINED).filter((k) => k !== 'wall')) assert.deepEqual(maker.offeredFor(kind, schema), maker.PREDEFINED[kind], kind);
+    for (const [kind, schema, n] of /** @type {any[]} */ ([['covering', 'IFC2X3', 9], ['covering', 'IFC4', 11], ['door', 'IFC2X3', 0], ['door', 'IFC4', 4]])) {
+      const form = maker.create({ kind: () => kind, add: () => ({}), schema: () => schema }); document.body.append(form.el); const field = form.el.querySelector('[data-type-maker-predefined]'); const list = field && (field.matches('select') ? field : field.querySelector('select'));
+      assert.equal(list ? list.options.length : 0, n, `${kind} in ${schema}`); form.el.remove();
+    }
+  }, 30000);
+
   test('type maker: a list of materials pasted in a layer\'s material becomes the layers (P-48)', async (assert) => {
     await ai();
     const t = D.require('ui/i18n').t;
