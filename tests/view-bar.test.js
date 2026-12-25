@@ -91,6 +91,7 @@
       bar.lead = [place]; box.appendChild(bar); bar.fitSides();
       const btn = place.querySelector('button'); const word = place.querySelector('.dm-btn-label');
       assert.deepEqual([word.textContent, word.hidden, btn.getAttribute('aria-label'), btn.getAttribute('data-tip')], ['Plan 1', false, 'Våning: Plan 1', 'Våning: Plan 1'], 'the word on the button, the whole name read');
+      const type = getComputedStyle(word); assert.ok(parseFloat(type.lineHeight) >= parseFloat(type.fontSize) * 1.3, 'the line is high enough for the dots over Ä and the tail of g, which the word cuts off outside it');
       const wide = bar.scrollWidth; const shown = () => Array.from(bar.querySelectorAll('[data-view-tool]')).filter((b) => !(/** @type {any} */ (b)).hidden).length; const all = shown();
       // Narrower by degrees: the word goes before the first tool does.
       let at = Math.min(wide, 900); while (!place.hasAttribute('icon-only') && at > 100) { at -= 10; box.style.width = at + 'px'; bar.fitSides(); }
