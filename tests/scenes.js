@@ -2494,6 +2494,47 @@
         press('dialog[open] .dm-dialog-actions dm-button[variant="primary"]'); await until(() => !q('dialog[open]'), 'the line saved'); await until(() => q('[data-model-tools-build="lineredraw.hint"]'), 'the offer'); await wait(500); await shot('erbjudandet', { show: '[data-model-tools-build="lineredraw.hint"]' });
         press(go); await wait(800); await shot('stegen', { show: '.dm-right [data-ai-changes]' });
       } },
+      // Rita om efter linjen (P-2279): the markings an earlier version left behind, more than one change holds, and a track with a turnout.
+      { name: 'rest4-kvarlamnade-markeringar', async run() {
+        const pick = '[data-model-tools-build="lineredraw.look"]'; const said = '[data-model-tools-build="lineredraw.look.said"]'; const { text } = D.require('tests/fixtures/changed-road-fixture'); const ds = await s.model(text, 'Vägen som har flyttats');
+        const moved = [['100.,50.', '100.,54.'], ['151.96152422706632,80.', '151.96152422706632,84.'], ['196.62802534812008,119.46085335459783', '196.62802534812008,123.46085335459783']].reduce((x, [a, b]) => x.replace(`IFCCARTESIANPOINT((${a}));`, `IFCCARTESIANPOINT((${b}));`), text);
+        await D.ensure(['recipes', 'import'], () => null); await D.require('data/ifc-edit').adopt(ds.id, new TextEncoder().encode(moved), { app: 'freecad', description: 'Linjen flyttad' });
+        await s.draw(ds); await s.menu('build', 'lineredraw'); await until(() => q(pick), 'Sök kvarlämnade markeringar'); await wait(500); await shot('fore', { show: '.dm-right ' + pick }); press(pick); await until(() => q(said) && !q(said + ' dm-progress') && !q(pick), 'the answer', 60000); await wait(500); await shot('funna', { show: said }); await shot('listan', { show: '[data-model-tools-build="lineredraw.follows"]' });
+      } },
+      { name: 'rest4-i-omgangar', async run() {
+        const go = '[data-model-tools-build="lineredraw.go"]'; const { LIMITS } = await D.ensure(['ai'], () => D.require('ai/model-ops')); LIMITS.max_steps = 6;
+        await s.draw(await s.model(D.require('tests/fixtures/changed-road-fixture').text, 'Vägen som har breddats')); await s.menu('build', 'lineredraw'); await until(() => q('[data-model-tools-build="lineredraw.rounds"]'), 'that it goes in rounds'); await wait(500); await shot('forsta', { show: '[data-model-tools-build="lineredraw.rounds"]' });
+        press(go); await wait(800); await shot('fullt', { show: '[data-model-tools-build="lineredraw.follows"]' });
+      } },
+      { name: 'rest4-vaxeln-foljer', async run() {
+        await s.draw(await s.model(await D.require('tests/fixtures/turnout-fixture').text(), 'Spåret med växel')); await s.menu('build', 'alignment'); press(await until(() => q('[data-model-tools-build="alignment.edit"]'), 'Ändra linjen')); await until(() => q('dialog[open] [data-line-form]'), 'the line\'s dialog'); await wait(500); await shot('linjen');
+        await set('[data-line-cell="profile.height.0"]', '8').catch((err) => state.errors.push(say(err) + ' among ' + all('dialog[open] [data-line-cell], dialog[open] [data-line-field]').slice(0, 24).map((/** @type {any} */ x) => x.getAttribute('data-line-cell') || x.getAttribute('data-line-field')).join(' ')));
+        press('dialog[open] .dm-dialog-actions dm-button[variant="primary"]'); await until(() => !q('dialog[open]'), 'the line saved'); await s.menu('build', 'lineredraw'); await wait(1500); await shot('listan', { show: '.dm-right [data-model-tools-build^="lineredraw."]' });
+      } },
+      // The mass diagram under the masses, kept as a chart from the model's own view (P-2171).
+      { name: 'rest4-massdiagram', async run() {
+        await s.draw(await s.model(D.require('tests/fixtures/road-fixture').text(0), 'Infarten till Kvarnen')); await storey(); await s.menu('build', 'sweep'); await set('[data-model-tools-build="sweep.kind"]', 'road'); press(await until(() => q('[data-model-tools-build="sweep.masses"]'), 'Räkna schakt och fyll')); await until(() => q('[data-model-tools-build="sweep.haul.save"]'), 'the diagram', 60000); await shot('diagrammet', { show: '[data-model-tools-build="sweep.haul"]' });
+        press('[data-model-tools-build="sweep.haul.save"]'); await until(() => all('.dm-toast button').length, 'that it is kept'); await shot('sparat'); all('.dm-toast button').find((/** @type {any} */ b) => b.textContent.trim() === D.require('ui/i18n').t('map.open.visualisera')).click(); await until(() => D.shell.store.get().mode === 'visualisera', 'Visualisera'); await wait(3000); await shot('i-visualisera');
+      } },
+      // The top bar at work (P-1410): what runs, what waits, the languages, the assistant with a provider, and every step of the course.
+      { name: 'toppraden-arbete', async run() {
+        await s.app(); const shell = D.shell; const notes = { ...shell.notices }; shell.setEngine('r', 'busy'); shell.setEngine('python', 'starting'); shell.showLoading([{ name: 'webr/R.wasm', size: 16 * 1024 * 1024 }]); await shot('arbetar'); shell.activityBtn.click(); await wait(300); await shot('aktiviteten'); shell.activityBtn.click(); shell.showLoading([]);
+        for (const [k, n] of [['comments', 3], ['watches', 12], ['remote', 1]]) shell.setNotice(k, n); await wait(200); shell.noticeBtn.click(); await wait(300); await shot('aviseringarna'); shell.noticeBtn.click(); for (const [k, n] of Object.entries(notes)) shell.setNotice(k, n);
+        void shell.chooseLanguage(); await until(() => q('dialog[open]'), 'the languages'); await shot('spraken'); q('dialog[open]').close();
+      } },
+      { name: 'toppraden-assistenten', take: ['assistant', 'the floating panel sends a task'], first: ['assistant: reads, runs an approved command'], at: [['godkann', "assert.ok(/rename_column/.test(approval.textContent)"], ['fragan', "assert.equal(q.querySelector('b'), null"], ['svaret', "const before = (await flows.list()).length;"]] },
+      { name: 'toppraden-kursen', async run() {
+        await s.app(); const { course } = D.shell; const mod = D.require('ui/course');
+        for (const [i, x] of mod.STEPS.entries()) {
+          course.open(i); await wait(600); await shot(`${String(i + 1).padStart(2, '0')}-${x.id}`); if (x.action !== 'doit' || x.id === 'r') { if (x.mode) await s.mode(x.mode); continue; }
+          await course.perform(x.id).catch((/** @type {any} */ err) => state.errors.push(x.id + ': ' + say(err))); await wait(1500); await shot(`${String(i + 1).padStart(2, '0')}-${x.id}-gjort`);
+        }
+        course.close();
+      } },
+      // Dela: the next version first, the steps not approved, and the server's window left open (P-2477).
+      { name: 'dela-ny-version', take: ['opencde3', 'Dela sends a dataset through the Documents API'], first: ['opencde III: the app registers itself'], at: [['tabell', "const message = /** @type {any} */", '', '[data-cde-send-version]'],
+        ['steg-kvar', "const message = /** @type {any} */", "const drafts = await D.ensure(['model'], () => D.require('data/model-drafts')); drafts.count = async () => 2; const house = await D.require('io/import').run(new File([D.require('tests/house-fixture').house().text], 'kvarnen.ifc'), { format: 'model' }, null, 'Kvarnen A-modell'); created.push(house.id); await datasets.updateMeta(house.id, { source: { kind: 'file', fileName: 'kvarnen.ifc', cde: { connectorId: connector.id, host: 'test', projectId: PROJECT, projectName: 'Bygglovet', kind: 'document', documentId: 'doc-old', versionIndex: 3, reference: BASE + '/x' } } }); await waitFor(() => shell.store.get().datasets.some((d) => d.id === house.id), 5000, 'the model'); shell.store.set({ selectedId: house.id }); await waitFor(() => root.querySelector('[data-unapproved-note]:not([hidden])'), 20000, 'the note');", '[data-unapproved-note]']] },
+      { name: 'inhamta-serverns-fonster', take: ['opencde', 'the view answers while the server'], first: ['opencde: PKCE helpers', 'opencde: sign in with a popup'], at: [['oppet', "const second = ui.fetchDocuments();", "Object.assign(ui.el.style, { position: 'fixed', inset: '0', padding: '16px', overflow: 'auto', background: 'var(--dm-bg)', zIndex: '9000' });", '[data-opencde-picking]']] },
       // A design vehicle along a road, those whose source lacks a measure, and the same choice in Korsning (P-2255).
       { name: 'rest4-typfordon', async run() {
         const ds = await s.model(D.require('tests/fixtures/road-fixture').text(1), 'Infarten'); await s.draw(ds); await storey(); const on = await road(ds, 40, 90); await s.menu('build', 'swept'); await clicks([on(10, 0), on(40, 0), on(70, 0), on(70, 0)]); const pick = 'dialog[open] [data-swept-field="standard"]'; await until(() => q(pick), 'Körspår');
