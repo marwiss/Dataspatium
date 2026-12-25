@@ -1458,6 +1458,7 @@
       'src/ui/kinds/proposal-rows.js',
       'src/ui/kinds/import-card.js',
       'src/ui/kinds/suspects-card.js',
+      'src/analysis/drawing-check.js', 'src/ui/kinds/drawing-check-card.js',
       'src/ui/kinds/rooms-card.js',
       'src/analysis/network-mends.js',
       'src/ui/kinds/network-mends.js',
@@ -1850,7 +1851,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-2245';
+  const BUILD = 'dataspatium-0.2.0-20261225-2301';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

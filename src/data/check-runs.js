@@ -105,6 +105,11 @@
         const got = listed('suspects', r, { table, summary: t('suspects.summary', { n: fmt(r.parts), schema: r.schema, s: fmt(r.seconds) }), untried: r.unread_forms ? [left('form', t('suspects.unread', { n: r.unread_forms }))] : [] });
         return Object.assign(got, { total: r.checks.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0) });
       },
+      async drawing(ds, args) {
+        const m = need('analysis/drawing-check'); if (!(await m.drawingsOf(ds.id)).length) return { absent: t('drawcheck.none') };
+        const r = await m.run(ds.id, given(args, { underlay: 'drawing', storey: 'storey', layers: 'layers', exact_mm: ['exact', 0.001], near_mm: ['near', 0.001] }));
+        return Object.assign(listed('drawcheck', r, { table: m.tableOf(r), summary: m.summaryOf(r), notes: m.notesOf(r).concat(t('drawcheck.scope')), why: m.unreadText }), { total: r.checks.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0) });
+      },
       async logcheck(ds) {
         const m = need('analysis/logbook-check'); if (!m.offered(ds)) return { absent: t('logbook.event.err.old') }; const r = await m.run(ds.id);
         return listed('logcheck', r, { detail: need('ui/kinds/logbook-card').detail, summary: t('logcheck.summary', { events: fmt(r.events), loads: fmt(r.loads) }) });

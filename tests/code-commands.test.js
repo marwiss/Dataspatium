@@ -205,7 +205,7 @@
     if (!wanted && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them from jsDelivr)';
     const ds = await made('Pyodidekommando');
     const cmd = commands.get('summarize_column'); const own = cmd.run; const told0 = cmd.returns; cmd.returns = null; let said0 = '';
-    const run = async (code) => { const r = await bridge.run(code, { commands: true }); return r.entries.filter((e) => e.kind !== 'input').map((e) => e.text || e.kind).join(''); };
+    const run = async (code) => { const r = await bridge.run(code, { commands: true }); return r.entries.filter((e) => e.kind !== 'input' && e.kind !== 'packages').map((e) => e.text || e.kind).join(''); };
     try {
       await bridge.start();
       await withApproval((n) => n === 1, async (asked) => {

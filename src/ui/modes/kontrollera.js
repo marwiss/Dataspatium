@@ -697,6 +697,7 @@
           ...['dk', 'fi', 'ax', 'fo', 'gl'].map((c) => ({ id: 'floor-area-' + c, group: 'law', title: 'floorarea.title.' + c, make: lazy('ui/kinds/floor-area-card', (m) => m.card(ctx, ds, c.toUpperCase())) })),
           { id: 'bridge-list', group: 'law', title: 'bridgelist.title', wide: true, help: 'bridgelist.help', make: lazy('ui/kinds/bridge-list-card', (m) => m.create(ctx, ds)) },
           { id: 'compare', group: 'versions', title: 'compare.title', wide: true, help: 'compare.button.hint', make: () => { compare = compareModule.create(ctx, ds, { open: showCompared }); return compare; } },
+          { id: 'drawing', group: 'versions', title: 'drawcheck.title', run: true, make: lazy('ui/kinds/drawing-check-card', (m) => m.create(ctx, ds)) },
           { id: 'version-checks', group: 'versions', title: 'versioncheck.title', make: lazy('ui/kinds/version-checks-card') },
           { id: 'federated', group: 'versions', title: 'kontrollera.federated', wide: true, help: 'kontrollera.federated.help', run: true, make: () => { federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) { if (x) lone('finding', x); else hint(); } } }); return federated; } },
           { id: 'engine-compare', group: 'versions', title: 'enginecompare.title', run: true, make: () => engineCompare.card(ctx, ds) },
