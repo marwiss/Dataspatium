@@ -38635,6 +38635,7 @@
     'near.base.bare': '{n} slabs and footings cannot follow the walls. Change them with Edit shape.',
     'near.base.bare.one': '{name} cannot follow the wall. Change it with Edit shape.',
     'near.base.footing': 'The footing',
+    'near.base.slab': 'The slab',
     'near.base.do': 'Let them follow',
     'near.base.do.one': 'Let it follow',
     'near.base.tip': 'Moves the edge as far as the wall.',

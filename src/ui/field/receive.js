@@ -84,7 +84,7 @@
       const placed = photoModel ? result.rows.filter((r) => r.place && (r.photos || []).length) : [];
       const target = placed.length ? await D.require('data/datasets').get(photoModel.id) : null;
       if (target && res.imagesId) {
-        const go = await ui.dialog.open({ title: t('field.receive.placed.title'), help: 'cad-bim#foto-i-modellen', body: h('p', { text: t('field.receive.placed', { n: i18n.formatNumber(placed.length), name: target.name }) }),
+        const go = await ui.dialog.open({ title: t('field.receive.placed.title'), help: 'ai', body: h('p', { text: t('field.receive.placed', { n: i18n.formatNumber(placed.length), name: target.name }) }),
           actions: [{ label: t('common.close'), value: false }, { label: t('field.receive.placed.open'), variant: 'primary', value: true, primary: true }] });
         if (go === true) {
           const newest = placed.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];

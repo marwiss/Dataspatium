@@ -291,7 +291,7 @@
         docData.options = state.datasets.map((d) => ({ value: d.id, label: nameAmong(d, state.datasets) }));
         if (state.datasets.length) docData.value = (state.datasets.find((d) => d.id === state.selectedId) || state.datasets[0]).id;
         const ok = await ui.dialog.open({
-          title: t('site.action'), size: 'lg', help: 'dela#publicera-en-arbetsyta',
+          title: t('site.action'), size: 'lg', help: 'dela',
           body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('site.help') }), titleIn, descIn,
             h('h4', { text: t('shell.datasets') }), sets.el, h('h4', { text: t('dela.publish.dashboards') }), dashSet.el, h('h4', { text: t('dela.publish.documents') }), docSet.el, own.length && state.datasets.length ? docData : null),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('site.create'), variant: 'primary', value: true, primary: true, check: () => { if (sets.on.size || dashSet.on.size || docSet.on.size) return true; ui.toast.show(t('site.none'), { kind: 'warn' }); return false; } }],

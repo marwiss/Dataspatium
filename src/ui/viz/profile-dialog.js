@@ -34,7 +34,7 @@
         numberField('rows', t('profile.rows'), t('profile.rows.help', { max: profile.MAX_LINES })),
         numberField('step', t('profile.step'), t('profile.step.help')));
       const ok = await overlays.dialog.open({
-        title: t('viz.kind.profile'), help: 'visualisera#höjdprofil-längs-en-linje', body,
+        title: t('viz.kind.profile'), help: 'visualisera', body,
         actions: [{ label: t('common.cancel'), value: false }, { label: t('profile.run'), variant: 'primary', value: true, primary: true }],
       });
       if (ok !== true) return null;

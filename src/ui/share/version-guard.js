@@ -32,7 +32,7 @@
     async function ask(ui, connector, why) {
       const reason = t('cde.guard.' + why.kind, { latest: String(why.latest || '?'), base: String(why.base), detail: why.detail || '' });
       const guarded = await checksBase(connector);
-      const got = await ui.dialog.open({ title: t(guarded ? 'cde.guard.title' : 'cde.guard.title.stop', { name: why.name }), size: 'sm', help: 'dela#till-cde',
+      const got = await ui.dialog.open({ title: t(guarded ? 'cde.guard.title' : 'cde.guard.title.stop', { name: why.name }), size: 'sm', help: 'server#skicka-tillbaka',
         body: h('div', { class: 'dm-stack-sm', 'data-version-guard': guarded ? 'choice' : 'stop' }, h('p', { text: reason }),
           h('p', { text: t(guarded ? 'cde.guard.anyway.hint' : 'cde.guard.stop.hint', { base: String(why.base) }) })),
         actions: guarded ? [{ label: t('cde.guard.anyway'), value: 'send' }, { label: t('cde.guard.stop'), variant: 'primary', value: false, primary: true }]

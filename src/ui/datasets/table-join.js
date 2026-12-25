@@ -19,7 +19,7 @@
       const pick = /** @type {any} */ (h('dm-select', { label: t('tablejoin.key'), 'data-table-join-key': '' }));
       pick.options = names.map((n) => { const c = columns.find((x) => x.name === n); return { value: n, label: (c && c.label) || n }; });
       pick.value = names[0];
-      const ok = await ctx.ui.dialog.open({ title: t('tablejoin.key.title', { name }), size: 'sm', help: 'dela#till-cde',
+      const ok = await ctx.ui.dialog.open({ title: t('tablejoin.key.title', { name }), size: 'sm', help: 'server#skicka-tillbaka',
         body: h('div', { class: 'dm-stack-sm', 'data-table-join': 'key' }, h('p', { class: 'dm-help', text: t('tablejoin.key.hint') }), pick),
         actions: [{ label: t('common.cancel'), value: false }, { label: t('tablejoin.go'), variant: 'primary', value: true, primary: true }] });
       return ok === true ? String(pick.value || '') : '';
@@ -28,7 +28,7 @@
     async function conflicts(ctx, id, name, r) {
       const list = await D.ensure(['bearbeta'], () => D.require('ui/bearbeta/conflict-list'));
       let last = r;
-      await ctx.ui.dialog.open({ title: t('tablejoin.conflicts.title', { name }), size: 'lg', help: 'dela#till-cde',
+      await ctx.ui.dialog.open({ title: t('tablejoin.conflicts.title', { name }), size: 'lg', help: 'server#skicka-tillbaka',
         body: (done) => {
           const el = h('div', { class: 'dm-stack-sm', 'data-table-join': 'conflicts' });
           const picks = Object.assign({}, r.picks); let joining = false; let said = ''; let bad = false;

@@ -292,7 +292,7 @@
         const body = h('div', { class: 'dm-stack-sm', 'data-opencde-large': '' },
           h('p', { class: 'dm-help dm-small', text: t('large.hint') }),
           basic.select(t('large.lod'), [{ value: 'full', label: t('large.lod.full') }, { value: 'box', label: t('large.lod.box') }], choice.lod, (v) => { choice.lod = v; }));
-        const ok = await overlays.dialog.open({ title: t('large.title'), help: 'cad-bim#stora-modeller-från-servern', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('large.run'), variant: 'primary', value: true, primary: true }] });
+        const ok = await overlays.dialog.open({ title: t('large.title'), help: 'server', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('large.run'), variant: 'primary', value: true, primary: true }] });
         if (ok !== true) return;
         s.fetching = entry.reference; s.error = ''; render();
         try {

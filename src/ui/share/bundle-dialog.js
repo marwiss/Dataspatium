@@ -95,7 +95,7 @@
         h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches),
         // The tables also as a Frictionless data package (CSV and schema) for programs without the app (io/datapackage).
         h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), dpSwitch, h('p', { class: 'dm-help dm-xs', text: t('bundle.datapackage.help') })));
-      const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela#paket', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });
+      const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true, check: () => { if (chosen.size || Object.values(inc).some(Boolean)) return true; ui.toast.show(t('bundle.nothing'), { kind: 'warn' }); return false; } }] });
       if (ok !== true) return null;
       // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app (ui/share/review, the
       // group 'share' in src/boot.js).

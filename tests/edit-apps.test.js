@@ -203,7 +203,7 @@
       assert.equal(asked[0].title, t('editapp.ask.title', { app: 'FreeCAD' }));
       assert.ok(textOf(asked[0].body).includes(t('editapp.ask.text', { app: 'FreeCAD', n: 1, size: D.require('ui/i18n').formatBytes(first.length), when: D.require('ui/i18n').formatDateTime('2026-11-29T14:01:00'), name: ds.name })), 'with the save, its size and time');
       assert.ok(!asked[0].body.querySelector('[data-edit-warnings]'), 'and nothing to warn of');
-      assert.equal(asked[0].help, 'cad-bim#öppna-i-freecad-och-bonsai');
+      assert.equal(asked[0].help, 'cad-bim');
       // The step's own entry: another entry may come after it (the save, written a moment later), so it is looked for, not taken last.
       // The step's entry is written a moment after the question is answered under load: it is waited for, not read at once.
       const entry = await waitFor(async () => (await datasets.log(ds.id)).filter((e) => e.details && e.details.op === 'ifc_edited').slice(-1)[0], 8000, 'the step in the history');

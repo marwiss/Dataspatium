@@ -1,7 +1,7 @@
 # Ask the model with AI
 
 Here you ask questions about a building model in plain words and check the answer in the model. The AI reads the model but changes nothing.
-What else the panel can do is told in [Ask AI about the model](cad-bim.md#ask-ai-about-the-model).
+What else the panel can do is told in [AI in the app](ai.md).
 
 ## What you need
 
@@ -18,7 +18,7 @@ Go to *Import*, choose *Sample models* and press *Import* at AC20-FZK-Haus (KIT)
 1. Open *Ask AI* at the top of the panel to the right and press *Providers*. In a narrow window the panel is closed: open it with
    *Show or hide the properties panel* at the top right.
 2. Press *Add provider*. Choose the service in *Start from*, fill in the *API key* and press *Try the key*.
-3. Press *Save*. Where the key ends up is told in [The key and the model](cad-bim.md#the-key-and-the-model).
+3. Press *Save*. Where the key ends up is told in [AI in the app](ai.md#the-key).
 
 ## 3. Ask and check
 
@@ -47,4 +47,4 @@ times, and counts right, wrong and declined. It first says how many calls there 
 - The AI knows only what is in the model. If something is missing it should say so, but it can still guess.
 - Large answers are cut. Ask about one storey or one class at a time instead.
 - Not every AI model sees pictures. One that does not answers from the model's data only.
-- A question does not test the model against law or requirements. [The checks](cad-bim.md#validate-the-model) do.
+- A question does not test the model against law or requirements. [The checks](kontrollera.md) do.

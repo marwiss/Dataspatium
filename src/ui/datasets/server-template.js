@@ -38,7 +38,7 @@
           which.options = [{ value: '', label: t('cde.template.keep') }].concat(presets.filter((x) => x !== now.name).map((x) => ({ value: x, label: labelOf(x) }))); which.value = '';
           const note = h('p', { class: 'dm-error dm-small', role: 'alert', hidden: true, 'data-server-template-refused': '', text: t('cde.template.manager') });
           const done = await ask({
-            title: t('cde.template.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.template.title', { name: node.label || at.project }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'template' }, h('p', { text: t('cde.template.now', { name: now.name ? labelOf(String(now.name)) : t('cde.template.own') }) }),
               codes.length ? h('details', { class: 'dm-more' }, h('summary', { text: t('cde.template.status', { n: codes.length }) }), h('ul', { class: 'dm-list dm-small', 'data-server-template-codes': String(codes.length) }, codes.map((x) => h('li', { text: x.title ? `${x.code} – ${x.title}` : String(x.code) })))) : null,
               h('p', { class: 'dm-help dm-small', text: t('cde.template.hint') }), which, now.name && presets.includes(now.name) ? null : h('p', { class: 'dm-help dm-small', text: t('cde.template.lost') }), note),
@@ -114,7 +114,7 @@
           const part = (key, open, ...els) => h('dm-collapsible', { heading: t('cde.lists.' + key), closed: open ? null : '', 'data-lists-part': key }, h('div', { class: 'dm-stack-sm' }, els));
           const parts = [part('part.identifier', true, delimiter, box, add), part('part.status', false, status), part('part.classification', false, system, classes), part('part.types', false, types)];
           const done = await ask({
-            title: t('cde.lists.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+            title: t('cde.lists.title', { name: node.label || at.project }), help: 'server',
             body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'lists' }, note, h('p', { class: 'dm-help', text: t('cde.lists.hint') }), parts),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           }, {}, async () => {
