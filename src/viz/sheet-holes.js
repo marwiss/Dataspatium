@@ -39,6 +39,29 @@
       for (const x of (step.outlines || []).concat(step.axes || [])) if (x.inVoid && shown(x.id)) closed.add(x.inVoid);
       return [...of(step).values()].filter((x) => x.ends && marks.isCut(x) && !closed.has(x.id) && shown(x.wall)).map((x) => /** @type {number[][]} */ (x.ends));
     }
-    return { of, open, endsOf };
+    /**
+     * The holes the plan's cut goes through that are still walled up and are to be opened: the piece of wall in them is to be sawn out (P-2582).
+     * @param {any} step @param {(id: number) => boolean} goes whether a piece is shown and is to be demolished @returns {Array<{wall: number, ends: number[][]}>}
+     */
+    function sawn(step, goes) {
+      const holes = of(step); const at = new Set((step ? (step.outlines || []).concat(step.axes || []) : []).filter((/** @type {any} */ x) => x.inVoid && goes(x.id)).map((/** @type {any} */ x) => x.inVoid));
+      return [...holes.values()].filter((x) => x.ends && at.has(x.id) && marks.isCut(x)).map((x) => ({ wall: x.wall, ends: /** @type {number[][]} */ (x.ends) }));
+    }
+    /**
+     * The walls that something is sawn out of, each measured from its end to the piece, along the piece and on to the next one or its other end.
+     * @param {Array<{id: number, a: number[], b: number[], length: number, pts?: number[][]}>} walls the walls' lines @param {Array<{wall: number, ends: number[][]}>} pieces in the same coordinates
+     * @returns {Map<number, any[]>} by wall, the lines that stand for its own
+     */
+    function measured(walls, pieces) {
+      const out = new Map();
+      for (const w of walls) {
+        if (w.pts || out.has(w.id)) continue; const u = [(w.b[0] - w.a[0]) / w.length, (w.b[1] - w.a[1]) / w.length];
+        const at = pieces.filter((x) => x.wall === w.id).flatMap((x) => x.ends.map((p) => (p[0] - w.a[0]) * u[0] + (p[1] - w.a[1]) * u[1])).filter((v) => v > 0.005 && v < w.length - 0.005); if (!at.length) continue;
+        const all = [0, w.length, ...at].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.005); const point = (/** @type {number} */ v) => [w.a[0] + u[0] * v, w.a[1] + u[1] * v];
+        out.set(w.id, all.slice(1).map((v, i) => ({ id: w.id, a: point(all[i]), b: point(v), length: v - all[i] })));
+      }
+      return out;
+    }
+    return { of, open, sawn, measured, endsOf };
   });
 })();

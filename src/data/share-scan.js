@@ -835,7 +835,7 @@
       const name = await nameOf(ds, tr);
       const part = fmt.fromFile && !model && tr && (tr.only || []).length && exporter.takesSelection(fmt, ds) ? await partOf(ds.id, tr.only) : null;
       const temp = await datasets.importBytes(await copy(ds.id, part ? Object.assign({}, tr, { only: undefined }) : tr, { model: part || model }), { name }, { quiet: true });
-      try { return await exporter.exportDataset(temp.id, format, Object.assign({ filename: D.require('platform/files').safeName(name, fmt.ext) }, rest)); }
+      try { return await exporter.exportDataset(temp.id, format, Object.assign({ filename: D.require('platform/files').safeName(exporter.nameOf(fmt, name), fmt.ext) }, rest)); }
       finally { await datasets.remove(temp.id, { quiet: true }); }
     }
 

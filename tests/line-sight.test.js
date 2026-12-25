@@ -64,6 +64,11 @@
     const o = Object.assign({}, sight.DEFAULTS, { kind: 'crossing', speed: 70, eye: 1.1, object: 0.6 }); const looks = sight.looksAt(main, side, at, o, 190); assert.equal(looks.length, 4); assert.ok(near(Math.abs(looks[0].at[1]), 8.5, 0.26), '5 m outside the edge');
     const got = core.compute({ items: [Object.assign({ id: 5 }, box(150, 190, -20, -6, 0, 6))], line: sight.sampled(main), looks, left: 3.5, right: 3.5, eye: 1.1, object: 0.6 }).map((x, i) => [looks[i].from, looks[i].dir, x.by, Math.round(x.sight)]);
     const short = got.filter((x) => x[2] === 5); assert.equal(short.length, 1, JSON.stringify(got)); assert.deepEqual(short[0].slice(0, 2), ['right', -1]); assert.ok(near(short[0][3], 27, 1), 'past the corner of the building: ' + short[0][3]);
+    // The lines saved in the model (P-2150): the driver from the right of the line, who looks along +y, has the building to his left.
+    const raw = core.compute({ items: [Object.assign({ id: 5 }, box(150, 190, -20, -6, 0, 6))], line: sight.sampled(main), looks, left: 3.5, right: 3.5, eye: 1.1, object: 0.6 }); const seen = looks.map((w, i) => Object.assign({ from: w.from, dir: w.dir, eye: w.at, across: w.across }, raw[i]));
+    const views = sight.viewsOf({ seen, choices: o, line: { id: 77 } }); assert.deepEqual(views.map((v) => [v.from, v.line.points.length, v.line.element, v.line.object_type]), [['left', 3, 77, 'LineOfSight'], ['right', 3, 77, 'LineOfSight']]);
+    const right = views[1]; const p = right.properties; assert.ok(right.line.points[0][0] < 200 && right.line.points[2][0] > 380 && right.line.points[1][1] < 0, JSON.stringify(right.line.points)); assert.ok(near(p.RoadVisibleDistanceLeft, 27, 1) && near(p.RoadVisibleDistanceRight, 190, 0.1) && p.SetbackDistance === o.back, JSON.stringify(p));
+    const said = (q) => Math.atan2(Math.abs(q[0] - 200), q[1] - right.line.points[1][1]) * 180 / Math.PI; assert.ok(near(p.VisibleAngleLeft, said(right.line.points[0]), 0.1) && near(p.VisibleAngleRight, said(right.line.points[2]), 0.1), JSON.stringify(p));
     return 'ok';
   });
 
@@ -107,4 +112,19 @@
       return 'ok';
     } finally { sender.open = sent; if (asked) shell.ctx.ui.dialog.prompt = asked; if (ds) strip.keep(ds.id, null); root.remove(); for (const id of made) await datasets.remove(id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
   }, 120000);
+
+  test('sight: with Python the sight lines of a crossing are saved in the model as IfcAnnotation with IFC\'s own properties (P-2150)', async (assert) => {
+    if (new URLSearchParams(location.search).get('python') !== '1' && !(await D.require('engines/python/catalog').cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1)';
+    const { sight } = await load(); const datasets = D.require('data/datasets'); const root = document.createElement('div'); root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;'; document.body.appendChild(root); let ds = /** @type {any} */ (null);
+    try {
+      ds = await D.require('io/import').run(new File([await D.require('tests/fixtures/junction-fixture').text(0)], 'korsning.ifc'), { format: 'model' }, null, 'Siktlinjer'); await D.require('data/python-bridge').bridge.start();
+      history.replaceState(null, '', location.pathname + location.search); const shell = await D.require('app').start(root); await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the dataset');
+      const card = D.require('ui/kinds/sight-card').create(shell.ctx, await datasets.get(ds.id)); root.append(card.el); Object.assign(card.choices, { kind: 'crossing', speed: 40, eye: 1.1, object: 0.6, ground: false, parts: false }); await card.run();
+      const go = await waitFor(() => card.el.querySelector('[data-sight-save]'), 30000, 'the button: ' + card.el.textContent); (go.querySelector('button') || go).click();
+      const said = await waitFor(() => card.el.querySelector('[data-sight-saved], [data-sight-saveerror]'), 300000, 'saved'); assert.ok(said.hasAttribute('data-sight-saved'), said.textContent); const n = Number(said.getAttribute('data-sight-saved')); assert.ok(n >= 1 && !/sight\.|\{/.test(said.textContent), said.textContent);
+      const file = new TextDecoder().decode((await D.require('data/model').original(ds.id)).bytes); assert.equal((file.match(/=IFCANNOTATION\([^;]*'LineOfSight'[^;]*\);/g) || []).length, n); assert.equal((file.match(/=IFCPROPERTYSET\([^;]*'Pset_AnnotationLineOfSight'/g) || []).length, n);
+      assert.ok(/=IFCPROPERTYSINGLEVALUE\('RoadVisibleDistance(Left|Right)',\$,IFCPOSITIVELENGTHMEASURE\(/.test(file)); assert.ok(/=IFCPROPERTYSINGLEVALUE\('VisibleAngle(Left|Right)',\$,IFCPOSITIVEPLANEANGLEMEASURE\(/.test(file)); assert.ok(/=IFCPROPERTYSINGLEVALUE\('SetbackDistance',\$,IFCPOSITIVELENGTHMEASURE\(5\.\)/.test(file));
+      assert.ok(sight.offered(await datasets.get(ds.id))); return 'ok';
+    } finally { root.remove(); if (ds) await datasets.remove(ds.id).catch(() => {}); D.require('viz/model-draw').clearCache(); }
+  }, 600000);
 })();
