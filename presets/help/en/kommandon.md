@@ -2137,6 +2137,15 @@ For the kinds: `model`.
 - `exact_mm` (number, may be left out): smaller differences count as alike (20).
 - `near_mm` (number, may be left out): how far away a moved part is looked for (500).
 
+### check.sheet_clashes
+
+Looks for texts and marks that clash on the model's sheets (The texts on the sheets).
+
+For the kinds: `model`.
+
+- `drawing` (text, may be left out): one drawing by its name; null for all.
+- `depth_mm` (number, may be left out): how far two texts must lie in each other to be told of, on the paper (0.2).
+
 ### check.logcheck
 
 Tries the logbook: events, days, waste and recovery (The logbook).

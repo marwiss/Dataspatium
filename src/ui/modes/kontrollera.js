@@ -666,6 +666,7 @@
           { id: 'network', group: 'model', title: 'netcheck.title', run: true, make: () => networkCard.create(ctx, ds) },
           { id: 'buried', group: 'model', title: 'buried.title', run: true, make: lazy('ui/kinds/buried-card', (m) => m.create(ctx, ds)), maybe: true },
           { id: 'clash', group: 'model', title: 'model.tool.clash', untried: true, make: () => clashCard(ds) },
+          { id: 'sheet-clashes', group: 'model', title: 'sheetclash.title', run: true, make: lazy('ui/kinds/sheet-clash-card', (m) => m.create(ctx, ds)) },
           { id: 'void-provisions', group: 'model', title: 'voidprov.title', run: true, make: () => voidCard.create(ctx, ds) },
           { id: 'cloud', group: 'model', title: 'cloudcheck.title', run: true, make: () => cloudCard.create(ctx, ds), maybe: true },
           { id: 'terrain', group: 'model', title: 'tincheck.title', run: true, make: lazy('ui/kinds/terrain-card', (m) => m.create(ctx, ds)), maybe: true },

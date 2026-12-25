@@ -107,6 +107,17 @@
       "example": {"storey": "Plan 1", "exact_mm": 20}
     },
     {
+      "address": "check.sheet_clashes",
+      "for": ["model"],
+      "needs": [],
+      "covers": ["check:sheet-clashes"],
+      "summary": {"sv": "Letar texter och märken som krockar på modellens ritblad (Texterna på ritbladen).", "en": "Looks for texts and marks that clash on the model's sheets (The texts on the sheets)."},
+      "description": "Draws the sheets as they are printed. Places are in mm from the sheet's upper left corner.",
+      "parameters": {"type": "object", "properties": {"drawing": {"type": ["string", "null"], "description": "one drawing by its name; null for all"}, "depth_mm": {"type": ["number", "null"], "minimum": 0.05, "maximum": 5, "description": "how far two texts must lie in each other to be told of, on the paper (0.2)"}}, "required": ["drawing", "depth_mm"], "additionalProperties": false},
+      "arguments_sv": {"drawing": "en ritning, med dess namn; null för alla", "depth_mm": "hur långt in i varandra två texter måste ligga för att räknas, på papperet (0,2)"},
+      "example": {"depth_mm": 0.5}
+    },
+    {
       "address": "check.logcheck",
       "for": ["model"],
       "needs": [],

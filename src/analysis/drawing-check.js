@@ -305,7 +305,7 @@
       const unit = x.kind === 'space' ? 'm²' : 'mm'; const size = x.drawn === null ? '' : `${sizes(x.drawn)} ${unit}`;
       const said = c.id === 'A03' ? t('drawcheck.moved', { mm: count(x.off), x: count(x.way[0]), y: count(x.way[1]) }) : c.id === 'A04' ? t('drawcheck.size', { drawn: sizes(x.drawn), modelled: sizes(x.modelled), unit })
         : c.id === 'A05' ? (x.kind === 'space' ? t('drawcheck.named', { drawn: x.drawn, modelled: x.modelled || '–' }) : t('drawcheck.other', { drawn: t('drawcheck.kind.' + x.drawn), modelled: t('drawcheck.kind.' + x.modelled) }))
-          : x.kind === 'wall' ? t(x.whole ? 'drawcheck.wall' : 'drawcheck.stretch', { m: count(x.length, 2) }) + (x.drawn ? ` ${size}` : '') : size;
+          : x.kind === 'wall' ? t(x.whole ? 'drawcheck.wall' : 'drawcheck.stretch', { m: count(x.length, 2) }) + (x.drawn ? ', ' + t('drawcheck.thick', { mm: sizes(x.drawn) }) : '') : c.id !== 'A02' && size ? t('drawcheck.wide.' + (x.kind === 'space' ? 'space' : x.kind === 'column' ? 'column' : 'opening'), { size }) : '';
       return [kind, said, place, c.id === 'A06' ? x.why.map((/** @type {string} */ w) => t('model.plan.parts.why.' + w)).join(' ') : ''].filter(Boolean).join(' · ');
     }
     /** What was not compared, in words. @param {any} u */

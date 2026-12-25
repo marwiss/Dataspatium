@@ -110,6 +110,10 @@
         const r = await m.run(ds.id, given(args, { underlay: 'drawing', storey: 'storey', layers: 'layers', exact_mm: ['exact', 0.001], near_mm: ['near', 0.001] }));
         return Object.assign(listed('drawcheck', r, { table: m.tableOf(r), summary: m.summaryOf(r), notes: m.notesOf(r).concat(t('drawcheck.scope')), why: m.unreadText }), { total: r.checks.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0) });
       },
+      async sheet_clashes(ds, args) {
+        const m = need('viz/sheet-clashes'); const r = await m.run(ds.id, given(args, { drawing: 'only', depth_mm: 'depth' })); if (r.none) return { absent: t('drawing.err.none') };
+        return Object.assign(listed('sheetclash', r, { table: m.tableOf(r), summary: m.summaryOf(r) }), { total: r.checks.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.count, 0) });
+      },
       async logcheck(ds) {
         const m = need('analysis/logbook-check'); if (!m.offered(ds)) return { absent: t('logbook.event.err.old') }; const r = await m.run(ds.id);
         return listed('logcheck', r, { detail: need('ui/kinds/logbook-card').detail, summary: t('logcheck.summary', { events: fmt(r.events), loads: fmt(r.loads) }) });
