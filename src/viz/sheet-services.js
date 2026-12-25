@@ -94,8 +94,8 @@
     /**
      * What a plan shows of the installations and where it is written, in the plan's own metres and in mm on the paper.
      * @param {any} read analysis/service-parts' @param {any} say `services` of the drawing
-     * @param {{names: string[], floor: number, next: number, flat: (p: number[]) => number[], box: number[]|null, edge?: number[]|null, scale: number, k: number, take?: (id: number) => boolean, taken: number[][], signs?: Array<{id: number, at: number[]}>, seen: Array<{id: number, edges: number[]}>}} o
-     *   names the storey's in lower case, next the floor above it, flat the model's x and y on the plan, signs the devices drawn already (viz/model-sheets) with their places, box what is shown, edge the frame's inside, which the words keep within, taken what is written already (mm), seen each part from above
+     * @param {{names: string[], floor: number, next: number, flat: (p: number[]) => number[], box: number[]|null, edge?: number[]|null, scale: number, k: number, take?: (id: number) => boolean, walls?: number[], taken: number[][], signs?: Array<{id: number, at: number[]}>, seen: Array<{id: number, edges: number[]}>}} o
+     *   names the storey's in lower case, next the floor above it, flat the model's x and y on the plan, signs the devices drawn already (viz/model-sheets) with their places, box what is shown, edge the frame's inside, which the words keep within, walls what the plan cuts as lines on the paper, which the words keep clear of when they can, taken what is written already (mm), seen each part from above
      */
     const layout = (read, say, o) => turns.whole(laying(read, say, o));
     /** The work of layout, resting between the parts and between the words (P-1917). @param {any} read @param {any} say @param {any} o @returns {Generator<any, any, any>} */
@@ -145,7 +145,7 @@
       }
       yield;
       // ---- the words and the arrows, clear of one another and of what is written already.
-      const taken = o.taken.slice(); const paper = room.linesOf(lines.map((l) => [...l.a, ...l.b]).concat(runs.filter((r) => wide.has(r.p.id)).map((r) => (seen.get(r.p.id) || { edges: [] }).edges)), o.scale); const near = room.nearOf(paper);
+      const taken = o.taken.slice(); const walls = room.nearOf(o.walls || []); const paper = room.linesOf(lines.map((l) => [...l.a, ...l.b]).concat(runs.filter((r) => wide.has(r.p.id)).map((r) => (seen.get(r.p.id) || { edges: [] }).edges)), o.scale); const near = room.nearOf(paper);
       for (const x of named) if (inside(x.at)) taken.push(room.around(mm(x.at), [4 * k, 4 * k]));
       for (const m of marks) if (inside(m.at)) taken.push(room.around(mm(m.at), [m.size, m.size]));
       const ring = (x) => Math.max(2.4 * k, x.width * f); for (const x of risers) if (inside(x.at)) taken.push(room.around(mm(x.at), [ring(x), ring(x)]));
@@ -154,12 +154,14 @@
       const free = (c, size, angle = 0) => { const b = turnedBox(c, size, angle); return !taken.some((x) => meets(x, b)) && (!edge || (b[0] >= edge[0] * f && b[2] <= edge[2] * f && b[1] >= -edge[3] * f && b[3] <= -edge[1] * f)) && !room.crosses(leads, c, size, angle); };
       const textOf = (p, z) => [words(p), say.say.includes('height') && z !== null ? t('drawing.services.height', { h: signed(z - o.floor) }) : ''].filter(Boolean).join(' ');
       const put = (x) => { labels.push(x); if (x.to) leads.push(...leadOf(x.c, x.size, x.to)); taken.push(turnedBox(x.c, x.size, x.angle)); };
+      /** Whether words stand clear of what the plan cuts: looked for first, and given up where there is no such place (P-2693). */
+      const clear = (c, size, angle = 0) => !room.crosses(walls(c, size[0] + size[1]), c, size, angle); const passes = o.walls && o.walls.length ? [true, false] : [false];
       /** Beside a place, with a leader to it. */
       const beside = (p, text, at, group, close = 0) => {
         const size = room.sizeOf(text, k); const q = mm(at);
-        for (const reach of close ? [close, ...REACH] : REACH) for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]]) {
+        for (const strict of passes) for (const reach of close ? [close, ...REACH] : REACH) for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1]]) {
           const l = Math.hypot(dx, dy); const c = [q[0] + (dx / l) * reach * k + (dx * size[0]) / 2, q[1] + (dy / l) * reach * k + (dy * size[1]) / 2];
-          if (free(c, size) && !room.crosses(near(c, size[0] + size[1]), c, size) && !(reach !== close && labels.some((x) => room.crosses(leadOf(c, size, q), x.c, x.size, x.angle)))) { put({ p, text, c, size, angle: 0, to: reach === close ? null : q, group }); return true; }
+          if (free(c, size) && (!strict || clear(c, size)) && !room.crosses(near(c, size[0] + size[1]), c, size) && !(reach !== close && labels.some((x) => room.crosses(leadOf(c, size, q), x.c, x.size, x.angle)))) { put({ p, text, c, size, angle: 0, to: reach === close ? null : q, group }); return true; }
         }
         return false;
       };
@@ -183,9 +185,9 @@
         if (c.l >= size[0] + 1) for (const base of marksAt) {
           if (same.some((x) => Math.hypot(x.c[0] - at(base)[0], x.c[1] - at(base)[1]) < APART)) { any = true; continue; }
           const inner = w >= size[1] + 0.8; const half = Math.min(0.5, (size[0] / 2 + 0.5) / c.l); let done = false;
-          for (const side of inner ? [0] : [1, -1]) { for (const step of [0, -0.12, 0.12, -0.25, 0.25, -0.38, 0.38]) {
+          for (const [strict, side] of passes.flatMap((x) => (inner ? [0] : [1, -1]).map((y) => /** @type {[boolean, number]} */ ([x, y])))) { for (const step of [0, -0.12, 0.12, -0.25, 0.25, -0.38, 0.38]) {
             const s = base + step; if (s < half || s > 1 - half) continue; const q = at(s, side * (w / 2 + 0.5 + size[1] / 2), over);
-            if (free(q, size, angle) && (inner || !room.crosses(near(q, size[0]), q, size, angle))) { put({ p: r.p, text: c.text, c: q, size, angle, to: null, group: c.group }); done = true; any = true; break; }
+            if (free(q, size, angle) && (!strict || clear(q, size, angle)) && (inner || !room.crosses(near(q, size[0]), q, size, angle))) { put({ p: r.p, text: c.text, c: q, size, angle, to: null, group: c.group }); done = true; any = true; break; }
           } if (done) break; }
         }
         if (any || labels.some((x) => x.group === c.group && x.text === c.text && Math.hypot(x.c[0] - at(0.5)[0], x.c[1] - at(0.5)[1]) < APART)) continue;
@@ -202,7 +204,7 @@
       for (const x of named) if (x.text && inside(x.at) && !beside(x.p, x.text, x.at, 'd' + x.p.id, (3 + (signs.has(x.p.id) ? 1 : 0)) * k)) left.set('d' + x.p.id, x.text);
       const systems = read.systems.filter((s) => Array.from(own.values()).some((p) => p.system === s.name && (s.name || p.trade !== 'power' || p.role === 'run'))).map((s) => Object.assign({ single: lines.some((l) => l.system === s.name) }, s, looks.get(s.name)));
       return { own, wide, lines, risers: risers.filter((x) => inside(x.at)).map((x) => Object.assign(x, { size: ring(x) })), marks: marks.filter((m) => inside(m.at)), arrows, labels, systems, looks, bare,
-        left: Array.from(left.values()), alike: alike.size, noTrade: say.show === 'all' ? 0 : Array.from(read.parts.values()).filter((p) => !p.trade && (!o.take || o.take(p.id)) && shows(p, o)).length, noSize: say.say.includes('size') ? new Set(runs.concat(risers).filter((r) => !r.p.size).map((r) => r.p.id)).size : 0, heights: say.say.includes('height') && labels.some((x) => !x.to || chains.some((c) => c.text === x.text)) };
+        left: Array.from(left.values()), crossed: labels.filter((x) => !clear(x.c, x.size, x.angle)).map((x) => x.text), alike: alike.size, noTrade: say.show === 'all' ? 0 : Array.from(read.parts.values()).filter((p) => !p.trade && (!o.take || o.take(p.id)) && shows(p, o)).length, noSize: say.say.includes('size') ? new Set(runs.concat(risers).filter((r) => !r.p.size).map((r) => r.p.id)).size : 0, heights: say.say.includes('height') && labels.some((x) => !x.to || chains.some((c) => c.text === x.text)) };
     }
     const signed = (v) => (v < 0 ? '−' : '+') + i18n.formatNumber(Math.abs(Math.round(v * 100) / 100), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -272,7 +274,7 @@
     /** What a system's kind (IfcDistributionSystemEnum) is called, else as IFC has it. */
     const kindWord = (kind) => (NAMED.has(kind) ? t('model.edit.pipe.system.' + kind) : kind.toLowerCase());
     /** What the drawing has, for the tests. @param {any} S */
-    const factsOf = (S) => ({ parts: S.own.size, wide: S.wide.size, lines: S.lines.length, systems: S.systems.map((s) => s.name), labels: S.labels.map((x) => ({ text: x.text, at: x.c.map(r3), size: x.size.map(r3), angle: r3(x.angle), beside: !!x.to })), arrows: S.arrows.length, symbols: S.marks.map((m) => m.name), risers: S.risers.map((x) => x.kind), left: S.left, noSize: S.noSize, noTrade: S.noTrade });
+    const factsOf = (S) => ({ parts: S.own.size, wide: S.wide.size, lines: S.lines.length, crossed: S.crossed, systems: S.systems.map((s) => s.name), labels: S.labels.map((x) => ({ text: x.text, at: x.c.map(r3), size: x.size.map(r3), angle: r3(x.angle), beside: !!x.to })), arrows: S.arrows.length, symbols: S.marks.map((m) => m.name), risers: S.risers.map((x) => x.kind), left: S.left, noSize: S.noSize, noTrade: S.noTrade });
     return { shows, looksOf, through, joined, clutter, layout, laying, styleOf, draw, write, boxesOf, labelsOf, symbolsOf, sectionsOf, factsOf, kindWord, layerOf };
   });
 })();
