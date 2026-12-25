@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('bridge.url');
   const { test } = D.require('tests/harness');
   const bridge = D.require('api/bridge');
   const remote = D.require('api/remote');

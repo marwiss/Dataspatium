@@ -36,9 +36,9 @@
    * so that the chooser can show each language in itself. Other languages, and Swedish as the last fallback, load on demand
    * through Dataspatium.require('ui/i18n').loadLanguage(code).
    */
-  const LANGUAGES = ['sv', 'da', 'nb', 'nn', 'fi', 'is', 'en'];
+  const LANGUAGES = ['sv', 'da', 'de', 'nb', 'nn', 'fi', 'is', 'en'];
   /** The languages whose dictionaries may lack keys and fall back to English; the start loads the English texts they lack with them. */
-  const FALLBACK_EN = ['da', 'nb', 'nn', 'fi', 'is'];
+  const FALLBACK_EN = ['da', 'de', 'nb', 'nn', 'fi', 'is'];
   /**
    * The first of the browser's languages that the app has ('no' is bokmål), else Swedish. ui/i18n detects the same way.
    * @param {ReadonlyArray<string>|null|undefined} prefs e.g. navigator.languages
@@ -346,6 +346,7 @@
     // The handbook (F138 a): the panel with its search and the update check in its footer, on the first ? button, F1 or palette.
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
+      'src/ui/help/feedback.js',
       'src/ui/help/help-panel.js',
     ] },
     // The app's own PDF files as PDF/A (P-435, P-437), on the first one made: what makes a PDF awaits it.
@@ -475,6 +476,7 @@
       'src/data/no-height.js',
       'src/data/plan-nordic.js',
       'src/data/plan-xplan.js',
+      'src/data/plan-xplan-fp.js',
       'src/data/op-model.js',
       'src/data/op-template.js',
       'src/data/op-qgis.js',
@@ -678,6 +680,7 @@
       'src/analysis/areas.js',
       'src/analysis/area-core.js',
       'src/analysis/area-measure.js',
+      'src/analysis/living-area.js',
       'src/analysis/energy.js',
       'src/analysis/energy-number.js',
       'src/analysis/energy-frame.js',
@@ -863,6 +866,7 @@
       'src/data/model-intake.js',
       'src/io/importers/ifcx-layers.js',
       'src/io/archive.js',
+      'src/io/importers/xplan-archive.js',
       'src/io/importers/model.js',
       'src/io/importers/permit-package.js',
       'src/io/importers/icdd.js',
@@ -1533,6 +1537,10 @@
       'src/data/norway-check.js',
       'src/api/no-parcels.js',
       'src/ui/kinds/norway-check-card.js',
+      'src/data/germany-boundary.js',
+      'src/data/germany-check.js',
+      'src/api/de-parcels.js',
+      'src/ui/kinds/germany-check-card.js',
       'src/data/crs-check.js',
       'src/data/floor-area-check.js',
       'src/ui/kinds/floor-area-card.js',
@@ -1818,7 +1826,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.2.0-20261225-1908';
+  const BUILD = 'dataspatium-0.2.0-20261225-1936';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

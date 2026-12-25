@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('country');
   const { test } = D.require('tests/harness');
   const consent = D.require('platform/consent');
   const country = D.require('data/country');
@@ -28,7 +29,7 @@
     await D.ensure(['api', 'bearbeta']);
     const key = 'dataspatium.consent'; const override = localStorage.getItem(key); const prior = {}; const was = country.current();
     localStorage.removeItem(key);
-    for (const p of ['api', 'basemaps', 'geocode']) { prior[p] = await consent.state(p); await consent.set(p, null); }
+    for (const p of ['api', 'basemaps', 'geocode']) { prior[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
     const realFetch = globalThis.fetch; const choice = D.require('api/place-choice'); const chosen = choice.photonOn(); choice.setPhoton(false);
     const world = { allow: true, asked: /** @type {any[]} */ ([]), fetched: /** @type {URL[]} */ ([]), answer: (/** @type {URL} */ _u) => /** @type {any} */ ({}) };
     globalThis.fetch = /** @type {any} */ (async function (/** @type {any} */ input, /** @type {any} */ init) {

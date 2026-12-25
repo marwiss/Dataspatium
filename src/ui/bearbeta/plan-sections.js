@@ -254,7 +254,7 @@
         const note = (k) => { box.appendChild(h('p', { class: 'dm-help dm-small', 'data-plan-object-note': k, text: t(k) })); return box; };
         const withId = rows.filter((r) => key(r.objektid));
         if (!withId.length) return note('plan.sections.object.noid');
-        if (!st.links && !editing()) return st.sections.length || st.filesShown ? note('plan.sections.object.nolinks') : null;
+        if (!st.links && !editing()) return !(st.plan.leverans && st.plan.leverans.arkiv) && (st.sections.length || st.filesShown) ? note('plan.sections.object.nolinks') : null;
         const by = new Map();
         for (const r of withId) {
           for (const e of st.byObject.get(key(r.objektid)) || []) {
@@ -336,7 +336,7 @@
         };
         const add = basic.button({ label: t('plan.files.add'), icon: 'plus', title: t('plan.files.add.hint'), 'data-plan-add-file': '', onClick: () => addFromDisk().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) });
         return h('div', { class: 'dm-plan-files dm-stack', 'data-plan-files': '' },
-          st.plan.leverans ? linksBlock(lev) : null,
+          st.plan.leverans && !lev.arkiv ? linksBlock(lev) : null,
           warnings.length ? h('div', { class: 'dm-stack-sm', 'data-plan-warnings': '' }, h('h4', { class: 'dm-warn', text: t('plan.files.warnings', { n: warnings.length }) }), h('ul', { class: 'dm-plan-warnings' }, warnings.map((w) => h('li', { class: 'dm-small', text: w })))) : null,
           facts.items.length ? facts : null,
           st.files.length ? h('ul', { class: 'dm-plan-filelist' }, st.files.map(row)) : h('p', { class: 'dm-help', text: t('plan.files.none') }),

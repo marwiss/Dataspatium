@@ -28,11 +28,11 @@
     /** Metres within which a confirmation of no plan holds for the place it was given at. */
     const NEAR = 100;
     /** A status that says a plan does not apply: repealed, replaced, or still in its making. */
-    const GONE = /upph[aä]v|ersatt|aflyst|p[aå]g[aå]ende|p[aå]b[oö]rja|planarbete|samr[aå]d|granskning|utst[aä]llning|f[oö]rslag|forslag|kladde|opphev|erstatt|utg[aå]tt|igangsatt/i;
+    const GONE = /upph[aä]v|ersatt|aflyst|p[aå]g[aå]ende|p[aå]b[oö]rja|planarbete|samr[aå]d|granskning|utst[aä]llning|f[oö]rslag|forslag|kladde|opphev|erstatt|utg[aå]tt|igangsatt|aufstellungsbeschluss|im verfahren|beteiligung|auslegung|entwurf/i;
     /** Adopted, or appealed against: a detailed plan applies only once it has gained legal force, which its date says. */
-    const ADOPTED = /antag|[oö]verklag/i;
+    const ADOPTED = /antag|[oö]verklag|^satzung$|planbeschluss/i;
     /** A status that says a plan has ended: repealed or replaced. */
-    const ENDED = /upph[aä]v|ersatt|aflyst|opphev|erstatt|utg[aå]tt/i;
+    const ENDED = /upph[aä]v|ersatt|aflyst|opphev|erstatt|utg[aå]tt|^(aufgehoben|außer kraft|untergegangen)$/i;
     /**
      * Whether a plan's status says it does not apply, and why: 'forslag' for a plan in its making (consultation, review), 'upphord'
      * for one repealed or replaced, '' for one that applies. @param {string} status @param {any} [since] the date it gained legal force
@@ -40,7 +40,7 @@
     const notInForce = (status, since) => (ENDED.test(str(status)) ? 'upphord' : GONE.test(str(status)) || (ADOPTED.test(str(status)) && !since) ? 'forslag' : '');
     const of = (/** @type {any} */ p) => notInForce(p.status, p.lagakraft);
     /** The comprehensive plan's themes that are no guidance about a place: its outline and its consequences. */
-    const NOT_GUIDANCE = /plangeometri|konsekvens/i;
+    const NOT_GUIDANCE = /plangeometri|konsekvens|^Räumlicher Geltungsbereich$/i;
     /** At most this many of the comprehensive plan's areas are told. */
     const OVERVIEW = 8;
     const str = (v) => (v === null || v === undefined ? '' : String(v));

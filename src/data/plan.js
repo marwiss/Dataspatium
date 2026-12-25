@@ -983,7 +983,7 @@
       const counted = new Set();
       let total = 0;
       for (const r of rows) {
-        const isUse = slag === 'oversiktsplan' ? lower(r.tema) === 'markochvattenanvandning' : r.objekttyp === 'anvandning';
+        const isUse = slag === 'oversiktsplan' ? lower(r.tema) === 'markochvattenanvandning' || (!!r.farg && D.has('data/plan-xplan-fp') && D.require('data/plan-xplan-fp').isUse(r)) : r.objekttyp === 'anvandning';
         if (!isUse || !r.geometri) continue;
         const key = slag === 'oversiktsplan' ? r.innehallstyp || '?' : (r.beteckning || r.formulering || '?');
         const geometry = geo.parseGeometry(r.geometri);

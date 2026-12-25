@@ -98,7 +98,7 @@
     return by.n.formulering + ' ' + area;
   });
 
-  test('plan-xplan: the file is imported as a plan and other plans of the standard are left to the GML reader (P-2732)', async (assert) => {
+  test('plan-xplan: the file is imported as a plan and the plans of the standard that the app does not read are left to the GML reader (P-2732)', async (assert) => {
     await D.ensure(['plan', 'import', 'kontrollera']); const importer = D.require('io/import'); const made = [];
     try {
       const f = as(PLAN6, 'probeweg.gml'); const seen = await importer.preview(f, {}); assert.equal(seen.importer, 'detaljplan'); assert.equal(seen.planFormat, 'bebauungsplan-xplan');
@@ -111,7 +111,7 @@
       const ifc = D.require('data/plan-volumes').ifcText(volumes); assert.ok(/IFCPROJECTEDCRS\('EPSG:25832','ETRS89 \/ UTM 32N',\$,'DHHN2016'/.test(ifc));
     } finally { for (const d of made) await D.require('data/datasets').remove(d.id); }
     const sniff = D.require('data/plan-xplan').sniff; const head = '<xplan:XPlanAuszug xmlns:xplan="http://www.xplanung.de/xplangml/5/4">';
-    assert.ok(sniff(PLAN6) && sniff(head) && !sniff(head + '<xplan:FP_Plan gml:id="f">') && !sniff('<gml:FeatureCollection>'));
+    assert.ok(sniff(PLAN6) && sniff(head) && !sniff(head + '<xplan:RP_Plan gml:id="f">') && !sniff('<gml:FeatureCollection>'));
     const told = await readOf(file('6/0', x('BP_BauLinie', 'l', `<xplan:position>${line([[0, 0], [5, 5]])}</xplan:position>`))).then(() => '', (err) => err.message);
     assert.ok(/BP_Plan/.test(told), told);
     // The surveying authorities' own name for the system, easting first, with a height system after it.

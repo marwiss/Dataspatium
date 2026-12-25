@@ -216,7 +216,7 @@
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
     const consent = D.require('platform/consent');
-    const previous = await consent.state('api');
+    const previous = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     try {
       assert.deepEqual(await flows.blockers(flow), [t('flows.block.consent', { purpose: t('consent.purpose.api') })]);
@@ -421,7 +421,7 @@
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
     const consent = D.require('platform/consent');
-    const previous = await consent.state('api');
+    const previous = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     try { assert.deepEqual(await watches.checkOnStart({ force: true }), [], 'no consent: nothing is read and nothing is asked'); }
     finally { await consent.set('api', previous); localStorage.setItem('dataspatium.consent', before || 'granted'); }
@@ -585,7 +585,7 @@
     const asked = [];
     const saved = {};
     try {
-      for (const p of ['basemaps', 'url', 'components']) { saved[p] = await consent.state(p); await consent.set(p, null); }
+      for (const p of ['basemaps', 'url', 'components']) { saved[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
       consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return { allow: false, remember: false }; });
       return await fn(asked);
     } finally {
@@ -725,7 +725,7 @@
     consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host, info.label]); return { allow: false, remember: false }; });
     const checks = {};
     try {
-      for (const p of PURPOSES) { kept[p] = await consent.state(p); await consent.set(p, null); }
+      for (const p of PURPOSES) { kept[p] = await D.require('tests/harness').consentKept(p); await consent.set(p, null); }
       // 1. As the checks see it: skipped with its reasons, kept for Flöden, nothing asked.
       const reasons = await flows.blockers(flow);
       assert.ok(reasons.includes(t('flows.block.attended', { name: 'cde_projects' })), 'a CDE command runs only by hand: ' + reasons.join('; '));
@@ -778,7 +778,7 @@
     const opencde = D.require('api/families/opencde');
     const before = localStorage.getItem('dataspatium.consent');
     localStorage.removeItem('dataspatium.consent');
-    const kept = await consent.state('opencde');
+    const kept = await D.require('tests/harness').consentKept('opencde');
     const asked = [];
     consent.setAsker(async (purpose, info) => { asked.push([purpose, info.host]); return { allow: true, remember: false }; });
     try {

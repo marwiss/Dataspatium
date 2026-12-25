@@ -175,7 +175,7 @@
     const key = 'dataspatium.consent';
     const before = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = await consent.state('api');
+    const prior = await D.require('tests/harness').consentKept('api');
     await consent.set('api', null);
     const asked = [];
     consent.setAsker(async (purpose, info) => { asked.push(Object.assign({ purpose }, info)); return { allow: true, remember: true }; });

@@ -184,7 +184,7 @@
       const view = () => api.state();
       /** A detailed plan in the view (a Swedish one: a Nordic plan has its own model). */
       const isDp = () => view().slag === 'detaljplan';
-      const available = () => { const d = ds(); const info = view().info || {}; return !!(d && d.kind === 'plan' && (view().slag === 'oversiktsplan' || (isDp() && (!info.land || info.land === 'SE')))); };
+      const available = () => { const d = ds(); const info = view().info || {}; return !!(d && d.kind === 'plan' && ((view().slag === 'oversiktsplan' && info.land !== 'DE') || (isDp() && (!info.land || info.land === 'SE')))); };
       const rowOf = (id) => view().rows.find((r) => idOf(r.objektid) === idOf(id)) || null;
       /** A row's features on the map; a row held since before the plan was drawn again is found by its id. @param {any} row @returns {any[]} */
       const featuresOf = (row) => (!row ? [] : handle.featureByRow.get(row) || handle.featureByRow.get(rowOf(str(row.objektid))) || []);

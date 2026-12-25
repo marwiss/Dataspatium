@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.section');
   const { test } = D.require('tests/harness');
   const { start, waitFor, wait } = D.require('tests/person');
   const a11y = D.require('tests/a11y');

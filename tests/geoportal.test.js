@@ -83,7 +83,7 @@
     const key = 'dataspatium.consent';
     const override = localStorage.getItem(key);
     localStorage.removeItem(key);
-    const prior = { url: await consent.state('url'), basemaps: await consent.state('basemaps'), api: await consent.state('api') };
+    const prior = { url: await D.require('tests/harness').consentKept('url'), basemaps: await D.require('tests/harness').consentKept('basemaps'), api: await D.require('tests/harness').consentKept('api') };
     consent.setAsker(async (purpose, info) => { asked.push({ purpose, host: info.host, perHost: !!info.perHost }); return { allow: !/\./.test(String(info.host)), remember: false }; });
     try { return await fn(); } finally {
       consent.setAsker(null);

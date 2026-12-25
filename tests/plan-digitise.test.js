@@ -9,6 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('maps.overlays');
   const { test } = D.require('tests/harness');
   const { journey, waitFor } = D.require('tests/person');
   const olh = D.require('tests/ol-helpers');

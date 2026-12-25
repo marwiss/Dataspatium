@@ -52,7 +52,7 @@
      * @returns {Array<{id: number, use: string, useFrom: string, warm: boolean, warmFrom: 'temperature'|'assumed'|'none', unit: string}>}
      */
     function judge(rooms, assume) {
-      const dwelling = rooms.some((r) => BEDROOM.test(`${r.name} ${r.longName}`));
+      const dwelling = rooms.some((r) => !r.external && BEDROOM.test(`${r.name} ${r.longName}`));
       return rooms.map((r) => {
         const words = `${r.name} ${r.longName}`;
         let use = r.category === 'OPA' || r.category === 'BRA' || String(r.category).startsWith('BRA-') ? '' : r.category; let useFrom = use ? r.categoryFrom : '';
@@ -60,7 +60,7 @@
         const given = typeof r.temperature === 'number';
         const cold = COLD.test(words) || r.kind === 'PARKING';
         const zone = (r.zones || []).find((z) => z.names.some((n) => UNIT.test(n)));
-        return { id: r.id, use, useFrom, warm: given ? r.temperature > WARM : assume === 'warm' && !cold, warmFrom: given ? 'temperature' : assume === 'warm' && !cold ? 'assumed' : 'none', unit: zone ? String(zone.id) : '' };
+        return { id: r.id, use, useFrom, warm: given ? r.temperature > WARM : assume === 'warm' && !cold, warmFrom: given ? 'temperature' : assume === 'warm' && !cold ? 'assumed' : 'none', unit: zone ? String(zone.id) : '', unitName: zone ? zone.names.filter(Boolean).join(' ') : '' };
       });
     }
 
@@ -77,8 +77,9 @@
 
     /**
      * Measure a model's areas.
-     * @param {string} id the model dataset @param {{assume?: 'warm'|'none', gross?: boolean}} [options] whether a room that gives no temperature is heated (a garage never is),
-     *   and whether the gross area without a rule of height is measured too (analysis/area-core `gross`)
+     * @param {string} id the model dataset @param {{assume?: 'warm'|'none', gross?: boolean, living?: boolean}} [options] whether a room that gives no temperature is heated (a garage never is),
+     *   and whether the gross area without a rule of height is measured too (analysis/area-core `gross`); `living`: each room's floor by its clear height,
+     *   the rooms outside too (balconies), which are in no storey's sums (analysis/living-area)
      * @returns {Promise<{storeys: any[], rooms: any[], empty: string[], categories: string[], warm: number, bta: number|null, assumedWarm: number, unheated: number, assumedUse: number, withoutUse: number,
      *   withoutShape: number, below: string[], cell: number}>} `storeys` as analysis/area-core gives them; `rooms` with what is measured and
      *   assumed; `below`: storeys under the zero level that have BOA; `cell`: the coarsest grid in metres
@@ -86,7 +87,7 @@
     async function measure(id, options = {}) {
       const assume = options.assume === 'none' ? 'none' : 'warm';
       const got = await areas.areasOf(id);
-      const inner = got.rooms.filter((r) => r.kind !== 'GFA' && !r.external);
+      const inner = got.rooms.filter((r) => r.kind !== 'GFA' && (options.living || !r.external));
       const { engine } = await datasets.ensureOpen(id);
       const list = async (sql) => { const r = await engine.exec(sql); return r[0] ? r[0].values : []; };
       const names = TEMPERATURE.map((n) => `'${n}'`).join(',');
@@ -120,13 +121,17 @@
       const stairs = bodies.filter((b) => STAIRS.includes(b.type)).map((b) => ({ pos: b.pos, ix: b.ix }));
       const order = got.storeys.map((s) => s.name);
       for (const r of rooms) if (!order.includes(r.storey)) order.push(r.storey);
-      const input = { gross: !!options.gross, measures: rulesets.measuresOf('se-area-ss21054'), storeys: order.map((name) => ({ name, walls, stairs,
-        rooms: rooms.filter((r) => r.storey === name && shapes.has(r.id)).map((r) => { const j = judged.get(r.id); const b = shapes.get(r.id); return { id: r.id, pos: b.pos, ix: b.ix, warm: j.warm, use: j.use, unit: j.unit }; }) })).filter((s) => s.rooms.length) };
+      const input = { gross: !!options.gross, bands: !!options.living, measures: rulesets.measuresOf('se-area-ss21054'), storeys: order.map((name) => ({ name, walls, stairs,
+        rooms: rooms.filter((r) => r.storey === name && !r.external && shapes.has(r.id)).map((r) => { const j = judged.get(r.id); const b = shapes.get(r.id); return { id: r.id, pos: b.pos, ix: b.ix, warm: j.warm, use: j.use, unit: j.unit }; }) })).filter((s) => s.rooms.length) };
+      // A balcony is outside the walls: measured by itself, or the storey's own areas would reach out over it.
+      const apart = rooms.filter((r) => r.external && shapes.has(r.id)).map((r) => { const b = shapes.get(r.id); return { name: '', out: true, walls: [], stairs: [], rooms: [{ id: r.id, pos: b.pos, ix: b.ix, warm: false, use: '', unit: '' }] }; });
+      input.storeys.push(...apart);
       const heights = options.gross ? walls.map((w) => { let a = Infinity; let b = -Infinity; for (let i = 2; i < w.pos.length; i += 3) { a = Math.min(a, w.pos[i]); b = Math.max(b, w.pos[i]); } return [a, b]; }) : [];
       const transfer = Array.from(new Set(bodies.flatMap((b) => [b.pos.buffer, b.ix.buffer])));
       const out = input.storeys.length ? await compute(input, /** @type {ArrayBuffer[]} */ (transfer)) : { storeys: [], rooms: [] };
+      if (apart.length) out.storeys = out.storeys.slice(0, -apart.length);
       const measured = new Map(out.rooms.map((r) => [r.id, r]));
-      const all = rooms.map((r) => Object.assign({}, r, judged.get(r.id), { measured: measured.has(r.id) ? measured.get(r.id).net : null, low: measured.has(r.id) ? measured.get(r.id).low : null }));
+      const all = rooms.map((r) => Object.assign({}, r, judged.get(r.id), { measured: measured.has(r.id) ? measured.get(r.id).net : null, low: measured.has(r.id) ? measured.get(r.id).low : null, bands: (measured.get(r.id) || {}).bands || null }));
       const meta = await datasets.get(id);
       const levels = new Map(((meta && meta.model && meta.model.storeys) || []).map((s) => [String(s.name), s.elevation]));
       // With `gross`: storeys that walls stand on but no room is measured in, so that nobody takes the building for whole.

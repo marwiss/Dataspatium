@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
+  D.require('tests/harness').restores('ai.section', 'finding-marks.off');
   const { test } = D.require('tests/harness');
   const { walk, end } = D.require('tests/walk');
   const { t } = D.require('ui/i18n');

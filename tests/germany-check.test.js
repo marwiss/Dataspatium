@@ -1,0 +1,158 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests of a building against a Bebauungsplan and Hesse's building act (P-2737). Everything is invented: the plan, the parcels and the
+ * building of 10 by 8 metres. A span that the model leaves open is never told to hold, another state's act never gives a green answer,
+ * and nothing touches the net.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const ready = () => D.ensure(['kontrollera', 'plan', 'import']);
+  const E0 = 45000; const N0 = 5540000;
+  const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((p) => [E0 + p[0], N0 + p[1]]);
+  /** An area of a plan, from metres in SWEREF 99 TM. */
+  const wgs = (ring) => { const geo = D.require('data/geo'); return JSON.stringify({ type: 'Polygon', coordinates: [ring.map((p) => geo.swerefToWgs84(p[0], p[1]))] }); };
+  const row = (objektid, o) => Object.assign({ objektid, objekttyp: 'egenskap', beteckning: '', formulering: '', kod: '', kategori: 'Maß der baulichen Nutzung', underkategori: '', varde: '', vardetyp: '', egenskaper: '' }, o);
+  const PLAN = (more = [], at = wgs(box(-50, -50, 200, 200))) => [row('wa', { objekttyp: 'anvandning', kategori: 'Art der baulichen Nutzung', kod: 'WA', formulering: 'Allgemeines Wohngebiet' })].concat(more).map((r) => Object.assign({ geometri: at }, r));
+  const v = (kod, varde, vardetyp = 'höchstens', extra = {}) => row('wa:' + kod + vardetyp, Object.assign({ kod, varde: String(varde), vardetyp, formulering: kod + ' ' + varde }, extra));
+  const storey = (name, floor, top, gross, measured = gross) => ({ name, floor, top, base: floor, gross, measured, left: '' });
+  const facade = (bearing, from, to, out, length, edge = { min: 6, mid: 6, max: 6 }) => ({ bearing, from: [E0 + from[0], N0 + from[1]], to: [E0 + to[0], N0 + to[1]], out, length, edge, rises: [] });
+  /** 10 by 8 metres with its corner in the origin, two storeys of 3 metres and a flat roof; the ground at 0. */
+  const building = (o = {}) => Object.assign({ area: 80, cell: 0.1, base: 0, top: 6, roofTop: 6, z0: 100, buried: null, sunk: false, pitch: { min: 0, max: 0 }, outline: box(0, 0, 10, 8), ring: box(0, 0, 10, 8),
+    samples: [1, 5, 9].flatMap((x) => [1, 4, 7].map((y) => [E0 + x, N0 + y])), storeys: [storey('EG', 0, 3, 80), storey('OG', 3, 6, 80)],
+    facades: [facade(0, [0, 8], [10, 8], [0, 1], 10), facade(180, [0, 0], [10, 0], [0, -1], 10), facade(90, [10, 0], [10, 8], [1, 0], 8), facade(270, [0, 0], [0, 8], [-1, 0], 8)] }, o);
+  const find = (got, check) => got.findings.find((f) => f.check === check);
+  const states = (f) => Object.fromEntries(f.lines.map((l) => [l.what === 'facade' ? l.extra.bearing : l.what, l.status]));
+
+  test('germany-check: which storeys count in Hesse, and what the model leaves open is told as open (P-2737)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check');
+    const of = (storeys, ground = 0) => { const got = g.storeysOf({ storeys }, ground); return [got.list.map((s) => s.state + (s.why ? ':' + s.why : '')), got.count, got.area]; };
+    assert.deepEqual(of([storey('KG', -2.6, 0, 80), storey('EG', 0, 3, 80), storey('OG', 3, 6, 80)]), [['no:cellar', 'yes', 'yes'], { lo: 2, hi: 2 }, { lo: 160, hi: 160 }]);
+    assert.deepEqual(of([storey('KG', -1.4, 1.5, 80), storey('EG', 1.5, 4.5, 80)])[0], ['yes', 'yes'], 'a cellar whose ceiling lies 1.50 m over the ground is over it');
+    assert.deepEqual(of([storey('KG', -1.6, 1.4, 80), storey('EG', 1.4, 4.4, 80)])[0], ['maybe:cellar', 'yes']);
+    assert.deepEqual(of([storey('EG', 0, 3, 80), storey('ZG', 3, 5.2, 80), storey('OG', 5.2, 8, 80)])[0], ['yes', 'no:low', 'yes']);
+    assert.deepEqual(of([storey('EG', 0, 3, 80), storey('SG', 3, 6, 59)])[0], ['yes', 'no:setback']); assert.deepEqual(of([storey('EG', 0, 3, 80), storey('SG', 3, 6, 62)])[0], ['yes', 'yes'], 'over three quarters');
+    assert.deepEqual(of([storey('EG', 0, 3, 80), storey('DG', 3, 7, 80, 50)]), [['yes', 'no:roof'], { lo: 1, hi: 1 }, { lo: 80, hi: 80 }], 'with 1.90 m over too little it has 2.30 m over less');
+    assert.deepEqual(of([storey('EG', 0, 3, 80), storey('DG', 3, 7, 80, 70)]), [['yes', 'maybe:roof'], { lo: 1, hi: 2 }, { lo: 80, hi: 160 }]);
+    return 'ok';
+  });
+
+  test('germany-check: the use of the plot fails for certain, holds only when the rest is given, and an older edition holds nothing (P-2737)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check');
+    const rows = PLAN([v('GRZ', 0.3), v('GFZ', 0.5), v('Z', 2), v('BMZ', 3)]); const use = (o, b = building(), r = rows, bauNVO = 'Version vom 21.11.2017') => find(g.check(b, Object.assign({ state: 'HE', plans: [{ id: 'p', name: 'Am Probeweg', rows: r, bauNVO }] }, o)), 'use');
+    assert.deepEqual(states(use({})), { grz: 'unknown', gfz: 'unknown', storeys: 'ok', mass: 'unknown' }, 'no plot: only the storeys'); assert.ok(use({}).assume.includes('plot'));
+    assert.deepEqual(states(use({ plot: 400 })), { grz: 'unknown', gfz: 'unknown', storeys: 'ok', mass: 'unknown' }, 'under the limit, but garages count too');
+    assert.deepEqual(states(use({ plot: 400, side: 60 })), { grz: 'ok', 'grz.all': 'ok', gfz: 'ok', storeys: 'ok', mass: 'unknown' });
+    assert.equal(states(use({ plot: 400, side: 120 }))['grz.all'], 'fail', '0.5 where 0.45 is the most'); assert.deepEqual(states(use({ plot: 250 })), { grz: 'fail', gfz: 'fail', storeys: 'ok', mass: 'unknown' }, 'the building alone is too much');
+    assert.deepEqual(states(use({ plot: 400, side: 60 }, building(), rows, '1977')), { grz: 'ok', 'grz.all': 'unknown', gfz: 'unknown', storeys: 'ok', mass: 'unknown' }); assert.ok(use({ plot: 400 }, building(), rows, '').assume.includes('edition.none'));
+    const bavaria = use({ state: 'BY', plot: 250 }); assert.deepEqual(states(bavaria), { grz: 'fail', gfz: 'unknown', storeys: 'unknown', mass: 'unknown' }, 'BauNVO is the federation\'s; the storeys are the state\'s'); assert.ok(bavaria.assume.includes('state'));
+    // The limit by exception, a span, and one that must be kept.
+    assert.equal(states(use({ plot: 250 }, building(), PLAN([v('GRZ', 0.3), v('GRZ', 0.4, 'ausnahmsweise')]))).grz, 'unknown');
+    const z = (varde, kind, extra) => states(use({}, building(), PLAN([v('Z', varde, kind, extra)]))).storeys; assert.deepEqual([z(1), z(3, 'zwingend'), z(2, 'zwingend'), z(4, 'von bis', { egenskaper: '{"min":3}' }), z(1, 'mindestens')], ['fail', 'fail', 'ok', 'fail', 'ok']);
+    // The area that may be built on goes before the Baugebiet; what does not bind is not tried, nor what holds elsewhere.
+    const field = Object.assign(row('ub', { formulering: 'Überbaubare Grundstücksfläche', kategori: 'Bauweise, Baulinien, Baugrenzen' }), { geometri: wgs(box(-2, -2, 14, 12)) });
+    const own = PLAN([v('Z', 1), field, Object.assign(v('Z', 3), { objektid: 'ub:Z', geometri: field.geometri }), Object.assign(v('GRZ', 0.1), { objekttyp: 'administrativ' }), Object.assign(v('GFZ', 0.1), { objektid: 'x:GFZ', geometri: wgs(box(60, 60, 20, 20)) })]);
+    assert.deepEqual(states(use({ plot: 100 }, building(), own)), { storeys: 'ok' });
+    const inside = (b) => find(g.check(b, { state: 'HE', plans: [{ id: 'p', name: 'P', rows: own, bauNVO: '' }] }), 'field').status;
+    assert.deepEqual([inside(building()), inside(building({ outline: box(5, 0, 10, 8) }))], ['ok', 'fail'], 'three metres over the Baugrenze');
+    return 'ok';
+  });
+
+  test('germany-check: the plan\'s heights by what they are counted from, and the longest building (P-2737)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const xplan = D.require('data/plan-xplan');
+    const height = (kod, varde, bezug, more = {}) => v(kod, varde, 'höchstens', Object.assign({ underkategori: xplan.HEIGHTS, objektid: 'wa:' + kod + bezug, egenskaper: JSON.stringify({ bezug }) }, more));
+    const of = (list, o = {}, b = building()) => find(g.check(b, Object.assign({ state: 'HE', plans: [{ id: 'p', name: 'P', rows: PLAN(list), bauNVO: '' }] }, o)), 'heights');
+    assert.deepEqual(of([height('TH', 6.5, xplan.GROUND), height('FH', 5, xplan.GROUND), height('OK', 106.05, 'NHN'), height('GBH', 105, 'NHN'), height('GBH', 9, 'über Straße'), height('WH', 9, xplan.GROUND)]).lines.map((l) => l.status), ['ok', 'fail', 'unknown', 'fail', 'unknown', 'unknown']);
+    assert.equal(of([height('OK', 9, xplan.GROUND)], { groundAt: () => 96 }).lines[0].status, 'fail', 'ten metres over the ground there');
+    assert.deepEqual(of([height('OK', 300, 'NHN')], {}, building({ z0: null })).assume, ['noheight']); assert.equal(of([height('OK', 8, xplan.GROUND)], {}, building({ buried: 2 })).status, 'unknown');
+    const open = PLAN([row('wa:bauweise', { kod: 'o', underkategori: 'Bauweise', kategori: 'Bauweise, Baulinien, Baugrenzen' })]); const long = (n, o = {}) => find(g.check(building({ facades: [facade(0, [0, 8], [n, 8], [0, 1], n)] }), Object.assign({ state: 'HE', plans: [{ id: 'p', name: 'P', rows: open, bauNVO: '' }] }, o)), 'length').status;
+    assert.deepEqual([long(51), long(49), long(49, { boundary: { why: null, least: 3, facades: [null], labels: [] } })], ['fail', 'unknown', 'ok'], 'alone only when it is seen to stand free');
+    return 'ok';
+  });
+
+  test('germany-check: the Abstandsfläche of each facade, square to the wall, by the kind of area and what lies beyond (P-2737)', async (assert) => {
+    await ready(); const g = D.require('data/germany-check'); const b = D.require('data/germany-boundary');
+    assert.deepEqual([6, 6.4, 7, 9.99, 10].map((h) => g.depthOf(h, 0.4)), [2.5, 2.5, 2.8, 3.9, 4], 'rounded down to 0.10 m, at least 2.50 m');
+    const k = b.scaleAt(E0); assert.ok(k > 1.0015 && k < 1.003, String(k));
+    // Two parcels under one house: their common line is no boundary. North 8 m, south 2 m to a street, east 1.5 m, west 20 m.
+    const data = { parcels: [{ id: 'a', label: 'Flur 1, 1/1', area: 300, polygons: [[box(-20, -2, 25, 18)]] }, { id: 'b', label: 'Flur 1, 1/2', area: 120, polygons: [[box(5, -2, 6.5, 18)]] }, { id: 'c', label: 'Flur 1, 2', area: 500, polygons: [[box(11.5, -2, 30, 18)]] }],
+      uses: [{ word: 'Straßenverkehr', open: true, polygons: [[box(-50, -10, 200, 8)]] }] };
+    const near = b.measure(building(), data); assert.deepEqual([near.why, near.labels, near.area], [null, ['Flur 1, 1/1', 'Flur 1, 1/2'], 420]);
+    assert.deepEqual(near.facades.map((f) => Math.round(f.distance * 10) / 10), [8, 2, 1.5, 20]); assert.deepEqual(near.facades.map((f) => f.open), [false, true, false, false]);
+    const of = (o) => find(g.check(building(), Object.assign({ state: 'HE', boundary: near }, o)), 'distance'); const wa = [{ id: 'p', name: 'P', rows: PLAN(), bauNVO: '' }];
+    const got = of({ plans: wa }); assert.deepEqual(got.lines[0].limit, { lo: 2.5, hi: 2.5 }); assert.deepEqual(got.lines.map((l) => [l.status, l.note]), [['ok', ''], ['unknown', 'open'], ['fail', ''], ['ok', '']]); assert.equal(got.status, 'fail');
+    assert.deepEqual(find(g.check(building({ area: 40, facades: building().facades.map((f) => Object.assign({}, f, { edge: { min: 2.6, mid: 2.6, max: 2.6 } })) }), { state: 'HE', boundary: near, plans: wa }), 'distance').lines.map((l) => l.note), ['', 'open', 'garage', '']);
+    // Twenty metres high: 8 m by the rule, 4 m in a commercial area, and between them when the kind of area is not known.
+    const high = building({ facades: building().facades.map((f) => Object.assign({}, f, { edge: { min: 20, mid: 20, max: 20 } })) }); const north = (o) => { const l = find(g.check(high, Object.assign({ state: 'HE', boundary: Object.assign({}, near, { facades: near.facades.map((f, i) => (i ? f : Object.assign({}, f, { distance: 6 }))) }) }, o)), 'distance').lines[0]; return [l.limit.lo, l.limit.hi, l.status]; };
+    assert.deepEqual([north({ plans: wa }), north({}), north({ zone: 'other' }), north({ zone: 'trade' })], [[8, 8, 'fail'], [4, 8, 'unknown'], [8, 8, 'fail'], [4, 8, 'unknown']]);
+    // A steep roof counts by a third, a gable in mean, a dormer leaves it open.
+    const over = (z) => z; const f = facade(0, [0, 0], [10, 0], [0, 1], 10);
+    assert.deepEqual([g.wallHeight(f, { pitch: { min: 50, max: 50 }, roofTop: 12 }, over), g.wallHeight(f, { pitch: { min: 30, max: 50 }, roofTop: 12 }, over), g.wallHeight(f, { pitch: { min: 40, max: 40 }, roofTop: 12 }, over), g.wallHeight(Object.assign({}, f, { edge: { min: 6, mid: 8, max: 10 } }), { roofTop: 10 }, over), g.wallHeight(Object.assign({}, f, { length: 20, edge: { min: 6, mid: 8, max: 10 } }), { roofTop: 10 }, over)],
+      [{ lo: 8, hi: 8 }, { lo: 6, hi: 8 }, { lo: 6, hi: 6 }, { lo: 8, hi: 8 }, { lo: 6, hi: 10 }]);
+    // Nothing is green without the boundaries, over a parcel's edge, or in a state whose act is not here.
+    assert.ok(g.check(building(), { state: 'HE', plans: wa }).findings.every((x) => x.check !== 'distance' || x.lines.every((l) => l.status === 'unknown')));
+    assert.equal(b.measure(building(), { parcels: [data.parcels[1]], uses: [] }).why, 'over'); assert.equal(b.measure(building(), { parcels: [data.parcels[2]], uses: [] }).why, 'none');
+    for (const state of ['', 'BY']) { const x = find(g.check(building(), { state, boundary: near, plans: wa }), 'distance'); assert.deepEqual([x.status, x.lines, x.assume], ['unknown', [], ['state']]); }
+    return 'ok';
+  });
+
+  test('germany-check: the parcels are asked for by a box in metres and read into the app\'s grid, and the texts are there (P-2737)', async (assert) => {
+    await ready(); const p = D.require('api/de-parcels'); const geo = D.require('data/geo'); const consent = D.require('platform/consent'); const g = D.require('data/germany-boundary');
+    const wgsAt = geo.tmToWgs84(475050, 5524050, geo.TM_ZONES[25832]); const at = geo.wgs84ToSweref(wgsAt[0], wgsAt[1]); const outline = [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]].map((q) => [at[0] + q[0], at[1] + q[1]]);
+    const urls = p.urlsOf('https://example.org/wfs', outline); assert.equal(urls.length, 2); const bbox = new URL(urls[0]).searchParams.get('bbox').split(',').slice(0, 4).map(Number); assert.ok(bbox.every((x) => x % 10 === 0) && bbox[0] <= 475000 && bbox[2] >= 475100 && bbox[1] <= 5524000 && bbox[3] >= 5524100 && bbox[2] - bbox[0] <= 140, bbox.join());
+    const surface = (x, y, w, h) => `<geometrie><gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::25832"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>${[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((q) => q.join(' ')).join(' ')}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></geometrie>`;
+    const answer = (inner) => `<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0">${inner}</wfs:FeatureCollection>`;
+    const PARCEL = answer(`<wfs:member><Flurstueck gml:id="F1"><gemarkung>Musterstadt</gemarkung><flur>4</flur><flstnrzae>13</flstnrzae><flstnrnen>2</flstnrnen>${surface(475040, 5524040, 40, 30)}<flaeche>1200.0000</flaeche></Flurstueck></wfs:member>`);
+    const USE = answer(`<wfs:member><Nutzung gml:id="N1">${surface(475040, 5524030, 40, 10)}<nutzart>Straßenverkehr</nutzart></Nutzung></wfs:member>`); const asked = [];
+    D.net.virtual('tests/alkis', (/** @type {string} */ url) => { asked.push(url); return Promise.resolve({ kind: 'text', data: /Nutzung/.test(url) ? USE : PARCEL }); });
+    consent.setAsker(async () => 'once'); p.setAddress('dataspatium-asset://tests/alkis');
+    try {
+      const data = await p.fetchAround('HE', outline); assert.equal(asked.length, 2); assert.deepEqual([data.parcels[0].label, data.parcels[0].area, data.uses[0].open], ['Musterstadt, Flur 4, 13/2', 1200, true]);
+      const near = g.measure({ outline, samples: [[at[0] + 5, at[1] + 4]], facades: [{ from: outline[0], to: outline[1], out: [0, -1] }], cell: 0.1 }, data);
+      assert.ok(near.why === null && near.facades[0].open && Math.abs(near.facades[0].distance - 10) < 1.5, JSON.stringify(near.facades)); assert.ok(!p.has('BY'));
+      let told = ''; try { await p.fetchAround('BY', outline); } catch (err) { told = String(err.message); } assert.equal(told, D.t('germany.err.noservice'));
+    } finally { p.setAddress(''); consent.setAsker(null); }
+    const has = D.require('ui/i18n').has;
+    for (const key of ['ground.terrain', 'ground.model', 'ground.lowest', 'buried', 'sunk', 'state', 'plot', 'side', 'exception', 'edition.old', 'edition.none', 'noheight', 'reference', 'wall', 'joined', 'slight', 'boundary.none', 'boundary.fetched', 'boundary.over', 'boundary.several', 'boundary.wing', 'zone.trade', 'zone.unknown', 'steep', 'plan']) assert.ok(has('germany.assume.' + key), key);
+    return bbox.join();
+  });
+
+  test('germany-check: the card in Kontrollera, from a model without a place to one in its plan with the parcels fetched (P-2737)', async (assert) => {
+    await ready(); const country = D.require('data/country'); const was = [country.choice(), country.stateChoice()]; const t = D.t; const made = []; const io = D.require('io/import'); const parcels = D.require('api/de-parcels'); const consent = D.require('platform/consent');
+    const ui = { button: (o) => { const b = document.createElement('button'); b.textContent = o.label; for (const k of Object.keys(o)) if (k.startsWith('data-')) b.setAttribute(k, o[k]); b.onclick = o.onClick; return b; } };
+    const text = D.require('tests/house-fixture').house({ windows: true }).text; const E = 475050; const N = 5524050;
+    const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map((q) => (E + q[0]) + ' ' + (N + q[1])).join(' '); const poly = (...a) => `<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>${ring(...a)}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`;
+    const open = async (ds, datasets) => {
+      const el = D.require('ui/kinds/germany-check-card').card({ ui, shell: {}, store: { get: () => ({ datasets }), set: () => {} } }, ds); document.body.appendChild(el);
+      const press = async (hook) => { /** @type {any} */ (el.querySelector(hook)).click(); const t0 = performance.now(); while (!el.querySelector('[data-germany-basis]') && !el.querySelector('[data-germany-error]') && performance.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 50));
+        const error = el.querySelector('[data-germany-error]'); assert.ok(!error, error ? String(error.textContent) : ''); const said = String(el.textContent); assert.ok(!/germany\.|undefined|NaN|Infinity|[{}]/.test(said), said); return said; };
+      return { el, press };
+    };
+    try {
+      await country.set('SE'); assert.ok(!country.shows('card:germany-check')); await country.set('DE'); await country.setState('HE'); assert.ok(country.shows('card:germany-check') && !country.shows('card:norway-check'));
+      const ds = await io.run(new File([text], 'haus.ifc'), { format: 'model' }, null, 'Haus'); made.push(ds); let c = await open(ds, []);
+      try {
+        assert.ok(c.el.querySelector('[data-germany-fetch]') && c.el.querySelectorAll('[data-germany-field]').length === 3); const said = await c.press('[data-germany-run]');
+        assert.ok(/Oktober 2025/.test(said) && said.includes(D.require('data/rulesets').of('de-he-permit-hbo2025').read) && said.includes(t('germany.noplace')) && said.includes(t('germany.support')), said);
+        assert.equal(c.el.querySelector('[data-germany-finding="distance"]').getAttribute('data-status'), 'unknown'); assert.ok(c.el.querySelectorAll('[data-germany-storey]').length === 2);
+      } finally { c.el.remove(); }
+      // Placed at Musterstadt, in a plan for one storey, on a parcel that ends two metres east of the house.
+      const ctx = (/#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT/.exec(text) || [])[1]; const placed = text.replace('ENDSEC;\nEND-ISO', `#90001=IFCPROJECTEDCRS('EPSG:25832',$,'ETRS89','DHHN2016','UTM','32N',$);\n#90002=IFCMAPCONVERSION(#${ctx},#90001,${E}.,${N}.,110.,1.,0.,1.);\nENDSEC;\nEND-ISO`); assert.ok(placed !== text, text.slice(-120));
+      const x = (name, id, inner) => `<gml:featureMember><xplan:${name} gml:id="${id}">${inner}</xplan:${name}></gml:featureMember>`; const v2 = (name, value) => `<xplan:${name}>${value}</xplan:${name}>`;
+      const plan = `<?xml version="1.0" encoding="UTF-8"?><xplan:XPlanAuszug xmlns:xplan="http://www.xplanung.de/xplangml/6/0" xmlns:gml="http://www.opengis.net/gml/3.2" gml:id="a">${x('BP_Plan', 'p', v2('name', 'Am Probeweg') + `<xplan:raeumlicherGeltungsbereich>${poly(-50, -50, 200, 200)}</xplan:raeumlicherGeltungsbereich>`)}${x('BP_BaugebietsTeilFlaeche', 'wa', v2('rechtscharakter', '1000') + `<xplan:position>${poly(-50, -50, 200, 200)}</xplan:position>` + v2('flaechenschluss', 'true') + v2('GRZ', '0.4') + v2('Z', '1') + v2('besondereArtDerBaulNutzung', '1200'))}</xplan:XPlanAuszug>`;
+      const house = await io.run(new File([placed], 'haus2.ifc'), { format: 'model' }, null, 'Haus 2'); made.push(house); const bp = await io.run(new File([plan], 'plan.gml'), {}, null, null); made.push(bp); assert.equal(bp.kind, 'plan');
+      const member = (inner) => `<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0"><wfs:member>${inner}</wfs:member></wfs:FeatureCollection>`; const geometry = (...a) => `<geometrie>${poly(...a)}</geometrie>`;
+      D.net.virtual('tests/alkis2', (/** @type {string} */ url) => Promise.resolve({ kind: 'text', data: /Nutzung/.test(url) ? member(`<Nutzung gml:id="N">${geometry(-20, -30, 80, 10)}<nutzart>Straßenverkehr</nutzart></Nutzung>`) : member(`<Flurstueck gml:id="F"><gemarkung>Musterstadt</gemarkung><flur>4</flur><flstnrzae>13</flstnrzae>${geometry(-20, -20, 29.5, 50)}<flaeche>1475</flaeche></Flurstueck>`) }));
+      consent.setAsker(async () => 'once'); parcels.setAddress('dataspatium-asset://tests/alkis2'); c = await open(house, [house, bp]);
+      try {
+        const said = await c.press('[data-germany-fetch]'); const use = c.el.querySelector('[data-germany-finding="use"]'); assert.ok(use && said.includes('Am Probeweg') && said.includes('Musterstadt, Flur 4, 13') && !c.el.querySelector('[data-germany-noplan]'), said);
+        assert.equal(use.querySelector('[data-germany-line="storeys"]').getAttribute('data-status'), 'fail', said); assert.equal(use.querySelector('[data-germany-line="grz"]').getAttribute('data-status'), 'unknown');
+        const sides = Array.from(c.el.querySelectorAll('[data-germany-facade]')).map((l) => [Number(l.getAttribute('data-germany-facade')), l.getAttribute('data-status')]); assert.equal(sides.length, 4); assert.deepEqual(sides.map((s) => s[1]).sort(), ['fail', 'ok', 'ok', 'ok'], said);
+        assert.ok(sides.find((s) => s[1] === 'fail')[0] > 60 && sides.find((s) => s[1] === 'fail')[0] < 120, 'the east side: ' + JSON.stringify(sides));
+        return said.slice(said.indexOf('Fastigheter'), said.indexOf('Fastigheter') + 700);
+      } finally { c.el.remove(); }
+    } finally { parcels.setAddress(''); consent.setAsker(null); for (const d of made) await D.require('data/datasets').remove(d.id, { permanent: true }).catch(() => {}); await country.set('DE'); await country.setState(was[1]); await country.set(was[0]); }
+  }, 90000);
+})();

@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model', 'data/plan-xplan'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel, xplan) => {
+  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo', 'io/sosi', 'data/op-model', 'data/plan-xplan', 'data/plan-xplan-fp'], (plan, dsFiles, encoding, sqliteImp, geo, sosi, opModel, xplan, xplanFp) => {
     // Swedish markers, then the Nordic ones: Plandata.dk (planid + komnr), Ryhti's kaavatietomalli (planObjects),
     // Skipulagsstofnun (skipnr with audkenni/skipStig/byggTeg/flokkur).
     const MARKERS = /"feature:typ"|"feature:mediatyp"|"planbestammelsekatalogreferens"|"stac_version"|"innehallOP"|"innehallstyp"|"planid"|"planObjects"|"skipnr"/;
@@ -49,19 +49,23 @@
     const NO_GML = /skjema\.geonorge\.no\/SOSI\/produktspesifikasjon\/(Reguleringsplan|Kommuneplan|Reguleringsplanforslag|Arealplan)|<([\w.-]+:)?(Rp|Kp)(Område|ArealformålOmråde)[\s>]/;
     /** True when the head of a file is a Norwegian plan as SOSI text or as plan GML. @param {string} head */
     function sniffNorwegian(head) { return sosi.sniff(head) ? /\.\.OBJTYPE\s+(Rp|Kp|Rb)|NASJONALAREALPLANID/i.test(head) : NO_GML.test(String(head || '')); }
-    /** True when the head of a file is a German Bebauungsplan in XPlanGML (data/plan-xplan). @param {string} head */
+    /** True when the head of a file is a German Bebauungsplan or Flächennutzungsplan in XPlanGML (data/plan-xplan, data/plan-xplan-fp). @param {string} head */
     const sniffXplan = (head) => xplan.sniff(head);
-    /** @param {File} file @returns {Promise<any>} {format, plan, rows}, or null when the file is no XPlanGML with a Bebauungsplan */
+    /** @param {File} file @returns {Promise<any>} {format, plan, rows}, or null when the file is no XPlanGML with such a plan */
     async function readXplan(file, options = {}) {
       const head = await file.slice(0, 65536).text();
       if (!xplan.sniff(head)) return null;
       await D.ensure(['import']);
-      const got = await D.require('io/importers/gml').read((await encoding.readText(file, { encoding: options.encoding })).text, { objects: xplan.OBJECTS });
-      const parsed = xplan.read(got, xplan.versionOf(head));
+      const { text } = await encoding.readText(file, { encoding: options.encoding });
+      // The standard has no document type declaration; one could make the file grow without end.
+      if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error(D.t('plan.delivery.err.doctype'));
+      const got = await D.require('io/importers/gml').read(text, { objects: xplan.OBJECTS });
+      // A file with both is its Bebauungsplan; what is left of the other plan is told with what was not read.
+      const parsed = (!got.features.some((f) => f.type === 'BP_Plan') && got.features.some((f) => f.type === 'FP_Plan') ? xplanFp : xplan).read(got, xplan.versionOf(head));
       if (!parsed.plans) throw new Error(D.t('plan.err.noplan.de'));
-      if (parsed.plans > 1) throw new Error(D.t('plan.err.many', { n: parsed.plans }));
+      if (parsed.plans > 1) throw new Error(D.t(parsed.plan.slag === 'oversiktsplan' ? 'plan.err.many.fp' : 'plan.err.many', { n: parsed.plans }));
       // Many older plans are only their outline and a scanned map: said on the plan, so that an empty map is not read as a plan without rules.
-      if (!parsed.rows.some((r) => r.objekttyp !== 'planomrade' && r.geometri)) parsed.plan.anteckning = D.t('plan.xplan.outline');
+      if (!parsed.rows.some((r) => r.objekttyp !== 'planomrade' && r.tema !== xplanFp.OUTLINE && r.geometri)) parsed.plan.anteckning = D.t('plan.xplan.outline');
       return { format: parsed.plan.format, plan: parsed.plan, rows: parsed.rows };
     }
     const plainName = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');

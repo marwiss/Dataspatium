@@ -85,6 +85,8 @@
       if (list.some((e) => /^([^/]+\/)?index\.rdf$/i.test(e.path))) return null;
       // An environmental product declaration with the data sets it refers to (io/importers/epd) is read whole.
       if (list.some((e) => /\.xml$/i.test(e.path)) && await D.require('io/importers/epd').sniffZip(file)) return null;
+      // A German plan with its documents (io/importers/xplan-archive) is read whole.
+      if (list.some((e) => /\.(gml|xml)$/i.test(e.path)) && await D.require('io/importers/xplan-archive').sniff(file)) return null;
       const manifest = list.find((e) => e.path === 'manifest.json');
       if (manifest && manifest.size < 1048576) {
         try {
@@ -163,6 +165,7 @@
       // A linked container (ICDD) saved as .zip, by its index.rdf.
       if (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/icdd').sniffZip(file)) return D.require('io/importers/icdd');
       if (forced === 'epd' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/epd').sniffZip(file))) return D.require('io/importers/epd');
+      if (forced === 'xplanarchive' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/xplan-archive').sniff(file))) return D.require('io/importers/xplan-archive');
       // A ZIP of other files is read file by file (sortFiles); asked for as one file, it says so.
       if (!forced && await zipKind(file) === 'unknown') throw new Error(D.t('import.err.zip.many', { name: file.name }));
       // An archive package of a plan (metadata/PREMIS.xml with the plan in content/), zipped as a whole.
@@ -403,7 +406,7 @@
       // A LandXML file with nothing but terrain is its terrain, unless the map layer was asked for (P-2606).
       if (importer.id === 'landxml' && options.model === undefined && await landxml.onlySurfaces(file)) options = Object.assign({}, options, { model: true });
       if (importer.id === 'mesh' || importer.id === 'las' || importer.id === 'cloud' || (options.model && (importer.id === 'cityjson' || importer.id === 'citygml' || importer.id === 'landxml'))) return importer.importFile(file, options, name, progress);
-      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'ifcx' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'epd' || importer.id === 'icdd' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
+      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'xplanarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'ifcx' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'epd' || importer.id === 'icdd' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
       // A plan GeoPackage whole: an ÖP-model one through data/plan-delivery (a delivery of one file, with its sections and
       // links), the others as their plan (data/plan-delivery hands them to the plan importer).
       if (importer.id === 'sqlite' && options.plan) return delivery.importDelivery([file], options, name, progress);
