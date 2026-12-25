@@ -125,7 +125,7 @@
      },
      "not_applicable": {
       "type": "integer",
-      "description": "specifications that do not apply to the model"
+      "description": "specifications that tried nothing"
      },
      "results": {
       "type": "array",
@@ -701,7 +701,7 @@
   }
  ],
  "server": {
-  "about": "Only the server's: the app has no jobs and no get_job. find_clashes waits up to 20 seconds there and answers with the result, else with {job, state}. get_job then answers in the form of the command that began the job, or with {job, state} while it runs. check_ids and check_schema answer at once.",
+  "about": "Only the server's: the app has no jobs and no get_job. find_clashes waits up to 20 seconds there and answers with the result, else with {job, state}. get_job then answers in the form of the command that began the job, or with {job, state} while it runs and {job, state: \"failed\"} when it failed. check_ids and check_schema answer at once.",
   "wait_seconds": 20,
   "commands": [
    {
