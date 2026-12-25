@@ -35423,6 +35423,7 @@
     'sight.strip.none': 'Not judged',
     'sight.strip.away': 'Remove the colour',
     'sight.strip.away.tip': 'Shows the road as in the model again.',
+    'sight.wider': 'The alignment is so long that the sight was measured every {m} metres instead of the distance you chose.',
     'sight.untold': 'At {n} {n|point|points} the alignment ends before the requirement, so they are not judged.',
     'sight.accepted': '{m} m can be accepted with reasons given and after approval.',
     'sight.bodiless': '{n} {n|part has|parts have} no shape of {n|its|their} own and {n|hides|hide} nothing here.',

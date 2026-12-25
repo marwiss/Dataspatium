@@ -72,6 +72,14 @@
     return 'ok';
   });
 
+  test('sight: a long road keeps the distance chosen between the eyes, and what must be wider is told (P-2171)', async (assert) => {
+    const { sight } = await load(); const cards = D.require('ui/kinds/sight-card'); assert.ok(cards);
+    assert.deepEqual([sight.everyOf(30000, { every: 10 }), sight.everyOf(100000, { every: 10 }), sight.everyOf(30000, { every: 1 })], [10, 10, 3]);
+    assert.equal(sight.looksAlong({ d: Float64Array.from([0, 30000]) }, Object.assign({}, sight.DEFAULTS), 300).length, 2 * 3001);
+    const { masses } = await D.ensure(['road', 'bearbeta'], () => ({ masses: D.require('data/road-masses') })); const line = { length: 30000, at: (/** @type {number} */ d) => ({ x: d, y: 0, z: 10, heading: 0 }), station: (/** @type {number} */ d) => d };
+    const got = await masses.massesOf(line, () => 11, { layers: [{ outline: [[2, -0.5], [-2, -0.5], [-2, 0], [2, 0]] }], side: 0 }); assert.deepEqual([got.sections.length, Math.round(got.cut)], [6001, 180000]); return 'ok';
+  });
+
   /** The road of the fixture (from (-4, -4) along x) with a wall across it at x = 16. */
   function file() {
     const G = (n) => '1cLeArAnCeQ4DMSqUj' + String(n).padStart(4, '0');

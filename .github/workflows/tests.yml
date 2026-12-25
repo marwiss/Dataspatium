@@ -3,7 +3,7 @@
 # beside each other (20 jobs at once is the limit); prov/samlad, the merged work before it goes to main, runs every part, as
 # the gate does. main itself is not run: only a commit that prov/samlad has passed goes there. A commit message with [perf] adds
 # the measurements of the table (tests/perf-table.js) in Edge; one with [files=a,b] runs only those test files in Edge (with Python too when it also has [python]), to look for a
-# fault, where lazy is tests/lazy.html, which also runs there when it or its tests are not as on main; one with [768] too runs them also at 768 x 1024, and with [firefox] too also in Firefox; one with [touch] adds the journey with a finger at 768 x 1024 and 600 x 1024 (tests/journey-touch.test.js, tests/journey-mobile.test.js), as prov/samlad does; one with [perf=<full hash>] times the table at that commit and now; one with [perf-model] times the heavy steps of a large model (tests/perf-model.js); one with [perf-services] the installation drawings with two real models and a large one (tests/perf-services.js); one with [start=<full hash>] times the start and the first groups in turn at that commit and now (P-440). One with [webkit]
+# fault, where lazy is tests/lazy.html, which also runs there when it or its tests are not as on main; one with [768] too runs them also at 768 x 1024, and with [firefox] too also in Firefox; one with [touch] adds the journey with a finger at 768 x 1024 and 600 x 1024 (tests/journey-touch.test.js, tests/journey-mobile.test.js), as prov/samlad does; one with [perf=<full hash>] times the table at that commit and now; one with [perf-model] times the heavy steps of a large model (tests/perf-model.js); one with [perf-services] the installation drawings with two real models and a large one (tests/perf-services.js); one with [perf-road] the road cards with roads of 10 and 30 km (tests/perf-road.js); one with [start=<full hash>] times the start and the first groups in turn at that commit and now (P-440). One with [webkit]
 # runs the suite in Safari on a Mac instead (tools/safari_tests.py; with [files=a,b] only those files); with [firefox], [768], [touch] or
 # [python] too, the parts these ask for run beside it, and the job "plan" says what was dropped (tools/plan_run.py). So does a run started by
 # hand with its box ticked. It is no part of an ordinary run but of every release (P-588): prov/samlad has it too while the app's version
@@ -263,6 +263,8 @@ jobs:
               Start-Process python -ArgumentList '-m', 'http.server', '8137', '--bind', '127.0.0.1' -WindowStyle Hidden
               Start-Sleep 3
               $page = 'http://127.0.0.1:8137/tests/perf.html'; $query += 'part=services', 'pictures=1', 'python=1' }
+            # The road cards with a road of ten kilometres, and one of thirty (tests/perf-road.js, P-2171).
+            'perf-road' { $page = 'tests/perf.html'; $query = @('part=road', $env:SHARD) }
             'ocr' { $query += 'files=ocr', 'ocr=1'
             }
             # As one who has downloaded the release: the archive of this commit, unpacked, and its own test page from file://.

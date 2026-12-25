@@ -35,7 +35,7 @@
     /** The least distance of the eye from the road at a crossing (m): what is asked for, and the limit. */ const BACK = 5; const BACK_LEAST = 3;
     const CHECKS = [{ id: 'S01', severity: 'major' }, { id: 'S02', severity: 'major' }]; const CROSSING = [{ id: 'S03', severity: 'critical' }];
     const DEFAULTS = { line: '', other: '', kind: 'car', speed: 80, need: 100, eye: 1.1, object: 0.2, left: 3.5, right: 3.5, back: BACK, every: 10, ground: true, parts: true };
-    const STEP = 1; const EXAMPLES = 20; const TOL = 0.05; /** The most eyes along a line. */ const MOST = 2000;
+    const STEP = 1; const EXAMPLES = 20; const TOL = 0.05; /** The most eyes along a line: 100 km at ten metres, both ways (P-2171). */ const MOST = 20000;
     /** A side road that ends this near the other (m) meets it. */ const MEETS = 15;
     /** What hides no sight: the road's own layers and its earthworks, whose surface is the profile's, and what has no body or is not there to stay. */
     const NOT_SEEN = /^Ifc(Course|Pavement|Kerb|Rail|TrackElement|Earthworks\w*|ReinforcedSoil|Geo(slice|model|technical\w*|science\w*|graphicElement)|SurfaceFeature|Space|Spatial\w*|ExternalSpatial\w*|Opening\w*|VoidingFeature|ProjectionElement|VirtualElement|Annotation|Grid|Alignment\w*|Referent|Linear\w*|PositioningElement|Site|Building|BuildingStorey|Road\w*|Railway\w*|Bridge|BridgePart|Marine\w*|Facility\w*|Vehicle|Borehole|Project\w*|ElementAssembly)$/;
@@ -88,9 +88,11 @@
       for (const p of [b[0], b[b.length - 1]]) { const place = linePlace.placeOf(main, [p.x, p.y, p.z || 0]); if (place && Math.abs(place.offset) <= MEETS && (!best || Math.abs(place.offset) < best.off)) best = { d: place.distance, side: p.distance, off: Math.abs(place.offset) }; }
       return best ? { d: best.d, side: best.side } : null;
     }
+    /** How far apart the eyes stand: as chosen, wider only where a line would have more than MOST. @param {number} length @param {any} o the choices */
+    const everyOf = (length, o) => Math.max(o.every, length / (MOST / 2));
     /** The eyes along a line, both ways, each in its own lane. @param {any} s sampled @param {any} o the choices @param {number} most */
     function looksAlong(s, o, most) {
-      const from = s.d[0]; const to = s.d[s.d.length - 1]; const every = Math.max(o.every, (to - from) / (MOST / 2)); const out = [];
+      const from = s.d[0]; const to = s.d[s.d.length - 1]; const every = everyOf(to - from, o); const out = [];
       for (let i = 0; from + i * every <= to + 1e-9; i++) for (const dir of [1, -1]) out.push({ d: from + i * every, dir, off: dir > 0 ? -o.right / 2 : o.left / 2, most });
       return out;
     }
@@ -136,12 +138,12 @@
       const t0 = performance.now(); const o = within(choices); const ds = await datasets.get(modelId); const { bytes, lines } = await clearance.linesOf(modelId);
       if (!lines.length) throw new Error(D.t('sight.err.noline'));
       const chosen = lines.find((x) => x.key === o.line) || lines[0]; const line = sampled(chosen.line); if (!line) throw new Error(D.t('sight.err.noprofile', { name: chosen.name }));
-      const base = needOf(o); const most = Math.max(50, Math.min(2000, (base || 300) * 1.5)); let looks; let other = null;
+      const base = needOf(o); const most = Math.max(50, Math.min(2000, (base || 300) * 1.5)); let looks; let other = null; let wider = 0;
       if (o.kind === 'crossing') {
         const rest = lines.filter((x) => x !== chosen); if (!rest.length) throw new Error(D.t('sight.err.oneline'));
         const met = rest.map((x) => ({ x, at: meeting(chosen.line, x.line) })).filter((m) => m.at); other = met.find((m) => m.x.key === o.other) || (o.other ? null : met[0]); if (!other) throw new Error(D.t('sight.err.nomeeting', { name: chosen.name }));
         looks = looksAt(chosen.line, other.x.line, /** @type {any} */ (other.at), o, most); if (!looks.length) throw new Error(D.t('sight.err.short', { name: other.x.name }));
-      } else looks = looksAlong(line, o, most);
+      } else { looks = looksAlong(line, o, most); const every = everyOf(chosen.line.length, o); if (every > o.every + 1e-9) wider = every; }
       const rows = new Map(); const { engine } = await datasets.ensureOpen(modelId); const got = await engine.exec('select id, guid, typ, namn from data');
       for (const r of got[0] ? got[0].values : []) rows.set(Number(r[0]), { guid: String(r[1] || ''), typ: String(r[2] || ''), namn: String(r[3] || '') });
       const items = /** @type {any[]} */ ([]); const types = new Set(); let wanted = 0; for (const [, r] of rows) if (!NOT_SEEN.test(r.typ)) { types.add(r.typ.toUpperCase()); wanted++; }
@@ -151,7 +153,7 @@
       const raw = await workerParts.compute('line-sight', core.source, 'dataspatiumSightCore', { items, line, looks, left: o.left, right: o.right, eye: o.eye, object: o.object });
       const seen = looks.map((w, i) => { const slope = o.kind === 'crossing' ? 0 : slopeAt(line, w.d, w.dir, base || 100); return Object.assign({ d: w.d, station: chosen.line.station(w.d), dir: w.dir, from: w.from || '', slope, need: needOf(o, slope) }, raw[i], w.at ? { eye: w.at, across: w.across } : null); });
       return resultOf(seen, { datasetId: modelId, name: ds ? ds.name : '', seconds: Math.round((performance.now() - t0) / 100) / 10, rows, choices: Object.assign({}, o, { line: chosen.key, other: other ? other.x.key : '' }), lines: lines.map((x) => ({ key: x.key, name: x.name })),
-        line: { key: chosen.key, name: chosen.name, id: chosen.id, guid: chosen.guid, length: chosen.line.length, other: other ? other.x.name : '' }, bodiless: o.parts ? wanted - bodies : 0, looked: items.length, noground });
+        line: { key: chosen.key, name: chosen.name, id: chosen.id, guid: chosen.guid, length: chosen.line.length, other: other ? other.x.name : '' }, bodiless: o.parts ? wanted - bodies : 0, looked: items.length, noground, wider });
     }
     const stateOf = (/** @type {any} */ x) => (x.need === null ? 'none' : x.sight >= x.need - TOL ? 'ok' : x.by === -2 ? 'end' : 'short');
     /** The seen eyes as the card shows them: the stretches where the sight is short are the findings. @param {any[]} seen @param {any} info */
@@ -172,7 +174,7 @@
       const out = health.resultOf({ checks, parts: seen.length }, info, list);
       // Where no eye sees far enough because the line ends, or VGU gives no figure, nothing has passed.
       for (const c of out.checks) if (c.status === 'pass' && !checks[c.id].told) c.status = 'unread';
-      return Object.assign(out, { seen: all, stretches, line, lines: info.lines || [], choices: info.choices, untold: all.filter((x) => x.state === 'end').length, none: all.length > 0 && all.every((x) => x.state === 'none'), accepted: acceptedOf(info.choices), looked: info.looked || 0, noground: !!info.noground, bodiless: Math.max(0, info.bodiless || 0) });
+      return Object.assign(out, { seen: all, stretches, line, lines: info.lines || [], choices: info.choices, untold: all.filter((x) => x.state === 'end').length, none: all.length > 0 && all.every((x) => x.state === 'none'), accepted: acceptedOf(info.choices), looked: info.looked || 0, noground: !!info.noground, wider: info.wider || 0, bodiless: Math.max(0, info.bodiless || 0) });
     }
     const said = (/** @type {number} */ v, d = 0) => D.require('ui/i18n').formatNumber(v, { maximumFractionDigits: d });
     const stationOf = (/** @type {number} */ v) => alignment.stationText(Math.round(v), (x) => D.require('ui/i18n').formatNumber(x));
@@ -194,6 +196,6 @@
       return r.stretches.map((x) => ({ key: `sight/${x.check}/${Math.round(x.d)}/${x.dir}${x.from}`, source: 'sight', code: x.check, severity: (CHECKS.concat(CROSSING).find((c) => c.id === x.check) || CHECKS[0]).severity, count: 1, title: `${D.t('sight.' + x.check)}: ${r.line.name}, ${stationOf(x.station)}`,
         why: D.t(`sight.${x.check}.why`), fix: D.t(`sight.${x.check}.fix`), where: `id = ${Number(x.id)}`, examples: [{ id: x.id, guid: x.guid, typ: x.typ, namn: x.namn, detail: detailOf(x) }], findings: [] }));
     }
-    return { sourceOf, NEEDS, FAR, KINDS, SPEEDS, BACK, BACK_LEAST, CHECKS, DEFAULTS, offered: clearance.offered, heightsOf, needOf, acceptedOf, sampled, slopeAt, meeting, looksAlong, looksAt, viewsOf, run, resultOf, detailOf, endOf, stationOf, tableOf, defectsOf };
+    return { sourceOf, NEEDS, FAR, KINDS, SPEEDS, BACK, BACK_LEAST, CHECKS, DEFAULTS, offered: clearance.offered, heightsOf, needOf, acceptedOf, sampled, slopeAt, meeting, looksAlong, everyOf, looksAt, viewsOf, run, resultOf, detailOf, endOf, stationOf, tableOf, defectsOf };
   });
 })();
