@@ -13,12 +13,13 @@
   D.define('data/upgrade-cost', ['ui/i18n', 'data/model-size'], (i18n, sizes) => {
     /**
      * By browser: milliseconds for an instance, seconds for the start, and the most instances for Python's 4 GB. Measured on 2026-12-25
-     * with the core 1.129.0 at 10, 41 and 104 MB: Edge 0.59, 0.46 and 0.52 ms (0.55 at 163 MB), Firefox 0.49, 0.50 and 0.38 ms; the
-     * memory grew to 0.9 kB an instance in both, and 5.2 million were too many.
+     * with the core 1.135.0 at 10, 41 and 104 MB, from IFC2X3 to IFC4, which takes the longer: Edge 0.16, 0.15 and 0.12 ms, Firefox 0.11,
+     * 0.14 and 0.10 ms (from IFC4 to IFC4X3 0.11 to 0.07 and 0.06 to 0.04; with the core 1.129.0 it was 0.4 to 0.6). The memory grows by 0.9 kB
+     * an instance as before, and 5.2 million were too many.
      */
     const COST = {
-      chromium: { each: 0.55, start: 10, most: 4e6 },
-      firefox: { each: 0.5, start: 10, most: 4e6 },
+      chromium: { each: 0.16, start: 10, most: 4e6 },
+      firefox: { each: 0.14, start: 10, most: 4e6 },
     };
     const KEY = 'dataspatium.upgrade.speed';
     /** The fewest instances that tell a speed, and how many times larger a file it is taken for. */

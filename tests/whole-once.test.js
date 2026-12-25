@@ -70,6 +70,23 @@
     return 'ok';
   });
 
+  test('whole-once: who names the wall, the slab or the door has its parts too, and a part of a type is counted in no set', async (assert) => {
+    await D.ensure(['kontrollera']); const clash = D.require('analysis/clash'); const m = D.require('tests/fixtures/small-ifc').start({ name: 'namngivna.ifc' });
+    const put = (/** @type {string} */ cls, /** @type {string} */ name, /** @type {number[]} */ at, /** @type {number[]|null} */ size, tail = ',$,.NOTDEFINED.') => m.add(`${cls}('${m.G()}',$,'${name}',$,$,#${m.place(...at)},${size ? '#' + m.box(...size) : '$'}${tail})`);
+    // Three wholes without a body, each with one part, and a duct through all three; and a type with a part of its own, which stands nowhere.
+    const top = [put('IFCWALL', 'Vagg', [0, 0, 0], null), put('IFCSLAB', 'Platta', [2, 0, 0], null), put('IFCDOOR', 'Dorr', [4, 0, 0], null, ',$,$,$,.DOOR.,.NOTDEFINED.,$')];
+    top.forEach((id, i) => m.aggregate(id, [put('IFCPLATE', 'Del ' + i, [i * 2, 0, 0], [0.2, 2, 2])])); const duct = put('IFCDUCTSEGMENT', 'Kanal', [2, 0, 0.5], [6, 0.3, 0.3]);
+    const type = m.add(`IFCDOORTYPE('${m.G()}',$,'Dorrtyp',$,$,$,$,$,$,.DOOR.,.NOTDEFINED.,$,$)`); m.aggregate(type, [put('IFCPLATE', 'Platshallare', [0, 0, 0], null)]); m.contain(m.storeys[0], top.concat(duct));
+    const ds = await D.require('io/import').run(m.file(), { format: 'model' }, null, 'Namngivna');
+    try {
+      const run = async (/** @type {string[]|null} */ types) => { const r = await clash.run({ a: { datasetId: ds.id, types }, b: { datasetId: ds.id, types: ['IfcDuctSegment'] }, mode: 'intersection', tolerance: 0.002 }); return [r.clashes.map((/** @type {any} */ c) => [c.a.namn, c.b.namn].find((x) => x !== 'Kanal')).sort(), r.missing, r.parted]; };
+      for (const [cls, name] of [['IfcWall', 'Vagg'], ['IfcSlab', 'Platta'], ['IfcDoor', 'Dorr']]) assert.deepEqual(await run([cls]), [[name], 0, 0], cls + ' is met by its parts, and told as itself');
+      assert.deepEqual(await run(['IfcPlate']), [['Del 0', 'Del 1', 'Del 2'], 0, 0], 'who names the parts has the parts'); assert.deepEqual(await run(null), [['Dorr', 'Platta', 'Vagg'], 0, 0], 'everything');
+      const plates = await clash.run({ a: { datasetId: ds.id, types: ['IfcPlate'] }, b: { datasetId: ds.id, types: ['IfcPlate'] }, mode: 'intersection' }); assert.deepEqual([plates.setA, plates.setB, plates.missing], [3, 3, 0], 'the plate of the type is in no set, and not said to lack a shape');
+      assert.equal((await clash.idsOf(ds.id, ['IfcPlate'])).length, 3); return 'ok';
+    } finally { await datasets.remove(ds.id, { quiet: true }); }
+  }, 60000);
+
   test('whole-once: a duct through four walls, a door, a node and a type with placeholders', async (assert) => {
     await D.ensure(['analysera', 'draw', 'recipes', 'kontrollera', 'dela', 'ai']);
     const ds = await importOf(parts.more()); const id = ds.id; const clash = D.require('analysis/clash');

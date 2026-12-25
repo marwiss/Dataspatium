@@ -45,7 +45,7 @@
   /** Names of others, as they are written. */
   const NAMES = ['Boverket Planbestämmelsekatalogen', 'Statistiska centralbyrån'];
   /** The models' own words: the site, a storey, a roof and the columns of the tables read from a model. */
-  const DATA = ['Tomten', 'Plan 1', 'Tak', 'namn', 'klassificering', 'egenskaper', 'beskrivning'];
+  const DATA = ['Tomten', 'Plan 1', 'Tak', 'namn', 'typ', 'klassificering', 'egenskaper', 'beskrivning'];
   const left = (/** @type {string} */ x) => NAMES.some((n) => x.includes(n)) || DATA.includes(x) || (!english && /** @type {any} */ (words).atStart.some((/** @type {string} */ y) => x === y || (y.length > 5 && x.includes(y)) || (y.length > 200 && y.includes(x))));
 
   /** What is still in Swedish in a part of the page: its texts, tips and names. @param {Element} root @returns {string[]} */
