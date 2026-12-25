@@ -25,9 +25,9 @@
     const TOOLS = [
       { name: 'get_model_overview', description: 'The model: file, schema, number of elements, the storeys, the element classes with counts, the property sets in use, and the responsible parties when the file names them.', parameters: { type: 'object', properties: {} } },
       { name: 'list_storeys', description: 'The building storeys in order, with the number of elements on each.', parameters: { type: 'object', properties: {} } },
-      { name: 'query_elements', description: 'Elements that match every given filter. ifc_class is an IFC class such as IfcDoor or IfcWall (exact, case-insensitive); storey is a storey name; name_contains matches the element name; property_set and property_name name a property (values are compared as text, property_value matches part of the value, case-insensitive); missing_property true returns the elements that LACK the named property instead. Returns id (STEP id), guid, ifc_class, name, storey, and the property value when a property was named. limit at most 500 (default 200).',
-        parameters: { type: 'object', properties: { ifc_class: str(), storey: str(), name_contains: str(), property_set: str(), property_name: str(), property_value: str(), missing_property: bool(), limit: int() } } },
-      { name: 'get_element', description: 'One element by id (STEP id) or guid (GlobalId): its attributes, every property grouped by set, and its quantities.', parameters: { type: 'object', properties: { id: int(), guid: str() } } },
+      { name: 'query_elements', description: 'Elements that match every given filter, as the command find_elements finds them. ifc_class is an IFC class such as IfcDoor or IfcWall, with its subclasses (null for all building elements, without rooms and openings); storey is a storey name; name_contains matches the element name and type_name the name of its type, a part of it; none regards capitals; property_set and property_name name a property (values are compared as text, property_value matches part of the value, case-insensitive); missing_property true returns the elements that LACK the named property instead. Returns id (STEP id), guid, ifc_class, name, storey, type, in the file\'s order, and the property value when a property was named. limit at most 500 (default 200).',
+        parameters: { type: 'object', properties: { ifc_class: str(), storey: str(), name_contains: str(), type_name: str(), property_set: str(), property_name: str(), property_value: str(), missing_property: bool(), limit: int() } } },
+      { name: 'get_element', description: 'One element by id (STEP id) or guid (GlobalId): its attributes, its type\'s name, every property grouped by set, and its quantities.', parameters: { type: 'object', properties: { id: int(), guid: str() } } },
       { name: 'get_view_context', description: 'What the user has marked in the model right now: the marked elements (id, ifc_class, name, storey), or none.', parameters: { type: 'object', properties: {} } },
       { name: 'get_site_rules', description: 'What applies where the model stands, at its origin, from the workspace\'s plans and map layers, as facts and never as a decision (the building board decides). basis: detaljplan (a detailed plan binds), omradesbestammelser (area regulations bind in what they regulate), ingen (no plan, as the person confirmed with the municipality; the board then tries the location against chapters 2 and 8 of PBL) forslag (no plan in force holds the place but a proposal for a detailed plan on consultation or review does: it has NOT gained legal force and is not binding, so say so whenever you use it; the limits show how the building would be tried if it were adopted as it is) or okand (no plan found in the workspace, which never means that there is none). plan: the binding plan\'s (or the proposal\'s) designation, name, status and date. limits there, null when the plan gives none: height (the least highest height above the ground, m), absolute (a highest height over the zero plane, m), area (största byggnadsarea, m²) and coverage (största byggnadsarea as a share of the property); provisions: the plan\'s texts there. overview: the comprehensive plan\'s guidance, which does not bind. land: the property from a property layer, whose map is not the boundary on the ground. place null when the model is not on the map.', parameters: { type: 'object', properties: {} } },
       { name: 'check_plan', description: 'Try the model, with the steps of the open change set, against the binding plan where it stands (a detailed plan or area regulations, or a plan proposal, which does NOT bind: say so), as the card Pröva mot detaljplanen does. Each finding: check (outside, use, prick, height, absolute, area, pitch, gross, boundary), status (ok, fail or unknown; unknown is never a pass), the provision\'s text, value and limit; a height says what it measures (nock to the roof\'s top, total to the highest point, byggnad against a facade by PBF 1 kap. 3 §) and its bound (max, min, exact); for byggnad, facades gives each facade\'s bearing (degrees from grid north, outwards), length, distance to allmän plats (facing_public, null when none within 50 m) and height, and facade the index of the one suggested (a long side facing allmän plats, else the higher), which a person must judge; reference says what heights are measured from (mean: the ground\'s mean level beside the building on the existing terrain, with corners the four-corner method; street: allmän plats\'s level, the building standing within 6 m of it, near; model: its lowest point); within: over the limit by less than the uncertainty, so unknown; assume: the assumptions to tell the person (regime, existing ground, spread, compound, fittings, six.old, six.unknown, own). Also basis and plan as get_site_rules, the building\'s area and height and drafted, how many steps of the open change set were counted; not_counted names the steps only a preview can count (the person presses Preview once to start the app\'s Python; then they are counted here). A support, never a decision: the building board decides. Run it after steps that move, widen or raise the building, and tell the person what fails and why. findings is empty without a binding plan. Under area regulations a use finding is unknown (the board weighs it), regulation says so, and neighbours tells the buildings around as where there is no plan.', parameters: { type: 'object', properties: {} } },
@@ -90,13 +90,54 @@
       const order = Array.isArray(facts.storeys) && facts.storeys.length ? facts.storeys.map((s) => (typeof s === 'string' ? s : s.name)) : counts.map((c) => c.storey);
       return { storeys: order.map((s) => ({ storey: s, elements: (counts.find((c) => c.storey === s) || { n: 0 }).n })) };
     }
+    /** A part of a text with no regard to capitals, Å, Ä and Ö too, as SQLite's lower() takes only A to Z. @param {string} column @param {string} part */
+    function contains(column, part) {
+      const low = String(part).toLowerCase(); let of = column;
+      for (const c of new Set(low)) if (c.charCodeAt(0) > 127 && c.toUpperCase() !== c) of = `replace(${of}, ${q(c.toUpperCase())}, ${q(c)})`;
+      return `lower(${of}) like ${like(low)} escape '\\'`;
+    }
+    /** The classes the table holds none or not all of (data/ifc-step NOT_ELEMENT, and what has neither place nor shape): the core reads them from the file. */
+    const NO_ROWS = ['IFCSPATIALELEMENT', 'IFCSPATIALSTRUCTUREELEMENT', 'IFCVIRTUALELEMENT', 'IFCFEATUREELEMENTSUBTRACTION', 'IFCPORT', 'IFCGRID', 'IFCANNOTATION', 'IFCTYPEOBJECT', 'IFCGROUP', 'IFCPROJECT', 'IFCCONTEXT', 'IFCRELATIONSHIP', 'IFCPROPERTYDEFINITION'];
+    /**
+     * A class with its subclasses in the model's schema, as the core's find_elements takes one (P-2806), and whether the table lacks some
+     * of them; null when the schema is unknown, where the name alone is taken. @param {string} datasetId @param {string} name
+     */
+    async function classesOf(datasetId, name) {
+      const schema = String((((await datasets.get(datasetId)) || {}).model || {}).schema || '').toUpperCase();
+      const release = schema.startsWith('IFC4X') ? 'IFC4X3' : schema.startsWith('IFC4') ? 'IFC4' : schema.startsWith('IFC2X') ? 'IFC2X3' : null; if (!release) return null;
+      const { entities } = (await D.ensure(['kontrollera'], () => D.require('data/ids-lint')).then((x) => x.tables()))[release]; const top = String(name).trim().toUpperCase();
+      if (!entities[top]) throw new Error(`${String(name).trim()} is no class of ${schema}`);
+      const under = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (k === top) return true; return false; };
+      const all = Object.keys(entities).filter(under); const lacks = (key) => { for (let k = key; k; k = entities[k] ? entities[k].s : null) if (NO_ROWS.includes(k)) return true; return false; };
+      return { all, lacking: all.filter(lacks).length };
+    }
+    /** The storeys' names as the file writes one, whatever the capitals; one the model lacks is refused with those it has. */
+    async function storeysNamed(datasetId, name) {
+      const all = (await storeys(datasetId)).storeys.map((s) => s.storey); const same = (x) => String(x || '').toLowerCase(); const found = all.filter((x) => same(x) === same(name));
+      if (!found.length) throw new Error(`there is no storey named ${name}; the storeys are ${all.filter(Boolean).slice(0, 20).join(', ') || '–'}`);
+      return found;
+    }
+    /** The same question put to the core, for the classes the table lacks; its Python is never started here. */
+    async function queryCore(datasetId, args, limit) {
+      const found = []; let first = null;
+      while (found.length < limit) {
+        const got = await D.require('data/ifc-ops').coreRead('find_elements', [datasetId], { ifc_class: args.ifc_class, name: args.name_contains || null, storey: args.storey || null, type_name: args.type_name || null, limit: Math.min(200, limit - found.length), offset: found.length });
+        first = first || got; found.push(...got.elements); if (!got.elements.length || !got.more) break;
+      }
+      return { count: first.count, truncated: first.count > found.length, elements: found.map((x) => ({ id: x.id, guid: x.global_id, ifc_class: x.ifc_class, name: x.name, storey: x.storey, type: x.type })) };
+    }
     async function query(datasetId, args) {
       const e = await engineOf(datasetId);
       const limit = Math.max(1, Math.min(MAX_LIMIT, Number(args.limit) || LIMIT));
-      const where = ["d.kategori = 'byggdel'"];
-      if (args.ifc_class) where.push(`lower(d.typ) = lower(${q(args.ifc_class)})`);
-      if (args.storey) where.push(`d.vaning = ${q(args.storey)}`);
-      if (args.name_contains) where.push(`lower(d.namn) like lower(${like(args.name_contains)}) escape '\\'`);
+      const where = []; let lacking = 0;
+      if (args.ifc_class) {
+        const of = await classesOf(datasetId, args.ifc_class); lacking = of ? of.lacking : 0;
+        if (lacking && !args.property_name && pythonRuns()) return queryCore(datasetId, args, limit);
+        where.push(`upper(d.typ) in (${(of ? of.all : [String(args.ifc_class).trim().toUpperCase()]).map(q).join(', ')})`);
+      } else where.push("d.kategori = 'byggdel'");
+      if (args.storey) where.push(`d.vaning in (${(await storeysNamed(datasetId, args.storey)).map(q).join(', ')})`);
+      if (args.name_contains) where.push(contains('d.namn', args.name_contains));
+      if (args.type_name) where.push(contains('d.typnamn', args.type_name));
       const prop = args.property_name ? `select id from _properties p where lower(p.namn) = lower(${q(args.property_name)})${args.property_set ? ` and lower(p.uppsattning) = lower(${q(args.property_set)})` : ''}` : null;
       let valueSelect = '';
       if (prop) {
@@ -106,11 +147,11 @@
           valueSelect = `, (select group_concat(p.varde, ' | ') from _properties p where p.id = d.id and lower(p.namn) = lower(${q(args.property_name)})${args.property_set ? ` and lower(p.uppsattning) = lower(${q(args.property_set)})` : ''}) as property_value`;
         }
       }
-      const sql = `select d.id as id, d.guid as guid, d.typ as ifc_class, d.namn as name, d.vaning as storey${valueSelect} from data d where ${where.join(' and ')} order by d.vaning, d.typ, d.namn limit ${limit + 1}`;
+      const sql = `select d.id as id, d.guid as guid, d.typ as ifc_class, d.namn as name, d.vaning as storey, d.typnamn as type${valueSelect} from data d where ${where.join(' and ')} order by d.id limit ${limit + 1}`;
       const rows = objects(await e.exec(sql));
       const truncated = rows.length > limit;
       const total = truncated ? Number(rowsOf(await e.exec(`select count(*) from data d where ${where.join(' and ')}`))[0][0]) : rows.length;
-      return { count: total, truncated, elements: rows.slice(0, limit) };
+      return Object.assign({ count: total, truncated, elements: rows.slice(0, limit) }, lacking ? { note: 'these are only the rows of the table, which lacks openings, ports, grids, annotations, types, relationships, and storeys and rooms without a shape; find_elements reads the file, with the app\'s Python running' } : {});
     }
     async function element(datasetId, args) {
       const e = await engineOf(datasetId);
@@ -122,7 +163,7 @@
       const quantities = objects(await e.exec(`select uppsattning as set_name, namn as name, varde as value, slag as kind, enhet as unit from _quantities where id = ${Number(row.id)} order by uppsattning, namn`));
       const sets = {};
       for (const p of props) { (sets[p.property_set] = sets[p.property_set] || []).push({ name: p.name, value: p.value, unit: p.unit }); }
-      return { id: row.id, guid: row.guid, ifc_class: row.typ, name: row.namn, description: row.beskrivning, object_type: row.objekttyp, tag: row.tagg, storey: row.vaning, properties: sets, quantities };
+      return { id: row.id, guid: row.guid, ifc_class: row.typ, name: row.namn, description: row.beskrivning, object_type: row.objekttyp, tag: row.tagg, storey: row.vaning, type: row.typnamn, properties: sets, quantities };
     }
     async function viewContext(datasetId) {
       const sel = selection.get();

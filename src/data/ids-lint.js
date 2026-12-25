@@ -37,7 +37,7 @@
 
   /**
    * The worker: IFClite's three schemas reduced to what the lint needs, per release: each class in upper case with its name, its
-   * attributes (its supertypes' first) and its PredefinedType's values (null without one), and IFC's defined types in upper case.
+   * attributes (its supertypes' first), its PredefinedType's values (null without one) and its supertype in upper case, and IFC's defined types in upper case.
    * Standalone: it runs after IFClite's classic script in the same worker.
    */
   function dataspatiumIdsLintWorker() {
@@ -58,7 +58,7 @@
         var own = (e.attributes || []);
         var pt = sup ? sup.p : null;
         own.forEach(function (a) { if (a.name === 'PredefinedType' && a.type && a.type.name && enums[a.type.name]) pt = enums[a.type.name]; });
-        out[key] = { n: e.name, a: (sup ? sup.a : []).concat(own.map(function (a) { return a.name; })), p: pt };
+        out[key] = { n: e.name, a: (sup ? sup.a : []).concat(own.map(function (a) { return a.name; })), p: pt, s: e.supertype ? String(e.supertype).toUpperCase() : null };
         return out[key];
       };
       Object.keys(by).forEach(get);
@@ -92,12 +92,12 @@
       'IFCNUMERICMEASURE', 'IFCPOSITIVELENGTHMEASURE', 'IFCNONNEGATIVELENGTHMEASURE', 'IFCREAL', 'IFCINTEGER'];
     const t = (key, params) => D.t(key, params);
 
-    /** @type {Promise<Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null}>, types: string[]}>>|null} */
+    /** @type {Promise<Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null, s: string|null}>, types: string[]}>>|null} */
     let loading = null;
     /**
      * IFClite's schema tables reduced for the lint, read once per session in a worker of their own (the 3.6 MB classic script with
      * IFC2X3, IFC4 and IFC 4.3), on first use.
-     * @returns {Promise<Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null}>, types: string[]}>>}
+     * @returns {Promise<Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null, s: string|null}>, types: string[]}>>}
      */
     function tables() {
       if (!loading) loading = loadTables().catch((err) => { loading = null; throw err; });
@@ -256,7 +256,7 @@
     /**
      * The lint of an IDS text against schema tables (pure; `lint` loads the tables).
      * @param {string} text the IDS file
-     * @param {Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null}>, types: string[]}>|null} schemas
+     * @param {Record<string, {entities: Record<string, {n: string, a: string[], p: string[]|null, s: string|null}>, types: string[]}>|null} schemas
      *   the tables per release (null: the class, attribute and data type rules are left out)
      * @param {Record<string, Record<string, Record<string, string[]|{types: string[], values: string[]}>>>} [sets] the standard's sets per IDS version (`standards`)
      * @param {Document|null} [read] the text's document, when it has been read already

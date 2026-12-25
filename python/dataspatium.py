@@ -2022,21 +2022,29 @@ def _ifc_items(model, ifc_class, elements):
     if elements is not None:
         return list(elements)
     gone = _ifc_placeholders(model)
-    return [e for e in model.by_type(str(ifc_class or "IfcElement")) if e.id() not in gone]
+    return [e for e in model.by_type(str(ifc_class or "IfcElement")) if e.id() not in gone and (ifc_class or not e.is_a("IfcFeatureElementSubtraction"))]
 
 
-def dm_ifc_elements(model, ifc_class="IfcElement", elements=None):
+def _ifc_storey(e):
+    """The storey an element stands on, through its room, its whole and the opening it fills, as the dataset's column vaning and the
+    core's find_elements say it (P-2806); without a storey what it lies in, such as a part of a road."""
+    import ifcopenshell.util.element as el
+    try:
+        return el.get_container(e, ifc_class="IfcBuildingStorey") or el.get_container(e)
+    except Exception:
+        return None
+
+
+def dm_ifc_elements(model, ifc_class=None, elements=None):
     """Elements straight from the model as a DataFrame with the dataset's column names: guid, typ, namn, beskrivning,
-    objekttyp, tagg, vaning (the storey), typnamn, material and id (the file's #id)."""
+    objekttyp, tagg, vaning (the storey), typnamn, material and id (the file's #id). A class is taken with its subclasses; without one
+    the building elements are given, without the openings, as find_elements does."""
     import pandas as pd
     import ifcopenshell.util.element as el
     m = _ifc_of(model)
     rows = []
     for e in _ifc_items(m, ifc_class, elements):
-        try:
-            container = el.get_container(e)
-        except Exception:
-            container = None
+        container = _ifc_storey(e)
         try:
             typ = el.get_type(e)
         except Exception:
@@ -2052,7 +2060,7 @@ def dm_ifc_elements(model, ifc_class="IfcElement", elements=None):
     return pd.DataFrame(rows, columns=["guid", "typ", "namn", "beskrivning", "objekttyp", "tagg", "vaning", "typnamn", "material", "id"])
 
 
-def dm_ifc_psets(model, ifc_class="IfcElement", psets=None, qtos=False, elements=None):
+def dm_ifc_psets(model, ifc_class=None, psets=None, qtos=False, elements=None):
     """Property sets as one wide table: guid, typ, namn and one column per "Set.Property" (qtos=True: the quantity sets too).
 
     psets: optional list of set names to keep. Nested values become JSON text.
@@ -2280,7 +2288,7 @@ def dm_ifc_set(model, df, key="guid"):
     return changed
 
 
-def dm_ifc_geometry(model, ifc_class="IfcElement", elements=None):
+def dm_ifc_geometry(model, ifc_class=None, elements=None):
     """Measured on the geometry (OpenCASCADE, metres): guid, typ, namn, volym_m3, yta_m2 (surface), bredd_m, djup_m, hojd_m
     (the bounding box), hornpunkter; elements without a shape get empty measures. Slow for big models."""
     import pandas as pd
@@ -2506,7 +2514,7 @@ def _ifc_tool(in_file, tool, params_json, out_file):
 
 def _ifc_tool_table(model, tool, p):
     """(DataFrame, extra facts or None) of one of the model tools."""
-    ifc_class = p.get("ifc_class") or "IfcElement"
+    ifc_class = p.get("ifc_class") or None
     if tool == "validate":
         df = dm_ifc_validate(model, express=bool(p.get("express")))
         return df, {"volumes": df.attrs["volumes"]} if df.attrs["volumes"] else None
