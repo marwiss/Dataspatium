@@ -291,7 +291,8 @@
           return true;
         } catch (err) { if (!gone && mine === turn) about.textContent = String((err && err.message) || err); return false; }
       }
-      function later(keep) { clearTimeout(timer); timer = setTimeout(() => draw(keep), WAIT); }
+      /** Whether a change is waiting to be kept. */ let waits = false;
+      function later(keep) { waits = waits || keep; clearTimeout(timer); timer = setTimeout(() => { const now = waits; waits = false; draw(now); }, WAIT); }
 
       /**
        * Every drawing of the definition as steps to the model's change set in Bearbeta (B-147), as the card Native IFC hands its
@@ -430,6 +431,9 @@
         } catch (err) { about.textContent = String((err && err.message) || err); }
       })();
 
+      // A command changes the same definition: what waits here is kept first, and the changed one is shown.
+      const letGo = drawings.hold(id, { ready, flush: async () => { if (!waits || gone) return; waits = false; clearTimeout(timer); await drawings.write(id, def); }, take: (next) => { if (gone) return; def = next; state.index = Math.min(state.index, def.drawings.length - 1); if (options.onPick) options.onPick(state.index); render(); later(false); } });
+
       /** The sheet shown, as SVG or PDF; asked for at once, the definition is read first. */
       async function blob(format) {
         await ready;
@@ -439,7 +443,7 @@
         if (format === 'pdf') return D.require('viz/plan-sheet').toPdf(built, { title: titleOf(def.drawings[state.index]) });
         return new Blob([mod.svgOfBuilt([built])], { type: 'image/svg+xml' });
       }
-      return { side, preview, blob, adapter: zoom.adapter, dispose: () => { gone = true; if (work) work.abort(); parts.stop(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); url = ''; } };
+      return { side, preview, blob, adapter: zoom.adapter, dispose: () => { gone = true; letGo(); if (work) work.abort(); parts.stop(); clearTimeout(timer); if (url) URL.revokeObjectURL(url); url = ''; } };
     }
     return { create, titleOf };
   });
