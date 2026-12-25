@@ -331,4 +331,5 @@ Ja. Appen väljer den nyaste version som servern erbjuder och klarar sig utan Fo
 
 ## Hittar jag inte svaret här?
 
-Läs [anvandarguide.md](anvandarguide.md) eller öppna ett ärende på GitHub (se [licenser.md](licenser.md)).
+Läs [anvandarguide.md](anvandarguide.md) eller fråga med *Lämna förslag* längst ned i hjälpen (se
+[testa.md](testa.md#lämna-förslag)).

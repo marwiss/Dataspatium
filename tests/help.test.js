@@ -160,9 +160,9 @@
       const at = async (/** @type {string} */ mode, /** @type {string} */ kind) => { const x = await shell.showHelp.call({ store: { get: () => ({ mode, selectedId: 'x', datasets: [{ id: 'x', kind }] }) }, toast() {} }); return x.state.doc; };
       assert.deepEqual([await at('rita', 'model'), await at('bearbeta', 'model'), await at('rita', 'plan'), await at('rita', 'table'), await at('visualisera', 'model')], ['cad-bim', 'cad-bim', 'planer', 'bearbeta', 'visualisera']);
       help.current().close(); await waitFor(() => !help.current(), 2000, 'closed after the kinds');
-      // The palette lists the handbook's documents.
+      // The palette lists the handbook's documents, and Lämna förslag.
       const cmds = await help.commands();
-      assert.equal(cmds.length, help.DOCS.length);
+      assert.equal(cmds.length, help.DOCS.length + 1, 'and Lämna förslag');
       assert.ok(cmds.every((c) => c.id.startsWith('help:') && c.label && typeof c.run === 'function'), 'palette commands');
       return 'ok';
     } finally {
