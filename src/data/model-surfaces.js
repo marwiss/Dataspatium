@@ -62,8 +62,17 @@
         return false;
       });
     }
-    /** What a file has: {elements, looks, pictures, unread}. @param {Uint8Array|ArrayBuffer} bytes @returns {Promise<any>} */
-    const read = (bytes) => ask(bytes, {});
+    /**
+     * What a file has: {elements, looks, pictures, unread, whole}. With `apart` a body to which a map gives one colour, and no style another,
+     * is told in `whole` ([element, colour]) and not face by face, but for the elements in the list. @param {Uint8Array|ArrayBuffer} bytes @param {number[]} [apart] @returns {Promise<any>}
+     */
+    const read = (bytes, apart) => ask(bytes, apart ? { apart } : {});
+    /** The elements with a body in one colour that the engine has not drawn in it: IFClite follows such a map, web-ifc does not. @param {any} m @param {Array<[number, number[]]>} whole */
+    function undrawn(m, whole) {
+      const asked = new Map(); for (const [id, color] of whole) { const l = asked.get(id); if (l) l.push(color); else asked.set(id, [color]); }
+      const r = m.ranges; const has = new Map(); for (let i = 0; i < r.length; i += 4) if (asked.has(r[i])) { const l = has.get(r[i]) || new Set(); l.add(r[i + 1]); has.set(r[i], l); }
+      return Array.from(asked).filter(([id, colors]) => has.has(id) && !colors.every((c) => Array.from(has.get(id)).some((bi) => m.batches[bi].color.every((/** @type {number} */ v, /** @type {number} */ k) => Math.abs(v - c[k]) < 0.003)))).map(([id]) => id);
+    }
     /** The addresses of the pictures an IFC file says lie beside it. @param {Uint8Array} bytes @returns {Promise<string[]>} */
     const names = async (bytes) => Array.from(new Set((await ask(bytes, { names: true })).map((x) => x.url)));
     /**
@@ -190,7 +199,8 @@
         plane.set(l > 0 ? [x / l, y / l, z / l, (x * P[from * 3] + y * P[from * 3 + 1] + z * P[from * 3 + 2]) / l] : [0, 0, 0, Infinity], i * 4);
         box.set(b, i * 6);
       }
-      const cell = Math.max(1e-3, Math.sqrt(area / Math.max(1, n)) * 1.5);
+      // Not finer than what is added around each face: fine faces would lie in hundreds of cells each (P-2457).
+      const cell = Math.max(0.02, Math.sqrt(area / Math.max(1, n)) * 1.5);
       const at = (v) => Math.floor(v / cell); const grid = new Map(); const large = [];
       for (let i = 0; i < n; i++) {
         if (i % 5000 === 4999) await breathe();
@@ -344,9 +354,10 @@
      * @param {Uint8Array|ArrayBuffer} bytes @param {string|null} id the dataset @param {(bytes: any) => Promise<any>} mesh asks the engine
      */
     async function meshed(bytes, id, mesh) {
-      const asked = mayHave(bytes).then((has) => (has ? read(bytes) : null)).catch((err) => { D.log('model-surfaces', err); return null; });
-      const m = await mesh(bytes); const got = await asked;
+      const asked = mayHave(bytes).then((has) => (has ? read(bytes, []) : null)).catch((err) => { D.log('model-surfaces', err); return null; });
+      const m = await mesh(bytes); let got = await asked;
       if (!got) return m;
+      const left = undrawn(m, got.whole || []); if (left.length) got = await read(bytes, left).catch((err) => { D.log('model-surfaces', err); return got; });
       const beside = got.pictures.some((p) => p.url) ? await besideOf(id) : new Map();
       return lay(m, got, beside).catch((err) => { D.log('model-surfaces', err); return m; });
     }
