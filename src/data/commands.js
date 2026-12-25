@@ -19,8 +19,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register'],
-    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register) => {
+  D.define('data/commands', ['data/datasets', 'data/operations', 'data/recipes', 'data/flows', 'data/kinds', 'data/query', 'platform/storage/idb', 'viz/charts', 'viz/dashboards', 'docgen/documents', 'data/lists', 'platform/tier', 'data/command-register', 'data/country'],
+    (datasets, ops, recipes, flows, kinds, query, idb, charts, dashboards, documents, lists, tier, register, country) => {
       const t = (k, p) => D.t(k, p);
       const MAX_ROWS = 200;
       const MAX_TEXT = 8000;
@@ -144,7 +144,7 @@
       /** A command by its name, an old name or an address. @param {string} name */
       function get(name) { return registry.get(register.resolve(name).name) || null; }
       /** Whether the tier in effect shows a command (platform/tier, `cmd:<name>`). @param {string} name */
-      const shown = (name) => tier.shows('cmd:' + name);
+      const shown = (name) => tier.shows('cmd:' + name) && country.shows('cmd:' + name);
       /** The commands the tier in effect shows, as data; `all` lists the others too. @param {{writes?: boolean, all?: boolean}} [filter] */
       function list(filter = {}) {
         return Array.from(registry.values()).filter((c) => (filter.writes === undefined || c.writes === filter.writes) && (filter.all || shown(c.name)))
@@ -334,10 +334,10 @@
         let op;
         try { op = ops.get(id); } catch (_e) { throw new Error(t('commands.err.operation', { name: String(id) })); }
         if (op.internal) throw new Error(t('commands.err.operation', { name: String(id) }));
-        tier.guard('op:' + op.id);
+        tier.guard('op:' + op.id); if (!country.shows('op:' + op.id)) throw new Error(t('commands.err.operation', { name: String(id) }));
         return op;
       }
-      const tableOps = () => ops.list().filter((op) => !op.internal && tier.shows('op:' + op.id));
+      const tableOps = () => ops.list().filter((op) => !op.internal && tier.shows('op:' + op.id) && country.shows('op:' + op.id));
       /** An operation's group; the ones that change a model's file through a table or code are model_file, since model is the core's. */
       const groupOf = (op) => (op.group === 'model' ? 'model_file' : op.group || null);
       const TABLE_GROUPS = () => Array.from(new Set(tableOps().map(groupOf).filter(Boolean)));
@@ -371,6 +371,13 @@
           const result = await recipes.apply(d.id, op.id, params, askOf(ctx));
           const after = await datasets.get(d.id);
           return { done: recipes.describe(op.id, params, result), rows: after ? after.rowCount || 0 : null, columns: after ? after.columnCount || 0 : null, changed: typeof result.rows === 'number' ? result.rows : null };
+        },
+      });
+      define({
+        name: 'check_xplan',
+        async run(a) {
+          const d = await dataset(a.dataset); const xplanOps = D.require('data/xplan-ops'); if (!xplanOps.holds(d)) throw new Error(t('xplan.err.nofile'));
+          const file = await xplanOps.fileOf(d.id); const got = await D.ensure(['xplan'], () => D.require('data/xplan-check')).then((c) => c.check(file.text)); return { version: got.version, findings: got.findings, more: got.more, cover: got.cover, tried: got.tried, not_tried: got.untried, unknown: got.unknown, changes: await xplanOps.changes(d.id) };
         },
       });
       define({

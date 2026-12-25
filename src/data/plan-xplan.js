@@ -309,6 +309,6 @@
       return { plan, rows, plans: plans.length, sheets: sheetsOf(plans[0], features, /^(BP_Bereich|\w+_Raster\w+)$/) };
     }
 
-    return { sniff, versionOf, read, factsOf, addPapers, sheetsOf, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
+    return { sniff, versionOf, read, factsOf, addPapers, sheetsOf, unread, editionOf, TOOLS: { str, num, list, said, spoken, code }, TABLES: { CLASSES, ZONES, KINDS, SPECIAL, STATUS, UNSAID, TYPES, BAUWEISE, BEBAUUNG, BORDER, TOPS, FROM }, heightOf, isHeight, OBJECTS, HEADINGS: H, HEIGHTS, GROUND };
   });
 })();

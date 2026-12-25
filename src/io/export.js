@@ -50,6 +50,8 @@
       // An older plan's interpretation, provision by provision (docgen/plan-interpretation): only a plan with provisions decided in the app.
       { id: 'plan-interpretation', key: 'export.format.plan-interpretation', ext: 'docx', kind: 'plan', planSlag: 'detaljplan', planLand: 'SE', digitised: true, namedKey: 'export.named.plan-interpretation' },
       { id: 'plan-original', key: 'export.format.plan-original', ext: 'zip', kind: 'plan' },
+      // A German plan as it is after changes in the app (data/xplan-ops), its file or its archive with the file in it: offered once there are any, whatever the country.
+      { id: 'plan-xplan', key: 'export.format.plan-xplan', ext: 'gml', kind: 'plan', whole: true },
       // A comprehensive plan as a delivery: its GeoPackage in Boverket's ÖP model, its plan description with bookmarks and its other files.
       { id: 'plan-delivery', key: 'export.format.plan-delivery', ext: 'zip', kind: 'plan', planSlag: 'oversiktsplan' },
       // A Swedish detailed plan in the national specification's GeoJSON (io/exporters/detaljplan), which the app reads back the same.
@@ -136,8 +138,9 @@
     }
     /** The original of a plan in XPlanGML named for what it is, and always whole. */
     function xplanFormat(f, meta) {
-      const keeps = f.id === 'plan-original' ? xplanKeeps(meta) : '';
+      const keeps = f.id === 'plan-original' || f.id === 'plan-xplan' ? xplanKeeps(meta) : '';
       if (!keeps) return f;
+      if (f.id === 'plan-xplan') return keeps === 'none' ? Object.assign({}, f, { unavailable: 'export.needs.original' }) : keeps === 'archive' ? Object.assign({}, f, { key: 'export.format.plan-xplan.archive', ext: 'zip' }) : f;
       if (keeps === 'none') return Object.assign({}, f, { whole: true, unavailable: 'export.needs.original' });
       if (keeps === 'files') return Object.assign({}, f, { whole: true });
       return Object.assign({}, f, { whole: true, key: 'export.format.plan-original.' + keeps, ext: keeps === 'gml' ? 'gml' : 'zip', namedKey: 'export.named.plan-original' });
@@ -170,7 +173,7 @@
       const own = kinds.shown(meta);
       const from = meta && meta.model && meta.model.converted && meta.model.converted.from;
       const holds = (type) => !!(meta && meta.model && (meta.model.types || []).some((x) => x && String(x.name).toLowerCase() === type.toLowerCase()));
-      return FORMATS.filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
+      return FORMATS.filter((f) => f.id !== 'plan-xplan' || !!(meta && meta.plan && meta.plan.andrad)).filter((f) => !f.from || f.from === from).filter((f) => !f.has || holds(f.has)).filter((f) => !f.land || D.require('data/country').applies(f.land)).filter((f) => !f.tool || (meta && meta.source && meta.source.tool === f.tool))
         .filter((f) => !f.kind || (meta && (meta.kind === f.kind || (f.kind === 'graph' && kinds.isGraph(meta))) && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (!f.digitised || !!(meta.planWork && (meta.planWork.provisions || []).length)) && (own || f.original)))
         .map((f) => (f.id === 'model-original' && dxf ? Object.assign({}, f, { ext: 'dxf' }) : f))
         // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.
@@ -618,6 +621,8 @@
      */
     function ownChoice(meta, facts = {}) {
       const profile = kinds.of(meta);
+      // A German plan that has been changed leaves as it is now; the original is still a choice.
+      if (formatsFor(meta, facts).some((f) => f.id === 'plan-xplan' && !f.unavailable)) return { what: 'dataset', format: 'plan-xplan' };
       const whole = originalFormat(meta, facts);
       if (whole) return { what: 'original', format: whole.id };
       const list = sendFormats(meta, facts);

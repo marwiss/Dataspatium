@@ -113,6 +113,8 @@
       // The control plan and its points have no row: every country keeps them, without what only Swedish law asks (P-1642, ui/kinds/control-plan).
       // Bearbeta: the building right meter, the page for the neighbours' hearing.
       'view:plan-meter': 'SE', 'view:hearing': 'SE',
+      // Bearbeta: a German plan changed in its own XPlanGML, with the app's checks of the file (data/xplan-ops).
+      'view:xplan-edit': 'DE', 'op:xplan_edit': 'DE', 'cmd:check_xplan': 'DE',
       // Inhämta: a country's own format in the lists of formats. A file in it is still recognised and read (F593 a).
       'format:xplanarchive': 'DE',
       // Placera på kartan: Hämta ur planen reads the place from a Swedish detailed plan of the workspace.

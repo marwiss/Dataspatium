@@ -219,6 +219,24 @@ Exempel:
 python tools/dataspatium.py run apply_operation --args '{"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}'
 ```
 
+### check_xplan
+
+Kontrollerar en tysk plan (XPlanGML) med appens egna kontroller.
+
+Läser.
+
+Argument:
+
+- `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
+
+Svar: `version`, `findings`, `more`, `cover`, `tried`, `not_tried`, `unknown`, `changes`.
+
+Exempel:
+
+```sh
+python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
+```
+
 ### undo
 
 Ångrar det senaste steget i en datamängds recept.
@@ -472,7 +490,7 @@ Skriver en datamängd som en fil.
 Argument:
 
 - `dataset` (text): datamängdens id eller exakta namn, ur list_datasets.
-- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument); xplangml: en tysk plan med ändringarna gjorda i appen: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`, `xplangml`.
 
 Svar: `done`, `files`, `problems`.
 

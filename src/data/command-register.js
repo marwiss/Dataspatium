@@ -163,6 +163,18 @@
       "example": {"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}
     },
     {
+      "name": "check_xplan",
+      "group": "operations",
+      "tier": "documents",
+      "since": "0.2.0",
+      "writes": false,
+      "summary": {"sv": "Kontrollerar en tysk plan (XPlanGML) med appens egna kontroller.", "en": "Checks a German plan (XPlanGML) with the app's own checks."},
+      "description": "Checks a German plan (XPlanGML) with the app's own checks: ids and references, the order and values of the properties the app knows, the shapes, and whether the covering areas cover the plan. Answers what was found, what was tried and what was not, and what has been changed since the plan was read in. It is not the standard's schema validation. Changes are made with apply_operation xplan_edit. Only with Germany's country package.",
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}}, "required": ["dataset"], "additionalProperties": false},
+      "returns": {"type": "object", "properties": {"version": {"type": "string"}, "findings": {"type": "array", "items": {"type": "object"}, "description": "level wrong or look, what, the object's id and class, the property and its value"}, "more": {"type": "integer", "description": "findings beyond those listed"}, "cover": {"type": "string", "description": "tried, or why the cover was not checked: none, curved, many, failed"}, "tried": {"type": "array", "items": {"type": "string"}}, "not_tried": {"type": "array", "items": {"type": "string"}}, "unknown": {"type": "object", "description": "how many objects and properties the app does not know and has not checked"}, "changes": {"type": "array", "items": {"type": "object"}, "description": "what has been changed since the plan was read in, object by object"}}, "required": ["version", "findings", "more", "cover", "tried", "not_tried", "unknown", "changes"], "additionalProperties": false},
+      "example": {"dataset": "Am Probeweg"}
+    },
+    {
       "name": "undo",
       "group": "operations",
       "tier": "documents",
@@ -325,10 +337,10 @@
       "writes": true,
       "summary": {"sv": "Skriver en datamängd som en fil.", "en": "Writes a dataset as a file."},
       "description": "Writes a dataset as a file.",
-      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)"}}, "required": ["dataset", "format"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"dataset": {"type": "string", "description": "dataset id or exact name, from list_datasets"}, "format": {"type": "string", "enum": ["csv", "xlsx", "ods", "json", "geojson", "xml", "sqlite", "original", "xplangml"], "description": "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app"}}, "required": ["dataset", "format"], "additionalProperties": false},
       "returns": {"type": "object", "properties": {"done": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}, "description": "names of files kept in the app, which the person fetches (list_files)"}, "problems": {"type": "array", "items": {"type": "string"}, "description": "what could not be done as asked"}}, "required": ["done"], "additionalProperties": false},
       "example": {"dataset": "Befolkning", "format": "xlsx"},
-      "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "flow:export"]
+      "covers": ["export:csv", "export:xlsx", "export:ods", "export:json", "export:geojson", "export:xml", "export:sqlite", "export:plan-original", "export:plan-xplan", "flow:export"]
     },
     {
       "name": "list_files",

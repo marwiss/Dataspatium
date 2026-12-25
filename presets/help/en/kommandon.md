@@ -219,6 +219,24 @@ Example:
 python tools/dataspatium.py run apply_operation --args '{"dataset": "Befolkning", "operation": "rename_column", "params": {"column": "antal", "name": "invånare"}}'
 ```
 
+### check_xplan
+
+Checks a German plan (XPlanGML) with the app's own checks.
+
+Reads.
+
+Arguments:
+
+- `dataset` (text): dataset id or exact name, from list_datasets.
+
+Answer: `version`, `findings`, `more`, `cover`, `tried`, `not_tried`, `unknown`, `changes`.
+
+Example:
+
+```sh
+python tools/dataspatium.py run check_xplan --args '{"dataset": "Am Probeweg"}'
+```
+
 ### undo
 
 Undoes the last step of a dataset's recipe.
@@ -472,7 +490,7 @@ Changes.
 Arguments:
 
 - `dataset` (text): dataset id or exact name, from list_datasets.
-- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents): `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`.
+- `format` (text): file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app: `csv`, `xlsx`, `ods`, `json`, `geojson`, `xml`, `sqlite`, `original`, `xplangml`.
 
 Answer: `done`, `files`, `problems`.
 

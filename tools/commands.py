@@ -38,7 +38,7 @@ SV = {
     "dataset it is done on": "datamängden det görs på",
     "dataset whose recipe is used": "datamängden vars recept används",
     "file format": "filformat",
-    "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents)": "filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument)",
+    "file format; original: the file as it was read in, unchanged (models, plans, rasters, documents); xplangml: a German plan with the changes made in the app": "filformat; original: filen som den lästes in, oförändrad (modeller, planer, raster, dokument); xplangml: en tysk plan med ändringarna gjorda i appen",
     "flow id or name": "flödets id eller namn",
     "its arguments as a JSON object, or null": "dess argument som ett JSON-objekt, eller null",
     "list id or name": "listans id eller namn",
