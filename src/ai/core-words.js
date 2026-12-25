@@ -1189,6 +1189,10 @@
       { re: /^(.*?)\.name says what is measured$/, key: 'core.err.metric.name', names: ['_'] },
       { re: /^(.*?): IFC2X3 requires a value/, key: 'core.err.metric.old', names: ['_'] },
       { re: /^ids\[(\d+)\] names (.+?), not an object an objective can hold for$/, key: 'core.err.objective.not', names: ['_', 'element'] },
+      { re: /^creating_actor is the name of an organisation/, key: 'core.err.objective.actor', names: [] },
+      { re: /^standard needs an identification or a name$/, key: 'core.err.objective.standard.name', names: [] },
+      { re: /^standard\.location is the document's address/, key: 'core.err.objective.standard.address', names: [] },
+      { re: /^standard\.status must be one of (.+), or null$/, key: 'core.err.objective.standard.status', names: ['list'] },
     ];
     /**
      * The codes a refusal has in the catalogue's errors (model-ops.json, core 1.62.0) that say what to do even when the text itself is
@@ -1209,6 +1213,19 @@
      * @type {Array<{re?: RegExp, of?: string, key: string, names: string[]}>}
      */
     const NOTES = [
+      // Core 1.135.0: what a cost item counts once, deleted elements and old shapes, and an objective's intent and standard.
+      { of: 'the cost item %r counts %s by the parts that make it up, so that nothing is counted twice', key: 'core.note.cost.parts', names: ['name', 'elements'] },
+      { of: 'the cost item %r counts %s and not the parts of it that are there, since not all that make it up are', key: 'core.note.cost.whole', names: ['name', 'elements'] },
+      { of: 'the volume of %s or of its parts is not known, so its parts were taken to be all of it in the cost item %r', key: 'core.note.cost.unsure', names: ['elements', 'name'] },
+      { re: /^the cost item ['"](.*)['"] is counted without what was deleted, and has no quantity left$/, key: 'core.note.cost.deleted.none', names: ['name'] },
+      { re: /^the cost item ['"](.*)['"] is counted without what was deleted$/, key: 'core.note.cost.deleted', names: ['name'] },
+      { of: 'the cost item %r counts %s by quantities of the old shape (%s): measure them anew', key: 'core.note.cost.shape', names: ['name', 'elements', 'what'] },
+      { of: 'the cost item %r no longer counts %s, whose quantity was of its old shape: give it another', key: 'core.note.cost.shape.gone', names: ['name', 'element'] },
+      { of: 'the objective %r has different intents for different objects; the first is told: %s', key: 'core.note.objective.intents', names: ['name', 'what'] },
+      { of: 'IFC2X3 has no relationship between an objective and a document, so the standard is told by the objective\'s source only', key: 'core.note.objective.standard.old', names: [] },
+      { re: /^the document ['"](.*)['"] is in the model already with another (.+), which is kept$/, key: 'core.note.objective.document.kept', names: ['name', '_'] },
+      { re: /^the objective ['"](.*)['"] refers to (\d+) more documents?, which it keeps$/, key: 'core.note.objective.document.more', names: ['name', 'n'] },
+      { of: 'the objective %r refers to %d documents; the first is told', key: 'core.note.objective.documents', names: ['name', 'n'] },
       // Core 1.132.0: the frame in an IFC2X3 wall, and a cost item on the pieces of what is divided.
       { of: 'IFC2X3 has no relationship that says that %s lies within %s, so the wall\'s net volume counts the frame too', key: 'core.note.frame.counted', names: ['frame', 'wall'] },
       { re: /^(.+) \S+ not under the cost item ['"](.*)['"], which would count (.+?) twice; the item stays on the first piece/, key: 'core.note.cost.pieces', names: ['elements', 'name', 'quantity'] },
