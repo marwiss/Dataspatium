@@ -569,9 +569,13 @@
       });
       await p.step('Bakåt behåller utkastet', async () => {
         history.back(); await until(() => at('field'), 5000, 'one step back, still in the app'); await wait(200);
+        // The photo comes from the phone's memory a moment after the page: the finger is then on its way to Spara, which stands where it stood (run 51788304238). Safari, and a browser late with its frames, does not hold the page still by itself.
+        const read = idb.loadBlob; idb.loadBlob = async (...a) => { await wait(200); return read(...a); }; const still = document.createElement('style'); still.textContent = '* { overflow-anchor: none !important; }'; document.head.appendChild(still);
+        try {
         await click(t('field.draft.resume')); await until(() => at('fieldrow'), 3000, 'the row again');
         assert.equal(app.field.edit.raw.anteckning, 'Fukt vid fönstret'); assert.ok(app.field.edit.photos.length === 1 && app.field.edit.place, 'photo and place kept');
         await click(t('common.save')); await until(() => at('field') && app.field.rows.length === 1, 5000, 'the row kept');
+        } finally { idb.loadBlob = read; still.remove(); }
       });
       await p.step('kön utan nät', async () => {
         await click(t('field.send', { n: '1' })); await until(() => at('start') && app.state.queue.length === 1, 3000, 'waiting on the start page');

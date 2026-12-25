@@ -157,6 +157,8 @@
           this.keeps = canKeep();
           this.urls = [];
           this.els = null;
+          /** Whether a row is being left: its draft is on its way to the phone's memory. */
+          this.leaving = false;
           /** The place of a photo on a storey's drawing, for a form made for a model. */
           this.photo = new photoMod.PhotoPlace(this);
           /** The elements and questions of a form with checklists (P-336). */
@@ -550,9 +552,11 @@
         async saveRow(another) {
           const e = this.edit;
           if (!e || e.saving) return;
-          e.saving = true;
+          e.saving = true; let again = false;
           try {
             e.showAll = true;
+            // The rules and the phone's memory may take their time, and the person writes on meanwhile: what is new is then kept too.
+            const said = stampOf(e);
             const res = this.check();
             this.showErrors();
             if (!res.ok) { this.stopped(e.told ? t('field.err.still', { list: this.missing(res.errors).join(', ') }) : t('field.err.fix')); e.told = true; return; }
@@ -570,6 +574,7 @@
             if (was && was.was) row.was = was.was;
             if ((this.photo.active() || this.remark.active()) && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
+            if (stampOf(e) !== said) { again = true; return; }
             if (broken.length && !e.accept) {
               e.broken = broken; e.accept = true;
               this.showErrors();
@@ -580,6 +585,7 @@
             const at = this.rows.findIndex((r) => r.id === row.id);
             if (at >= 0) this.rows[at] = row; else this.rows.unshift(row);
             await saveRows(this.form.id, this.rows);
+            if (stampOf(e) !== said) { again = true; return; }
             await dropPhotos((e.removed || []).map((name) => ({ name })));
             await this.clearDraft();
             await this.refresh();
@@ -587,7 +593,7 @@
             this.edit = null;
             toast.show(this.remark.say('field.row.saved'), { kind: 'ok' });
             if (another) this.newRow(res.values); else this.app.go('field');
-          } finally { e.saving = false; }
+          } finally { e.saving = false; if (again) await this.saveRow(another); }
         }
 
         // ---- sending ----
@@ -846,21 +852,31 @@
           els.timePhone.hidden = !this.edit.timeFrom;
           els.timePhoto.hidden = !!this.edit.timeFrom || !this.datedPhoto();
         }
+        /**
+         * Every photo has its place from the start and its picture when it has been read: what stands below, Spara too, would else move
+         * under the finger as the pictures come.
+         */
         async showPhotos() {
           const e = this.edit; const els = this.els;
           if (!e || !els || !els.photos) return;
-          this.clearUrls();
-          const items = [];
-          for (const p of e.photos) {
-            const bytes = await idb.loadBlob(photoKey(p.name));
-            if (!bytes) continue;
-            const url = URL.createObjectURL(new Blob([bytes], { type: p.type || 'image/jpeg' }));
-            this.urls.push(url);
-            items.push(h('div', { class: 'dm-m-photo' }, h('img', { src: url, alt: t('field.photo.alt') }),
+          if (!els.tiles) { this.clearUrls(); els.tiles = new Map(); }
+          const fresh = e.photos.filter((p) => !els.tiles.has(p.name));
+          for (const p of fresh) {
+            els.tiles.set(p.name, h('div', { class: 'dm-m-photo' },
               button({ label: t('field.photo.remove'), icon: 'x', 'icon-only': true, size: 'sm', onClick: () => this.removePhoto(p.name).catch((err) => this.app.fail(err)) })));
           }
-          replace(els.photos, items);
+          replace(els.photos, e.photos.map((p) => els.tiles.get(p.name)));
           for (const b of els.photoButtons || []) b.disabled = e.photos.length >= (this.form.maxPhotos || 5);
+          for (const p of fresh) {
+            const bytes = await idb.loadBlob(photoKey(p.name));
+            // The page was left or drawn anew meanwhile: that drawing reads its own.
+            if (this.els !== els) return;
+            const tile = els.tiles.get(p.name);
+            if (!bytes) { tile.remove(); continue; }
+            const url = URL.createObjectURL(new Blob([bytes], { type: p.type || 'image/jpeg' }));
+            this.urls.push(url);
+            tile.prepend(h('img', { src: url, alt: t('field.photo.alt') }));
+          }
         }
         rowScreen() {
           const e = this.edit;
@@ -907,8 +923,9 @@
           setTimeout(() => this.showErrors(), 0);
           return sections;
         }
-        /** Leaving a row keeps the draft; the form page offers to carry on. */
+        /** Leaving a row keeps the draft; the form page offers to carry on. A row on its way to be kept, or being left, closes by itself: Back waits for it. */
         back() {
+          if (this.app.state.screen === 'fieldrow' && (this.leaving || (this.edit && this.edit.saving))) { this.app.settle(window.scrollY); return; }
           this.els = null;
           this.photo.leave();
           this.remark.leave();
@@ -916,7 +933,8 @@
             const keep = this.edit;
             this.clearUrls();
             this.edit = null;
-            const go = () => this.app.go('field');
+            const go = () => { this.leaving = false; this.app.go('field'); };
+            this.leaving = !!keep;
             if (keep) this.saveDraftOf(keep).then(go, go); else go();
             return;
           }
