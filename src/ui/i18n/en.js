@@ -6336,6 +6336,8 @@
     'mapstart.search.hit.tip': 'Move the map here',
     'mapstart.search.none': 'No match. Try a shorter or different spelling.',
     'mapstart.search.none.places': 'No town begins like that. The search has places with at least 200 inhabitants and no addresses; try the nearest larger one, or turn on the address search under Internet access in Manage.',
+    'mapstart.search.de.tip': 'Towns and municipalities in Germany, not addresses. The name is sent to BKG, the German mapping agency, only when you press Search.',
+    'mapstart.search.none.places.de': 'No municipality begins like that. The search has the towns and municipalities of Germany, but not their districts and no addresses. You find those when the address search is turned on under Internet access in Manage.',
     'mapstart.search.photon.tip': 'Places and addresses. What you wrote is sent to Photon (komoot in Germany) only when you press Search.',
     'mapstart.search.photon.tip.own': 'Places are searched at {own}. Addresses and what is not found there are sent to Photon (komoot in Germany). Nothing is sent until you press Search.',
     'mapstart.photon': 'Search for addresses and places in other countries with Photon',

@@ -36,7 +36,7 @@
       const service = placeSearch.service();
       if (!service) return null;
       const label = t(service.addresses ? 'mapstart.search.address' : 'mapstart.search');
-      const tip = service.photon ? t(service.own ? 'mapstart.search.photon.tip.own' : 'mapstart.search.photon.tip', { own: service.own }) : t(service.addresses ? 'mapstart.search.address.tip' : 'mapstart.search.tip');
+      const tip = service.photon ? t(service.own ? 'mapstart.search.photon.tip.own' : 'mapstart.search.photon.tip', { own: service.own }) : t(service.addresses ? 'mapstart.search.address.tip' : service.words ? `mapstart.search.${service.words}.tip` : 'mapstart.search.tip');
       const key = options.key || 'map';
       const field = keepText('mapsearch.' + key, h('dm-input', { label, inline: '', maxlength: '100', 'data-map-search': '' }));
       const said = h('p', { class: 'dm-help dm-xs', role: 'status', 'data-map-search-said': '', text: tip });
@@ -67,7 +67,7 @@
         await press(async (mine) => {
           const list = await placeSearch.find(text);
           if (!mine()) return;
-          if (!list.length) { said.textContent = t(service.addresses ? 'mapstart.search.none' : 'mapstart.search.none.places'); return; }
+          if (!list.length) { said.textContent = t(service.addresses ? 'mapstart.search.none' : 'mapstart.search.none.places' + (service.words ? '.' + service.words : '')); return; }
           if (list.length === 1) { await show(list[0], mine); return; }
           found.set(key, { country: service, list });
           offer(list);
